@@ -56,7 +56,7 @@ public enum MatchMode
 {
     FreeForAll = 0,
     TeamDeathmatch = 1,
-    // Free for all, but a kill only drops the victim's cap: grabbing it scores (Manager.CapGrab.cs)
+    // A lethal capshot drops the victim's cap. Collect an enemy cap to score.
     CapGrab = 2,
     // Everyone climbs the same ladder of gun forms, two kills on each (Manager.GunGame.cs)
     GunGame = 3,

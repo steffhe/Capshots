@@ -35,9 +35,9 @@ public class CapFlightTests
     }
 
     [Test]
-    public void LandsUpright()
+    public void CompletesTwoFlips()
     {
         Assert.AreEqual(0f, CapFlight.Tumble(0f));
-        Assert.AreEqual(0f, Mathf.Repeat(CapFlight.Tumble(1f), 360f), 0.001f);
+        Assert.AreEqual(720f, CapFlight.Tumble(1f), 0.001f);
     }
 }

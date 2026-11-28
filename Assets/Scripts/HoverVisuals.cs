@@ -137,7 +137,7 @@ public class HoverVisuals : MonoBehaviour
     }
 
     // White, its alpha falling off from the middle: full at the centre, a soft shoulder, nothing at the rim
-    private static Texture2D GlowTexture()
+    internal static Texture2D GlowTexture()
     {
         if (glowTexture != null) return glowTexture;
         const int size = 64;
@@ -166,7 +166,7 @@ public class HoverVisuals : MonoBehaviour
     }
 
     // A see-through copy of the guns' beam material, which is in every build
-    private static Material GlowMaterial()
+    internal static Material GlowMaterial()
     {
         if (glowMaterialLooked) return glowMaterial;
         glowMaterialLooked = true;

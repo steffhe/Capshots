@@ -7,8 +7,8 @@ using UnityEngine;
 // Purely cosmetic and local: every client spawns its own burst together with the ragdoll.
 public class CapshotBurst : MonoBehaviour
 {
-    private const int ConfettiCount = 60;
-    private const int StarCount = 12;
+    private const int ConfettiCount = 40;
+    private const int StarCount = 10;
     private const float Gravity = 9.81f;
     private const float FlashTime = 0.12f;
     private const float FlashIntensity = 6f;
@@ -68,6 +68,7 @@ public class CapshotBurst : MonoBehaviour
         Color[] palette = { capColor, dark, Color.white };
         // Sprays mostly upwards, leaning the way the bullet was going
         Vector3 mainDirection = (Vector3.up * 1.5f + push).normalized;
+        float starOffset = Random.Range(0f, 2f * Mathf.PI);
 
         int count = ConfettiCount + StarCount;
         pieces = new Transform[count];
@@ -92,37 +93,38 @@ public class CapshotBurst : MonoBehaviour
             piece.transform.localPosition = Random.insideUnitSphere * 0.1f;
 
             Renderer renderer = piece.GetComponent<Renderer>();
-            renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
+            renderer.sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Color color = star ? StarColor : palette[i % palette.Length];
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
+            if (star) block.SetColor("_EmissionColor", StarColor * 1.8f);
             renderer.SetPropertyBlock(block);
 
             if (star)
             {
-                // A flat star a bit bigger than the confetti, rising slower and drifting down gently,
-                // turning in its own plane with a little wobble so it catches the light
+                // Stars fan out around the hit, leaving the middle clear for the flying cap.
                 piece.GetComponent<MeshFilter>().sharedMesh = StarMesh();
-                float size = Random.Range(0.12f, 0.18f);
+                float size = Random.Range(0.24f, 0.38f);
                 scales[i] = new Vector3(size, size, size);
                 piece.transform.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
-                Vector3 direction = (Vector3.up * 2f + push * 0.5f + Random.insideUnitSphere * 0.8f).normalized;
-                velocities[i] = direction * Random.Range(2.5f, 4.5f);
+                float angle = starOffset + (i - ConfettiCount) * (2f * Mathf.PI / StarCount);
+                Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                velocities[i] = outward * Random.Range(3f, 5f) + Vector3.up * Random.Range(2f, 4f) + push;
                 spins[i] = new Vector3(Random.Range(-40f, 40f), Random.Range(-40f, 40f), Random.Range(180f, 360f) * (Random.value < 0.5f ? -1f : 1f));
-                lifetimes[i] = Random.Range(1.3f, 1.9f);
-                drags[i] = 3.5f;
+                lifetimes[i] = Random.Range(0.65f, 1f);
+                drags[i] = 2.2f;
                 gravityScales[i] = 0.3f;
             }
             else
             {
                 // Thin flakes of a few centimetres, sprayed in a cone around the main direction
-                scales[i] = new Vector3(Random.Range(0.04f, 0.08f), Random.Range(0.04f, 0.08f), 0.006f);
+                scales[i] = new Vector3(Random.Range(0.06f, 0.11f), Random.Range(0.1f, 0.18f), 0.008f);
                 piece.transform.localRotation = Random.rotation;
                 Vector3 direction = (mainDirection + Random.insideUnitSphere * 0.9f).normalized;
-                velocities[i] = direction * Random.Range(3f, 7f);
+                velocities[i] = direction * Random.Range(4f, 9f);
                 spins[i] = Random.insideUnitSphere * 720f;
-                lifetimes[i] = Random.Range(0.9f, 1.5f);
+                lifetimes[i] = Random.Range(0.4f, 0.75f);
                 drags[i] = 2.5f;
                 gravityScales[i] = 1f;
             }
@@ -194,7 +196,7 @@ public class CapshotBurst : MonoBehaviour
 
     // A flat four-pointed star in the XY plane, one unit across, drawn from both sides.
     // The sides curve inwards between the points, like the sparkle in the logo.
-    private static Mesh StarMesh()
+    internal static Mesh StarMesh()
     {
         if (starMesh != null) return starMesh;
 

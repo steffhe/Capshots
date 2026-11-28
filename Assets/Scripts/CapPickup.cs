@@ -29,12 +29,14 @@ public class CapPickup : MonoBehaviour
 
     private Transform pivot;
     private Renderer[] renderers;
-    private Renderer beam, ring;
+    private LineRenderer beam, ring;
+    private static Material markerMaterial;
+    private float markerSize;
     private Light glow;
     private Color color;
     private float expiresAt;
     private float collectedAt = -1f;
-    private float phase;
+    private Vector3 collectFrom;
     private MaterialPropertyBlock block;
     // A flight off a head: where from, when it lands, and which way it tumbles
     private bool flying;
@@ -46,7 +48,7 @@ public class CapPickup : MonoBehaviour
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
     // the ground starts when it lands)
-    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3? flyFrom = null)
+    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom)
     {
         GameObject root = new GameObject("Cap Pickup " + id);
         root.transform.position = position;
@@ -55,10 +57,8 @@ public class CapPickup : MonoBehaviour
         pickup.OwnerActor = ownerActor;
         pickup.BasePosition = position;
         pickup.color = color;
-        pickup.expiresAt = Time.time + lifetime;
-        pickup.phase = Random.value * 10f;
         pickup.Build(hat, mine);
-        if (flyFrom.HasValue) pickup.Launch(flyFrom.Value, lifetime);
+        pickup.Launch(flyFrom, lifetime);
         return pickup;
     }
 
@@ -73,12 +73,28 @@ public class CapPickup : MonoBehaviour
         pivot.localScale = Vector3.one * 0.7f;
         PlayerCap.Attach(pivot, color, false, hat);
 
-        // A glowing ring on the ground and a thin column of light above
-        ring = Glow(PrimitiveType.Cylinder, new Vector3(0f, 0.02f, 0f), new Vector3(1.1f, 0.01f, 1.1f));
-        beam = Glow(PrimitiveType.Cylinder, new Vector3(0f, 3.5f, 0f), new Vector3(0.06f, 3f, 0.06f));
-        Paint(ring, color, color * 1.8f);
         Color beamColor = mine ? Color.white : color;
-        Paint(beam, beamColor, beamColor * 1.5f);
+        ring = MarkerLine("Landing ring", color, Texture2D.whiteTexture);
+        ring.loop = true;
+        ring.positionCount = 48;
+        ring.alignment = LineAlignment.TransformZ;
+        ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        ring.transform.localPosition = Vector3.up * 0.025f;
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = i * (2f * Mathf.PI / ring.positionCount);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * 0.66f);
+        }
+        ring.startWidth = ring.endWidth = 0.045f;
+
+        // A soft shaft above the hat keeps its silhouette clear from the side.
+        beam = MarkerLine("Pickup beacon", beamColor, HoverVisuals.GlowTexture());
+        beam.positionCount = 2;
+        beam.transform.localPosition = Vector3.up * (FloatHeight + 0.5f);
+        beam.SetPosition(0, Vector3.zero);
+        beam.SetPosition(1, Vector3.up * 4.8f);
+        beam.startWidth = 0.65f;
+        beam.endWidth = 0.12f;
 
         glow = gameObject.AddComponent<Light>();
         glow.type = LightType.Point;
@@ -101,47 +117,47 @@ public class CapPickup : MonoBehaviour
         Vector3 travel = BasePosition - from;
         travel.y = 0f;
         Vector3 axis = Vector3.Cross(Vector3.up, travel);
-        tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, Random.value * 360f, 0f) * Vector3.right;
+        tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, Id * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
         ring.enabled = beam.enabled = false;
         glow.intensity = 0f;
         Fly(launchedAt);
     }
 
-    // Where the hat is on its way down: up quickly, slowing at the top, then fluttering down slower,
-    // swaying a little and turning end over end, three times, to land upright
+    // The cap tumbles along the shot direction and settles upright.
     private void Fly(float time)
     {
         float s = Mathf.Clamp01((time - launchedAt) / FlightTime);
         Vector3 rest = transform.position + Vector3.up * FloatHeight;
         pivot.position = CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, s);
-        pivot.rotation = Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis) * Quaternion.Euler(0f, s * 720f, 0f);
+        pivot.rotation = Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis);
         // A bit smaller off the head, growing to the pickup's size
         pivot.localScale = Vector3.one * Mathf.Lerp(0.6f, 0.7f, s);
     }
 
-    private Renderer Glow(PrimitiveType type, Vector3 position, Vector3 scale)
+    private LineRenderer MarkerLine(string label, Color tint, Texture texture)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        DestroyImmediate(part.GetComponent<Collider>());
+        GameObject part = new GameObject(label);
         part.transform.SetParent(transform, false);
-        part.transform.localPosition = position;
-        part.transform.localScale = scale;
-        Renderer r = part.GetComponent<Renderer>();
-        r.sharedMaterial = DroneBody.GlowMaterial;
-        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.receiveShadows = false;
-        return r;
-    }
-
-    private void Paint(Renderer r, Color baseColor, Color emission)
-    {
-        if (r == null) return;
-        r.GetPropertyBlock(block);
-        block.SetColor("_BaseColor", baseColor);
-        block.SetColor("_Color", baseColor);
-        block.SetColor("_EmissionColor", emission);
-        r.SetPropertyBlock(block);
+        LineRenderer line = part.AddComponent<LineRenderer>();
+        line.useWorldSpace = false;
+        if (markerMaterial == null)
+        {
+            markerMaterial = new Material(HoverVisuals.GlowMaterial()) { name = "Cap pickup light" };
+            markerMaterial.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            markerMaterial.EnableKeyword("_EMISSION");
+        }
+        line.sharedMaterial = markerMaterial;
+        line.generateLightingData = true;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        block.SetTexture("_BaseMap", texture);
+        block.SetTexture("_MainTex", texture);
+        block.SetColor("_BaseColor", tint);
+        block.SetColor("_Color", tint);
+        block.SetColor("_EmissionColor", tint * 1.5f);
+        line.SetPropertyBlock(block);
+        return line;
     }
 
     // Someone took it: it shoots up and shrinks away. denied: its owner got it back.
@@ -149,8 +165,9 @@ public class CapPickup : MonoBehaviour
     {
         if (collectedAt >= 0f) return;
         collectedAt = Time.time;
+        collectFrom = pivot.localPosition;
         if (beam != null) beam.enabled = false;
-        if (ring != null) ring.enabled = false;
+        ring.enabled = markerSize > 0f;
         if (glow != null) glow.color = denied ? Color.white : color;
         Destroy(gameObject, CollectTime);
     }
@@ -162,7 +179,8 @@ public class CapPickup : MonoBehaviour
         if (collectedAt >= 0f)
         {
             float t = Mathf.Clamp01((time - collectedAt) / CollectTime);
-            pivot.localPosition = Vector3.up * (FloatHeight + t * 1.2f);
+            ring.transform.localScale = Vector3.one * (markerSize * (1f - t));
+            pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
             pivot.localScale = Vector3.one * (0.7f * (1f - t));
             pivot.Rotate(0f, 720f * Time.deltaTime, 0f, Space.World);
             if (glow != null) glow.intensity = 3f * (1f - t);
@@ -178,11 +196,19 @@ public class CapPickup : MonoBehaviour
             }
             // Landed: the ring, column of light and glow come up
             flying = false;
+            Fly(landsAt);
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = beam.enabled = true;
         }
-        if (glow != null && time < landsAt + AppearTime) glow.intensity = glowIntensity * Mathf.Clamp01((time - landsAt) / AppearTime);
+        float landedFor = time - landsAt;
+        float rise = Mathf.SmoothStep(0f, 1f, landedFor / AppearTime);
+        float pulse = Mathf.Sin(landedFor * 3f);
+        markerSize = rise * (1f + 0.08f * pulse);
+        ring.transform.localScale = Vector3.one * markerSize;
+        beam.SetPosition(1, Vector3.up * (4.8f * rise));
+        beam.widthMultiplier = rise * (1f + 0.12f * pulse);
+        glow.intensity = glowIntensity * (1f + 0.15f * pulse + (1f - rise));
 
         if (time >= expiresAt)
         {
@@ -191,7 +217,7 @@ public class CapPickup : MonoBehaviour
         }
 
         // Turn and bob, like a hat on a hovering drone
-        pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin((time + phase) * 2.2f) * 0.08f);
+        pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin(landedFor * 2.2f) * 0.08f);
         pivot.Rotate(0f, 70f * Time.deltaTime, 0f, Space.World);
 
         // Blink faster and faster in its last seconds

@@ -16,12 +16,14 @@ public partial class Manager
     private bool movingTarget, freeRange, changingScene, offerMatch;
     private float hintUntil, offerAfter;
     private PlayerRef targetAwaitingPickup;
-    public bool NeedsTutorialPickup => InRange && !freeRange && rangeCaps == 1;
+    private const int TutorialShots = 4;
+    public bool NeedsTutorialPickup => InRange && !freeRange && rangeCaps == TutorialShots - 1;
     public bool InRange => lane != null;
     public bool FreeRange => freeRange;
     public bool MovingTarget => movingTarget;
     public int TargetDistance => targetDistance;
-    private int RangeHat => (rangeCaps % 2 == 0) ? Hats.Crown : Hats.TrafficCone;
+    private int RangeHat { get; set; } = Hats.Cap;
+    public bool IsRangeTarget(int actor) => InRange && IsBotActor(actor);
 
     private void BuildRange()
     {
@@ -146,6 +148,7 @@ public partial class Manager
 
     private Transform RangeSpawn(bool bot)
     {
+        if (bot && freeRange) RangeHat = (RangeHat + Random.Range(1, Hats.Count)) % Hats.Count;
         targetSpawn.localPosition = new Vector3(0, 1, targetDistance);
         return bot ? targetSpawn : shooterSpawn;
     }
@@ -170,7 +173,8 @@ public partial class Manager
         rangeCaps++;
         hintUntil = 0f;
         if (freeRange) return;
-        movingTarget = true;
+        if (rangeCaps == 2) targetDistance = 13;
+        if (rangeCaps == 3) movingTarget = true;
     }
 
     private void FinishRangeTutorial()
@@ -185,11 +189,36 @@ public partial class Manager
         offerAfter = Time.unscaledTime + 4f;
     }
 
+    private string TutorialPrompt()
+    {
+        bool touch = TouchControls.UsingTouch;
+        bool pad = !touch && ControlsHint.UsingGamepad();
+        switch (rangeCaps)
+        {
+            case 0:
+                string move = touch ? "Use the left pad to move and drag on the right to look." : pad
+                    ? "Move with the left stick and look with the right." : $"Move with {ControlsHint.MoveKeys()} and look with the mouse.";
+                string fire = touch ? "tap FIRE" : pad ? "press RT" : $"press {ControlsHint.Key(GameInput.Fire)}";
+                return $"FIRST CAP   ·   1 / 5\n<size=19>{move}\nLine up the crosshair with the blue cap and {fire}.</size>";
+            case 1:
+                string aim = touch ? "Tap AIM" : pad ? "Hold LT" : $"Hold {ControlsHint.Key(GameInput.Aim)}";
+                return $"AIM ON THE MOVE   ·   2 / 5\n<size=19>{aim} and step sideways. Keep the cap in your sights.\nLand another capshot while you practice tracking.</size>";
+            case 2:
+                string reload = touch ? "RELOAD" : pad ? "X" : ControlsHint.Key(GameInput.Reload);
+                string swap = touch ? "SWAP" : pad ? "a bumper" : "the mouse wheel";
+                return $"GUN FORMS   ·   3 / 5\n<size=19>Use {reload} to swap your energy cell, or try another gun with {swap}.\nTake a capshot at the 13 m mark.</size>";
+            case 3:
+                return "MOVING TARGET   ·   4 / 5\n<size=19>Follow the drone as it strafes. Fire when your crosshair meets its cap.\nThis cap will drop for you to collect.</size>";
+            default:
+                return "CAP GRAB   ·   5 / 5\n<size=19>Walk into the glowing ring under the fallen cap to score.\nIn a match, reclaim your own cap to deny the enemy that point.</size>";
+        }
+    }
+
     private void UpdateRangeHud()
     {
         if (rangeTitle == null)
         {
-            var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 70f), Hud.transform);
+            var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
             Image plate = UITheme.NewImage("Coaching panel", top, UITheme.TimerBackdrop, 8f);
             UITheme.Stretch(plate.rectTransform);
             plate.raycastTarget = false;
@@ -208,15 +237,11 @@ public partial class Manager
             displayedMotion = movingTarget;
             string score = rangeCaps == 1 ? "1 CAPSHOT" : $"{rangeCaps} CAPSHOTS";
             backstopSign.text = score;
-            if (!freeRange && rangeCaps == 0)
-                rangeTitle.text = "FIRST CAP   ·   1 / 3\n<size=19>Line up the crosshair with the crown, then fire to knock it off.</size>";
-            else if (!freeRange && rangeCaps == 2)
+            if (!freeRange)
             {
-                backstopSign.text = "COLLECT THE CAP";
-                rangeTitle.text = "COLLECT   ·   3 / 3\n<size=19>Walk into the glowing ring under the fallen cap to score a point.</size>";
+                if (rangeCaps == TutorialShots) backstopSign.text = "COLLECT THE CAP";
+                rangeTitle.text = TutorialPrompt();
             }
-            else if (!freeRange)
-                rangeTitle.text = "MOVING TARGET   ·   2 / 3\n<size=19>Track the moving drone and shoot the cone off its head.</size>";
             else if (offerMatch)
                 rangeTitle.text = "DRILL COMPLETE\n<size=19>You scored a point by collecting the cap. In bot practice, first to 10 wins.</size>";
             else

@@ -32,6 +32,7 @@ public class PlayerCap : MonoBehaviour
     private Surface[] surfaces;
     private float[] glows;
     private static Material capMaterial;
+    private static Material previewMaterial;
 
     // The hat this is (see Hats)
     public int Hat { get; private set; }
@@ -125,9 +126,9 @@ public class PlayerCap : MonoBehaviour
     // preview of a hat that isn't unlocked yet. Its moving parts still move.
     public void ShowLocked()
     {
-        if (renderers == null || renderers.Length == 0) return;
+        if (locked || renderers == null || renderers.Length == 0) return;
         locked = true;
-        Material previewMaterial = SharedMaterial(renderers[0].sharedMaterial);
+        if (previewMaterial == null) previewMaterial = Resources.Load<Material>("Hats/HatPreview");
         foreach (Renderer r in renderers)
         {
             if (r == null) continue;
@@ -135,6 +136,8 @@ public class PlayerCap : MonoBehaviour
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         SetColor(LockedGrey);
+        Bounds bounds = renderers[0].bounds;
+        foreach (Renderer part in renderers) bounds.Encapsulate(part.bounds);
     }
 
     #region Hats
@@ -1625,6 +1628,7 @@ public class PlayerCap : MonoBehaviour
     public static Color ColorFor(int actor)
     {
         Manager m = Manager.Instance;
+        if (m != null && m.IsRangeTarget(actor)) return LogoColor;
         if (m != null && m.IsTeamMode)
         {
             int team = m.GetTeam(actor);

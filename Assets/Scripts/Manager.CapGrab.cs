@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
-// Cap Grab: free for all, but a kill doesn't score on its own. The victim's cap comes off (it drops
-// where they died, or on a cap shot flies off their head and lands nearby: CapPickup) and whoever walks over it first gets it: an enemy's cap scores a point, your
+// A lethal capshot knocks the victim's hat into the lane as a pickup. Whoever reaches it first
+// takes it: an enemy cap scores a point, your
 // own cap back denies it to them. Caps vanish after a while. The score is kept in the scoreboard's
 // kills (shown as CAPS), so the win checks, sorting and awards work unchanged.
 //
@@ -25,22 +25,21 @@ public partial class Manager
 
     // Host only: whether a player dying here drops their cap (Cap Grab, the match not over, and not
     // fallen off the map, where nobody could reach it)
-    public bool CapDrops(Vector3 position)
+    public bool CapDrops(Vector3 position, bool headshot, bool lessonCap)
     {
-        return IsCapGrab && HasStateAuthority && State != GameState.Ending && position.y >= killHeight + 2f;
+        return HasStateAuthority && headshot && ((lessonCap && NeedsTutorialPickup) ||
+            (IsCapGrab && State != GameState.Ending && position.y >= killHeight + 2f));
     }
 
-    // Host only: a player died here; in Cap Grab their cap drops for everyone. On an ordinary kill it
-    // just appears on the ground where they fell (the body has none). On a cap shot it's knocked off
-    // their head: it flies up from head (along the shot's direction, a little) and lands as the pickup.
-    public void DropCap(Vector3 position, int ownerActor, bool capshot = false, Vector3 head = default, Vector3 shotDirection = default, bool lessonCap = false)
+    // Called for deaths that passed CapDrops, after spawning the hatless ragdoll.
+    public void DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap)
     {
-        if (!HasStateAuthority || !(CapDrops(position) || (lessonCap && NeedsTutorialPickup))) return;
-        if (capshot) position = CapLanding(position, shotDirection);
+        if (!HasStateAuthority) return;
+        position = CapLanding(position, shotDirection);
         int id = ++capCounter;
         // A flying cap can't be taken until it lands, and its time on the ground starts then
-        capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + (capshot ? CapPickup.FlightTime : 0f);
-        RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), capshot, head);
+        capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + CapPickup.FlightTime;
+        RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), head);
     }
 
     // Where a knocked-off cap comes down: a little way on along the shot, if there's open floor there
@@ -64,15 +63,15 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_SpawnCap(int id, Vector3 position, int ownerActor, byte hat, NetworkBool flies, Vector3 from)
+    private void RPC_SpawnCap(int id, Vector3 position, int ownerActor, byte hat, Vector3 from)
     {
         if (caps.ContainsKey(id)) return;
         // Yours (or, in teams, a teammate's): one to get back before the other side does
         bool ours = ownerActor == LocalActor || SameTeam(ownerActor, LocalActor);
-        CapPickup cap = CapPickup.Create(id, position, ownerActor, hat, PlayerCap.ColorFor(ownerActor), InRange ? float.PositiveInfinity : CapLifetime, ours, flies ? from : (Vector3?)null);
+        CapPickup cap = CapPickup.Create(id, position, ownerActor, hat, PlayerCap.ColorFor(ownerActor), InRange ? float.PositiveInfinity : CapLifetime, ours, from);
         caps[id] = cap;
         // Your own cap shot off: the death camera watches the cap fly instead of the head
-        if (flies && ownerActor == LocalActor) DeathCam.Follow(cap.Pivot);
+        if (ownerActor == LocalActor) DeathCam.Follow(cap.Pivot);
     }
 
     // Host only, every tick: the first living player on a cap takes it

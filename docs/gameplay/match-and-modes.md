@@ -36,7 +36,7 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 | --- | --- | --- |
 | 0 | Free For All | Kills score |
 | 1 | Team Deathmatch | Blue vs red, auto-balanced, no friendly fire, team kill limit |
-| 2 | Cap Grab | A kill drops the victim's cap; walking over it scores. Caps vanish after 15 s (`CapLifetime`) |
+| 2 | Cap Grab | Only a lethal capshot drops the victim's cap. Collecting an enemy cap scores a point. Other kills award kill XP and leave the hat on the body. Caps vanish after 15 s (`CapLifetime`) |
 | 3 | Gun Game | Ladder of forms, `KillsPerStep` 2 per form; grenade kills don't count |
 | 4 | Team Cap Grab | Cap Grab in teams; picking up a teammate's cap denies it |
 
@@ -48,7 +48,7 @@ Set in `Launcher` and read by `Manager` on spawn (e.g. `map`, `mapname`, mode, b
 
 ### Shooting range
 
-The home menu shows **Range Tutorial** until the first drill is complete, then **Shooting Range**. The offline station lane has a solid roof, cyan and violet ceiling fixtures, and distance gantries. Players use their equipped starting weapon and normal controls to shoot a stationary crown, then a moving cone. Body hits prompt the player to aim higher. For the third step, the cone flies off and settles over a glowing pickup ring. It stays there until the player walks over it, using the same pickup radius and feedback as Cap Grab. Collecting it completes the lesson and saves progress. Returning players enter free practice and can choose **Replay Tutorial** in the range pause menu.
+The home menu shows **Range Tutorial** until the first drill is complete, then **Shooting Range**. The offline station lane has a solid roof, cyan and violet ceiling fixtures, and distance gantries. The off-white drone has blue lights and wears the standard blue cap throughout the five-step drill. Players practice moving, looking and firing at 8 m, then aiming while strafing. At 13 m they can reload or switch gun forms before taking another shot. The drone then starts moving for the fourth capshot. Body hits prompt the player to aim higher. On the fourth capshot, the cap flies off and settles over a glowing pickup ring. It stays there until the player walks over it, using the same pickup radius and feedback as Cap Grab. Collecting it completes the lesson and saves progress. In free practice the dummy wears a different random hat each time it spawns. Returning players enter free practice and can choose **Replay Tutorial** in the range pause menu.
 
 Pause to keep shooting or start an Easy Cap Grab match, first to ten collected caps. Free practice also offers stationary or moving targets at marks 8, 13 and 18 metres from the firing line. Range capshots use the normal weapon hitboxes and pellet rules. They do not award match XP or advance a multiplayer score.
 
