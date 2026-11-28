@@ -12,10 +12,13 @@
 | 3 | `Assets/Scenes/Prototype.unity` | Prototype |
 | 4 | `Assets/Scenes/Office.unity` | Office |
 | 5 | `Assets/Scenes/Test Site 07.unity` | Test Site 07 |
+| 6 | `Assets/Scenes/Shooting Range.unity` | (offline range) |
 
 `Map.unity` and `Map 1.unity` are listed but **disabled**. The `Launcher.maps` array in `Menu.unity` (name, scene index, enabled) is what the create tab and room list use; it stores **build indices**, so enabling, adding or reordering scenes requires updating it.
 
-Every map scene needs a `Manager` with a `NetworkObject`, spawn points, a map camera and the HUD hierarchy `Manager` looks up by path.
+The Shooting Range is loaded by scene path and stays outside `Launcher.maps`. `Manager.Range` builds the lane and its two spawn points in that scene. Replay reloads the range. Bot practice loads the map selected in the main menu.
+
+Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a map camera and the HUD hierarchy `Manager` looks up by path.
 
 ## Generated maps
 

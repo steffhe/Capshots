@@ -111,12 +111,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         else RestoreXp(migrated);
         ReadMatchSettings();
 
-        if (NetworkSession.IsPractice(Runner) && NetworkSession.MatchProperties(Runner).ContainsKey("range")) BuildRange();
+        if (NetworkSession.IsPractice(Runner) && gameObject.scene.path == RangeScenePath) BuildRange();
         InitializeUI();
         MenuAudio.Create(playMusic: false);
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
-        if (mapcam != null)
+        if (mapcam != null && !InRange)
         {
             MapCamera director = mapcam.GetComponent<MapCamera>();
             if (director == null) director = mapcam.AddComponent<MapCamera>();

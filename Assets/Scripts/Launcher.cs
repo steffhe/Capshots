@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
     [System.Serializable]
     public class MapData
@@ -241,16 +242,23 @@ public partial class Launcher : MonoBehaviour
         properties["botskill"] = BotLogic.Easy;
         properties["killcount"] = 10;
         properties["matchlength"] = 0;
+        int sceneIndex = maps[currentmap].scene;
         if (range)
         {
-            properties["range"] = 1;
             properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
             properties["bots"] = 1;
             properties["mode"] = (int)MatchMode.FreeForAll;
             LoadingScreen.Show("SHOOTING RANGE", "FIRST CAP", "");
+            sceneIndex = SceneUtility.GetBuildIndexByScenePath(Manager.RangeScenePath);
+            if (sceneIndex < 0)
+            {
+                starting = false;
+                LoadingScreen.Fail("SHOOTING RANGE SCENE IS MISSING");
+                return;
+            }
         }
         else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(capshotMode));
-        StartGameResult result = await NetworkSession.Practice(properties, maps[currentmap].scene);
+        StartGameResult result = await NetworkSession.Practice(properties, sceneIndex);
         starting = false;
         if (!result.Ok)
         {
