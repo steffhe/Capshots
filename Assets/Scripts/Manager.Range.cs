@@ -15,6 +15,7 @@ public partial class Manager
     private int targetDistance = 8;
     private bool movingTarget, freeRange, changingScene, offerMatch;
     private float hintUntil, offerAfter;
+    private bool playDrillComplete;
     private PlayerRef targetAwaitingPickup;
     private const int TutorialShots = 4;
     public bool NeedsTutorialPickup => InRange && !freeRange && rangeCaps == TutorialShots - 1;
@@ -185,6 +186,7 @@ public partial class Manager
         targetAwaitingPickup = PlayerRef.None;
         Launcher.myProfile.completedRangeDrill = true;
         Data.SaveProfile(Launcher.myProfile);
+        playDrillComplete = true;
         offerMatch = true;
         offerAfter = Time.unscaledTime + 4f;
     }
@@ -216,6 +218,11 @@ public partial class Manager
 
     private void UpdateRangeHud()
     {
+        if (playDrillComplete)
+        {
+            playDrillComplete = false;
+            MenuAudio.DrillCompleted();
+        }
         if (rangeTitle == null)
         {
             var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);

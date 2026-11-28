@@ -113,6 +113,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (NetworkSession.IsPractice(Runner) && NetworkSession.MatchProperties(Runner).ContainsKey("range")) BuildRange();
         InitializeUI();
+        MenuAudio.Create(playMusic: false);
+        if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
         if (mapcam != null)
         {

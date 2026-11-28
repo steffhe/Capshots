@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// Plays MenuAudio's blips for one button (or slider, toggle, ...): pointed at, picked with a
+// Plays MenuAudio's blips for one button or toggle: pointed at, picked with a
 // controller, pressed
 public class MenuSoundHook : MonoBehaviour, IPointerEnterHandler, ISelectHandler
 {
@@ -26,11 +26,5 @@ public class MenuSoundHook : MonoBehaviour, IPointerEnterHandler, ISelectHandler
         if (MenuNavigation.UsingGamepad && selectable != null && selectable.IsInteractable()) MenuAudio.Hovered();
     }
 
-    private void OnPressed()
-    {
-        Text label = GetComponentInChildren<Text>();
-        string text = label != null ? label.text.ToUpperInvariant() : "";
-        bool goingBack = text.Contains("BACK") || text.Contains("DONE") || text.Contains("CLOSE") || text.Contains("CANCEL");
-        MenuAudio.Pressed(goingBack);
-    }
+    private void OnPressed() => MenuAudio.Pressed();
 }

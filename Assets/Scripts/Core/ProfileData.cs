@@ -2,6 +2,8 @@
 [System.Serializable]
 public class ProfileData
 {
+    public const string DefaultUsername = "DEFAULT USERNAME";
+
     public string username;
     public int level;
     public int xp;
@@ -15,7 +17,7 @@ public class ProfileData
 
     public ProfileData()
     {
-        this.username = "DEFAULT USERNAME";
+        this.username = DefaultUsername;
         this.level = 0;
         this.xp = 0;
         // About 11 cm of mouse travel for a full turn at 800 DPI (Look.DegreesPerCount): fine enough to
