@@ -19,6 +19,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 - Personality by bot slot: Balanced, Rusher, Sniper, Grenadier (`BotLogic.Personality`).
 - Form choice by distance: `ShotgunRange` 9 m, `PistolRange` 18 m, `SniperRange` 40 m thresholds in `BotLogic`.
 - Bot shots use `Weapon.BotRaycast` (no lag-compensation rewind needed on the host).
+- Bots briefly crouch during fights and slide while sprinting between fights or closing on an enemy along a clear stretch of NavMesh. Harder bots use both moves more often. The Shooting Range dummy uses its scripted movement.
 - Bots go for nearby caps in Cap Grab modes and throw grenades at mid range.
 
 ## Modifying safely

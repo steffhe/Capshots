@@ -3,6 +3,18 @@ using UnityEngine;
 
 public class BotLogicTests
 {
+    [Test]
+    public void HarderBotsUseMovementManeuversMoreOften()
+    {
+        float easy = BotLogic.SkillFor(BotLogic.Easy).maneuverIntervalScale;
+        float normal = BotLogic.SkillFor(BotLogic.Normal).maneuverIntervalScale;
+        float hard = BotLogic.SkillFor(BotLogic.Hard).maneuverIntervalScale;
+
+        Assert.Greater(easy, normal);
+        Assert.Greater(normal, hard);
+        Assert.Greater(hard, 0f);
+    }
+
     #region Room filling
 
     [TestCase(0, 1, 8, 0)]

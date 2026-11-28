@@ -8,8 +8,9 @@ using UnityEngine.AI;
 // What it does: heads for the nearest enemy along the map's walkable paths (BotNavigation), and once
 // it can see one, turns to aim (with a reaction delay and some aim error that settles the longer it
 // tracks), sidesteps, keeps a sensible distance for its gun form and fires when on target, with the odd
-// plasma grenade at mid range. On Normal and Hard (BotLogic.Skill.tactical) it also backs off into
-// cover to heal when badly hurt. With the scoped form it holds its ground.
+// plasma grenade at mid range. It briefly ducks during fights and slides along clear approaches.
+// On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt.
+// With the scoped form it holds its ground.
 [DisallowMultipleComponent]
 public class BotBrain : MonoBehaviour
 {
@@ -66,6 +67,9 @@ public class BotBrain : MonoBehaviour
     // Sidestepping while fighting
     private float strafeDirection = 1f;
     private float nextStrafeChangeAt;
+    private float nextCrouchAt;
+    private float crouchUntil;
+    private float nextSlideAt;
 
     // Getting unstuck
     private Vector3 stuckCheckPosition;
@@ -112,6 +116,8 @@ public class BotBrain : MonoBehaviour
         // A short pause after spawning, like a person getting their bearings
         nextScanAt = Time.time + Random.Range(0.2f, 0.6f);
         nextGrenadeAt = Time.time + Random.Range(3f, 6f);
+        nextCrouchAt = Time.time + Random.Range(0.5f, 1.5f);
+        nextSlideAt = Time.time + Random.Range(1.5f, 3f);
         grenadeHeldUntil = 0f;
 
         int shootable = weapon != null ? weapon.canBeShot.value : ~0;
@@ -213,6 +219,7 @@ public class BotBrain : MonoBehaviour
         // Sprinting only works going forwards
         sprint &= data.Move.y > 0.7f;
         data.Buttons.Set(InputButton.Sprint, sprint);
+        ApplyMovementManeuvers(ref data, now, fighting, targetDistance, moveDirection);
 
         if (jumpNextTick)
         {
@@ -278,6 +285,50 @@ public class BotBrain : MonoBehaviour
         else reloadNextTick = false;
 
         return data;
+    }
+
+    private void ApplyMovementManeuvers(ref PlayerInputData data, float now, bool fighting, float targetDistance, Vector3 moveDirection)
+    {
+        if (!player.IsGrounded || jumpNextTick) return;
+
+        // Crouch is a toggle. Let the sprint input stand the bot up during a retreat or chase.
+        if (crouchUntil > 0f)
+        {
+            if (!player.IsCrouched) crouchUntil = 0f;
+            else if (now >= crouchUntil && !data.Buttons.IsSet(InputButton.Sprint))
+            {
+                data.Buttons.Set(InputButton.Crouch, true);
+                crouchUntil = now + 0.2f; // Retry if a low ceiling blocked standing up.
+            }
+            return;
+        }
+
+        if (player.IsCrouched) return; // Includes an active slide.
+
+        bool forward = data.Move.y >= 0.65f;
+        bool slideOpportunity = fighting ? !retreating && targetDistance >= 6f && targetDistance <= 24f
+            : data.Buttons.IsSet(InputButton.Sprint);
+        if (now >= nextSlideAt && forward && slideOpportunity &&
+            player.HorizontalSpeed >= player.WalkSpeed * 0.55f && BotNavigation.Ready)
+        {
+            Vector3 feet = player.transform.position + Vector3.up * player.bodyBottom;
+            nextSlideAt = now + 0.3f;
+            if (BotNavigation.CanWalkStraight(feet, feet + moveDirection.normalized * 8f))
+            {
+                data.Buttons.Set(InputButton.Sprint, true);
+                data.Buttons.Set(InputButton.Slide, true);
+                nextSlideAt = now + Random.Range(3.5f, 6f) * skill.maneuverIntervalScale;
+                nextCrouchAt = Mathf.Max(nextCrouchAt, now + 1.25f);
+                return;
+            }
+        }
+
+        if (fighting && !retreating && now >= Mathf.Max(nextCrouchAt, fireAllowedAt))
+        {
+            data.Buttons.Set(InputButton.Crouch, true);
+            crouchUntil = now + Random.Range(0.55f, 0.95f);
+            nextCrouchAt = now + Random.Range(2.4f, 4.2f) * skill.maneuverIntervalScale;
+        }
     }
 
     #region Seeing enemies
