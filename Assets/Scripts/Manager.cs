@@ -193,12 +193,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // camera has finished lingering on the body
         bool alive = Player.Local != null;
         bool showMap = !alive && !DeathCam.Active;
-        if (mapcam.activeSelf != showMap && !matchEnded) mapcam.SetActive(showMap);
+        if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && !matchEnded;
+        bool showHud = alive && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score stay up while dead, until the end of match banner
-        bool showClock = !matchEnded && !InRange;
+        bool showClock = (!matchEnded || showingFinalPlay) && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
@@ -799,8 +799,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         AwardMatchXp();
 
-        // A countdown stops at zero; a clock counting up stops where it is
-        if (HasTimeLimit) currentMatchTime = 0;
+        // Show the authoritative final clock during the last play.
+        currentMatchTime = MatchTime;
         RefreshTimerUI();
 
         // Banner, results, then back to the menu (Manager.Presentation.cs). The host stays on the

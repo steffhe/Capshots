@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 // How a match opens and closes for the local player:
 // - Intro: the loading screen fades away and the map's name and rules slide in.
-// - Ending: everyone freezes where they stand, the world drains of colour and a big VICTORY /
+// - Ending: the final play gets a brief hold, then the world drains of colour and a VICTORY /
 //   DEFEAT banner shows. Then the screen fades to the match awards, one by one with each winner's
 //   drone (AwardStage) to triumphant music, then to the results (title, scoreboard, the XP earned
 //   filling the level bar, the vote or a countdown) to the menu's music (MatchMusic), and finally on
@@ -15,10 +15,12 @@ using UnityEngine.UI;
 public partial class Manager
 {
     // How long everyone stays frozen on the result banner before the cut to the results
+    private const float FinalPlayTime = 0.75f;
     private const float BannerTime = 3.2f;
-    private const float CutFadeTime = 0.35f;
+    private const float BannerRevealTime = 0.65f;
+    private const float CutFadeTime = 0.5f;
     // The host removes the bodies just after everyone has cut away from the frozen match
-    private const float DespawnDelay = BannerTime + CutFadeTime + 0.3f;
+    private const float DespawnDelay = FinalPlayTime + BannerTime + CutFadeTime + 0.3f;
     private const float ResultsTime = 10f;
 
     // XP earned this match and the reason for the last award (the result), for the results screen
@@ -28,6 +30,8 @@ public partial class Manager
     private int xpStartXp;
 
     private Volume endVolume;
+    private bool showingFinishView;
+    private bool showingFinalPlay;
 
     // Where the level bar starts on the results screen: the profile as the match began
     private void RememberStartingXp()
@@ -39,6 +43,8 @@ public partial class Manager
 
     #region Intro
 
+    private Coroutine introRoutine;
+
     private void PlayIntro()
     {
         LoadingScreen.Hide(0.3f);
@@ -49,7 +55,7 @@ public partial class Manager
             ShowMessage(HasStateAuthority ? "YOU'RE THE HOST NOW" : "NEW HOST: THE MATCH GOES ON", false, PopupQueue.Kind.Urgent);
             return;
         }
-        StartCoroutine(IntroBanner());
+        introRoutine = StartCoroutine(IntroBanner());
     }
 
     private IEnumerator IntroBanner()
@@ -128,10 +134,18 @@ public partial class Manager
         popups.Clear();
         if (xpPopup != null) xpPopup.gameObject.SetActive(false);
         leaderboard.gameObject.SetActive(false);
+        if (introRoutine != null) StopCoroutine(introRoutine);
+        introRoutine = null;
         GameObject intro = GameObject.Find(HudPaths.MapIntro);
         if (intro != null) Destroy(intro);
         // The end music is made while everyone is frozen on the banner, ready for the awards
         MatchMusic.Prepare();
+
+        // Keep the last hit or pickup visible before bringing in the result.
+        showingFinishView = showingFinalPlay = true;
+        yield return new WaitForSecondsRealtime(FinalPlayTime);
+        showingFinalPlay = false;
+        MenuAudio.MatchFinished();
 
         string kicker, title, subtitle;
         Color titleColor;
@@ -140,12 +154,12 @@ public partial class Manager
         // 1. Frozen in place: drain the colour and show the result over the match
         endVolume = CreateEndVolume();
         RectTransform banner = BuildBanner(kicker, title, titleColor, subtitle, out CanvasGroup bannerGroup, out RectTransform band, out Text titleText);
-        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.45f)
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / BannerRevealTime)
         {
-            float e = 1f - Mathf.Pow(1f - t, 3f);
-            bannerGroup.alpha = Mathf.Clamp01(t * 2f);
-            band.localScale = new Vector3(1f, e, 1f);
-            titleText.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.35f, 1f, e);
+            float e = Mathf.SmoothStep(0f, 1f, t);
+            bannerGroup.alpha = e;
+            band.localScale = new Vector3(1f, Mathf.Lerp(0.9f, 1f, e), 1f);
+            titleText.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, e);
             endVolume.weight = e;
             yield return null;
         }
@@ -153,7 +167,7 @@ public partial class Manager
         band.localScale = titleText.rectTransform.localScale = Vector3.one;
         endVolume.weight = 1f;
 
-        yield return new WaitForSecondsRealtime(BannerTime - 0.45f);
+        yield return new WaitForSecondsRealtime(BannerTime - BannerRevealTime);
 
         // 2. Fade to black and cut to the map camera
         Image black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
@@ -161,8 +175,10 @@ public partial class Manager
         black.raycastTarget = true;
         yield return FadeImage(black, 0f, 1f, CutFadeTime);
 
+        showingFinishView = false;
         Destroy(banner.gameObject);
         endVolume.weight = 0f;
+        DeathCam.End();
         if (Player.Local != null && Player.Local.cameraParent != null) Player.Local.cameraParent.SetActive(false);
         mapcam.SetActive(true);
 

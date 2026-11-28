@@ -13,7 +13,7 @@ public class MenuAudio : MonoBehaviour
     private const float ScanInterval = 0.3f;
 
     private static MenuAudio instance;
-    private static AudioClip music, hover, click, drillComplete;
+    private static AudioClip music, hover, click, drillComplete, matchFinish;
 
     private AudioSource musicSource, uiSource;
     private float fade;
@@ -134,6 +134,11 @@ public class MenuAudio : MonoBehaviour
         if (instance != null) instance.uiSource.PlayOneShot(drillComplete, UiLevel * 0.7f);
     }
 
+    internal static void MatchFinished()
+    {
+        if (instance != null) instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
+    }
+
     #region Clips
 
     private static void BuildUiClips()
@@ -148,6 +153,8 @@ public class MenuAudio : MonoBehaviour
         click = Make("Menu Press", rate, 0.045f, t => Tap(t, 1150f, 1450f, 0.045f, 0.004f, 95f));
         drillComplete = Make("Range Drill Complete", rate, 0.42f, t =>
             Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));
+        matchFinish = Make("Match Finish", rate, 0.5f, t =>
+            Chime(t, 261.63f) + Chime(t - 0.10f, 392f) + Chime(t - 0.18f, 523.25f));
     }
 
     private static float Tap(float t, float start, float end, float length, float attack, float decay)
