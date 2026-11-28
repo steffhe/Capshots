@@ -33,7 +33,7 @@ public class ControlsHint : MonoBehaviour
     }
 
     // A gamepad is plugged in and no mouse moved more recently
-    private static bool UsingGamepad()
+    internal static bool UsingGamepad()
     {
         Gamepad pad = Gamepad.current;
         if (pad == null) return false;
@@ -44,7 +44,7 @@ public class ControlsHint : MonoBehaviour
         return padTime > other;
     }
 
-    private static string Key(InputAction action) => GameInput.BindingText(action, GameInput.KeyboardBindingIndex(action));
+    internal static string Key(InputAction action) => GameInput.BindingText(action, GameInput.KeyboardBindingIndex(action));
 
     private void Build(RectTransform rect, bool gamepad)
     {
@@ -95,7 +95,7 @@ public class ControlsHint : MonoBehaviour
     }
 
     // WASD, or whatever the four move keys are bound to now
-    private static string MoveKeys()
+    internal static string MoveKeys()
     {
         int[] parts = GameInput.MovePartIndices();
         if (parts.Length < 4) return "WASD";

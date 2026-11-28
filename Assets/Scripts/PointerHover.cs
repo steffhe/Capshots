@@ -1,8 +1,8 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-// Tells whoever added it when the pointer moves onto or off this UI element
-public class PointerHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+// Controller focus previews the same item as pointer hover.
+public class PointerHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
 {
     public System.Action Entered, Exited;
 
@@ -16,4 +16,12 @@ public class PointerHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHan
 
     public void OnPointerEnter(PointerEventData eventData) => Entered?.Invoke();
     public void OnPointerExit(PointerEventData eventData) => Exited?.Invoke();
+    public void OnSelect(BaseEventData eventData)
+    {
+        if (MenuNavigation.UsingGamepad) Entered?.Invoke();
+    }
+    public void OnDeselect(BaseEventData eventData)
+    {
+        if (MenuNavigation.UsingGamepad) Exited?.Invoke();
+    }
 }

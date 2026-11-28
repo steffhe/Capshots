@@ -20,9 +20,10 @@ public class OptionPicker : MonoBehaviour
 
     private Button owner;
     private Action<int> onPick;
+    private Action<int> onPreview;
 
     // Opens the list for owner (the option's button). onPick gets the index of the choice picked.
-    public static void Open(Button owner, string[] options, int selected, Action<int> onPick)
+    public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null)
     {
         Close();
         if (owner == null || options == null || options.Length == 0) return;
@@ -46,6 +47,7 @@ public class OptionPicker : MonoBehaviour
         OptionPicker picker = cover.AddComponent<OptionPicker>();
         picker.owner = owner;
         picker.onPick = onPick;
+        picker.onPreview = onPreview;
         open = picker;
 
         // Where the button is, in the cover's space
@@ -90,6 +92,8 @@ public class OptionPicker : MonoBehaviour
             Button button = row.GetComponent<Button>();
             UITheme.StyleButtonBackground(button, i == selected ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 6f);
             button.onClick.AddListener(() => picker.Pick(index));
+            if (onPreview != null)
+                PointerHover.Add(row, () => picker.Preview(index), () => picker.Preview(-1));
             rows[i] = button;
 
             Text label = UITheme.NewText("Label", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
@@ -110,15 +114,22 @@ public class OptionPicker : MonoBehaviour
         MenuNavigation.Focus(rows[Mathf.Clamp(selected, 0, rows.Length - 1)]);
     }
 
+    private void Preview(int index)
+    {
+        if (open == this) onPreview?.Invoke(index);
+    }
+
     public static void Close()
     {
         if (open == null) return;
         closedFrame = Time.frameCount;
         Button owner = open.owner;
         // Gone at once (not at the end of the frame), so a controller's selection can't stay on it
-        open.gameObject.SetActive(false);
-        Destroy(open.gameObject);
+        OptionPicker closing = open;
         open = null;
+        closing.onPreview?.Invoke(-1);
+        closing.gameObject.SetActive(false);
+        Destroy(closing.gameObject);
         // A controller goes back to the option's button
         MenuNavigation.Focus(owner);
     }

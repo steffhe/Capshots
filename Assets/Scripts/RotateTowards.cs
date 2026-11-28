@@ -13,13 +13,24 @@ public class RotateTowards : MonoBehaviour
     private const float GamepadTurnSpeed = 10f;
 
     private Quaternion restingRotation;
+    private Quaternion transitionFrom;
+    private bool customizing;
+    private float transitionAge = TransitionTime;
+    private const float TransitionTime = 0.35f;
     private void Awake() => restingRotation = transform.localRotation;
 
     void Update()
     {
-        if (MenuScenery.Turnable)
+        if (customizing != MenuScenery.Turnable)
         {
-            transform.localRotation = restingRotation;
+            customizing = MenuScenery.Turnable;
+            transitionFrom = transform.localRotation;
+            transitionAge = 0f;
+        }
+        transitionAge += Time.unscaledDeltaTime;
+        if (customizing)
+        {
+            transform.localRotation = BlendPose(restingRotation);
             return;
         }
         if (Camera.main == null || plane == null) return;
@@ -55,10 +66,21 @@ public class RotateTowards : MonoBehaviour
             Vector3 look = pointToLook - transform.position;
             if (look.sqrMagnitude < 1e-6f) return;
             Quaternion target = Quaternion.LookRotation(look);
-            transform.rotation = smooth
+            if (transitionAge < TransitionTime)
+            {
+                Quaternion localTarget = transform.parent != null ? Quaternion.Inverse(transform.parent.rotation) * target : target;
+                transform.localRotation = BlendPose(localTarget);
+            }
+            else transform.rotation = smooth
                 ? Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * GamepadTurnSpeed))
                 : target;
         }
+    }
+
+    private Quaternion BlendPose(Quaternion target)
+    {
+        return transitionAge >= TransitionTime ? target :
+            Quaternion.Slerp(transitionFrom, target, Mathf.SmoothStep(0f, 1f, transitionAge / TransitionTime));
     }
 
     // Where on the screen the selected button's middle is, if a button is selected and showing

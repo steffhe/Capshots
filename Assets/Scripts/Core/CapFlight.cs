@@ -19,10 +19,10 @@ public static class CapFlight
         return p + side * sway;
     }
 
-    // How far it has turned end over end (degrees): three whole turns, slowing to land upright
+    // Two end-over-end turns, easing out as the cap reaches its hover height.
     public static float Tumble(float s)
     {
         s = Mathf.Clamp01(s);
-        return 1080f * (1f - (1f - s) * (1f - s) * (1f - s));
+        return 720f * (1f - (1f - s) * (1f - s));
     }
 }

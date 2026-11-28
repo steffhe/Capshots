@@ -4,7 +4,7 @@ using UnityEngine.UI;
 // The main menu's front page, rearranged at runtime on top of the scene's column:
 //  - QUICK PLAY first, big and the only primary (accent) button, so a new player's eye goes
 //    straight to it. Under it, "play with friends": the room list and creating a match, side by side.
-//  - PRACTICE VS BOTS, with a line saying what it is, then Settings and Quit (not in a browser).
+//  - The offline row pairs Practice vs Bots with the range, above Settings and Quit.
 //  - CUSTOMIZE DRONE under the drone in the scene, saying what it changes, with a NEW badge while
 //    there are hats unlocked since Customize was last opened.
 //  - The player's name, level and XP on a card of their own in the top right, with a pencil
@@ -22,7 +22,7 @@ public partial class Launcher
     private GameObject newHatsBadge;
     private RectTransform profileCard;
     private Button editNameButton;
-    private Button practiceButton;
+    private Button rangeButton;
 
     // Finds a button in the main column by (part of) its label
     private Button ColumnButton(string labelPart)
@@ -46,7 +46,6 @@ public partial class Launcher
         Button roomList = ColumnButton("ROOM");
         Button create = ColumnButton("CREATE");
         Button practice = ColumnButton("PRACTICE");
-        practiceButton = practice;
         Button customize = ColumnButton("CUSTOMIZE");
         Button template = roomList != null ? roomList : practice;
         if (template == null) return;
@@ -63,25 +62,21 @@ public partial class Launcher
         // "Or play with friends": the room list and creating a match, side by side
         if (roomList != null && create != null)
         {
-            RectTransform caption = ColumnBlock(tabMain, "Friends Caption", index++, 18f);
-            Text captionText = UITheme.NewText("Text", caption, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-            captionText.text = "OR PLAY WITH FRIENDS";
-            UITheme.AddRule(captionText);
+            AddHomeCaption("Friends Caption", index++, "OR PLAY WITH FRIENDS");
 
             RectTransform row = ColumnBlock(tabMain, "Friends", index++, FriendsRowHeight);
             HalfOf(roomList, row, 0f, 0.5f, "ROOM LIST");
             HalfOf(create, row, 0.5f, 1f, "CREATE MATCH");
         }
 
-        // A little space before the rest
-        ColumnBlock(tabMain, "Gap", index++, 6f);
-
         if (practice != null)
         {
+            AddHomeCaption("Offline Caption", index++, "OR PLAY OFFLINE");
             RectTransform row = ColumnBlock(tabMain, "Practice", index++, PracticeHeight);
-            Button range = CopyButton(template, row, "Shooting Range", () => StartPractice(true));
             HalfOf(practice, row, 0f, 0.5f, "PRACTICE VS BOTS");
-            HalfOf(range, row, 0.5f, 1f, myProfile.completedRangeDrill ? "SHOOTING RANGE" : "RANGE TUTORIAL");
+            rangeButton = CopyButton(template, row, "Shooting Range", () => StartPractice(true));
+            UITheme.StyleButton(rangeButton, UITheme.ButtonStyle.Secondary, 17);
+            HalfOf(rangeButton, row, 0.5f, 1f, myProfile.completedRangeDrill ? "SHOOTING RANGE" : "RANGE TUTORIAL");
         }
 
         if (customize != null) BuildCustomizeButton(customize);
@@ -94,6 +89,14 @@ public partial class Launcher
         WireHomeNavigation(anchor);
         MenuNavigation.Home = quickPlayButton;
         MenuNavigation.Focus(quickPlayButton);
+    }
+
+    private void AddHomeCaption(string name, int index, string title)
+    {
+        RectTransform caption = ColumnBlock(tabMain, name, index, 18f);
+        Text label = UITheme.NewText("Text", caption, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        label.text = title;
+        UITheme.AddRule(label);
     }
 
     // A controller's way round the front page, set out by hand. Unity's automatic navigation picks
@@ -141,10 +144,10 @@ public partial class Launcher
             }
         }
 
-        // Customize, out under the drone: left goes back to the column, to Practice if it's there
+        // Customize sits to the right of the offline row.
         if (customize != null)
         {
-            Selectable back = practiceButton != null ? practiceButton : rows[0][0];
+            Selectable back = rangeButton != null ? rangeButton : rows[0][0];
             customize.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = back };
         }
         // The edit button: down goes back to Quick Play

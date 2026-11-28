@@ -34,10 +34,11 @@ public class CustomizeMenu : MenuPanel
         public Text status;
     }
     private readonly List<HatRow> hatRows = new List<HatRow>();
-    // The locked hat shown on the main menu's player model (-1: the hat worn), and the one last
+    // The hat shown on the main menu's player model (-1: the hat worn), and the locked one last
     // clicked, which stays shown when the pointer moves off it
     private int previewing = -1;
     private int pinned = -1;
+    private int pinnedFace = -1;
     // The level hats were last looked at, before this opening: hats unlocked since are marked NEW
     private int seenLevel;
     // What was selected when the panel opened (its button), to go back to with a controller
@@ -119,6 +120,7 @@ public class CustomizeMenu : MenuPanel
     {
         pinned = -1;
         Preview(-1);
+        pinnedFace = -1;
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
@@ -134,8 +136,6 @@ public class CustomizeMenu : MenuPanel
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
         // The controller's B closes the panel, in the main menu and the pause menu
         if (!OptionPicker.Showing && MenuNavigation.TakeBack()) { Close(); return; }
-        // With a controller, a locked hat is previewed while it's selected (as pointing at it does)
-        if (inMainMenu && MenuNavigation.UsingGamepad) PreviewSelected();
         if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  ·  TURN YOUR DRONE" : "DRAG  ·  TURN YOUR DRONE";
         // In the main menu, Esc closes the panel (in a match it unpauses, closing it as above)
         if (inMainMenu && !OptionPicker.Showing)
@@ -229,7 +229,7 @@ public class CustomizeMenu : MenuPanel
     {
         HatRow row = new HatRow { hat = hat };
         GameObject button = NewButton(parent, "", () => ClickHat(row.hat));
-        if (inMainMenu) PointerHover.Add(button, () => { if (!IsUnlocked(row.hat)) Preview(row.hat); }, () => Preview(pinned));
+        if (inMainMenu) PointerHover.Add(button, () => Preview(row.hat), () => Preview(pinned));
         float width = (ColumnWidth - HatColumnGap) / 2f;
         float x = (column == 0 ? -1f : 1f) * (width + HatColumnGap) / 2f;
         Place(button, new Vector2(x, y), new Vector2(width, RowStep - 4f));
@@ -243,17 +243,6 @@ public class CustomizeMenu : MenuPanel
         row.status = UITheme.NewText("Status", button.transform, 14, UITheme.MutedText, TextAnchor.MiddleRight);
         UITheme.Inset(row.status.rectTransform, 14f, 14f);
         hatRows.Add(row);
-    }
-
-    private void PreviewSelected()
-    {
-        GameObject selected = UnityEngine.EventSystems.EventSystem.current != null ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject : null;
-        foreach (HatRow row in hatRows)
-        {
-            if (row.button.gameObject != selected) continue;
-            Preview(IsUnlocked(row.hat) ? pinned : row.hat);
-            return;
-        }
     }
 
     private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level);
@@ -274,12 +263,13 @@ public class CustomizeMenu : MenuPanel
         }
     }
 
-    // Shows a locked hat on the main menu's player model as a grey preview, or (-1) the hat worn again
+    // Unlocked hats use their normal appearance; locked hats use the translucent preview.
     private void Preview(int hat)
     {
+        if (hat == GameSettings.Hat) hat = -1;
         if (!inMainMenu || hat == previewing) return;
         previewing = hat;
-        PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, hat >= 0 ? hat : GameSettings.Hat, hat >= 0);
+        PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, hat >= 0 ? hat : GameSettings.Hat, hat >= 0 && !IsUnlocked(hat));
         Refresh();
     }
 
@@ -349,8 +339,7 @@ public class CustomizeMenu : MenuPanel
         });
     }
 
-    // A list of every face, in unlock order: the locked ones say the level they unlock at, and
-    // picking one of them does nothing
+    // Clicking a locked face pins its preview until Customize closes or another face is picked.
     private void PickFace(Button button)
     {
         int level = Launcher.myProfile.level;
@@ -361,9 +350,17 @@ public class CustomizeMenu : MenuPanel
         }
         OptionPicker.Open(button, options, GameSettings.Face, i =>
         {
-            if (Faces.IsUnlocked(i, level)) GameSettings.Face = i;
+            bool unlocked = Faces.IsUnlocked(i, level);
+            pinnedFace = unlocked ? -1 : i;
+            if (unlocked) GameSettings.Face = i;
             if (inMainMenu) Launcher.PreviewFace(i);
-        });
+        }, inMainMenu ? (System.Action<int>)PreviewFaceOption : null);
+    }
+
+    private void PreviewFaceOption(int index)
+    {
+        int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
+        Launcher.PreviewFace(index >= 0 ? index : fallback);
     }
 
     private Weapon PlayerWeapon()
