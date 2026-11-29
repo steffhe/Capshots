@@ -265,6 +265,8 @@ public class Player : NetworkBehaviour
         Position = transform.position,
         Pitch = Pitch,
         GunForm = ReplayGunForm,
+        Animation = weapon == null ? 0 : KillReplayClip.PackAnimation(weapon.EnergyFraction, weapon.ReloadProgress,
+            weapon.MorphProgress, weapon.PreviousForm),
         Sliding = Sliding,
         Yaw = transform.eulerAngles.y,
         Crouched = Crouched || Sliding,

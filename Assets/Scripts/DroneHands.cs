@@ -439,7 +439,7 @@ public class DroneHands : MonoBehaviour
             return;
         }
 
-        float reload = weapon != null ? weapon.ReloadProgress : -1f;
+        float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : -1f;
         float cooking = weapon != null ? weapon.CookProgress : -1f;
@@ -579,7 +579,7 @@ public class DroneHands : MonoBehaviour
         else if (spent)
         {
             // Flicked away, tumbling and shrinking to nothing
-            float t = (p - Flick) * (weapon != null ? weapon.CellSwapTime : 1.5f);
+            float t = (p - Flick) * (weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f);
             Vector3 local = tossStart + tossVelocity * t + Vector3.down * (4.9f * t * t);
             cell.position = root.TransformPoint(local);
             cell.rotation = hand.rotation * Quaternion.Euler(t * 900f, 0f, t * 400f);

@@ -68,6 +68,7 @@ public class Weapon : NetworkBehaviour
 
     private GameObject currentWeapon;
     // The gun model being shown, for the drone's hand-orbs
+    internal int PreviousForm { get; private set; } = -1;
     public GameObject GunModel => currentWeapon;
     private int shownIndex = -1;
     // The form whose model is showing, and when (Time.time) the last shot's effects played: for the
@@ -241,6 +242,7 @@ public class Weapon : NetworkBehaviour
         if (change != GunTransform.Change.None)
         {
             HasChangedForm = true;
+            PreviousForm = Equipped;
             Equipped = slot;
             ReloadTimer = TickTimer.None;
             ReloadQueued = false;
@@ -630,6 +632,10 @@ public class Weapon : NetworkBehaviour
         float spread = CurrentBloom();
         int pellets = Mathf.Max(1, gun.pellets);
         bool dealDamage = HasStateAuthority && Runner.IsForward;
+        bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.InRange;
+        if (recordReplay)
+            player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
+                input.Pitch, input.Yaw);
 
         // Scenery is hit with normal physics; players with their hitboxes, rewound to where they were
         // on the shooter's screen. Player bodies' own colliders are left out.
@@ -681,8 +687,12 @@ public class Weapon : NetworkBehaviour
                 }
             }
 
-            if (dealDamage && Manager.Instance != null && !Manager.Instance.InRange)
-                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint, surface, hitNormal, p > 0);
+            if (recordReplay)
+            {
+                var kind = !hitSomething ? KillReplayClip.ContactKind.Miss : !hitWorld ? KillReplayClip.ContactKind.Drone :
+                    BoundaryField.ContainsPoint(endPoint) ? KillReplayClip.ContactKind.Field : KillReplayClip.ContactKind.Scenery;
+                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint, surface, hitNormal, kind, p > 0);
+            }
 
             // Shots go through glass (it isn't in canBeShot), but crack or shatter the panes on the way
             if (dealDamage) OfficeGlass.Shoot(origin, bloom, hitDistance);
@@ -1197,42 +1207,65 @@ public class Weapon : NetworkBehaviour
 
         //gun fx
         if (currentWeapon != null)
-        {
-            currentWeapon.transform.Rotate(-gun.recoil, 0, 0);
-            currentWeapon.transform.position -= currentWeapon.transform.forward * gun.kickback;
-        }
+            KickModel(currentWeapon.transform, gun);
     }
 
-    // The muzzle flash: one light and one glowing core per player, made on the first shot and reused,
-    // faded out over the form's flashTime in Update (UpdateMuzzleFlash). It used to be a new light
-    // destroyed after 0.04 s, which at a low frame rate could vanish before it was ever drawn.
+    private readonly GunFlash flash = new GunFlash();
+    private int flashFrame = -1;
+    private float flashAt;
+
+    private Vector3 MuzzlePosition => lineRend != null ? lineRend.transform.position :
+        currentWeapon.transform.position + currentWeapon.transform.forward * 0.5f;
+
+    void MuzzleFlash(Gun gun)
+    {
+        if (currentWeapon == null) return;
+        flashAt = Time.time;
+        flashFrame = Time.frameCount;
+        flash.Fire(transform, gun, ShotColor(), currentWeapon.layer, HasInputAuthority && isAiming && gun.scopeViewmodelFov > 0f, flashAt);
+        UpdateMuzzleFlash();
+    }
+
+    void UpdateMuzzleFlash()
+    {
+        Transform model = currentWeapon != null ? currentWeapon.transform : null;
+        flash.Sample(Time.frameCount == flashFrame ? flashAt : Time.time, model, model != null ? MuzzlePosition : Vector3.zero);
+    }
+
+    internal static void KickModel(Transform model, Gun gun)
+    {
+        model.Rotate(-gun.recoil, 0f, 0f);
+        model.position -= model.forward * gun.kickback;
+    }
+    #endregion
+}
+
+internal sealed class GunFlash
+{
     Light flashLight;
     Transform flashCore;
     Renderer flashCoreRenderer;
     MaterialPropertyBlock flashBlock;
     float flashStart = -1f, flashDuration, flashPeak, flashCoreSize;
-    int flashFrame;
     Color flashColor;
 
-    Vector3 MuzzlePosition => lineRend != null ? lineRend.transform.position : currentWeapon.transform.position + currentWeapon.transform.forward * 0.5f;
 
-    void MuzzleFlash(Gun gun)
+    public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now)
     {
-        if (currentWeapon == null) return;
 
         if (flashLight == null)
         {
             // Under this body, so it goes with it
             GameObject flash = new GameObject("Muzzle Flash");
-            flash.transform.SetParent(transform, false);
+            flash.transform.SetParent(owner, false);
             flashLight = flash.AddComponent<Light>();
             flashLight.type = LightType.Point;
             flashLight.shadows = LightShadows.None;
 
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             core.name = "Muzzle Flash Core";
-            Destroy(core.GetComponent<Collider>());
-            core.transform.SetParent(transform, false);
+            Object.Destroy(core.GetComponent<Collider>());
+            core.transform.SetParent(owner, false);
             flashCoreRenderer = core.GetComponent<Renderer>();
             flashCoreRenderer.sharedMaterial = DroneBody.GlowMaterial;
             flashCoreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -1241,32 +1274,29 @@ public class Weapon : NetworkBehaviour
             flashBlock = new MaterialPropertyBlock();
         }
 
-        flashColor = ShotColor();
+        flashColor = color;
         flashPeak = gun.flashIntensity * Random.Range(0.85f, 1.15f);
         flashDuration = Mathf.Max(0.01f, gun.flashTime);
-        flashStart = Time.time;
-        flashFrame = Time.frameCount;
+        flashStart = now;
         flashLight.color = flashColor;
         flashLight.range = gun.flashRange;
         flashLight.enabled = true;
 
         // No core through the sniper scope: the gun model is enlarged to bring the scope to the eye, so
         // the core would sit right in front of it
-        bool scoped = HasInputAuthority && isAiming && gun.scopeViewmodelFov > 0f;
         flashCoreSize = scoped ? 0f : gun.flashSize;
         bool showCore = flashCoreSize > 0f;
         flashCore.gameObject.SetActive(showCore);
         // Drawn with the gun: the viewmodel camera's layer for your own, so walls never cut it off
-        if (showCore) flashCore.gameObject.layer = currentWeapon.layer;
-        UpdateMuzzleFlash();
+        if (showCore) flashCore.gameObject.layer = layer;
     }
 
     // Fades the muzzle flash, following the muzzle. Always shown for at least the frame it fired in.
-    void UpdateMuzzleFlash()
+    public void Sample(float now, Transform model, Vector3 muzzle)
     {
         if (flashLight == null || !flashLight.enabled) return;
-        float t = (Time.time - flashStart) / flashDuration;
-        if (currentWeapon == null || (t >= 1f && Time.frameCount > flashFrame))
+        float t = (now - flashStart) / flashDuration;
+        if (model == null || t >= 1f)
         {
             flashLight.enabled = false;
             flashCore.gameObject.SetActive(false);
@@ -1275,17 +1305,16 @@ public class Weapon : NetworkBehaviour
 
         float left = 1f - Mathf.Clamp01(t);
         left *= left;
-        Vector3 muzzle = MuzzlePosition;
         flashLight.transform.position = muzzle;
         flashLight.intensity = flashPeak * left;
 
         if (flashCoreSize > 0f)
         {
             // A bolt of plasma along the barrel, swelling a little as it burns out
-            Vector3 forward = currentWeapon.transform.forward;
+            Vector3 forward = model.forward;
             float size = flashCoreSize * (1f + 0.5f * (1f - left));
             flashCore.SetPositionAndRotation(muzzle + forward * size * 0.4f, Quaternion.LookRotation(forward));
-            flashCore.localScale = new Vector3(size, size, size * 1.8f) / Mathf.Max(0.0001f, transform.lossyScale.x);
+            flashCore.localScale = new Vector3(size, size, size * 1.8f) / Mathf.Max(0.0001f, flashCore.parent.lossyScale.x);
             Color glow = flashColor * (3f + flashPeak * 0.4f) * left;
             flashCoreRenderer.GetPropertyBlock(flashBlock);
             flashBlock.SetColor("_BaseColor", new Color(flashColor.r, flashColor.g, flashColor.b, 1f));
@@ -1294,5 +1323,4 @@ public class Weapon : NetworkBehaviour
             flashCoreRenderer.SetPropertyBlock(flashBlock);
         }
     }
-    #endregion
 }

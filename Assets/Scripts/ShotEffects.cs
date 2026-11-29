@@ -47,22 +47,26 @@ public class ShotEffects : MonoBehaviour
     // A scorch mark at point, facing out along normal, for 5 seconds
     public static void Mark(GameObject prefab, Vector3 point, Vector3 normal)
     {
+        if (prefab != null) Instance.PlaceMark(prefab, point, normal, Time.time);
+    }
+
+    internal void PlaceMark(GameObject prefab, Vector3 point, Vector3 normal, float now)
+    {
         if (prefab == null) return;
-        ShotEffects fx = Instance;
 
-        int i = fx.nextMark;
-        fx.nextMark = (i + 1) % MaxMarks;
+        int i = nextMark;
+        nextMark = (i + 1) % MaxMarks;
 
-        GameObject mark = fx.marks[i];
+        GameObject mark = marks[i];
         if (mark == null)
         {
-            mark = Instantiate(prefab, fx.transform);
-            fx.marks[i] = mark;
+            mark = Instantiate(prefab, transform);
+            marks[i] = mark;
         }
         mark.transform.position = point + normal * 0.001f;
         mark.transform.LookAt(point + normal);
         mark.SetActive(true);
-        fx.markExpiry[i] = Time.time + MarkLife;
+        markExpiry[i] = now + MarkLife;
     }
 
     public enum Surface { Default, Metal, Plaster, Dirt }

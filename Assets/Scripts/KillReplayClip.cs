@@ -9,7 +9,10 @@ internal sealed class KillReplayClip
     private const int LaunchOffset = FrameCount * 3;
     private const int WeaponOffset = LaunchOffset + 6;
     // Three tick samples per Vector3. Each integer fits exactly in a float.
-    public const int DataLength = WeaponOffset + (WindowTicks + 3) / 3;
+    private const int AnimationOffset = WeaponOffset + (WindowTicks + 3) / 3;
+    public const int DataLength = AnimationOffset + WindowTicks + 1;
+    // Each trigger adds its eye, authoritative muzzle and angles/key, once for all its pellets.
+    public const int MaxFrameData = DataLength + 3 * MaxShots;
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
@@ -88,7 +91,26 @@ internal sealed class KillReplayClip
         public Vector3 Eye, Position;
         public float Pitch, Yaw;
         public bool Crouched, Sliding, Aiming;
-        public int GunForm;
+        public int GunForm, Animation;
+    }
+
+    internal static int PackAnimation(float energy, float reload, float morph, int previousForm)
+    {
+        int cell = Mathf.RoundToInt(Mathf.Clamp01(energy) * 127f);
+        int swap = reload < 0f ? 0 : 1 + Mathf.RoundToInt(Mathf.Clamp01(reload) * 126f);
+        int change = morph < 0f ? 0 : 1 + Mathf.RoundToInt(Mathf.Clamp01(morph) * 126f);
+        return cell | (swap << 7) | (change << 14) | (((previousForm + 1) & 7) << 21);
+    }
+
+    internal int AnimationAt(int tick, bool victim) => (int)Frames[AnimationOffset + tick][victim ? 1 : 0];
+    internal static float Phase(int packed, int shift) => (((packed >> shift) & 127) - 1) / 126f;
+
+    public enum ContactKind { Miss, Scenery, Drone, Field }
+
+    internal struct FirePose
+    {
+        public Vector3 Eye, Muzzle, Angles;
+        public int Tick;
     }
 
     public sealed class History
@@ -99,6 +121,26 @@ internal sealed class KillReplayClip
         private int next, count;
         private readonly Queue<Shot> shots = new Queue<Shot>();
 
+        private readonly Queue<FirePose> triggers = new Queue<FirePose>();
+
+        public void RecordTrigger(int tick, Vector3 eye, Vector3 muzzle, float pitch, float yaw)
+        {
+            while (triggers.Count > 0 && tick - triggers.Peek().Tick > WindowTicks) triggers.Dequeue();
+            triggers.Enqueue(new FirePose { Tick = tick, Eye = eye, Muzzle = muzzle, Angles = new Vector3(pitch, yaw, 0f) });
+        }
+
+        public void CopyTriggers(List<Vector3> frames, int killTick, bool victim)
+        {
+            foreach (FirePose pose in triggers)
+            {
+                int tick = pose.Tick - killTick + WindowTicks;
+                if (tick < 0 || tick > WindowTicks) continue;
+                frames.Add(pose.Eye);
+                frames.Add(pose.Muzzle);
+                frames.Add(new Vector3(pose.Angles.x, pose.Angles.y, tick * 2 + (victim ? 1 : 0)));
+            }
+        }
+
         private struct Shot
         {
             public int Tick, Form, Contact;
@@ -106,10 +148,10 @@ internal sealed class KillReplayClip
             public Vector3 Impact;
         }
 
-        public void RecordShot(int tick, int form, Vector3 impact, ShotEffects.Surface surface, Vector3 normal, bool extraPellet = false)
+        public void RecordShot(int tick, int form, Vector3 impact, ShotEffects.Surface surface, Vector3 normal, ContactKind kind, bool extraPellet = false)
         {
             while (shots.Count > 0 && tick - shots.Peek().Tick > WindowTicks) shots.Dequeue();
-            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact, ExtraPellet = extraPellet, Contact = PackContact(surface, normal) });
+            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact, ExtraPellet = extraPellet, Contact = PackContact(surface, normal, kind) });
         }
 
         public void CopyShots(List<Vector4> destination, int killTick, bool victim)
@@ -148,26 +190,45 @@ internal sealed class KillReplayClip
     }
 
     // Four forms x 121 ticks x two shooters fit below 1024. The upper bits store
-    // the small surface effect and its dominant normal, exactly representable in a float.
+    // the contact type, surface and quantized normal, exactly representable in a float.
     private const int ContactStride = 1024;
-    private const int ExtraPelletFlag = 1 << 16;
+    private const int ExtraPelletFlag = 1 << 23;
     public static bool ExtraPellet(Vector4 shot) => ((int)shot.w & ExtraPelletFlag) != 0;
     private static int Contact(Vector4 shot) => ((int)shot.w & (ExtraPelletFlag - 1)) / ContactStride;
-    private static int PackContact(ShotEffects.Surface surface, Vector3 normal)
+    private static int PackContact(ShotEffects.Surface surface, Vector3 normal, ContactKind kind)
     {
-        if (surface == ShotEffects.Surface.Default) return 0;
-        int axis = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
-        if (Mathf.Abs(normal.z) > Mathf.Abs(normal[axis])) axis = 2;
-        return (int)surface * 6 + axis * 2 + (normal[axis] < 0f ? 1 : 0);
+        if (kind == ContactKind.Miss) return 0;
+        int material = kind == ContactKind.Drone ? 5 : kind == ContactKind.Field ? 6 : 1 + (int)surface;
+        // Octahedral encoding preserves sloped surfaces in ten bits.
+        normal /= Mathf.Max(0.00001f, Mathf.Abs(normal.x) + Mathf.Abs(normal.y) + Mathf.Abs(normal.z));
+        Vector2 uv = new Vector2(normal.x, normal.y);
+        if (normal.z < 0f)
+            uv = new Vector2((1f - Mathf.Abs(normal.y)) * Mathf.Sign(normal.x),
+                (1f - Mathf.Abs(normal.x)) * Mathf.Sign(normal.y));
+        int x = Mathf.RoundToInt((uv.x + 1f) * 15.5f);
+        int y = Mathf.RoundToInt((uv.y + 1f) * 15.5f);
+        return material | (x << 3) | (y << 8);
     }
 
-    public static ShotEffects.Surface ShotSurface(Vector4 shot) => (ShotEffects.Surface)(Contact(shot) / 6);
+    public static ContactKind Kind(Vector4 shot)
+    {
+        int material = Contact(shot) & 7;
+        return material == 0 ? ContactKind.Miss : material == 5 ? ContactKind.Drone :
+            material == 6 ? ContactKind.Field : ContactKind.Scenery;
+    }
+
+    public static ShotEffects.Surface ShotSurface(Vector4 shot) =>
+        Kind(shot) == ContactKind.Scenery ? (ShotEffects.Surface)((Contact(shot) & 7) - 1) : ShotEffects.Surface.Default;
+
     public static Vector3 ShotNormal(Vector4 shot)
     {
-        int face = Contact(shot) % 6;
-        Vector3 normal = Vector3.zero;
-        normal[face / 2] = face % 2 == 0 ? 1f : -1f;
-        return normal;
+        int packed = Contact(shot);
+        float x = ((packed >> 3) & 31) / 15.5f - 1f;
+        float y = ((packed >> 8) & 31) / 15.5f - 1f;
+        float z = 1f - Mathf.Abs(x) - Mathf.Abs(y);
+        if (z < 0f)
+            return new Vector3((1f - Mathf.Abs(y)) * Mathf.Sign(x), (1f - Mathf.Abs(x)) * Mathf.Sign(y), z).normalized;
+        return new Vector3(x, y, z).normalized;
     }
 
     public static int ShotTick(Vector4 shot) => ((int)shot.w % ContactStride) / 2 % (WindowTicks + 1);
@@ -210,6 +271,7 @@ internal sealed class KillReplayClip
             int sample = tick - WindowTicks + i;
             Pose attacker = i == WindowTicks ? killerNow : killer.ReplayHistory.At(sample, killerNow);
             Pose defender = i == WindowTicks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
+            clip.Frames[AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation, 0f);
             clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);
         }
         return clip;
@@ -236,6 +298,10 @@ internal sealed class KillReplayClip
 
     public void CaptureShots(History killer, History victim, int tick)
     {
+        var frames = new List<Vector3>(Frames);
+        killer.CopyTriggers(frames, tick, false);
+        victim.CopyTriggers(frames, tick, true);
+        Frames = frames.ToArray();
         var shots = new List<Vector4>();
         killer.CopyShots(shots, tick, false);
         victim.CopyShots(shots, tick, true);

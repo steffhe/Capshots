@@ -4,8 +4,9 @@ using UnityEngine;
 // The host sends death replays only to the victim and publishes the last playable kill at match end.
 public partial class Manager
 {
-    [Networked, Capacity(KillReplayClip.DataLength)] private NetworkArray<Vector3> FinalReplayFrames => default;
+    [Networked, Capacity(KillReplayClip.MaxFrameData)] private NetworkArray<Vector3> FinalReplayFrames => default;
     [Networked, Capacity(KillReplayClip.MaxShots)] private NetworkArray<Vector4> FinalReplayShots => default;
+    [Networked] private int FinalReplayFrameCount { get; set; }
     [Networked] private int FinalReplayShotCount { get; set; }
     [Networked] private int FinalReplayVictimGun { get; set; }
     [Networked] private int FinalReplayDeathFlags { get; set; }
@@ -29,7 +30,8 @@ public partial class Manager
     private void PublishFinalReplay()
     {
         if (lastKillReplay == null) return;
-        for (int i = 0; i < KillReplayClip.DataLength; i++)
+        FinalReplayFrameCount = lastKillReplay.Frames.Length;
+        for (int i = 0; i < FinalReplayFrameCount; i++)
             FinalReplayFrames.Set(i, lastKillReplay.Frames[i]);
         FinalReplayImpact = lastKillReplay.Impact;
         FinalReplayKiller = lastKillReplay.Killer;
@@ -46,7 +48,7 @@ public partial class Manager
 
     private KillReplayClip ReadFinalReplay()
     {
-        var frames = new Vector3[KillReplayClip.DataLength];
+        var frames = new Vector3[FinalReplayFrameCount];
         for (int i = 0; i < frames.Length; i++) frames[i] = FinalReplayFrames[i];
         var shots = new Vector4[FinalReplayShotCount];
         for (int i = 0; i < shots.Length; i++) shots[i] = FinalReplayShots[i];
@@ -107,7 +109,8 @@ private void RPC_DeathReplay(
         return;
 
     if (frames == null ||
-        frames.Length != KillReplayClip.DataLength)
+        frames.Length < KillReplayClip.DataLength || frames.Length > KillReplayClip.MaxFrameData ||
+        (frames.Length - KillReplayClip.DataLength) % 3 != 0)
         return;
 
     if (shots == null ||

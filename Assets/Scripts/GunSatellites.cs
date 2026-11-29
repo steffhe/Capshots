@@ -88,8 +88,8 @@ public class GunSatellites : MonoBehaviour
     private bool Dead => player != null && player.IsDead;
     private float LastShotTime => weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : displayShotTime;
     private bool Aiming => weapon != null ? weapon.isAiming : ReplayClock != null && ReplayClock.Aiming;
-    private float ReloadProgress => weapon != null ? weapon.ReloadProgress : -1f;
-    private float EnergyFraction => weapon != null ? weapon.EnergyFraction : 1f;
+    private float ReloadProgress => weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
+    private float EnergyFraction => weapon != null ? weapon.EnergyFraction : ReplayClock != null ? ReplayClock.Energy : 1f;
 
     // For a model that isn't a player in a match: owner is the model, gun the gun model it holds
     public static GunSatellites AttachToDisplay(Transform owner, GameObject gun, Gun form, Color color)
