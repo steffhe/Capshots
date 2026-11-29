@@ -27,9 +27,10 @@ public class KillSpark : MonoBehaviour
     private float flashIntensity = FlashIntensity;
     private bool zap = true;
 
-    public static void Spawn(Vector3 position, Vector3 push, Color color)
+    public static void Spawn(Vector3 position, Vector3 push, Color color, Transform parent = null)
     {
         GameObject root = new GameObject("Kill Spark");
+        if (parent != null) root.transform.SetParent(parent, false);
         root.transform.position = position;
         root.AddComponent<KillSpark>().Build(push, color);
     }

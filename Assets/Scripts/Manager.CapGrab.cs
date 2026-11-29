@@ -32,14 +32,15 @@ public partial class Manager
     }
 
     // Called for deaths that passed CapDrops, after spawning the hatless ragdoll.
-    public void DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap)
+    public Vector3 DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap)
     {
-        if (!HasStateAuthority) return;
+        if (!HasStateAuthority) return position;
         position = CapLanding(position, shotDirection);
         int id = ++capCounter;
         // A flying cap can't be taken until it lands, and its time on the ground starts then
         capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + CapPickup.FlightTime;
         RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), head);
+        return position;
     }
 
     // Where a knocked-off cap comes down: a little way on along the shot, if there's open floor there

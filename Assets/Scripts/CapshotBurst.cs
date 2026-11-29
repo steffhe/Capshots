@@ -36,9 +36,10 @@ public class CapshotBurst : MonoBehaviour
     private static Mesh starMesh;
     private static AudioClip popClip;
 
-    public static void Spawn(Vector3 position, Vector3 push, Color capColor)
+    public static void Spawn(Vector3 position, Vector3 push, Color capColor, Transform parent = null)
     {
         GameObject root = new GameObject("Capshot Burst");
+        if (parent != null) root.transform.SetParent(parent, false);
         root.transform.position = position;
         root.AddComponent<CapshotBurst>().Build(push, capColor);
     }

@@ -125,6 +125,8 @@ public class CapPickup : MonoBehaviour
     }
 
     // The cap tumbles along the shot direction and settles upright.
+    internal void ReplayFlight(float elapsed) => Fly(launchedAt + elapsed);
+
     private void Fly(float time)
     {
         float s = Mathf.Clamp01((time - launchedAt) / FlightTime);
