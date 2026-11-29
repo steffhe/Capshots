@@ -89,6 +89,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        StopReplay();
         DestroyEndVolume();
         BotNavigation.Clear();
     }
@@ -160,6 +161,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        StopReplay();
         GameSettings.HatChanged -= SendHat;
         GameSettings.FaceChanged -= SendFace;
         GameSettings.ColoursChanged -= OnColoursChanged;
@@ -188,6 +190,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void Update()
     {
         if (!ready) return;
+        UpdateDeathReplay();
 
         // The map camera shows while the local player is dead or the match is over, once the death
         // camera has finished lingering on the body
@@ -195,7 +198,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool showMap = !alive && !DeathCam.Active;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && (!matchEnded || showingFinalPlay);
+        bool showHud = alive && replayView == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score stay up while dead, until the end of match banner
         bool showClock = (!matchEnded || showingFinalPlay) && !InRange;
@@ -641,7 +644,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     }
 
     // Host only: a player died. Updates the score, tells everyone and schedules the respawn.
-    public void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot)
+    internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay)
     {
         if (!HasStateAuthority) return;
 
@@ -674,6 +677,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
             CountForAwards(killer, victim, weaponName, headshot, streak);
+            if (replay != null) lastKillReplay = replay;
         }
 
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
@@ -681,6 +685,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         ScheduleSpawn(victim, true);
         ScoreCheck();
+        if (State != GameState.Ending && replay != null && victim.IsRealPlayer && !IsBot(victim))
+            RPC_DeathReplay(victim, replay.Killer, replay.Victim, replay.GunForm, replay.Grenade, replay.Impact, replay.Frames);
     }
 
     // Host only: kills in a row without dying, and kills in quick succession, for each player
@@ -765,6 +771,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void EndMatch()
     {
         if (State == GameState.Ending) return;
+        PublishFinalReplay();
         State = GameState.Ending;
         pendingSpawns.Clear();
 
@@ -772,7 +779,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         ChooseVoteMaps();
         SendAwards();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay);
+        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? KillReplayClip.FinalDuration : 0f));
     }
 
     // A copy of the keys, so Stats can be changed while going through them

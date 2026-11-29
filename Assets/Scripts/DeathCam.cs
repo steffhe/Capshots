@@ -16,6 +16,8 @@ public class DeathCam : MonoBehaviour
 {
     // How long the camera stays on your body before the map view
     public const float LingerTime = 2.5f;
+    // Leave room for the replay within the normal respawn countdown.
+    private const float BeforeReplayLingerTime = 1.75f;
     private const float FadeTime = 0.22f;
     // Waiting this long for the ragdoll before giving up
     private const float TargetWait = 0.6f;
@@ -24,6 +26,7 @@ public class DeathCam : MonoBehaviour
     private const float Height = 1.4f;
 
     public static bool Active => instance != null;
+    internal static bool ReadyForReplay => instance == null || instance.spectating;
 
     private static DeathCam instance;
     // A ragdoll that turned up before the body went away
@@ -35,6 +38,7 @@ public class DeathCam : MonoBehaviour
     private Vector3 back;
     private float age;
     private float targetWaited;
+    private Canvas overlay;
     private Image fade;
     private bool fadingOut;
     private float fadeOutAge;
@@ -126,9 +130,9 @@ public class DeathCam : MonoBehaviour
         // A black overlay for the fade to the map view
         GameObject canvasObject = new GameObject("Death Camera Fade", typeof(Canvas));
         canvasObject.transform.SetParent(transform, false);
-        Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 50;
+        overlay = canvasObject.GetComponent<Canvas>();
+        overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlay.sortingOrder = 50;
         GameObject fadeObject = new GameObject("Fade", typeof(RectTransform), typeof(Image));
         fadeObject.transform.SetParent(canvasObject.transform, false);
         RectTransform rect = (RectTransform)fadeObject.transform;
@@ -177,6 +181,7 @@ public class DeathCam : MonoBehaviour
             return;
         }
 
+        overlay.enabled = !manager.IsReplaying;
         if (manager.MatchOver)
         {
             fade.color = Color.clear;
@@ -202,7 +207,8 @@ public class DeathCam : MonoBehaviour
 
         // Fade to black, then cut to the killer, or hand over to the map view (which shows once this
         // camera is gone)
-        if (!fadingOut && age >= LingerTime) fadingOut = true;
+        float linger = manager.HasPendingDeathReplay ? BeforeReplayLingerTime : LingerTime;
+        if (!fadingOut && age >= linger) fadingOut = true;
         if (fadingOut)
         {
             fadeOutAge += dt;

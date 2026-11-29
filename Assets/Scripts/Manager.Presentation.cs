@@ -141,9 +141,17 @@ public partial class Manager
         // The end music is made while everyone is frozen on the banner, ready for the awards
         MatchMusic.Prepare();
 
-        // Keep the last hit or pickup visible before bringing in the result.
+        // Keep the final score visible, then give everyone the same replay slot.
+        StopReplay();
+        pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         yield return new WaitForSecondsRealtime(FinalPlayTime);
+        if (HasFinalReplay)
+        {
+            StartReplay(ReadFinalReplay(), true);
+            yield return new WaitForSecondsRealtime(KillReplayClip.FinalDuration);
+            StopReplay();
+        }
         showingFinalPlay = false;
         MenuAudio.MatchFinished();
 

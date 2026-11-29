@@ -693,7 +693,8 @@ public class Weapon : NetworkBehaviour
             bool wasProtected = h.target.IsProtected;
             // A cap shot when the head took at least half of this shot's damage (see ShotRules.IsCapshot)
             bool capshot = ShotRules.IsCapshot(h.headDamage, h.damage);
-            bool killed = h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, h.point - h.target.transform.position);
+            bool killed = h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, h.point - h.target.transform.position,
+                null, new Vector3(input.Pitch, input.Yaw, 0f), origin);
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
             // did nothing, so it doesn't look like a miss.
             if (player.IsBot) continue;
