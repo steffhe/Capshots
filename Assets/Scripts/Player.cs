@@ -117,7 +117,8 @@ public class Player : NetworkBehaviour
     private DroneHands hands;
     private GunSatellites satellites;
     private HoverVisuals hoverVisuals;
-    private float stanceProgress;
+    private float stanceProgress, slidePoseProgress;
+    private Quaternion standingRotation;
     private Vector3 standingPosition, standingScale, standingHeadPosition, standingHeadScale;
     private string shownName;
 
@@ -389,6 +390,7 @@ public class Player : NetworkBehaviour
         }
 
         baseFOV = GameSettings.Fov;
+        standingRotation = standingCollider.transform.localRotation;
         standingPosition = standingCollider.transform.localPosition;
         standingScale = standingCollider.transform.localScale;
         standingHeadPosition = standingColliderHead.transform.localPosition;
@@ -627,12 +629,14 @@ public class Player : NetworkBehaviour
         if (isSliding)
         {
             Sliding = true;
-            SlideDirection = direction;
+            // Carry the sprint's actual travel direction into the slide, even during a turn.
+            Vector2 entryDirection = horizontal.magnitude > crouchSpeed ? horizontal.normalized : wish;
+            SlideDirection = new Vector3(entryDirection.x, 0f, entryDirection.y);
             SlideTimer = TickTimer.CreateFromSeconds(Runner, lengthOfSlide);
             if (!Crouched) SetCrouch(true);
             // A burst: at least the slide's own speed (with this gun), or faster if already going faster
             float slideStart = speed * slideModifier * LegacyStep * gunMultiplier;
-            horizontal = wish * Mathf.Max(horizontal.magnitude, slideStart);
+            horizontal = entryDirection * Mathf.Max(horizontal.magnitude, slideStart);
         }
 
         if (Sliding)
@@ -954,23 +958,30 @@ public class Player : NetworkBehaviour
     // body itself through them with NetworkTransform). The newest values are ahead of the drawn body:
     // for another player by the interpolation delay, about 100 ms, so they'd crouch visibly before
     // getting there, and before the hitboxes the shooter's shots are checked against do.
-    private PropertyReader<NetworkBool> crouchedReader;
+    private PropertyReader<NetworkBool> crouchedReader, slidingReader;
     private PropertyReader<float> pitchReader;
     private bool readersReady;
 
     private void SetUpRenderReaders()
     {
         crouchedReader = GetPropertyReader<NetworkBool>(nameof(Crouched));
+        slidingReader = GetPropertyReader<NetworkBool>(nameof(Sliding));
         pitchReader = GetPropertyReader<float>(nameof(Pitch));
         readersReady = true;
     }
 
     // Crouched as drawn: your own body's newest (predicted) value, another body's at the drawn moment
-    private bool RenderedCrouch()
+    private void RenderedStance(out bool crouched, out bool sliding)
     {
-        if (IsLocal || !readersReady || !TryGetSnapshotsBuffers(out NetworkBehaviourBuffer from, out NetworkBehaviourBuffer to, out float alpha)) return Crouched;
+        if (IsLocal || !readersReady || !TryGetSnapshotsBuffers(out NetworkBehaviourBuffer from, out NetworkBehaviourBuffer to, out float alpha)) {
+            crouched = Crouched;
+            sliding = Sliding;
+            return;
+        }
         (NetworkBool before, NetworkBool after) = crouchedReader.Read(from, to);
-        return alpha < 0.5f ? before : after;
+        crouched = alpha < 0.5f ? before : after;
+        (NetworkBool slideBefore, NetworkBool slideAfter) = slidingReader.Read(from, to);
+        sliding = alpha < 0.5f ? slideBefore : slideAfter;
     }
 
     // Where another body's gun points up or down at the drawn moment
@@ -984,7 +995,8 @@ public class Player : NetworkBehaviour
     // Shows the standing or crouching body to match the networked crouch, at the moment the body is drawn
     private void ApplyCrouchVisuals(bool force)
     {
-        bool crouched = RenderedCrouch();
+        RenderedStance(out bool crouched, out bool sliding);
+        float slideTarget = sliding ? 1f : 0f;
         float target = crouched ? 1f : 0f;
         if (force)
         {
@@ -993,10 +1005,12 @@ public class Player : NetworkBehaviour
             crouchingCollider.SetActive(false);
             crouchingColliderHead.SetActive(false);
         }
-        else if (stanceProgress == target) return;
+        else if (stanceProgress == target && slidePoseProgress == slideTarget) return;
 
         stanceProgress = force ? target : Mathf.MoveTowards(stanceProgress, target,
-            Time.deltaTime / (crouched ? 0.14f : 0.18f));
+            Time.deltaTime / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
+        slidePoseProgress = force ? slideTarget : Mathf.MoveTowards(slidePoseProgress, slideTarget,
+            Time.deltaTime / (sliding ? 0.10f : 0.18f));
         float blend = Mathf.SmoothStep(0f, 1f, stanceProgress);
         Transform body = standingCollider.transform;
         Transform head = standingColliderHead.transform;
@@ -1010,6 +1024,11 @@ public class Player : NetworkBehaviour
         Vector3 headPosition = Vector3.Lerp(standingHeadPosition, lowHead, blend);
         headPosition.y = Mathf.Lerp(standingHeadPosition.y * standingScale.y,
             lowHead.y * lowBody.localScale.y, blend) / body.localScale.y;
+        // Bank the shell back around the head so the cap stays over its hitbox.
+        float slideLean = -10f * Mathf.SmoothStep(0f, 1f, slidePoseProgress);
+        body.localRotation = standingRotation * Quaternion.Euler(slideLean, 0f, 0f);
+        Vector3 pivot = Vector3.Scale(body.localScale, headPosition);
+        body.localPosition += standingRotation * pivot - body.localRotation * pivot;
         head.localPosition = headPosition;
         Vector3 headScale = standingHeadScale;
         headScale.y *= standingScale.y / body.localScale.y;
