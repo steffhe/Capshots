@@ -117,7 +117,8 @@ public class Player : NetworkBehaviour
     private DroneHands hands;
     private GunSatellites satellites;
     private HoverVisuals hoverVisuals;
-    private bool appliedCrouch;
+    private float stanceProgress;
+    private Vector3 standingPosition, standingScale, standingHeadPosition, standingHeadScale;
     private string shownName;
 
     private Vector3 origin;
@@ -388,7 +389,10 @@ public class Player : NetworkBehaviour
         }
 
         baseFOV = GameSettings.Fov;
-        ApplyCrouchVisuals(true);
+        standingPosition = standingCollider.transform.localPosition;
+        standingScale = standingCollider.transform.localScale;
+        standingHeadPosition = standingColliderHead.transform.localPosition;
+        standingHeadScale = standingColliderHead.transform.localScale;
 
         // The player's colour (their team's in Team Deathmatch), for the body, hands, gun pieces and hat
         Color capColor = PlayerCap.ColorFor(ActorId);
@@ -407,6 +411,7 @@ public class Player : NetworkBehaviour
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
         // A hat, after the layers above are set so it's drawn like the head
         PutOnHat(WornHat());
+        ApplyCrouchVisuals(true);
 
         // The players float: the body hovers and leans, with a glow underneath. On the body's layer, so
         // the glow is hidden from your own camera like the rest of your body.
@@ -980,15 +985,36 @@ public class Player : NetworkBehaviour
     private void ApplyCrouchVisuals(bool force)
     {
         bool crouched = RenderedCrouch();
-        if (!force && crouched == appliedCrouch) return;
-        appliedCrouch = crouched;
+        float target = crouched ? 1f : 0f;
+        if (force)
+        {
+            standingCollider.SetActive(true);
+            standingColliderHead.SetActive(true);
+            crouchingCollider.SetActive(false);
+            crouchingColliderHead.SetActive(false);
+        }
+        else if (stanceProgress == target) return;
 
-        standingCollider.SetActive(!crouched);
-        standingColliderHead.SetActive(!crouched);
-        crouchingCollider.SetActive(crouched);
-        crouchingColliderHead.SetActive(crouched);
+        stanceProgress = force ? target : Mathf.MoveTowards(stanceProgress, target,
+            Time.deltaTime / (crouched ? 0.14f : 0.18f));
+        float blend = Mathf.SmoothStep(0f, 1f, stanceProgress);
+        Transform body = standingCollider.transform;
+        Transform head = standingColliderHead.transform;
+        Transform lowBody = crouchingCollider.transform;
+        body.localPosition = Vector3.Lerp(standingPosition, lowBody.localPosition, blend);
+        body.localScale = Vector3.Lerp(standingScale, lowBody.localScale, blend);
 
-        // Prediction can change the crouch on this machine before the host does; keep the capsule in step
+        // The head is parented to the compressing shell. Cancel its vertical scaling
+        // so the face and attached hat keep their proportions throughout the move.
+        Vector3 lowHead = crouchingColliderHead.transform.localPosition;
+        Vector3 headPosition = Vector3.Lerp(standingHeadPosition, lowHead, blend);
+        headPosition.y = Mathf.Lerp(standingHeadPosition.y * standingScale.y,
+            lowHead.y * lowBody.localScale.y, blend) / body.localScale.y;
+        head.localPosition = headPosition;
+        Vector3 headScale = standingHeadScale;
+        headScale.y *= standingScale.y / body.localScale.y;
+        head.localScale = headScale;
+
         if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
     }
 
