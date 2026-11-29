@@ -125,7 +125,7 @@ namespace TestSite07
             go.transform.rotation = Quaternion.Euler(42f, 62f, 0f);
             Light sun = go.AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.94f, 0.84f);
+            sun.color = new Color(1f, 0.92f, 0.8f);
             sun.intensity = 1.35f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.78f;
@@ -179,8 +179,8 @@ namespace TestSite07
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.68f, 0.77f, 0.88f);
-            RenderSettings.ambientEquatorColor = new Color(0.80f, 0.72f, 0.60f);
-            RenderSettings.ambientGroundColor = new Color(0.47f, 0.40f, 0.32f);
+            RenderSettings.ambientEquatorColor = new Color(0.72f, 0.73f, 0.77f);
+            RenderSettings.ambientGroundColor = new Color(0.43f, 0.42f, 0.43f);
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;

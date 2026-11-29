@@ -33,21 +33,38 @@ public class CapshotBurst : MonoBehaviour
     // Height of the floor under the burst: pieces settle on it instead of sinking through
     private float groundY = float.NegativeInfinity;
 
+    // Idle live bursts belong to their scene. Replay/preview bursts belong to their view.
+    private static readonly System.Collections.Generic.Stack<CapshotBurst> idle = new System.Collections.Generic.Stack<CapshotBurst>();
+    private const int MaxIdle = 8;
+    private Renderer[] renderers;
+    private MaterialPropertyBlock block;
+    private AudioSource source;
+    private bool reusable;
     private static Mesh starMesh;
     private static AudioClip popClip;
 
     public static void Spawn(Vector3 position, Vector3 push, Color capColor, Transform parent = null)
     {
-        GameObject root = new GameObject("Capshot Burst");
-        if (parent != null) root.transform.SetParent(parent, false);
-        root.transform.position = position;
-        root.AddComponent<CapshotBurst>().Build(push, capColor);
+        CapshotBurst burst = null;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        CombatFrameCapture.Burst();
+#endif
+        while (parent == null && idle.Count > 0 && burst == null) burst = idle.Pop();
+        if (burst == null) burst = new GameObject("Capshot Burst").AddComponent<CapshotBurst>();
+        burst.reusable = parent == null;
+        burst.transform.SetParent(parent, false);
+        burst.transform.position = position;
+        burst.gameObject.SetActive(true);
+        burst.Build(push, capColor);
     }
 
     private void Build(Vector3 push, Color capColor)
     {
         // Flash of light in the cap's colour, brightest at the start
-        flash = gameObject.AddComponent<Light>();
+        age = 0f;
+        groundY = float.NegativeInfinity;
+        if (flash == null) flash = gameObject.AddComponent<Light>();
+        flash.enabled = true;
         flash.type = LightType.Point;
         flash.color = Color.Lerp(capColor, Color.white, 0.4f);
         flash.range = 7f;
@@ -66,49 +83,59 @@ public class CapshotBurst : MonoBehaviour
         }
 
         Color dark = Color.Lerp(capColor, Color.black, 0.35f);
-        Color[] palette = { capColor, dark, Color.white };
+
         // Sprays mostly upwards, leaning the way the bullet was going
         Vector3 mainDirection = (Vector3.up * 1.5f + push).normalized;
         float starOffset = Random.Range(0f, 2f * Mathf.PI);
 
         int count = ConfettiCount + StarCount;
-        pieces = new Transform[count];
-        velocities = new Vector3[count];
-        spins = new Vector3[count];
-        lifetimes = new float[count];
-        scales = new Vector3[count];
-        drags = new float[count];
-        gravityScales = new float[count];
-        isStar = new bool[count];
-        MaterialPropertyBlock block = new MaterialPropertyBlock();
+        if (pieces == null)
+        {
+            pieces = new Transform[count];
+            velocities = new Vector3[count];
+            spins = new Vector3[count];
+            lifetimes = new float[count];
+            scales = new Vector3[count];
+            drags = new float[count];
+            gravityScales = new float[count];
+            isStar = new bool[count];
+            renderers = new Renderer[count];
+            block = new MaterialPropertyBlock();
+        }
 
         for (int i = 0; i < count; i++)
         {
             bool star = i >= ConfettiCount;
             isStar[i] = star;
 
-            GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(piece.GetComponent<Collider>());
-            piece.name = star ? "Sparkle" : "Confetti";
-            piece.transform.SetParent(transform, false);
-            piece.transform.localPosition = Random.insideUnitSphere * 0.1f;
-
-            Renderer renderer = piece.GetComponent<Renderer>();
-            renderer.sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Color color = star ? StarColor : palette[i % palette.Length];
+            if (pieces[i] == null)
+            {
+                GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                DestroyImmediate(obj.GetComponent<Collider>());
+                obj.name = star ? "Sparkle" : "Confetti";
+                obj.transform.SetParent(transform, false);
+                if (star) obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
+                pieces[i] = obj.transform;
+                renderers[i] = obj.GetComponent<Renderer>();
+                renderers[i].sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderers[i].sharedMaterial);
+                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Transform piece = pieces[i];
+            piece.gameObject.SetActive(true);
+            piece.localPosition = Random.insideUnitSphere * 0.1f;
+            Renderer renderer = renderers[i];
+            Color color = star ? StarColor : (i % 3 == 0 ? capColor : i % 3 == 1 ? dark : Color.white);
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
-            if (star) block.SetColor("_EmissionColor", StarColor * 1.8f);
+            block.SetColor("_EmissionColor", star ? StarColor * 1.8f : Color.black);
             renderer.SetPropertyBlock(block);
 
             if (star)
             {
                 // Stars fan out around the hit, leaving the middle clear for the flying cap.
-                piece.GetComponent<MeshFilter>().sharedMesh = StarMesh();
                 float size = Random.Range(0.36f, 0.52f);
                 scales[i] = new Vector3(size, size, size);
-                piece.transform.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
+                piece.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
                 float angle = starOffset + (i - ConfettiCount) * (2f * Mathf.PI / StarCount);
                 Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 velocities[i] = outward * Random.Range(3f, 5f) + Vector3.up * Random.Range(2f, 4f) + push;
@@ -121,7 +148,7 @@ public class CapshotBurst : MonoBehaviour
             {
                 // Thin flakes of a few centimetres, sprayed in a cone around the main direction
                 scales[i] = new Vector3(Random.Range(0.06f, 0.11f), Random.Range(0.1f, 0.18f), 0.008f);
-                piece.transform.localRotation = Random.rotation;
+                piece.localRotation = Random.rotation;
                 Vector3 direction = (mainDirection + Random.insideUnitSphere * 0.9f).normalized;
                 velocities[i] = direction * Random.Range(4f, 9f);
                 spins[i] = Random.insideUnitSphere * 720f;
@@ -130,14 +157,13 @@ public class CapshotBurst : MonoBehaviour
                 gravityScales[i] = 1f;
             }
 
-            piece.transform.localScale = scales[i];
-            pieces[i] = piece.transform;
+            piece.localScale = scales[i];
         }
     }
 
     private void PlayPop()
     {
-        AudioSource source = gameObject.AddComponent<AudioSource>();
+        if (source == null) source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.spatialBlend = 1f; // heard from where the head was
         source.rolloffMode = AudioRolloffMode.Linear;
@@ -147,25 +173,26 @@ public class CapshotBurst : MonoBehaviour
         source.PlayOneShot(PopClip(), PopVolume);
     }
 
-    private void Update()
+    private void Update() => Step(Time.deltaTime);
+
+    internal void Step(float dt)
     {
-        float dt = Time.deltaTime;
         age += dt;
 
-        if (flash != null)
+        if (flash.enabled)
         {
             flash.intensity = Mathf.Lerp(FlashIntensity, 0f, age / FlashTime);
-            if (age >= FlashTime) { Destroy(flash); flash = null; }
+            if (age >= FlashTime) flash.enabled = false;
         }
 
         bool anyLeft = false;
         for (int i = 0; i < pieces.Length; i++)
         {
             Transform piece = pieces[i];
-            if (piece == null) continue;
+            if (!piece.gameObject.activeSelf) continue;
 
             float left = lifetimes[i] - age;
-            if (left <= 0f) { Destroy(piece.gameObject); pieces[i] = null; continue; }
+            if (left <= 0f) { piece.gameObject.SetActive(false); continue; }
             anyLeft = true;
 
             if (velocities[i] != Vector3.zero)
@@ -180,7 +207,7 @@ public class CapshotBurst : MonoBehaviour
                 {
                     position.y = groundY + 0.005f;
                     velocities[i] = Vector3.zero;
-                    piece.rotation = Quaternion.Euler(90f, Random.Range(0f, 360f), 0f);
+                    piece.rotation = Quaternion.Euler(90f, spins[i].z, 0f);
                 }
                 piece.position = position;
             }
@@ -192,7 +219,13 @@ public class CapshotBurst : MonoBehaviour
         }
 
         // Stay until the pop has finished playing too
-        if (!anyLeft && flash == null && age > PopClip().length) Destroy(gameObject);
+        if (anyLeft || age <= PopClip().length) return;
+        if (reusable && idle.Count < MaxIdle)
+        {
+            gameObject.SetActive(false);
+            idle.Push(this);
+        }
+        else Destroy(gameObject);
     }
 
     // A flat four-pointed star in the XY plane, one unit across, drawn from both sides.

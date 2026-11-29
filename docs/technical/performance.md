@@ -32,3 +32,7 @@ Hot paths: `FixedUpdateNetwork` (runs several times per frame during resimulatio
 - Cache components in `Spawned`/`Awake`; avoid `GetComponent`, `Find*` and `Resources.Load` per frame.
 - Don't add new per-shot or per-tick network objects; prefer networked counters/seeds + local effects.
 - Check WebGL impact for anything rendering-heavy (lights, post-processing, transparent overdraw).
+
+## Browser combat frame capture
+
+In a **Development Build**, open Test Site 07 with seven bots and press **F8** in the focused game to start a 30-second sample. Use the same browser viewport, graphics settings and resolution for each run. The browser console reports sample count, mean and worst frame time for ordinary frames, gunfire, capshots, multiple capshots in one frame and entry into replay. Each frame belongs to the highest applicable category in that order. Peak managed allocation per category is reported when Unity exposes its GC recorder. Compare a cold run with a repeat in the same room to distinguish first-use costs from pooled effects.

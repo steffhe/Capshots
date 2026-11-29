@@ -127,3 +127,9 @@ Local presentation driven only by the host's RPCs, so it shows what the host dec
 - Colour-blind mode changes team and player colours (`PlayerCap.ColorFor`, team colours); use those helpers rather than hard-coded colours.
 - HUD scales with screen height (phones and wide screens).
 - Editor capture tools: **Tools → Capture UI Screenshots** (`UICapture`), **Tools → Capture Hats** (`HatCapture`).
+
+## Visual review in Play Mode
+
+Open the Shooting Range or an offline Test Site 07 match, then choose **Capshots → Visual Preview** in the Unity editor. Select the hat, face, weapon form, distance and action. **Replay from start** repeats the selected launch seed. **Loop** repeats the action. The range has 3, 10 and 18 metre views. Test Site 07 adds 25 metres and keeps the subject in front of the same cottage. Closing the window removes its camera, render target and separate physics scene.
+
+The killcam timeline shows clip time, including the slowdown in final replays. The gold tick marks the lethal shot. Test Site 07 records the surface family and dominant impact normal for the representative pellet already carried per shot. Local and replay effects share the same particle shapes and colours. Live capshot bursts retain up to eight idle sets of confetti and stars for reuse.
