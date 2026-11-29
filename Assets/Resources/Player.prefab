@@ -118,8 +118,8 @@ Transform:
   m_GameObject: {fileID: 2322215692801555370}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.55, z: 0}
-  m_LocalScale: {x: 1, y: 0.3635406, z: 1}
+  m_LocalPosition: {x: 0, y: -0.51, z: 0}
+  m_LocalScale: {x: 1, y: 0.4035406, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 409153194868134684}
@@ -472,8 +472,8 @@ MonoBehaviour:
     m_Bits: 8
   lengthOfSlide: 0.75
   slideModifier: 1.8
-  crouchAmount: 0.5
-  slideAmount: 0.5
+  crouchAmount: 0.42
+  slideAmount: 0.42
   standingCollider: {fileID: 2594016786546293284}
   standingColliderHead: {fileID: 151558935176331252}
   crouchingCollider: {fileID: 2322215692801555370}
@@ -481,7 +481,7 @@ MonoBehaviour:
   deadPrefab: {fileID: 2799757468120159465, guid: ccea04ca9eaf63842868683118be84a7, type: 3}
   bodyBottom: -1
   standingHeight: 2
-  crouchingHeight: 1.5
+  crouchingHeight: 1.58
   playerProfile:
     username: DEFAULT USERNAME
     level: 0
@@ -1003,7 +1003,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 2.7507246, z: 1}
+  m_LocalScale: {x: 1, y: 2.47806, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 3913443147040138024}
@@ -1023,7 +1023,7 @@ MonoBehaviour:
   Type: 1
   SphereRadius: 0
   CapsuleRadius: 0
-  BoxExtents: {x: 0.5, y: 0.2946, z: 0.5}
+  BoxExtents: {x: 0.5, y: 0.3346, z: 0.5}
   CapsuleExtents: 0
   Offset: {x: 0, y: -0.0689, z: 0}
   Root: {fileID: 8435529450531941606}
@@ -1340,8 +1340,8 @@ Transform:
   m_GameObject: {fileID: 8182209190689121738}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.59542, z: 0}
-  m_LocalScale: {x: 0.70852613, y: 1.9489601, z: 0.70852613}
+  m_LocalPosition: {x: 0, y: 1.53636, z: 0}
+  m_LocalScale: {x: 0.70852613, y: 1.75576, z: 0.70852613}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3563463789392118050}
