@@ -188,8 +188,10 @@ private void UpdateDeathReplay()
         Camera template = mapcam.GetComponentInChildren<Camera>(true);
         int team = GetTeam(clip.Victim);
         Color color = team >= 0 ? TeamColors[team] : PlayerCap.ColorFor(clip.Victim);
+        int killerTeam = GetTeam(clip.Killer);
+        Color killerColor = killerTeam >= 0 ? TeamColors[killerTeam] : PlayerCap.ColorFor(clip.Killer);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
-            color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab, final ? null : (System.Func<float>)DeathReplayRespawnSeconds);
+            killerColor, color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab, final ? null : (System.Func<float>)DeathReplayRespawnSeconds);
     }
 
     private float DeathReplayRespawnSeconds() => deathReplayRespawn.RemainingTime(Runner) ?? 0f;

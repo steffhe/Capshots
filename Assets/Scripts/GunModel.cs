@@ -152,11 +152,11 @@ public class GunModel : MonoBehaviour
 
     #region Every frame
 
-    public void Drive(State s)
+    public void Drive(State s) => Drive(s, Time.time, Time.deltaTime);
+
+    internal void Drive(State s, float now, float dt)
     {
         if (items == null) return;
-        float now = Time.time;
-        float dt = Time.deltaTime;
         float idle = now + phase;
 
         // A change of form in progress: GunMorph has already moved the parts this frame, so the

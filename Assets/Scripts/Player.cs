@@ -264,6 +264,8 @@ public class Player : NetworkBehaviour
         Eye = EyePosition,
         Position = transform.position,
         Pitch = Pitch,
+        GunForm = ReplayGunForm,
+        Sliding = Sliding,
         Yaw = transform.eulerAngles.y,
         Crouched = Crouched || Sliding,
         Aiming = weapon != null && weapon.isAiming
@@ -1008,10 +1010,12 @@ public class Player : NetworkBehaviour
         }
         else if (stanceProgress == target && slidePoseProgress == slideTarget) return;
 
-        stanceProgress = force ? target : Mathf.MoveTowards(stanceProgress, target,
-            Time.deltaTime / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
-        slidePoseProgress = force ? slideTarget : Mathf.MoveTowards(slidePoseProgress, slideTarget,
-            Time.deltaTime / (sliding ? 0.10f : 0.18f));
+        if (force)
+        {
+            stanceProgress = target;
+            slidePoseProgress = slideTarget;
+        }
+        else AdvanceStance(ref stanceProgress, ref slidePoseProgress, crouched, sliding, Time.deltaTime);
         float blend = Mathf.SmoothStep(0f, 1f, stanceProgress);
         Transform body = standingCollider.transform;
         Transform head = standingColliderHead.transform;
@@ -1020,6 +1024,12 @@ public class Player : NetworkBehaviour
             standingHeadScale, lowBody, crouchingColliderHead.transform.localPosition, blend, RenderedSlideAmount);
 
         if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
+    }
+
+    internal static void AdvanceStance(ref float stance, ref float slide, bool crouched, bool sliding, float dt)
+    {
+        stance = Mathf.MoveTowards(stance, crouched ? 1f : 0f, dt / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
+        slide = Mathf.MoveTowards(slide, sliding ? 1f : 0f, dt / (sliding ? 0.10f : 0.18f));
     }
 
     internal static void ApplyShellPose(Transform body, Transform head, Quaternion standingRotation, Vector3 standingPosition,
@@ -1405,14 +1415,19 @@ public class Player : NetworkBehaviour
     // so the gun never clips into walls. The main camera skips the gun's layer.
     private void CreateViewmodelCamera()
     {
-        normalCam.cullingMask &= ~(1 << Layers.LocalGun);
+        viewmodelCam = CreateViewmodelCamera(normalCam, Layers.LocalGun, viewmodelFov);
+    }
+
+    internal static Camera CreateViewmodelCamera(Camera normalCam, int layer, float fov)
+    {
+        normalCam.cullingMask &= ~(1 << layer);
 
         GameObject go = new GameObject("Viewmodel Camera");
         go.transform.SetParent(normalCam.transform, false);
 
-        viewmodelCam = go.AddComponent<Camera>();
-        viewmodelCam.cullingMask = 1 << Layers.LocalGun;
-        viewmodelCam.fieldOfView = viewmodelFov;
+        Camera viewmodelCam = go.AddComponent<Camera>();
+        viewmodelCam.cullingMask = 1 << layer;
+        viewmodelCam.fieldOfView = fov;
         viewmodelCam.nearClipPlane = 0.01f;
         viewmodelCam.farClipPlane = 10f;
 
@@ -1429,6 +1444,7 @@ public class Player : NetworkBehaviour
         viewmodelData.antialiasingQuality = mainData.antialiasingQuality;
 
         normalCam.GetUniversalAdditionalCameraData().cameraStack.Add(viewmodelCam);
+        return viewmodelCam;
     }
 
     // Browser builds only: the browser releases the mouse when the player presses Escape (or switches

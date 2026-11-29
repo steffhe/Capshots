@@ -92,4 +92,5 @@ public static class Layers
     // Dead players' bodies (DeadPlayer): local physics, different on every machine, so players walk
     // through them and shots, ground checks and grenades ignore them
     public const int Ragdoll = 12;
+    public const int ReplayGun = 13;
 }

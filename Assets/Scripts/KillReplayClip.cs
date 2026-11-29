@@ -7,7 +7,9 @@ internal sealed class KillReplayClip
     public const int FrameCount = 11;
     public const int SampleTicks = 12;
     private const int LaunchOffset = FrameCount * 3;
-    public const int DataLength = LaunchOffset + 6;
+    private const int WeaponOffset = LaunchOffset + 6;
+    // Three tick samples per Vector3. Each integer fits exactly in a float.
+    public const int DataLength = WeaponOffset + (WindowTicks + 3) / 3;
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
@@ -85,7 +87,8 @@ internal sealed class KillReplayClip
     {
         public Vector3 Eye, Position;
         public float Pitch, Yaw;
-        public bool Crouched, Aiming;
+        public bool Crouched, Sliding, Aiming;
+        public int GunForm;
     }
 
     public sealed class History
@@ -197,8 +200,34 @@ internal sealed class KillReplayClip
             float yaw = last && shotAngles.HasValue ? shotAngles.Value.y : view.Yaw;
             clip.Frames[offset + 2] = new Vector3(pitch + (view.Aiming ? 360f : 0f), yaw, targetYaw);
         }
+        for (int i = 0; i <= WindowTicks; i++)
+        {
+            int sample = tick - WindowTicks + i;
+            Pose attacker = i == WindowTicks ? killerNow : killer.ReplayHistory.At(sample, killerNow);
+            Pose defender = i == WindowTicks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
+            clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);
+        }
         return clip;
     }
+
+    internal void SetWeaponSample(int tick, int killerForm, int victimForm, float victimPitch, bool crouched, bool sliding)
+    {
+        int pitch = Mathf.RoundToInt((Mathf.Clamp(Mathf.DeltaAngle(0f, victimPitch), -90f, 90f) + 90f) * 16f);
+        int packed = (sliding ? 1 << 21 : 0) | (crouched ? 1 << 20 : 0) | (pitch << 8) | ((victimForm + 1) << 4) | (killerForm + 1);
+        Frames[WeaponOffset + tick / 3][tick % 3] = packed;
+    }
+
+    private int WeaponSample(int tick) => (int)Frames[WeaponOffset + tick / 3][tick % 3];
+
+    internal int FormAt(int tick, bool victim)
+    {
+        int packed = WeaponSample(tick);
+        return ((victim ? packed >> 4 : packed) & 15) - 1;
+    }
+
+    internal float VictimPitchAt(int tick) => ((WeaponSample(tick) >> 8) & 4095) / 16f - 90f;
+    internal bool VictimCrouchedAt(int tick) => (WeaponSample(tick) & (1 << 20)) != 0;
+    internal bool VictimSlidingAt(int tick) => (WeaponSample(tick) & (1 << 21)) != 0;
 
     public void CaptureShots(History killer, History victim, int tick)
     {
@@ -207,5 +236,14 @@ internal sealed class KillReplayClip
         victim.CopyShots(shots, tick, true, null);
         shots.Sort((a, b) => ShotTick(a).CompareTo(ShotTick(b)));
         Shots = shots.ToArray();
+        // Weapon and player simulation can record in different orders within one tick.
+        // The fired form is authoritative for the shooter on that tick.
+        foreach (Vector4 shot in Shots)
+        {
+            int tick = ShotTick(shot);
+            int shift = VictimShot(shot) ? 4 : 0;
+            int packed = WeaponSample(tick);
+            Frames[WeaponOffset + tick / 3][tick % 3] = (packed & ~(15 << shift)) | ((ShotForm(shot) + 1) << shift);
+        }
     }
 }

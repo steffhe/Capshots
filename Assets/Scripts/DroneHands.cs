@@ -181,14 +181,16 @@ public class DroneHands : MonoBehaviour
     private const float ReticleCircle = 0.021f, ChevronArm = 0.0045f, TickRadius = 0.0115f, TickLength = 0.0035f;
     private const string ReticleSpinName = "Reticle Ticks";
     private Transform reticleSpin;
+    internal ReplayGunClock ReplayClock;
 
     // The ticks sway a few degrees either way at rest, and on each shot jump outwards and turn a
     // quarter, settling back over half a second
     private void AnimateReticle()
     {
         if (reticleSpin == null) return;
-        float now = Time.time;
-        float shot = weapon != null && weapon.LastShotTime >= 0f ? now - weapon.LastShotTime : 100f;
+        float now = ReplayClock != null ? ReplayClock.Time : Time.time;
+        float lastShot = weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : -1f;
+        float shot = lastShot >= 0f ? now - lastShot : 100f;
         float kick = shot < 0.5f ? Mathf.Exp(-shot * 9f) : 0f;
         reticleSpin.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * 12f + kick * 45f);
         float spread = 1f + 0.6f * kick;
@@ -443,8 +445,8 @@ public class DroneHands : MonoBehaviour
         float cooking = weapon != null ? weapon.CookProgress : -1f;
         UpdateHeldGrenade(cooking);
 
-        float time = Time.time;
-        float dt = Time.deltaTime;
+        float time = ReplayClock != null ? ReplayClock.Time : Time.time;
+        float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
         Transform root = player != null ? player.transform : owner;
 
         for (int i = 0; i < 2; i++)
