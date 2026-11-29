@@ -35,6 +35,7 @@ public class DeathCam : MonoBehaviour
     private Vector3 back;
     private float age;
     private float targetWaited;
+    private Canvas overlay;
     private Image fade;
     private bool fadingOut;
     private float fadeOutAge;
@@ -126,9 +127,9 @@ public class DeathCam : MonoBehaviour
         // A black overlay for the fade to the map view
         GameObject canvasObject = new GameObject("Death Camera Fade", typeof(Canvas));
         canvasObject.transform.SetParent(transform, false);
-        Canvas canvas = canvasObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 50;
+        overlay = canvasObject.GetComponent<Canvas>();
+        overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlay.sortingOrder = 50;
         GameObject fadeObject = new GameObject("Fade", typeof(RectTransform), typeof(Image));
         fadeObject.transform.SetParent(canvasObject.transform, false);
         RectTransform rect = (RectTransform)fadeObject.transform;
@@ -177,6 +178,7 @@ public class DeathCam : MonoBehaviour
             return;
         }
 
+        overlay.enabled = !manager.IsReplaying;
         if (manager.MatchOver)
         {
             fade.color = Color.clear;

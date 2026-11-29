@@ -72,25 +72,31 @@ public class PlayerSounds : MonoBehaviour
         BuildClips();
 
         // Separate sources, because changing a source's pitch also bends sounds it is still playing
-        movementSource = MakeSource();
-        hoverSource = MakeSource();
-        hoverSource.clip = hoverClip;
-        hoverSource.loop = true;
-        hoverSource.volume = 0f;
-        // Start each player somewhere else in the loop, so several hovering players don't play in lockstep
-        hoverSource.timeSamples = Random.Range(0, hoverClip.samples);
-        hoverSource.Play();
-        reloadSource = MakeSource();
-        // Its own source, so stopping a reload's sounds (on a change of form) never cuts it short
-        morphSource = MakeSource();
+        if (player != null)
+        {
+            movementSource = MakeSource();
+            hoverSource = MakeSource();
+            hoverSource.clip = hoverClip;
+            hoverSource.loop = true;
+            hoverSource.volume = 0f;
+            // Start each player somewhere else in the loop, so several hovering players don't play in lockstep
+            hoverSource.timeSamples = Random.Range(0, hoverClip.samples);
+            hoverSource.Play();
+            reloadSource = MakeSource();
+            // Its own source, so stopping a reload's sounds (on a change of form) never cuts it short
+            morphSource = MakeSource();
+        }
         shotSource = MakeSource();
+        if (player == null) shotSource.spatialBlend = 0f;
         // Shots keep a plain linear fade, but carry much further than the hover sound
         shotSource.rolloffMode = AudioRolloffMode.Linear;
         shotSource.minDistance = 2f;
         shotSource.maxDistance = 150f;
         // Mechanical sounds are quieter and fade out sooner, like the reload
         cycleSource = MakeSource();
+        if (player == null) cycleSource.spatialBlend = 0f;
         rotorSource = MakeSource();
+        if (player == null) rotorSource.spatialBlend = 0f;
         rotorSource.clip = rotorClip;
         rotorSource.loop = true;
         rotorSource.volume = 0f;
@@ -102,8 +108,8 @@ public class PlayerSounds : MonoBehaviour
     private void LateUpdate()
     {
         if (Time.deltaTime <= 0f) return;
-
         UpdateRotor();
+        if (player == null) return;
 
         Vector3 position = transform.position;
         Vector3 delta = position - lastPosition;
