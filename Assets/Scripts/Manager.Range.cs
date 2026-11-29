@@ -3,10 +3,12 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// An offline firing lane in the practice scene. The target is a real player prefab driven by
+// The offline firing lane, built at runtime in its own scene. The target is a real player prefab driven by
 // range input, so weapon spread, pellet aggregation, hit markers and the flying hat are shared.
 public partial class Manager
 {
+    internal const string RangeScenePath = "Assets/Scenes/Shooting Range.unity";
+
     private Transform lane, shooterSpawn, targetSpawn;
     private Text rangeTitle, rangeHint, backstopSign;
     private int displayedCaps = -1, displayedDistance;
@@ -15,6 +17,7 @@ public partial class Manager
     private int targetDistance = 8;
     private bool movingTarget, freeRange, changingScene, offerMatch;
     private float hintUntil, offerAfter;
+    private bool playDrillComplete;
     private PlayerRef targetAwaitingPickup;
     private const int TutorialShots = 4;
     public bool NeedsTutorialPickup => InRange && !freeRange && rangeCaps == TutorialShots - 1;
@@ -29,8 +32,6 @@ public partial class Manager
     {
         lane = new GameObject("Shooting Range").transform;
         lane.SetParent(transform, false);
-        lane.position = spawnPoints[0].position + Vector3.up * 160f;
-        lane.rotation = Quaternion.identity;
         Color deck = new Color(0.19f, 0.25f, 0.28f);
         Color steel = new Color(0.12f, 0.19f, 0.23f);
         Color enamel = new Color(0.25f, 0.43f, 0.44f);
@@ -185,6 +186,7 @@ public partial class Manager
         targetAwaitingPickup = PlayerRef.None;
         Launcher.myProfile.completedRangeDrill = true;
         Data.SaveProfile(Launcher.myProfile);
+        playDrillComplete = true;
         offerMatch = true;
         offerAfter = Time.unscaledTime + 4f;
     }
@@ -216,6 +218,11 @@ public partial class Manager
 
     private void UpdateRangeHud()
     {
+        if (playDrillComplete)
+        {
+            playDrillComplete = false;
+            MenuAudio.DrillCompleted();
+        }
         if (rangeTitle == null)
         {
             var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
@@ -269,14 +276,16 @@ public partial class Manager
         changingScene = true;
         var settings = new Dictionary<string, SessionProperty>();
         foreach (var item in NetworkSession.MatchProperties(Runner)) settings[item.Key] = item.Value;
+        int sceneIndex;
         if (replay)
         {
+            sceneIndex = gameObject.scene.buildIndex;
             settings["replaydrill"] = 1;
             LoadingScreen.Show("SHOOTING RANGE", "FIRST CAP TUTORIAL", "");
         }
         else
         {
-            settings.Remove("range");
+            sceneIndex = Launcher.Maps[(int)settings["map"]].scene;
             settings.Remove("replaydrill");
             settings["bots"] = settings["practicebots"];
             settings.Remove("practicebots");
@@ -284,6 +293,6 @@ public partial class Manager
             LoadingScreen.Show("PRACTICE VS BOTS", "COLLECT 10 CAPS TO WIN", "EASY");
         }
         NetworkSession.UpdateMatchProperties(Runner, settings);
-        StartCoroutine(LoadMapAfter(Launcher.Maps[(int)settings["map"]].scene, 0.6f));
+        StartCoroutine(LoadMapAfter(sceneIndex, 0.6f));
     }
 }

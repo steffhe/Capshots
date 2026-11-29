@@ -1,15 +1,9 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// The main menu's sound: a mellow synthwave loop (MenuMusic) and short blips for the buttons: a
-// tick when one is pointed at or picked with a controller, a soft tap when it's pressed, and a
-// falling chirp for BACK, DONE and the like. Everything is made in code, like the game's other sounds.
-// The Launcher creates it with the menu; it goes with the menu scene, fading the music out when a
-// match starts loading. The same loop plays again on a match's results and map vote (MatchMusic).
-// Music volume is its own setting, under the master volume (GameSettings.MusicOutput); the button
-// blips follow the sound effects volume.
+// Scene-local UI sounds and, in the main menu, a synthwave loop that fades under loading.
+// Music follows GameSettings.MusicOutput; effects follow the listener's effects volume.
 public class MenuAudio : MonoBehaviour
 {
     internal const float MusicLevel = 0.42f;
@@ -19,35 +13,38 @@ public class MenuAudio : MonoBehaviour
     private const float ScanInterval = 0.3f;
 
     private static MenuAudio instance;
-    private static AudioClip music, hover, click, back;
+    private static AudioClip music, hover, click, drillComplete, matchFinish;
 
     private AudioSource musicSource, uiSource;
     private float fade;
     private float nextScan;
     private float lastClickAt = -1f;
 
-    public static void Create()
+    public static void Create(bool playMusic = true)
     {
         if (instance != null) return;
         instance = new GameObject("Menu Audio").AddComponent<MenuAudio>();
+        if (playMusic) instance.StartMenuMusic();
     }
 
-    private void Awake()
+    private void StartMenuMusic()
     {
         EnsureListener(gameObject);
         musicSource = gameObject.AddComponent<AudioSource>();
         musicSource.loop = true;
         musicSource.playOnAwake = false;
-        musicSource.spatialBlend = 0f;
         musicSource.volume = 0f;
-        // Under the music volume rather than the sound effects' (GameSettings.MusicOutput)
         musicSource.ignoreListenerVolume = true;
+        StartCoroutine(StartMusic());
+    }
+
+    private void Awake()
+    {
         uiSource = gameObject.AddComponent<AudioSource>();
         uiSource.playOnAwake = false;
         uiSource.spatialBlend = 0f;
 
         if (hover == null) BuildUiClips();
-        StartCoroutine(StartMusic());
     }
 
     // Nothing is heard without an enabled AudioListener, and the menu scene's camera has its own
@@ -89,12 +86,14 @@ public class MenuAudio : MonoBehaviour
 
     private void Update()
     {
-        // Fades in with the menu, and out under the loading screen when a match starts
-        bool leaving = LoadingScreen.Visible;
-        fade = Mathf.MoveTowards(fade, leaving ? 0f : 1f, Time.unscaledDeltaTime / (leaving ? FadeOut : FadeIn));
-        musicSource.volume = MusicLevel * GameSettings.MusicOutput * fade;
+        if (musicSource != null)
+        {
+            bool leaving = LoadingScreen.Visible;
+            fade = Mathf.MoveTowards(fade, leaving ? 0f : 1f, Time.unscaledDeltaTime / (leaving ? FadeOut : FadeIn));
+            musicSource.volume = MusicLevel * GameSettings.MusicOutput * fade;
+        }
 
-        if (Time.unscaledTime >= nextScan)
+        if (MenuNavigation.InMenu && Time.unscaledTime >= nextScan)
         {
             nextScan = Time.unscaledTime + ScanInterval;
             HookButtons();
@@ -106,12 +105,13 @@ public class MenuAudio : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    // Every button, slider and the like in the menu gets a MenuSoundHook (once)
+    // Every button and toggle in the menu gets a MenuSoundHook (once)
     private static void HookButtons()
     {
         foreach (Selectable selectable in FindObjectsByType<Selectable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (selectable.GetComponent<MenuSoundHook>() == null) selectable.gameObject.AddComponent<MenuSoundHook>();
+            if ((selectable is Button or Toggle) && selectable.GetComponent<MenuSoundHook>() == null)
+                selectable.gameObject.AddComponent<MenuSoundHook>();
         }
     }
 
@@ -122,11 +122,21 @@ public class MenuAudio : MonoBehaviour
         instance.uiSource.PlayOneShot(hover, UiLevel * 0.6f);
     }
 
-    internal static void Pressed(bool goingBack)
+    internal static void Pressed()
     {
         if (instance == null) return;
         instance.lastClickAt = Time.unscaledTime;
-        instance.uiSource.PlayOneShot(goingBack ? back : click, goingBack ? UiLevel : UiLevel * 0.55f);
+        instance.uiSource.PlayOneShot(click, UiLevel * 0.55f);
+    }
+
+    internal static void DrillCompleted()
+    {
+        if (instance != null) instance.uiSource.PlayOneShot(drillComplete, UiLevel * 0.7f);
+    }
+
+    internal static void MatchFinished()
+    {
+        if (instance != null) instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
     }
 
     #region Clips
@@ -134,30 +144,29 @@ public class MenuAudio : MonoBehaviour
     private static void BuildUiClips()
     {
         const int rate = 44100;
-        // A soft, short tick, slightly rising
+        // Keep the hover's short rising shape. Lower the press pitch and round its attack.
         hover = Make("Menu Hover", rate, 0.035f, t =>
         {
             float f = Mathf.Lerp(1700f, 2100f, t / 0.035f);
             return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * 110f) * Mathf.Clamp01(t * 2000f);
         });
-        click = hover;
-        // The same, going down
-        back = Make("Menu Back", rate, 0.13f, t => TwoNotes(t, 1046.5f, 698.5f));
+        click = Make("Menu Press", rate, 0.045f, t => Tap(t, 1150f, 1450f, 0.045f, 0.004f, 95f));
+        drillComplete = Make("Range Drill Complete", rate, 0.42f, t =>
+            Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));
+        matchFinish = Make("Match Finish", rate, 0.5f, t =>
+            Chime(t, 261.63f) + Chime(t - 0.10f, 392f) + Chime(t - 0.18f, 523.25f));
     }
 
-    private static float TwoNotes(float t, float first, float second)
+    private static float Tap(float t, float start, float end, float length, float attack, float decay)
     {
-        const float split = 0.045f;
-        float f = t < split ? first : second;
-        float local = t < split ? t : t - split;
-        float wave = Triangle(f * t) * 0.8f + Mathf.Sin(2f * Mathf.PI * f * 2f * t) * 0.2f;
-        return wave * Mathf.Exp(-local * 38f) * Mathf.Clamp01(local * 1500f) * 0.75f;
+        float phase = t * Mathf.Lerp(start, (start + end) * 0.5f, t / length);
+        return Mathf.Sin(2f * Mathf.PI * phase) * Mathf.Exp(-t * decay) * Mathf.Clamp01(t / attack);
     }
 
-    private static float Triangle(float phase)
+    private static float Chime(float t, float frequency)
     {
-        float p = phase - Mathf.Floor(phase);
-        return 4f * Mathf.Abs(p - 0.5f) - 1f;
+        if (t < 0f) return 0f;
+        return 0.35f * Mathf.Sin(2f * Mathf.PI * frequency * t) * Mathf.Exp(-t * 20f) * Mathf.Clamp01(t / 0.012f);
     }
 
     private static AudioClip Make(string name, int rate, float length, System.Func<float, float> wave)

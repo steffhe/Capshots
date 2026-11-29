@@ -26,7 +26,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 
 ## Game state (`GameState`, host drives it once a second)
 
-`Waiting` (warmup until `minPlayersToStart` 2, or lobby ready-up) → `Starting` (`startCountdown` 5 s; stats reset at the end) → `Playing` → `Ending` (players frozen, awards, results, vote). The kill feed, scoring and XP only count while playing.
+`Waiting` (warmup until `minPlayersToStart` 2, or lobby ready-up) → `Starting` (`startCountdown` 5 s; stats reset at the end) → `Playing` → `Ending` (players frozen, awards, results, vote). On entering Ending, scoring stops and the HUD stays up briefly for the final play. A short cue introduces the result banner, then the view fades to black before switching to the awards or results camera.
 
 Win conditions come from room properties set in `Launcher`: kills (up to 50, default 20, clock counts up) or time (1–20 minutes, default 5, most kills wins). `Manager.killcount` / `matchlength` hold them; 0 means no limit of that kind.
 

@@ -148,7 +148,7 @@ public class OptionPicker : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if ((keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || MenuNavigation.TakeBack())
         {
-            MenuAudio.Pressed(true);
+            MenuAudio.Pressed();
             Close();
         }
     }

@@ -169,11 +169,18 @@ public class DeathCam : MonoBehaviour
 
     private void Update()
     {
-        // Back in the game, or the match is over (the end screens take over)
+        // The match presentation cuts away from this camera once its fade reaches black.
         Manager manager = Manager.Instance;
-        if (Player.Local != null || manager == null || manager.MatchOver)
+        if (Player.Local != null || manager == null)
         {
             End();
+            return;
+        }
+
+        if (manager.MatchOver)
+        {
+            fade.color = Color.clear;
+            spectateLabel.gameObject.SetActive(false);
             return;
         }
 

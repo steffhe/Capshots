@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
     [System.Serializable]
     public class MapData
@@ -122,21 +123,22 @@ public partial class Launcher : MonoBehaviour
     // player comes back to it.
     private static bool inviteUsed;
 
-    private System.Collections.IEnumerator Start()
+    private void Start()
     {
-        if (myProfile.username == "DEFAULT USERNAME")
-        {
-            usernameField.text = "";
-            usernameField.Select();
-            usernameField.ActivateInputField();
-        }
-        if (inviteUsed || !Browser.IsBrowser) yield break;
-        string code = RoomCodes.FromUrl(Application.absoluteURL);
+        string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
+        bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
+        bool offerRange = inviteCode == null && !myProfile.completedRangeDrill &&
+            PlayerPrefs.GetInt(RangeWelcomeSeenKey) == 0;
+        if ((needsName || offerRange) && ShowWelcome(needsName, offerRange, inviteCode)) return;
+        if (inviteCode != null) StartCoroutine(JoinInvite(inviteCode));
+    }
+
+    private IEnumerator JoinInvite(string code)
+    {
         inviteUsed = true;
-        if (code == null) yield break;
         Browser.ClearUrlQuery();
         // A moment for the menu (and the connection to Photon) to get going
-        yield return new WaitForSeconds(0.5f);
+        yield return new WaitForSecondsRealtime(0.5f);
         if (joinCodeField != null) joinCodeField.text = code;
         JoinWithCode();
     }
@@ -240,16 +242,23 @@ public partial class Launcher : MonoBehaviour
         properties["botskill"] = BotLogic.Easy;
         properties["killcount"] = 10;
         properties["matchlength"] = 0;
+        int sceneIndex = maps[currentmap].scene;
         if (range)
         {
-            properties["range"] = 1;
             properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
             properties["bots"] = 1;
             properties["mode"] = (int)MatchMode.FreeForAll;
             LoadingScreen.Show("SHOOTING RANGE", "FIRST CAP", "");
+            sceneIndex = SceneUtility.GetBuildIndexByScenePath(Manager.RangeScenePath);
+            if (sceneIndex < 0)
+            {
+                starting = false;
+                LoadingScreen.Fail("SHOOTING RANGE SCENE IS MISSING");
+                return;
+            }
         }
         else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(capshotMode));
-        StartGameResult result = await NetworkSession.Practice(properties, maps[currentmap].scene);
+        StartGameResult result = await NetworkSession.Practice(properties, sceneIndex);
         starting = false;
         if (!result.Ok)
         {

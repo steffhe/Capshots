@@ -35,6 +35,7 @@ public static class BotLogic
         public float turnSpeed, aimSharpness;
         public float aimErrorStart, aimErrorSettled, aimSettleTime;
         public float sightRange;
+        public float maneuverIntervalScale;
         // Whether it backs off to heal when hurt (Hard and Normal)
         public bool tactical;
     }
@@ -48,21 +49,21 @@ public static class BotLogic
                 {
                     reactionMin = 0.6f, reactionMax = 1.0f, turnSpeed = 320f, aimSharpness = 5f,
                     aimErrorStart = 9f, aimErrorSettled = 3.2f, aimSettleTime = 2.5f, sightRange = 70f,
-                    tactical = false,
+                    tactical = false, maneuverIntervalScale = 1.5f,
                 };
             case Hard:
                 return new Skill
                 {
                     reactionMin = 0.2f, reactionMax = 0.38f, turnSpeed = 720f, aimSharpness = 13f,
                     aimErrorStart = 3f, aimErrorSettled = 0.7f, aimSettleTime = 1f, sightRange = SightRange,
-                    tactical = true,
+                    tactical = true, maneuverIntervalScale = 0.75f,
                 };
             default:
                 return new Skill
                 {
                     reactionMin = ReactionTimeMin, reactionMax = ReactionTimeMax, turnSpeed = MaxTurnSpeed, aimSharpness = AimSharpness,
                     aimErrorStart = AimErrorStart, aimErrorSettled = AimErrorSettled, aimSettleTime = AimSettleTime, sightRange = SightRange,
-                    tactical = true,
+                    tactical = true, maneuverIntervalScale = 1f,
                 };
         }
     }

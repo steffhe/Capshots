@@ -23,6 +23,11 @@ public partial class Launcher
     private RectTransform profileCard;
     private Button editNameButton;
     private Button rangeButton;
+    private RectTransform welcomeOverlay;
+    private RectTransform welcomePanel;
+    private const string RangeWelcomeSeenKey = "range.welcomeSeen";
+    private const float WelcomeWidth = 600f;
+    private const float WelcomeInset = 32f / WelcomeWidth;
 
     // Finds a button in the main column by (part of) its label
     private Button ColumnButton(string labelPart)
@@ -306,6 +311,132 @@ public partial class Launcher
         version.text = string.IsNullOrEmpty(number) ? "" : char.IsDigit(number[0]) ? "v" + number : number;
     }
 
+    private bool ShowWelcome(bool needsName, bool offerRange, string inviteCode)
+    {
+        if (tabMain == null || quickPlayButton == null || (needsName && usernameField == null)) return false;
+
+        Image shade = UITheme.NewImage("Welcome Overlay", tabMain.transform.parent, new Color(0f, 0f, 0f, 0.75f), 0f);
+        welcomeOverlay = shade.rectTransform;
+        UITheme.Stretch(welcomeOverlay);
+        shade.raycastTarget = true;
+
+        Image card = UITheme.NewImage("Welcome Panel", welcomeOverlay, UITheme.Panel, UITheme.PanelRadius);
+        welcomePanel = card.rectTransform;
+        welcomePanel.sizeDelta = new Vector2(WelcomeWidth, needsName ? 318f : 230f);
+        UITheme.PanelChrome(card);
+        FitWelcome();
+
+        Text title = UITheme.NewText("Title", welcomePanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        UITheme.Row(title.rectTransform, 24f, 48f, WelcomeInset, 1f - WelcomeInset);
+        title.text = needsName ? "CHOOSE A USERNAME" : "TRY THE SHOOTING RANGE";
+
+        Text instructions = UITheme.NewText("Instructions", welcomePanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.UpperLeft);
+        UITheme.Row(instructions.rectTransform, 82f, 60f, WelcomeInset, 1f - WelcomeInset);
+        instructions.horizontalOverflow = HorizontalWrapMode.Wrap;
+        instructions.text = needsName ? $"Enter the name other players will see (up to {TextRules.MaxNameLength} characters). " +
+            (offerRange ? "Try the offline Shooting Range to learn aiming and capshots." : "You can change your name from the profile card.")
+            : "Learn aiming, capshots and cap pickups in the offline tutorial before your first match.";
+
+        InputField nameInput = null;
+        Text error = null;
+        if (needsName)
+        {
+            Image field = UITheme.NewImage("Username", welcomePanel, UITheme.Field, 8f);
+            field.raycastTarget = true;
+            UITheme.Row(field.rectTransform, 152f, 48f, WelcomeInset, 1f - WelcomeInset);
+            nameInput = field.gameObject.AddComponent<InputField>();
+            nameInput.targetGraphic = field;
+            nameInput.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
+            nameInput.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+            nameInput.characterLimit = TextRules.MaxNameLength;
+            nameInput.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
+            UITheme.StyleInput(nameInput, "YOUR USERNAME");
+
+            error = UITheme.NewText("Error", welcomePanel, UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft);
+            UITheme.Row(error.rectTransform, 204f, 22f, WelcomeInset, 1f - WelcomeInset);
+            nameInput.onValueChanged.AddListener(_ => error.text = "");
+        }
+
+        void Complete(bool startRange)
+        {
+            if (nameInput != null)
+            {
+                string name = TextRules.CleanName(nameInput.text);
+                if (name.Length == 0 || string.Equals(name, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    error.text = "Choose a username to continue.";
+                    nameInput.Select();
+                    nameInput.ActivateInputField();
+                    return;
+                }
+                myProfile.username = name;
+                usernameField.SetTextWithoutNotify(name);
+                Data.SaveProfile(myProfile);
+            }
+            if (offerRange)
+            {
+                PlayerPrefs.SetInt(RangeWelcomeSeenKey, 1);
+                PlayerPrefs.Save();
+            }
+
+            welcomeOverlay.gameObject.SetActive(false);
+            Destroy(welcomeOverlay.gameObject);
+            welcomeOverlay = null;
+            welcomePanel = null;
+            TabOpenMain();
+            if (startRange) StartPractice(true);
+            else if (inviteCode != null) StartCoroutine(JoinInvite(inviteCode));
+        }
+
+        Button continueButton = WelcomeButton(inviteCode != null ? "JOIN MATCH" : "CONTINUE", offerRange ? -137f : 0f,
+            offerRange ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => Complete(false));
+        Button range = offerRange
+            ? WelcomeButton("START SHOOTING RANGE", 137f, UITheme.ButtonStyle.Primary, () => Complete(true))
+            : null;
+
+        // Keep navigation within the dialog and let controller players select the name field.
+        continueButton.navigation = new Navigation
+        {
+            mode = Navigation.Mode.Explicit,
+            selectOnUp = nameInput,
+            selectOnRight = range
+        };
+        if (range != null)
+            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnLeft = continueButton };
+        if (nameInput != null)
+            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : continueButton };
+
+        TabCloseAll();
+        if (profileCard != null) profileCard.gameObject.SetActive(false);
+        if (customizeRect != null) customizeRect.gameObject.SetActive(false);
+        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
+        MenuNavigation.Focus(range != null ? range : continueButton);
+        return true;
+    }
+
+    private Button WelcomeButton(string title, float x, UITheme.ButtonStyle style, UnityEngine.Events.UnityAction action)
+    {
+        Image image = UITheme.NewImage(title, welcomePanel, Color.white, UITheme.ControlRadius);
+        image.raycastTarget = true;
+        UITheme.Place(image.rectTransform, new Vector2(0.5f, 0f), new Vector2(x, 28f), new Vector2(260f, 54f));
+        Button button = image.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        Text label = UITheme.NewText("Text", image.transform, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter);
+        label.text = title;
+        UITheme.StyleButton(button, style, UITheme.MenuBodySize);
+        button.gameObject.AddComponent<MenuSoundHook>();
+        button.onClick.AddListener(action);
+        return button;
+    }
+
+    private void FitWelcome()
+    {
+        Vector2 available = welcomeOverlay.rect.size - new Vector2(32f, 32f);
+        Vector2 size = welcomePanel.sizeDelta;
+        float fit = Mathf.Clamp(Mathf.Min(available.x / size.x, available.y / size.y), 0.1f, 1f);
+        welcomePanel.localScale = new Vector3(fit, fit, 1f);
+    }
+
     #region Profile card
 
     // The name (with a pencil button to edit it), level and an XP bar, on a card in the top right
@@ -414,6 +545,8 @@ public partial class Launcher
 
     private void Update()
     {
+        if (welcomePanel != null) FitWelcome();
+
         // The profile card belongs to the front page: hidden on the other tabs and panels
         bool home = tabMain != null && tabMain.activeInHierarchy;
         if (profileCard != null && profileCard.gameObject.activeSelf != home) profileCard.gameObject.SetActive(home);

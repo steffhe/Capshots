@@ -57,6 +57,12 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 - A start or join that fails (`LoadingScreen.Fail`) stays on the loading screen with the reason in red and PRESS ANY KEY TO CONTINUE, until a key, click, tap or controller button, or 8 seconds.
 - If the room list can't connect (`NetworkSession.LobbyFailed`), it says COULDN'T REACH THE MATCH SERVER and retries every 5 seconds; practice still works offline.
 
+### Startup and audio
+
+- The welcome dialog asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch offers the offline Shooting Range tutorial if it is still incomplete. The player can start the tutorial or continue to the main menu. The offer is remembered in PlayerPrefs.
+- Buttons and toggles in the main menu, pause menu and results use the same soft hover and press cues. The press has a lower pitch and gentler attack. These cues and the range completion chime follow Effects Volume.
+- The Shooting Range plays the menu loop at 28% of its menu level and gives a chime once when the tutorial is completed. Music follows Music Volume and fades under loading.
+
 ### Player-typed text
 
 Names and match titles are cleaned (`Core/TextRules.CleanName`: no `<` or `>`, control characters or runs of spaces; at most 20 characters for a name, 32 for a title) by the menu as they're typed and saved, and by the host for every name it's sent (`Manager.RPC_Register`), so nobody can put rich text tags into other players' screens. Room titles from other machines are escaped in the room list, names in the kill feed, scoreboard and award cards, and name tags render as plain text.
