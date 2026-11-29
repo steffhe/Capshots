@@ -22,7 +22,6 @@ public partial class Manager
     private bool deathReplaySawDespawn;
     private int deathReplayTick;
     private TickTimer deathReplayRespawn;
-    private int deathReplayShotsReceived;
     private KillReplayView replayView;
     internal bool IsReplaying => replayView != null;
     internal bool HasPendingDeathReplay => pendingDeathReplay != null;
@@ -66,70 +65,122 @@ public partial class Manager
     }
 
     private void SendDeathReplay(PlayerRef victim, KillReplayClip clip)
-    {
-        int tick = Runner.Tick.Raw;
-        pendingSpawns.TryGetValue(victim, out TickTimer respawn);
-        RPC_DeathReplay(victim, tick, clip.Killer, clip.Victim, clip.GunForm, clip.VictimGunForm,
-            clip.Grenade, clip.DeathFlags, clip.Impact, clip.Frames, clip.Shots.Length, respawn);
-        for (int start = 0; start < clip.Shots.Length; start += KillReplayClip.ShotChunkSize)
-        {
-            var batch = new Vector4[Mathf.Min(KillReplayClip.ShotChunkSize, clip.Shots.Length - start)];
-            System.Array.Copy(clip.Shots, start, batch, 0, batch.Length);
-            RPC_DeathReplayShots(victim, tick, start, batch);
-        }
-    }
+{
+    int tick = Runner.Tick.Raw;
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_DeathReplay([RpcTarget] PlayerRef target, int tick, int killer, int victim, int form, int victimForm,
-        NetworkBool grenade, int deathFlags, Vector3 impact, Vector3[] frames, int shotCount, TickTimer respawn)
-    {
-        if (Ending || MatchOver || frames == null || frames.Length != KillReplayClip.DataLength) return;
-        if (shotCount < 0 || shotCount > KillReplayClip.MaxShots) return;
-        deathReplayTick = tick;
-        deathReplayRespawn = respawn;
-        deathReplayShotsReceived = 0;
-        pendingDeathReplay = new KillReplayClip
-        {
-            Frames = frames,
-            Impact = impact,
-            Killer = killer,
-            Victim = victim,
-            GunForm = form,
-            VictimGunForm = victimForm,
-            DeathFlags = deathFlags,
-            Shots = new Vector4[shotCount],
-            Grenade = grenade
-        };
-        // The replay RPC and body despawn can arrive in either order.
-        deathReplayExpires = Time.unscaledTime + 1f;
-        deathReplaySawDespawn = Player.Local == null;
-    }
+    pendingSpawns.TryGetValue(victim, out TickTimer respawn);
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_DeathReplayShots([RpcTarget] PlayerRef target, int tick, int start, Vector4[] shots)
-    {
-        if (pendingDeathReplay == null || tick != deathReplayTick || start != deathReplayShotsReceived ||
-            shots == null || shots.Length > pendingDeathReplay.Shots.Length - start) return;
-        System.Array.Copy(shots, 0, pendingDeathReplay.Shots, start, shots.Length);
-        deathReplayShotsReceived += shots.Length;
-    }
+    RPC_DeathReplay(
+        victim,
+        tick,
+        clip.Killer,
+        clip.Victim,
+        clip.GunForm,
+        clip.VictimGunForm,
+        clip.Grenade,
+        clip.DeathFlags,
+        clip.Impact,
+        clip.Frames,
+        clip.Shots,
+        respawn
+    );
+}
 
-    private void UpdateDeathReplay()
-    {
-        if (Ending || MatchOver) return;
-        if (Player.Local != null)
-        {
-            StopReplay();
-            if (deathReplaySawDespawn || Time.unscaledTime >= deathReplayExpires) pendingDeathReplay = null;
-            return;
-        }
+[Rpc(RpcSources.StateAuthority, RpcTargets.All,
+    Channel = RpcChannel.ReliableLargeData,
+    TickAligned = false)]
+private void RPC_DeathReplay(
+    [RpcTarget] PlayerRef target,
+    int tick,
+    int killer,
+    int victim,
+    int form,
+    int victimForm,
+    NetworkBool grenade,
+    int deathFlags,
+    Vector3 impact,
+    Vector3[] frames,
+    Vector4[] shots,
+    TickTimer respawn)
+{
+    if (Ending || MatchOver)
+        return;
 
-        if (pendingDeathReplay == null) return;
-        deathReplaySawDespawn = true;
-        if (!DeathCam.ReadyForReplay || deathReplayShotsReceived != pendingDeathReplay.Shots.Length) return;
-        StartReplay(pendingDeathReplay, false);
+    if (frames == null ||
+        frames.Length != KillReplayClip.DataLength)
+        return;
+
+    if (shots == null ||
+        shots.Length > KillReplayClip.MaxShots)
+        return;
+
+    // Ignore replays received after the respawn deadline.
+    if (respawn.Expired(Runner))
+        return;
+
+    // Ignore older or duplicate replays.
+    if (tick <= deathReplayTick)
+        return;
+
+    deathReplayTick = tick;
+    deathReplayRespawn = respawn;
+
+    pendingDeathReplay = new KillReplayClip
+    {
+        Frames = frames,
+        Shots = shots,
+        Impact = impact,
+        Killer = killer,
+        Victim = victim,
+        GunForm = form,
+        VictimGunForm = victimForm,
+        DeathFlags = deathFlags,
+        Grenade = grenade
+    };
+
+    deathReplayExpires = Time.unscaledTime + 1f;
+    deathReplaySawDespawn = Player.Local == null;
+}
+
+
+private void UpdateDeathReplay()
+{
+    if (Ending || MatchOver)
+    {
         pendingDeathReplay = null;
+        return;
     }
+
+    if (Player.Local != null)
+    {
+        StopReplay();
+
+        if (deathReplaySawDespawn ||
+            Time.unscaledTime >= deathReplayExpires)
+        {
+            pendingDeathReplay = null;
+        }
+
+        return;
+    }
+
+    if (pendingDeathReplay == null)
+        return;
+
+    if (deathReplayRespawn.Expired(Runner))
+    {
+        pendingDeathReplay = null;
+        return;
+    }
+
+    deathReplaySawDespawn = true;
+
+    if (!DeathCam.ReadyForReplay)
+        return;
+
+    StartReplay(pendingDeathReplay, false);
+    pendingDeathReplay = null;
+}
 
     private void StartReplay(KillReplayClip clip, bool final)
     {

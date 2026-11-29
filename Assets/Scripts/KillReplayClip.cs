@@ -42,8 +42,6 @@ internal sealed class KillReplayClip
     public const int WindowTicks = (FrameCount - 1) * SampleTicks;
     // Each participant can fire at most once per tick.
     public const int MaxShots = (WindowTicks + 1) * 2;
-    public const int ShotChunkSize = 20;
-
     public Vector3[] Frames;
     public Vector4[] Shots;
     public int VictimGunForm;
