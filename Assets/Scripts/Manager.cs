@@ -779,7 +779,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         ChooseVoteMaps();
         SendAwards();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? KillReplayClip.Duration : 0f));
+        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? KillReplayClip.FinalDuration : 0f));
     }
 
     // A copy of the keys, so Stats can be changed while going through them

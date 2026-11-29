@@ -7,7 +7,11 @@ internal sealed class KillReplayClip
     public const int SampleTicks = 10;
     public const int DataLength = FrameCount * 3;
     public const float LeadIn = 2f;
-    public const float Duration = LeadIn + 0.45f;
+    public const float Aftermath = 0.45f;
+    public const float Duration = LeadIn + Aftermath;
+    public const float SlowMotionStart = LeadIn - 0.55f;
+    public const float SlowMotionSpeed = 0.65f;
+    public const float FinalDuration = SlowMotionStart + (Duration - SlowMotionStart) / SlowMotionSpeed;
 
     public Vector3[] Frames;
     public Vector3 Impact;

@@ -158,6 +158,11 @@ internal sealed class KillReplayView : MonoBehaviour
             Close();
             return;
         }
+        if (final && elapsed > KillReplayClip.SlowMotionStart)
+        {
+            elapsed = KillReplayClip.SlowMotionStart +
+                (elapsed - KillReplayClip.SlowMotionStart) * KillReplayClip.SlowMotionSpeed;
+        }
         Draw(elapsed);
     }
 
@@ -184,7 +189,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         float victimYaw = Mathf.LerpAngle(fromAngles.z, toAngles.z, blend);
         bool crouched = (blend < 0.5f ? fromAngles.z : toAngles.z) >= 360f;
-        float aftermath = Mathf.Clamp01((elapsed - KillReplayClip.LeadIn) / 0.45f);
+        float aftermath = Mathf.Clamp01((elapsed - KillReplayClip.LeadIn) / KillReplayClip.Aftermath);
         victim.SetPositionAndRotation(Vector3.Lerp(clip.Frames[offset + 1], clip.Frames[offset + 4], blend) -
             Vector3.up * (0.45f * aftermath), Quaternion.Euler(0f, victimYaw, 38f * aftermath));
         victim.localScale = new Vector3(1f, crouched ? 0.7f : 1f, 1f);

@@ -15,8 +15,10 @@ public partial class Manager
     private KillReplayClip lastKillReplay;
     private KillReplayClip pendingDeathReplay;
     private float deathReplayExpires;
+    private bool deathReplaySawDespawn;
     private KillReplayView replayView;
     internal bool IsReplaying => replayView != null;
+    internal bool HasPendingDeathReplay => pendingDeathReplay != null;
 
     private void PublishFinalReplay()
     {
@@ -62,19 +64,22 @@ public partial class Manager
         };
         // The replay RPC and body despawn can arrive in either order.
         deathReplayExpires = Time.unscaledTime + 1f;
+        deathReplaySawDespawn = Player.Local == null;
     }
 
     private void UpdateDeathReplay()
     {
         if (Ending || MatchOver) return;
-        if (Player.Local != null) StopReplay();
-        if (pendingDeathReplay == null) return;
-        if (Time.unscaledTime >= deathReplayExpires)
+        if (Player.Local != null)
         {
-            pendingDeathReplay = null;
+            StopReplay();
+            if (deathReplaySawDespawn || Time.unscaledTime >= deathReplayExpires) pendingDeathReplay = null;
             return;
         }
-        if (Player.Local != null) return;
+
+        if (pendingDeathReplay == null) return;
+        deathReplaySawDespawn = true;
+        if (!DeathCam.ReadyForReplay) return;
         StartReplay(pendingDeathReplay, false);
         pendingDeathReplay = null;
     }

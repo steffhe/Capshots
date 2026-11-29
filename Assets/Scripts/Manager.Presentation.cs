@@ -149,7 +149,7 @@ public partial class Manager
         if (HasFinalReplay)
         {
             StartReplay(ReadFinalReplay(), true);
-            yield return new WaitForSecondsRealtime(KillReplayClip.Duration);
+            yield return new WaitForSecondsRealtime(KillReplayClip.FinalDuration);
             StopReplay();
         }
         showingFinalPlay = false;
