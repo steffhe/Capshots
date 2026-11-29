@@ -35,7 +35,13 @@ public class BeamFade : MonoBehaviour
         if (beam == null) { Destroy(gameObject); return; }
 
         age += Time.deltaTime;
-        float t = Mathf.Clamp01(age / duration);
+        if (SampleAge(age)) ShotEffects.Release(this);
+    }
+
+    // Replays sample the same curve using clip time, including slow motion and skipped frames.
+    internal bool SampleAge(float seconds)
+    {
+        float t = Mathf.Clamp01(seconds / duration);
         // Fades quickly at first, then lingers faintly
         float left = (1f - t) * (1f - t);
         beam.widthMultiplier = width * Mathf.Lerp(0.3f, 1f, left);
@@ -45,6 +51,6 @@ public class BeamFade : MonoBehaviour
         block.SetColor("_Color", c);
         beam.SetPropertyBlock(block);
 
-        if (t >= 1f) ShotEffects.Release(this);
+        return t >= 1f;
     }
 }

@@ -42,7 +42,7 @@ internal sealed class KillReplayClip
     }
 
     public const int WindowTicks = (FrameCount - 1) * SampleTicks;
-    // Each participant can fire at most once per tick.
+    // Reserve room for one trigger pull per participant per tick. Spare slots carry extra pellets.
     public const int MaxShots = (WindowTicks + 1) * 2;
     public Vector3[] Frames;
     public Vector4[] Shots;
@@ -102,26 +102,28 @@ internal sealed class KillReplayClip
         private struct Shot
         {
             public int Tick, Form, Contact;
+            public bool ExtraPellet;
             public Vector3 Impact;
         }
 
-        public void RecordShot(int tick, int form, Vector3 impact, ShotEffects.Surface surface, Vector3 normal)
+        public void RecordShot(int tick, int form, Vector3 impact, ShotEffects.Surface surface, Vector3 normal, bool extraPellet = false)
         {
             while (shots.Count > 0 && tick - shots.Peek().Tick > WindowTicks) shots.Dequeue();
-            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact, Contact = PackContact(surface, normal) });
+            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact, ExtraPellet = extraPellet, Contact = PackContact(surface, normal) });
         }
 
-        public void CopyShots(List<Vector4> destination, int killTick, bool victim, Vector3? lethalImpact)
+        public void CopyShots(List<Vector4> destination, int killTick, bool victim)
         {
             foreach (Shot shot in shots)
             {
                 int frameTick = shot.Tick - killTick + WindowTicks;
                 if (frameTick < 0 || frameTick > WindowTicks) continue;
 
-                Vector3 end = frameTick == WindowTicks && lethalImpact.HasValue ? lethalImpact.Value : shot.Impact;
+                Vector3 end = shot.Impact;
                 // Low bit identifies the shooter, then the clip tick, then the gun form.
                 int packed = (shot.Form * (WindowTicks + 1) + frameTick) * 2 + (victim ? 1 : 0);
-                if (frameTick != WindowTicks || !lethalImpact.HasValue) packed += shot.Contact * ContactStride;
+                packed += shot.Contact * ContactStride;
+                if (shot.ExtraPellet) packed |= ExtraPelletFlag;
                 destination.Add(new Vector4(end.x, end.y, end.z, packed));
             }
         }
@@ -148,6 +150,9 @@ internal sealed class KillReplayClip
     // Four forms x 121 ticks x two shooters fit below 1024. The upper bits store
     // the small surface effect and its dominant normal, exactly representable in a float.
     private const int ContactStride = 1024;
+    private const int ExtraPelletFlag = 1 << 16;
+    public static bool ExtraPellet(Vector4 shot) => ((int)shot.w & ExtraPelletFlag) != 0;
+    private static int Contact(Vector4 shot) => ((int)shot.w & (ExtraPelletFlag - 1)) / ContactStride;
     private static int PackContact(ShotEffects.Surface surface, Vector3 normal)
     {
         if (surface == ShotEffects.Surface.Default) return 0;
@@ -156,10 +161,10 @@ internal sealed class KillReplayClip
         return (int)surface * 6 + axis * 2 + (normal[axis] < 0f ? 1 : 0);
     }
 
-    public static ShotEffects.Surface ShotSurface(Vector4 shot) => (ShotEffects.Surface)((int)shot.w / ContactStride / 6);
+    public static ShotEffects.Surface ShotSurface(Vector4 shot) => (ShotEffects.Surface)(Contact(shot) / 6);
     public static Vector3 ShotNormal(Vector4 shot)
     {
-        int face = (int)shot.w / ContactStride % 6;
+        int face = Contact(shot) % 6;
         Vector3 normal = Vector3.zero;
         normal[face / 2] = face % 2 == 0 ? 1f : -1f;
         return normal;
@@ -232,18 +237,22 @@ internal sealed class KillReplayClip
     public void CaptureShots(History killer, History victim, int tick)
     {
         var shots = new List<Vector4>();
-        killer.CopyShots(shots, tick, false, Grenade ? (Vector3?)null : Impact);
-        victim.CopyShots(shots, tick, true, null);
+        killer.CopyShots(shots, tick, false);
+        victim.CopyShots(shots, tick, true);
         shots.Sort((a, b) => ShotTick(a).CompareTo(ShotTick(b)));
+        // Keep every trigger pull and the most recent extra pellets if the clip is full.
+        int excess = shots.Count - MaxShots;
+        if (excess > 0)
+            shots.RemoveAll(shot => ExtraPellet(shot) && excess-- > 0);
         Shots = shots.ToArray();
         // Weapon and player simulation can record in different orders within one tick.
         // The fired form is authoritative for the shooter on that tick.
         foreach (Vector4 shot in Shots)
         {
-            int tick = ShotTick(shot);
+            int sampleTick = ShotTick(shot);
             int shift = VictimShot(shot) ? 4 : 0;
-            int packed = WeaponSample(tick);
-            Frames[WeaponOffset + tick / 3][tick % 3] = (packed & ~(15 << shift)) | ((ShotForm(shot) + 1) << shift);
+            int packed = WeaponSample(sampleTick);
+            Frames[WeaponOffset + sampleTick / 3][sampleTick % 3] = (packed & ~(15 << shift)) | ((ShotForm(shot) + 1) << shift);
         }
     }
 }

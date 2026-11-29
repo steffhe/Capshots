@@ -26,7 +26,8 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private sealed class HeldGun
     {
-        public Transform Mount, Model, Anchor, Hip, Ads, Muzzle;
+        public Transform Mount, Model, Anchor, Hip, Ads;
+        public LineRenderer BeamTemplate;
         public Gun Form;
         public int Layer;
         public Color Color;
@@ -52,8 +53,8 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private struct ReplayBeam
     {
-        public LineRenderer Line;
-        public float Until;
+        public BeamFade Fade;
+        public float Started;
     }
     private Transform blast;
     private RectTransform overlay;
@@ -189,7 +190,8 @@ internal sealed class KillReplayView : MonoBehaviour
             Destroy(held.Model.gameObject);
         }
         held.Form = form;
-        held.Model = held.Muzzle = held.Anchor = held.Hip = held.Ads = null;
+        held.BeamTemplate = null;
+        held.Model = held.Anchor = held.Hip = held.Ads = null;
         held.Clock.LastShot = -1f;
         if (form == null || form.prefab == null) return;
 
@@ -202,7 +204,7 @@ internal sealed class KillReplayView : MonoBehaviour
         LineRenderer line = model.GetComponentInChildren<LineRenderer>(true);
         if (line != null) line.enabled = false;
         held.Model = model.transform;
-        held.Muzzle = line != null ? line.transform : model.transform;
+        held.BeamTemplate = line;
         held.Anchor = held.Model.Find("Anchor");
         held.Hip = held.Model.Find("States/Hip");
         held.Ads = held.Model.Find("States/ADS");
@@ -224,7 +226,7 @@ internal sealed class KillReplayView : MonoBehaviour
         for (int i = 0; i < beams.Count; i++)
         {
             ReplayBeam beam = beams[i];
-            if (beam.Line.enabled && elapsed >= beam.Until) beam.Line.enabled = false;
+            if (beam.Fade.Line.enabled && beam.Fade.SampleAge(elapsed - beam.Started)) beam.Fade.Line.enabled = false;
         }
 
         float clipTick = elapsed * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
@@ -240,9 +242,8 @@ internal sealed class KillReplayView : MonoBehaviour
             if (fromVictim) victimRecoilAt = shotTime;
             else killerRecoilAt = shotTime;
 
-            Vector3 muzzle = held.Muzzle != null ? held.Muzzle.position : held.Mount.position;
             Vector3 end = new Vector3(shot.x, shot.y, shot.z);
-            DrawBeam(muzzle, end, shotTime);
+            DrawBeam(held, end, shotTime, elapsed);
             ShotEffects.Surface surface = KillReplayClip.ShotSurface(shot);
             if (surface != ShotEffects.Surface.Default)
             {
@@ -254,30 +255,32 @@ internal sealed class KillReplayView : MonoBehaviour
                 Gun shotForm = Form(KillReplayClip.ShotForm(shot));
                 replayImpacts.Emit(end, KillReplayClip.ShotNormal(shot), Color.white, shotForm != null ? shotForm.impactSparks : 3, surface);
             }
-            if (gunSounds != null) gunSounds.PlayShot(Form(KillReplayClip.ShotForm(shot)));
+            if (gunSounds != null && !KillReplayClip.ExtraPellet(shot)) gunSounds.PlayShot(held.Form);
         }
     }
 
-    private void DrawBeam(Vector3 start, Vector3 end, float elapsed)
+    private void DrawBeam(HeldGun held, Vector3 end, float shotTime, float elapsed)
     {
-        int index = beams.FindIndex(beam => !beam.Line.enabled);
+        if (held.BeamTemplate == null || held.Form == null) return;
+        float age = elapsed - shotTime;
+        if (age >= Mathf.Max(0.01f, held.Form.beamTime)) return;
+
+        int index = beams.FindIndex(candidate => !candidate.Fade.Line.enabled);
         if (index < 0)
         {
-            var line = new GameObject("Replay Tracer").AddComponent<LineRenderer>();
-            line.transform.SetParent(transform, false);
-            line.sharedMaterial = DroneBody.GlowMaterial;
-            line.positionCount = 2;
-            line.widthMultiplier = 0.035f;
-            line.shadowCastingMode = ShadowCastingMode.Off;
+            var tracer = new GameObject("Replay Tracer", typeof(LineRenderer), typeof(BeamFade));
+            tracer.transform.SetParent(transform, false);
             index = beams.Count;
-            beams.Add(new ReplayBeam { Line = line });
+            beams.Add(new ReplayBeam { Fade = tracer.GetComponent<BeamFade>() });
         }
-        ReplayBeam tracer = beams[index];
-        tracer.Line.SetPosition(0, start);
-        tracer.Line.SetPosition(1, end);
-        tracer.Line.enabled = true;
-        tracer.Until = elapsed + 0.09f;
-        beams[index] = tracer;
+
+        ReplayBeam beam = beams[index];
+        Weapon.CopyLineSettings(held.BeamTemplate, beam.Fade.Line);
+        Weapon.StartTracer(beam.Fade, held.BeamTemplate, held.Form, end, Weapon.TracerColor(held.Color));
+        beam.Fade.enabled = false; // The replay samples its age explicitly.
+        beam.Fade.SampleAge(age);
+        beam.Started = shotTime;
+        beams[index] = beam;
     }
 
     private void BuildOverlay(Transform canvas, string killerName)

@@ -681,8 +681,8 @@ public class Weapon : NetworkBehaviour
                 }
             }
 
-            if (dealDamage && p == 0 && Manager.Instance != null && !Manager.Instance.InRange)
-                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint, surface, hitNormal);
+            if (dealDamage && Manager.Instance != null && !Manager.Instance.InRange)
+                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint, surface, hitNormal, p > 0);
 
             // Shots go through glass (it isn't in canBeShot), but crack or shatter the panes on the way
             if (dealDamage) OfficeGlass.Shoot(origin, bloom, hitDistance);
@@ -932,18 +932,22 @@ public class Weapon : NetworkBehaviour
 
         // The main camera draws the Gun layer, so walls in front of the beam still hide it
         BeamFade fade = ShotEffects.Beam(lineRend, Layers.Gun);
+        StartTracer(fade, lineRend, gun, hitPos, ShotColor());
+    }
+
+    internal static void StartTracer(BeamFade fade, LineRenderer template, Gun gun, Vector3 hitPos, Color color)
+    {
         LineRenderer beam = fade.Line;
         beam.useWorldSpace = true;
         beam.positionCount = 2;
-        beam.SetPosition(0, lineRend.transform.position);
+        beam.SetPosition(0, template.transform.position);
         beam.SetPosition(1, hitPos);
         // Each form's own weight of beam (the shotgun's pellets thin and quick, so a blast doesn't fill
         // the screen; the sniper rifle's thick and lingering)
-        float width = lineRend.widthMultiplier * gun.beamWidth;
+        float width = template.widthMultiplier * gun.beamWidth;
         beam.widthMultiplier = width;
         beam.enabled = true;
 
-        Color color = ShotColor();
         if (beamBlock == null) beamBlock = new MaterialPropertyBlock();
         MaterialPropertyBlock block = beamBlock;
         beam.GetPropertyBlock(block);
@@ -959,8 +963,10 @@ public class Weapon : NetworkBehaviour
     Color ShotColor()
     {
         Color c = PlayerCap.ColorFor(player != null ? player.ActorId : 0);
-        return Color.Lerp(c, Color.white, 0.35f);
+        return TracerColor(c);
     }
+
+    internal static Color TracerColor(Color playerColor) => Color.Lerp(playerColor, Color.white, 0.35f);
 
     void OnEquippedChanged()
     {
