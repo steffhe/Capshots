@@ -52,7 +52,7 @@ public class DeadPlayer : MonoBehaviour
     // hitOffset: where the bullet hit, relative to the player's position. knockback: how hard (m/s) the hit throws the body.
     // capColor: the colour of the hat on the head (see PlayerCap.ColorFor). hat: which hat (see Hats),
     // or NoHat.
-    public void Launch(Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, Color capColor, int hat = Hats.Cap, Transform replayEffects = null)
+    public void Launch(Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, Color capColor, int hat = Hats.Cap, int launchSeed = 0, Transform replayEffects = null)
     {
         manualPhysics = replayEffects != null;
         body = GetComponent<Rigidbody>();
@@ -60,14 +60,15 @@ public class DeadPlayer : MonoBehaviour
 
         Vector3 push = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
 
-        DetachHead(velocity, push, knockback, headshot, capColor, hat, replayEffects);
+        var random = new System.Random(launchSeed);
+        DetachHead(velocity, push, knockback, headshot, capColor, hat, replayEffects, random);
         // The head is no longer part of the body: work out the body's own balance point before pushing it
         body.ResetCenterOfMass();
         body.ResetInertiaTensor();
 
         // Body: keeps the player's momentum plus a small lift so it doesn't just slide along the floor
         body.linearVelocity = velocity + Vector3.up * 0.5f;
-        body.angularVelocity = Random.insideUnitSphere * 1.5f;
+        body.angularVelocity = InsideUnitSphere(random) * 1.5f;
 
         // The bullet's push, applied where it hit: a chest shot from the front tips the body over backwards,
         // a shot from above slams it down, one to the side spins it round. A headshot already took the
@@ -103,7 +104,18 @@ public class DeadPlayer : MonoBehaviour
         return all.ToArray();
     }
 
-    private void DetachHead(Vector3 velocity, Vector3 push, float knockback, bool headshot, Color capColor, int hat, Transform replayEffects)
+    // Keep launch motion independent of confetti, sounds and other random cosmetic effects.
+    private static Vector3 InsideUnitSphere(System.Random random)
+    {
+        Vector3 sample;
+        do
+        {
+            sample = new Vector3((float)random.NextDouble(), (float)random.NextDouble(), (float)random.NextDouble()) * 2f - Vector3.one;
+        } while (sample.sqrMagnitude > 1f);
+        return sample;
+    }
+
+    private void DetachHead(Vector3 velocity, Vector3 push, float knockback, bool headshot, Color capColor, int hat, Transform replayEffects, System.Random random)
     {
         SphereCollider headCollider = GetComponentInChildren<SphereCollider>();
         if (headCollider == null) return;
@@ -132,16 +144,16 @@ public class DeadPlayer : MonoBehaviour
         // still nudged a little the way the bullet was going
         float force = knockback * (headshot ? 2f : 0.5f);
         float lift = headshot ? 1.5f : 2f;
-        Vector3 headVelocity = velocity + push * force + Vector3.up * lift + Random.insideUnitSphere * 0.5f;
+        Vector3 headVelocity = velocity + push * force + Vector3.up * lift + InsideUnitSphere(random) * 0.5f;
         headBody.linearVelocity = headVelocity;
-        headBody.angularVelocity = Random.insideUnitSphere * (headshot ? 15f : 8f);
+        headBody.angularVelocity = InsideUnitSphere(random) * (headshot ? 15f : 8f);
 
         // A headshot also knocks the cap off: it flies up and on ahead of the head, spinning, and being
         // light it flutters down. Otherwise it stays on the head and rolls away with it.
         // (In Cap Grab the cap pickup flies off instead: see CapPickup.)
         if (headshot)
         {
-            if (headCap != null) KnockOffCap(headCap.transform, headVelocity, push, knockback);
+            if (headCap != null) KnockOffCap(headCap.transform, headVelocity, push, knockback, random);
             CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
         }
 
@@ -160,7 +172,7 @@ public class DeadPlayer : MonoBehaviour
         headScale = head.localScale;
     }
 
-    private void KnockOffCap(Transform capTransform, Vector3 headVelocity, Vector3 push, float knockback)
+    private void KnockOffCap(Transform capTransform, Vector3 headVelocity, Vector3 push, float knockback, System.Random random)
     {
         cap = capTransform;
         cap.SetParent(null, true);
@@ -176,9 +188,9 @@ public class DeadPlayer : MonoBehaviour
         capBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
         // Mostly straight up (about 3 m high), only partly following the bullet, so it's clearly a cap flying off
-        capBody.linearVelocity = headVelocity * 0.5f + push * (knockback * 0.3f) + Vector3.up * 8f + Random.insideUnitSphere * 0.6f;
+        capBody.linearVelocity = headVelocity * 0.5f + push * (knockback * 0.3f) + Vector3.up * 8f + InsideUnitSphere(random) * 0.6f;
         // Spins mostly end over end along the bullet's path, plus some wobble
-        capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 18f + Random.insideUnitSphere * 8f;
+        capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 18f + InsideUnitSphere(random) * 8f;
     }
 
     // Stops two sets of colliders hitting each other for a quarter of a second, while they move apart

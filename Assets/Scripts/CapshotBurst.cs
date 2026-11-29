@@ -106,7 +106,7 @@ public class CapshotBurst : MonoBehaviour
             {
                 // Stars fan out around the hit, leaving the middle clear for the flying cap.
                 piece.GetComponent<MeshFilter>().sharedMesh = StarMesh();
-                float size = Random.Range(0.24f, 0.38f);
+                float size = Random.Range(0.36f, 0.52f);
                 scales[i] = new Vector3(size, size, size);
                 piece.transform.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
                 float angle = starOffset + (i - ConfettiCount) * (2f * Mathf.PI / StarCount);

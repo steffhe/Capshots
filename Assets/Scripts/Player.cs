@@ -118,6 +118,7 @@ public class Player : NetworkBehaviour
     private GunSatellites satellites;
     private HoverVisuals hoverVisuals;
     private float stanceProgress, slidePoseProgress;
+    internal float RenderedSlideAmount => Mathf.SmoothStep(0f, 1f, slidePoseProgress);
     private Quaternion standingRotation;
     private Vector3 standingPosition, standingScale, standingHeadPosition, standingHeadScale;
     private string shownName;
@@ -1025,7 +1026,7 @@ public class Player : NetworkBehaviour
         headPosition.y = Mathf.Lerp(standingHeadPosition.y * standingScale.y,
             lowHead.y * lowBody.localScale.y, blend) / body.localScale.y;
         // Bank the shell back around the head so the cap stays over its hitbox.
-        float slideLean = -10f * Mathf.SmoothStep(0f, 1f, slidePoseProgress);
+        float slideLean = -10f * RenderedSlideAmount;
         body.localRotation = standingRotation * Quaternion.Euler(slideLean, 0f, 0f);
         Vector3 pivot = Vector3.Scale(body.localScale, headPosition);
         body.localPosition += standingRotation * pivot - body.localRotation * pivot;
@@ -1227,7 +1228,9 @@ public class Player : NetworkBehaviour
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
-            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, capDrops);
+            int launchSeed = unchecked(DeathTick * 397 ^ ActorId) & 0xffff;
+            death.replay?.SetLaunchPose(transform.position, transform.eulerAngles.y, launchSeed);
+            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops);
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);

@@ -274,7 +274,7 @@ public static class GunDesign
                 break;
             case GunSatelliteLayout.Form.Fan:
                 // A wide bore inside the claw's petals
-                Add(parts, P("Spindle", Shape.Cylinder, Finish.Steel, new Vector3(X, CentreY, 2.045f), new Vector3(0.12f, 0.12f, 0.04f)));
+                Add(parts, P("Spindle", Shape.Cylinder, Finish.Steel, new Vector3(X, CentreY, 2.045f), new Vector3(0.12f, 0.12f, 0.04f), Motion.Muzzle));
                 Add(parts, P("Bore Glow", Shape.Cylinder, Finish.Glow, new Vector3(X, CentreY, 2.067f), new Vector3(0.09f, 0.09f, 0.006f), Motion.Muzzle));
                 Add(parts, P("Muzzle", Shape.Ring, Finish.Gunmetal, new Vector3(X, CentreY, 2.02f), new Vector3(0.17f, 0.17f, 0.02f), Motion.Muzzle));
                 Add(parts, P("Muzzle Glow", Shape.Ring, Finish.Glow, new Vector3(X, CentreY, 2.02f), new Vector3(0.15f, 0.15f, 0.024f), Motion.Muzzle, detail: true));

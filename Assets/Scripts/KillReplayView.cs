@@ -347,7 +347,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
             impactPlayed = true;
-            StartRagdoll(victimPosition, victimYaw);
+            StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
             if (clip.Grenade)
             {
                 blast.position = clip.Impact;
@@ -396,9 +396,8 @@ internal sealed class KillReplayView : MonoBehaviour
         ragdoll = body.GetComponent<DeadPlayer>();
         Vector3 impulse = clip.DeathImpulse;
         ragdoll.Dress(victimColor, teamMode);
-        Vector3 hitOffset = clip.Grenade ? clip.DeathHitOffset : clip.Impact - position;
-        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, hitOffset, impulse.magnitude,
-            clip.Headshot, victimColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, transform);
+        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
+            clip.Headshot, victimColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
             replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, victimColor, float.PositiveInfinity,

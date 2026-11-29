@@ -7,7 +7,7 @@ internal sealed class KillReplayClip
     public const int FrameCount = 11;
     public const int SampleTicks = 12;
     private const int LaunchOffset = FrameCount * 3;
-    public const int DataLength = LaunchOffset + 4;
+    public const int DataLength = LaunchOffset + 6;
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
@@ -57,6 +57,16 @@ internal sealed class KillReplayClip
         DeathFlags |= 2;
         Frames[LaunchOffset + 3] = landing;
     }
+    public Vector3 LaunchPosition => Frames[LaunchOffset + 4];
+    public float LaunchYaw => Frames[LaunchOffset + 5].x;
+    public int LaunchSeed => (int)Frames[LaunchOffset + 5].y;
+
+    public void SetLaunchPose(Vector3 position, float yaw, int seed)
+    {
+        Frames[LaunchOffset + 4] = position;
+        Frames[LaunchOffset + 5] = new Vector3(yaw, seed, 0f);
+    }
+
     public Vector3 Impact;
     public Vector3 DeathVelocity => Frames[LaunchOffset];
     public Vector3 DeathImpulse => Frames[LaunchOffset + 1];

@@ -117,7 +117,7 @@ public class CapPickup : MonoBehaviour
         Vector3 travel = BasePosition - from;
         travel.y = 0f;
         Vector3 axis = Vector3.Cross(Vector3.up, travel);
-        tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, Id * 137.5f, 0f) * Vector3.right;
+        tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, OwnerActor * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
         ring.enabled = beam.enabled = false;
         glow.intensity = 0f;

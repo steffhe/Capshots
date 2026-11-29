@@ -55,7 +55,6 @@ public class GunModel : MonoBehaviour
     // The lock sound at the end of a change of form, through the player's sounds (none on display guns)
     private PlayerSounds sounds;
     private bool lockPlayed;
-    private const float LockAt = 0.8f;
 
     public GunSatelliteLayout.Form Form => form;
 
@@ -167,7 +166,7 @@ public class GunModel : MonoBehaviour
         bool morphing = morph != null && morphT < 1f;
         // 4. Mechanical lock: the parts seat with a clack
         if (!morphing) lockPlayed = false;
-        else if (!lockPlayed && morphT >= LockAt)
+        else if (!lockPlayed && morphT >= GunMorph.LockStart)
         {
             lockPlayed = true;
             if (sounds == null) sounds = GetComponentInParent<PlayerSounds>();
@@ -259,6 +258,7 @@ public class GunModel : MonoBehaviour
                 {
                     // Floats off the side: breathing, kicked out by a shot, loose during the cell swap
                     float drift = (0.003f * wave + 0.010f * kick) * aimCalm + 0.035f * s.loose;
+                    if (form == GunSatelliteLayout.Form.Orbit) position.z -= 0.045f * kick;
                     position.x += item.part.side * drift;
                     position.y += Mathf.Sin(idle * 1.3f + item.phase) * 0.002f - 0.02f * s.loose;
                     // Tipped away from the gun (top edge outwards), never into it
@@ -268,8 +268,14 @@ public class GunModel : MonoBehaviour
                 }
                 case GunDesign.Motion.Muzzle:
                 {
-                    // Hovers at the muzzle and is punched forward by each shot
-                    float punch = form == GunSatelliteLayout.Form.Tight ? 0.02f : 0.03f;
+                    // Short pistol stroke, heavy shotgun recoil and a longer rail extension.
+                    float punch = form switch
+                    {
+                        GunSatelliteLayout.Form.Tight => 0.012f,
+                        GunSatelliteLayout.Form.Fan => -0.065f,
+                        GunSatelliteLayout.Form.Rail => 0.075f,
+                        _ => 0.03f
+                    };
                     position.z += Mathf.Sin(idle * 2f + item.phase) * 0.003f * aimCalm + kick * punch;
                     if (item.part.shape == GunDesign.Shape.Ring) scale = Vector3.Scale(scale, new Vector3(1f + 0.25f * kick, 1f + 0.25f * kick, 1f));
                     if (item.part.finish == GunDesign.Finish.Glow) glow = MuzzleGlow * (0.8f + 2.5f * kick);
