@@ -615,6 +615,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     MatchTime = matchlength;
                     State = GameState.Playing;
                     forceStart = false;
+                    // Replace all warmup bodies and bring players waiting to respawn in immediately.
+                    pendingSpawns.Clear();
+                    DespawnPlayers();
+                    foreach (PlayerRef player in StatsKeys()) SpawnPlayer(player);
                 }
                 break;
 
@@ -686,7 +690,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         ScheduleSpawn(victim, true);
         ScoreCheck();
         if (State != GameState.Ending && replay != null && victim.IsRealPlayer && !IsBot(victim))
-            RPC_DeathReplay(victim, replay.Killer, replay.Victim, replay.GunForm, replay.Grenade, replay.Impact, replay.Frames);
+            SendDeathReplay(victim, replay);
     }
 
     // Host only: kills in a row without dying, and kills in quick succession, for each player
@@ -835,6 +839,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 // A new match (not one carrying on after a host migration)
                 if (previousState == GameState.Starting)
                 {
+                    pendingDeathReplay = null;
+                    StopReplay();
+                    DeathCam.End();
                     ShowMessage("FIGHT!");
                     Summary.Reset();
                 }

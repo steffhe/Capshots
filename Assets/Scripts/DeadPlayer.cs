@@ -20,6 +20,12 @@ public class DeadPlayer : MonoBehaviour
     private Rigidbody capBody;
     private Vector3 bodyScale, headScale, capScale;
     private float age;
+    private bool manualPhysics;
+
+    internal void StepReplayPhysics()
+    {
+        UpdateCapDamping();
+    }
 
     // What the death camera watches: the cap if a headshot knocked it off, else the head
     public Transform FocusPoint => cap != null ? cap : head != null ? head : transform;
@@ -46,14 +52,15 @@ public class DeadPlayer : MonoBehaviour
     // hitOffset: where the bullet hit, relative to the player's position. knockback: how hard (m/s) the hit throws the body.
     // capColor: the colour of the hat on the head (see PlayerCap.ColorFor). hat: which hat (see Hats),
     // or NoHat.
-    public void Launch(Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, Color capColor, int hat = Hats.Cap)
+    public void Launch(Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, Color capColor, int hat = Hats.Cap, Transform replayEffects = null)
     {
+        manualPhysics = replayEffects != null;
         body = GetComponent<Rigidbody>();
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
         Vector3 push = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
 
-        DetachHead(velocity, push, knockback, headshot, capColor, hat);
+        DetachHead(velocity, push, knockback, headshot, capColor, hat, replayEffects);
         // The head is no longer part of the body: work out the body's own balance point before pushing it
         body.ResetCenterOfMass();
         body.ResetInertiaTensor();
@@ -70,6 +77,11 @@ public class DeadPlayer : MonoBehaviour
         body.AddForceAtPosition(push * knockback * bodyShare * body.mass, hitPoint, ForceMode.Impulse);
 
         PutOnRagdollLayer();
+        if (manualPhysics)
+        {
+            foreach (Rigidbody part in new[] { body, head != null ? head.GetComponent<Rigidbody>() : null, capBody })
+                if (part != null) part.interpolation = RigidbodyInterpolation.None;
+        }
     }
 
     // Every machine has its own copy of this body, in its own place, so it must never affect anything
@@ -91,7 +103,7 @@ public class DeadPlayer : MonoBehaviour
         return all.ToArray();
     }
 
-    private void DetachHead(Vector3 velocity, Vector3 push, float knockback, bool headshot, Color capColor, int hat)
+    private void DetachHead(Vector3 velocity, Vector3 push, float knockback, bool headshot, Color capColor, int hat, Transform replayEffects)
     {
         SphereCollider headCollider = GetComponentInChildren<SphereCollider>();
         if (headCollider == null) return;
@@ -130,7 +142,7 @@ public class DeadPlayer : MonoBehaviour
         if (headshot)
         {
             if (headCap != null) KnockOffCap(headCap.transform, headVelocity, push, knockback);
-            CapshotBurst.Spawn(head.position, push, capColor);
+            CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
         }
 
         // Head and body start out touching: ignore each other briefly so they don't shove each other apart
@@ -198,10 +210,9 @@ public class DeadPlayer : MonoBehaviour
 
     private void Update()
     {
+        if (manualPhysics) return;
         age += Time.deltaTime;
-
-        // A knocked-off cap that has started falling catches the air and flutters down
-        if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+        UpdateCapDamping();
 
         float left = lifetime - age;
         if (left <= 0f)
@@ -218,6 +229,21 @@ public class DeadPlayer : MonoBehaviour
             if (head != null) head.localScale = headScale * scale;
             if (cap != null) cap.localScale = capScale * scale;
         }
+    }
+
+    private void UpdateCapDamping()
+    {
+        // A knocked-off cap that has started falling catches the air and flutters down.
+        if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+    }
+
+    internal void ShowInReplay()
+    {
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>()) renderer.gameObject.layer = 0;
+        if (head != null)
+            foreach (Renderer renderer in head.GetComponentsInChildren<Renderer>()) renderer.gameObject.layer = 0;
+        if (cap != null)
+            foreach (Renderer renderer in cap.GetComponentsInChildren<Renderer>()) renderer.gameObject.layer = 0;
     }
 
     private void OnDestroy()

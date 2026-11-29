@@ -266,6 +266,17 @@ public class Player : NetworkBehaviour
         Aiming = weapon != null && weapon.isAiming
     };
 
+    internal KillReplayClip.Pose ReplayPoseAtHit(LagCompensatedHit hit)
+    {
+        Hitbox box = hit.Hitbox;
+        Quaternion rewind = hit.HitboxColliderRotation * Quaternion.Inverse(box.transform.rotation);
+        KillReplayClip.Pose pose = ReplayPose;
+        pose.Position = hit.HitboxColliderPosition + rewind * (transform.position - box.Position);
+        pose.Yaw = (rewind * transform.rotation).eulerAngles.y;
+        pose.Crouched = System.Array.IndexOf(crouchingHitboxes, box) >= 0;
+        return pose;
+    }
+
     // Normal walking and sprinting speed in m/s, before the gun's own multiplier
     public float WalkSpeed => speed * LegacyStep;
     public float SprintSpeed => speed * sprintModifier * LegacyStep;
@@ -1074,11 +1085,11 @@ public class Player : NetworkBehaviour
     // isn't the attacker (a grenade's blast); left out, it's the attacker, and none for your own.
     public bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection = default, Vector3 hitOffset = default, Vector3? damageSource = null)
     {
-        return TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset, damageSource, null, null);
+        return TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset, damageSource, null, null, null);
     }
 
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
-        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin)
+        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim)
     {
         if (!HasStateAuthority || Dead || IsProtected) return false;
 
@@ -1137,7 +1148,9 @@ public class Player : NetworkBehaviour
         if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && attackerPlayer != null && attackerPlayer != this)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
-            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue);
+            death.attackerHistory = attackerPlayer.ReplayHistory;
+            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
+            death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
         }
         return true;
     }
@@ -1151,6 +1164,7 @@ public class Player : NetworkBehaviour
         public Vector3 direction, offset;
         public float knockback;
         public KillReplayClip replay;
+        public KillReplayClip.History attackerHistory;
     }
     private PendingDeath death;
     private bool deathFinished;
@@ -1169,7 +1183,13 @@ public class Player : NetworkBehaviour
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
             manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, capDrops);
-            if (capDrops) manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);
+            if (capDrops)
+            {
+                Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);
+                death.replay?.SetCapLanding(landing);
+            }
+            // Capture after the killing tick so a trade includes the victim’s return shot.
+            death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }
 

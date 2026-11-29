@@ -669,7 +669,8 @@ public class Weapon : NetworkBehaviour
                     if (!friendly && dealDamage)
                     {
                         bool headshot = IsHead(hit.Hitbox.transform);
-                        AddPelletHit(target, gun.DamageAt(hit.Distance, headshot), headshot, bloom, hit.Point);
+                        KillReplayClip.Pose? replayVictim = player.IsBot ? null : target.ReplayPoseAtHit(hit);
+                        AddPelletHit(target, gun.DamageAt(hit.Distance, headshot), headshot, bloom, hit.Point, replayVictim);
                     }
                 }
                 else
@@ -677,6 +678,9 @@ public class Weapon : NetworkBehaviour
                     hitWorld = true;
                 }
             }
+
+            if (dealDamage && p == 0 && Manager.Instance != null && !Manager.Instance.InRange)
+                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint);
 
             // Shots go through glass (it isn't in canBeShot), but crack or shatter the panes on the way
             if (dealDamage) OfficeGlass.Shoot(origin, bloom, hitDistance);
@@ -694,7 +698,7 @@ public class Weapon : NetworkBehaviour
             // A cap shot when the head took at least half of this shot's damage (see ShotRules.IsCapshot)
             bool capshot = ShotRules.IsCapshot(h.headDamage, h.damage);
             bool killed = h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, h.point - h.target.transform.position,
-                null, new Vector3(input.Pitch, input.Yaw, 0f), origin);
+                null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim);
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
             // did nothing, so it doesn't look like a miss.
             if (player.IsBot) continue;
@@ -766,10 +770,11 @@ public class Weapon : NetworkBehaviour
         public int headDamage;
         public Vector3 direction;
         public Vector3 point;
+        public KillReplayClip.Pose? replayVictim;
     }
     static readonly List<PelletHit> pelletHits = new List<PelletHit>();
 
-    static void AddPelletHit(Player target, int damage, bool headshot, Vector3 direction, Vector3 point)
+    static void AddPelletHit(Player target, int damage, bool headshot, Vector3 direction, Vector3 point, KillReplayClip.Pose? replayVictim)
     {
         for (int i = 0; i < pelletHits.Count; i++)
         {
@@ -780,7 +785,7 @@ public class Weapon : NetworkBehaviour
             pelletHits[i] = h;
             return;
         }
-        pelletHits.Add(new PelletHit { target = target, damage = damage, headDamage = headshot ? damage : 0, direction = direction, point = point });
+        pelletHits.Add(new PelletHit { target = target, damage = damage, headDamage = headshot ? damage : 0, direction = direction, point = point, replayVictim = replayVictim });
     }
 
     // The direction of a pellet: the same on every machine for the same shot (ShotRules.PelletDirection)
