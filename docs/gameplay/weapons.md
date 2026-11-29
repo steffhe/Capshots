@@ -17,6 +17,8 @@ Every player carries **one transforming energy gun** with four forms (shortest r
 | `ShotEffects`, `BeamFade` | Pooled beams, scorch marks and sparks |
 | `Manager.Grenades.cs`, `PlasmaGrenade.cs`, `Core/PlasmaGrenadeRules.cs` | Plasma grenade flight, sticking and blast (host decides, clients show copies) |
 
+The shotgun muzzle assembly recoils, the machine gun cycles its side modules, the pistol has a short muzzle stroke and the sniper extends its muzzle along the rail. The morph lock sound uses the same timing as the end of the parts’ travel.
+
 ## Gun assets (current values)
 
 | Form | `damage` | `fireRate` (s) | `energyPerShot` | `burst` | `pellets` | Headshot × | Falloff start → end (m), min × | Move × |

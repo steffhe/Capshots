@@ -37,7 +37,8 @@ public class GunMorph : MonoBehaviour
     //  3. reconfiguration (0.2 to 0.8): every part slides to where the new form has it
     //  4. mechanical lock (0.8 to 0.9): the parts overshoot a touch and seat, the lift closes up
     //  5. energy stabilisation (0.9 to 1): the glow settles
-    private const float StagedStart = 0.2f, StagedEnd = 0.8f, LiftStart = 0.1f, LiftEnd = 0.9f;
+    internal const float LockStart = 0.8f;
+    private const float StagedStart = 0.2f, LiftStart = 0.1f, LiftEnd = 0.9f;
 
     // How far through the change of form it is, 0 to 1 (GunModel's glow follows it)
     public float Progress => duration > 0f ? Mathf.Clamp01((Time.time - startTime) / duration) : 1f;
@@ -114,7 +115,7 @@ public class GunMorph : MonoBehaviour
                 {
                     part.staged = true;
                     part.start = StagedStart;
-                    part.end = StagedEnd;
+                    part.end = LockStart;
                     // Lifts the way it sits in the new form, or in the old one if it's tucking away
                     part.release = !newModel.IsCollapsed(r.name) || oldModel == null ? newModel.ReleaseOf(r.name) : oldModel.ReleaseOf(r.name);
                 }

@@ -35,7 +35,7 @@ public static class FaceDesigns
 {
     // The face screen, an ellipsoid bulging out of the front of the head: its centre and radii
     public static readonly Vector3 ScreenCentre = new Vector3(0f, -0.14f, 0.6f);
-    public static readonly Vector3 ScreenRadii = new Vector3(0.8f, 0.46f, 0.47f);
+    public static readonly Vector3 ScreenRadii = new Vector3(0.88f, 0.506f, 0.47f);
     // How far the first layer of shapes is off the screen, and each next layer off the last
     public const float Lift = 0.008f, LayerStep = 0.006f;
     // How far the eyes move at most when looking round: across and up
@@ -61,10 +61,14 @@ public static class FaceDesigns
         // A shape at x, y from the group's middle, turned by roll degrees
         public void Add(List<Vector2> outline, float x, float y, FaceInk ink, int layer, float roll = 0f, float look = -1f)
         {
+            const float featureScale = 1.1f;
+            List<Vector2> points = SurfacePrint.Turned(outline, anchor.x + x, anchor.y + y, roll);
+            Vector2 centre = ScreenCentre;
+            for (int i = 0; i < points.Count; i++) points[i] = centre + (points[i] - centre) * featureScale;
             shapes.Add(new FaceShape
             {
-                outline = SurfacePrint.Turned(outline, anchor.x + x, anchor.y + y, roll),
-                anchor = anchor,
+                outline = points,
+                anchor = centre + (anchor - centre) * featureScale,
                 layer = layer,
                 ink = ink,
                 blinks = blinks,

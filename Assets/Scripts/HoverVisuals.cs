@@ -236,6 +236,7 @@ public class HoverVisuals : MonoBehaviour
         // Brighter while moving, and a little smaller and fainter at the top of each bob
         float strength = Mathf.Lerp(0.55f, 1f, moving) * (1f - 0.15f * bob);
         float spread = 1f;
+        float stretch = player.RenderedSlideAmount * moving;
         if (glow != null)
         {
             // On the ground below, however high the body is: fainter and wider the higher it is
@@ -244,7 +245,14 @@ public class HoverVisuals : MonoBehaviour
             {
                 float height = Mathf.Max(0f, hit.distance - 0.3f);
                 glow.position = hit.point + hit.normal * 0.03f;
-                glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+                Vector3 alongGround = Vector3.ProjectOnPlane(velocity, hit.normal);
+                if (alongGround.sqrMagnitude > 0.001f)
+                {
+                    alongGround.Normalize();
+                    glow.rotation = Quaternion.LookRotation(alongGround, hit.normal);
+                    glow.position -= alongGround * (0.2f * stretch);
+                }
+                else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
                 spread = 1f + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
@@ -257,7 +265,7 @@ public class HoverVisuals : MonoBehaviour
         if (glowRenderer != null)
         {
             glowRenderer.enabled = strength > 0.01f;
-            glowRenderer.transform.localScale = new Vector3(GlowSize, GlowSize, 1f) * (1f - 0.08f * bob) * spread;
+            glowRenderer.transform.localScale = new Vector3(GlowSize, GlowSize * (1f + 0.35f * stretch), 1f) * (1f - 0.08f * bob) * spread;
             glowRenderer.GetPropertyBlock(block);
             Color c = new Color(color.r, color.g, color.b, 0.75f * strength);
             block.SetColor("_BaseColor", c); // URP

@@ -34,14 +34,14 @@ namespace TestSite07
         {
             // Buildings
             ("Turquoise",   C(0.47f, 0.78f, 0.75f), 0.15f, 0f, Color.black, 1f),
-            ("Cream",       C(0.96f, 0.90f, 0.77f), 0.12f, 0f, Color.black, 1f),
+            ("Cream",       C(0.9f, 0.85f, 0.75f), 0.12f, 0f, Color.black, 1f),
             ("Coral",       C(0.91f, 0.53f, 0.47f), 0.15f, 0f, Color.black, 1f),
             ("Orange",      C(0.93f, 0.66f, 0.42f), 0.12f, 0f, Color.black, 1f),
             ("Brick",       C(0.71f, 0.42f, 0.34f), 0.08f, 0f, Color.black, 1f),
             ("RoofFlat",    C(0.55f, 0.52f, 0.49f), 0.05f, 0f, Color.black, 1f),
             ("RoofRed",     C(0.66f, 0.38f, 0.33f), 0.10f, 0f, Color.black, 1f),
             ("RoofSlate",   C(0.37f, 0.47f, 0.50f), 0.10f, 0f, Color.black, 1f),
-            ("WindowDark",  C(0.22f, 0.33f, 0.40f), 0.85f, 0f, Color.black, 1f),
+            ("WindowDark",  C(0.31f, 0.39f, 0.43f), 0.85f, 0f, Color.black, 1f),
             ("Glass",       C(0.72f, 0.88f, 0.93f), 0.95f, 0f, Color.black, 0.22f),
             ("ChainLink",   C(0.55f, 0.58f, 0.60f), 0.40f, 0.3f, Color.black, 0.45f),
             // Environment

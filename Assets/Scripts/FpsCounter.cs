@@ -23,6 +23,9 @@ public class FpsCounter : MonoBehaviour
         var go = new GameObject("FPS Counter");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<FpsCounter>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        go.AddComponent<CombatFrameCapture>();
+#endif
     }
 
     private void Awake()

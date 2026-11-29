@@ -7,7 +7,7 @@ internal sealed class KillReplayClip
     public const int FrameCount = 11;
     public const int SampleTicks = 12;
     private const int LaunchOffset = FrameCount * 3;
-    public const int DataLength = LaunchOffset + 4;
+    public const int DataLength = LaunchOffset + 6;
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
@@ -42,8 +42,6 @@ internal sealed class KillReplayClip
     public const int WindowTicks = (FrameCount - 1) * SampleTicks;
     // Each participant can fire at most once per tick.
     public const int MaxShots = (WindowTicks + 1) * 2;
-    public const int ShotChunkSize = 20;
-
     public Vector3[] Frames;
     public Vector4[] Shots;
     public int VictimGunForm;
@@ -57,6 +55,16 @@ internal sealed class KillReplayClip
         DeathFlags |= 2;
         Frames[LaunchOffset + 3] = landing;
     }
+    public Vector3 LaunchPosition => Frames[LaunchOffset + 4];
+    public float LaunchYaw => Frames[LaunchOffset + 5].x;
+    public int LaunchSeed => (int)Frames[LaunchOffset + 5].y;
+
+    public void SetLaunchPose(Vector3 position, float yaw, int seed)
+    {
+        Frames[LaunchOffset + 4] = position;
+        Frames[LaunchOffset + 5] = new Vector3(yaw, seed, 0f);
+    }
+
     public Vector3 Impact;
     public Vector3 DeathVelocity => Frames[LaunchOffset];
     public Vector3 DeathImpulse => Frames[LaunchOffset + 1];
@@ -90,14 +98,14 @@ internal sealed class KillReplayClip
 
         private struct Shot
         {
-            public int Tick, Form;
+            public int Tick, Form, Contact;
             public Vector3 Impact;
         }
 
-        public void RecordShot(int tick, int form, Vector3 impact)
+        public void RecordShot(int tick, int form, Vector3 impact, ShotEffects.Surface surface, Vector3 normal)
         {
             while (shots.Count > 0 && tick - shots.Peek().Tick > WindowTicks) shots.Dequeue();
-            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact });
+            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact, Contact = PackContact(surface, normal) });
         }
 
         public void CopyShots(List<Vector4> destination, int killTick, bool victim, Vector3? lethalImpact)
@@ -110,6 +118,7 @@ internal sealed class KillReplayClip
                 Vector3 end = frameTick == WindowTicks && lethalImpact.HasValue ? lethalImpact.Value : shot.Impact;
                 // Low bit identifies the shooter, then the clip tick, then the gun form.
                 int packed = (shot.Form * (WindowTicks + 1) + frameTick) * 2 + (victim ? 1 : 0);
+                if (frameTick != WindowTicks || !lethalImpact.HasValue) packed += shot.Contact * ContactStride;
                 destination.Add(new Vector4(end.x, end.y, end.z, packed));
             }
         }
@@ -133,8 +142,28 @@ internal sealed class KillReplayClip
         }
     }
 
-    public static int ShotTick(Vector4 shot) => (int)shot.w / 2 % (WindowTicks + 1);
-    public static int ShotForm(Vector4 shot) => (int)shot.w / 2 / (WindowTicks + 1);
+    // Four forms x 121 ticks x two shooters fit below 1024. The upper bits store
+    // the small surface effect and its dominant normal, exactly representable in a float.
+    private const int ContactStride = 1024;
+    private static int PackContact(ShotEffects.Surface surface, Vector3 normal)
+    {
+        if (surface == ShotEffects.Surface.Default) return 0;
+        int axis = Mathf.Abs(normal.x) > Mathf.Abs(normal.y) ? 0 : 1;
+        if (Mathf.Abs(normal.z) > Mathf.Abs(normal[axis])) axis = 2;
+        return (int)surface * 6 + axis * 2 + (normal[axis] < 0f ? 1 : 0);
+    }
+
+    public static ShotEffects.Surface ShotSurface(Vector4 shot) => (ShotEffects.Surface)((int)shot.w / ContactStride / 6);
+    public static Vector3 ShotNormal(Vector4 shot)
+    {
+        int face = (int)shot.w / ContactStride % 6;
+        Vector3 normal = Vector3.zero;
+        normal[face / 2] = face % 2 == 0 ? 1f : -1f;
+        return normal;
+    }
+
+    public static int ShotTick(Vector4 shot) => ((int)shot.w % ContactStride) / 2 % (WindowTicks + 1);
+    public static int ShotForm(Vector4 shot) => ((int)shot.w % ContactStride) / 2 / (WindowTicks + 1);
     public static bool VictimShot(Vector4 shot) => ((int)shot.w & 1) != 0;
 
     public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot, Pose? shotVictim)

@@ -65,10 +65,66 @@ public class ShotEffects : MonoBehaviour
         fx.markExpiry[i] = Time.time + MarkLife;
     }
 
-    // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour
-    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count)
+    public enum Surface { Default, Metal, Plaster, Dirt }
+    private readonly Dictionary<Collider, Surface> surfaces = new Dictionary<Collider, Surface>();
+    private readonly List<Bounds> pavedGround = new List<Bounds>();
+    private readonly HashSet<Collider> groundColliders = new HashSet<Collider>();
+    private bool groundMapped;
+
+    // The kit shares one physics slab below its flat road, paint and sand meshes.
+    public static Surface SurfaceAt(Collider collider, Vector3 point)
     {
+        if (collider == null || collider.gameObject.scene.name != "Test Site 07") return Surface.Default;
         ShotEffects fx = Instance;
+        if (!fx.surfaces.TryGetValue(collider, out Surface surface))
+        {
+            for (Transform t = collider.transform; t != null; t = t.parent)
+            {
+                switch (t.name)
+                {
+                    case "Ground" when t.parent != null && t.parent.name == "Ground":
+                        fx.groundColliders.Add(collider);
+                        surface = Surface.Dirt;
+                        break;
+                    case "Sandbags 3m": surface = Surface.Dirt; break;
+                    case "Block Concrete": case "Block Sidewalk": case "Blast Wall 5m": case "Low Wall 4m": case "Depot Wall":
+                    case "Garage Wall": case "Workshop Wall": case "Diner Wall":
+                    case "Jersey Barrier": surface = Surface.Plaster; break;
+                    case "Barrel Red": case "Barrel Yellow": case "Dumpster": case "AC Unit":
+                    case "Electrical Panel": case "Water Tank": case "Mailbox":
+                    case "Fire Hydrant": case "Delivery Van": surface = Surface.Metal; break;
+                }
+                if (surface != Surface.Default) break;
+            }
+            fx.surfaces.Add(collider, surface);
+        }
+        if (surface == Surface.Dirt && fx.groundColliders.Contains(collider))
+        {
+            if (!fx.groundMapped)
+            {
+                foreach (Renderer r in collider.transform.root.GetComponentsInChildren<Renderer>())
+                    if (r.name.StartsWith("Slab ", System.StringComparison.Ordinal) &&
+                        !r.name.StartsWith("Slab Sand", System.StringComparison.Ordinal) && r.name != "Slab Grass")
+                        fx.pavedGround.Add(r.bounds);
+                fx.groundMapped = true;
+            }
+            foreach (Bounds slab in fx.pavedGround)
+                if (point.x >= slab.min.x && point.x <= slab.max.x && point.z >= slab.min.z && point.z <= slab.max.z)
+                    return Surface.Default;
+        }
+        return surface;
+    }
+
+    // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour
+    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default)
+    {
+        Instance.Emit(point, normal, color, count, surface);
+    }
+
+    public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface)
+    {
+        ShotEffects fx = this;
+        bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
         if (fx.sparkBlock == null) fx.sparkBlock = new MaterialPropertyBlock();
         Vector3 away = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
         Color tint = Color.Lerp(color, Color.white, 0.3f);
@@ -95,15 +151,17 @@ public class ShotEffects : MonoBehaviour
             }
 
             Color c = n % 3 == 0 ? tint : HotWhite;
+            if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
+            if (dust) c = (surface == Surface.Dirt ? new Color(0.62f, 0.46f, 0.30f) : new Color(0.84f, 0.79f, 0.69f)) * Random.Range(0.9f, 1f);
             fx.sparkBlock.SetColor("_BaseColor", c);
             fx.sparkBlock.SetColor("_Color", c);
             fx.sparkRenderers[i].SetPropertyBlock(fx.sparkBlock);
 
             // Thin streaks flung off the surface in a cone, then falling
             float size = Random.Range(0.01f, 0.02f);
-            fx.sparkScale[i] = new Vector3(size, size, size * 3.5f);
+            fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : 3.5f));
             Vector3 direction = (away + Random.insideUnitSphere * 0.9f).normalized;
-            fx.sparkVelocity[i] = direction * Random.Range(1.5f, 4f);
+            fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) : Random.Range(1.5f, 4f));
             fx.sparkLife[i] = Random.Range(0.15f, 0.35f);
             fx.sparkAge[i] = 0f;
 
@@ -160,7 +218,11 @@ public class ShotEffects : MonoBehaviour
             if (mark != null && mark.activeSelf && now >= markExpiry[i]) mark.SetActive(false);
         }
 
-        float dt = Time.deltaTime;
+        StepSparks(Time.deltaTime);
+    }
+
+    internal void StepSparks(float dt)
+    {
         for (int i = 0; i < MaxSparks; i++)
         {
             if (sparkLife[i] <= 0f) continue;

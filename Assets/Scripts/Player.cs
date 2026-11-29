@@ -118,6 +118,7 @@ public class Player : NetworkBehaviour
     private GunSatellites satellites;
     private HoverVisuals hoverVisuals;
     private float stanceProgress, slidePoseProgress;
+    internal float RenderedSlideAmount => Mathf.SmoothStep(0f, 1f, slidePoseProgress);
     private Quaternion standingRotation;
     private Vector3 standingPosition, standingScale, standingHeadPosition, standingHeadScale;
     private string shownName;
@@ -1015,17 +1016,26 @@ public class Player : NetworkBehaviour
         Transform body = standingCollider.transform;
         Transform head = standingColliderHead.transform;
         Transform lowBody = crouchingCollider.transform;
+        ApplyShellPose(body, head, standingRotation, standingPosition, standingScale, standingHeadPosition,
+            standingHeadScale, lowBody, crouchingColliderHead.transform.localPosition, blend, RenderedSlideAmount);
+
+        if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
+    }
+
+    internal static void ApplyShellPose(Transform body, Transform head, Quaternion standingRotation, Vector3 standingPosition,
+        Vector3 standingScale, Vector3 standingHeadPosition, Vector3 standingHeadScale, Transform lowBody,
+        Vector3 lowHeadPosition, float blend, float slide)
+    {
         body.localPosition = Vector3.Lerp(standingPosition, lowBody.localPosition, blend);
         body.localScale = Vector3.Lerp(standingScale, lowBody.localScale, blend);
 
         // The head is parented to the compressing shell. Cancel its vertical scaling
         // so the face and attached hat keep their proportions throughout the move.
-        Vector3 lowHead = crouchingColliderHead.transform.localPosition;
-        Vector3 headPosition = Vector3.Lerp(standingHeadPosition, lowHead, blend);
+        Vector3 headPosition = Vector3.Lerp(standingHeadPosition, lowHeadPosition, blend);
         headPosition.y = Mathf.Lerp(standingHeadPosition.y * standingScale.y,
-            lowHead.y * lowBody.localScale.y, blend) / body.localScale.y;
+            lowHeadPosition.y * lowBody.localScale.y, blend) / body.localScale.y;
         // Bank the shell back around the head so the cap stays over its hitbox.
-        float slideLean = -10f * Mathf.SmoothStep(0f, 1f, slidePoseProgress);
+        float slideLean = -10f * slide;
         body.localRotation = standingRotation * Quaternion.Euler(slideLean, 0f, 0f);
         Vector3 pivot = Vector3.Scale(body.localScale, headPosition);
         body.localPosition += standingRotation * pivot - body.localRotation * pivot;
@@ -1033,8 +1043,6 @@ public class Player : NetworkBehaviour
         Vector3 headScale = standingHeadScale;
         headScale.y *= standingScale.y / body.localScale.y;
         head.localScale = headScale;
-
-        if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
     }
 
     // The name above the player's head comes from the host's scoreboard
@@ -1227,7 +1235,9 @@ public class Player : NetworkBehaviour
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
-            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, capDrops);
+            int launchSeed = unchecked(DeathTick * 397 ^ ActorId) & 0xffff;
+            death.replay?.SetLaunchPose(transform.position, transform.eulerAngles.y, launchSeed);
+            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops);
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);

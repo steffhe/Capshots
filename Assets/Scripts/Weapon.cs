@@ -648,6 +648,7 @@ public class Weapon : NetworkBehaviour
 
             Vector3 endPoint = origin + bloom * 1000f;
             Vector3 hitNormal = Vector3.zero;
+            ShotEffects.Surface surface = ShotEffects.Surface.Default;
             bool hitWorld = false;
             float hitDistance = 1000f;
 
@@ -676,18 +677,19 @@ public class Weapon : NetworkBehaviour
                 else
                 {
                     hitWorld = true;
+                    surface = ShotEffects.SurfaceAt(hit.Collider, endPoint);
                 }
             }
 
             if (dealDamage && p == 0 && Manager.Instance != null && !Manager.Instance.InRange)
-                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint);
+                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint, surface, hitNormal);
 
             // Shots go through glass (it isn't in canBeShot), but crack or shatter the panes on the way
             if (dealDamage) OfficeGlass.Shoot(origin, bloom, hitDistance);
 
             // Sound, muzzle flash and gun kick once per shot; a tracer for every pellet. The shooter's
             // own game draws its prediction, the host its real result; everyone else gets RPC_Shot.
-            if (HasInputAuthority || HasStateAuthority) PlayShotEffects(endPoint, hitNormal, hitWorld, p == 0, gun);
+            if (HasInputAuthority || HasStateAuthority) PlayShotEffects(endPoint, hitNormal, hitWorld, p == 0, gun, surface);
         }
         if (HasStateAuthority) RPC_Shot((byte)Equipped, shotSeed, input.Pitch, input.Yaw, spread);
 
@@ -830,6 +832,7 @@ public class Weapon : NetworkBehaviour
             Vector3 direction = PelletDirection(view, spread, shotSeed, p, pellets);
             Vector3 endPoint = origin + direction * 1000f;
             Vector3 normal = Vector3.zero;
+            ShotEffects.Surface surface = ShotEffects.Surface.Default;
             bool hitWorld = false;
             if (NearestEffectHit(origin, direction, mask, out RaycastHit hit))
             {
@@ -837,8 +840,9 @@ public class Weapon : NetworkBehaviour
                 normal = hit.normal;
                 int layer = hit.collider.gameObject.layer;
                 hitWorld = layer != Layers.LocalPlayer && layer != Layers.RemotePlayer;
+                if (hitWorld) surface = ShotEffects.SurfaceAt(hit.collider, endPoint);
             }
-            PlayShotEffects(endPoint, normal, hitWorld, p == 0, gun);
+            PlayShotEffects(endPoint, normal, hitWorld, p == 0, gun, surface);
         }
     }
 
@@ -1156,16 +1160,19 @@ public class Weapon : NetworkBehaviour
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
     // pellets, which only add a beam and a mark.
     // 'gun' is the form that fired the shot, which may no longer be the one held
-    void PlayShotEffects(Vector3 endPoint, Vector3 hitNormal, bool hitWorld, bool first, Gun gun)
+    void PlayShotEffects(Vector3 endPoint, Vector3 hitNormal, bool hitWorld, bool first, Gun gun, ShotEffects.Surface surface)
     {
         ShotLine(endPoint, gun);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (first) CombatFrameCapture.Shot();
+#endif
 
         // A force field ripples where it's hit instead of getting a scorch mark
         if (hitWorld && !BoundaryField.Ripple(endPoint))
         {
             ShotEffects.Mark(bulletholePrefab, endPoint, hitNormal);
             // Each form's own spray (a few per shotgun pellet, so a blast isn't a fountain)
-            ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks);
+            ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks, surface);
         }
         // A shot that ended on a player (a hit has a surface normal; a miss doesn't): a few sparks off
         // the drone where the beam ends. Only a look: the host's hit marker says whether it counted.

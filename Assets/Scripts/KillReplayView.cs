@@ -37,6 +37,9 @@ internal sealed class KillReplayView : MonoBehaviour
     private Transform blast;
     private RectTransform overlay;
     private Text respawnLabel;
+    private RectTransform progress;
+    private ShotEffects replayImpacts;
+    private float previousDrawTime;
     private System.Func<float> respawnSeconds;
     private int lastRespawnSeconds = -1;
 
@@ -64,6 +67,9 @@ internal sealed class KillReplayView : MonoBehaviour
         view.final = final;
         view.respawnSeconds = respawnSeconds;
         view.startedAt = Time.unscaledTime;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        CombatFrameCapture.Replay();
+#endif
         view.BuildCamera(template);
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab);
@@ -171,7 +177,19 @@ internal sealed class KillReplayView : MonoBehaviour
             Vector3 muzzle = fromVictim
                 ? victim.TransformPoint(new Vector3(-0.03f, 0.2f, 0.7f))
                 : transform.TransformPoint(new Vector3(0.19f, -0.2f, 0.9f));
-            DrawBeam(muzzle, new Vector3(shot.x, shot.y, shot.z), elapsed);
+            Vector3 end = new Vector3(shot.x, shot.y, shot.z);
+            DrawBeam(muzzle, end, elapsed);
+            ShotEffects.Surface surface = KillReplayClip.ShotSurface(shot);
+            if (surface != ShotEffects.Surface.Default)
+            {
+                if (replayImpacts == null)
+                {
+                    replayImpacts = new GameObject("Replay impacts").AddComponent<ShotEffects>();
+                    replayImpacts.enabled = false;
+                }
+                Gun shotForm = Form(KillReplayClip.ShotForm(shot));
+                replayImpacts.Emit(end, KillReplayClip.ShotNormal(shot), Color.white, shotForm != null ? shotForm.impactSparks : 3, surface);
+            }
             if (gunSounds != null) gunSounds.PlayShot(Form(KillReplayClip.ShotForm(shot)));
         }
     }
@@ -205,30 +223,54 @@ internal sealed class KillReplayView : MonoBehaviour
         overlay = strip.rectTransform;
         overlay.anchorMin = overlay.anchorMax = overlay.pivot = new Vector2(0.5f, 0f);
         overlay.anchoredPosition = new Vector2(0f, 90f);
-        overlay.sizeDelta = new Vector2(660f, final ? 98f : 120f);
+        overlay.sizeDelta = new Vector2(440f, final ? 82f : 102f);
 
-        Text title = UITheme.NewText("Replay Title", overlay, 40, new Color(1f, 0.58f, 0.51f), TextAnchor.MiddleCenter);
+        Text title = UITheme.NewText("Replay Title", overlay, 29, new Color(1f, 0.58f, 0.51f), TextAnchor.MiddleCenter);
         title.rectTransform.anchorMin = new Vector2(0f, 1f);
         title.rectTransform.anchorMax = Vector2.one;
-        title.rectTransform.offsetMin = new Vector2(10f, -58f);
+        title.rectTransform.offsetMin = new Vector2(10f, -40f);
         title.rectTransform.offsetMax = new Vector2(-10f, -8f);
-        title.text = final ? "FINAL KILL REPLAY" : "KILLCAM";
+        title.text = final ? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
 
-        Text perspective = UITheme.NewText("Killer Perspective", overlay, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
+        Text perspective = UITheme.NewText("Killer Perspective", overlay, 18, UITheme.TextColor, TextAnchor.MiddleCenter);
         perspective.rectTransform.anchorMin = new Vector2(0f, 1f);
         perspective.rectTransform.anchorMax = Vector2.one;
-        perspective.rectTransform.offsetMin = new Vector2(10f, -89f);
-        perspective.rectTransform.offsetMax = new Vector2(-10f, -58f);
+        perspective.rectTransform.offsetMin = new Vector2(10f, -66f);
+        perspective.rectTransform.offsetMax = new Vector2(-10f, -40f);
         perspective.supportRichText = false;
         perspective.text = (string.IsNullOrEmpty(killerName) ? "KILLER" : killerName) + "  ·  FIRST PERSON";
+
+        RectTransform track = Bar("Replay timeline", overlay, new Color(1f, 1f, 1f, 0.25f));
+        track.anchorMin = Vector2.zero;
+        track.anchorMax = Vector2.right;
+        track.offsetMin = new Vector2(12f, 5f);
+        track.offsetMax = new Vector2(-12f, 8f);
+        progress = Bar("Elapsed", track, UITheme.TextColor);
+        RectTransform marker = Bar("Lethal shot", track, new Color(1f, 0.80f, 0.32f));
+        float at = KillReplayClip.LeadIn / KillReplayClip.Duration;
+        marker.anchorMin = new Vector2(at, 0f);
+        marker.anchorMax = new Vector2(at, 1f);
+        marker.offsetMin = new Vector2(-1.5f, -3f);
+        marker.offsetMax = new Vector2(1.5f, 3f);
 
         if (final) return;
         Text skip = respawnLabel = UITheme.NewText("Skip Hint", overlay, 17, UITheme.MutedText, TextAnchor.MiddleCenter);
         skip.rectTransform.anchorMin = Vector2.zero;
         skip.rectTransform.anchorMax = Vector2.right;
-        skip.rectTransform.offsetMin = new Vector2(10f, 2f);
+        skip.rectTransform.offsetMin = new Vector2(10f, 11f);
         skip.rectTransform.offsetMax = new Vector2(-10f, 28f);
         RefreshRespawnLabel();
+    }
+
+    private static RectTransform Bar(string name, Transform parent, Color color)
+    {
+        Image image = UITheme.NewImage(name, parent, color, 0f);
+        image.raycastTarget = false;
+        RectTransform r = image.rectTransform;
+        r.anchorMin = Vector2.zero;
+        r.anchorMax = Vector2.one;
+        r.offsetMin = r.offsetMax = Vector2.zero;
+        return r;
     }
 
     private static Transform Primitive(PrimitiveType type, string name, Transform parent)
@@ -317,6 +359,9 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void Draw(float elapsed)
     {
+        if (replayImpacts != null) replayImpacts.StepSparks(Mathf.Max(0f, elapsed - previousDrawTime));
+        previousDrawTime = elapsed;
+        progress.anchorMax = new Vector2(Mathf.Clamp01(elapsed / KillReplayClip.Duration), 1f);
         float frame = Mathf.Clamp01(elapsed / KillReplayClip.LeadIn) * (KillReplayClip.FrameCount - 1);
         int first = Mathf.Min(Mathf.FloorToInt(frame), KillReplayClip.FrameCount - 2);
         int offset = first * 3;
@@ -347,7 +392,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
             impactPlayed = true;
-            StartRagdoll(victimPosition, victimYaw);
+            StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
             if (clip.Grenade)
             {
                 blast.position = clip.Impact;
@@ -396,9 +441,8 @@ internal sealed class KillReplayView : MonoBehaviour
         ragdoll = body.GetComponent<DeadPlayer>();
         Vector3 impulse = clip.DeathImpulse;
         ragdoll.Dress(victimColor, teamMode);
-        Vector3 hitOffset = clip.Grenade ? clip.DeathHitOffset : clip.Impact - position;
-        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, hitOffset, impulse.magnitude,
-            clip.Headshot, victimColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, transform);
+        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
+            clip.Headshot, victimColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
             replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, victimColor, float.PositiveInfinity,
@@ -407,7 +451,7 @@ internal sealed class KillReplayView : MonoBehaviour
             replayCap.enabled = false;
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) KillSpark.Spawn(position + hitOffset, impulse.normalized, victimColor, transform);
+        if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, victimColor, transform);
         victim.gameObject.SetActive(false);
         nextAudioScan = 0f;
     }
@@ -478,6 +522,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private void OnDestroy()
     {
         ReleaseDeathScene();
+        if (replayImpacts != null) Destroy(replayImpacts.gameObject);
         if (overlay != null) Destroy(overlay.gameObject);
     }
 }
