@@ -21,6 +21,7 @@ public partial class Manager
     private float deathReplayExpires;
     private bool deathReplaySawDespawn;
     private int deathReplayTick;
+    private TickTimer deathReplayRespawn;
     private int deathReplayShotsReceived;
     private KillReplayView replayView;
     internal bool IsReplaying => replayView != null;
@@ -67,8 +68,9 @@ public partial class Manager
     private void SendDeathReplay(PlayerRef victim, KillReplayClip clip)
     {
         int tick = Runner.Tick.Raw;
+        pendingSpawns.TryGetValue(victim, out TickTimer respawn);
         RPC_DeathReplay(victim, tick, clip.Killer, clip.Victim, clip.GunForm, clip.VictimGunForm,
-            clip.Grenade, clip.DeathFlags, clip.Impact, clip.Frames, clip.Shots.Length);
+            clip.Grenade, clip.DeathFlags, clip.Impact, clip.Frames, clip.Shots.Length, respawn);
         for (int start = 0; start < clip.Shots.Length; start += KillReplayClip.ShotChunkSize)
         {
             var batch = new Vector4[Mathf.Min(KillReplayClip.ShotChunkSize, clip.Shots.Length - start)];
@@ -79,11 +81,12 @@ public partial class Manager
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_DeathReplay([RpcTarget] PlayerRef target, int tick, int killer, int victim, int form, int victimForm,
-        NetworkBool grenade, int deathFlags, Vector3 impact, Vector3[] frames, int shotCount)
+        NetworkBool grenade, int deathFlags, Vector3 impact, Vector3[] frames, int shotCount, TickTimer respawn)
     {
         if (Ending || MatchOver || frames == null || frames.Length != KillReplayClip.DataLength) return;
         if (shotCount < 0 || shotCount > KillReplayClip.MaxShots) return;
         deathReplayTick = tick;
+        deathReplayRespawn = respawn;
         deathReplayShotsReceived = 0;
         pendingDeathReplay = new KillReplayClip
         {
@@ -135,8 +138,10 @@ public partial class Manager
         int team = GetTeam(clip.Victim);
         Color color = team >= 0 ? TeamColors[team] : PlayerCap.ColorFor(clip.Victim);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
-            color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab);
+            color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab, final ? null : (System.Func<float>)DeathReplayRespawnSeconds);
     }
+
+    private float DeathReplayRespawnSeconds() => deathReplayRespawn.RemainingTime(Runner) ?? 0f;
 
     private void StopReplay()
     {

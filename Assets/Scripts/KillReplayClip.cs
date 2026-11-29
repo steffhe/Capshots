@@ -12,8 +12,32 @@ internal sealed class KillReplayClip
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
     public const float SlowMotionStart = LeadIn - 1f;
-    public const float SlowMotionSpeed = 0.25f;
-    public const float FinalDuration = SlowMotionStart + (Duration - SlowMotionStart) / SlowMotionSpeed;
+    private const float SlowMotionSpeed = 0.25f;
+    private const float RampIn = 0.8f;
+    private const float RampOut = 0.4f;
+    private const float RampSpeed = (1f + SlowMotionSpeed) * 0.5f;
+    private const float HoldStart = SlowMotionStart + RampIn * RampSpeed;
+    private const float HoldEnd = Duration - RampOut * RampSpeed;
+    private const float HoldTime = (HoldEnd - HoldStart) / SlowMotionSpeed;
+    public const float FinalDuration = SlowMotionStart + RampIn + HoldTime + RampOut;
+
+    public static float FinalPlaybackTime(float elapsed)
+    {
+        if (elapsed <= SlowMotionStart) return elapsed;
+        elapsed -= SlowMotionStart;
+        if (elapsed < RampIn) return SlowMotionStart + RampDistance(elapsed, RampIn, 1f, SlowMotionSpeed);
+        elapsed -= RampIn;
+        if (elapsed < HoldTime) return HoldStart + elapsed * SlowMotionSpeed;
+        elapsed = Mathf.Min(elapsed - HoldTime, RampOut);
+        return HoldEnd + RampDistance(elapsed, RampOut, SlowMotionSpeed, 1f);
+    }
+
+    private static float RampDistance(float elapsed, float length, float fromSpeed, float toSpeed)
+    {
+        // Integrate a smoothstep speed curve to get continuous position and speed at each boundary.
+        float t = elapsed / length;
+        return fromSpeed * elapsed + (toSpeed - fromSpeed) * length * t * t * t * (1f - 0.5f * t);
+    }
 
     public const int WindowTicks = (FrameCount - 1) * SampleTicks;
     // Each participant can fire at most once per tick.
@@ -113,7 +137,7 @@ internal sealed class KillReplayClip
     public static int ShotForm(Vector4 shot) => (int)shot.w / 2 / (WindowTicks + 1);
     public static bool VictimShot(Vector4 shot) => ((int)shot.w & 1) != 0;
 
-    public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot)
+    public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot, Pose? shotVictim)
     {
         var clip = new KillReplayClip
         {
@@ -134,7 +158,7 @@ internal sealed class KillReplayClip
             bool last = i == FrameCount - 1;
             int sampleTick = tick - (FrameCount - 1 - i) * SampleTicks;
             Pose view = last ? killerNow : killer.ReplayHistory.At(sampleTick, killerNow);
-            Pose target = last ? victimNow : victim.ReplayHistory.At(sampleTick, victimNow);
+            Pose target = last ? (shotVictim ?? victimNow) : victim.ReplayHistory.At(sampleTick, victimNow);
             int offset = i * 3;
             clip.Frames[offset] = last && shotOrigin.HasValue ? shotOrigin.Value : view.Eye;
             clip.Frames[offset + 1] = target.Position;

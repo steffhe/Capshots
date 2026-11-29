@@ -266,6 +266,17 @@ public class Player : NetworkBehaviour
         Aiming = weapon != null && weapon.isAiming
     };
 
+    internal KillReplayClip.Pose ReplayPoseAtHit(LagCompensatedHit hit)
+    {
+        Hitbox box = hit.Hitbox;
+        Quaternion rewind = hit.HitboxColliderRotation * Quaternion.Inverse(box.transform.rotation);
+        KillReplayClip.Pose pose = ReplayPose;
+        pose.Position = hit.HitboxColliderPosition + rewind * (transform.position - box.Position);
+        pose.Yaw = (rewind * transform.rotation).eulerAngles.y;
+        pose.Crouched = System.Array.IndexOf(crouchingHitboxes, box) >= 0;
+        return pose;
+    }
+
     // Normal walking and sprinting speed in m/s, before the gun's own multiplier
     public float WalkSpeed => speed * LegacyStep;
     public float SprintSpeed => speed * sprintModifier * LegacyStep;
@@ -1074,11 +1085,11 @@ public class Player : NetworkBehaviour
     // isn't the attacker (a grenade's blast); left out, it's the attacker, and none for your own.
     public bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection = default, Vector3 hitOffset = default, Vector3? damageSource = null)
     {
-        return TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset, damageSource, null, null);
+        return TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset, damageSource, null, null, null);
     }
 
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
-        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin)
+        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim)
     {
         if (!HasStateAuthority || Dead || IsProtected) return false;
 
@@ -1138,7 +1149,7 @@ public class Player : NetworkBehaviour
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
             death.attackerHistory = attackerPlayer.ReplayHistory;
-            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot);
+            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
         }
         return true;

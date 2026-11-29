@@ -36,22 +36,40 @@ internal sealed class KillReplayView : MonoBehaviour
     }
     private Transform blast;
     private RectTransform overlay;
+    private Text respawnLabel;
+    private System.Func<float> respawnSeconds;
+    private int lastRespawnSeconds = -1;
+
+    private const float LiveVolumeScale = 0.28f;
+    private const float AudioScanInterval = 0.15f;
+    private readonly List<DuckedSource> duckedSources = new List<DuckedSource>();
+    private readonly HashSet<AudioSource> knownSources = new HashSet<AudioSource>();
+    private float nextAudioScan;
+
+    private struct DuckedSource
+    {
+        public AudioSource Source;
+        public float BaseVolume;
+        public float AppliedVolume;
+    }
     private float startedAt;
     private bool final, impactPlayed;
 
     public static KillReplayView Create(Transform parent, Transform canvas, Camera template, KillReplayClip clip,
-        bool final, string killerName, Color victimColor, bool teamMode, int hat, int face, string playerPrefab)
+        bool final, string killerName, Color victimColor, bool teamMode, int hat, int face, string playerPrefab, System.Func<float> respawnSeconds)
     {
         var view = new GameObject("Kill Replay").AddComponent<KillReplayView>();
         view.transform.SetParent(parent, false);
         view.clip = clip;
         view.final = final;
+        view.respawnSeconds = respawnSeconds;
         view.startedAt = Time.unscaledTime;
         view.BuildCamera(template);
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab);
         view.BuildOverlay(canvas, killerName);
         view.Draw(0f);
+        view.UpdateReplayAudio();
         return view;
     }
 
@@ -205,12 +223,12 @@ internal sealed class KillReplayView : MonoBehaviour
         perspective.text = (string.IsNullOrEmpty(killerName) ? "KILLER" : killerName) + "  ·  FIRST PERSON";
 
         if (final) return;
-        Text skip = UITheme.NewText("Skip Hint", overlay, 17, UITheme.MutedText, TextAnchor.MiddleCenter);
+        Text skip = respawnLabel = UITheme.NewText("Skip Hint", overlay, 17, UITheme.MutedText, TextAnchor.MiddleCenter);
         skip.rectTransform.anchorMin = Vector2.zero;
         skip.rectTransform.anchorMax = Vector2.right;
         skip.rectTransform.offsetMin = new Vector2(10f, 2f);
         skip.rectTransform.offsetMax = new Vector2(-10f, 28f);
-        skip.text = "PRESS JUMP TO SKIP";
+        RefreshRespawnLabel();
     }
 
     private static Transform Primitive(PrimitiveType type, string name, Transform parent)
@@ -230,12 +248,71 @@ internal sealed class KillReplayView : MonoBehaviour
             Close();
             return;
         }
-        if (final && elapsed > KillReplayClip.SlowMotionStart)
+        if (!final) RefreshRespawnLabel();
+        Draw(final ? KillReplayClip.FinalPlaybackTime(elapsed) : elapsed);
+    }
+
+    private void LateUpdate()
+    {
+        UpdateReplayAudio();
+    }
+
+    private void UpdateReplayAudio()
+    {
+        if (Time.unscaledTime >= nextAudioScan)
         {
-            elapsed = KillReplayClip.SlowMotionStart +
-                (elapsed - KillReplayClip.SlowMotionStart) * KillReplayClip.SlowMotionSpeed;
+            nextAudioScan = Time.unscaledTime + AudioScanInterval;
+            foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
+            {
+                if (!knownSources.Add(source)) continue;
+                if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene)
+                {
+                    // The live listener may still be following the local player or the map camera.
+                    source.spatialBlend = 0f;
+                    continue;
+                }
+
+                duckedSources.Add(new DuckedSource
+                {
+                    Source = source,
+                    BaseVolume = source.volume,
+                    AppliedVolume = source.volume
+                });
+            }
         }
-        Draw(elapsed);
+
+        for (int i = 0; i < duckedSources.Count; i++)
+        {
+            DuckedSource entry = duckedSources[i];
+            if (entry.Source == null) continue;
+            float volume = entry.Source.volume;
+            // Hover loops and music fades can update their own levels while the clip is playing.
+            if (!Mathf.Approximately(volume, entry.AppliedVolume)) entry.BaseVolume = volume;
+            entry.AppliedVolume = entry.BaseVolume * LiveVolumeScale;
+            entry.Source.volume = entry.AppliedVolume;
+            duckedSources[i] = entry;
+        }
+    }
+
+    private void OnDisable()
+    {
+        foreach (DuckedSource entry in duckedSources)
+        {
+            if (entry.Source != null && Mathf.Approximately(entry.Source.volume, entry.AppliedVolume))
+                entry.Source.volume = entry.BaseVolume;
+        }
+        duckedSources.Clear();
+        knownSources.Clear();
+        nextAudioScan = 0f;
+    }
+
+    private void RefreshRespawnLabel()
+    {
+        if (respawnLabel == null || respawnSeconds == null) return;
+        int seconds = Mathf.Max(0, Mathf.CeilToInt(respawnSeconds()));
+        if (seconds == lastRespawnSeconds) return;
+        lastRespawnSeconds = seconds;
+        respawnLabel.text = seconds > 0 ? $"RESPAWN IN {seconds}  ·  PRESS JUMP TO SKIP" : "RESPAWNING  ·  PRESS JUMP TO SKIP";
     }
 
     private void Draw(float elapsed)
@@ -319,7 +396,8 @@ internal sealed class KillReplayView : MonoBehaviour
         ragdoll = body.GetComponent<DeadPlayer>();
         Vector3 impulse = clip.DeathImpulse;
         ragdoll.Dress(victimColor, teamMode);
-        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
+        Vector3 hitOffset = clip.Grenade ? clip.DeathHitOffset : clip.Impact - position;
+        ragdoll.Launch(clip.DeathVelocity, impulse.normalized, hitOffset, impulse.magnitude,
             clip.Headshot, victimColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, transform);
         if (clip.CapDrops)
         {
@@ -329,8 +407,9 @@ internal sealed class KillReplayView : MonoBehaviour
             replayCap.enabled = false;
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, victimColor, transform);
+        if (!clip.Headshot) KillSpark.Spawn(position + hitOffset, impulse.normalized, victimColor, transform);
         victim.gameObject.SetActive(false);
+        nextAudioScan = 0f;
     }
 
     // The replay ragdoll can bounce off nearby scenery without touching the live players or props.
