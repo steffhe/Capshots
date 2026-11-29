@@ -1,19 +1,28 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // Short host-side pose history. Only the killer and victim are reconstructed for playback.
 internal sealed class KillReplayClip
 {
-    public const int FrameCount = 9;
-    public const int SampleTicks = 10;
+    public const int FrameCount = 11;
+    public const int SampleTicks = 12;
     public const int DataLength = FrameCount * 3;
-    public const float LeadIn = 2f;
+    public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
-    public const float SlowMotionStart = LeadIn - 0.55f;
-    public const float SlowMotionSpeed = 0.65f;
+    public const float SlowMotionStart = LeadIn - 1f;
+    public const float SlowMotionSpeed = 0.25f;
     public const float FinalDuration = SlowMotionStart + (Duration - SlowMotionStart) / SlowMotionSpeed;
 
+    public const int WindowTicks = (FrameCount - 1) * SampleTicks;
+    // Each participant can fire at most once per tick.
+    public const int MaxShots = (WindowTicks + 1) * 2;
+    public const int ShotChunkSize = 20;
+
     public Vector3[] Frames;
+    public Vector4[] Shots;
+    public int VictimGunForm;
+    public bool Headshot;
     public Vector3 Impact;
     public int Killer;
     public int Victim;
@@ -33,6 +42,33 @@ internal sealed class KillReplayClip
         private readonly Pose[] poses = new Pose[Capacity];
         private readonly int[] ticks = new int[Capacity];
         private int next, count;
+        private readonly Queue<Shot> shots = new Queue<Shot>();
+
+        private struct Shot
+        {
+            public int Tick, Form;
+            public Vector3 Impact;
+        }
+
+        public void RecordShot(int tick, int form, Vector3 impact)
+        {
+            while (shots.Count > 0 && tick - shots.Peek().Tick > WindowTicks) shots.Dequeue();
+            shots.Enqueue(new Shot { Tick = tick, Form = form, Impact = impact });
+        }
+
+        public void CopyShots(List<Vector4> destination, int killTick, bool victim, Vector3? lethalImpact)
+        {
+            foreach (Shot shot in shots)
+            {
+                int frameTick = shot.Tick - killTick + WindowTicks;
+                if (frameTick < 0 || frameTick > WindowTicks) continue;
+
+                Vector3 end = frameTick == WindowTicks && lethalImpact.HasValue ? lethalImpact.Value : shot.Impact;
+                // Low bit identifies the shooter, then the clip tick, then the gun form.
+                int packed = (shot.Form * (WindowTicks + 1) + frameTick) * 2 + (victim ? 1 : 0);
+                destination.Add(new Vector4(end.x, end.y, end.z, packed));
+            }
+        }
 
         public void Record(int tick, Pose pose)
         {
@@ -53,7 +89,11 @@ internal sealed class KillReplayClip
         }
     }
 
-    public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade)
+    public static int ShotTick(Vector4 shot) => (int)shot.w / 2 % (WindowTicks + 1);
+    public static int ShotForm(Vector4 shot) => (int)shot.w / 2 / (WindowTicks + 1);
+    public static bool VictimShot(Vector4 shot) => ((int)shot.w & 1) != 0;
+
+    public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot)
     {
         var clip = new KillReplayClip
         {
@@ -62,6 +102,8 @@ internal sealed class KillReplayClip
             Killer = killer.ActorId,
             Victim = victim.ActorId,
             GunForm = killer.ReplayGunForm,
+            VictimGunForm = victim.ReplayGunForm,
+            Headshot = headshot,
             Grenade = grenade
         };
 
@@ -83,5 +125,14 @@ internal sealed class KillReplayClip
             clip.Frames[offset + 2] = new Vector3(pitch + (view.Aiming ? 360f : 0f), yaw, targetYaw);
         }
         return clip;
+    }
+
+    public void CaptureShots(History killer, History victim, int tick)
+    {
+        var shots = new List<Vector4>();
+        killer.CopyShots(shots, tick, false, Grenade ? (Vector3?)null : Impact);
+        victim.CopyShots(shots, tick, true, null);
+        shots.Sort((a, b) => ShotTick(a).CompareTo(ShotTick(b)));
+        Shots = shots.ToArray();
     }
 }

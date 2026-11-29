@@ -56,7 +56,7 @@ Measured in `LateUpdate` from how the body moved on this machine (after Fusion p
 - Falling below `Manager.killHeight` (-25 by default) kills, even when protected (`CheckFellOut`).
 - Death is two-step: `Dead`/`DeathTick` set on the killing tick; `FinishDeath` on the next tick spawns the ragdoll and dropped cap, calls `Manager.PlayerKilled` and despawns the body. This allows trades.
 - Feedback: `RPC_Damaged` (victim's screen, `FeedbackUI`), `Weapon.RPC_HitConfirm` / `RPC_ShieldHit` (shooter). Bots get `BotBrain.OnDamaged` instead.
-- Ragdoll: `DeadPlayer` (local physics, not networked). The death camera first follows the flying cap or ragdoll, then cuts to the killer’s recorded first-person view when the host has a clip. Press Jump to skip to the usual death camera or spectator view. The host’s respawn timer continues during playback. Falls and self-kills use the usual death camera.
+- Ragdoll: `DeadPlayer` (local physics, not networked). The death camera first follows the flying cap or ragdoll, then cuts to the killer’s recorded first-person view when the host has a clip. The replay starts three seconds before impact and reconstructs both players’ gunfire, the victim’s gun and their death animation. Press Jump to skip to the usual death camera or spectator view. The host’s respawn timer continues during playback. Falls and self-kills use the usual death camera.
 
 ## Spawning (`Manager.Spawning.cs`)
 

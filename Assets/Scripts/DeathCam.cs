@@ -17,7 +17,7 @@ public class DeathCam : MonoBehaviour
     // How long the camera stays on your body before the map view
     public const float LingerTime = 2.5f;
     // Leave room for the replay within the normal respawn countdown.
-    private const float BeforeReplayLingerTime = 1.75f;
+    private const float BeforeReplayLingerTime = 1.1f;
     private const float FadeTime = 0.22f;
     // Waiting this long for the ragdoll before giving up
     private const float TargetWait = 0.6f;

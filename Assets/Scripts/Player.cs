@@ -1137,7 +1137,8 @@ public class Player : NetworkBehaviour
         if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && attackerPlayer != null && attackerPlayer != this)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
-            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue);
+            death.attackerHistory = attackerPlayer.ReplayHistory;
+            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot);
         }
         return true;
     }
@@ -1151,6 +1152,7 @@ public class Player : NetworkBehaviour
         public Vector3 direction, offset;
         public float knockback;
         public KillReplayClip replay;
+        public KillReplayClip.History attackerHistory;
     }
     private PendingDeath death;
     private bool deathFinished;
@@ -1170,6 +1172,8 @@ public class Player : NetworkBehaviour
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
             manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, capDrops);
             if (capDrops) manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);
+            // Capture after the killing tick so a trade includes the victim’s return shot.
+            death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }
 

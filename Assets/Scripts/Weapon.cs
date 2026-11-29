@@ -678,6 +678,9 @@ public class Weapon : NetworkBehaviour
                 }
             }
 
+            if (dealDamage && p == 0 && Manager.Instance != null && !Manager.Instance.InRange)
+                player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, endPoint);
+
             // Shots go through glass (it isn't in canBeShot), but crack or shatter the panes on the way
             if (dealDamage) OfficeGlass.Shoot(origin, bloom, hitDistance);
 
