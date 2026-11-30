@@ -1,237 +1,307 @@
 name: Build
 
-# Builds the Windows and browser (WebGL) versions of the game with GameCI (https://game.ci).
-#  - Push a tag like v0.2 to build and publish a GitHub Release with the zipped Windows game,
-#    and publish the browser version to GitHub Pages.
-#    The tag (without the "v") becomes the game's version, which is also Photon's
-#    matchmaking version, so different releases never share a room (and Windows and
-#    browser players on the same release can play together).
-#  - Pull requests that don't touch the project (Assets, Packages, ProjectSettings or this file)
-#    still run every job, so the required checks report, but skip Unity and pass in seconds.
-#  - Pull requests that touch the project get a browser (WebGL) test build, downloadable from
-#    the run. It's built for build speed rather than runtime speed (see the build job). They
-#    don't build Windows; use "Run workflow" on the branch for a Windows test build.
-#    Draft pull requests only run the tests; the builds start when the pull request is marked
-#    ready for review.
-#  - Pushes to main (merged pull requests) only run the tests, not the builds: the pull request
-#    already built that code, and a release tag builds it again with its real version anyway.
-#    The tests run there to save their Library cache on main for later pull requests to start
-#    from. (A pull request can only use caches saved by itself or by main.)
-#  - Builds always start from a clean Library; see the notes in the build job.
-#  - "Run workflow" on the Actions tab builds on demand, also on main.
-#  - The EditMode tests in Assets/Tests run in parallel with the builds. A release and the
-#    browser version are only published when the tests and both builds pass.
-#  - There's no "free disk space" step: the ubuntu-latest runners have about 88 GB free, far
-#    more than the Unity image, Library and builds need, and freeing more took 1-2.5 minutes.
-#
-# Publishing the browser version needs GitHub Pages set up once:
-#   1. Settings > Pages > Build and deployment > Source: "GitHub Actions"
-#   2. Settings > Environments > github-pages > Deployment branches and tags:
-#      add a tag rule "v*" (by default only the main branch may deploy there)
-#
-# Needs these repository secrets (Settings > Secrets and variables > Actions):
-#   UNITY_LICENSE   contents of your Unity license file (Unity_lic.ulf)
-#   UNITY_EMAIL     your Unity account email
-#   UNITY_PASSWORD  your Unity account password
+# Capshots CI/CD. Keep this at .github/workflows/build.yml.
+# Required branch protection check: CI Gate (migrate from individual matrix jobs).
+# Unity secrets: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD.
+# Optional repository variables (string true to enable):
+#   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
+#   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
+# Environment android-release (restrict to v* tags; optional approval):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
+#   ANDROID_KEYALIAS_PASS (secrets); ANDROID_CERT_SHA256 (certificate fingerprint variable).
+# Environment github-pages: allow v* tags; Pages source = GitHub Actions.
+# Environment github-prerelease: allow v* tags (no Pages deployment).
+# Manual Android builds use a debug key; AABs are test artifacts, not Play uploads.
+# Protect main and release tags; never allow untrusted code to access signing secrets.
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
-    # Only for pushes to main; GitHub doesn't apply path filters to tag pushes
+    branches: [main]
+    tags: ['v*']
     paths:
       - 'Assets/**'
       - 'Packages/**'
       - 'ProjectSettings/**'
-      - '.github/workflows/build.yml'
+      - '.github/**'
+      - '.gitmodules'
+      - '.gitattributes'
   pull_request:
-    # The default types, plus ready_for_review to build a draft once it's marked ready.
-    # No path filter here: the test and build checks are required to merge, and a workflow that
-    # never starts leaves them pending forever. Instead the setup job checks whether the pull
-    # request touches the project, and if it doesn't (docs only, say) the test and build jobs
-    # pass in seconds without starting Unity.
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build (All includes Android)
+        type: choice
+        default: Desktop
+        options: [Desktop, WebGL, Windows, Android, All]
+      playmode:
+        description: Run PlayMode tests in addition to EditMode
+        type: boolean
+        default: false
+      android_format:
+        description: Android test export format (manual runs only)
+        type: choice
+        default: APK
+        options: [APK, AAB]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) }}
 
 env:
   BUILD_NAME: Capshots
 
 jobs:
-  # Checks the Unity license secrets and works out the version, once for all jobs below
   setup:
     name: Setup
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
-      pull-requests: read # lists a pull request's changed files
+      pull-requests: read
     outputs:
-      available: ${{ steps.license.outputs.available }}
-      version: ${{ steps.version.outputs.version }}
-      platforms: ${{ steps.platforms.outputs.platforms }}
-      project: ${{ steps.changes.outputs.project }}
+      project: ${{ steps.plan.outputs.project }}
+      release: ${{ steps.plan.outputs.release }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      version: ${{ steps.plan.outputs.version }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+      android: ${{ steps.plan.outputs.android }}
+      android_format: ${{ steps.plan.outputs.android_format }}
+      modes: ${{ steps.plan.outputs.modes }}
     steps:
-      # Whether Unity needs to run: always, except for a pull request that changes nothing in the
-      # project (the same paths the push trigger filters on)
-      - name: Check for project changes
-        id: changes
+      - name: Plan tests and builds
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_FILES: ${{ github.event.pull_request.changed_files }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PLATFORM: ${{ inputs.platform }}
+          MANUAL_PLAYMODE: ${{ inputs.playmode }}
+          MANUAL_ANDROID_FORMAT: ${{ inputs.android_format }}
+          ENABLE_ANDROID_RELEASE: ${{ vars.ENABLE_ANDROID_RELEASE }}
+          ENABLE_PLAYMODE_TESTS: ${{ vars.ENABLE_PLAYMODE_TESTS }}
+        shell: bash
         run: |
-          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
-            echo "project=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
-          if grep -qE '^(Assets/|Packages/|ProjectSettings/|\.github/workflows/build\.yml$)' <<< "$files"; then
-            echo "project=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::No project changes in this pull request: tests and builds pass without running Unity."
-            echo "project=false" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          project=true
+          release=false
+          prerelease=false
+          desktop=false
+          android=false
+          android_format=APK
+          modes='["editmode"]'
+          webgl='{"name":"WebGL","targetPlatform":"WebGL"}'
+          windows='{"name":"Windows","targetPlatform":"StandaloneWindows64"}'
+          # Nonempty fallback matrix; the desktop job is skipped when not requested.
+          platforms="[$webgl]"
+          version="0.0.0-dev.${GITHUB_SHA:0:7}"
+
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Check both sides of renames. API is capped at 3000 files; fail safe.
+            if [[ "$PR_FILES" =~ ^[0-9]+$ ]] && (( PR_FILES < 3000 )); then
+              files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+                --jq '.[] | .filename, (.previous_filename // empty)')
+              if ! grep -qE '^(Assets/|Packages/|ProjectSettings/|\.github/|\.gitmodules$|\.gitattributes$)' <<< "$files"; then
+                project=false
+              fi
+            fi
+            if [[ "$project" == true && "$PR_DRAFT" != true ]]; then
+              desktop=true
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
+            release=true
+            # Keep existing v0.2-style tags; allow v0.3.0 and -alpha/-beta/-rc.N.
+            pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?(-(alpha|beta|rc)\.(0|[1-9][0-9]*))?$'
+            if [[ ! "$GITHUB_REF_NAME" =~ $pattern ]]; then
+              echo '::error::Invalid release tag. Use v0.3, v0.3.0 or v0.3.0-beta.1.'
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+            [[ "$version" != *-* ]] || prerelease=true
+            desktop=true
+            platforms="[$windows,$webgl]"
+            [[ "$ENABLE_ANDROID_RELEASE" != true ]] || android=true
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            case "$PLATFORM" in
+              Desktop) desktop=true; platforms="[$windows,$webgl]" ;;
+              WebGL) desktop=true; platforms="[$webgl]" ;;
+              Windows) desktop=true; platforms="[$windows]" ;;
+              Android) android=true ;;
+              All) desktop=true; android=true; platforms="[$windows,$webgl]" ;;
+              *) echo '::error::Unknown manual platform'; exit 1 ;;
+            esac
+            android_format="$MANUAL_ANDROID_FORMAT"
+            [[ "$android_format" == APK || "$android_format" == AAB ]]
           fi
 
-      - name: Check for Unity license
-        id: license
+          if [[ "$MANUAL_PLAYMODE" == true ]] || \
+             [[ "$ENABLE_PLAYMODE_TESTS" == true && "$GITHUB_EVENT_NAME" == push ]]; then
+            modes='["editmode","playmode"]'
+          fi
+
+          {
+            echo "project=$project"
+            echo "release=$release"
+            echo "prerelease=$prerelease"
+            echo "version=$version"
+            echo "desktop=$desktop"
+            echo "platforms=$platforms"
+            echo "android=$android"
+            echo "android_format=$android_format"
+            echo "modes=$modes"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo '## Build plan'
+            echo "- Version: \`$version\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Unity changes: $project"
+            echo "- Test modes: \`$modes\`"
+            echo "- Desktop builds: $desktop"
+            echo "- Android build: $android ($android_format)"
+            echo "- Release: $release (prerelease: $prerelease)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate Unity credentials
+        if: steps.plan.outputs.project == 'true'
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          if [ -n "$UNITY_LICENSE" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
-            # GameCI reads the serial from the license file's DeveloperData, so catch a wrong or partial file early
-            if ! grep -q "DeveloperData" <<< "$UNITY_LICENSE"; then
-              echo "::error::UNITY_LICENSE does not look like a Unity license file. Paste the full contents of Unity_lic.ulf (it starts with <?xml and contains a DeveloperData line)."
-              exit 1
-            fi
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::Cannot build the release: add the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD repository secrets."
+          if [[ -z "$UNITY_LICENSE" || -z "$UNITY_EMAIL" || -z "$UNITY_PASSWORD" ]]; then
+            echo '::error::Unity credentials missing. Project changes must be tested (fork PRs need a trusted branch run).'
             exit 1
-          else
-            echo "::warning::Skipping the build: the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD repository secrets are not set."
-            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+          if ! grep -q DeveloperData <<< "$UNITY_LICENSE"; then
+            echo '::error::UNITY_LICENSE must contain the complete Unity license file.'
+            exit 1
           fi
 
-      - name: Determine version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            # Test builds get a unique version so they never match players on a real release
-            echo "version=0.0.0-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Check out release history
+        if: steps.plan.outputs.release == 'true'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      # Pull requests only build WebGL; releases and "Run workflow" build both
-      - name: Choose platforms to build
-        id: platforms
+      - name: Require release commit on main
+        if: steps.plan.outputs.release == 'true'
         run: |
-          webgl='{"name":"WebGL","targetPlatform":"WebGL"}'
-          windows='{"name":"Windows","targetPlatform":"StandaloneWindows64"}'
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            echo "platforms=[$webgl]" >> "$GITHUB_OUTPUT"
-          else
-            echo "platforms=[$windows,$webgl]" >> "$GITHUB_OUTPUT"
-          fi
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo '::error::Release tags must point to a commit reachable from main.'
+            exit 1
+          }
+
+  lint:
+    name: Validate workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          gh release download v1.7.11 --repo rhysd/actionlint \
+            --pattern 'actionlint_1.7.11_linux_amd64.tar.gz' --dir "$RUNNER_TEMP/actionlint"
+          tar -xzf "$RUNNER_TEMP/actionlint/actionlint_1.7.11_linux_amd64.tar.gz" \
+            -C "$RUNNER_TEMP/actionlint" actionlint
+          "$RUNNER_TEMP/actionlint/actionlint" -color
 
   test:
-    name: EditMode tests
+    name: Unity tests (${{ matrix.mode }})
     needs: setup
-    if: needs.setup.outputs.available == 'true'
+    if: needs.setup.outputs.project == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
-      checks: write # lets the test runner post a test results check
-    env:
-      # false for a pull request that doesn't touch the project: the job then passes without Unity
-      PROJECT_CHANGED: ${{ needs.setup.outputs.project }}
+      checks: write
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(needs.setup.outputs.modes) }}
     steps:
-      - name: No project changes
-        if: env.PROJECT_CHANGED != 'true'
-        run: echo "No project changes in this pull request, so there is nothing to test."
-
-      - name: Check out repository
-        if: env.PROJECT_CHANGED == 'true'
-        uses: actions/checkout@v5
-
-      - name: Cache Unity Library folder
-        if: env.PROJECT_CHANGED == 'true'
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Cache test Library
         uses: actions/cache@v5
         with:
           path: Library
-          key: Library-Tests-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library-Tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Library-Tests-
-
-      - name: Run EditMode tests
+            Library-Tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-
+      - name: Run Unity tests
         id: tests
-        if: env.PROJECT_CHANGED == 'true'
         uses: game-ci/unity-test-runner@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          testMode: editmode
+          testMode: ${{ matrix.mode }}
           artifactsPath: test-results
-          githubToken: ${{ secrets.GITHUB_TOKEN }}
-          checkName: EditMode test results
-
+          githubToken: ${{ github.token }}
+          checkName: ${{ matrix.mode }} test results
       - name: Upload test results
-        if: always() && env.PROJECT_CHANGED == 'true'
+        if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: test-results
-          path: ${{ steps.tests.outputs.artifactsPath }}
+          name: test-results-${{ matrix.mode }}
+          path: test-results/
           retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+      - name: Summarize tests
+        if: always()
+        env:
+          MODE: ${{ matrix.mode }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, xml.etree.ElementTree as ET
+          print(f"## {os.environ['MODE']} tests: {os.environ['TEST_OUTCOME']}")
+          for path in glob.glob('test-results/**/*.xml', recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              if root.tag == 'test-run':
+                  print(f"- {os.path.basename(path)}: " + ', '.join(f'{k}={root.get(k, "?")}' for k in ('total','passed','failed','skipped')))
+          PY
 
   build:
     name: Build for ${{ matrix.name }}
     needs: setup
-    # Not on pushes to main (see the top of this file; "Run workflow" still builds main),
-    # and not on draft pull requests
-    if: >-
-      needs.setup.outputs.available == 'true' &&
-      (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch') &&
-      github.event.pull_request.draft != true
+    if: needs.setup.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        # Set by the setup job: WebGL on pull requests, Windows and WebGL otherwise
         include: ${{ fromJSON(needs.setup.outputs.platforms) }}
-    permissions:
-      contents: read
     env:
       VERSION: ${{ needs.setup.outputs.version }}
-      # false for a pull request that doesn't touch the project: the job then passes without
-      # Unity. The job itself still runs (rather than being skipped) so the matrix expands and
-      # the required "Build for WebGL" check reports under its real name.
-      PROJECT_CHANGED: ${{ needs.setup.outputs.project }}
-
+      TARGET: ${{ matrix.targetPlatform }}
+      PLATFORM: ${{ matrix.name }}
     steps:
-      - name: No project changes
-        if: env.PROJECT_CHANGED != 'true'
-        run: echo "No project changes in this pull request, so there is nothing to build."
-
-      - name: Check out repository
-        if: env.PROJECT_CHANGED == 'true'
-        uses: actions/checkout@v5
-
-      # Builds always start from a clean Library. A cached Library didn't make them any faster:
-      # Unity still compiled every shader variant and nearly all the IL2CPP C++ code (measured
-      # on runs #50 and #53), and builds from a restored Library were sometimes killed with
-      # exit code 137. The tests job still caches its Library.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # Deliberately no Library cache for player builds (previous measurements).
+      - name: Start build timer
+        run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
       - name: Build with Unity
-        if: env.PROJECT_CHANGED == 'true'
+        id: unity
         uses: game-ci/unity-builder@v5
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -242,82 +312,344 @@ jobs:
           buildName: ${{ env.BUILD_NAME }}
           versioning: Custom
           version: ${{ env.VERSION }}
-          # Release and on-demand WebGL builds use the "Runtime Speed" Code Optimization, so the
-          # game runs faster in the browser. Pull request builds keep Unity's default, "Shorter
-          # Build Time" (run #58's log showed it), which builds faster.
-          # Set by Assets/Editor/CIWebGLCodeOptimization.cs, which also logs the setting each
-          # WebGL build used at the end of its log.
           customParameters: ${{ github.event_name != 'pull_request' && matrix.targetPlatform == 'WebGL' && '-webglCodeOptimization RuntimeSpeed' || '' }}
-
-      # ---- Windows: zip and upload (the release job attaches it on tags) ----
-      - name: Zip build
+      - name: Validate and package Windows
         if: matrix.targetPlatform == 'StandaloneWindows64'
         run: |
           cd build/StandaloneWindows64
-          # Leave out the debug folders Unity says not to ship
-          zip -r -q "$GITHUB_WORKSPACE/${BUILD_NAME}-${VERSION}-Windows.zip" . \
-            -x '*_BurstDebugInformation_DoNotShip*' \
-            -x '*_BackUpThisFolder_ButDontShipItWithYourGame*'
-
-      - name: Upload build artifact
+          test -f "$BUILD_NAME.exe"
+          test -d "${BUILD_NAME}_Data"
+          zip -r -q "$GITHUB_WORKSPACE/$BUILD_NAME-$VERSION-Windows.zip" . \
+            -x '*_BurstDebugInformation_DoNotShip*' '*_BackUpThisFolder_ButDontShipItWithYourGame*'
+      - name: Validate browser build
+        if: matrix.targetPlatform == 'WebGL'
+        run: |
+          test -s "build/WebGL/$BUILD_NAME/index.html"
+          test -d "build/WebGL/$BUILD_NAME/Build"
+          test -n "$(find "build/WebGL/$BUILD_NAME/Build" -type f -print -quit)"
+      - name: Upload Windows artifact
         if: matrix.targetPlatform == 'StandaloneWindows64'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
           path: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows.zip
+          if-no-files-found: error
           retention-days: 14
-
-      # ---- WebGL: upload for testing, and hand the site to GitHub Pages on tags ----
-      - name: Upload browser build artifact
-        if: env.PROJECT_CHANGED == 'true' && matrix.targetPlatform == 'WebGL'
+          overwrite: true
+      - name: Upload browser artifact
+        if: matrix.targetPlatform == 'WebGL'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WebGL
           path: build/WebGL/${{ env.BUILD_NAME }}
+          if-no-files-found: error
           retention-days: 14
-
-      - name: Prepare GitHub Pages site
-        if: matrix.targetPlatform == 'WebGL' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-pages-artifact@v5
+          overwrite: true
+      - name: Upload available failure logs
+        if: failure()
+        uses: actions/upload-artifact@v6
         with:
-          path: build/WebGL/${{ env.BUILD_NAME }}
+          name: logs-${{ matrix.name }}
+          path: |
+            Logs/**/*.log
+            build/**/*.log
+            Editor.log
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+      - name: Build summary
+        if: always()
+        env:
+          OUTCOME: ${{ steps.unity.outcome }}
+        run: |
+          {
+            echo "## $PLATFORM: $OUTCOME"
+            echo "- Version: $VERSION"
+            if [[ -f ProjectSettings/ProjectVersion.txt ]]; then
+              echo "- $(head -n 1 ProjectSettings/ProjectVersion.txt)"
+            fi
+            if [[ -n "${BUILD_START:-}" ]]; then
+              echo "- Elapsed: $(( $(date +%s) - BUILD_START )) seconds"
+            fi
+            if [[ -d "build/$TARGET" ]]; then
+              echo "- Output: $(du -sh "build/$TARGET" | cut -f1)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
-  # Publishes the GitHub Release with the Windows zip. Only on release tags, and only when
-  # the tests and both builds passed.
+  android:
+    name: Build for Android
+    needs: setup
+    if: needs.setup.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Never put production signing secrets in android-dev or repository secrets.
+    environment: ${{ needs.setup.outputs.release == 'true' && 'android-release' || 'android-dev' }}
+    env:
+      VERSION: ${{ needs.setup.outputs.version }}
+      FORMAT: ${{ needs.setup.outputs.android_format }}
+      IS_RELEASE: ${{ needs.setup.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Require release signing configuration
+        if: env.IS_RELEASE == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEYALIAS_NAME }}
+          KEY_PASS: ${{ secrets.ANDROID_KEYALIAS_PASS }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$STORE_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" || -z "$CERT_SHA256" ]]; then
+            echo '::error::Configure Android signing secrets and certificate fingerprint in android-release.'
+            exit 1
+          fi
+      - name: Start build timer
+        run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Build Android with Unity
+        id: unity
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: Android
+          buildName: ${{ env.BUILD_NAME }}
+          versioning: Custom
+          version: ${{ env.VERSION }}
+          androidExportType: ${{ env.FORMAT == 'AAB' && 'androidAppBundle' || 'androidPackage' }}
+          androidVersionCode: ${{ github.run_number }}
+          androidKeystoreName: ${{ env.IS_RELEASE == 'true' && 'ci-release.keystore' || '' }}
+          androidKeystoreBase64: ${{ env.IS_RELEASE == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          androidKeystorePass: ${{ env.IS_RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASS || '' }}
+          androidKeyaliasName: ${{ env.IS_RELEASE == 'true' && secrets.ANDROID_KEYALIAS_NAME || '' }}
+          androidKeyaliasPass: ${{ env.IS_RELEASE == 'true' && secrets.ANDROID_KEYALIAS_PASS || '' }}
+      - name: Package exactly one Android output
+        run: |
+          extension=apk
+          [[ "$FORMAT" != AAB ]] || extension=aab
+          mapfile -d '' outputs < <(find build/Android -type f -name "*.$extension" -print0)
+          if (( ${#outputs[@]} != 1 )); then
+            echo '::error::Expected one Android package. Check split APK and export settings.'
+            exit 1
+          fi
+          cp "${outputs[0]}" "$BUILD_NAME-$VERSION-Android.$extension"
+          test -s "$BUILD_NAME-$VERSION-Android.$extension"
+          unzip -tq "$BUILD_NAME-$VERSION-Android.$extension"
+      - name: Verify release APK signature
+        if: env.IS_RELEASE == 'true'
+        env:
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          apksigner=$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -x "$apksigner"
+          result=$("$apksigner" verify --print-certs "$BUILD_NAME-$VERSION-Android.apk")
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$result" | tr '[:upper:]' '[:lower:]')
+          expected=$(printf '%s' "$CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$actual" != "$expected" ]]; then
+            echo '::error::APK signature does not match the expected release certificate.'
+            exit 1
+          fi
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f ci-release.keystore
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
+          path: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android.${{ env.FORMAT == 'AAB' && 'aab' || 'apk' }}
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+      # Android diagnostics remain in the Actions log. Do not archive the signing workspace.
+      - name: Android summary
+        if: always()
+        env:
+          OUTCOME: ${{ steps.unity.outcome }}
+        run: |
+          {
+            echo "## Android ($FORMAT): $OUTCOME"
+            echo "- Version: $VERSION"
+            echo "- Android version code: $GITHUB_RUN_NUMBER"
+            if [[ -n "${BUILD_START:-}" ]]; then
+              echo "- Elapsed: $(( $(date +%s) - BUILD_START )) seconds"
+            fi
+            du -h "$BUILD_NAME-$VERSION-Android."* 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs: [setup, lint, test, build, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all planned jobs to pass
+        env:
+          SETUP: ${{ needs.setup.result }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+          DESKTOP: ${{ needs.build.result }}
+          ANDROID: ${{ needs.android.result }}
+          TEST_REQUIRED: ${{ needs.setup.outputs.project }}
+          DESKTOP_REQUIRED: ${{ needs.setup.outputs.desktop }}
+          ANDROID_REQUIRED: ${{ needs.setup.outputs.android }}
+        run: |
+          failed=0
+          check() {
+            local name="$1" result="$2" required="$3" expected=skipped
+            [[ "$required" != true ]] || expected=success
+            printf '| %s | %s | %s |\n' "$name" "$result" "$expected" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$result" != "$expected" ]]; then
+              echo "::error::$name was $result, expected $expected"
+              failed=1
+            fi
+          }
+          {
+            echo '## CI Gate'
+            echo '| Job | Result | Expected |'
+            echo '|---|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          check Setup "$SETUP" true
+          check Lint "$LINT" true
+          check Tests "$TEST" "$TEST_REQUIRED"
+          check Desktop "$DESKTOP" "$DESKTOP_REQUIRED"
+          check Android "$ANDROID" "$ANDROID_REQUIRED"
+          exit "$failed"
+
   release:
     name: Publish release
-    needs: [setup, test, build]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [setup, ci-gate]
+    if: github.event_name == 'push' && needs.setup.outputs.release == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Serialize tag publication across versions. Never cancel an active deployment.
+    concurrency:
+      group: capshots-production-release
+      cancel-in-progress: false
     permissions:
-      contents: write # needed to create the release
-    steps:
-      - name: Download Windows build
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ env.BUILD_NAME }}-${{ needs.setup.outputs.version }}-Windows
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: Capshots ${{ github.ref_name }}
-          files: ${{ env.BUILD_NAME }}-${{ needs.setup.outputs.version }}-Windows.zip
-          generate_release_notes: true
-
-  # Publishes the browser version from the WebGL build above. Only on release tags, and only
-  # when the tests and both builds passed.
-  publish-web:
-    name: Publish browser version
-    needs: [test, build]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
+      contents: write
       pages: write
       id-token: write
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: ${{ needs.setup.outputs.prerelease == 'true' && 'github-prerelease' || 'github-pages' }}
+    env:
+      VERSION: ${{ needs.setup.outputs.version }}
+      PRERELEASE: ${{ needs.setup.outputs.prerelease }}
+      HAS_ANDROID: ${{ needs.setup.outputs.android }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Deploy to GitHub Pages
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prevent stale stable deployment
+        if: env.PRERELEASE != 'true'
+        run: |
+          # Conservative: even an unpublished newer stable tag blocks an older deployment.
+          # Delete an accidental newer tag (if safe) or create a new higher version to recover.
+          git tag --list 'v*' | python3 -c '
+          import os, re, sys
+          def version(tag):
+              m = re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?", tag)
+              return tuple(int(x or 0) for x in m.groups()) if m else None
+          current = os.environ["GITHUB_REF_NAME"]
+          number = version(current)
+          for tag in map(str.strip, sys.stdin):
+              candidate = version(tag)
+              if candidate is not None and tag != current and candidate >= number:
+                  sys.exit(f"Refusing stale or duplicate stable release {current}: {tag} exists")
+          '
+      - name: Download Windows
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
+          path: release-assets
+      - name: Download WebGL
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WebGL
+          path: webgl-site
+      - name: Download Android
+        if: env.HAS_ANDROID == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
+          path: release-assets
+      - name: Validate assets and generate release metadata
+        run: |
+          test -s "release-assets/$BUILD_NAME-$VERSION-Windows.zip"
+          unzip -tq "release-assets/$BUILD_NAME-$VERSION-Windows.zip"
+          test -s webgl-site/index.html
+          if [[ "$HAS_ANDROID" == true ]]; then
+            test -s "release-assets/$BUILD_NAME-$VERSION-Android.apk"
+          fi
+          (cd webgl-site && zip -rq "../release-assets/$BUILD_NAME-$VERSION-WebGL.zip" .)
+          unity=$(sed -n 's/^m_EditorVersion: //p' ProjectSettings/ProjectVersion.txt)
+          commit=$(git rev-parse HEAD)
+          jq -n --arg version "$VERSION" --arg commit "$commit" --arg unity "$unity" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --argjson android "$HAS_ANDROID" --arg code "$GITHUB_RUN_NUMBER" \
+            --argjson prerelease "$PRERELEASE" \
+            '{version:$version,commit:$commit,unityVersion:$unity,workflowRun:$run,prerelease:$prerelease,androidVersionCode:(if $android then ($code|tonumber) else null end)}' \
+            > release-assets/build-info.json
+          (
+            cd release-assets
+            files=("$BUILD_NAME-$VERSION-Windows.zip" "$BUILD_NAME-$VERSION-WebGL.zip" build-info.json)
+            if [[ "$HAS_ANDROID" == true ]]; then
+              files+=("$BUILD_NAME-$VERSION-Android.apk")
+            fi
+            sha256sum -- "${files[@]}" > SHA256SUMS.txt
+          )
+      - name: Stage draft GitHub Release
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo '::error::Release already published; refusing to replace public assets.'
+              exit 1
+            fi
+          else
+            flags=(--draft --verify-tag --generate-notes --title "Capshots $tag")
+            [[ "$PRERELEASE" != true ]] || flags+=(--prerelease)
+            gh release create "$tag" "${flags[@]}"
+          fi
+          # Require an unchanged release configuration between attempts; fail rather than publish mixed assets.
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if [[ "$HAS_ANDROID" != true ]] && grep -Fxq "$BUILD_NAME-$VERSION-Android.apk" <<< "$assets"; then
+            echo '::error::Draft contains an Android APK from an earlier attempt. Review the draft before retrying.'
+            exit 1
+          fi
+          gh release upload "$tag" release-assets/* --clobber
+      - name: Prepare GitHub Pages site
+        if: env.PRERELEASE != 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: webgl-site
+      - name: Deploy stable browser version
         id: deployment
+        if: env.PRERELEASE != 'true'
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Finalize GitHub Release
+        run: |
+          flags=(--draft=false)
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          else
+            flags+=(--latest)
+          fi
+          gh release edit "$GITHUB_REF_NAME" "${flags[@]}"
+          {
+            echo '## Published release'
+            echo "- $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+            echo "- Version: $VERSION"
+            echo "- Prerelease: $PRERELEASE"
+            echo "- Android included: $HAS_ANDROID"
+          } >> "$GITHUB_STEP_SUMMARY"
