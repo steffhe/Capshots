@@ -39,25 +39,19 @@ internal sealed class KillReplayClip
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
-    public const float SlowMotionStart = LeadIn - 1f;
-    private const float SlowMotionSpeed = 0.25f;
-    private const float RampIn = 0.8f;
-    private const float RampOut = 0.4f;
+    public const float SlowMotionStart = LeadIn - 0.65f;
+    private const float SlowMotionSpeed = 0.15f;
+    private const float RampIn = 0.55f;
     private const float RampSpeed = (1f + SlowMotionSpeed) * 0.5f;
     private const float HoldStart = SlowMotionStart + RampIn * RampSpeed;
-    private const float HoldEnd = Duration - RampOut * RampSpeed;
-    private const float HoldTime = (HoldEnd - HoldStart) / SlowMotionSpeed;
-    public const float FinalDuration = SlowMotionStart + RampIn + HoldTime + RampOut;
+    public const float FinalDuration = SlowMotionStart + RampIn + (Duration - HoldStart) / SlowMotionSpeed;
 
     public static float FinalPlaybackTime(float elapsed)
     {
         if (elapsed <= SlowMotionStart) return elapsed;
         elapsed -= SlowMotionStart;
         if (elapsed < RampIn) return SlowMotionStart + RampDistance(elapsed, RampIn, 1f, SlowMotionSpeed);
-        elapsed -= RampIn;
-        if (elapsed < HoldTime) return HoldStart + elapsed * SlowMotionSpeed;
-        elapsed = Mathf.Min(elapsed - HoldTime, RampOut);
-        return HoldEnd + RampDistance(elapsed, RampOut, SlowMotionSpeed, 1f);
+        return Mathf.Min(Duration, HoldStart + (elapsed - RampIn) * SlowMotionSpeed);
     }
 
     private static float RampDistance(float elapsed, float length, float fromSpeed, float toSpeed)

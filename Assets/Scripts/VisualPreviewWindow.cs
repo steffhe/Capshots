@@ -175,7 +175,7 @@ public class VisualPreviewWindow : EditorWindow
         if (ragdoll != null)
             while (physicsTime + 0.02f <= Mathf.Min(t - 0.35f, 2.2f))
             {
-                ragdoll.StepReplayPhysics();
+                ragdoll.StepReplayPhysics(physicsTime);
                 if (burst != null) burst.Step(0.02f);
                 studio.GetPhysicsScene().Simulate(0.02f);
                 physicsTime += 0.02f;
