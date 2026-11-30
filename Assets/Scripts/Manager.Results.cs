@@ -277,11 +277,12 @@ public partial class Manager
 
         int rewardIndex = 0, total = hats.Count + faces.Count;
         Button equip = null;
-        Button next = ResultsAction(rewards, "NEXT", 507f, 101f, () =>
+        Button next = ResultsAction(rewards, "NEXT", 507f, 101f, null, 72f);
+        next.onClick.AddListener(() =>
         {
             rewardIndex = (rewardIndex + 1) % total;
             ShowReward();
-        }, 72f);
+        });
         next.gameObject.SetActive(false);
         Text empty = ResultText(rewards, "Reward Status", total == 0 ? "No cosmetics unlocked this match" : "",
             22, UITheme.MutedText, 42f, 48f);
@@ -346,7 +347,7 @@ public partial class Manager
         Text caption = ResultText(face.transform, "Label", label, 19, UITheme.TextColor, 0f, 42f, TextAnchor.MiddleCenter);
         caption.rectTransform.offsetMin = new Vector2(4f, caption.rectTransform.offsetMin.y);
         caption.rectTransform.offsetMax = new Vector2(-4f, caption.rectTransform.offsetMax.y);
-        button.onClick.AddListener(action);
+        if (action != null) button.onClick.AddListener(action);
         return button;
     }
 
