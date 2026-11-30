@@ -25,10 +25,10 @@ public static partial class UITheme
     public const float ControlRadius = 6f;
     public const float PanelRadius = 10f;
 
-    public static readonly Color Hairline = new Color(1f, 1f, 1f, 0.1f);
-    public static readonly Color Bracket = new Color(1f, 1f, 1f, 0.3f);
+    public static readonly Color Hairline = new Color(0.259f, 0.325f, 0.404f, 0.7f);
+    public static readonly Color Bracket = new Color(0.631f, 0.698f, 0.773f, 0.45f);
     // A secondary button pointed at: a lighter surface (the accent is kept for the rail and primary)
-    public static readonly Color SurfaceHover = new Color(0.2f, 0.25f, 0.32f, 0.95f);
+    public static readonly Color SurfaceHover = new Color(0.20f, 0.28f, 0.37f, 0.96f);
     // Leaving or quitting: red text, a dark red surface when pointed at
     public static readonly Color DangerText = new Color(1f, 0.6f, 0.55f);
     public static readonly Color DangerSurface = new Color(0.34f, 0.09f, 0.09f, 0.95f);
@@ -37,9 +37,10 @@ public static partial class UITheme
 
     #region Panels
 
-    // A menu panel: the dark plate, its corners rounded a little, with corner brackets and a short
-    // accent tab along its top edge. Safe to call again; the chrome is added once and ignored by layouts.
-    public static void PanelChrome(Image panel, bool tab = true)
+    // A menu panel: the navy plate, its corners rounded a little, with a short accent tab along its
+    // top edge and (only where asked: brackets are used sparingly) corner brackets. Safe to call
+    // again; the chrome is added once and ignored by layouts.
+    public static void PanelChrome(Image panel, bool tab = true, bool brackets = false)
     {
         if (panel == null) return;
         Round(panel, PanelRadius);
@@ -53,7 +54,7 @@ public static partial class UITheme
 
         // Brackets just inside each corner
         const float arm = 14f, thick = 2f, inset = 6f;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 4 && brackets; i++)
         {
             Vector2 corner = new Vector2(i % 2, i / 2);
             Vector2 inward = new Vector2(corner.x == 0f ? inset : -inset, corner.y == 0f ? inset : -inset);
@@ -123,6 +124,8 @@ public static partial class UITheme
         Image track = button.transform.Find("Switch")?.GetComponent<Image>();
         if (track == null) return;
         track.color = on ? Accent : Track;
+        Image knobImage = track.transform.Find("Knob")?.GetComponent<Image>();
+        if (knobImage != null) knobImage.color = on ? AccentInk : TextColor;
         RectTransform knob = track.transform.Find("Knob") as RectTransform;
         if (knob != null) knob.anchoredPosition = new Vector2(on ? 10f : -10f, 0f);
     }

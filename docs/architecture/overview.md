@@ -31,7 +31,7 @@ Related: [networking](../networking/fusion.md) · [player](../gameplay/player.md
 | Weapon | `Weapon` (firing, energy, form changes, grenades input), `Gun` assets, `GunModel`/`GunMorph`/`GunSatellites`/`GunParts` (looks), `ShotEffects` | Simulated on host + predicted by owner |
 | Match | `Manager` partial class (`Manager.*.cs`): state, timer, stats, spawning, teams, modes, bots, grenades, glass, chat, XP, voting, awards, host migration | Host owns; clients mirror |
 | Bots | `BotBrain`, `BotNavigation`, `Manager.Bots`, `Core/BotLogic` | Host only |
-| UI | `UITheme`, `UITheme.Hud`, `Launcher.Style`/`Launcher.Home`, `FeedbackUI`, `HudFeedback`, `SettingsMenu`, `CustomizeMenu`, `MenuPanel`, `MenuNavigation`, `LoadingScreen`, `ChatUI` | Local |
+| UI | `UITheme`, `UITheme.Hud`, `UITheme.Menu`/`UITheme.Components` (shared menu factories), `MenuDialog`, `Launcher.Style`/`Launcher.Home`, `FeedbackUI`, `HudFeedback`, `SettingsMenu`, `CustomizeMenu`, `Pause`, `MenuPanel`, `MenuNavigation`, `LoadingScreen`, `ChatUI`, `Core/MenuRules` | Local |
 | Audio | `PlayerSounds`, `MenuAudio`, `MenuMusic`, `VictoryMusic`, `MatchMusic` (sounds and music synthesized in code) | Local |
 | Cameras | `DeathCam`, `MapCamera`, `MenuScenery` | Local |
 | Persistence | `Data` (profile JSON / PlayerPrefs on WebGL), `GameSettings` (PlayerPrefs), `Core/ProfileData` | Local |

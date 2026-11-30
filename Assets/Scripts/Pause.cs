@@ -4,16 +4,16 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // The in-match menu (the Pause prefab in each map scene). It doesn't pause the match, which carries
-// on behind it: BACK TO MATCH, Settings and Customize (SettingsMenu adds them), LEAVE MATCH, the
-// room code with an invite link, and in a lobby READY UP and the host's START MATCH NOW. Styled by
-// UITheme.StylePause; opened with Esc / Start by Player while alive and by this script while dead or
-// on the end screens. Local only: Ready goes to the host by RPC (Manager.ToggleReady); Start is
-// only shown to the host and runs there (Manager.ForceStart).
+// on behind it, lightly dimmed: a button column on the left (BACK TO MATCH, Settings and Customize
+// (SettingsMenu adds them), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
+// the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Leaving
+// asks first (MenuDialog). Styled by UITheme.StylePause; opened with Esc / Start by Player while alive
+// and by this script while dead or on the end screens. Local only: Ready goes to the host by RPC
+// (Manager.ToggleReady); Start is only shown to the host and runs there (Manager.ForceStart).
 public class Pause : MonoBehaviour
 {
     public static bool paused = false;
     private bool disconnecting = false;
-    private bool confirmEndLobby;
     private Manager manager;
     // Browser builds: whether the browser had the mouse locked last frame (see Update)
     private bool wasPointerLocked;
@@ -35,6 +35,7 @@ public class Pause : MonoBehaviour
         SettingsMenu.Create(this);
         ShowRoomCode();
         AddLobbyButtons();
+        BuildSummary();
 
         // The pause menu lives in the match scene, so this covers exactly the time spent in a match
         Browser.SetLeaveWarning(true);
@@ -50,11 +51,12 @@ public class Pause : MonoBehaviour
         {
             RefreshLobbyButtons();
             RefreshRangeButtons();
+            RefreshSummary(false);
         }
 
         // A controller's B resumes, unless it's closing an option list or the Settings or Customize
         // panel (which take it themselves, whichever runs first this frame)
-        if (paused && toggledFrame != Time.frameCount && !OptionPicker.Showing && !PanelOpen() && MenuNavigation.TakeBack())
+        if (paused && toggledFrame != Time.frameCount && !OptionPicker.Showing && !MenuDialog.IsOpen && !PanelOpen() && MenuNavigation.TakeBack())
         {
             TogglePause();
             return;
@@ -252,7 +254,8 @@ public class Pause : MonoBehaviour
 
     public void TogglePause()
     {
-        if (disconnecting || toggledFrame == Time.frameCount) return;
+        // An open dialog (the leave confirmation) takes Esc / B itself
+        if (disconnecting || toggledFrame == Time.frameCount || MenuDialog.IsOpen) return;
         toggledFrame = Time.frameCount;
 
         paused = !paused;
@@ -260,10 +263,10 @@ public class Pause : MonoBehaviour
         {
             RefreshLobbyButtons();
             RefreshRangeButtons();
+            RefreshSummary(true);
         }
 
         transform.GetChild(0).gameObject.SetActive(paused);
-        if (!paused) ResetEndLobbyConfirmation();
         // Over everything else on the screen, the end screens included
         if (paused) transform.SetAsLastSibling();
         // Resuming while dead: nothing else locks the mouse again until the next spawn (Look does it
@@ -277,30 +280,126 @@ public class Pause : MonoBehaviour
         Cursor.visible = paused || (ended && !TouchControls.UsingTouch);
     }
 
-    private UnityEngine.UI.Text LeaveLabel => transform.GetChild(0).Find("Buttons/Button")?.GetComponentInChildren<UnityEngine.UI.Text>(true);
-
-    private void ResetEndLobbyConfirmation()
-    {
-        if (!confirmEndLobby) return;
-        confirmEndLobby = false;
-        UnityEngine.UI.Text label = LeaveLabel;
-        if (label != null) label.text = "LEAVE MATCH";
-    }
-
+    // LEAVE MATCH: asks first, in a dialog (and warns the host on the results screen that leaving
+    // ends the lobby for everyone)
     public void Quit()
     {
+        if (disconnecting || MenuDialog.IsOpen) return;
         if (manager == null) manager = FindAnyObjectByType<Manager>();
-        if (manager != null && manager.LeavingEndsResultsLobby && !confirmEndLobby)
-        {
-            confirmEndLobby = true;
-            UnityEngine.UI.Text label = LeaveLabel;
-            if (label != null) label.text = "END LOBBY FOR EVERYONE?";
-            return;
-        }
+        bool endsLobby = manager != null && manager.LeavingEndsResultsLobby;
+        MenuDialog.Open(endsLobby ? "End lobby for everyone?" : "Leave match?",
+            endsLobby ? "You're the host: leaving sends everyone back to the menu." : "You'll go back to the main menu.",
+            endsLobby ? "END LOBBY" : "LEAVE", UITheme.ButtonStyle.Danger, Leave, "STAY");
+    }
+
+    private void Leave()
+    {
+        if (disconnecting) return;
         disconnecting = true;
         // Shuts the runner down, which then loads the main menu
         NetworkSession.Leave();
     }
+
+    #region Match summary
+
+    // The CURRENT MATCH card on the right of the open menu (map art, mode, map, clock, score, goal,
+    // players) and the input hint along the bottom. Read from Manager's presentation; refreshed a
+    // few times a second while the menu is open, and hidden while Settings or Customize is.
+    private GameObject summaryLayer;
+    private UnityEngine.UI.Text summaryMode, summaryMap, summaryClock, summaryScore, summaryGoal, summaryPlayers;
+    private GameObject clockRow, scoreRow, goalRow;
+    private float summaryRefreshAt;
+
+    private void BuildSummary()
+    {
+        if (transform.childCount == 0) return;
+        Transform anchor = transform.GetChild(0);
+        RectTransform layer = UITheme.NewRect("Match Summary", anchor);
+        UITheme.Stretch(layer);
+        summaryLayer = layer.gameObject;
+
+        const float width = 440f, inset = 28f;
+        float art = 150f;
+        UnityEngine.UI.Image card = UITheme.NewImage("Card", layer, UITheme.Panel, UITheme.PanelRadius);
+        UITheme.PanelChrome(card);
+        UITheme.Place(card.rectTransform, new Vector2(1f, 0.5f), new Vector2(-120f, 0f), new Vector2(width, art + 290f));
+
+        Sprite thumbnail = UITheme.MapThumbnail(SceneManager.GetActiveScene().buildIndex);
+        if (thumbnail != null)
+        {
+            RectTransform frame = UITheme.NewRect("Art", card.transform);
+            frame.anchorMin = new Vector2(0f, 1f);
+            frame.anchorMax = new Vector2(1f, 1f);
+            frame.pivot = new Vector2(0.5f, 1f);
+            frame.offsetMin = new Vector2(8f, -8f - art);
+            frame.offsetMax = new Vector2(-8f, -8f);
+            frame.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            UnityEngine.UI.Image image = UITheme.NewImage("Thumbnail", frame, Color.white, 0f);
+            image.sprite = thumbnail;
+            image.type = UnityEngine.UI.Image.Type.Simple;
+            UnityEngine.UI.AspectRatioFitter fit = image.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+            fit.aspectRatio = thumbnail.rect.width / thumbnail.rect.height;
+        }
+        else art = 0f;
+
+        float y = art + 24f;
+        UITheme.SectionHeader(UITheme.TextBand(card.transform, "Heading", "CURRENT MATCH", UITheme.MenuCaptionSize, UITheme.AccentText, inset, inset, y, 20f));
+        summaryMode = UITheme.TextBand(card.transform, "Mode", "", UITheme.MenuLabelSize, UITheme.MutedText, inset, inset, y + 30f, 22f);
+        summaryMap = UITheme.TextBand(card.transform, "Map", "", UITheme.MenuTitleSize, UITheme.TextColor, inset, inset, y + 52f, 44f);
+        summaryMap.fontStyle = FontStyle.Bold;
+        summaryMap.resizeTextForBestFit = true;
+        summaryMap.resizeTextMinSize = 20;
+        summaryMap.resizeTextMaxSize = UITheme.MenuTitleSize;
+
+        y += 118f;
+        clockRow = SummaryRow(card.transform, "TIME", y, out summaryClock);
+        scoreRow = SummaryRow(card.transform, "SCORE", y += 34f, out summaryScore);
+        goalRow = SummaryRow(card.transform, "GOAL", y += 34f, out summaryGoal);
+        SummaryRow(card.transform, "PLAYERS", y += 34f, out summaryPlayers);
+        card.rectTransform.sizeDelta = new Vector2(width, y + 34f + 24f);
+
+        UnityEngine.UI.Text hints = MenuInputHints.Add(layer, new MenuInputHints.Hint("ESC", "B", "RESUME")).GetComponent<UnityEngine.UI.Text>();
+        UITheme.Place(hints.rectTransform, new Vector2(1f, 0f), new Vector2(-120f, 48f), new Vector2(800f, 28f));
+    }
+
+    private static GameObject SummaryRow(Transform card, string label, float y, out UnityEngine.UI.Text value)
+    {
+        UnityEngine.UI.Text name = UITheme.TextBand(card, label, label, UITheme.MenuCaptionSize, UITheme.MutedText, 28f, 28f, y, 26f);
+        value = UITheme.TextBand(name.transform, "Value", "", UITheme.MenuLabelSize, UITheme.TextColor, 0f, 0f, 0f, 26f, TextAnchor.MiddleRight);
+        value.rectTransform.offsetMin = new Vector2(90f, -26f);
+        value.supportRichText = true;
+        return name.gameObject;
+    }
+
+    private void RefreshSummary(bool force)
+    {
+        if (summaryLayer == null) return;
+        bool show = !PanelOpen();
+        if (summaryLayer.activeSelf != show) summaryLayer.SetActive(show);
+        if (!show || (!force && Time.unscaledTime < summaryRefreshAt)) return;
+        summaryRefreshAt = Time.unscaledTime + 0.25f;
+
+        Manager m = Manager.Instance;
+        if (m == null) return;
+        bool range = m.InRange;
+        summaryMode.text = range ? "SHOOTING RANGE" : (m.InLobby ? "LOBBY  ·  " : "") + LoadingScreen.ModeName((int)m.mode);
+        summaryMap.text = m.MapDisplayName.ToUpperInvariant();
+        SetRow(clockRow, !range, summaryClock, m.ClockLabel);
+        string score = range ? null : m.ScoreSummary;
+        SetRow(scoreRow, !string.IsNullOrEmpty(score), summaryScore, score);
+        string goal = range ? null : m.GoalSummary;
+        SetRow(goalRow, !string.IsNullOrEmpty(goal), summaryGoal, goal);
+        summaryPlayers.text = $"{m.playerInfo.Count} / {Manager.MaxPlayers}";
+    }
+
+    private static void SetRow(GameObject row, bool show, UnityEngine.UI.Text value, string text)
+    {
+        if (row.activeSelf != show) row.SetActive(show);
+        if (show) value.text = text;
+    }
+
+    #endregion
 
 
 }

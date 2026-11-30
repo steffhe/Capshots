@@ -5,7 +5,8 @@ using UnityEngine.Rendering.Universal;
 
 // Makes the main menu's 3D backdrop feel alive: a dusk mood (fog in the sky's colour, a warm rim
 // light on the player, a soft-focus background), a camera that drifts slowly and leans with the
-// mouse, and a player model that breathes and glances towards the cursor. Built at runtime by
+// mouse, and a player model that breathes and glances towards the cursor (held still with
+// GameSettings.ReducedMotion). Built at runtime by
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
 // in Customize, with its hand-orbs and floating pieces, as in a match. Behind it, three bots fight
 // (MenuBattle).
@@ -221,26 +222,29 @@ public class MenuScenery : MonoBehaviour
             mouse = Vector2.ClampMagnitude(mouse, 1.4f);
         }
         lean = Vector2.Lerp(lean, mouse, 1f - Mathf.Exp(-dt * 2.5f));
+        // Reduced motion: a still camera (no drift, lean or settle); the model still turns in Customize
+        float motion = GameSettings.ReducedMotion ? 0f : 1f;
 
         // Ease in from a little further back as the menu opens
         fadeIn = Mathf.MoveTowards(fadeIn, 1f, dt * 0.6f);
-        float settle = 1f - Mathf.SmoothStep(0f, 1f, fadeIn);
+        float settle = (1f - Mathf.SmoothStep(0f, 1f, fadeIn)) * motion;
 
         if (cam != null)
         {
-            Vector3 drift = new Vector3(Mathf.Sin(time * DriftSpeed), Mathf.Sin(time * DriftSpeed * 2f) * 0.5f, 0f) * DriftAmount;
-            Vector3 offset = camRotation * (drift + new Vector3(lean.x * ParallaxMove, lean.y * ParallaxMove * 0.5f, -settle * 0.8f));
+            Vector3 drift = new Vector3(Mathf.Sin(time * DriftSpeed), Mathf.Sin(time * DriftSpeed * 2f) * 0.5f, 0f) * DriftAmount * motion;
+            Vector2 tilt = lean * motion;
+            Vector3 offset = camRotation * (drift + new Vector3(tilt.x * ParallaxMove, tilt.y * ParallaxMove * 0.5f, -settle * 0.8f));
             cam.position = camPosition + offset;
-            cam.rotation = camRotation * Quaternion.Euler(-lean.y * ParallaxTurn * 0.6f, lean.x * ParallaxTurn, Mathf.Sin(time * DriftSpeed * 0.7f) * 0.4f);
+            cam.rotation = camRotation * Quaternion.Euler(-tilt.y * ParallaxTurn * 0.6f, tilt.x * ParallaxTurn, Mathf.Sin(time * DriftSpeed * 0.7f) * 0.4f * motion);
         }
 
         if (model != null)
         {
             // Glance towards the cursor, and breathe
-            modelYaw = Mathf.Lerp(modelYaw, Turnable ? 0f : -lean.x * 14f, 1f - Mathf.Exp(-dt * 3f));
+            modelYaw = Mathf.Lerp(modelYaw, Turnable ? 0f : -lean.x * 14f * motion, 1f - Mathf.Exp(-dt * 3f));
             Turn(dt);
             model.rotation = Quaternion.Euler(0f, modelYaw + turnYaw, 0f) * modelRotation;
-            model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f);
+            model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f * motion);
         }
     }
 

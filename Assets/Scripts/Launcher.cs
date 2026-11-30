@@ -109,6 +109,7 @@ public partial class Launcher : MonoBehaviour
             settingsMenu = SettingsMenu.CreateForMainMenu(tabMain.transform.parent, tabMain, settingsButton, maxPlayersSlider, maxPlayersValue);
             customizeMenu = CustomizeMenu.CreateForMainMenu(tabMain.transform.parent, tabMain, settingsButton, maxPlayersValue);
         }
+        BuildMenuChrome();
         MenuScenery.Create();
         MenuAudio.Create();
         Connect();
@@ -316,10 +317,11 @@ public partial class Launcher : MonoBehaviour
         if (enabled.Count == 0) return;
         string[] options = new string[enabled.Count];
         for (int i = 0; i < options.Length; i++) options[i] = maps[enabled[i]].name.ToUpper();
-        OptionPicker.Open(ButtonOf(mapValue), options, enabled.IndexOf(currentmap), i =>
+        OptionPicker.Open(mapCard != null ? mapCard : ButtonOf(mapValue), options, enabled.IndexOf(currentmap), i =>
         {
             currentmap = enabled[i];
             mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpper());
+            RefreshMapCard();
         });
     }
 
@@ -357,6 +359,16 @@ public partial class Launcher : MonoBehaviour
     private void RefreshModeText()
     {
         if (modeValue != null) modeValue.text = UITheme.Option("MODE", modeNames[currentmode]);
+        RefreshModeCards();
+        RefreshCreateGroups();
+    }
+
+    // A mode card in the create tab picked
+    private void PickMode(int mode)
+    {
+        currentmode = mode;
+        RefreshModeText();
+        RefreshWinBy();
     }
 
     public void ChangeBots()
@@ -373,6 +385,7 @@ public partial class Launcher : MonoBehaviour
     private void RefreshBotsText()
     {
         if (botsValue != null) botsValue.text = UITheme.Option("BOTS", currentbots == 0 ? "OFF" : currentbots.ToString());
+        RefreshCreateGroups();
     }
 
     public void ChangeBotSkill()
@@ -620,6 +633,7 @@ public partial class Launcher : MonoBehaviour
 
         currentmap = NextEnabledMap(0);
         mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpper());
+        RefreshMapCard();
 
         currentmode = 0;
         RefreshModeText();
@@ -759,10 +773,11 @@ public partial class Launcher : MonoBehaviour
         string code = RoomCodes.Normalize(joinCodeField.text);
         if (!RoomCodes.IsValid(code))
         {
-            ShowRoomsEmptyState(roomList == null || roomList.Count == 0, $"<color=#ff5a4a>\"{joinCodeField.text.Trim().ToUpperInvariant()}\" ISN'T A ROOM CODE</color>\n<size=15>CODES ARE {RoomCodes.Length} LETTERS, LIKE KXQT</size>");
+            ShowJoinCodeStatus($"NOT A ROOM CODE  ·  CODES ARE {RoomCodes.Length} LETTERS, LIKE KXQT");
             return;
         }
         starting = true;
+        ShowJoinCodeStatus(null);
         PrepareProfile();
         LoadingScreen.Show("JOINING " + code);
         StartGameResult result = await NetworkSession.JoinByCode(code);

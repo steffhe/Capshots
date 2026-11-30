@@ -19,7 +19,9 @@ public partial class Manager
         foreach (Transform child in endgame) child.gameObject.SetActive(false);
         endgame.gameObject.SetActive(true);
         endgame.SetAsLastSibling();
-        Image dim = UITheme.NewImage("Results Dimming", endgame, new Color(0.012f, 0.025f, 0.05f, 0.82f), 0f);
+        Color shade = UITheme.Backdrop;
+        shade.a = 0.82f;
+        Image dim = UITheme.NewImage("Results Dimming", endgame, shade, 0f);
         UITheme.Stretch(dim.rectTransform);
         dim.raycastTarget = true;
 

@@ -325,15 +325,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (state == GameState.Waiting)
         {
-            timer.text = IsLobby ? "LOBBY" : "WAITING";
+            timer.text = ClockLabel;
             timer.color = UITheme.MutedText;
             return;
         }
 
         int time = Mathf.Max(0, currentMatchTime);
-        string minutes = (time / 60).ToString("00");
-        string seconds = (time % 60).ToString("00");
-        timer.text = state == GameState.Deploying ? $"FIGHT IN {time}" : $"{minutes}:{seconds}";
+        timer.text = ClockLabel;
 
         // The countdown to the start in the accent colour; the last 30 seconds of a timed match in
         // amber and the last 10 in red, each second giving the clock a little pulse
@@ -899,6 +897,20 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             return (string)mapName;
         }
         return SceneManager.GetActiveScene().name;
+    }
+
+    // For the pause menu's match summary (local presentation only)
+    public string MapDisplayName => CurrentMapName();
+
+    // The match clock as the HUD shows it: LOBBY / WAITING, FIGHT IN 3, or 2:45
+    public string ClockLabel
+    {
+        get
+        {
+            if (state == GameState.Waiting) return IsLobby ? "LOBBY" : "WAITING";
+            int time = Mathf.Max(0, currentMatchTime);
+            return state == GameState.Deploying ? $"FIGHT IN {time}" : $"{time / 60:00}:{time % 60:00}";
+        }
     }
 
     #endregion

@@ -94,8 +94,8 @@ public partial class Manager
 
     #region Panel
 
-    // Top left: a card with the room code, how many are ready (with a
-    // bar), a row per person with a READY / NOT READY pill, the countdown, and how to ready up
+    // Top left: a card with the room code, how many are ready (with a mint
+    // bar), a row per person with a READY / WAITING pill and the host's gold tag, the countdown, and how to ready up
     private RectTransform lobbyPanel;
     private Text lobbyTitle, lobbyCode, lobbyCount, lobbyBots, lobbyCountdown, lobbyStatus, lobbyKey, lobbyHint, lobbyHostHint;
     private RectTransform lobbyCodeChip, lobbyKeyChip, lobbyProgress, lobbyProgressFill;
@@ -141,10 +141,10 @@ public partial class Manager
         lobbyTitle.text = "LOBBY";
         UITheme.AddShadow(lobbyTitle);
 
-        Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Field, 8f);
+        Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Surface, 8f);
         lobbyCodeChip = codeChip.rectTransform;
-        UITheme.Place(lobbyCodeChip, new Vector2(1f, 1f), new Vector2(-LobbyPadding, -14f), new Vector2(140f, 34f));
-        lobbyCode = UITheme.NewText("Text", lobbyCodeChip, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
+        UITheme.Place(lobbyCodeChip, new Vector2(1f, 1f), new Vector2(-LobbyPadding, -13f), new Vector2(140f, 36f));
+        lobbyCode = UITheme.NewText("Text", lobbyCodeChip, 22, UITheme.AccentText, TextAnchor.MiddleCenter);
         lobbyCode.supportRichText = true;
 
         // How many are ready, and a bar filling up as they do
@@ -154,7 +154,7 @@ public partial class Manager
         Image track = UITheme.NewImage("Ready Bar", lobbyPanel, UITheme.Track, 2f);
         lobbyProgress = track.rectTransform;
         LobbyPlace(lobbyProgress, 80f, 4f, LobbyPadding, LobbyPadding);
-        Image fill = UITheme.NewImage("Fill", lobbyProgress, UITheme.AccentText, 2f);
+        Image fill = UITheme.NewImage("Fill", lobbyProgress, UITheme.Success, 2f);
         lobbyProgressFill = fill.rectTransform;
         lobbyProgressFill.pivot = new Vector2(0f, 0.5f);
         lobbyProgressFill.offsetMin = lobbyProgressFill.offsetMax = Vector2.zero;
@@ -194,8 +194,8 @@ public partial class Manager
         lobbyCodeChip.gameObject.SetActive(code != null);
         if (code != null)
         {
-            lobbyCode.text = $"<size=13><color={muted}>CODE</color></size>  {code}";
-            lobbyCodeChip.sizeDelta = new Vector2(lobbyCode.preferredWidth + 28f, 34f);
+            lobbyCode.text = $"<size=13><color={muted}>CODE</color></size>  <b>{code}</b>";
+            lobbyCodeChip.sizeDelta = new Vector2(lobbyCode.preferredWidth + 28f, 36f);
         }
 
         int hostActor = Object != null && Object.IsValid && HostPlayer.IsRealPlayer ? HostPlayer.PlayerId : -1;
@@ -221,11 +221,11 @@ public partial class Manager
             row.name.color = isMe ? UITheme.AccentText : UITheme.TextColor;
             row.host.gameObject.SetActive(isHost);
             // The name stops short of the HOST tag and the pill
-            row.name.rectTransform.offsetMax = new Vector2(-(10f + LobbyPillWidth + (isHost ? 58f : 10f)), 0f);
+            row.name.rectTransform.offsetMax = new Vector2(-(10f + LobbyPillWidth + (isHost ? 78f : 10f)), 0f);
 
-            row.pill.color = p.ready ? UITheme.Accent : UITheme.Field;
-            row.state.text = p.ready ? "READY" : "NOT READY";
-            row.state.color = p.ready ? UITheme.TextColor : UITheme.MutedText;
+            row.pill.color = p.ready ? UITheme.Success : UITheme.Field;
+            row.state.text = p.ready ? "READY" : "WAITING";
+            row.state.color = p.ready ? UITheme.AccentInk : UITheme.MutedText;
 
             people++;
             if (p.ready) ready++;
@@ -237,12 +237,12 @@ public partial class Manager
         if (botCount > 0)
         {
             LobbyPlace(lobbyBots.rectTransform, y, 24f, LobbyPadding, LobbyPadding);
-            lobbyBots.text = botCount == 1 ? "+ 1 BOT" : $"+ {botCount} BOTS";
+            lobbyBots.text = botCount == 1 ? "+ 1 BOT  ·  ALWAYS READY" : $"+ {botCount} BOTS  ·  ALWAYS READY";
             y += 26f;
         }
 
         // Ready count and bar
-        lobbyCount.text = people > 0 ? $"<color=#FFFFFFFF>{ready}</color> / {people} READY" : "NOBODY HERE YET";
+        lobbyCount.text = people > 0 ? $"<color={UITheme.Hex(UITheme.TextColor)}>{ready}</color> / {people} READY" : "NOBODY HERE YET";
         float fraction = people > 0 ? (float)ready / people : 0f;
         lobbyProgressFill.anchorMin = Vector2.zero;
         lobbyProgressFill.anchorMax = new Vector2(fraction, 1f);
@@ -262,7 +262,7 @@ public partial class Manager
         lobbyStatus.text = LobbyRules.Status(people, ready, counting);
         // Under the countdown it's a muted footnote; otherwise accent once everyone's ready
         bool allReady = people > 0 && ready >= people;
-        lobbyStatus.color = counting ? UITheme.MutedText : allReady ? UITheme.AccentText : UITheme.TextColor;
+        lobbyStatus.color = counting ? UITheme.MutedText : allReady ? UITheme.Success : UITheme.TextColor;
         LobbyPlace(lobbyStatus.rectTransform, y, 26f, LobbyPadding, LobbyPadding);
         y += 32f;
 
@@ -302,7 +302,7 @@ public partial class Manager
     }
 
     // A person's row: a faint plate (tinted, with an accent stripe, for you), their name, a HOST tag
-    // for the host, and a READY / NOT READY pill on the right
+    // for the host, and a READY / WAITING pill on the right
     private LobbyRow NewLobbyRow()
     {
         LobbyRow row = new LobbyRow();
@@ -327,14 +327,26 @@ public partial class Manager
         row.name.rectTransform.offsetMin = new Vector2(14f, 0f);
         UITheme.AddShadow(row.name, 0.5f);
 
-        row.host = UITheme.NewText("Host", row.root, 13, UITheme.MutedText, TextAnchor.MiddleRight);
+        // The host's tag in reward gold, with the star
+        row.host = UITheme.NewText("Host", row.root, 13, UITheme.Reward, TextAnchor.MiddleRight);
         row.host.text = "HOST";
+        row.host.fontStyle = FontStyle.Bold;
         RectTransform host = row.host.rectTransform;
         host.anchorMin = new Vector2(1f, 0f);
         host.anchorMax = Vector2.one;
         host.pivot = new Vector2(1f, 0.5f);
         host.offsetMin = new Vector2(-(8f + LobbyPillWidth + 50f), 0f);
         host.offsetMax = new Vector2(-(8f + LobbyPillWidth + 10f), 0f);
+        Sprite star = UITheme.RewardStar;
+        if (star != null)
+        {
+            Image icon = UITheme.NewImage("Star", host, Color.white, 0f);
+            icon.sprite = star;
+            icon.type = Image.Type.Simple;
+            icon.preserveAspect = true;
+            UITheme.Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(-6f, 0f), new Vector2(14f, 14f));
+            icon.rectTransform.pivot = new Vector2(1f, 0.5f);
+        }
 
         row.pill = UITheme.NewImage("Pill", row.root, UITheme.Field, 12f);
         UITheme.Place(row.pill.rectTransform, new Vector2(1f, 0.5f), new Vector2(-5f, 0f), new Vector2(LobbyPillWidth, 24f));

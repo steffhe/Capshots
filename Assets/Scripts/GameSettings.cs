@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
-// crosshair, sprint mode and camera effects).
+// crosshair, sprint mode, camera effects and reduced motion).
 public static class GameSettings
 {
     #region Cached saved values
@@ -325,9 +325,77 @@ public static class GameSettings
 
     public static string QualityName => QualitySettings.names.Length > 0 ? QualitySettings.names[Quality].ToUpper() : "-";
 
+    #region Reduced motion
+
+    // Shorter, scale-free menu transitions and a still menu camera (MenuReveal, MenuScenery, the
+    // menus' little animations). Presentation only; off by default.
+    private const string ReducedMotionKey = "settings.reducedMotion";
+    public static bool ReducedMotion
+    {
+        get => GetInt(ReducedMotionKey, 0) == 1;
+        set
+        {
+            if (value == ReducedMotion) return;
+            SetInt(ReducedMotionKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            ReducedMotionChanged?.Invoke();
+        }
+    }
+
+    public static event System.Action ReducedMotionChanged;
+
+    #endregion
+
+    #region Resetting a settings tab
+
+    public const float DefaultSensitivity = 60f;
+
+    // The settings menu's RESET TAB TO DEFAULTS, one per tab (the CONTROLS tab uses GameInput.ResetBindings)
+    public static void ResetGameTab()
+    {
+        Launcher.myProfile.xsens = DefaultSensitivity;
+        Launcher.myProfile.ysens = DefaultSensitivity;
+        Data.SaveProfile(Launcher.myProfile);
+        StickSensitivity = 1f;
+        AdsSensitivity = 1f;
+        Fov = DefaultFov;
+        ToggleSprint = false;
+        InvertY = false;
+        ScreenShake = true;
+    }
+
+    public static void ResetAudioVideoTab()
+    {
+        Volume = 1f;
+        EffectsVolume = 1f;
+        MusicVolume = 0.7f;
+        Quality = defaultQuality >= 0 ? defaultQuality : Quality;
+        Colourblind = false;
+        ShowFps = false;
+        ReducedMotion = false;
+        PlayerPrefs.Save();
+    }
+
+    public static void ResetHudTab()
+    {
+        SetInt(CrosshairColourKey, 0);
+        SetInt(CrosshairDotKey, 1);
+        SetInt(CrosshairTicksKey, 1);
+        SetFloat(CrosshairSizeKey, 1f);
+        PlayerPrefs.Save();
+        CrosshairChanged?.Invoke();
+    }
+
+    #endregion
+
+    // The project's own quality level for this platform, before a saved choice is applied: what
+    // resetting the AUDIO & VIDEO tab goes back to
+    private static int defaultQuality = -1;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void ApplySaved()
     {
+        defaultQuality = QualitySettings.GetQualityLevel();
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
     }

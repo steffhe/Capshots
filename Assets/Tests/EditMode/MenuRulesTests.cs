@@ -1,0 +1,85 @@
+using NUnit.Framework;
+
+public class MenuRulesTests
+{
+    [Test]
+    public void SafeAnchors_MapTheSafeAreaToAnchors()
+    {
+        MenuRules.SafeAnchors(100f, 0f, 1720f, 1000f, 1920f, 1080f, out float minX, out float minY, out float maxX, out float maxY);
+        Assert.AreEqual(100f / 1920f, minX, 1e-5f);
+        Assert.AreEqual(0f, minY, 1e-5f);
+        Assert.AreEqual(1820f / 1920f, maxX, 1e-5f);
+        Assert.AreEqual(1000f / 1080f, maxY, 1e-5f);
+    }
+
+    [TestCase(0f, 0f, 0f, 0f, 1920f, 1080f)]
+    [TestCase(0f, 0f, 1920f, 1080f, 0f, 0f)]
+    public void SafeAnchors_FallBackToTheWholeScreen(float x, float y, float w, float h, float sw, float sh)
+    {
+        MenuRules.SafeAnchors(x, y, w, h, sw, sh, out float minX, out float minY, out float maxX, out float maxY);
+        Assert.AreEqual(0f, minX);
+        Assert.AreEqual(0f, minY);
+        Assert.AreEqual(1f, maxX);
+        Assert.AreEqual(1f, maxY);
+    }
+
+    [TestCase(1920f, 1080f, false)]
+    [TestCase(3440f, 1440f, false)]
+    [TestCase(1024f, 768f, true)]
+    [TestCase(1280f, 600f, true)]
+    [TestCase(2340f, 1080f, false)]
+    public void IsCompact_ForNarrowOrShortWindows(float width, float height, bool expected)
+    {
+        Assert.AreEqual(expected, MenuRules.IsCompact(width, height));
+    }
+
+    [TestCase(1000f, 200f, 16f, 6, 4)]
+    [TestCase(100f, 200f, 16f, 6, 1)]
+    [TestCase(5000f, 200f, 16f, 6, 6)]
+    public void Columns_FitAsManyCardsAsTheWidthAllows(float width, float card, float spacing, int max, int expected)
+    {
+        Assert.AreEqual(expected, MenuRules.Columns(width, card, spacing, max));
+    }
+
+    [Test]
+    public void XpProgress_IsTheShareOfTheLevelEarned()
+    {
+        Assert.AreEqual(0f, MenuRules.XpProgress(0, 0), 1e-5f);
+        Assert.AreEqual(0.5f, MenuRules.XpProgress(ProfileData.XpToNextLevel(3) / 2, 3), 1e-2f);
+        Assert.AreEqual(1f, MenuRules.XpProgress(int.MaxValue, 3), 1e-5f);
+    }
+
+    [Test]
+    public void NextCosmeticUnlockLevel_IsTheSoonestHatOrFace()
+    {
+        Assert.AreEqual(1, MenuRules.NextCosmeticUnlockLevel(0));
+        Assert.AreEqual(Hats.UnlockLevel(Hats.Count - 1), MenuRules.NextCosmeticUnlockLevel(Hats.UnlockLevel(Hats.Count - 1) - 1));
+        Assert.AreEqual(-1, MenuRules.NextCosmeticUnlockLevel(1000));
+    }
+
+    [Test]
+    public void Cosmetic_LockedItemsAreNeverEquippedOrEquippable()
+    {
+        Assert.AreEqual(MenuRules.CardState.Locked, MenuRules.Cosmetic(false, true));
+        Assert.AreEqual(MenuRules.CardState.Equipped, MenuRules.Cosmetic(true, true));
+        Assert.AreEqual(MenuRules.CardState.Available, MenuRules.Cosmetic(true, false));
+        Assert.IsFalse(MenuRules.CanEquip(false));
+        Assert.IsTrue(MenuRules.CanEquip(true));
+    }
+
+    [Test]
+    public void IsNew_OnlyForItemsUnlockedSinceLastSeen()
+    {
+        Assert.IsTrue(MenuRules.IsNew(5, 4, 6));
+        Assert.IsFalse(MenuRules.IsNew(4, 4, 6));
+        Assert.IsFalse(MenuRules.IsNew(7, 4, 6));
+    }
+
+    [TestCase(0, -1, 4, 3)]
+    [TestCase(3, 1, 4, 0)]
+    [TestCase(1, 1, 4, 2)]
+    public void StepTab_Wraps(int current, int delta, int count, int expected)
+    {
+        Assert.AreEqual(expected, MenuRules.StepTab(current, delta, count));
+    }
+}

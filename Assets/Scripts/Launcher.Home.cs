@@ -1,92 +1,90 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 // The main menu's front page, rearranged at runtime on top of the scene's column:
-//  - QUICK PLAY first, big and the only primary (accent) button, so a new player's eye goes
-//    straight to it. Under it, "play with friends": the room list and creating a match, side by side.
-//  - The offline row pairs Practice vs Bots with the range, above Settings and Quit.
-//  - CUSTOMIZE DRONE under the drone in the scene, saying what it changes, with a NEW badge while
-//    there are hats unlocked since Customize was last opened.
-//  - The player's name, level and XP on a card of their own in the top right, with a pencil
-//    button to edit the name; the build's version in the bottom right corner.
+//  - A top bar (the "Menu Chrome", kept inside the safe area): PLAY / CUSTOMIZE / SETTINGS tabs
+//    on the left, with a gold NEW tag on Customize while there are hats unlocked since it was last
+//    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
+//    on the right; input hints and the build's version along the bottom.
+//  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
+//    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
+//    a browser by MainMenu).
 //  - A controller starts on Quick Play (MenuNavigation), and B goes back from the other tabs.
+// The scene's own column buttons (Room List, Create, the copies made by CreateColumnButton) are
+// kept, inactive, under "Templates": the Settings and Customize panels are built from copies of them.
 public partial class Launcher
 {
     public static Launcher Instance { get; private set; }
 
-    private const float QuickPlayHeight = 84f;
-    private const float FriendsRowHeight = 50f;
-    private const float PracticeHeight = 66f;
+    private const float HomeWidth = 440f;
+    private const float QuickPlayHeight = 104f;
+    private const float HomeCardHeight = 76f;
 
     private Button quickPlayButton;
-    private GameObject newHatsBadge;
-    private RectTransform profileCard;
-    private Button editNameButton;
     private Button rangeButton;
-    private RectTransform welcomeOverlay;
-    private RectTransform welcomePanel;
+    private Button editNameButton;
+    private RectTransform menuChrome;
+    private UITheme.Tabs topNav;
+    private Image newCosmeticsTag;
+    private RectTransform profileCard;
+    private Text levelBadge;
+    private Image unlockChip;
+    private Text unlockText;
+    private MenuInputHints menuHints;
+    // Which screen the chrome was last set up for (see MenuScreen), so Update only changes it on a change
+    private int shownScreen = -2;
+    // The first-visit welcome dialog, while it's open
+    private MenuDialog welcome;
     private const string RangeWelcomeSeenKey = "range.welcomeSeen";
-    private const float WelcomeWidth = 600f;
-    private const float WelcomeInset = 32f / WelcomeWidth;
-
-    // Finds a button in the main column by (part of) its label
-    private Button ColumnButton(string labelPart)
-    {
-        Transform anchor = tabMain != null ? tabMain.transform.Find("Anchor") : null;
-        if (anchor == null) return null;
-        foreach (Transform child in anchor)
-        {
-            Button button = child.GetComponent<Button>();
-            Text label = button != null ? button.GetComponentInChildren<Text>(true) : null;
-            if (label != null && label.text.ToUpperInvariant().Contains(labelPart)) return button;
-        }
-        return null;
-    }
 
     private void BuildHome()
     {
         Transform anchor = tabMain != null ? tabMain.transform.Find("Anchor") : null;
         if (anchor == null) return;
 
-        Button roomList = ColumnButton("ROOM");
-        Button create = ColumnButton("CREATE");
-        Button practice = ColumnButton("PRACTICE");
-        Button customize = ColumnButton("CUSTOMIZE");
-        Button template = roomList != null ? roomList : practice;
-        if (template == null) return;
+        // Every scene button but Quit goes to an inactive holder: new cards take their place
+        RectTransform templates = UITheme.NewRect("Templates", tabMain.transform);
+        templates.gameObject.SetActive(false);
+        Button quit = null;
+        var children = new List<Transform>();
+        foreach (Transform child in anchor) children.Add(child);
+        foreach (Transform child in children)
+        {
+            Button button = child.GetComponent<Button>();
+            if (button == null) continue;
+            Text label = button.GetComponentInChildren<Text>(true);
+            if (label != null && label.text.ToUpperInvariant().Contains("QUIT")) quit = button;
+            else child.SetParent(templates, false);
+        }
 
-        // Logo, then Quick Play
         Transform logo = anchor.Find("Logo");
+        if (logo != null) ((RectTransform)logo).sizeDelta = new Vector2(HomeWidth, 130f);
         int index = logo != null ? logo.GetSiblingIndex() + 1 : 0;
-        quickPlayButton = CopyButton(template, anchor, "Quick Play", Join);
-        quickPlayButton.transform.SetSiblingIndex(index++);
-        ((RectTransform)quickPlayButton.transform).sizeDelta = new Vector2(ColumnWidth, QuickPlayHeight);
-        UITheme.StyleButton(quickPlayButton, UITheme.ButtonStyle.Primary, 30);
-        TwoLineLabel(quickPlayButton, "QUICK PLAY", "JOIN A MATCH, OR START ONE WITH BOTS", 30);
 
-        // "Or play with friends": the room list and creating a match, side by side
-        if (roomList != null && create != null)
+        quickPlayButton = HomeCard(anchor, ref index, "Quick Play", "Jump into a match, or start one with bots",
+            UITheme.ButtonStyle.Primary, Join, QuickPlayHeight, 30);
+
+        AddHomeCaption("Friends Caption", index++, "PLAY WITH FRIENDS");
+        HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
+        HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
+
+        AddHomeCaption("Offline Caption", index++, "PLAY OFFLINE");
+        RectTransform row = ColumnBlock(tabMain, "Offline", index++, HomeCardHeight);
+        row.sizeDelta = new Vector2(HomeWidth, HomeCardHeight);
+        UITheme.Columns(row.gameObject, UITheme.Space3);
+        bool drilled = myProfile.completedRangeDrill;
+        rangeButton = UITheme.NewCard(row, drilled ? "Shooting Range" : "Range Tutorial", drilled ? "Warm up offline" : "Learn aiming and capshots",
+            UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight, null, false, 18);
+        UITheme.NewCard(row, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight, null, false, 18);
+
+        if (quit != null)
         {
-            AddHomeCaption("Friends Caption", index++, "OR PLAY WITH FRIENDS");
-
-            RectTransform row = ColumnBlock(tabMain, "Friends", index++, FriendsRowHeight);
-            HalfOf(roomList, row, 0f, 0.5f, "ROOM LIST");
-            HalfOf(create, row, 0.5f, 1f, "CREATE MATCH");
+            quit.transform.SetAsLastSibling();
+            ((RectTransform)quit.transform).sizeDelta = new Vector2(HomeWidth, 48f);
         }
 
-        if (practice != null)
-        {
-            AddHomeCaption("Offline Caption", index++, "OR PLAY OFFLINE");
-            RectTransform row = ColumnBlock(tabMain, "Practice", index++, PracticeHeight);
-            HalfOf(practice, row, 0f, 0.5f, "PRACTICE VS BOTS");
-            rangeButton = CopyButton(template, row, "Shooting Range", () => StartPractice(true));
-            UITheme.StyleButton(rangeButton, UITheme.ButtonStyle.Secondary, 17);
-            HalfOf(rangeButton, row, 0.5f, 1f, myProfile.completedRangeDrill ? "SHOOTING RANGE" : "RANGE TUTORIAL");
-        }
-
-        if (customize != null) BuildCustomizeButton(customize);
-
-        BuildVersionTag();
         // Text fields are left out of controller navigation: moving onto one would start typing
         // (and on a phone, pop up its keyboard)
         if (roomnameField != null) roomnameField.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -96,27 +94,32 @@ public partial class Launcher
         MenuNavigation.Focus(quickPlayButton);
     }
 
+    private Button HomeCard(Transform anchor, ref int index, string title, string description, UITheme.ButtonStyle style, UnityAction onClick, float height, int titleSize = UITheme.MenuHeadingSize)
+    {
+        Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
+        card.transform.SetSiblingIndex(index++);
+        ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);
+        return card;
+    }
+
     private void AddHomeCaption(string name, int index, string title)
     {
         RectTransform caption = ColumnBlock(tabMain, name, index, 18f);
+        caption.sizeDelta = new Vector2(HomeWidth, 18f);
         Text label = UITheme.NewText("Text", caption, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         label.text = title;
         UITheme.AddRule(label);
     }
 
-    // A controller's way round the front page, set out by hand. Unity's automatic navigation picks
-    // what's most nearly straight below, so from Quick Play it went past Room List and Create Match
-    // (to the sides, in their row) to Practice. Here the column goes row by row, top to bottom:
-    // down from Quick Play reaches the friends row, left and right move along a row, right from
-    // the column reaches Customize, and up from Quick Play reaches the name's edit button.
+    // A controller's way round the front page, set out by hand: the column goes row by row, left
+    // and right move along a row, and up from Quick Play reaches the top bar's tabs
     private void WireHomeNavigation(Transform anchor)
     {
-        // The column's rows, top to bottom: each a button of its own, or a row of them side by side
-        var rows = new System.Collections.Generic.List<System.Collections.Generic.List<Selectable>>();
+        var rows = new List<List<Selectable>>();
         foreach (Transform child in anchor)
         {
             if (!child.gameObject.activeSelf) continue;
-            var row = new System.Collections.Generic.List<Selectable>();
+            var row = new List<Selectable>();
             Selectable own = child.GetComponent<Selectable>();
             if (own != null) row.Add(own);
             else
@@ -132,218 +135,148 @@ public partial class Launcher
         }
         if (rows.Count == 0) return;
 
-        Button customize = customizeRect != null ? customizeRect.GetComponent<Button>() : null;
+        Selectable top = topNav != null && topNav.Buttons.Count > 0 ? topNav.Buttons[0] : editNameButton;
         for (int i = 0; i < rows.Count; i++)
         {
             for (int j = 0; j < rows[i].Count; j++)
             {
                 Navigation nav = new Navigation { mode = Navigation.Mode.Explicit, wrapAround = false };
-                // Up and down: the button in the same place in the next row (or that row's last)
-                if (i > 0) nav.selectOnUp = rows[i - 1][Mathf.Min(j, rows[i - 1].Count - 1)];
-                else nav.selectOnUp = editNameButton;
+                nav.selectOnUp = i > 0 ? rows[i - 1][Mathf.Min(j, rows[i - 1].Count - 1)] : top;
                 if (i < rows.Count - 1) nav.selectOnDown = rows[i + 1][Mathf.Min(j, rows[i + 1].Count - 1)];
                 if (j > 0) nav.selectOnLeft = rows[i][j - 1];
                 if (j < rows[i].Count - 1) nav.selectOnRight = rows[i][j + 1];
-                else nav.selectOnRight = customize;
                 rows[i][j].navigation = nav;
             }
         }
-
-        // Customize sits to the right of the offline row.
-        if (customize != null)
-        {
-            Selectable back = rangeButton != null ? rangeButton : rows[0][0];
-            customize.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = back };
-        }
-        // The edit button: down goes back to Quick Play
-        if (editNameButton != null)
-        {
-            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = rows[0][0], selectOnLeft = rows[0][0] };
-        }
     }
 
-    // A copy of one of the column's buttons, doing onClick instead of what the original does
-    private Button CopyButton(Button template, Transform parent, string name, UnityEngine.Events.UnityAction onClick)
+    #region Top bar
+
+    // The chrome over every main menu screen: built empty early (the profile card goes in it), and
+    // filled and raised above the Settings and Customize panels once those exist
+    private RectTransform MenuChrome()
     {
-        GameObject copy = Instantiate(template.gameObject, parent);
-        copy.name = name;
-        Button button = copy.GetComponent<Button>();
-        for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-        {
-            if (button.onClick.GetPersistentTarget(i) is Launcher || button.onClick.GetPersistentTarget(i) is MainMenu)
-            {
-                button.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
-            }
-        }
-        button.onClick.RemoveAllListeners();
-        button.onClick.AddListener(onClick);
-        return button;
+        if (menuChrome == null) menuChrome = UITheme.NewSafeArea(tabMain.transform.parent, "Menu Chrome");
+        return menuChrome;
     }
 
-    // A big title with a small, quieter line under it saying what the button does
-    private static void TwoLineLabel(Button button, string title, string subtitle, int titleSize)
-    {
-        Text label = button.GetComponentInChildren<Text>(true);
-        if (label == null) return;
-        label.supportRichText = true;
-        label.fontSize = titleSize;
-        label.lineSpacing = 0.9f;
-        label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
-        label.text = $"{title}\n<size={UITheme.MenuCaptionSize}><color={UITheme.Hex(new Color(1f, 1f, 1f, 0.72f))}>{subtitle}</color></size>";
-    }
-
-    // Moves a column button into a side-by-side row, filling part of its width
-    private static void HalfOf(Button button, RectTransform row, float xMin, float xMax, string text)
-    {
-        RectTransform rect = (RectTransform)button.transform;
-        rect.SetParent(row, false);
-        rect.anchorMin = new Vector2(xMin, 0f);
-        rect.anchorMax = new Vector2(xMax, 1f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.offsetMin = new Vector2(xMin > 0f ? 5f : 0f, 0f);
-        rect.offsetMax = new Vector2(xMax < 1f ? -5f : 0f, 0f);
-        Text label = button.GetComponentInChildren<Text>(true);
-        if (label != null)
-        {
-            label.text = text;
-            label.fontSize = 17;
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-        }
-    }
-
-    // A small accent tag on the right of a button, like "NEW"
-    private static GameObject AddBadge(Button button, string text)
-    {
-        Image pill = UITheme.NewImage("Badge", button.transform, UITheme.AccentText, 4f);
-        UITheme.Place(pill.rectTransform, new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(52f, 22f));
-        Text label = UITheme.NewText("Text", pill.transform, UITheme.MenuCaptionSize, new Color(0.02f, 0.05f, 0.1f), TextAnchor.MiddleCenter);
-        label.fontStyle = FontStyle.Bold;
-        label.text = text;
-        pill.gameObject.SetActive(false);
-        return pill.gameObject;
-    }
-
-    #region Customize button
-
-    // Customize stands under the drone in the scene, saying what it changes, rather than in the
-    // column with the ways to play: it's about the drone, so it sits with it. It follows the drone's
-    // place on screen as the window changes shape, staying clear of the column and on screen.
-    private const float CustomizeWidth = 270f;
-    private const float CustomizeHeight = 62f;
-    private const float CustomizeGap = 28f; // between the column and the button, and round the screen's edges
-    private RectTransform customizeRect;
-    private Transform menuModel;
-    private Collider menuModelCollider;
-
-    private void BuildCustomizeButton(Button customize)
+    private void BuildMenuChrome()
     {
         Transform canvas = tabMain.transform.parent;
-        customizeRect = (RectTransform)customize.transform;
-        customizeRect.SetParent(canvas, false);
-        customizeRect.anchorMin = customizeRect.anchorMax = new Vector2(0.5f, 0.5f);
-        customizeRect.pivot = new Vector2(0.5f, 1f);
-        customizeRect.sizeDelta = new Vector2(CustomizeWidth, CustomizeHeight);
-        TwoLineLabel(customize, "CUSTOMIZE DRONE", "HATS  ·  FACES  ·  WEAPONS", 20);
-        newHatsBadge = AddBadge(customize, "NEW");
-        // The badge sits on the button's top right corner, so it doesn't cover the label
-        UITheme.Place((RectTransform)newHatsBadge.transform, new Vector2(1f, 1f), new Vector2(10f, 10f), new Vector2(52f, 22f));
+        RectTransform chrome = MenuChrome();
+        chrome.SetAsLastSibling();
 
-        // The drone in the scene: the model whose head the menu dresses (see DressMenuModel)
-        foreach (Transform t in FindObjectsByType<Transform>(FindObjectsSortMode.None))
+        // A dark band behind the top bar, over the bright sky, behind everything else
+        Image shade = UITheme.NewGradient(canvas, Vector2.up, new Color(UITheme.Backdrop.r, UITheme.Backdrop.g, UITheme.Backdrop.b, 0.85f), 170f);
+        Transform sidebar = canvas.Find("Sidebar");
+        shade.transform.SetSiblingIndex(sidebar != null ? sidebar.GetSiblingIndex() + 1 : 0);
+
+        topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
+        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(56f, -28f), new Vector2(640f, 44f));
+        topNav.Select(0, false);
+        for (int i = 0; i < topNav.Buttons.Count; i++)
         {
-            if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null) continue;
-            menuModel = t.parent != null ? t.parent : t;
-            menuModelCollider = menuModel.GetComponent<Collider>();
-            break;
+            topNav.Buttons[i].navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnLeft = i > 0 ? topNav.Buttons[i - 1] : null,
+                selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : editNameButton,
+            };
         }
-        PlaceCustomizeButton();
+        newCosmeticsTag = UITheme.NewTag(topNav.Buttons[1].transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
+        newCosmeticsTag.gameObject.SetActive(false);
+        if (editNameButton != null)
+        {
+            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
+        }
+        WireHomeNavigation(tabMain.transform.Find("Anchor"));
+
+        menuHints = MenuInputHints.Add(chrome);
+        UITheme.Place(menuHints.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(-28f, 40f), new Vector2(1000f, 24f));
+
+        Text version = UITheme.NewText("Version", chrome, UITheme.MenuCaptionSize, new Color(1f, 1f, 1f, 0.35f), TextAnchor.LowerRight);
+        UITheme.Place(version.rectTransform, new Vector2(1f, 0f), new Vector2(-28f, 14f), new Vector2(300f, 20f));
+        string number = Application.version;
+        version.text = string.IsNullOrEmpty(number) ? "" : char.IsDigit(number[0]) ? "v" + number : number;
+
+        RefreshProfileCard();
+        shownScreen = -2;
     }
 
-    // Puts the button just under the drone's feet on screen
-    private void PlaceCustomizeButton()
+    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms or create tab
+    private int MenuScreen()
     {
-        if (customizeRect == null) return;
-        RectTransform canvas = (RectTransform)customizeRect.parent;
-        Canvas root = canvas.GetComponentInParent<Canvas>().rootCanvas;
-        Camera uiCamera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
-        Camera sceneCamera = Camera.main;
-        Rect area = canvas.rect;
+        if (welcome != null || LoadingScreen.Visible) return -1;
+        if (customizeMenu != null && customizeMenu.IsOpen) return 1;
+        if (settingsMenu != null && settingsMenu.IsOpen) return 2;
+        if (tabMain != null && tabMain.activeSelf) return 0;
+        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf)) return 3;
+        return -1;
+    }
 
-        // Where it wants to be: under the drone, or failing that, low down right of the middle
-        Vector2 wanted = new Vector2(area.width * 0.15f, -area.height * 0.25f);
-        if (menuModel != null && sceneCamera != null)
+    private void OnTopNav(int tab)
+    {
+        int screen = MenuScreen();
+        if (tab == screen || (tab == 0 && screen == 0)) return;
+        if (customizeMenu != null && customizeMenu.IsOpen) customizeMenu.Close();
+        if (settingsMenu != null && settingsMenu.IsOpen) settingsMenu.Close();
+        if (tab == 0 || !tabMain.activeSelf) TabOpenMain();
+        if (tab == 1 && customizeMenu != null) customizeMenu.Open();
+        if (tab == 2 && settingsMenu != null) settingsMenu.Open();
+    }
+
+    // Shows what belongs to this screen: the profile and next unlock on the home page only, the
+    // tab that's open, and the hints for it
+    private void ApplyMenuScreen(int screen)
+    {
+        shownScreen = screen;
+        if (menuChrome == null) return;
+        menuChrome.gameObject.SetActive(screen >= 0);
+        if (screen < 0) return;
+        bool home = screen == 0;
+        if (topNav != null) topNav.Select(screen == 3 ? 0 : screen, false);
+        if (profileCard != null) profileCard.gameObject.SetActive(home);
+        if (unlockChip != null) unlockChip.gameObject.SetActive(home && unlockText != null && unlockText.text.Length > 0);
+        if (topNav != null)
         {
-            Vector3 feet = menuModelCollider != null
-                ? new Vector3(menuModelCollider.bounds.center.x, menuModelCollider.bounds.min.y, menuModelCollider.bounds.center.z)
-                : menuModel.position;
-            Vector3 screen = sceneCamera.WorldToScreenPoint(feet);
-            Vector2 local;
-            if (screen.z > 0f && RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, uiCamera, out local))
+            foreach (Button b in topNav.Buttons)
             {
-                wanted = local + new Vector2(0f, -16f);
+                Navigation nav = b.navigation;
+                nav.selectOnDown = home ? quickPlayButton : null;
+                b.navigation = nav;
             }
         }
-
-        // Clear of the column on the left, and on screen
-        float left = area.xMin + CustomizeGap;
-        Transform column = tabMain.transform.Find("Anchor");
-        if (column is RectTransform columnRect)
-        {
-            Vector3[] corners = new Vector3[4];
-            columnRect.GetWorldCorners(corners);
-            left = Mathf.Max(left, canvas.InverseTransformPoint(corners[2]).x + CustomizeGap);
-        }
-        float x = Mathf.Clamp(wanted.x, left + CustomizeWidth / 2f, Mathf.Max(left + CustomizeWidth / 2f, area.xMax - CustomizeGap - CustomizeWidth / 2f));
-        float y = Mathf.Clamp(wanted.y, area.yMin + CustomizeGap + CustomizeHeight, area.yMax - CustomizeGap);
-        customizeRect.anchoredPosition = new Vector2(x, y);
+        if (menuHints == null) return;
+        var select = new MenuInputHints.Hint("ENTER", "A", "SELECT");
+        var back = new MenuInputHints.Hint("ESC", "B", "BACK");
+        if (home) menuHints.Set(select);
+        else if (screen == 2) menuHints.Set(select, new MenuInputHints.Hint("", "LB / RB", "TABS"), back);
+        else menuHints.Set(select, back);
     }
 
     #endregion
 
-    // The build's version, small, in the bottom right corner
-    private void BuildVersionTag()
-    {
-        Transform canvas = tabMain.transform.parent;
-        Text version = UITheme.NewText("Version", canvas, 14, new Color(1f, 1f, 1f, 0.35f), TextAnchor.LowerRight);
-        UITheme.Place(version.rectTransform, new Vector2(1f, 0f), new Vector2(-20f, 14f), new Vector2(300f, 20f));
-        string number = Application.version;
-        version.text = string.IsNullOrEmpty(number) ? "" : char.IsDigit(number[0]) ? "v" + number : number;
-    }
-
+    // First visit: a welcome dialog to choose a username and/or a recommendation to try the shooting
+    // range first. A MenuDialog with its own buttons (it closes only once the name is valid); the
+    // menu underneath can't be used until it's done.
     private bool ShowWelcome(bool needsName, bool offerRange, string inviteCode)
     {
         if (tabMain == null || quickPlayButton == null || (needsName && usernameField == null)) return false;
 
-        Image shade = UITheme.NewImage("Welcome Overlay", tabMain.transform.parent, new Color(0f, 0f, 0f, 0.75f), 0f);
-        welcomeOverlay = shade.rectTransform;
-        UITheme.Stretch(welcomeOverlay);
-        shade.raycastTarget = true;
-
-        Image card = UITheme.NewImage("Welcome Panel", welcomeOverlay, UITheme.Panel, UITheme.PanelRadius);
-        welcomePanel = card.rectTransform;
-        welcomePanel.sizeDelta = new Vector2(WelcomeWidth, needsName ? 318f : 230f);
-        UITheme.PanelChrome(card);
-        FitWelcome();
-
-        Text title = UITheme.NewText("Title", welcomePanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Row(title.rectTransform, 24f, 48f, WelcomeInset, 1f - WelcomeInset);
-        title.text = needsName ? "CHOOSE A USERNAME" : "TRY THE SHOOTING RANGE";
-
-        Text instructions = UITheme.NewText("Instructions", welcomePanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.UpperLeft);
-        UITheme.Row(instructions.rectTransform, 82f, 60f, WelcomeInset, 1f - WelcomeInset);
-        instructions.horizontalOverflow = HorizontalWrapMode.Wrap;
-        instructions.text = needsName ? $"Enter the name other players will see (up to {TextRules.MaxNameLength} characters). " +
-            (offerRange ? "Try the offline Shooting Range to learn aiming and capshots." : "You can change your name from the profile card.")
+        string message = needsName
+            ? $"Choose the name other players will see (up to {TextRules.MaxNameLength} characters). You can change it later from your profile."
             : "Learn aiming, capshots and cap pickups in the offline tutorial before your first match.";
+        welcome = MenuDialog.Open(needsName ? "Welcome to Capshots" : "Try the shooting range", message,
+            null, UITheme.ButtonStyle.Primary, null, null, null, 620f, false);
+        Transform content = welcome.Content;
 
         InputField nameInput = null;
         Text error = null;
         if (needsName)
         {
-            Image field = UITheme.NewImage("Username", welcomePanel, UITheme.Field, 8f);
+            Image field = UITheme.NewImage("Username", content, UITheme.Field, 8f);
             field.raycastTarget = true;
-            UITheme.Row(field.rectTransform, 152f, 48f, WelcomeInset, 1f - WelcomeInset);
+            UITheme.Size(field, 52f);
             nameInput = field.gameObject.AddComponent<InputField>();
             nameInput.targetGraphic = field;
             nameInput.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
@@ -352,8 +285,7 @@ public partial class Launcher
             nameInput.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
             UITheme.StyleInput(nameInput, "YOUR USERNAME");
 
-            error = UITheme.NewText("Error", welcomePanel, UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft);
-            UITheme.Row(error.rectTransform, 204f, 22f, WelcomeInset, 1f - WelcomeInset);
+            error = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft, 22f);
             nameInput.onValueChanged.AddListener(_ => error.text = "");
         }
 
@@ -372,6 +304,7 @@ public partial class Launcher
                 myProfile.username = name;
                 usernameField.SetTextWithoutNotify(name);
                 Data.SaveProfile(myProfile);
+                RefreshProfileCard();
             }
             if (offerRange)
             {
@@ -379,90 +312,73 @@ public partial class Launcher
                 PlayerPrefs.Save();
             }
 
-            welcomeOverlay.gameObject.SetActive(false);
-            Destroy(welcomeOverlay.gameObject);
-            welcomeOverlay = null;
-            welcomePanel = null;
+            MenuDialog dialog = welcome;
+            welcome = null;
+            if (dialog != null) dialog.Close();
             TabOpenMain();
             if (startRange) StartPractice(true);
             else if (inviteCode != null) StartCoroutine(JoinInvite(inviteCode));
         }
 
-        Button continueButton = WelcomeButton(inviteCode != null ? "JOIN MATCH" : "CONTINUE", offerRange ? -137f : 0f,
-            offerRange ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => Complete(false));
-        Button range = offerRange
-            ? WelcomeButton("START SHOOTING RANGE", 137f, UITheme.ButtonStyle.Primary, () => Complete(true))
-            : null;
-
-        // Keep navigation within the dialog and let controller players select the name field.
-        continueButton.navigation = new Navigation
+        // The recommendation: a card that starts the range tutorial, tagged in mint
+        Button range = null;
+        if (offerRange)
         {
-            mode = Navigation.Mode.Explicit,
-            selectOnUp = nameInput,
-            selectOnRight = range
-        };
-        if (range != null)
-            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnLeft = continueButton };
+            Text heading = UITheme.NewLabel(content, "", UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft, 24f);
+            UITheme.SectionHeader(heading, "NEW HERE?");
+            range = UITheme.NewCard(content, "Shooting Range", "Offline tutorial: aiming, capshots and caps", UITheme.ButtonStyle.Secondary,
+                () => Complete(true), 84f, null, true, UITheme.MenuHeadingSize);
+            UITheme.NewTag(range.transform, "RECOMMENDED", UITheme.Success, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-48f, -10f));
+        }
+
+        Button play = UITheme.NewButton(content, inviteCode != null ? "JOIN MATCH" : "LET'S PLAY",
+            offerRange ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => Complete(false), UITheme.MenuBodySize, 56f);
+        if (nameInput != null) nameInput.onSubmit.AddListener(_ => { if (!offerRange) Complete(false); });
+
+        // Navigation stays inside the dialog (MenuNavigation's modal scope); top to bottom
+        Selectable first = nameInput != null ? nameInput : (Selectable)range;
         if (nameInput != null)
-            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : continueButton };
+            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : play };
+        if (range != null)
+            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnDown = play };
+        play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = range != null ? range : (Selectable)nameInput };
 
         TabCloseAll();
-        if (profileCard != null) profileCard.gameObject.SetActive(false);
-        if (customizeRect != null) customizeRect.gameObject.SetActive(false);
-        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
-        MenuNavigation.Focus(range != null ? range : continueButton);
+        MenuNavigation.Focus(range != null ? range : first != null ? first : play);
         return true;
     }
-
-    private Button WelcomeButton(string title, float x, UITheme.ButtonStyle style, UnityEngine.Events.UnityAction action)
-    {
-        Image image = UITheme.NewImage(title, welcomePanel, Color.white, UITheme.ControlRadius);
-        image.raycastTarget = true;
-        UITheme.Place(image.rectTransform, new Vector2(0.5f, 0f), new Vector2(x, 28f), new Vector2(260f, 54f));
-        Button button = image.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        Text label = UITheme.NewText("Text", image.transform, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter);
-        label.text = title;
-        UITheme.StyleButton(button, style, UITheme.MenuBodySize);
-        button.gameObject.AddComponent<MenuSoundHook>();
-        button.onClick.AddListener(action);
-        return button;
-    }
-
-    private void FitWelcome()
-    {
-        Vector2 available = welcomeOverlay.rect.size - new Vector2(32f, 32f);
-        Vector2 size = welcomePanel.sizeDelta;
-        float fit = Mathf.Clamp(Mathf.Min(available.x / size.x, available.y / size.y), 0.1f, 1f);
-        welcomePanel.localScale = new Vector3(fit, fit, 1f);
-    }
-
     #region Profile card
 
-    // The name (with a pencil button to edit it), level and an XP bar, on a card in the top right
+    // The level badge, the name (with a pencil button to edit it), level and an XP bar, top right;
+    // under it the level the next hat or face unlocks at
     private void BuildProfileCard()
     {
         Transform profile = tabMain.transform.Find("Profile");
         if (profile == null || usernameField == null) return;
-        Transform canvas = tabMain.transform.parent;
+        RectTransform chrome = MenuChrome();
 
-        Image cardImage = UITheme.NewImage("Profile Card", canvas, UITheme.Panel, UITheme.PanelRadius);
-        UITheme.PanelChrome(cardImage);
+        Image cardImage = UITheme.NewImage("Profile Card", chrome, UITheme.Panel, UITheme.PanelRadius);
+        UITheme.PanelChrome(cardImage, false);
         profileCard = cardImage.rectTransform;
-        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -28f), new Vector2(360f, 112f));
-        RectTransform content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
-        content.SetParent(profileCard, false);
+        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(400f, 92f));
+
+        Image badge = UITheme.NewImage("Badge", profileCard, UITheme.Accent, UITheme.ControlRadius);
+        UITheme.Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 60f));
+        levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
+        levelBadge.fontStyle = FontStyle.Bold;
+
+        RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
-        content.offsetMin = new Vector2(18f, 14f);
-        content.offsetMax = new Vector2(-18f, -14f);
+        content.offsetMin = new Vector2(92f, 12f);
+        content.offsetMax = new Vector2(-16f, -10f);
 
         // The name reads as a name, not a form field: no box until pointed at or typed in
         RectTransform field = (RectTransform)usernameField.transform;
         field.SetParent(content, false);
-        UITheme.Row(field, 0f, 40f);
-        field.offsetMin = new Vector2(-10f, field.offsetMin.y);
-        field.offsetMax = new Vector2(-46f, field.offsetMax.y);
-        UITheme.StyleInput(usernameField, "ENTER YOUR NAME", 24);
+        UITheme.Row(field, 0f, 34f);
+        field.offsetMin = new Vector2(-8f, field.offsetMin.y);
+        field.offsetMax = new Vector2(-40f, field.offsetMax.y);
+        UITheme.StyleInput(usernameField, "ENTER YOUR NAME", 22);
         ColorBlock colors = usernameField.colors;
         colors.normalColor = new Color(1f, 1f, 1f, 0f);
         colors.highlightedColor = UITheme.Field;
@@ -496,23 +412,33 @@ public partial class Launcher
         if (levelText != null)
         {
             levelText.transform.SetParent(content, false);
-            UITheme.StyleText(levelText, 16, UITheme.AccentText, TextAnchor.MiddleLeft);
-            UITheme.Row(levelText.rectTransform, 48f, 20f, 0f, 0.5f);
+            UITheme.StyleText(levelText, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+            UITheme.Row(levelText.rectTransform, 38f, 18f, 0f, 0.5f);
         }
 
         xpText = profile.Find("XP")?.GetComponent<Text>();
         if (xpText != null)
         {
             xpText.transform.SetParent(content, false);
-            UITheme.StyleText(xpText, 14, UITheme.MutedText, TextAnchor.MiddleRight);
-            UITheme.Row(xpText.rectTransform, 48f, 20f, 0.5f, 1f);
+            UITheme.StyleText(xpText, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
+            UITheme.Row(xpText.rectTransform, 38f, 18f, 0.5f, 1f);
         }
 
         Image track = UITheme.NewImage("XP Bar", content, UITheme.Track, 3f);
-        UITheme.Row(track.rectTransform, 76f, 6f);
-        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.AccentText, 3f);
+        UITheme.Row(track.rectTransform, 62f, 6f);
+        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
         xpFill = fill.rectTransform;
         UITheme.Stretch(xpFill);
+
+        // The next unlock: a gold star (unlocks are gold) and the level
+        unlockChip = UITheme.NewImage("Next Unlock", chrome, UITheme.Panel, UITheme.ControlRadius);
+        UITheme.Place(unlockChip.rectTransform, new Vector2(1f, 1f), new Vector2(-32f, -124f), new Vector2(400f, 34f));
+        Image star = UITheme.NewImage("Star", unlockChip.transform, UITheme.Reward, 0f);
+        star.sprite = UITheme.RewardStar;
+        star.preserveAspect = true;
+        UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(18f, 18f));
+        unlockText = UITheme.NewText("Text", unlockChip.transform, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 
     // A small square button with a pencil drawn on it, at the right of the name
@@ -520,13 +446,12 @@ public partial class Launcher
     {
         Image background = UITheme.NewImage("Edit Name", parent, Color.white, 8f);
         background.raycastTarget = true;
-        UITheme.Place(background.rectTransform, new Vector2(1f, 1f), new Vector2(0f, -2f), new Vector2(36f, 36f));
+        UITheme.Place(background.rectTransform, new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(32f, 32f));
         Button button = background.gameObject.AddComponent<Button>();
         UITheme.StyleButtonBackground(button, UITheme.ButtonStyle.Secondary);
 
         // The pencil: a body, a pointed tip and an eraser end, at 45 degrees
-        RectTransform pencil = new GameObject("Pencil", typeof(RectTransform)).GetComponent<RectTransform>();
-        pencil.SetParent(background.transform, false);
+        RectTransform pencil = UITheme.NewRect("Pencil", background.transform);
         pencil.anchorMin = pencil.anchorMax = pencil.pivot = new Vector2(0.5f, 0.5f);
         pencil.sizeDelta = new Vector2(6f, 20f);
         pencil.localEulerAngles = new Vector3(0f, 0f, -45f);
@@ -545,27 +470,17 @@ public partial class Launcher
 
     private void Update()
     {
-        if (welcomePanel != null) FitWelcome();
+        int screen = MenuScreen();
+        if (screen != shownScreen) ApplyMenuScreen(screen);
 
-        // The profile card belongs to the front page: hidden on the other tabs and panels
-        bool home = tabMain != null && tabMain.activeInHierarchy;
-        if (profileCard != null && profileCard.gameObject.activeSelf != home) profileCard.gameObject.SetActive(home);
-        // So is the Customize button, which follows the drone as the window changes shape
-        if (customizeRect != null)
-        {
-            if (customizeRect.gameObject.activeSelf != home) customizeRect.gameObject.SetActive(home);
-            if (home) PlaceCustomizeButton();
-        }
-
-        if (newHatsBadge != null)
+        if (newCosmeticsTag != null)
         {
             bool fresh = GameSettings.HasNewHats;
-            if (newHatsBadge.activeSelf != fresh) newHatsBadge.SetActive(fresh);
+            if (newCosmeticsTag.gameObject.activeSelf != fresh) newCosmeticsTag.gameObject.SetActive(fresh);
         }
 
         // Back to the front page from the room list or the create tab: Esc, or a controller's B
-        bool onSubTab = (tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf);
-        if (onSubTab && !OptionPicker.Showing && !LoadingScreen.Visible)
+        if (screen == 3 && !OptionPicker.Showing && !MenuDialog.IsOpen)
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
             bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !AnyFieldFocused();
