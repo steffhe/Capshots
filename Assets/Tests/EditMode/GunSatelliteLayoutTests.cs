@@ -65,6 +65,68 @@ public class GunSatelliteLayoutTests
     }
 
     [Test]
+    public void ComponentRecoil_ShotgunTakesLongerToSettleThanMachineGun()
+    {
+        var shotgun = GunHandling.For(Layout.Form.Fan);
+        var machineGun = GunHandling.For(Layout.Form.Orbit);
+
+        Assert.AreEqual(0f, GunHandling.PartKick(-0.01f, shotgun));
+        Assert.Greater(GunHandling.PartKick(0.012f, machineGun), GunHandling.PartKick(0.012f, shotgun));
+        Assert.Greater(GunHandling.PartKick(0.15f, shotgun), GunHandling.PartKick(0.15f, machineGun));
+    }
+
+    [Test]
+    public void Aim_IsFrameRateIndependentAndCalmsMountMotion()
+    {
+        Gun gun = MakeGun(1);
+        try
+        {
+            gun.aimSpeed = 8f;
+            float oneStep = GunHandling.Aim(0f, true, gun, 0.2f);
+            float twoSteps = GunHandling.Aim(GunHandling.Aim(0f, true, gun, 0.1f), true, gun, 0.1f);
+            Assert.AreEqual(oneStep, twoSteps, 0.0001f);
+            Assert.Greater(oneStep, 0.85f);
+            Assert.AreEqual(0f, GunHandling.FreeMotion(1f));
+        }
+        finally { Object.DestroyImmediate(gun); }
+    }
+
+    [Test]
+    public void Recoil_IsBoundedDuringRapidFireAndRecoversFasterOnMachineGun()
+    {
+        Gun gun = MakeGun(1);
+        try
+        {
+            gun.recoil = 8f;
+            gun.kickback = 0.2f;
+            GunHandling.Recoil fast = default;
+            for (int i = 0; i < 12; i++) fast.Fire(gun, 0f);
+            Assert.Less(fast.Pitch, 2f * gun.recoil);
+            Assert.Less(fast.Travel, 2f * gun.kickback);
+            GunHandling.Recoil heavy = fast;
+            fast.Recover(GunHandling.For(Layout.Form.Orbit), 0.12f);
+            heavy.Recover(GunHandling.For(Layout.Form.Fan), 0.12f);
+            Assert.Less(fast.Pitch, heavy.Pitch);
+            Assert.Less(fast.Travel, heavy.Travel);
+        }
+        finally { Object.DestroyImmediate(gun); }
+    }
+
+    [Test]
+    public void Presentation_LandingCellSwapAndLowPowerHaveBoundedMotion()
+    {
+        var profile = GunHandling.For(Layout.Form.Fan);
+        Assert.AreEqual(0f, GunHandling.Landing(0.1f, 2f, profile));
+        Assert.Greater(GunHandling.Landing(0.07f, 10f, profile), 0f);
+        Assert.AreEqual(0f, GunHandling.Landing(1f, 10f, profile));
+        Assert.AreEqual(0f, GunHandling.CellOpening(-1f, 0.58f));
+        Assert.AreEqual(1f, GunHandling.CellOpening(0.35f, 0.58f));
+        Assert.AreEqual(0f, GunHandling.CellOpening(0.7f, 0.58f));
+        Assert.AreEqual(1f, GunHandling.LowPowerPulse(1f, 0f, profile));
+        Assert.Greater(GunHandling.LowPowerPulse(0.1f, 0f, profile), 1f);
+    }
+
+    [Test]
     public void Pump_RacksAfterTheShotAndComesBack()
     {
         Assert.AreEqual(0f, Layout.Pump(0f));

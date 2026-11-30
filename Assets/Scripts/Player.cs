@@ -96,12 +96,10 @@ public class Player : NetworkBehaviour
     // turning to match)
     public const float AimFovMultiplier = 0.6f;
 
-    private Vector3 weaponParentCurrentPosition;
-    private Vector3 weaponParentorigin;
-
-    // The gun's hover drift: time along its slow loop, and how far it trails behind the movement
-    private float hoverCounter;
+    private Vector3 weaponParentOrigin, weaponStance, weaponOffset, weaponAngles;
     private Vector2 weaponTrail;
+    private float weaponHoverPhase;
+    private float weaponLandingAge = 1f, weaponLandingSpeed, weaponFallSpeed;
     private Manager manager;
     private Weapon weapon;
     private Look look;
@@ -318,8 +316,7 @@ public class Player : NetworkBehaviour
         weapon = GetComponent<Weapon>();
         look = GetComponent<Look>();
         origin = normalCam.transform.localPosition;
-        weaponParentorigin = weaponParent.localPosition;
-        weaponParentCurrentPosition = weaponParentorigin;
+        weaponParentOrigin = weaponParent.localPosition;
         LetPlayersPassThrough();
 
         standingHitboxes = HitboxesUnder(standingCollider, standingColliderHead);
@@ -888,12 +885,7 @@ public class Player : NetworkBehaviour
             isSprinting = false;
         }
 
-        // The gun sits lower while crouching, and lower still while sliding
-        weaponParentCurrentPosition = weaponParentorigin;
-        if (Sliding) weaponParentCurrentPosition += Vector3.down * slideAmount;
-        else if (Crouched) weaponParentCurrentPosition += Vector3.down * crouchAmount;
-
-        UpdateWeaponHover(hmove, vmove, isSprinting);
+        UpdateWeaponHover(new Vector2(hmove, vmove), isSprinting && !Crouched, isgrounded);
 
         UpdateCamera(isSprinting);
 
@@ -949,10 +941,9 @@ public class Player : NetworkBehaviour
         // Scoped guns also zoom the gun model, so the scope comes up to the eye while aiming
         if (viewmodelCam != null)
         {
-            Gun currentGun = weapon.CurrentGun;
-            bool scoped = weapon.isAiming && currentGun != null && currentGun.scopeViewmodelFov > 0f;
-            float targetViewmodelFov = scoped ? currentGun.scopeViewmodelFov : viewmodelFov;
-            viewmodelCam.fieldOfView = Mathf.Lerp(viewmodelCam.fieldOfView, targetViewmodelFov, LookRules.Ease(15f, t));
+            Gun currentGun = weapon.ShownGun;
+            float scopeFov = currentGun != null && currentGun.scopeViewmodelFov > 0f ? currentGun.scopeViewmodelFov : viewmodelFov;
+            viewmodelCam.fieldOfView = Mathf.Lerp(viewmodelFov, scopeFov, weapon.VisualAim);
         }
     }
 
@@ -1074,27 +1065,43 @@ public class Player : NetworkBehaviour
         playerProfile = new ProfileData(name, manager.GetPlayerLevel(ActorId), 0, 150f, 150f);
     }
 
-    // The gun floats in front of you instead of bobbing with footsteps: a slow drift in a figure of eight,
-    // trailing a little behind your movement and tilting as you strafe. Much smaller while aiming.
-    private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
+    // Local viewmodel pose. Stance follows the camera height and the extra motion settles as ADS
+    // aligns. Landing only reacts to an actual airborne descent.
+    private void UpdateWeaponHover(Vector2 move, bool sprinting, bool grounded)
     {
         float dt = Time.deltaTime;
-        float aimAdjust = weapon.isAiming ? 0.1f : 1f;
+        GunHandling.Profile profile = GunHandling.For(GunSatelliteLayout.FormOf(weapon.ShownGun));
+        float ease = LookRules.Ease(profile.response, dt);
+        float free = GunHandling.FreeMotion(weapon.VisualAim);
+        weaponHoverPhase += dt * profile.hoverRate;
 
-        hoverCounter += dt;
-        Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
+        weaponLandingAge += dt;
+        if (!grounded) weaponFallSpeed = Mathf.Max(weaponFallSpeed, -Velocity.y);
+        else if (weaponFallSpeed > 0f)
+        {
+            weaponLandingSpeed = weaponFallSpeed;
+            weaponLandingAge = 0f;
+            weaponFallSpeed = 0f;
+        }
+        float landing = GunHandling.Landing(weaponLandingAge, weaponLandingSpeed, profile);
+        float slide = RenderedSlideAmount;
+        float run = sprinting ? Mathf.InverseLerp(WalkSpeed * 0.25f, WalkSpeed, HorizontalSpeed) * (1f - slide) : 0f;
+        float drop = Sliding ? slideAmount : Crouched ? crouchAmount : 0f;
+        weaponStance = Vector3.Lerp(weaponStance, Vector3.down * drop, 1f - Mathf.Exp(-dt / 0.05f));
+        weaponTrail = Vector2.Lerp(weaponTrail, move, ease);
+        weaponOffset = Vector3.Lerp(weaponOffset, new Vector3(
+            -weaponTrail.x * 0.026f - 0.055f * slide,
+            -0.012f * Mathf.Abs(weaponTrail.y) - 0.09f * run * profile.weight - 0.028f * slide,
+            -0.03f * weaponTrail.y - 0.03f * run), ease);
+        weaponAngles = Vector3.Lerp(weaponAngles, new Vector3(
+            12f * run * profile.weight + 3f * slide,
+            -7f * run - 13f * slide,
+            -3f * weaponTrail.x + 5f * run + 9f * slide), ease);
 
-        float trailAmount = Sliding ? 0.06f : isSprinting ? 0.045f : Crouched ? 0.015f : 0.03f;
-        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, dt * 4f);
-        // Moving forward pulls the gun back and slightly down; strafing slides it the other way
-        Vector3 trail = new Vector3(-weaponTrail.x, -Mathf.Abs(weaponTrail.y) * 0.4f, -weaponTrail.y);
-
-        // The gun rides the drone's hover cushion: it dips on landing and settles (the camera doesn't
-        // move, so aiming is unaffected)
-        float cushion = hoverVisuals != null ? hoverVisuals.Suspension * 0.6f : 0f;
-        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * cushion;
-        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, dt * 8f);
-        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, Quaternion.Euler(0f, 0f, -hmove * 3f * aimAdjust), dt * 6f);
+        Vector3 idle = GunHandling.Hover(weaponHoverPhase) * (1f - 0.65f * Mathf.Max(run, slide));
+        Vector3 settle = Vector3.down * (0.135f * landing);
+        weaponParent.localPosition = weaponParentOrigin + weaponStance + free * (weaponOffset + idle + settle);
+        weaponParent.localRotation = Quaternion.Euler(free * (weaponAngles + Vector3.right * (8f * landing)));
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly

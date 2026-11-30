@@ -83,6 +83,10 @@ public class Weapon : NetworkBehaviour
     private Graphic crosshairDot;
     private float crosshairAlpha = 1f;
     private Transform weaponAnchor, stateAds, stateHip;
+    private Sway modelSway;
+    private GunHandling.Recoil modelRecoil;
+    private Vector3 anchorCarry;
+    internal float VisualAim { get; private set; }
 
     public int EquippedIndex => Object != null && Object.IsValid ? Equipped : 0;
     public Gun CurrentGun => loadout != null && EquippedIndex >= 0 && EquippedIndex < loadout.Length ? loadout[EquippedIndex] : null;
@@ -384,26 +388,31 @@ public class Weapon : NetworkBehaviour
     // grenade (expired timers are cleared earlier in the tick). Every shot checks it (GunTransform.CanFire).
     bool GunReady => GunTransform.CanFire(MorphTimer.IsRunning, ReloadTimer.IsRunning, ThrowTimer.IsRunning, CookTimer.IsRunning, Equipped, loadout.Length);
 
-    // Presentation only: gun model position and aiming
+    // Presentation only: pose the viewmodel, then sample the flash from its current muzzle.
     void Update()
     {
-        UpdateMuzzleFlash();
-        if (Object == null || !Object.IsValid || currentWeapon == null) return;
-
-        // Reloading is animated by DroneHands: the gun stays out and its energy cell is swapped
-
-        if (HasInputAuthority && !Pause.paused) Aim(isAiming);
-        if (HasInputAuthority)
+        if (Object == null || !Object.IsValid || currentWeapon == null)
         {
-            // Gone while aiming (the sights take over), faint while changing form (it can't fire)
-            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f ? LockedCrosshairAlpha : 1f;
-            SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, Time.deltaTime * 6f));
-            // The spread ticks round the dot follow the gun's current spread
-            HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
+            UpdateMuzzleFlash();
+            return;
         }
 
-        //weapon position elasticity
-        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, Time.deltaTime * 4f);
+        float dt = Time.deltaTime;
+        modelRecoil.Recover(GunHandling.For(GunSatelliteLayout.FormOf(ShownGun)), dt);
+        if (HasInputAuthority)
+        {
+            if (!Pause.paused) Aim(isAiming, dt);
+        }
+        else VisualAim = GunHandling.Aim(VisualAim, isAiming, ShownGun, dt);
+        ApplyModelRecoil(dt);
+
+        if (HasInputAuthority)
+        {
+            float crosshairTarget = Mathf.Min(1f - VisualAim, MorphProgress >= 0f ? LockedCrosshairAlpha : 1f);
+            SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, dt * 10f));
+            HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
+        }
+        UpdateMuzzleFlash();
     }
     #endregion
 
@@ -1013,7 +1022,14 @@ public class Weapon : NetworkBehaviour
         GameObject newWeapon = Instantiate(loadout[ind].prefab, weaponParent.position, weaponParent.rotation, weaponParent) as GameObject;
         newWeapon.transform.localPosition = Vector3.zero;
         newWeapon.transform.localEulerAngles = Vector3.zero;
-        newWeapon.GetComponent<Sway>().isMine = HasInputAuthority;
+        modelSway = newWeapon.GetComponent<Sway>();
+        if (modelSway != null)
+        {
+            modelSway.isMine = HasInputAuthority;
+            modelSway.enabled = false;
+        }
+        modelRecoil = default;
+        LastShotTime = -1f;
         // Bullets never hit guns, and a collider here would block the player's own character controller
         foreach (Collider c in newWeapon.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         // The machined body every form is built from (before the morph, which moves its parts)
@@ -1032,6 +1048,8 @@ public class Weapon : NetworkBehaviour
         weaponAnchor = currentWeapon.transform.Find("Anchor");
         stateAds = currentWeapon.transform.Find("States/ADS");
         stateHip = currentWeapon.transform.Find("States/Hip");
+        anchorCarry = weaponAnchor != null && stateHip != null && stateAds != null
+            ? weaponAnchor.localPosition - AimAnchor(VisualAim) : Vector3.zero;
 
         // The HUD's form strip and form name follow the equipped form (RefreshAmmo, every frame)
     }
@@ -1172,12 +1190,24 @@ public class Weapon : NetworkBehaviour
         HideHitmark();
     }
 
-    void Aim(bool aiming)
+    private Vector3 AimAnchor(float blend)
     {
-        if (weaponAnchor == null || stateAds == null || stateHip == null) return;
+        Transform space = weaponAnchor.parent;
+        return Vector3.Lerp(space.InverseTransformPoint(stateHip.position), space.InverseTransformPoint(stateAds.position), blend);
+    }
 
-        Transform target = aiming ? stateAds : stateHip;
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, Time.deltaTime * loadout[EquippedIndex].aimSpeed);
+    private void Aim(bool aiming, float dt)
+    {
+        VisualAim = GunHandling.Aim(VisualAim, aiming, ShownGun, dt);
+        if (weaponAnchor == null || stateAds == null || stateHip == null) return;
+        anchorCarry = Vector3.Lerp(anchorCarry, Vector3.zero, LookRules.Ease(18f, dt));
+        weaponAnchor.localPosition = AimAnchor(VisualAim) + anchorCarry;
+    }
+
+    private void ApplyModelRecoil(float dt)
+    {
+        Quaternion sway = modelSway != null ? modelSway.Sample(VisualAim, dt) : Quaternion.identity;
+        modelRecoil.Apply(currentWeapon.transform, sway);
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
@@ -1208,13 +1238,13 @@ public class Weapon : NetworkBehaviour
 
         PlayerSounds sounds = Sounds;
         if (sounds != null) sounds.PlayShot(gun);
+        if (HasInputAuthority) HudFeedback.Fired(gun.crosshairKick);
+        // A delayed confirmation can belong to a form that has already been put away.
+        if (currentWeapon == null || gun != ShownGun) return;
         MuzzleFlash(gun);
         LastShotTime = Time.time;
-        if (HasInputAuthority) HudFeedback.Fired(gun.crosshairKick);
-
-        //gun fx
-        if (currentWeapon != null)
-            KickModel(currentWeapon.transform, gun);
+        modelRecoil.Fire(gun, HasInputAuthority ? VisualAim : isAiming ? 1f : 0f);
+        ApplyModelRecoil(0f);
     }
 
     private readonly GunFlash flash = new GunFlash();
@@ -1239,11 +1269,6 @@ public class Weapon : NetworkBehaviour
         flash.Sample(Time.frameCount == flashFrame ? flashAt : Time.time, model, model != null ? MuzzlePosition : Vector3.zero);
     }
 
-    internal static void KickModel(Transform model, Gun gun)
-    {
-        model.Rotate(-gun.recoil, 0f, 0f);
-        model.position -= model.forward * gun.kickback;
-    }
     #endregion
 }
 

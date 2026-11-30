@@ -10,7 +10,7 @@ internal sealed class ReplayGunClock
 {
     public float Time, Delta;
     public float LastShot = -1f;
-    public bool Aiming;
+    public float Aim;
     public float Cook = -1f, Throw = -1f;
     public float Reload = -1f, Energy = 1f, CellSwapTime = 1.5f;
 }
@@ -27,7 +27,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private float stanceProgress, slideProgress;
     private Camera gunCamera;
     private HeldGun attacker, defender;
-    private Vector3 victimMountPosition;
+    private Vector3 victimMountPosition, attackerMountPosition;
+    private float weaponHoverPhase;
 
     private sealed class HeldGun
     {
@@ -35,7 +36,8 @@ internal sealed class KillReplayView : MonoBehaviour
         public LineRenderer BeamTemplate;
         public Gun Form;
         public GunMorph Morph;
-        public float RecoveryTime, SwayRecovery;
+        public float RecoveryTime;
+        public GunHandling.Recoil Recoil;
         public Vector3 Muzzle => BeamTemplate != null ? BeamTemplate.transform.position : Mount.position;
         public readonly GunFlash Flash = new GunFlash();
         public int Layer;
@@ -195,7 +197,8 @@ internal sealed class KillReplayView : MonoBehaviour
         if (playerTemplate != null && weapon != null && weapon.weaponParent != null)
         {
             Transform mount = weapon.weaponParent;
-            attacker.Mount.localPosition = playerTemplate.normalCam.transform.InverseTransformPoint(mount.position);
+            attackerMountPosition = playerTemplate.normalCam.transform.InverseTransformPoint(mount.position);
+            attacker.Mount.localPosition = attackerMountPosition;
             victimMountPosition = prefab.transform.InverseTransformPoint(mount.position);
             gunCamera = Player.CreateViewmodelCamera(replayCamera, Layers.ReplayGun, playerTemplate.viewmodelFov);
         }
@@ -238,6 +241,7 @@ internal sealed class KillReplayView : MonoBehaviour
         held.BeamTemplate = null;
         held.Model = held.Anchor = held.Hip = held.Ads = null;
         held.Clock.LastShot = -1f;
+        held.Recoil = default;
         if (form == null || form.prefab == null) return;
 
         GameObject model = Instantiate(form.prefab, held.Mount, false);
@@ -248,8 +252,6 @@ internal sealed class KillReplayView : MonoBehaviour
         foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
         LineRenderer line = model.GetComponentInChildren<LineRenderer>(true);
         if (line != null) line.enabled = false;
-        Sway swaySettings = model.GetComponent<Sway>();
-        held.SwayRecovery = swaySettings != null ? swaySettings.smooth : 10f;
         if (old != null && morph >= 0f)
         {
             held.Morph = GunMorph.Begin(model, old.gameObject, 1f);
@@ -276,8 +278,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private float AimBlend(int tick, float dt)
     {
         Gun form = Form(clip.FormAt(tick, false));
-        float target = (clip.ActionsAt(tick, false) & 256) != 0 ? 1f : 0f;
-        return Mathf.Lerp(aimAtTick[tick], target, LookRules.Ease(form != null ? form.aimSpeed : 15f, dt));
+        bool aiming = (clip.ActionsAt(tick, false) & 256) != 0;
+        return GunHandling.Aim(aimAtTick[tick], aiming, form, dt);
     }
 
     private void PoseAttacker(float blend)
@@ -286,14 +288,16 @@ internal sealed class KillReplayView : MonoBehaviour
             attacker.Anchor.position = Vector3.Lerp(attacker.Hip.position, attacker.Ads.position, blend);
     }
 
-    private void SampleWeapon(HeldGun held, bool victimGun, int tick, int next, float blend)
+    private void SampleWeapon(HeldGun held, bool victimGun, int tick, int next, float blend, float attackerAim)
     {
         int a = clip.AnimationAt(tick, victimGun), b = clip.AnimationAt(next, victimGun);
         held.Clock.Energy = Mathf.Lerp(a & 127, b & 127, blend) / 127f;
         held.Clock.Reload = SamplePhase(a, b, 7, blend);
         int action = clip.ActionsAt(tick, victimGun);
         int hand = action & 255, nextHand = clip.ActionsAt(next, victimGun) & 255;
-        held.Clock.Aiming = (action & 256) != 0;
+        held.Clock.Aim = victimGun
+            ? GunHandling.Aim(held.Clock.Aim, (action & 256) != 0, Form(clip.FormAt(tick, true)), held.Clock.Delta)
+            : attackerAim;
         held.Clock.Cook = HandPhase(hand, nextHand, 1, blend);
         held.Clock.Throw = HandPhase(hand, nextHand, 128, blend);
         float morph = SamplePhase(a, b, 14, blend);
@@ -324,10 +328,10 @@ internal sealed class KillReplayView : MonoBehaviour
     private static void RecoverKick(HeldGun held, float now)
     {
         float dt = Mathf.Max(0f, now - held.RecoveryTime);
-        held.RecoveryTime = now;
+        held.RecoveryTime = Mathf.Max(now, held.RecoveryTime);
         if (held.Model == null) return;
-        held.Model.localPosition = Vector3.Lerp(held.Model.localPosition, Vector3.zero, dt * 4f);
-        held.Model.localRotation = Quaternion.Lerp(held.Model.localRotation, Quaternion.identity, dt * held.SwayRecovery);
+        held.Recoil.Recover(GunHandling.For(GunSatelliteLayout.FormOf(held.Form)), dt);
+        held.Recoil.Apply(held.Model, Quaternion.identity);
     }
 
     private void PlayShots(float elapsed, float aimBlend)
@@ -360,7 +364,9 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 held.Clock.LastShot = shotTime;
                 RecoverKick(held, shotTime);
-                Weapon.KickModel(held.Model, held.Form);
+                float shotAim = fromVictim ? held.Clock.Aim : aimAtTick[KillReplayClip.ShotTick(shot)];
+                held.Recoil.Fire(held.Form, shotAim);
+                held.Recoil.Apply(held.Model, Quaternion.identity);
                 held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
                     !fromVictim && (clip.ActionsAt(KillReplayClip.ShotTick(shot), false) & 256) != 0 && held.Form.scopeViewmodelFov > 0f, shotTime);
                 PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
@@ -667,8 +673,10 @@ internal sealed class KillReplayView : MonoBehaviour
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
         PositionReturnFire();
         PlayShots(elapsed, aimBlend);
-        SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
-        SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
+        SampleWeapon(attacker, false, tick, nextTick, tickTime - tick, aimBlend);
+        SampleWeapon(defender, true, tick, nextTick, tickTime - tick, aimBlend);
+        weaponHoverPhase += attacker.Clock.Delta * GunHandling.For(GunSatelliteLayout.FormOf(attacker.Form)).hoverRate;
+        attacker.Mount.localPosition = attackerMountPosition + GunHandling.Hover(weaponHoverPhase) * GunHandling.FreeMotion(aimBlend);
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
         float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;

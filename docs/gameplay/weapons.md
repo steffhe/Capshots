@@ -13,11 +13,13 @@ Every player carries **one transforming energy gun** with four forms (shortest r
 | `Core/GunTransform.cs` | Form-change rules (`None` / `Instant` starting pick / `Morph`) and whether the gun may fire |
 | `Core/GunForms.cs` | Loadout index lookups |
 | `GunModel`, `GunParts`, `Core/GunDesign` | The gun's machined body, built in code from shared unit meshes |
-| `GunMorph`, `GunSatellites`, `Core/GunSatelliteLayout` | Form-change animation and floating pieces (looks only) |
+| `GunMorph`, `GunSatellites`, `Core/GunSatelliteLayout`, `Core/GunHandling` | Viewmodel poses, form changes and floating components |
 | `ShotEffects`, `BeamFade` | Pooled beams, scorch marks and sparks |
 | `Manager.Grenades.cs`, `PlasmaGrenade.cs`, `Core/PlasmaGrenadeRules.cs` | Plasma grenade flight, sticking and blast (host decides, clients show copies) |
 
-The shotgun muzzle assembly recoils, the machine gun cycles its side modules, the pistol has a short muzzle stroke and the sniper extends its muzzle along the rail. The morph lock sound uses the same timing as the end of the parts’ travel.
+The floating viewmodel drifts at idle, lowers and tilts during a sprint, rolls inward on a slide, and dips briefly on landing. It aligns with the sights as those movements ease out during ADS. The shotgun punches back and settles slowly, the machine gun returns quickly and cycles its side modules, the pistol has a short stroke, and the sniper sends a wave along the rail.
+
+During a cell swap, clamps, rings and side modules open around the core and seat again when the fresh cell clicks into place. During form changes, a pulse travels forward as components assemble and lock. Low energy adds a quiet pulse to the gun's existing lights. The killcam shares the aim easing, firing recoil and component timing.
 
 ## Gun assets (current values)
 

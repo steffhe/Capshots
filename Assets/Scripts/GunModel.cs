@@ -48,6 +48,7 @@ public class GunModel : MonoBehaviour
 
     private Item[] items;
     private GunSatelliteLayout.Form form;
+    private GunHandling.Profile handling;
     private MaterialPropertyBlock block;
     private static Material ghostMaterial;
     private bool ghosted, detailShown = true;
@@ -68,6 +69,7 @@ public class GunModel : MonoBehaviour
         if (design == null) return null;
         model = gun.AddComponent<GunModel>();
         model.form = GunSatelliteLayout.FormOf(gunForm);
+        model.handling = GunHandling.For(model.form);
         model.Create(design);
         return model;
     }
@@ -157,7 +159,7 @@ public class GunModel : MonoBehaviour
     internal void Drive(State s, float now, float dt)
     {
         if (items == null) return;
-        float idle = now + phase;
+        float idle = now * handling.hoverRate + phase;
 
         // A change of form in progress: GunMorph has already moved the parts this frame, so the
         // floating comes on top of where it put them
@@ -181,7 +183,7 @@ public class GunModel : MonoBehaviour
             seenShot = s.lastShotTime;
         }
         heat = Mathf.MoveTowards(heat, 0f, dt * 0.45f);
-        float kick = GunSatelliteLayout.Kick(shotAge);
+        float kick = GunHandling.PartKick(shotAge, handling);
 
         // Each form's energy: the core's brightness, the vents' and the channels'
         float core, vents, lines;
@@ -203,8 +205,8 @@ public class GunModel : MonoBehaviour
             case GunSatelliteLayout.Form.Rail:
                 // A flash, then a pulse running down the channels
                 core = 1f + 1.2f * kick;
-                vents = 0.25f + GunSatelliteLayout.Kick(shotAge - 0.06f);
-                lines = 1f + 1.5f * GunSatelliteLayout.Kick(shotAge - 0.03f);
+                vents = 0.25f + GunHandling.PartKick(shotAge - 0.06f, handling);
+                lines = 1f + 1.5f * GunHandling.PartKick(shotAge - 0.03f, handling);
                 break;
             default:
                 // Steady, with a blip on each shot
@@ -218,10 +220,15 @@ public class GunModel : MonoBehaviour
         // they lock, then settling at the new form's level
         float flare = MorphGlow(morphing ? morphT : 1f);
         // Dimmer as the energy runs down, and almost dark while the cell is out
-        float power = (0.3f + 0.7f * Mathf.Clamp01(s.energy)) * Mathf.Lerp(1f, 0.15f, s.loose) * flare;
+        float pulse = s.reload < 0f && !morphing ? GunHandling.LowPowerPulse(s.energy, now, handling) : 1f;
+        float power = (0.3f + 0.7f * Mathf.Clamp01(s.energy)) * Mathf.Lerp(1f, 0.15f, s.loose) * flare * pulse;
+        float opening = s.loose * handling.opening;
+        float energyFront = Mathf.Lerp(GunDesign.CorePosition.z, 3.5f, Mathf.InverseLerp(0.27f, 0.8f, morphT));
+        float assemblyGlow = morphing ? 1.2f * Mathf.InverseLerp(0.27f, 0.33f, morphT) *
+            (1f - Mathf.InverseLerp(0.8f, 0.9f, morphT)) : 0f;
 
         // The rings round the core turn faster as the gun works harder, and spin up while transforming
-        ringSpin += dt * (1.2f + 6f * heat + 4f * kick + (morphing ? 9f : 0f)) * Mathf.Rad2Deg;
+        ringSpin += dt * (1.2f + 6f * heat + 4f * kick + (morphing ? 9f : 0f)) * Mathf.Lerp(1f, 0.15f, s.loose) * Mathf.Rad2Deg;
         ringSpin = Mathf.Repeat(ringSpin, 360f);
 
         // The core is the energy cell: out from when the hand reaches for it until the fresh one
@@ -248,21 +255,31 @@ public class GunModel : MonoBehaviour
                     scale *= coreOut ? 0f : corePop;
                     glow = CoreGlow * core;
                     break;
+                case GunDesign.Motion.CoreClamp:
+                {
+                    float direction = Mathf.Sign(item.position.z - GunDesign.CorePosition.z);
+                    position.z += direction * (0.042f * opening + 0.006f * kick);
+                    rotation *= Quaternion.Euler(-direction * 10f * opening, 0f, 0f);
+                    break;
+                }
                 case GunDesign.Motion.CoreRing:
-                    float turn = item.part.name.EndsWith("A") ? ringSpin : -ringSpin;
-                    rotation *= Quaternion.Euler(0f, 0f, turn);
-                    position.z += Mathf.Sin(idle * 2.1f + item.phase) * 0.004f * aimCalm + (coreOut ? (item.part.name.EndsWith("A") ? -0.012f : 0.012f) : 0f);
+                {
+                    float direction = Mathf.Sign(item.position.z - GunDesign.CorePosition.z);
+                    rotation *= Quaternion.Euler(direction * 14f * opening, 0f, -direction * ringSpin);
+                    position.z += Mathf.Sin(idle * 2.1f + item.phase) * 0.004f * aimCalm + direction * 0.028f * opening;
                     glow = RingGlow * Mathf.Lerp(0.8f, 1.2f, Mathf.Clamp01(core - 0.5f));
                     break;
+                }
                 case GunDesign.Motion.SideModule:
                 {
                     // Floats off the side: breathing, kicked out by a shot, loose during the cell swap
-                    float drift = (0.003f * wave + 0.010f * kick) * aimCalm + 0.035f * s.loose;
-                    if (form == GunSatelliteLayout.Form.Orbit) position.z -= 0.045f * kick;
+                    float moduleKick = GunHandling.PartKick(shotAge - (item.part.side > 0 ? 0.012f : 0f), handling);
+                    float drift = (0.003f * wave + 0.010f * moduleKick) * aimCalm + 0.045f * opening;
+                    if (form == GunSatelliteLayout.Form.Orbit) position.z -= 0.055f * moduleKick;
                     position.x += item.part.side * drift;
-                    position.y += Mathf.Sin(idle * 1.3f + item.phase) * 0.002f - 0.02f * s.loose;
+                    position.y += Mathf.Sin(idle * 1.3f + item.phase) * 0.002f - 0.022f * opening;
                     // Tipped away from the gun (top edge outwards), never into it
-                    if (s.loose > 0f) rotation *= Quaternion.Euler(Mathf.Sin(idle * 2.3f + item.phase) * 30f * s.loose, 0f, -item.part.side * 15f * s.loose);
+                    if (opening > 0f) rotation *= Quaternion.Euler(-8f * opening, 0f, -item.part.side * 22f * opening);
                     if (item.part.finish == GunDesign.Finish.Glow) glow = ModuleGlow * (1f + 0.8f * kick);
                     break;
                 }
@@ -272,7 +289,7 @@ public class GunModel : MonoBehaviour
                     float punch = form switch
                     {
                         GunSatelliteLayout.Form.Tight => 0.012f,
-                        GunSatelliteLayout.Form.Fan => -0.065f,
+                        GunSatelliteLayout.Form.Fan => -0.105f,
                         GunSatelliteLayout.Form.Rail => 0.075f,
                         _ => 0.03f
                     };
@@ -282,7 +299,8 @@ public class GunModel : MonoBehaviour
                     break;
                 }
                 case GunDesign.Motion.Stock:
-                    position.z += -kick * 0.02f + Mathf.Sin(idle * 1.1f + item.phase) * 0.002f * aimCalm;
+                    float stockKick = GunHandling.PartKick(shotAge - 0.024f, handling);
+                    position.z += -stockKick * 0.044f * handling.weight + Mathf.Sin(idle * 1.1f + item.phase) * 0.002f * aimCalm;
                     if (item.part.finish == GunDesign.Finish.Glow) glow = TrimGlow * (1f + kick);
                     break;
                 case GunDesign.Motion.Vent:
@@ -300,7 +318,12 @@ public class GunModel : MonoBehaviour
             t.localRotation = rotation;
             t.localScale = scale;
 
-            if (item.part.finish == GunDesign.Finish.Glow) Paint(item.renderer, s, glow * power);
+            if (item.part.finish == GunDesign.Finish.Glow)
+            {
+                float charge = assemblyGlow > 0f
+                    ? assemblyGlow * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(position.z - energyFront) / 0.48f)) : 0f;
+                Paint(item.renderer, s, glow * power + charge);
+            }
             else if (ghosted) Paint(item.renderer, GunParts.ColorOf(item.part.finish), Color.black, s.ghostAlpha);
         }
 
