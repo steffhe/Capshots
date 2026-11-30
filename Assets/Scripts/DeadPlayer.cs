@@ -21,10 +21,15 @@ public class DeadPlayer : MonoBehaviour
     private Vector3 bodyScale, headScale, capScale;
     private float age;
     private bool manualPhysics;
+    private const float CollisionGrace = 0.25f;
+    private readonly System.Collections.Generic.List<(Collider[] First, Collider[] Second)> replayIgnored = new();
 
-    internal void StepReplayPhysics()
+    internal void StepReplayPhysics(float elapsed)
     {
         UpdateCapDamping();
+        if (elapsed < CollisionGrace) return;
+        foreach (var pair in replayIgnored) SetIgnored(pair.First, pair.Second, false);
+        replayIgnored.Clear();
     }
 
     // What the death camera watches: the cap if a headshot knocked it off, else the head
@@ -197,12 +202,13 @@ public class DeadPlayer : MonoBehaviour
     private void IgnoreBriefly(Collider[] a, Collider[] b)
     {
         SetIgnored(a, b, true);
-        StartCoroutine(Reenable(a, b));
+        if (manualPhysics) replayIgnored.Add((a, b));
+        else StartCoroutine(Reenable(a, b));
     }
 
     private System.Collections.IEnumerator Reenable(Collider[] a, Collider[] b)
     {
-        yield return new WaitForSeconds(0.25f);
+        yield return new WaitForSeconds(CollisionGrace);
         SetIgnored(a, b, false);
     }
 
