@@ -197,7 +197,7 @@ public class Weapon : NetworkBehaviour
         if (hasState && HasStateAuthority && CookTimer.IsRunning && Manager.Instance != null && !Manager.Instance.Ending)
         {
             float left = CookTimer.RemainingTime(runner) ?? 0f;
-            Manager.Instance.ThrowGrenade(cookOwner, cookActor, cookBody, GrenadesThrown, transform.position + Vector3.up * 0.3f, Vector3.zero, left);
+            Manager.Instance.ThrowGrenade(cookOwner, cookActor, cookBody, GrenadesThrown, transform.position + Vector3.up * 0.3f, Vector3.zero, left, player);
         }
 
         StopAllCoroutines();
@@ -537,7 +537,7 @@ public class Weapon : NetworkBehaviour
         Vector3 velocity = PlasmaGrenadeRules.ThrowVelocity(view * Vector3.forward, player.CurrentVelocity);
         int body = (int)Object.Id.Raw;
 
-        if (HasStateAuthority) Manager.Instance.ThrowGrenade(player.Owner, player.ActorId, body, GrenadesThrown, hand, velocity, fuse);
+        if (HasStateAuthority) Manager.Instance.ThrowGrenade(player.Owner, player.ActorId, body, GrenadesThrown, hand, velocity, fuse, player);
         else if (HasInputAuthority) Manager.Instance.PredictGrenade(body, GrenadesThrown, player.ActorId, hand, velocity, fuse);
     }
 

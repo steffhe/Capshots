@@ -95,7 +95,28 @@ public class PlasmaGrenade : MonoBehaviour
         return grenade;
     }
 
-    private void Build(Color c)
+    internal static PlasmaGrenade CreateReplay(Vector3 origin, Color color)
+    {
+        var grenade = new GameObject("Replay Plasma Grenade").AddComponent<PlasmaGrenade>();
+        grenade.enabled = false;
+        grenade.position = origin;
+        grenade.transform.position = origin;
+        grenade.Build(color, true);
+        return grenade;
+    }
+
+    internal void SampleReplay(Vector3 shown, Vector3 direction, float remaining, float dt)
+    {
+        age += dt;
+        fuseLeft = remaining;
+        velocity = direction;
+        transform.position = shown;
+        if (direction.sqrMagnitude > 0.5f) visual.rotation = Quaternion.LookRotation(direction);
+        UpdateTail(shown, dt);
+        UpdateGlow();
+    }
+
+    private void Build(Color c, bool replay = false)
     {
         color = c;
         block = new MaterialPropertyBlock();
@@ -144,6 +165,7 @@ public class PlasmaGrenade : MonoBehaviour
         glow.shadows = LightShadows.None;
 
         hum = gameObject.AddComponent<AudioSource>();
+        hum.playOnAwake = false;
         hum.clip = PlasmaSounds.Hum;
         hum.loop = true;
         hum.spatialBlend = 1f;
@@ -152,8 +174,11 @@ public class PlasmaGrenade : MonoBehaviour
         hum.maxDistance = 30f;
         hum.dopplerLevel = 0.6f;
         hum.volume = 0.05f;
-        hum.Play();
-        AudioSource.PlayClipAtPoint(PlasmaSounds.Throw, position, 0.12f);
+        if (!replay)
+        {
+            hum.Play();
+            AudioSource.PlayClipAtPoint(PlasmaSounds.Throw, position, 0.12f);
+        }
     }
 
     private static Transform Part(string name, PrimitiveType type, Material material, Vector3 localPosition, Vector3 scale, Transform parent)
@@ -349,10 +374,19 @@ public class PlasmaBlast : MonoBehaviour
     {
         GameObject root = new GameObject("Plasma Blast");
         root.transform.position = position;
-        root.AddComponent<PlasmaBlast>().Build(color);
+        root.AddComponent<PlasmaBlast>().Build(color, false);
     }
 
-    private void Build(Color c)
+    internal static PlasmaBlast SpawnReplay(Vector3 position, Color color)
+    {
+        var blast = new GameObject("Replay Plasma Blast").AddComponent<PlasmaBlast>();
+        blast.transform.position = position;
+        blast.enabled = false;
+        blast.Build(color, true);
+        return blast;
+    }
+
+    private void Build(Color c, bool replay)
     {
         color = c;
         block = new MaterialPropertyBlock();
@@ -378,6 +412,7 @@ public class PlasmaBlast : MonoBehaviour
             floorY = floor.point.y + 0.02f;
         BuildSparks();
 
+        if (replay) return;
         AudioSource.PlayClipAtPoint(PlasmaSounds.Boom, transform.position, 0.5f);
         // The electric crackle of the kill sparks under the boom
         AudioSource.PlayClipAtPoint(KillSpark.ZapClip(), transform.position, 0.25f);
@@ -434,9 +469,10 @@ public class PlasmaBlast : MonoBehaviour
         }
     }
 
-    private void Update()
+    private void Update() => StepVisual(Time.deltaTime);
+
+    internal void StepVisual(float dt)
     {
-        float dt = Time.deltaTime;
         age += dt;
 
         bool bubbleDone = UpdateBubble();

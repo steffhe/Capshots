@@ -377,6 +377,7 @@ public class Player : NetworkBehaviour
         else
         {
             Local = this;
+            if (manager != null) manager.LocalReplayBodySpawned((int)Object.Id.Raw);
             look.Initialize(transform.eulerAngles.y);
             // The first time ever: what the controls are (bots never get here: they aren't local players)
             if (!IsBot) ControlsHint.ShowOnce();
@@ -1154,7 +1155,7 @@ public class Player : NetworkBehaviour
     }
 
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
-        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim)
+        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim, Manager.LiveGrenade grenade = null)
     {
         if (!HasStateAuthority || Dead || IsProtected) return false;
 
@@ -1210,11 +1211,16 @@ public class Player : NetworkBehaviour
             attacker = attacker, weaponName = weaponName, headshot = headshot,
             direction = hitDirection, offset = hitOffset, knockback = knockback,
         };
-        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && attackerPlayer != null && attackerPlayer != this)
+        var history = grenade?.shooterHistory ?? attackerPlayer?.ReplayHistory;
+        int shooterActor = grenade != null ? grenade.ownerActor : attackerPlayer != null ? attackerPlayer.ActorId : -1;
+        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
-            death.attackerHistory = attackerPlayer.ReplayHistory;
-            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
+            death.attackerHistory = history;
+            bool sameBody = attackerPlayer != null && (grenade == null || (int)attackerPlayer.Object.Id.Raw == grenade.body);
+            var shooterPose = sameBody ? attackerPlayer.ReplayPose : history.At(DeathTick, grenade.releasePose);
+            death.replay = KillReplayClip.Capture(shooterActor, history, shooterPose, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
+            if (grenade != null) death.replay.GrenadePath = grenade.Flight();
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
         }
         return true;

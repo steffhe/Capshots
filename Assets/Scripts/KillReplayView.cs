@@ -32,7 +32,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public Gun Form;
         public GunMorph Morph;
         public float RecoveryTime, SwayRecovery;
-        public Vector3 FlashMuzzle;
+        public Vector3 Muzzle => BeamTemplate != null ? BeamTemplate.transform.position : Mount.position;
         public readonly GunFlash Flash = new GunFlash();
         public int Layer;
         public Color Color;
@@ -50,7 +50,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private Quaternion capRotation;
     private Camera replayCamera;
     private Gun[] forms;
-    private PlayerSounds gunSounds;
+    private PlayerSounds gunSounds, returnFire;
+    private AudioListener liveListener;
     private AudioSource blastSound;
     private readonly List<ReplayBeam> beams = new List<ReplayBeam>();
     private int nextShot;
@@ -65,7 +66,8 @@ internal sealed class KillReplayView : MonoBehaviour
         public BeamFade Fade;
         public float Started;
     }
-    private Transform blast;
+    private PlasmaGrenade projectile;
+    private PlasmaBlast blast;
     private RectTransform overlay;
     private Text respawnLabel;
     private RectTransform progress;
@@ -188,17 +190,18 @@ internal sealed class KillReplayView : MonoBehaviour
             victimMountPosition = prefab.transform.InverseTransformPoint(mount.position);
             gunCamera = Player.CreateViewmodelCamera(replayCamera, Layers.ReplayGun, playerTemplate.viewmodelFov);
         }
-        if (clip.Shots.Length > 0) gunSounds = gameObject.AddComponent<PlayerSounds>();
-
+        if (clip.Shots.Length > 0)
+        {
+            gunSounds = gameObject.AddComponent<PlayerSounds>();
+            var emitter = new GameObject("Replay Return Fire");
+            emitter.transform.SetParent(transform, false);
+            returnFire = emitter.AddComponent<PlayerSounds>();
+            returnFire.SpatializeReplayShots();
+        }
         if (clip.Grenade)
         {
             blastSound = gameObject.AddComponent<AudioSource>();
             blastSound.spatialBlend = 0f;
-            blast = Primitive(PrimitiveType.Sphere, "Replay Blast", transform);
-            var renderer = blast.GetComponent<Renderer>();
-            renderer.sharedMaterial = DroneBody.GlowMaterial;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            blast.gameObject.SetActive(false);
         }
     }
 
@@ -322,10 +325,10 @@ internal sealed class KillReplayView : MonoBehaviour
                 held.Clock.LastShot = shotTime;
                 RecoverKick(held, shotTime);
                 Weapon.KickModel(held.Model, held.Form);
-                held.FlashMuzzle = muzzle;
                 held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
                     !fromVictim && aimBlend >= 0.5f && held.Form.scopeViewmodelFov > 0f, shotTime);
-                if (gunSounds != null) gunSounds.PlayShot(held.Form);
+                PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
+                if (sounds != null) sounds.PlayShot(held.Form);
             }
         }
         if (replayImpacts != null) replayImpacts.StepSparks(Mathf.Max(0f, elapsed - impactTime));
@@ -462,6 +465,21 @@ internal sealed class KillReplayView : MonoBehaviour
         UpdateReplayAudio();
     }
 
+    private void PositionReturnFire()
+    {
+        if (returnFire == null) return;
+        if (liveListener == null || !liveListener.isActiveAndEnabled)
+        {
+            foreach (var listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                if (listener.isActiveAndEnabled) { liveListener = listener; break; }
+        }
+        if (liveListener == null || !liveListener.isActiveAndEnabled) return;
+        // The listener can still be on the death or map camera. Preserve the
+        // direction and distance of the victim as heard from the replay camera.
+        Vector3 relative = Quaternion.Inverse(transform.rotation) * (defender.Muzzle - transform.position);
+        returnFire.transform.position = liveListener.transform.position + liveListener.transform.rotation * relative;
+    }
+
     private void UpdateReplayAudio()
     {
         if (Time.unscaledTime >= nextAudioScan)
@@ -470,6 +488,7 @@ internal sealed class KillReplayView : MonoBehaviour
             foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
             {
                 if (!knownSources.Add(source)) continue;
+                if (returnFire != null && source.transform == returnFire.transform) continue;
                 if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene)
                 {
                     // The live listener may still be following the local player or the map camera.
@@ -604,6 +623,7 @@ internal sealed class KillReplayView : MonoBehaviour
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        PositionReturnFire();
         PlayShots(elapsed, aimBlend);
         SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
         SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
@@ -618,14 +638,17 @@ internal sealed class KillReplayView : MonoBehaviour
             gunCamera.fieldOfView = Mathf.Lerp(fov, scoped, aimBlend);
         }
 
+        if (clip.Grenade && elapsed < KillReplayClip.LeadIn) DrawGrenade(tickTime, elapsed);
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
             impactPlayed = true;
             StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
             if (clip.Grenade)
             {
-                blast.position = clip.Impact;
-                blastSound.PlayOneShot(PlasmaSounds.Boom, 0.13f);
+                if (projectile != null) Destroy(projectile.gameObject);
+                blast = PlasmaBlast.SpawnReplay(clip.Impact, Color.Lerp(attacker.Color, Color.white, 0.25f));
+                blastSound.PlayOneShot(PlasmaSounds.Boom, 0.5f);
+                blastSound.PlayOneShot(KillSpark.ZapClip(), 0.25f);
             }
         }
 
@@ -643,15 +666,26 @@ internal sealed class KillReplayView : MonoBehaviour
             }
         }
 
-        if (blast != null)
-        {
-            blast.gameObject.SetActive(impactPlayed && aftermath < 0.4f);
-            blast.localScale = Vector3.one * (0.2f + 7f * aftermath);
-        }
+        if (blast != null) blast.StepVisual(Mathf.Min(attacker.Clock.Delta, Mathf.Max(0f, elapsed - KillReplayClip.LeadIn)));
         RecoverKick(attacker, elapsed);
         RecoverKick(defender, elapsed);
-        attacker.Flash.Sample(elapsed, attacker.Model, attacker.FlashMuzzle);
-        defender.Flash.Sample(elapsed, defender.Model, defender.FlashMuzzle);
+        attacker.Flash.Sample(elapsed, attacker.Model, attacker.Muzzle);
+        defender.Flash.Sample(elapsed, defender.Model, defender.Muzzle);
+    }
+
+    private void DrawGrenade(float tick, float elapsed)
+    {
+        Vector3[] path = clip.GrenadePath;
+        int count = path.Length;
+        float sample = tick - (KillReplayClip.WindowTicks + 1 - count);
+        if (count == 0 || sample < 0f) return;
+        int first = Mathf.Min(Mathf.FloorToInt(sample), count - 1);
+        int next = Mathf.Min(first + 1, count - 1);
+        Vector3 point = Vector3.Lerp(path[first], path[next], sample - first);
+        if (projectile == null)
+            projectile = PlasmaGrenade.CreateReplay(point, Color.Lerp(attacker.Color, Color.white, 0.25f));
+        Vector3 velocity = (path[next] - path[first]) * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
+        projectile.SampleReplay(point, velocity, KillReplayClip.LeadIn - elapsed, attacker.Clock.Delta);
     }
 
     private void StartRagdoll(Vector3 position, float yaw)
@@ -753,6 +787,8 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= BeginCamera;
         RenderPipelineManager.endCameraRendering -= EndCamera;
         ReleaseDeathScene();
+        if (projectile != null) Destroy(projectile.gameObject);
+        if (blast != null) Destroy(blast.gameObject);
         if (replayImpacts != null) Destroy(replayImpacts.gameObject);
         if (overlay != null) Destroy(overlay.gameObject);
     }

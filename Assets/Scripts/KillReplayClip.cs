@@ -85,6 +85,8 @@ internal sealed class KillReplayClip
     public int Victim;
     public int GunForm;
     public bool Grenade;
+    public int VictimBody;
+    public Vector3[] GrenadePath = System.Array.Empty<Vector3>();
 
     public struct Pose
     {
@@ -235,27 +237,27 @@ internal sealed class KillReplayClip
     public static int ShotForm(Vector4 shot) => ((int)shot.w % ContactStride) / 2 / (WindowTicks + 1);
     public static bool VictimShot(Vector4 shot) => ((int)shot.w & 1) != 0;
 
-    public static KillReplayClip Capture(Player killer, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot, Pose? shotVictim)
+    public static KillReplayClip Capture(int killerActor, History history, Pose killerNow, Player victim, int tick, Vector3 impact, Vector3? shotAngles, Vector3? shotOrigin, bool grenade, bool headshot, Pose? shotVictim)
     {
         var clip = new KillReplayClip
         {
             Frames = new Vector3[DataLength],
             Impact = impact,
-            Killer = killer.ActorId,
+            Killer = killerActor,
             Victim = victim.ActorId,
-            GunForm = killer.ReplayGunForm,
+            VictimBody = (int)victim.Object.Id.Raw,
+            GunForm = killerNow.GunForm,
             VictimGunForm = victim.ReplayGunForm,
             DeathFlags = headshot ? 1 : 0,
             Grenade = grenade
         };
 
-        Pose killerNow = killer.ReplayPose;
         Pose victimNow = victim.ReplayPose;
         for (int i = 0; i < FrameCount; i++)
         {
             bool last = i == FrameCount - 1;
             int sampleTick = tick - (FrameCount - 1 - i) * SampleTicks;
-            Pose view = last ? killerNow : killer.ReplayHistory.At(sampleTick, killerNow);
+            Pose view = last ? killerNow : history.At(sampleTick, killerNow);
             Pose target = last ? (shotVictim ?? victimNow) : victim.ReplayHistory.At(sampleTick, victimNow);
             int offset = i * 3;
             clip.Frames[offset] = last && shotOrigin.HasValue ? shotOrigin.Value : view.Eye;
@@ -269,7 +271,7 @@ internal sealed class KillReplayClip
         for (int i = 0; i <= WindowTicks; i++)
         {
             int sample = tick - WindowTicks + i;
-            Pose attacker = i == WindowTicks ? killerNow : killer.ReplayHistory.At(sample, killerNow);
+            Pose attacker = i == WindowTicks ? killerNow : history.At(sample, killerNow);
             Pose defender = i == WindowTicks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
             clip.Frames[AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation, 0f);
             clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);

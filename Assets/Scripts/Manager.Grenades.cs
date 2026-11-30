@@ -12,7 +12,7 @@ public partial class Manager
     public const string PlasmaWeaponName = "PLASMA";
 
     // Host only: one grenade in the air or stuck to someone
-    private class LiveGrenade
+    internal class LiveGrenade
     {
         public long key;
         public int body, number;
@@ -23,6 +23,29 @@ public partial class Manager
         public Player stuckTo;
         public Vector3 stuckOffset;
         public bool wasStuck;
+        public KillReplayClip.History shooterHistory;
+        public KillReplayClip.Pose releasePose;
+        private readonly Vector3[] path = new Vector3[KillReplayClip.WindowTicks + 1];
+        private int firstTick, lastTick;
+        private bool recorded;
+
+        public void Record(int tick)
+        {
+            if (!recorded) firstTick = tick;
+            recorded = true;
+            lastTick = tick;
+            path[(int)((uint)tick % (uint)path.Length)] = position;
+        }
+
+        public Vector3[] Flight()
+        {
+            if (!recorded) return System.Array.Empty<Vector3>();
+            int count = Mathf.Min(lastTick - firstTick + 1, path.Length);
+            var result = new Vector3[count];
+            for (int i = 0; i < count; i++)
+                result[i] = path[(int)((uint)(lastTick - count + 1 + i) % (uint)path.Length)];
+            return result;
+        }
     }
 
     private readonly List<LiveGrenade> liveGrenades = new List<LiveGrenade>();
@@ -33,11 +56,11 @@ public partial class Manager
 
     // Host only: a player threw a grenade with 'fuse' seconds left (less than the full fuse if they
     // cooked it), or dropped it by dying with it in the hand (no velocity)
-    public void ThrowGrenade(PlayerRef owner, int ownerActor, int body, int number, Vector3 origin, Vector3 velocity, float fuse)
+    public void ThrowGrenade(PlayerRef owner, int ownerActor, int body, int number, Vector3 origin, Vector3 velocity, float fuse, Player shooter = null)
     {
         if (!HasStateAuthority) return;
         fuse = Mathf.Max(0f, fuse);
-        liveGrenades.Add(new LiveGrenade
+        var grenade = new LiveGrenade
         {
             key = PlasmaGrenade.MakeKey(body, number),
             body = body,
@@ -47,7 +70,12 @@ public partial class Manager
             position = origin,
             velocity = velocity,
             fuse = fuse,
-        });
+            shooterHistory = shooter != null ? shooter.ReplayHistory : null,
+            releasePose = shooter != null && shooter.Object != null && shooter.Object.IsValid ? shooter.ReplayPose :
+                new KillReplayClip.Pose { Eye = origin, Position = origin, GunForm = -1 },
+        };
+        grenade.Record(Runner.Tick.Raw);
+        liveGrenades.Add(grenade);
         RPC_GrenadeThrown(body, number, ownerActor, origin, velocity, fuse);
     }
 
@@ -65,6 +93,8 @@ public partial class Manager
             ownerActor = holder.ActorId,
             position = position,
             stuckTo = holder,
+            shooterHistory = holder.ReplayHistory,
+            releasePose = holder.ReplayPose,
         });
     }
 
@@ -118,6 +148,7 @@ public partial class Manager
                 }
             }
 
+            g.Record(Runner.Tick.Raw);
             if (g.fuse <= 0f)
             {
                 liveGrenades.RemoveAt(i);
@@ -185,7 +216,7 @@ public partial class Manager
 
             bool wasProtected = p.IsProtected;
             // The victim's damage marker points at the blast, not the thrower (and shows for your own grenade)
-            bool killed = p.TakeDamage(damage, g.owner, PlasmaWeaponName, false, direction, hitOffset, center);
+            bool killed = p.TakeDamage(damage, g.owner, PlasmaWeaponName, false, direction, hitOffset, center, null, null, null, g);
             if (!wasProtected && thrower != null && thrower != p && !thrower.IsBot)
             {
                 Weapon weapon = thrower.GetComponent<Weapon>();
