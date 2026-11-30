@@ -209,11 +209,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The HUD goes away for the end of match banner and results
         bool showHud = alive && replayView == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
-        // The clock and score stay up while dead, until the end of match banner
-        bool showClock = (!matchEnded || showingFinalPlay) && !InRange;
+        // The clock and score strip stay up while dead, but give way to the kill cam and the results
+        bool showClock = (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
+        UpdateMinimap();
         UpdateLobby();
 
         if (state == GameState.Ending) return;
@@ -344,7 +345,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             pulse = time <= 10 && time > 0;
         }
         timer.color = color;
-        if (pulse)
+        if (pulse && HudFeedback.DecorativeMotion)
         {
             if (timerPulse != null) StopCoroutine(timerPulse);
             timerPulse = StartCoroutine(PulseTimer());

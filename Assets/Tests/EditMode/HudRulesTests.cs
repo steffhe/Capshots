@@ -19,6 +19,60 @@ public class HudRulesTests
         Assert.AreEqual(0f, HudRules.SafeInset(1920f, 0f));
     }
 
+    [Test]
+    public void EdgeInsets_FullSafeAreaOnlyKeepsTheUltrawideInset()
+    {
+        HudRules.EdgeInsets(2520f, 1080f, 2520f, 1080f, new Rect(0f, 0f, 2520f, 1080f), out float l, out float r, out float b, out float t);
+        Assert.AreEqual(180f, l, 0.01f);
+        Assert.AreEqual(180f, r, 0.01f);
+        Assert.AreEqual(0f, b, 0.01f);
+        Assert.AreEqual(0f, t, 0.01f);
+    }
+
+    [Test]
+    public void EdgeInsets_ANotchPushesInInCanvasUnits()
+    {
+        // A 1170x540 screen behind a 2340x1080 canvas (2 units a pixel) with a 60 px notch on the left
+        // and a 20 px home bar at the bottom
+        HudRules.EdgeInsets(2340f, 1080f, 1170f, 540f, new Rect(60f, 20f, 1110f, 520f), out float l, out float r, out float b, out float t);
+        Assert.AreEqual(120f, l, 0.01f);
+        Assert.AreEqual(90f, r, 0.01f);   // the ultrawide inset (2340 is wider than 2:1) beats no cut-out
+        Assert.AreEqual(40f, b, 0.01f);
+        Assert.AreEqual(0f, t, 0.01f);
+    }
+
+    [Test]
+    public void TouchLayout_ShrinksClustersAndClearsTheScoreStrip()
+    {
+        Assert.AreEqual(1f, HudRules.ClusterScale(1f, false), 0.001f);
+        Assert.AreEqual(HudRules.TouchClusterScale, HudRules.ClusterScale(1f, true), 0.001f);
+        // A 168 clock between two 176 sides: the buttons' inner edges sit 16 past the strip's ends
+        float offset = HudRules.TopButtonOffset(168f, 176f, 45f, 16f);
+        Assert.AreEqual(168f * 0.5f + 176f + 16f, offset - 45f, 0.001f);
+    }
+
+    [Test]
+    public void RadarPoint_TurnsWithYouAndPinsFarThingsToTheEdge()
+    {
+        // Facing north (yaw 0), something 10 m north on a 40 m radar 80 units across each way: straight up, 20
+        Vector2 p = HudRules.RadarPoint(new Vector2(0f, 10f), 0f, 40f, 80f, out bool edge);
+        Assert.AreEqual(0f, p.x, 0.01f);
+        Assert.AreEqual(20f, p.y, 0.01f);
+        Assert.IsFalse(edge);
+        // Facing east (yaw 90), something east is ahead (up), something north is to the left
+        p = HudRules.RadarPoint(new Vector2(10f, 0f), 90f, 40f, 80f, out edge);
+        Assert.AreEqual(0f, p.x, 0.01f);
+        Assert.AreEqual(20f, p.y, 0.01f);
+        p = HudRules.RadarPoint(new Vector2(0f, 10f), 90f, 40f, 80f, out edge);
+        Assert.AreEqual(-20f, p.x, 0.01f);
+        Assert.AreEqual(0f, p.y, 0.01f);
+        // 80 m north-east-ish: pulled in along the same line to the edge
+        p = HudRules.RadarPoint(new Vector2(40f, 80f), 0f, 40f, 80f, out edge);
+        Assert.IsTrue(edge);
+        Assert.AreEqual(40f, p.x, 0.01f);
+        Assert.AreEqual(80f, p.y, 0.01f);
+    }
+
     [TestCase(100f, 20f, 5)]       // five shots: five segments
     [TestCase(100f, 100f / 3f, 3)] // rounding still gives three
     [TestCase(100f, 3.4f, 0)]      // 29 shots: a smooth bar

@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+// An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, off by default): a small
+// square radar centred on you that turns with your view, with teammates (team modes) and dropped caps
+// (Cap Grab) as dots, pinned to the edge when they're out of its range (HudRules.RadarPoint). Never
+// opponents. No camera or render texture: a few images on a canvas of their own, moved only while it's
+// shown. Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
+// every peer, from Manager.Update; reads state only.
+public partial class Manager
+{
+    private const float MinimapRange = 40f;
+    private const float MinimapSize = 168f;
+    private const float MinimapDotSize = 12f;
+
+    private RectTransform minimap;
+    private RectTransform minimapField;
+    private readonly List<Image> minimapDots = new List<Image>();
+
+    // Every frame, from Update
+    private void UpdateMinimap()
+    {
+        Player local = Player.Local;
+        bool show = GameSettings.ShowMinimap && local != null && Hud != null && Hud.activeInHierarchy && !InLobby && !InRange;
+        if (!show)
+        {
+            if (minimap != null && minimap.gameObject.activeSelf) minimap.gameObject.SetActive(false);
+            return;
+        }
+        if (minimap == null) BuildMinimap();
+        if (!minimap.gameObject.activeSelf) minimap.gameObject.SetActive(true);
+
+        Transform view = local.normalCam != null ? local.normalCam.transform : local.transform;
+        Vector3 origin = local.transform.position;
+        float yaw = view.eulerAngles.y;
+        float half = MinimapSize * 0.5f - MinimapDotSize;
+        int used = 0;
+
+        if (IsTeamMode)
+        {
+            int me = LocalActor;
+            foreach (Player other in Player.All)
+            {
+                if (other == null || other == local || other.Object == null || !other.Object.IsValid || other.IsDead) continue;
+                if (!SameTeam(other.ActorId, me)) continue;
+                PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, UITheme.HudAccent, false);
+            }
+        }
+        if (IsCapGrab)
+        {
+            foreach (KeyValuePair<int, CapPickup> entry in caps)
+            {
+                CapPickup cap = entry.Value;
+                if (cap == null) continue;
+                Vector3 at = cap.Pivot != null ? cap.Pivot.position : cap.BasePosition;
+                bool ours = cap.OwnerActor == LocalActor || SameTeam(cap.OwnerActor, LocalActor);
+                PlaceMinimapDot(used++, at - origin, yaw, half, ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor), true);
+            }
+        }
+        for (int i = used; i < minimapDots.Count; i++)
+        {
+            if (minimapDots[i].gameObject.activeSelf) minimapDots[i].gameObject.SetActive(false);
+        }
+    }
+
+    private void PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap)
+    {
+        while (minimapDots.Count <= index)
+        {
+            Image created = UITheme.NewImage("Dot", minimapField, Color.white, MinimapDotSize * 0.5f);
+            created.rectTransform.anchorMin = created.rectTransform.anchorMax = created.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            minimapDots.Add(created);
+        }
+        Image dot = minimapDots[index];
+        Vector2 p = HudRules.RadarPoint(new Vector2(offset.x, offset.z), yaw, MinimapRange, half, out bool atEdge);
+        Sprite sprite = cap ? UITheme.Ring : UITheme.Rounded;
+        if (dot.sprite != sprite)
+        {
+            dot.sprite = sprite;
+            dot.type = cap ? Image.Type.Simple : Image.Type.Sliced;
+        }
+        float size = cap ? MinimapDotSize + 4f : MinimapDotSize;
+        dot.rectTransform.sizeDelta = new Vector2(size, size);
+        color.a = atEdge ? 0.55f : 1f;
+        dot.color = color;
+        dot.rectTransform.anchoredPosition = p;
+        if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+    }
+
+    private void BuildMinimap()
+    {
+        RectTransform hud = (RectTransform)Hud.transform;
+        Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Minimap", hud, Color.black, UITheme.HudPanelRadius));
+        minimap = panel.rectTransform;
+        UITheme.Place(minimap, new Vector2(0f, 1f), new Vector2(UITheme.HudMargin, -UITheme.HudMargin), new Vector2(MinimapSize, MinimapSize));
+        UITheme.IsolateCanvas(minimap);
+
+        // A faint cross through the middle, so the frame reads as a radar with no map art behind it
+        Color line = new Color(UITheme.HudMuted.r, UITheme.HudMuted.g, UITheme.HudMuted.b, 0.25f);
+        UITheme.Place(UITheme.NewImage("Across", minimap, line, 0f).rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MinimapSize - 16f, 1f));
+        UITheme.Place(UITheme.NewImage("Down", minimap, line, 0f).rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1f, MinimapSize - 16f));
+
+        minimapField = UITheme.NewRect("Field", minimap);
+        UITheme.Stretch(minimapField);
+
+        // You: an arrow in the middle pointing the way you face
+        Image you = UITheme.NewImage("You", minimap, UITheme.HudText, 0f);
+        you.sprite = ArrowSprite();
+        you.type = Image.Type.Simple;
+        UITheme.Place(you.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+    }
+}

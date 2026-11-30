@@ -11,7 +11,8 @@ using UnityEngine.UI;
 //    and camera effects (screen shake and speed FOV).
 //  - AUDIO & VIDEO: master, effects and music volume; graphics quality and the FPS counter; colours
 //    and reduced motion.
-//  - HUD: the crosshair's size, colour, centre dot and spread ticks, with a preview.
+//  - HUD: the crosshair's size, colour, centre dot, spread ticks (dynamic or fixed, gap, thickness)
+//    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
 //    pressing its row and then the new key or button.
 // Each category resets to its defaults (after a confirmation dialog). Everything saves as it changes
@@ -29,9 +30,11 @@ public class SettingsMenu : MenuPanel
     private RectTransform panelRect;
 
     private Slider xSensSlider, ySensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
+    private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
     private Text xSensCaption, stickCaption;
     private Button sprintButton, qualityButton, coloursButton, crosshairColourButton;
     private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
+    private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
     private readonly Image[] previewTicks = new Image[4];
@@ -477,7 +480,18 @@ public class SettingsMenu : MenuPanel
         crosshairSwatch = UITheme.NewImage("Swatch", crosshairColourButton.transform, Color.white, 4f);
         UITheme.Place(crosshairSwatch.rectTransform, new Vector2(1f, 0.5f), new Vector2(-48f, 0f), new Vector2(18f, 18f));
         crosshairDotButton = SwitchSetting(page, "CENTRE DOT", null, GameSettings.CrosshairDot, v => GameSettings.CrosshairDot = v);
-        crosshairTicksButton = SwitchSetting(page, "SPREAD TICKS", "Marks that open up as your shots spread", GameSettings.CrosshairTicks, v => GameSettings.CrosshairTicks = v);
+        crosshairTicksButton = SwitchSetting(page, "SPREAD TICKS", "Marks round the dot", GameSettings.CrosshairTicks, v => GameSettings.CrosshairTicks = v);
+        crosshairDynamicButton = SwitchSetting(page, "DYNAMIC SPREAD", "The marks open up as your shots spread", GameSettings.CrosshairDynamic, v => GameSettings.CrosshairDynamic = v);
+        crosshairGapSlider = SliderSetting(page, "GAP", null, 0f, GameSettings.MaxCrosshairGap, true, GameSettings.CrosshairGap, Whole, v => GameSettings.CrosshairGap = v);
+        crosshairThicknessSlider = SliderSetting(page, "THICKNESS", null, GameSettings.MinCrosshairThickness, GameSettings.MaxCrosshairThickness, true, GameSettings.CrosshairThickness, Whole, v => GameSettings.CrosshairThickness = Mathf.RoundToInt(v));
+        crosshairOutlineButton = SwitchSetting(page, "OUTLINE", "A dark edge so it reads on bright walls", GameSettings.CrosshairOutline, v => GameSettings.CrosshairOutline = v);
+
+        Section(page, "HUD");
+        hudScaleSlider = SliderSetting(page, "HUD SIZE", "The health and weapon panels", GameSettings.MinHudScale, GameSettings.MaxHudScale, false, GameSettings.HudScale, Percent, v => GameSettings.HudScale = Mathf.Round(v * 20f) / 20f);
+        hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
+        hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
+        killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
+        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates and dropped caps; never opponents", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -587,6 +601,15 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
         UITheme.SetSwitchState(crosshairTicksButton, GameSettings.CrosshairTicks);
+        UITheme.SetSwitchState(crosshairDynamicButton, GameSettings.CrosshairDynamic);
+        UITheme.SetSwitchState(crosshairOutlineButton, GameSettings.CrosshairOutline);
+        UITheme.SetSwitchState(hudAnimationsButton, GameSettings.HudAnimations);
+        UITheme.SetSwitchState(killFeedButton, GameSettings.ShowKillFeed);
+        UITheme.SetSwitchState(minimapButton, GameSettings.ShowMinimap);
+        UITheme.SetSlider(crosshairGapSlider, GameSettings.CrosshairGap, Whole);
+        UITheme.SetSlider(crosshairThicknessSlider, GameSettings.CrosshairThickness, Whole);
+        UITheme.SetSlider(hudScaleSlider, GameSettings.HudScale, Percent);
+        UITheme.SetSlider(hudOpacitySlider, GameSettings.HudOpacity, Percent);
         RefreshLabels();
     }
 
@@ -612,14 +635,20 @@ public class SettingsMenu : MenuPanel
         previewDot.enabled = GameSettings.CrosshairDot;
         previewDot.color = colour;
         previewDot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * size);
-        float length = Mathf.Round(8f * size), width = Mathf.Max(2f, Mathf.Round(2f * size));
+        float length = Mathf.Round(8f * size), width = Mathf.Max(1f, Mathf.Round(GameSettings.CrosshairThickness * size));
+        float distance = 11f + GameSettings.CrosshairGap + length / 2f;
+        bool outline = GameSettings.CrosshairOutline;
+        Outline dotOutline = previewDot.GetComponent<Outline>();
+        if (dotOutline != null) dotOutline.enabled = outline;
         for (int i = 0; i < previewTicks.Length; i++)
         {
             Image tick = previewTicks[i];
             tick.enabled = GameSettings.CrosshairTicks;
             tick.color = colour;
+            Outline tickOutline = tick.GetComponent<Outline>();
+            if (tickOutline != null) tickOutline.enabled = outline;
             Vector2 direction = i == 0 ? Vector2.up : i == 1 ? Vector2.right : i == 2 ? Vector2.down : Vector2.left;
-            UITheme.Place(tick.rectTransform, new Vector2(0.5f, 0.5f), direction * (11f + length / 2f), i % 2 == 0 ? new Vector2(width, length) : new Vector2(length, width));
+            UITheme.Place(tick.rectTransform, new Vector2(0.5f, 0.5f), direction * distance, i % 2 == 0 ? new Vector2(width, length) : new Vector2(length, width));
         }
     }
 

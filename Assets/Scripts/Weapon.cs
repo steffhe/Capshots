@@ -1073,9 +1073,11 @@ public class Weapon : NetworkBehaviour
         line.receiveShadows = false;
     }
 
-    // A glowing dot above the ammo count in the player's colour while they carry a grenade, an empty
-    // ring when they don't. The HUD outlives the body, so it's made once and reused.
+    // The plasma grenade, a small panel above the form strip: a ring (filling as the next grenade
+    // recharges) round a dot in the player's colour while one is carried, and PLASMA with a countdown
+    // while recharging or cooking. The HUD outlives the body, so it's made once and reused.
     Image grenadeDot;
+    Image grenadeRing;
     Text grenadeLabel;
     int grenadeLabelSeconds = -1;
 
@@ -1089,21 +1091,31 @@ public class Weapon : NetworkBehaviour
         if (existing != null) holder = (RectTransform)existing;
         else
         {
-            holder = new GameObject("Grenade", typeof(RectTransform)).GetComponent<RectTransform>();
-            holder.SetParent(ammo.transform, false);
+            Image panel = UITheme.NewImage("Grenade", ammo.transform, UITheme.HudSurface, UITheme.HudPanelRadius);
+            UITheme.StyleCombatPanel(panel);
+            holder = panel.rectTransform;
 
-            Image dot = UITheme.NewImage("Dot", holder, Color.white, 9f);
-            UITheme.Place(dot.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
-            UITheme.AddShadow(dot);
+            Image ring = UITheme.NewImage("Ring", holder, UITheme.HudFaint, 0f);
+            ring.sprite = UITheme.Ring;
+            ring.type = Image.Type.Filled;
+            ring.fillMethod = Image.FillMethod.Radial360;
+            ring.fillOrigin = (int)Image.Origin360.Top;
+            UITheme.Place(ring.rectTransform, new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(22f, 22f));
 
-            Text label = UITheme.NewText("Label", holder, 16, UITheme.MutedText, TextAnchor.MiddleRight);
-            label.rectTransform.offsetMax = new Vector2(-26f, 0f);
-            label.text = "PLASMA";
-            UITheme.AddShadow(label);
+            Image dot = UITheme.NewImage("Dot", holder, Color.white, 0f);
+            dot.sprite = UITheme.Rounded;
+            dot.type = Image.Type.Simple;
+            UITheme.Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(15f, 0f), new Vector2(12f, 12f));
+
+            Text label = UITheme.CreateHudLabel(holder, "Label", "PLASMA", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
+            label.fontStyle = FontStyle.Bold;
+            label.rectTransform.offsetMin = new Vector2(42f, 0f);
+            label.rectTransform.offsetMax = new Vector2(-10f, 0f);
         }
-        // Its own row above the form strip (UITheme.GrenadeRowY), right-aligned with the shots left
-        UITheme.Place(holder, new Vector2(1f, 0f), new Vector2(0f, UITheme.GrenadeRowY), new Vector2(220f, 22f));
+        // Its own row above the form strip (UITheme.GrenadeRowY), right-aligned with the weapon panel
+        UITheme.Place(holder, new Vector2(1f, 0f), new Vector2(0f, UITheme.GrenadeRowY), UITheme.GrenadeSize);
         grenadeDot = holder.Find("Dot")?.GetComponent<Image>();
+        grenadeRing = holder.Find("Ring")?.GetComponent<Image>();
         grenadeLabel = holder.Find("Label")?.GetComponent<Text>();
         RefreshGrenadeIndicator();
     }
@@ -1121,35 +1133,48 @@ public class Weapon : NetworkBehaviour
         float cook = CookProgress;
         if (cook >= 0f)
         {
-            // Cooking: the dot flashes faster and whiter as the fuse runs down, and the label counts it
+            // Cooking: the dot flashes faster and whiter as the fuse runs down, the ring runs down with
+            // the fuse, and the label counts it
             float frequency = Mathf.Lerp(3f, 14f, cook * cook);
             float flash = Mathf.Sin(Time.time * frequency * Mathf.PI * 2f) > 0f ? 1f : 0.35f;
             Color hot = Color.Lerp(c, Color.white, cook * 0.7f);
             grenadeDot.color = new Color(hot.r * flash, hot.g * flash, hot.b * flash, 1f);
+            if (grenadeRing != null)
+            {
+                grenadeRing.color = UITheme.Danger;
+                grenadeRing.fillAmount = 1f - cook;
+            }
             if (grenadeLabel != null)
             {
-                grenadeLabel.color = Color.Lerp(Color.white, new Color(1f, 0.35f, 0.3f), cook);
+                grenadeLabel.color = Color.Lerp(UITheme.HudText, UITheme.Danger, cook);
                 // The fuse in tenths, rewritten only when the tenth shown changes. Stored negative, so
                 // the "PLASMA n" label below (whole seconds, 0 and up) is rewritten after the throw.
                 int tenths = Mathf.RoundToInt((1f - cook) * PlasmaGrenadeRules.FreeFuse * 10f);
                 if (-1 - tenths != grenadeLabelSeconds)
                 {
                     grenadeLabelSeconds = -1 - tenths;
-                    grenadeLabel.text = (tenths / 10f).ToString("0.0");
+                    grenadeLabel.text = "FUSE  " + (tenths / 10f).ToString("0.0");
                 }
             }
             return;
         }
 
         bool has = GrenadeCount > 0;
-        // Steady in the player's colour while ready (an idle readout doesn't move). Recharging, it fills
-        // in faintly and the label counts down the seconds; the label is only rewritten when it changes.
-        float charge = GrenadeRechargeProgress;
-        Color dotColor = has ? new Color(c.r, c.g, c.b, 1f) : new Color(c.r, c.g, c.b, Mathf.Lerp(0.12f, 0.5f, Mathf.Round(charge * 10f) / 10f));
+        // Ready: a steady dot in the player's colour in a full ring (an idle readout doesn't move).
+        // Recharging: no dot, the ring filling in tenths and the label counting down the seconds;
+        // everything is only rewritten when it changes.
+        float charge = has ? 1f : Mathf.Round(GrenadeRechargeProgress * 10f) / 10f;
+        Color dotColor = has ? new Color(c.r, c.g, c.b, 1f) : Color.clear;
         if (grenadeDot.color != dotColor) grenadeDot.color = dotColor;
+        if (grenadeRing != null)
+        {
+            Color ringColor = has ? UITheme.HudMuted : UITheme.HudFaint;
+            if (grenadeRing.color != ringColor) grenadeRing.color = ringColor;
+            if (grenadeRing.fillAmount != charge) grenadeRing.fillAmount = charge;
+        }
         if (grenadeLabel != null)
         {
-            Color labelColor = has ? UITheme.HudMuted : UITheme.HudFaint;
+            Color labelColor = has ? UITheme.HudText : UITheme.HudMuted;
             if (grenadeLabel.color != labelColor) grenadeLabel.color = labelColor;
             int seconds = HudRules.CountdownSeconds(GrenadeRechargeSeconds);
             if (has) seconds = 0;
