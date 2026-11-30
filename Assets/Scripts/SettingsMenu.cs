@@ -1,37 +1,40 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// Settings panel inside the pause menu, in four tabs (LB / RB step through them):
+// Settings panel, in the pause menu and the main menu: a list of categories down its left (LB / RB
+// step through them) and the open category's settings in a scrolling list of rows on its right:
 //  - GAME: look sensitivity, stick sensitivity, aim sensitivity, field of view; sprint mode, invert Y
 //    and camera effects (screen shake and speed FOV).
-//  - AUDIO & VIDEO: master, effects and music volume; graphics quality, colours and the FPS counter.
+//  - AUDIO & VIDEO: master, effects and music volume; graphics quality and the FPS counter; colours
+//    and reduced motion.
 //  - HUD: the crosshair's size, colour, centre dot and spread ticks, with a preview.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
-//    pressing its row and then the new key or button. Built at runtime from copies of the pause menu's own button,
-// slider and label (styled by UITheme.StylePause), so the Pause prefab doesn't need editing.
-// It also adds the pause menu's Customize button and panel (CustomizeMenu), under Settings.
-// The main menu has the same panel (CreateForMainMenu), built from copies of its own button,
-// slider and label, and opened by its own Settings button.
+//    pressing its row and then the new key or button.
+// Each category resets to its defaults (after a confirmation dialog). Everything saves as it changes
+// (GameSettings / GameInput). The panel is built in code from UITheme's shared rows, sliders,
+// switches and selectors, and fits the screen's width. In a match it also adds the pause menu's
+// Settings and Customize buttons (copies of its Resume button) and the Customize panel
+// (CustomizeMenu), so the Pause prefab doesn't need editing. The main menu has the same panel
+// (CreateForMainMenu), opened by its Settings tab and button.
 public class SettingsMenu : MenuPanel
 {
     private Transform anchor;
     private GameObject mainButtons;
     private GameObject sensitivity;
     private GameObject panel;
+    private RectTransform panelRect;
 
-    private Text xSensValue, ySensValue, stickValue, fovValue, adsValue, volumeValue, effectsValue, musicValue;
-    private Slider xSensSlider, ySensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider;
-    private Text qualityText;
-    private Text coloursText;
-    private Text fpsText;
-    private Text invertText;
-    private Text sprintText;
-    private Text shakeText;
-    // The on / off settings' buttons, for their switches (UITheme.SetSwitch)
-    private Button fpsButton, invertButton, shakeButton;
+    private Slider xSensSlider, ySensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
+    private Text xSensCaption, stickCaption;
+    private Button sprintButton, qualityButton, coloursButton, crosshairColourButton;
+    private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
+    private Image crosshairSwatch;
+    private Image previewDot;
+    private readonly Image[] previewTicks = new Image[4];
 
     private class BindingRow
     {
@@ -42,22 +45,17 @@ public class SettingsMenu : MenuPanel
         // A controller binding (rebound with a controller button) rather than a key
         public bool gamepad;
     }
-
-    // The HUD tab: the crosshair settings and their preview
-    private Slider crosshairSizeSlider;
-    private Text crosshairSizeValue, crosshairColourText, crosshairDotText, crosshairTicksText;
-    private Button crosshairDotButton, crosshairTicksButton;
-    private Image previewDot;
-    private readonly Image[] previewTicks = new Image[4];
     private readonly List<BindingRow> bindingRows = new List<BindingRow>();
 
-    // Panel layout, in canvas units from the panel's centre
-    private const float PanelWidth = 1040f;
-    // 860 tall: on screens wider than 16:9 an in-match canvas can be shorter, so FitToScreen shrinks it
+    // The panel's size in canvas units: as wide as the screen allows up to PanelMaxWidth, and 860
+    // tall (shrunk by FitToScreen if a screen is ever too short)
+    private const float PanelMaxWidth = 1180f, PanelMinWidth = 900f;
     private const float PanelHeight = 860f;
-    private const float LeftColumn = -250f;
-    private const float RightColumn = 250f;
-    private const float ColumnWidth = 400f;
+    private const float SideWidth = 260f;
+
+    private static readonly Func<float, string> Whole = v => Mathf.RoundToInt(v).ToString();
+    private static readonly Func<float, string> Percent = v => Mathf.RoundToInt(v * 100f) + "%";
+    private static readonly Func<float, string> Times = v => (Mathf.Round(v * 20f) / 20f).ToString("0.00") + "x";
 
     // In the main menu rather than the pause menu
     private bool inMainMenu;
@@ -65,6 +63,12 @@ public class SettingsMenu : MenuPanel
     public override bool IsOpen => panel != null && panel.activeSelf;
     // What was selected when the panel opened (its button), to go back to with a controller
     private Selectable returnTo;
+    private MenuDialog resetDialog;
+
+    // The footer's note: "CHANGES SAVED" for a moment after a change
+    private Text savedNote;
+    private float savedUntil;
+    private const string SavedIdle = "CHANGES SAVE AUTOMATICALLY";
 
     public static SettingsMenu Create(Pause pause)
     {
@@ -72,8 +76,8 @@ public class SettingsMenu : MenuPanel
     }
 
     // For the main menu: the panel goes on canvas, hideWhileOpen (the menu column) is hidden while
-    // it's open, and its buttons, sliders and labels are copies of the templates given. Open it
-    // with Open().
+    // it's open. The templates are kept for MenuPanel; the panel itself is built from UITheme. Open
+    // it with Open().
     public static SettingsMenu CreateForMainMenu(Transform canvas, GameObject hideWhileOpen, GameObject buttonTemplate, Slider sliderTemplate, Text labelTemplate)
     {
         GameObject holder = new GameObject("Settings Menu", typeof(RectTransform));
@@ -102,7 +106,7 @@ public class SettingsMenu : MenuPanel
 
     private void Build()
     {
-        if (panel != null || buttonTemplate == null || sliderTemplate == null || labelTemplate == null) return;
+        if (panel != null || anchor == null) return;
         BuildPanel();
         panel.SetActive(false);
     }
@@ -133,7 +137,7 @@ public class SettingsMenu : MenuPanel
         mainButtons = buttons.gameObject;
         sensitivity = sens.gameObject;
         // Sensitivity is now in the settings panel. The old sliders stay hidden in the prefab only
-        // as style templates for the settings panel's sliders and labels.
+        // as style templates.
         sensitivity.SetActive(false);
         buttonTemplate = resume.gameObject;
         sliderTemplate = xSens.GetComponent<Slider>();
@@ -158,35 +162,48 @@ public class SettingsMenu : MenuPanel
 
     private void Update()
     {
-        if (panel != null && panel.activeSelf) FitToScreen();
+        if (panel == null || !panel.activeSelf) return;
+        FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
-        if (panel != null && panel.activeSelf && !anchor.gameObject.activeSelf) CloseSettings();
+        if (!anchor.gameObject.activeSelf)
+        {
+            CloseSettings();
+            return;
+        }
+        if (savedUntil > 0f && Time.unscaledTime > savedUntil)
+        {
+            savedUntil = 0f;
+            savedNote.text = SavedIdle;
+            savedNote.color = UITheme.MutedText;
+        }
+        // A dialog over the panel, a rebind or an open list takes the controller's and Esc's presses
+        if (MenuDialog.IsOpen || GameInput.IsRebinding || OptionPicker.Showing) return;
         // The controller's B closes the panel, in the main menu and the pause menu
-        if (panel != null && panel.activeSelf && !GameInput.IsRebinding && !OptionPicker.Showing && MenuNavigation.TakeBack()) CloseSettings();
-        // LB / RB step through the tabs
+        if (MenuNavigation.TakeBack())
+        {
+            CloseSettings();
+            return;
+        }
+        // LB / RB step through the categories
         Gamepad pad = Gamepad.current;
-        if (panel != null && panel.activeSelf && pad != null && !GameInput.IsRebinding && !OptionPicker.Showing)
+        if (pad != null)
         {
             int step = pad.leftShoulder.wasPressedThisFrame ? -1 : pad.rightShoulder.wasPressedThisFrame ? 1 : 0;
             if (step != 0)
             {
-                ShowTab(currentTab + step);
+                ShowTab(MenuRules.StepTab(currentTab, step, tabPages.Count));
                 MenuNavigation.Focus(FirstOnTab());
             }
         }
         // In the main menu, Esc closes the panel (in a match it unpauses, closing it as above)
-        if (inMainMenu && panel != null && panel.activeSelf && !GameInput.IsRebinding && !OptionPicker.Showing)
-        {
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) CloseSettings();
-        }
+        Keyboard keyboard = Keyboard.current;
+        if (inMainMenu && keyboard != null && keyboard.escapeKey.wasPressedThisFrame) CloseSettings();
     }
 
     #region Panel
 
-    // Shrinks the panel if the screen is ever too short for it, never enlarges it. A safety net: the
-    // match canvas keeps at least 1080 units of height (UITheme.ScaleConsistently) and the menu's
-    // matches the height, so at 860 tall the panel normally fits as it is.
+    // Fits the panel to the screen: as wide as there's room for (between PanelMinWidth and
+    // PanelMaxWidth), and scaled down if the screen is too short or narrow even for that
     private void FitToScreen()
     {
         Canvas canvas = panel.GetComponentInParent<Canvas>();
@@ -194,76 +211,32 @@ public class SettingsMenu : MenuPanel
         Transform parent = panel.transform.parent;
         float parentScale = parent != null ? parent.lossyScale.y : 1f;
         if (parentScale <= 0f) return;
-        // The panel's full height on screen, in pixels, at its normal size
-        float height = PanelHeight * parentScale;
-        float fit = Mathf.Min(1f, Screen.height * 0.98f / height);
-        panel.transform.localScale = new Vector3(fit, fit, 1f);
+        Rect safe = Screen.safeArea;
+        float room = safe.width * 0.96f / parentScale;
+        float width = Mathf.Clamp(room, PanelMinWidth, PanelMaxWidth);
+        if (!Mathf.Approximately(panelRect.sizeDelta.x, width)) panelRect.sizeDelta = new Vector2(width, PanelHeight);
+        float fit = Mathf.Min(1f, safe.height * 0.98f / (PanelHeight * parentScale), room / width);
+        if (!Mathf.Approximately(panel.transform.localScale.x, fit)) panel.transform.localScale = new Vector3(fit, fit, 1f);
     }
 
     #region Tabs
 
-    // The panel's four tabs, along the top under the title. LB / RB step through them with a controller.
     private static readonly string[] TabNames = { "GAME", "AUDIO & VIDEO", "HUD", "CONTROLS" };
     private readonly List<GameObject> tabPages = new List<GameObject>();
-    private readonly List<Button> tabButtons = new List<Button>();
+    private UITheme.Tabs tabs;
+    private Text pageTitle;
     private int currentTab;
-
-    private const float TabWidth = 200f, TabHeight = 44f;
-    private const float TabBarY = PanelHeight / 2f - 108f;
-    // Where a tab's content starts (its section headings), and the step between rows
-    private const float ContentTop = TabBarY - 64f;
-    private const float SliderStep = 64f;
-    private const float ToggleStep = 56f;
-    // The controls tab's three columns: keyboard (two) and controller
-    private const float BindingColumnWidth = 300f;
-    private static readonly float[] BindingColumns = { -340f, 0f, 340f };
-    private const float BindingStep = 40f;
-
-    private RectTransform NewTabPage(RectTransform panelRect, string name)
-    {
-        RectTransform page = new GameObject("Tab " + name, typeof(RectTransform)).GetComponent<RectTransform>();
-        page.SetParent(panelRect, false);
-        UITheme.Stretch(page);
-        tabPages.Add(page.gameObject);
-        return page;
-    }
-
-    private void BuildTabBar(RectTransform panelRect)
-    {
-        float width = TabNames.Length * TabWidth + (TabNames.Length - 1) * UITheme.Space2;
-        for (int i = 0; i < TabNames.Length; i++)
-        {
-            int index = i;
-            GameObject tab = NewButton(panelRect, TabNames[i], () => ShowTab(index));
-            Button button = tab.GetComponent<Button>();
-            UITheme.StyleButton(button, UITheme.ButtonStyle.Ghost, UITheme.MenuLabelSize);
-            Place(tab, new Vector2(-width / 2f + TabWidth / 2f + i * (TabWidth + UITheme.Space2), TabBarY), new Vector2(TabWidth, TabHeight));
-            // The open tab is underlined in the accent
-            Image underline = UITheme.NewImage("Underline", tab.transform, UITheme.Accent, 0f);
-            UITheme.Place(underline.rectTransform, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(TabWidth - 24f, 3f));
-            tabButtons.Add(button);
-        }
-        // A hairline under the whole bar
-        Image rule = UITheme.NewImage("Tab Rule", panelRect, UITheme.Hairline, 0f);
-        UITheme.Place(rule.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, TabBarY - TabHeight / 2f - 1f), new Vector2(PanelWidth - 80f, 1f));
-    }
 
     private void ShowTab(int index)
     {
         if (tabPages.Count == 0) return;
         currentTab = (index % tabPages.Count + tabPages.Count) % tabPages.Count;
-        for (int i = 0; i < tabPages.Count; i++)
-        {
-            bool open = i == currentTab;
-            tabPages[i].SetActive(open);
-            Transform underline = tabButtons[i].transform.Find("Underline");
-            if (underline != null) underline.gameObject.SetActive(open);
-            Text label = tabButtons[i].GetComponentInChildren<Text>();
-            if (label != null) label.color = open ? UITheme.TextColor : UITheme.MutedText;
-        }
+        for (int i = 0; i < tabPages.Count; i++) tabPages[i].SetActive(i == currentTab);
+        tabs.Select(currentTab, false);
+        pageTitle.text = TabNames[currentTab];
     }
 
-    // The first control on the open tab, for a controller
+    // The first control on the open category, for a controller
     private Selectable FirstOnTab()
     {
         if (tabPages.Count == 0) return null;
@@ -277,148 +250,172 @@ public class SettingsMenu : MenuPanel
     private void BuildPanel()
     {
         panel = new GameObject("Settings", typeof(RectTransform), typeof(Image));
-        RectTransform rect = (RectTransform)panel.transform;
-        rect.SetParent(anchor, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+        panelRect = (RectTransform)panel.transform;
+        panelRect.SetParent(anchor, false);
+        panelRect.anchorMin = panelRect.anchorMax = panelRect.pivot = new Vector2(0.5f, 0.5f);
+        panelRect.anchoredPosition = Vector2.zero;
+        panelRect.sizeDelta = new Vector2(PanelMaxWidth, PanelHeight);
         Image background = panel.GetComponent<Image>();
+        background.raycastTarget = true;
         UITheme.PanelChrome(background);
         // Fades in each time it opens
         UITheme.Reveal(panel);
 
-        Text title = NewLabel(rect, "SETTINGS", new Vector2(0f, PanelHeight / 2f - 52f), PanelWidth, UITheme.MenuTitleSize, TextAnchor.MiddleCenter);
-        title.color = UITheme.TextColor;
-        BuildTabBar(rect);
+        // The categories down the left, under the title, on a slightly darker strip
+        Image side = UITheme.NewImage("Sidebar", panelRect, new Color(UITheme.Backdrop.r, UITheme.Backdrop.g, UITheme.Backdrop.b, 0.45f), UITheme.PanelRadius);
+        RectTransform s = side.rectTransform;
+        s.anchorMin = new Vector2(0f, 0f);
+        s.anchorMax = new Vector2(0f, 1f);
+        s.pivot = new Vector2(0f, 0.5f);
+        s.offsetMin = new Vector2(0f, 0f);
+        s.offsetMax = new Vector2(SideWidth, 0f);
+        Text title = UITheme.TextBand(s, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space3, 36f, 48f);
+        title.fontStyle = FontStyle.Bold;
+        tabs = UITheme.NewTabs(s, TabNames, ShowTab, true);
+        RectTransform t = tabs.Root;
+        t.anchorMin = new Vector2(0f, 1f);
+        t.anchorMax = new Vector2(1f, 1f);
+        t.pivot = new Vector2(0.5f, 1f);
+        float tabsHeight = TabNames.Length * 48f + (TabNames.Length - 1) * UITheme.Space1;
+        t.offsetMin = new Vector2(UITheme.Space3, -112f - tabsHeight);
+        t.offsetMax = new Vector2(-UITheme.Space3, -112f);
 
-        BuildGameTab(NewTabPage(rect, "Game"));
-        BuildAudioVideoTab(NewTabPage(rect, "Audio Video"));
-        BuildHudTab(NewTabPage(rect, "Hud"));
-        BuildControlsTab(NewTabPage(rect, "Controls"));
+        // The open category: its name, then its rows scrolling under it
+        RectTransform body = UITheme.NewRect("Body", panelRect);
+        UITheme.Stretch(body);
+        body.offsetMin = new Vector2(SideWidth + 40f, 104f);
+        body.offsetMax = new Vector2(-40f, -32f);
+        pageTitle = UITheme.TextBand(body, "Category", "", UITheme.MenuHeadingSize, UITheme.TextColor, 0f, 0f, 4f, 48f);
+        pageTitle.fontStyle = FontStyle.Bold;
+        RectTransform pages = UITheme.NewRect("Pages", body);
+        UITheme.Stretch(pages);
+        pages.offsetMax = new Vector2(0f, -64f);
 
-        GameObject done = NewButton(rect, "DONE", CloseSettings);
-        UITheme.StyleButton(done.GetComponent<Button>(), UITheme.ButtonStyle.Primary);
-        Place(done, new Vector2(0f, -PanelHeight / 2f + 58f), new Vector2(BindingColumnWidth, 52f));
+        BuildGameTab(NewTabPage(pages, "Game"));
+        BuildAudioVideoTab(NewTabPage(pages, "Audio Video"));
+        BuildHudTab(NewTabPage(pages, "Hud"));
+        BuildControlsTab(NewTabPage(pages, "Controls"));
+
+        BuildFooter();
 
         ShowTab(0);
-        RefreshLabels();
+        Resync();
         RefreshBindings();
     }
 
-    private void Header(RectTransform parent, string text, float x, float width)
+    private RectTransform NewTabPage(RectTransform pages, string name)
     {
-        UITheme.SectionHeader(NewLabel(parent, text, new Vector2(x, ContentTop), width, UITheme.MenuCaptionSize, TextAnchor.MiddleLeft));
+        RectTransform page = UITheme.NewRect("Tab " + name, pages);
+        UITheme.Stretch(page);
+        tabPages.Add(page.gameObject);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        // Room on the right for the selection frame
+        content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 8, 2, 16);
+        return content;
     }
 
-    // A button for an on / off setting, with a switch on its right
-    private Button SwitchRow(RectTransform parent, float x, float y, UnityAction onClick, out Text label)
+    // Reset (left), the saved note, Done (right): under the category's rows
+    private void BuildFooter()
     {
-        GameObject row = NewButton(parent, "", onClick);
-        Button button = row.GetComponent<Button>();
-        UITheme.StyleSelector(button);
-        UITheme.AddSwitch(button);
-        Place(row, new Vector2(x, y), new Vector2(ColumnWidth, 48f));
-        label = row.GetComponentInChildren<Text>();
-        return button;
+        RectTransform footer = UITheme.NewRect("Footer", panelRect);
+        footer.anchorMin = new Vector2(0f, 0f);
+        footer.anchorMax = new Vector2(1f, 0f);
+        footer.pivot = new Vector2(0.5f, 0f);
+        footer.offsetMin = new Vector2(SideWidth + 40f, 32f);
+        footer.offsetMax = new Vector2(-40f, 88f);
+        Image rule = UITheme.NewImage("Rule", footer, UITheme.Hairline, 0f);
+        UITheme.Place(rule.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, 12f), Vector2.zero);
+        rule.rectTransform.anchorMin = new Vector2(0f, 1f);
+        rule.rectTransform.anchorMax = new Vector2(1f, 1f);
+        rule.rectTransform.sizeDelta = new Vector2(0f, 1f);
+
+        Button reset = UITheme.NewButton(footer, "RESET TAB TO DEFAULTS", UITheme.ButtonStyle.Ghost, ConfirmReset, UITheme.MenuLabelSize, 48f);
+        UITheme.Place((RectTransform)reset.transform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(280f, 48f));
+
+        savedNote = UITheme.NewText("Saved", footer, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleCenter);
+        UITheme.Stretch(savedNote.rectTransform);
+        savedNote.rectTransform.offsetMin = new Vector2(296f, 0f);
+        savedNote.rectTransform.offsetMax = new Vector2(-236f, 0f);
+        savedNote.text = SavedIdle;
+
+        Button done = UITheme.NewButton(footer, "DONE", UITheme.ButtonStyle.Primary, CloseSettings, UITheme.MenuBodySize, 52f);
+        UITheme.Place((RectTransform)done.transform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(220f, 52f));
     }
 
-    // A button that steps through a few values
-    private Button CycleRow(RectTransform parent, float x, float y, UnityAction onClick, out Text label)
+    private static void Section(RectTransform content, string name)
     {
-        GameObject row = NewButton(parent, "", onClick);
-        Button button = row.GetComponent<Button>();
-        UITheme.StyleCycle(button);
-        Place(row, new Vector2(x, y), new Vector2(ColumnWidth, 48f));
-        label = row.GetComponentInChildren<Text>();
-        return button;
+        Text header = UITheme.NewLabel(content, name, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft, 36f);
+        UITheme.SectionHeader(header);
+    }
+
+    private Slider SliderSetting(RectTransform content, string name, string caption, float min, float max, bool whole, float value, Func<float, string> format, Action<float> set)
+    {
+        RectTransform slot = UITheme.NewSettingRow(content, name, caption);
+        return UITheme.NewSlider(slot, min, max, whole, value, format, v =>
+        {
+            set(v);
+            Changed();
+        });
+    }
+
+    private Button SwitchSetting(RectTransform content, string name, string caption, bool on, Action<bool> set)
+    {
+        RectTransform slot = UITheme.NewSettingRow(content, name, caption);
+        return UITheme.NewSwitch(slot, on, v =>
+        {
+            set(v);
+            Changed();
+        });
+    }
+
+    private Button SelectorSetting(RectTransform content, string name, string caption, UnityAction onClick, bool cycle)
+    {
+        RectTransform slot = UITheme.NewSettingRow(content, name, caption, UITheme.SettingRowHeight, 300f);
+        return UITheme.NewSelector(slot, "", onClick, cycle);
+    }
+
+    private static Text Caption(Selectable control)
+    {
+        Transform row = control.transform;
+        while (row != null && row.Find("Control") == null) row = row.parent;
+        return row != null ? row.Find("Caption")?.GetComponent<Text>() : null;
     }
 
     // Look and movement: the sensitivities and field of view; sprint, invert Y and camera effects
     private void BuildGameTab(RectTransform page)
     {
-        Header(page, "LOOK", LeftColumn, ColumnWidth);
-        float y = ContentTop - 44f;
-        xSensSlider = SliderRow(page, LeftColumn, "LOOK SENSITIVITY X", ref xSensValue, y, GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.XSensitivity, v =>
-        {
-            GameSettings.XSensitivity = v;
-            RefreshLabels();
-        });
-        y -= SliderStep;
-        ySensSlider = SliderRow(page, LeftColumn, "LOOK SENSITIVITY Y", ref ySensValue, y, GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.YSensitivity, v =>
-        {
-            GameSettings.YSensitivity = v;
-            RefreshLabels();
-        });
-        y -= SliderStep;
-        // Gamepad look, separate from the mouse: shown as degrees a second at a full push
-        stickSlider = SliderRow(page, LeftColumn, "STICK SENSITIVITY", ref stickValue, y, GameSettings.MinStickSensitivity, GameSettings.MaxStickSensitivity, false, GameSettings.StickSensitivity, v =>
-        {
-            GameSettings.StickSensitivity = Mathf.Round(v * 20f) / 20f;
-            RefreshLabels();
-        });
-        y -= SliderStep;
-        adsSlider = SliderRow(page, LeftColumn, "AIM SENSITIVITY", ref adsValue, y, 0.1f, 2f, false, GameSettings.AdsSensitivity, v =>
-        {
-            GameSettings.AdsSensitivity = Mathf.Round(v * 20f) / 20f;
-            RefreshLabels();
-        });
-        y -= SliderStep;
-        fovSlider = SliderRow(page, LeftColumn, "FIELD OF VIEW", ref fovValue, y, GameSettings.MinFov, GameSettings.MaxFov, true, GameSettings.Fov, v =>
-        {
-            GameSettings.Fov = v;
-            RefreshLabels();
-        });
+        Section(page, "LOOK");
+        // The caption: the mouse travel for a full turn at a common 800 DPI, so the number means something
+        xSensSlider = SliderSetting(page, "LOOK SENSITIVITY X", " ", GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.XSensitivity, Whole, v => GameSettings.XSensitivity = v);
+        xSensCaption = Caption(xSensSlider);
+        ySensSlider = SliderSetting(page, "LOOK SENSITIVITY Y", null, GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.YSensitivity, Whole, v => GameSettings.YSensitivity = v);
+        adsSlider = SliderSetting(page, "AIM SENSITIVITY", "Look speed while aiming down sights", 0.1f, 2f, false, GameSettings.AdsSensitivity, Times, v => GameSettings.AdsSensitivity = Mathf.Round(v * 20f) / 20f);
+        // Gamepad look, separate from the mouse: the caption gives degrees a second at a full push
+        stickSlider = SliderSetting(page, "STICK SENSITIVITY", " ", GameSettings.MinStickSensitivity, GameSettings.MaxStickSensitivity, false, GameSettings.StickSensitivity, Times, v => GameSettings.StickSensitivity = Mathf.Round(v * 20f) / 20f);
+        stickCaption = Caption(stickSlider);
+        fovSlider = SliderSetting(page, "FIELD OF VIEW", null, GameSettings.MinFov, GameSettings.MaxFov, true, GameSettings.Fov, Whole, v => GameSettings.Fov = v);
 
-        Header(page, "MOVEMENT & VIEW", RightColumn, ColumnWidth);
-        float toggle = ContentTop - 50f;
-        CycleRow(page, RightColumn, toggle, () =>
+        Section(page, "MOVEMENT & VIEW");
+        sprintButton = SelectorSetting(page, "SPRINT", "Hold the key, or press it once", () =>
         {
             GameSettings.ToggleSprint = !GameSettings.ToggleSprint;
-            RefreshLabels();
-        }, out sprintText);
-        toggle -= ToggleStep;
-        invertButton = SwitchRow(page, RightColumn, toggle, () =>
-        {
-            GameSettings.InvertY = !GameSettings.InvertY;
-            RefreshLabels();
-        }, out invertText);
-        toggle -= ToggleStep;
-        // Camera effects: screen shake and the field of view widening with speed
-        shakeButton = SwitchRow(page, RightColumn, toggle, () =>
-        {
-            GameSettings.ScreenShake = !GameSettings.ScreenShake;
-            RefreshLabels();
-        }, out shakeText);
+            Changed();
+        }, true);
+        invertButton = SwitchSetting(page, "INVERT Y", null, GameSettings.InvertY, v => GameSettings.InvertY = v);
+        shakeButton = SwitchSetting(page, "CAMERA EFFECTS", "Screen shake and the view widening with speed", GameSettings.ScreenShake, v => GameSettings.ScreenShake = v);
     }
 
-    // The three volumes; graphics quality, colours and the FPS counter
+    // The three volumes; graphics quality and the FPS counter; colours and reduced motion
     private void BuildAudioVideoTab(RectTransform page)
     {
-        Header(page, "AUDIO", LeftColumn, ColumnWidth);
-        float y = ContentTop - 44f;
-        volumeSlider = SliderRow(page, LeftColumn, "MASTER VOLUME", ref volumeValue, y, 0f, 1f, false, GameSettings.Volume, v =>
-        {
-            GameSettings.Volume = v;
-            RefreshLabels();
-        });
-        y -= SliderStep;
-        effectsSlider = SliderRow(page, LeftColumn, "SOUND EFFECTS", ref effectsValue, y, 0f, 1f, false, GameSettings.EffectsVolume, v =>
-        {
-            GameSettings.EffectsVolume = v;
-            RefreshLabels();
-        });
-        y -= SliderStep;
+        Section(page, "AUDIO");
+        volumeSlider = SliderSetting(page, "MASTER VOLUME", null, 0f, 1f, false, GameSettings.Volume, Percent, v => GameSettings.Volume = v);
+        effectsSlider = SliderSetting(page, "SOUND EFFECTS", null, 0f, 1f, false, GameSettings.EffectsVolume, Percent, v => GameSettings.EffectsVolume = v);
         // The menu's music and the end of a match's
-        musicSlider = SliderRow(page, LeftColumn, "MUSIC", ref musicValue, y, 0f, 1f, false, GameSettings.MusicVolume, v =>
-        {
-            GameSettings.MusicVolume = v;
-            RefreshLabels();
-        });
+        musicSlider = SliderSetting(page, "MUSIC", "Menu and end of match music", 0f, 1f, false, GameSettings.MusicVolume, Percent, v => GameSettings.MusicVolume = v);
 
-        Header(page, "VIDEO", RightColumn, ColumnWidth);
-        float toggle = ContentTop - 50f;
-        Button qualityButton = null;
-        GameObject quality = NewButton(page, "", () =>
+        Section(page, "VIDEO");
+        qualityButton = SelectorSetting(page, "GRAPHICS QUALITY", null, () =>
         {
             string[] names = QualitySettings.names;
             if (names.Length == 0) return;
@@ -427,62 +424,38 @@ public class SettingsMenu : MenuPanel
             OptionPicker.Open(qualityButton, options, GameSettings.Quality, i =>
             {
                 GameSettings.Quality = i;
-                RefreshLabels();
+                Changed();
             });
-        });
-        qualityButton = quality.GetComponent<Button>();
-        UITheme.StyleSelector(qualityButton);
-        Place(quality, new Vector2(RightColumn, toggle), new Vector2(ColumnWidth, 48f));
-        qualityText = quality.GetComponentInChildren<Text>();
-        toggle -= ToggleStep;
+        }, false);
+        // The frame rate readout (FpsCounter)
+        fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
+
+        Section(page, "ACCESSIBILITY");
         // Standard colours, or ones that stay apart with red-green colour blindness
-        CycleRow(page, RightColumn, toggle, () =>
+        coloursButton = SelectorSetting(page, "COLOURS", "Team colours that stay apart with red-green colour blindness", () =>
         {
             GameSettings.Colourblind = !GameSettings.Colourblind;
-            RefreshLabels();
-        }, out coloursText);
-        toggle -= ToggleStep;
-        // The frame rate readout (FpsCounter)
-        fpsButton = SwitchRow(page, RightColumn, toggle, () =>
-        {
-            GameSettings.ShowFps = !GameSettings.ShowFps;
-            RefreshLabels();
-        }, out fpsText);
+            Changed();
+        }, true);
+        reducedMotionButton = SwitchSetting(page, "REDUCED MOTION", "Shorter menu transitions and a still menu camera", GameSettings.ReducedMotion, v => GameSettings.ReducedMotion = v);
     }
 
-    // The crosshair: size, colour, the dot and the spread ticks, with a preview of it
+    // The crosshair: a preview of it, then its size, colour, the dot and the spread ticks
     private void BuildHudTab(RectTransform page)
     {
-        Header(page, "CROSSHAIR", LeftColumn, ColumnWidth);
-        float y = ContentTop - 44f;
-        crosshairSizeSlider = SliderRow(page, LeftColumn, "SIZE", ref crosshairSizeValue, y, GameSettings.MinCrosshairSize, GameSettings.MaxCrosshairSize, false, GameSettings.CrosshairSize, v =>
-        {
-            GameSettings.CrosshairSize = Mathf.Round(v * 20f) / 20f;
-            RefreshLabels();
-        });
-        float toggle = y - 76f;
-        CycleRow(page, LeftColumn, toggle, () =>
-        {
-            GameSettings.CrosshairColourIndex = (GameSettings.CrosshairColourIndex + 1) % GameSettings.CrosshairColours.Length;
-            RefreshLabels();
-        }, out crosshairColourText);
-        toggle -= ToggleStep;
-        crosshairDotButton = SwitchRow(page, LeftColumn, toggle, () =>
-        {
-            GameSettings.CrosshairDot = !GameSettings.CrosshairDot;
-            RefreshLabels();
-        }, out crosshairDotText);
-        toggle -= ToggleStep;
-        crosshairTicksButton = SwitchRow(page, LeftColumn, toggle, () =>
-        {
-            GameSettings.CrosshairTicks = !GameSettings.CrosshairTicks;
-            RefreshLabels();
-        }, out crosshairTicksText);
-
-        // A preview on a mid-grey plate (the colour has to read on light and dark walls alike)
-        Header(page, "PREVIEW", RightColumn, ColumnWidth);
-        Image plate = UITheme.NewImage("Crosshair Preview", page, new Color(0.38f, 0.42f, 0.46f, 1f), UITheme.ControlRadius);
-        UITheme.Place(plate.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(RightColumn, ContentTop - 150f), new Vector2(ColumnWidth, 220f));
+        Section(page, "CROSSHAIR PREVIEW");
+        // Drawn at its real size across a light and a dark wall, since its colour has to read on both
+        Image plate = UITheme.NewImage("Crosshair Preview", page, new Color(0.70f, 0.74f, 0.78f, 1f), UITheme.ControlRadius);
+        UITheme.Size(plate, 180f);
+        Image dark = UITheme.NewImage("Dark", plate.transform, new Color(0.11f, 0.15f, 0.20f, 1f), UITheme.ControlRadius);
+        RectTransform d = dark.rectTransform;
+        d.anchorMin = new Vector2(0.5f, 0f);
+        d.anchorMax = Vector2.one;
+        d.offsetMin = d.offsetMax = Vector2.zero;
+        Text light = UITheme.TextBand(plate.transform, "Light Label", "LIGHT WALL", UITheme.MenuCaptionSize - 2, new Color(0.11f, 0.15f, 0.20f, 0.7f), UITheme.Space3, UITheme.Space3, 150f, 22f);
+        light.alignment = TextAnchor.MiddleLeft;
+        Text darkLabel = UITheme.TextBand(plate.transform, "Dark Label", "DARK WALL", UITheme.MenuCaptionSize - 2, new Color(1f, 1f, 1f, 0.55f), UITheme.Space3, UITheme.Space3, 150f, 22f);
+        darkLabel.alignment = TextAnchor.MiddleRight;
         previewDot = UITheme.NewImage("Dot", plate.transform, Color.white, 0f);
         previewDot.sprite = UITheme.Rounded;
         previewDot.type = Image.Type.Simple;
@@ -493,90 +466,53 @@ public class SettingsMenu : MenuPanel
             previewTicks[i] = UITheme.NewImage("Tick", plate.transform, Color.white, 0f);
             UITheme.AddCombatOutline(previewTicks[i]);
         }
+
+        Section(page, "CROSSHAIR");
+        crosshairSizeSlider = SliderSetting(page, "SIZE", null, GameSettings.MinCrosshairSize, GameSettings.MaxCrosshairSize, false, GameSettings.CrosshairSize, Percent, v => GameSettings.CrosshairSize = Mathf.Round(v * 20f) / 20f);
+        crosshairColourButton = SelectorSetting(page, "COLOUR", null, () =>
+        {
+            GameSettings.CrosshairColourIndex = (GameSettings.CrosshairColourIndex + 1) % GameSettings.CrosshairColours.Length;
+            Changed();
+        }, true);
+        crosshairSwatch = UITheme.NewImage("Swatch", crosshairColourButton.transform, Color.white, 4f);
+        UITheme.Place(crosshairSwatch.rectTransform, new Vector2(1f, 0.5f), new Vector2(-48f, 0f), new Vector2(18f, 18f));
+        crosshairDotButton = SwitchSetting(page, "CENTRE DOT", null, GameSettings.CrosshairDot, v => GameSettings.CrosshairDot = v);
+        crosshairTicksButton = SwitchSetting(page, "SPREAD TICKS", "Marks that open up as your shots spread", GameSettings.CrosshairTicks, v => GameSettings.CrosshairTicks = v);
     }
 
-    // Every binding: keyboard and mouse in two columns, the controller in the third
+    // Every binding: keyboard and mouse, then the controller
     private void BuildControlsTab(RectTransform page)
     {
-        Header(page, "KEYBOARD & MOUSE", BindingColumns[0], BindingColumnWidth);
-        Header(page, "CONTROLLER", BindingColumns[2], BindingColumnWidth);
+        Text hint = UITheme.NewLabel(page, "SELECT A ROW, THEN PRESS THE NEW KEY OR BUTTON", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
+        hint.fontStyle = FontStyle.Bold;
 
+        Section(page, "KEYBOARD & MOUSE");
         int[] moveParts = GameInput.MovePartIndices();
         string[] moveNames = { "MOVE FORWARD", "MOVE BACK", "MOVE LEFT", "MOVE RIGHT" };
-        List<BindingRow> keyboard = new List<BindingRow>();
-        for (int i = 0; i < moveParts.Length && i < moveNames.Length; i++)
-        {
-            BindingRow row = AddBindingRow(page, moveNames[i], GameInput.Move, moveParts[i], false);
-            if (row != null) keyboard.Add(row);
-        }
+        for (int i = 0; i < moveParts.Length && i < moveNames.Length; i++) AddBindingRow(page, moveNames[i], GameInput.Move, moveParts[i], false);
         foreach (KeyValuePair<string, InputAction> entry in GameInput.Rebindable)
-        {
-            BindingRow row = AddBindingRow(page, entry.Key, entry.Value, GameInput.KeyboardBindingIndex(entry.Value), false);
-            if (row != null) keyboard.Add(row);
-        }
-        List<BindingRow> controller = new List<BindingRow>();
+            AddBindingRow(page, entry.Key, entry.Value, GameInput.KeyboardBindingIndex(entry.Value), false);
+
+        Section(page, "CONTROLLER");
         foreach (KeyValuePair<string, InputAction> entry in GameInput.GamepadRebindable)
-        {
-            BindingRow row = AddBindingRow(page, entry.Key, entry.Value, GameInput.GamepadBindingIndex(entry.Value), true);
-            if (row != null) controller.Add(row);
-        }
-
-        // Keyboard rows down the first column, then the second; the controller's down the third
-        float top = ContentTop - 40f;
-        int perColumn = Mathf.CeilToInt(keyboard.Count / 2f);
-        for (int i = 0; i < keyboard.Count; i++)
-        {
-            int column = i < perColumn ? 0 : 1;
-            int at = column == 0 ? i : i - perColumn;
-            Place(keyboard[i].key.transform.parent.gameObject, new Vector2(BindingColumns[column], top - at * BindingStep), new Vector2(BindingColumnWidth, BindingStep - 6f));
-        }
-        for (int i = 0; i < controller.Count; i++)
-        {
-            Place(controller[i].key.transform.parent.gameObject, new Vector2(BindingColumns[2], top - i * BindingStep), new Vector2(BindingColumnWidth, BindingStep - 6f));
-        }
-
-        float bottom = top - Mathf.Max(perColumn, controller.Count) * BindingStep - 10f;
-        GameObject reset = NewButton(page, "RESET CONTROLS", () =>
-        {
-            GameInput.ResetBindings();
-            RefreshBindings();
-        });
-        // A quiet ghost button: it undoes every binding
-        UITheme.StyleButton(reset.GetComponent<Button>(), UITheme.ButtonStyle.Ghost, 18);
-        Place(reset, new Vector2(BindingColumns[0], bottom), new Vector2(BindingColumnWidth, 40f));
-        Text hint = NewLabel(page, "CLICK A ROW, THEN PRESS THE NEW KEY OR BUTTON", new Vector2(BindingColumns[1] + BindingColumnWidth / 2f, bottom), BindingColumnWidth * 2f, UITheme.MenuCaptionSize, TextAnchor.MiddleCenter);
-        hint.color = UITheme.MutedText;
+            AddBindingRow(page, entry.Key, entry.Value, GameInput.GamepadBindingIndex(entry.Value), true);
     }
 
     #endregion
 
-    // Name on the left and value on the right above a full-width slider, in the column at x
-    private Slider SliderRow(RectTransform parent, float x, string name, ref Text value, float y, float min, float max, bool wholeNumbers, float current, UnityAction<float> onChange)
+    // A row for one binding: its name, and the key or button on a button that rebinds it. None if the
+    // action has no binding of that kind.
+    private void AddBindingRow(RectTransform parent, string name, InputAction action, int bindingIndex, bool gamepad)
     {
-        NewLabel(parent, name, new Vector2(x, y), ColumnWidth, UITheme.MenuLabelSize, TextAnchor.MiddleLeft);
-        value = NewLabel(parent, "", new Vector2(x, y), ColumnWidth, UITheme.MenuLabelSize, TextAnchor.MiddleRight);
-        value.color = UITheme.AccentText;
-        return NewSlider(parent, new Vector2(x, y - 26f), ColumnWidth, min, max, wholeNumbers, current, onChange);
-    }
-
-    // A row for one binding (placed by the caller), or null if the action has no binding of that kind
-    private BindingRow AddBindingRow(RectTransform parent, string name, InputAction action, int bindingIndex, bool gamepad)
-    {
-        if (bindingIndex < 0) return null;
+        if (bindingIndex < 0) return;
 
         BindingRow row = new BindingRow { name = name, action = action, bindingIndex = bindingIndex, gamepad = gamepad };
-        GameObject button = NewButton(parent, "", () => Rebind(row));
-        UITheme.StyleButtonBackground(button.GetComponent<Button>(), UITheme.ButtonStyle.Secondary);
-
-        Text label = button.GetComponentInChildren<Text>();
-        UITheme.StyleText(label, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Inset(label.rectTransform, 14f, 14f);
-        label.text = name;
-
-        row.key = UITheme.NewText("Key", button.transform, UITheme.MenuLabelSize, UITheme.AccentText, TextAnchor.MiddleRight);
-        UITheme.Inset(row.key.rectTransform, 14f, 14f);
+        RectTransform slot = UITheme.NewSettingRow(parent, name, null, 52f, 320f);
+        Button button = UITheme.NewButton(slot, "", UITheme.ButtonStyle.Secondary, () => Rebind(row), UITheme.MenuLabelSize, 40f);
+        UITheme.Stretch((RectTransform)button.transform);
+        row.key = button.transform.Find("Text").GetComponent<Text>();
+        row.key.fontStyle = FontStyle.Bold;
         bindingRows.Add(row);
-        return row;
     }
 
     private void Rebind(BindingRow row)
@@ -621,36 +557,49 @@ public class SettingsMenu : MenuPanel
         }
     }
 
+    #region Values
+
+    // After any change: the captions and selectors, and the footer's note
+    private void Changed()
+    {
+        RefreshLabels();
+        if (savedNote == null) return;
+        savedNote.text = "CHANGES SAVED";
+        savedNote.color = UITheme.Success;
+        savedUntil = Time.unscaledTime + 2f;
+    }
+
+    // Every control back in line with the saved settings (opening, resetting)
+    private void Resync()
+    {
+        UITheme.SetSlider(xSensSlider, GameSettings.XSensitivity, Whole);
+        UITheme.SetSlider(ySensSlider, GameSettings.YSensitivity, Whole);
+        UITheme.SetSlider(stickSlider, GameSettings.StickSensitivity, Times);
+        UITheme.SetSlider(adsSlider, GameSettings.AdsSensitivity, Times);
+        UITheme.SetSlider(fovSlider, GameSettings.Fov, Whole);
+        UITheme.SetSlider(volumeSlider, GameSettings.Volume, Percent);
+        UITheme.SetSlider(effectsSlider, GameSettings.EffectsVolume, Percent);
+        UITheme.SetSlider(musicSlider, GameSettings.MusicVolume, Percent);
+        UITheme.SetSlider(crosshairSizeSlider, GameSettings.CrosshairSize, Percent);
+        UITheme.SetSwitchState(invertButton, GameSettings.InvertY);
+        UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
+        UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
+        UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
+        UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
+        UITheme.SetSwitchState(crosshairTicksButton, GameSettings.CrosshairTicks);
+        RefreshLabels();
+    }
+
     private void RefreshLabels()
     {
-        // With the mouse travel for a full turn at a common 800 DPI, so the number means something
         float cmPerTurn = LookRules.CentimetresPer360(Look.DegreesPerCount(GameSettings.XSensitivity), 800f);
-        xSensValue.text = Mathf.RoundToInt(GameSettings.XSensitivity) + $"  <size=13><color={UITheme.Hex(UITheme.MutedText)}>{cmPerTurn:0.#} cm/360 @800 DPI</color></size>";
-        ySensValue.text = Mathf.RoundToInt(GameSettings.YSensitivity).ToString();
-        stickValue.text = Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity) + " DEG/S";
-        fovValue.text = Mathf.RoundToInt(GameSettings.Fov).ToString();
-        adsValue.text = GameSettings.AdsSensitivity.ToString("0.00") + "x";
-        volumeValue.text = Mathf.RoundToInt(GameSettings.Volume * 100f) + "%";
-        effectsValue.text = Mathf.RoundToInt(GameSettings.EffectsVolume * 100f) + "%";
-        musicValue.text = Mathf.RoundToInt(GameSettings.MusicVolume * 100f) + "%";
-        qualityText.text = UITheme.Option("GRAPHICS", GameSettings.QualityName.ToUpperInvariant());
-        // On / off settings: the name, and a switch showing the state
-        if (fpsText != null) fpsText.text = "FPS COUNTER";
-        UITheme.SetSwitch(fpsButton, GameSettings.ShowFps);
-        if (sprintText != null) sprintText.text = UITheme.Option("SPRINT", GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
-        if (invertText != null) invertText.text = "INVERT Y";
-        UITheme.SetSwitch(invertButton, GameSettings.InvertY);
-        if (shakeText != null) shakeText.text = "CAMERA EFFECTS";
-        UITheme.SetSwitch(shakeButton, GameSettings.ScreenShake);
-        if (coloursText != null) coloursText.text = UITheme.Option("COLOURS", GameSettings.Colourblind ? "COLOUR BLIND" : "STANDARD");
-
-        // The crosshair
-        if (crosshairSizeValue != null) crosshairSizeValue.text = Mathf.RoundToInt(GameSettings.CrosshairSize * 100f) + "%";
-        if (crosshairColourText != null) crosshairColourText.text = UITheme.Option("COLOUR", GameSettings.CrosshairColourNames[GameSettings.CrosshairColourIndex]);
-        if (crosshairDotText != null) crosshairDotText.text = "CENTRE DOT";
-        UITheme.SetSwitch(crosshairDotButton, GameSettings.CrosshairDot);
-        if (crosshairTicksText != null) crosshairTicksText.text = "SPREAD TICKS";
-        UITheme.SetSwitch(crosshairTicksButton, GameSettings.CrosshairTicks);
+        if (xSensCaption != null) xSensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
+        if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";
+        UITheme.SetLabel(sprintButton, GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
+        UITheme.SetLabel(qualityButton, GameSettings.QualityName.ToUpperInvariant());
+        UITheme.SetLabel(coloursButton, GameSettings.Colourblind ? "COLOUR BLIND" : "STANDARD");
+        UITheme.SetLabel(crosshairColourButton, GameSettings.CrosshairColourNames[GameSettings.CrosshairColourIndex]);
+        if (crosshairSwatch != null) crosshairSwatch.color = GameSettings.CrosshairColour;
         RefreshPreview();
     }
 
@@ -674,24 +623,40 @@ public class SettingsMenu : MenuPanel
         }
     }
 
+    // RESET TAB TO DEFAULTS: asks first, then puts the open category back to GameSettings' (or
+    // GameInput's) defaults
+    private void ConfirmReset()
+    {
+        if (GameInput.IsRebinding || MenuDialog.IsOpen) return;
+        int tab = currentTab;
+        resetDialog = MenuDialog.Open($"RESET {TabNames[tab]}?", "Every setting in this category goes back to its default.", "RESET", UITheme.ButtonStyle.Danger, () =>
+        {
+            resetDialog = null;
+            switch (tab)
+            {
+                case 0: GameSettings.ResetGameTab(); break;
+                case 1: GameSettings.ResetAudioVideoTab(); break;
+                case 2: GameSettings.ResetHudTab(); break;
+                default: GameInput.ResetBindings(); break;
+            }
+            Resync();
+            RefreshBindings();
+            Changed();
+        }, "CANCEL", () => resetDialog = null);
+    }
+
+    #endregion
+
     private void OpenSettings()
     {
+        if (panel == null) return;
         returnTo = MenuNavigation.Current;
         mainButtons.SetActive(false);
         panel.SetActive(true);
-
-        xSensSlider.SetValueWithoutNotify(GameSettings.XSensitivity);
-        ySensSlider.SetValueWithoutNotify(GameSettings.YSensitivity);
-        stickSlider.SetValueWithoutNotify(GameSettings.StickSensitivity);
-        fovSlider.SetValueWithoutNotify(GameSettings.Fov);
-        adsSlider.SetValueWithoutNotify(GameSettings.AdsSensitivity);
-        volumeSlider.SetValueWithoutNotify(GameSettings.Volume);
-        effectsSlider.SetValueWithoutNotify(GameSettings.EffectsVolume);
-        musicSlider.SetValueWithoutNotify(GameSettings.MusicVolume);
-        if (crosshairSizeSlider != null) crosshairSizeSlider.SetValueWithoutNotify(GameSettings.CrosshairSize);
-        RefreshLabels();
+        FitToScreen();
+        Resync();
         RefreshBindings();
-        // Opens on the tab it was left on
+        // Opens on the category it was left on
         ShowTab(currentTab);
         MenuNavigation.Focus(FirstOnTab());
     }
@@ -703,6 +668,11 @@ public class SettingsMenu : MenuPanel
 
     private void CloseSettings()
     {
+        if (resetDialog != null)
+        {
+            resetDialog.Close();
+            resetDialog = null;
+        }
         panel.SetActive(false);
         mainButtons.SetActive(true);
         MenuNavigation.Focus(returnTo);

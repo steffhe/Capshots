@@ -1,17 +1,21 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // The Customize panel: the hat you wear, the face on your drone's screen (see Faces) and the gun form
-// you spawn holding. Opened by the Customize button under Settings, in the main menu and in the
-// pause menu. Hats unlock as you level up (see
-// Hats): every hat is listed, the locked ones greyed out with the level that unlocks them. In the
-// main menu, pointing at a locked hat (or tapping it) shows it on the player model as a see-through
-// grey preview; it can't be worn until it's unlocked.
-// In the main menu the panel sits on the left, where the menu column was, so the player model
-// stays in view wearing the hat picked, and can be turned round by dragging it (or with a
-// controller's right stick; see MenuScenery.Turnable). In a match, a new hat shows on your drone at once.
+// you spawn holding, each on its own tab (LB / RB step through them) as a grid of cards. Opened by
+// the Customize tab in the main menu and the Customize button in the pause menu.
+// Hats and faces unlock as you level up (see Hats, Faces): every one is listed, the locked ones
+// dimmed with the level that unlocks them. A card shows whether it's equipped, NEW (unlocked since
+// Customize was last opened), locked or being previewed. In the main menu, pointing at a hat or
+// face (or clicking a locked one) shows it on the player model, a locked hat as a see-through grey
+// preview; a locked one can never be equipped (MenuRules.CanEquip). The weapon cards use the guns'
+// own images (cached as sprites).
+// In the main menu the panel sits on the left, so the player model stays in view wearing what's
+// picked, and can be turned round by dragging it (or with a controller's right stick; see
+// MenuScenery.Turnable). In a match, a new hat shows on your drone at once.
 public class CustomizeMenu : MenuPanel
 {
     private Transform anchor;
@@ -19,48 +23,58 @@ public class CustomizeMenu : MenuPanel
     private GameObject panel;
     private bool inMainMenu;
 
-    private Text startingGunText;
-    private Text faceText;
     private Text levelText;
-    private Text nextUnlockText;
+    private Text infoText;
     // The player body's gun, for the forms the starting gun can be
     private Weapon playerWeapon;
 
-    private class HatRow
+    private class Card
     {
-        public int hat;
+        public int index;
         public Button button;
-        public Text name;
-        public Text status;
+        public Text title;
+        public Text description;
+        public Image tag;
     }
-    private readonly List<HatRow> hatRows = new List<HatRow>();
+    private readonly List<Card> hatCards = new List<Card>();
+    private readonly List<Card> faceCards = new List<Card>();
+    private readonly List<Card> gunCards = new List<Card>();
+
     // The hat shown on the main menu's player model (-1: the hat worn), and the locked one last
     // clicked, which stays shown when the pointer moves off it
     private int previewing = -1;
     private int pinned = -1;
     private int pinnedFace = -1;
-    // The level hats were last looked at, before this opening: hats unlocked since are marked NEW
+    // The level hats were last looked at, before this opening: hats and faces unlocked since are NEW
     private int seenLevel;
     // What was selected when the panel opened (its button), to go back to with a controller
     private Selectable returnTo;
     // In the main menu: a hint under the model saying it can be turned (see MenuScenery.Turnable)
     private Text turnHint;
 
+    private static readonly string[] TabNames = { "HATS", "FACES", "WEAPON" };
+    private const int HatsTab = 0, FacesTab = 1, WeaponTab = 2;
+    private UITheme.Tabs tabs;
+    private readonly List<GameObject> pages = new List<GameObject>();
+    private int currentTab;
+    private Image hatsNew, facesNew;
+
     // Whether the panel is showing (the pause menu's B button leaves it to close itself)
     public override bool IsOpen => panel != null && panel.activeSelf;
 
-    // Panel layout, in canvas units from the panel's centre
-    private const float PanelWidth = 640f;
-    private const float PanelHeight = 820f;
-    private const float ColumnWidth = 560f;
-    private const float RowStep = 32f;
-    // The hats are listed in two columns, left to right then down, with this gap between them
-    private const float HatColumnGap = 8f;
+    private const float PanelWidth = 680f;
+    private const float PanelHeight = 860f;
+    private const float Margin = 32f;
+    private const float CardHeight = 84f;
+    private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
     private const float MainMenuMargin = 80f;
 
+    // The guns' images as sprites, made once
+    private static readonly Dictionary<Texture2D, Sprite> gunSprites = new Dictionary<Texture2D, Sprite>();
+
     // For the main menu: the panel goes on canvas, hideWhileOpen (the menu column) is hidden while
-    // it's open, and its buttons and labels are copies of the templates given. Open it with Open().
+    // it's open. Open it with Open().
     public static CustomizeMenu CreateForMainMenu(Transform canvas, GameObject hideWhileOpen, GameObject buttonTemplate, Text labelTemplate)
     {
         GameObject holder = new GameObject("Customize Menu", typeof(RectTransform));
@@ -96,7 +110,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (panel == null)
         {
-            if (buttonTemplate == null || labelTemplate == null || anchor == null) return;
+            if (anchor == null) return;
             BuildPanel();
         }
         returnTo = MenuNavigation.Current;
@@ -104,16 +118,16 @@ public class CustomizeMenu : MenuPanel
         panel.SetActive(true);
         if (inMainMenu) MenuScenery.Turnable = true;
         if (turnHint != null) turnHint.gameObject.SetActive(true);
-        // Looking at the hats: the ones unlocked since last time are marked NEW this time, and the
-        // Customize button's NEW badge goes
+        // Looking at the cosmetics: the ones unlocked since last time are marked NEW this time, and
+        // the Customize tab's NEW badge goes
         seenLevel = GameSettings.HatsSeenLevel;
         GameSettings.HatsSeenLevel = Mathf.Max(seenLevel, Launcher.myProfile.level);
-        Refresh();
-        // With a controller: start on the hat worn
-        foreach (HatRow row in hatRows)
-        {
-            if (row.hat == GameSettings.Hat) MenuNavigation.Focus(row.button);
-        }
+        // Opens on the first tab with something new, else the one it was left on
+        int level = Launcher.myProfile.level;
+        if (AnyNewHat(level)) currentTab = HatsTab;
+        else if (AnyNewFace(level)) currentTab = FacesTab;
+        ShowTab(currentTab);
+        FocusEquipped();
     }
 
     public override void Close()
@@ -134,16 +148,27 @@ public class CustomizeMenu : MenuPanel
         if (panel == null || !panel.activeSelf) return;
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
+        if (MenuDialog.IsOpen || OptionPicker.Showing) return;
         // The controller's B closes the panel, in the main menu and the pause menu
-        if (!OptionPicker.Showing && MenuNavigation.TakeBack()) { Close(); return; }
-        if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  ·  TURN YOUR DRONE" : "DRAG  ·  TURN YOUR DRONE";
-        // In the main menu, Esc closes the panel (in a match it unpauses, closing it as above)
-        if (inMainMenu && !OptionPicker.Showing)
+        if (MenuNavigation.TakeBack()) { Close(); return; }
+        if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  \u00B7  TURN YOUR DRONE" : "DRAG  \u00B7  TURN YOUR DRONE";
+        // LB / RB step through the tabs
+        Gamepad pad = Gamepad.current;
+        if (pad != null)
         {
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) Close();
+            int step = pad.leftShoulder.wasPressedThisFrame ? -1 : pad.rightShoulder.wasPressedThisFrame ? 1 : 0;
+            if (step != 0)
+            {
+                ShowTab(MenuRules.StepTab(currentTab, step, pages.Count));
+                FocusEquipped();
+            }
         }
+        // In the main menu, Esc closes the panel (in a match it unpauses, closing it as above)
+        Keyboard keyboard = Keyboard.current;
+        if (inMainMenu && keyboard != null && keyboard.escapeKey.wasPressedThisFrame) Close();
     }
+
+    #region Layout
 
     private void BuildPanel()
     {
@@ -163,94 +188,175 @@ public class CustomizeMenu : MenuPanel
         }
         rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
         Image background = panel.GetComponent<Image>();
+        background.raycastTarget = true;
         UITheme.PanelChrome(background);
         // Fades in each time it opens
         UITheme.Reveal(panel);
 
-        // Children are placed from the panel's centre, whichever way the panel itself is anchored
-        RectTransform content = new GameObject("Content", typeof(RectTransform)).GetComponent<RectTransform>();
-        content.SetParent(rect, false);
-        UITheme.Stretch(content);
+        Text title = UITheme.TextBand(rect, "Title", "CUSTOMIZE", UITheme.MenuTitleSize, UITheme.TextColor, Margin, Margin, 28f, 44f);
+        title.fontStyle = FontStyle.Bold;
+        levelText = UITheme.TextBand(rect, "Level", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin, Margin, 28f, 44f, TextAnchor.MiddleRight);
+        levelText.fontStyle = FontStyle.Bold;
 
-        float top = PanelHeight / 2f;
-        NewLabel(content, "CUSTOMIZE", new Vector2(0f, top - 48f), ColumnWidth, UITheme.MenuTitleSize, TextAnchor.MiddleCenter);
+        tabs = UITheme.NewTabs(rect, TabNames, ShowTab);
+        RectTransform t = tabs.Root;
+        t.anchorMin = new Vector2(0f, 1f);
+        t.anchorMax = new Vector2(1f, 1f);
+        t.pivot = new Vector2(0.5f, 1f);
+        t.offsetMin = new Vector2(Margin - UITheme.Space4, -128f);
+        t.offsetMax = new Vector2(-Margin, -84f);
+        hatsNew = NewBadge(tabs.Buttons[HatsTab]);
+        facesNew = NewBadge(tabs.Buttons[FacesTab]);
+        Image rule = UITheme.NewImage("Tab Rule", rect, UITheme.Hairline, 0f);
+        rule.rectTransform.anchorMin = new Vector2(0f, 1f);
+        rule.rectTransform.anchorMax = new Vector2(1f, 1f);
+        rule.rectTransform.pivot = new Vector2(0.5f, 1f);
+        rule.rectTransform.offsetMin = new Vector2(Margin, -129f);
+        rule.rectTransform.offsetMax = new Vector2(-Margin, -128f);
 
-        // Starting gun and face, side by side, each a list to pick from
-        float half = (ColumnWidth - HatColumnGap) / 2f;
-        float left = -(half + HatColumnGap) / 2f, right = (half + HatColumnGap) / 2f;
-        UITheme.SectionHeader(NewLabel(content, "STARTING GUN", new Vector2(left, top - 106f), half, UITheme.MenuCaptionSize, TextAnchor.MiddleLeft));
-        Button startingGunButton = null;
-        GameObject startingGun = NewButton(content, "", () => PickStartingGun(startingGunButton));
-        startingGunButton = startingGun.GetComponent<Button>();
-        UITheme.StyleSelector(startingGunButton, 18);
-        Place(startingGun, new Vector2(left, top - 146f), new Vector2(half, 48f));
-        startingGunText = startingGun.GetComponentInChildren<Text>();
+        // What the open tab is for, or the next unlock
+        infoText = UITheme.TextBand(rect, "Info", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin, Margin, 140f, 24f);
 
-        UITheme.SectionHeader(NewLabel(content, "FACE", new Vector2(right, top - 106f), half, UITheme.MenuCaptionSize, TextAnchor.MiddleLeft));
-        Button faceButton = null;
-        GameObject face = NewButton(content, "", () => PickFace(faceButton));
-        faceButton = face.GetComponent<Button>();
-        UITheme.StyleSelector(faceButton, 18);
-        Place(face, new Vector2(right, top - 146f), new Vector2(half, 48f));
-        faceText = face.GetComponentInChildren<Text>();
+        RectTransform area = UITheme.NewRect("Pages", rect);
+        UITheme.Stretch(area);
+        area.offsetMin = new Vector2(Margin, 104f);
+        area.offsetMax = new Vector2(-Margin, -176f);
 
-        // Hats: every one, in unlock order, in two columns
-        float y = top - 204f;
-        // The rule stops short of the level on the right
-        UITheme.SectionHeader(NewLabel(content, "CAP", new Vector2(-ColumnWidth * 0.2f, y), ColumnWidth * 0.6f, UITheme.MenuCaptionSize, TextAnchor.MiddleLeft));
-        levelText = NewLabel(content, "", new Vector2(0f, y), ColumnWidth, 14, TextAnchor.MiddleRight);
-        levelText.color = UITheme.MutedText;
-
-        y -= 36f;
-        for (int i = 0; i < Hats.Count; i++)
+        RectTransform hats = NewGrid(NewPage(area, "Hats"), 2, CardHeight);
+        for (int i = 0; i < Hats.Count; i++) AddHatCard(hats, i);
+        RectTransform faces = NewGrid(NewPage(area, "Faces"), 2, CardHeight);
+        for (int i = 0; i < Faces.Count; i++) AddFaceCard(faces, i);
+        RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
+        Weapon weapon = PlayerWeapon();
+        if (weapon != null)
         {
-            AddHatRow(content, i, y, i % 2);
-            if (i % 2 == 1 || i == Hats.Count - 1) y -= RowStep;
+            for (int i = 0; i < weapon.loadout.Length; i++) AddGunCard(guns, i, weapon.loadout[i]);
         }
 
-        nextUnlockText = NewLabel(content, "", new Vector2(0f, y - 4f), ColumnWidth, 14, TextAnchor.MiddleCenter);
-        nextUnlockText.color = UITheme.MutedText;
-
-        GameObject done = NewButton(content, "DONE", Close);
-        UITheme.StyleButton(done.GetComponent<Button>(), UITheme.ButtonStyle.Primary);
-        Place(done, new Vector2(0f, -top + 50f), new Vector2(ColumnWidth, 52f));
+        Button done = UITheme.NewButton(rect, "DONE", UITheme.ButtonStyle.Primary, Close, UITheme.MenuBodySize, 52f);
+        RectTransform d = (RectTransform)done.transform;
+        d.anchorMin = new Vector2(0f, 0f);
+        d.anchorMax = new Vector2(1f, 0f);
+        d.pivot = new Vector2(0.5f, 0f);
+        d.offsetMin = new Vector2(Margin, 32f);
+        d.offsetMax = new Vector2(-Margin, 84f);
 
         if (inMainMenu)
         {
             // Under the model, right of the panel
-            turnHint = UITheme.NewText("Turn Hint", anchor, 16, UITheme.MutedText, TextAnchor.MiddleCenter);
+            turnHint = UITheme.NewText("Turn Hint", anchor, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleCenter);
             turnHint.raycastTarget = false;
             UITheme.Place(turnHint.rectTransform, new Vector2(0.62f, 0f), new Vector2(0f, 56f), new Vector2(420f, 24f));
             turnHint.gameObject.SetActive(false);
         }
+        ShowTab(currentTab);
     }
 
-    private void AddHatRow(RectTransform parent, int hat, float y, int column)
+    private static Image NewBadge(Button tab)
     {
-        HatRow row = new HatRow { hat = hat };
-        GameObject button = NewButton(parent, "", () => ClickHat(row.hat));
-        if (inMainMenu) PointerHover.Add(button, () => Preview(row.hat), () => Preview(pinned));
-        float width = (ColumnWidth - HatColumnGap) / 2f;
-        float x = (column == 0 ? -1f : 1f) * (width + HatColumnGap) / 2f;
-        Place(button, new Vector2(x, y), new Vector2(width, RowStep - 4f));
-        row.button = button.GetComponent<Button>();
-
-        row.name = button.GetComponentInChildren<Text>();
-        UITheme.StyleText(row.name, 16, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Inset(row.name.rectTransform, 14f, 14f);
-        row.name.text = Hats.Name(hat);
-
-        row.status = UITheme.NewText("Status", button.transform, 14, UITheme.MutedText, TextAnchor.MiddleRight);
-        UITheme.Inset(row.status.rectTransform, 14f, 14f);
-        hatRows.Add(row);
+        Image badge = UITheme.NewTag(tab.transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(4f, 2f));
+        badge.gameObject.SetActive(false);
+        return badge;
     }
+
+    private RectTransform NewPage(RectTransform area, string name)
+    {
+        RectTransform page = UITheme.NewRect("Tab " + name, area);
+        UITheme.Stretch(page);
+        pages.Add(page.gameObject);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        // Room round the cards for the selection frame
+        content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 2, 2, 8);
+        return content;
+    }
+
+    private static RectTransform NewGrid(RectTransform content, int columns, float cellHeight)
+    {
+        RectTransform grid = UITheme.NewRect("Grid", content);
+        GridLayoutGroup g = grid.gameObject.AddComponent<GridLayoutGroup>();
+        float width = PanelWidth - Margin * 2f - 4f;
+        g.cellSize = new Vector2((width - (columns - 1) * UITheme.Space2) / columns, cellHeight);
+        g.spacing = new Vector2(UITheme.Space2, UITheme.Space2);
+        g.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        g.constraintCount = columns;
+        return grid;
+    }
+
+    private Card NewCosmeticCard(RectTransform grid, List<Card> list, int index, string title, float height, Sprite art, UnityAction onClick)
+    {
+        Card card = new Card { index = index };
+        card.button = UITheme.NewCard(grid, title, " ", UITheme.ButtonStyle.Secondary, onClick, height, art, false, UITheme.MenuBodySize);
+        card.title = card.button.transform.Find("Title").GetComponent<Text>();
+        card.description = card.button.transform.Find("Description").GetComponent<Text>();
+        // The state tag sits at the end of the description's line
+        RectTransform desc = card.description.rectTransform;
+        desc.offsetMax = new Vector2(-104f, desc.offsetMax.y);
+        card.tag = UITheme.NewTag(card.button.transform, "", UITheme.Accent, UITheme.AccentInk, new Vector2(1f, 0f), new Vector2(-UITheme.Space3, UITheme.Space3));
+        list.Add(card);
+        return card;
+    }
+
+    private void AddHatCard(RectTransform grid, int hat)
+    {
+        Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat));
+        if (inMainMenu) PointerHover.Add(card.button.gameObject, () => Preview(hat), () => Preview(pinned));
+    }
+
+    private void AddFaceCard(RectTransform grid, int face)
+    {
+        Card card = NewCosmeticCard(grid, faceCards, face, Faces.Name(face), CardHeight, null, () => ClickFace(face));
+        if (inMainMenu) PointerHover.Add(card.button.gameObject, () => PreviewFaceOption(face), () => PreviewFaceOption(-1));
+    }
+
+    private void AddGunCard(RectTransform grid, int slot, Gun gun)
+    {
+        string name = gun.gunName;
+        NewCosmeticCard(grid, gunCards, slot, name, GunCardHeight, GunSprite(gun.image), () => GameSettings.StartingGun = name);
+    }
+
+    private static Sprite GunSprite(Texture2D image)
+    {
+        if (image == null) return null;
+        if (!gunSprites.TryGetValue(image, out Sprite sprite) || sprite == null)
+        {
+            sprite = Sprite.Create(image, new Rect(0f, 0f, image.width, image.height), new Vector2(0.5f, 0.5f));
+            gunSprites[image] = sprite;
+        }
+        return sprite;
+    }
+
+    private void ShowTab(int index)
+    {
+        if (pages.Count == 0) return;
+        currentTab = (index % pages.Count + pages.Count) % pages.Count;
+        for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
+        tabs.Select(currentTab, false);
+        Refresh();
+    }
+
+    // With a controller: start on what's equipped in the open tab
+    private void FocusEquipped()
+    {
+        List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : gunCards;
+        int equipped = currentTab == HatsTab ? GameSettings.Hat : currentTab == FacesTab ? GameSettings.Face : StartingSlot();
+        Selectable focus = cards.Count > 0 ? cards[0].button : null;
+        foreach (Card card in cards)
+        {
+            if (card.index == equipped) focus = card.button;
+        }
+        MenuNavigation.Focus(focus);
+    }
+
+    #endregion
+
+    #region Picking
 
     private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level);
 
     // An unlocked hat is put on; a locked one is previewed (in the main menu), and stays previewed
     private void ClickHat(int hat)
     {
-        if (IsUnlocked(hat))
+        if (MenuRules.CanEquip(IsUnlocked(hat)))
         {
             pinned = -1;
             Preview(-1);
@@ -271,6 +377,27 @@ public class CustomizeMenu : MenuPanel
         previewing = hat;
         PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, hat >= 0 ? hat : GameSettings.Hat, hat >= 0 && !IsUnlocked(hat));
         Refresh();
+    }
+
+    // An unlocked face is put on; a locked one stays previewed until Customize closes or another
+    // face is picked
+    private void ClickFace(int face)
+    {
+        bool unlocked = Faces.IsUnlocked(face, Launcher.myProfile.level);
+        if (MenuRules.CanEquip(unlocked))
+        {
+            pinnedFace = -1;
+            GameSettings.Face = face;
+        }
+        else if (inMainMenu) pinnedFace = face;
+        if (inMainMenu) Launcher.PreviewFace(face);
+        Refresh();
+    }
+
+    private void PreviewFaceOption(int index)
+    {
+        int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
+        Launcher.PreviewFace(index >= 0 ? index : fallback);
     }
 
     // A new hat put on dresses the player model in it (Launcher), replacing any preview
@@ -294,73 +421,145 @@ public class CustomizeMenu : MenuPanel
         GameSettings.FaceChanged -= Refresh;
     }
 
+    #endregion
+
+    #region States
+
     private void Refresh()
     {
         if (panel == null) return;
 
-        Weapon weapon = PlayerWeapon();
-        string gun = weapon != null ? weapon.loadout[weapon.PreferredStartingSlot].gunName : "-";
-        startingGunText.text = gun.ToUpperInvariant();
-        faceText.text = Faces.Name(GameSettings.Face);
-
         int level = Launcher.myProfile.level;
-        int worn = GameSettings.Hat;
         levelText.text = "LEVEL " + level;
+        hatsNew.gameObject.SetActive(AnyNewHat(level));
+        facesNew.gameObject.SetActive(AnyNewFace(level));
 
-        foreach (HatRow row in hatRows)
+        int worn = GameSettings.Hat;
+        foreach (Card card in hatCards)
         {
-            bool unlocked = Hats.IsUnlocked(row.hat, level);
-            bool wearing = row.hat == worn;
-            // In the main menu a locked hat can still be clicked, to preview it
-            row.button.interactable = unlocked || inMainMenu;
-            UITheme.StyleButtonBackground(row.button, wearing ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 6f);
-            row.name.color = unlocked ? UITheme.TextColor : UITheme.MutedText;
-            bool isNew = unlocked && Hats.UnlockLevel(row.hat) > seenLevel;
-            row.status.text = wearing ? "WEARING" : isNew ? "NEW!" : unlocked ? "" : row.hat == previewing ? "PREVIEW" : "LEVEL " + Hats.UnlockLevel(row.hat);
-            row.status.color = wearing ? UITheme.TextColor : isNew ? UITheme.AccentText : UITheme.MutedText;
+            int unlock = Hats.UnlockLevel(card.index);
+            bool unlocked = Hats.IsUnlocked(card.index, level);
+            ShowState(card, unlocked, card.index == worn, card.index == previewing, MenuRules.IsNew(unlock, seenLevel, level), unlock);
+        }
+        int face = GameSettings.Face;
+        foreach (Card card in faceCards)
+        {
+            int unlock = Faces.UnlockLevel(card.index);
+            bool unlocked = Faces.IsUnlocked(card.index, level);
+            ShowState(card, unlocked, card.index == face, card.index == pinnedFace, MenuRules.IsNew(unlock, seenLevel, level), unlock);
+        }
+        Weapon weapon = PlayerWeapon();
+        int slot = StartingSlot();
+        foreach (Card card in gunCards)
+        {
+            ShowState(card, true, card.index == slot, false, false, 0);
+            if (weapon != null) card.description.text = GunSummary(weapon.loadout[card.index]);
         }
 
-        int next = Hats.NextUnlock(level);
-        nextUnlockText.text = next >= 0
-            ? $"NEXT CAP AT LEVEL {Hats.UnlockLevel(next)}: {Hats.Name(next)}"
-            : "EVERY CAP UNLOCKED";
+        string gold = UITheme.Hex(UITheme.Reward);
+        if (currentTab == HatsTab)
+        {
+            int next = Hats.NextUnlock(level);
+            infoText.text = next >= 0 ? $"NEXT HAT  <color={gold}>LVL {Hats.UnlockLevel(next)}</color>  {Hats.Name(next).ToUpperInvariant()}" : "EVERY HAT UNLOCKED";
+        }
+        else if (currentTab == FacesTab)
+        {
+            int next = NextFace(level);
+            infoText.text = next >= 0 ? $"NEXT FACE  <color={gold}>LVL {Faces.UnlockLevel(next)}</color>  {Faces.Name(next).ToUpperInvariant()}" : "EVERY FACE UNLOCKED";
+        }
+        else infoText.text = "THE FORM YOUR GUN TAKES WHEN YOU SPAWN";
     }
 
-    // A list of the gun's forms, in loadout order
-    private void PickStartingGun(Button button)
+    // A card's state: equipped (cyan frame), previewing (grey frame), NEW (gold tag), locked (dimmed,
+    // with its level) or available
+    private void ShowState(Card card, bool unlocked, bool equipped, bool previewingThis, bool isNew, int unlockLevel)
+    {
+        MenuRules.CardState state = MenuRules.Cosmetic(unlocked, equipped);
+        // In the main menu a locked card can still be clicked, to preview it
+        card.button.interactable = unlocked || inMainMenu;
+        card.title.color = state == MenuRules.CardState.Locked ? UITheme.MutedText : UITheme.TextColor;
+        UITheme.SetSelected(card.button, equipped || previewingThis, equipped ? UITheme.Accent : UITheme.MutedText);
+        card.tag.transform.SetAsLastSibling();
+
+        string label;
+        Color fill, ink;
+        if (equipped)
+        {
+            label = "EQUIPPED";
+            fill = UITheme.Accent;
+            ink = UITheme.AccentInk;
+            card.description.text = "On your drone";
+        }
+        else if (state == MenuRules.CardState.Locked)
+        {
+            label = previewingThis ? "PREVIEW" : "LVL " + unlockLevel;
+            fill = previewingThis ? UITheme.Border : UITheme.Track;
+            ink = previewingThis ? UITheme.TextColor : UITheme.MutedText;
+            card.description.text = "Unlocks at level " + unlockLevel;
+        }
+        else if (isNew)
+        {
+            label = "NEW";
+            fill = UITheme.Reward;
+            ink = UITheme.AccentInk;
+            card.description.text = "Just unlocked";
+        }
+        else
+        {
+            label = null;
+            fill = ink = Color.clear;
+            card.description.text = "Ready to equip";
+        }
+        card.tag.gameObject.SetActive(label != null);
+        if (label == null) return;
+        card.tag.color = fill;
+        Text text = card.tag.GetComponentInChildren<Text>(true);
+        if (text != null) text.color = ink;
+        UITheme.SetTag(card.tag, label);
+    }
+
+    private bool AnyNewHat(int level)
+    {
+        for (int i = 0; i < Hats.Count; i++)
+        {
+            if (MenuRules.IsNew(Hats.UnlockLevel(i), seenLevel, level)) return true;
+        }
+        return false;
+    }
+
+    private bool AnyNewFace(int level)
+    {
+        for (int i = 0; i < Faces.Count; i++)
+        {
+            if (MenuRules.IsNew(Faces.UnlockLevel(i), seenLevel, level)) return true;
+        }
+        return false;
+    }
+
+    // The face that unlocks soonest after this level, or -1
+    private static int NextFace(int level)
+    {
+        int next = -1;
+        for (int i = 0; i < Faces.Count; i++)
+        {
+            int unlock = Faces.UnlockLevel(i);
+            if (unlock > level && (next < 0 || unlock < Faces.UnlockLevel(next))) next = i;
+        }
+        return next;
+    }
+
+    // "AUTO  ·  14 DAMAGE", "SEMI  ·  8 x 10 DAMAGE"
+    private static string GunSummary(Gun gun)
+    {
+        string mode = gun.burst == 1 ? "AUTO" : gun.burst == 2 ? "BURST" : "SEMI";
+        string damage = gun.pellets > 1 ? $"{gun.pellets} x {gun.damage}" : gun.damage.ToString();
+        return $"{mode}  \u00B7  {damage} DAMAGE";
+    }
+
+    private int StartingSlot()
     {
         Weapon weapon = PlayerWeapon();
-        if (weapon == null) return;
-        string[] options = new string[weapon.loadout.Length];
-        for (int i = 0; i < options.Length; i++) options[i] = weapon.loadout[i].gunName.ToUpperInvariant();
-        OptionPicker.Open(button, options, weapon.PreferredStartingSlot, i =>
-        {
-            GameSettings.StartingGun = weapon.loadout[i].gunName;
-        });
-    }
-
-    // Clicking a locked face pins its preview until Customize closes or another face is picked.
-    private void PickFace(Button button)
-    {
-        int level = Launcher.myProfile.level;
-        string[] options = new string[Faces.Count];
-        for (int i = 0; i < options.Length; i++)
-        {
-            options[i] = Faces.IsUnlocked(i, level) ? Faces.Name(i) : UITheme.Option(Faces.Name(i), "LEVEL " + Faces.UnlockLevel(i));
-        }
-        OptionPicker.Open(button, options, GameSettings.Face, i =>
-        {
-            bool unlocked = Faces.IsUnlocked(i, level);
-            pinnedFace = unlocked ? -1 : i;
-            if (unlocked) GameSettings.Face = i;
-            if (inMainMenu) Launcher.PreviewFace(i);
-        }, inMainMenu ? (System.Action<int>)PreviewFaceOption : null);
-    }
-
-    private void PreviewFaceOption(int index)
-    {
-        int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
-        Launcher.PreviewFace(index >= 0 ? index : fallback);
+        return weapon != null ? weapon.PreferredStartingSlot : -1;
     }
 
     private Weapon PlayerWeapon()
@@ -372,4 +571,6 @@ public class CustomizeMenu : MenuPanel
         }
         return playerWeapon != null && playerWeapon.loadout != null && playerWeapon.loadout.Length > 0 ? playerWeapon : null;
     }
+
+    #endregion
 }
