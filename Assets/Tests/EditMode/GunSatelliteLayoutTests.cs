@@ -127,6 +127,75 @@ public class GunSatelliteLayoutTests
     }
 
     [Test]
+    public void Mount_ReascendingBeforeLandingDiscardsThePreviousFall()
+    {
+        var profile = GunHandling.For(Layout.Form.Fan);
+        GunHandling.Mount interrupted = default;
+        GunHandling.Mount fresh = default;
+        interrupted.Advance(new GunHandling.Motion { velocity = new Vector3(0f, 0f, -12f) }, profile, 0.04f);
+        foreach (float velocity in new[] { 4f, 0f, -3f })
+        {
+            var airborne = new GunHandling.Motion { velocity = new Vector3(0f, 0f, velocity) };
+            interrupted.Advance(airborne, profile, 0.04f);
+            fresh.Advance(airborne, profile, 0.04f);
+        }
+        var ground = new GunHandling.Motion { grounded = true };
+        interrupted.Advance(ground, profile, 0.02f);
+        fresh.Advance(ground, profile, 0.02f);
+        interrupted.Advance(ground, profile, 0.08f);
+        fresh.Advance(ground, profile, 0.08f);
+        Assert.Less(Quaternion.Angle(interrupted.Rotation(0f), fresh.Rotation(0f)), 0.02f);
+    }
+
+    [Test]
+    public void Mount_SprintLowersAndSlideTurnsInwardBeforeSightAlignment()
+    {
+        var profile = GunHandling.For(Layout.Form.Fan);
+        GunHandling.Mount mount = default;
+        var sprint = new GunHandling.Motion { grounded = true, sprinting = true, velocity = Vector3.up };
+        for (int i = 0; i < 20; i++) mount.Advance(sprint, profile, 0.025f);
+        Assert.Less(mount.Offset(0f).y, -0.08f);
+        var slide = new GunHandling.Motion { grounded = true, sliding = true, velocity = Vector3.up };
+        for (int i = 0; i < 20; i++) mount.Advance(slide, profile, 0.025f);
+        Assert.Less((mount.Rotation(0f) * Vector3.forward).x, -0.1f);
+        Assert.AreEqual(Vector3.zero, mount.Offset(1f));
+        Assert.AreEqual(Quaternion.identity, mount.Rotation(1f));
+    }
+
+    [TestCase("Shotgun")]
+    [TestCase("Machine Gun")]
+    [TestCase("Pistol")]
+    [TestCase("Sniper Rifle")]
+    public void WeaponPrefab_SightsAndMuzzleTrackTheAnimatedMount(string form)
+    {
+        Gun gun = UnityEditor.AssetDatabase.LoadAssetAtPath<Gun>($"Assets/ScriptableObjects/Guns/{form}.asset");
+        GameObject mount = new GameObject("Test mount");
+        try
+        {
+            mount.transform.SetPositionAndRotation(new Vector3(1f, 2f, -3f), Quaternion.Euler(15f, 65f, 8f));
+            GameObject model = Object.Instantiate(gun.prefab, mount.transform, false);
+            Transform anchor = model.transform.Find("Anchor");
+            Transform hip = model.transform.Find("States/Hip");
+            Transform ads = model.transform.Find("States/ADS");
+            Transform muzzle = model.GetComponentInChildren<LineRenderer>(true).transform;
+            GunHandling.Recoil recoil = default;
+            recoil.Apply(model.transform, Quaternion.identity);
+            anchor.localPosition = GunHandling.SightPosition(anchor, hip, ads, 1f);
+            Assert.Less(Vector3.Distance(anchor.position, ads.position), 0.0001f);
+            Vector3 restingMuzzle = muzzle.position;
+            for (int i = 0; i < 8; i++) recoil.Fire(gun, 1f);
+            recoil.Apply(model.transform, Quaternion.identity);
+            Assert.Greater(Vector3.Distance(restingMuzzle, muzzle.position), 0.01f);
+            recoil.Recover(GunHandling.For(Layout.FormOf(gun)), 4f);
+            recoil.Apply(model.transform, Quaternion.identity);
+            Assert.Less(Vector3.Distance(restingMuzzle, muzzle.position), 0.0001f);
+            anchor.localPosition = GunHandling.SightPosition(anchor, hip, ads, 0f);
+            Assert.Less(Vector3.Distance(anchor.position, hip.position), 0.0001f);
+        }
+        finally { Object.DestroyImmediate(mount); }
+    }
+
+    [Test]
     public void Pump_RacksAfterTheShotAndComesBack()
     {
         Assert.AreEqual(0f, Layout.Pump(0f));

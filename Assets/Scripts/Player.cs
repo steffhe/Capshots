@@ -96,10 +96,9 @@ public class Player : NetworkBehaviour
     // turning to match)
     public const float AimFovMultiplier = 0.6f;
 
-    private Vector3 weaponParentOrigin, weaponStance, weaponOffset, weaponAngles;
-    private Vector2 weaponTrail;
-    private float weaponHoverPhase;
-    private float weaponLandingAge = 1f, weaponLandingSpeed, weaponFallSpeed;
+    private Vector3 weaponParentOrigin, weaponStance;
+    private GunHandling.Mount weaponMount;
+    private bool handlingSprint;
     internal Quaternion WeaponHandlingRotation { get; private set; } = Quaternion.identity;
     private Manager manager;
     private Weapon weapon;
@@ -267,9 +266,25 @@ public class Player : NetworkBehaviour
         Animation = weapon == null ? 0 : KillReplayClip.PackAnimation(weapon.EnergyFraction, weapon.ReloadProgress,
             weapon.MorphProgress, weapon.PreviousForm),
         Sliding = Sliding,
+        Handling = CurrentWeaponMotion,
         Yaw = transform.eulerAngles.y,
         Crouched = Crouched || Sliding
     };
+
+    private GunHandling.Motion CurrentWeaponMotion
+    {
+        get
+        {
+            Vector3 local = transform.InverseTransformDirection(Velocity) / Mathf.Max(0.01f, WalkSpeed);
+            return new GunHandling.Motion
+            {
+                velocity = new Vector3(local.x, local.z, Velocity.y),
+                grounded = Grounded,
+                sprinting = handlingSprint,
+                sliding = Sliding,
+            };
+        }
+    }
 
     internal KillReplayClip.Pose ReplayPoseAtHit(LagCompensatedHit hit)
     {
@@ -696,6 +711,7 @@ public class Player : NetworkBehaviour
         }
 
         Velocity = velocity;
+        handlingSprint = isSprinting && Grounded && !Crouched && !Sliding;
     }
 
     // Standing on something: the controller touched ground on its last move, or there's ground just
@@ -859,36 +875,14 @@ public class Player : NetworkBehaviour
         float protectionLeft = ProtectionTimer.RemainingTime(Runner) ?? 0f;
         FeedbackUI.SpawnProtection(protectionLeft);
 
-        //Axis'
-        Vector2 moveInput = GameInput.MoveValue;
-        float hmove = moveInput.x;
-        float vmove = moveInput.y;
-
-        //Controls
-        bool sprint = GameInput.SprintWanted;
-        bool pause = GameInput.PausePressed;
-
-        //States
-        bool isgrounded = Grounded;
-        bool isSprinting = sprint && vmove > 0 && isgrounded;
-
-        //Pause
-        if (pause)
+        if (GameInput.PausePressed)
         {
             if (pauseMenu == null) pauseMenu = FindAnyObjectByType<Pause>();
             if (pauseMenu != null) pauseMenu.TogglePause();
         }
         PauseWhenBrowserReleasesMouse();
-        if (Pause.paused)
-        {
-            hmove = 0f;
-            vmove = 0f;
-            isSprinting = false;
-        }
-
-        UpdateWeaponHover(new Vector2(hmove, vmove), isSprinting && !Crouched, isgrounded);
-
-        UpdateCamera(isSprinting);
+        UpdateWeaponHover();
+        UpdateCamera();
 
         //UI Refreshes
         RefreshHealthBar();
@@ -899,7 +893,7 @@ public class Player : NetworkBehaviour
     private float smoothedFov;
 
     // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
-    private void UpdateCamera(bool isSprinting)
+    private void UpdateCamera()
     {
         // Picks up changes made in the settings menu
         baseFOV = GameSettings.Fov;
@@ -1068,41 +1062,21 @@ public class Player : NetworkBehaviour
 
     // Local viewmodel pose. Stance follows the camera height and the extra motion settles as ADS
     // aligns. Landing only reacts to an actual airborne descent.
-    private void UpdateWeaponHover(Vector2 move, bool sprinting, bool grounded)
+    private void UpdateWeaponHover()
     {
         float dt = Time.deltaTime;
         GunHandling.Profile profile = GunHandling.For(GunSatelliteLayout.FormOf(weapon.ShownGun));
-        float ease = LookRules.Ease(profile.response, dt);
-        float free = GunHandling.FreeMotion(weapon.VisualAim);
-        weaponHoverPhase += dt * profile.hoverRate;
-
-        weaponLandingAge += dt;
-        if (!grounded) weaponFallSpeed = Mathf.Max(weaponFallSpeed, -Velocity.y);
-        else if (weaponFallSpeed > 0f)
+        GunHandling.Motion motion = CurrentWeaponMotion;
+        if (Pause.paused)
         {
-            weaponLandingSpeed = weaponFallSpeed;
-            weaponLandingAge = 0f;
-            weaponFallSpeed = 0f;
+            motion.velocity.x = motion.velocity.y = 0f;
+            motion.sprinting = false;
         }
-        float landing = GunHandling.Landing(weaponLandingAge, weaponLandingSpeed, profile);
-        float slide = RenderedSlideAmount;
-        float run = sprinting ? Mathf.InverseLerp(WalkSpeed * 0.25f, WalkSpeed, HorizontalSpeed) * (1f - slide) : 0f;
+        weaponMount.Advance(motion, profile, dt);
         float drop = Sliding ? slideAmount : Crouched ? crouchAmount : 0f;
         weaponStance = Vector3.Lerp(weaponStance, Vector3.down * drop, 1f - Mathf.Exp(-dt / 0.05f));
-        weaponTrail = Vector2.Lerp(weaponTrail, move, ease);
-        weaponOffset = Vector3.Lerp(weaponOffset, new Vector3(
-            -weaponTrail.x * 0.026f - 0.055f * slide,
-            -0.012f * Mathf.Abs(weaponTrail.y) - 0.09f * run * profile.weight - 0.028f * slide,
-            -0.03f * weaponTrail.y - 0.03f * run), ease);
-        weaponAngles = Vector3.Lerp(weaponAngles, new Vector3(
-            12f * run * profile.weight + 3f * slide,
-            -7f * run - 13f * slide,
-            -3f * weaponTrail.x + 5f * run + 9f * slide), ease);
-
-        Vector3 idle = GunHandling.Hover(weaponHoverPhase) * (1f - 0.65f * Mathf.Max(run, slide));
-        Vector3 settle = Vector3.down * (0.135f * landing);
-        weaponParent.localPosition = weaponParentOrigin + weaponStance + free * (weaponOffset + idle + settle);
-        WeaponHandlingRotation = Quaternion.Euler(free * (weaponAngles + Vector3.right * (8f * landing)));
+        weaponParent.localPosition = weaponParentOrigin + weaponStance + weaponMount.Offset(weapon.VisualAim);
+        WeaponHandlingRotation = weaponMount.Rotation(weapon.VisualAim);
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly

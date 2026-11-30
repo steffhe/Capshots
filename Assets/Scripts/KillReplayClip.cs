@@ -11,7 +11,9 @@ internal sealed class KillReplayClip
     // Three tick samples per Vector3. Each integer fits exactly in a float.
     private const int AnimationOffset = WeaponOffset + (WindowTicks + 3) / 3;
     private const int TimelineOffset = AnimationOffset + WindowTicks + 1;
-    public const int DataLength = TimelineOffset + 2;
+    // One weapon-mount sample per killer tick. Pose flags share the action sample's spare bits.
+    private const int HandlingOffset = TimelineOffset + 2;
+    public const int DataLength = HandlingOffset + WindowTicks + 1;
     internal int KillerStart => (int)Frames[TimelineOffset].x;
     internal int VictimStart => (int)Frames[TimelineOffset].y;
     internal float StartTime => KillerStart * (LeadIn / WindowTicks);
@@ -117,6 +119,7 @@ internal sealed class KillReplayClip
         public float Pitch, Yaw;
         public bool Crouched, Sliding;
         public int GunForm, Animation;
+        public GunHandling.Motion Handling;
     }
 
     internal static int PackAnimation(float energy, float reload, float morph, int previousForm)
@@ -132,6 +135,18 @@ internal sealed class KillReplayClip
 
     internal int ActionsAt(int tick, bool victim)
         => ((int)Frames[AnimationOffset + tick].z >> (victim ? 9 : 0)) & 511;
+
+    internal GunHandling.Motion HandlingAt(int tick)
+    {
+        int flags = (int)Frames[AnimationOffset + tick].z >> 18;
+        return new GunHandling.Motion
+        {
+            velocity = Frames[HandlingOffset + tick],
+            grounded = (flags & 1) != 0,
+            sprinting = (flags & 2) != 0,
+            sliding = (flags & 4) != 0,
+        };
+    }
 
     public enum ContactKind { Miss, Scenery, Drone, Field }
 
@@ -332,7 +347,10 @@ internal sealed class KillReplayClip
             int sample = tick - WindowTicks + i;
             Pose attacker = i == WindowTicks ? killerNow : history.At(sample, killerNow);
             Pose defender = i == WindowTicks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
-            clip.Frames[AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation, 0f);
+            GunHandling.Motion motion = attacker.Handling;
+            int handlingFlags = (motion.grounded ? 1 : 0) | (motion.sprinting ? 2 : 0) | (motion.sliding ? 4 : 0);
+            clip.Frames[AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation, handlingFlags << 18);
+            clip.Frames[HandlingOffset + i] = motion.velocity;
             clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);
         }
         return clip;
@@ -362,7 +380,8 @@ internal sealed class KillReplayClip
         for (int i = 0; i <= WindowTicks; i++)
         {
             int sample = tick - WindowTicks + i;
-            Frames[AnimationOffset + i].z = killer.ActionsAt(sample) | (victim.ActionsAt(sample) << 9);
+            int flags = (int)Frames[AnimationOffset + i].z & ~((1 << 18) - 1);
+            Frames[AnimationOffset + i].z = flags | killer.ActionsAt(sample) | (victim.ActionsAt(sample) << 9);
         }
         var frames = new List<Vector3>(Frames);
         killer.CopyTriggers(frames, tick, false);

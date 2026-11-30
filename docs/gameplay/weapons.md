@@ -19,7 +19,7 @@ Every player carries **one transforming energy gun** with four forms (shortest r
 
 The floating viewmodel drifts at idle, lowers and tilts during a sprint, rolls inward on a slide, and dips briefly on landing. It aligns with the sights as those movements ease out during ADS. The shotgun punches back and settles slowly, the machine gun returns quickly and cycles its side modules, the pistol has a short stroke, and the sniper sends a wave along the rail.
 
-During a cell swap, clamps, rings and side modules open around the core and seat again when the fresh cell clicks into place. During form changes, a pulse travels forward as components assemble and lock. Low energy adds a quiet pulse to the gun's existing lights. The killcam shares the aim easing, firing recoil and component timing.
+During a cell swap, clamps, rings and side modules open around the core and seat again when the fresh cell clicks into place. During form changes, a pulse travels forward as components assemble and lock. Low energy adds a quiet pulse to the gun's existing lights. The killcam uses the same mount animation, aim easing, firing recoil and component timing, driven by the attacker’s recorded movement.
 
 ## Gun assets (current values)
 

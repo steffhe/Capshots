@@ -1049,7 +1049,7 @@ public class Weapon : NetworkBehaviour
         stateAds = currentWeapon.transform.Find("States/ADS");
         stateHip = currentWeapon.transform.Find("States/Hip");
         anchorCarry = weaponAnchor != null && stateHip != null && stateAds != null
-            ? weaponAnchor.localPosition - AimAnchor(VisualAim) : Vector3.zero;
+            ? weaponAnchor.localPosition - GunHandling.SightPosition(weaponAnchor, stateHip, stateAds, VisualAim) : Vector3.zero;
 
         // The HUD's form strip and form name follow the equipped form (RefreshAmmo, every frame)
     }
@@ -1190,18 +1190,12 @@ public class Weapon : NetworkBehaviour
         HideHitmark();
     }
 
-    private Vector3 AimAnchor(float blend)
-    {
-        Transform space = weaponAnchor.parent;
-        return Vector3.Lerp(space.InverseTransformPoint(stateHip.position), space.InverseTransformPoint(stateAds.position), blend);
-    }
-
     private void Aim(bool aiming, float dt)
     {
         VisualAim = GunHandling.Aim(VisualAim, aiming, ShownGun, dt);
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
         anchorCarry = Vector3.Lerp(anchorCarry, Vector3.zero, LookRules.Ease(18f, dt));
-        weaponAnchor.localPosition = AimAnchor(VisualAim) + anchorCarry;
+        weaponAnchor.localPosition = GunHandling.SightPosition(weaponAnchor, stateHip, stateAds, VisualAim) + anchorCarry;
     }
 
     private void ApplyModelRecoil(float dt)

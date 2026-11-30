@@ -76,6 +76,65 @@ public static class GunHandling
         return 1f + 0.38f * low * pulse;
     }
 
+    public static Vector3 SightPosition(Transform anchor, Transform hip, Transform ads, float aim)
+    {
+        Transform space = anchor.parent;
+        return Vector3.Lerp(space.InverseTransformPoint(hip.position), space.InverseTransformPoint(ads.position), aim);
+    }
+
+    public struct Motion
+    {
+        public Vector3 velocity; // Normalised local strafe/forward in x/y, vertical metres per second in z
+        public bool grounded, sprinting, sliding;
+    }
+
+    // Live and replay use the same state. The replay advances this at each recorded movement tick.
+    public struct Mount
+    {
+        private Vector3 offset, angles;
+        private Vector2 trail;
+        private float phase, slide, landingAge, landingSpeed, fallSpeed, idleScale, landing;
+        private bool airborne;
+
+        public void Advance(Motion motion, Profile profile, float dt)
+        {
+            float ease = LookRules.Ease(profile.response, dt);
+            phase += dt * profile.hoverRate;
+            landingAge += dt;
+            if (!motion.grounded)
+            {
+                if (!airborne || motion.velocity.z > 0f) fallSpeed = 0f;
+                airborne = true;
+                fallSpeed = Mathf.Max(fallSpeed, -motion.velocity.z);
+            }
+            else if (airborne)
+            {
+                landingSpeed = fallSpeed;
+                landingAge = 0f;
+                fallSpeed = 0f;
+                airborne = false;
+            }
+            landing = Landing(landingAge, landingSpeed, profile);
+            slide = Mathf.MoveTowards(slide, motion.sliding ? 1f : 0f, dt / (motion.sliding ? 0.1f : 0.18f));
+            float slideBlend = Mathf.SmoothStep(0f, 1f, slide);
+            Vector2 move = new Vector2(motion.velocity.x, motion.velocity.y);
+            float run = motion.sprinting ? Mathf.InverseLerp(0.25f, 1f, move.magnitude) * (1f - slideBlend) : 0f;
+            trail = Vector2.Lerp(trail, Vector2.ClampMagnitude(move, 1f), ease);
+            offset = Vector3.Lerp(offset, new Vector3(
+                -trail.x * 0.026f - 0.055f * slideBlend,
+                -0.012f * Mathf.Abs(trail.y) - 0.09f * run * profile.weight - 0.028f * slideBlend,
+                -0.03f * trail.y - 0.03f * run), ease);
+            angles = Vector3.Lerp(angles, new Vector3(
+                12f * run * profile.weight + 3f * slideBlend,
+                -7f * run - 13f * slideBlend,
+                -3f * trail.x + 5f * run + 9f * slideBlend), ease);
+            idleScale = 1f - 0.65f * Mathf.Max(run, slideBlend);
+        }
+
+        public Vector3 Offset(float aim) => FreeMotion(aim) * (offset + Hover(phase) * idleScale + Vector3.down * (0.135f * landing));
+        public Quaternion Rotation(float aim) => Quaternion.Euler(FreeMotion(aim) * (angles + Vector3.right * (8f * landing)));
+    }
+
     public struct Recoil
     {
         public float Pitch { get; private set; }
