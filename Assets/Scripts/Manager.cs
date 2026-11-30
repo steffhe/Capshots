@@ -214,6 +214,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
+        UpdateMinimap();
         UpdateLobby();
 
         if (state == GameState.Ending) return;

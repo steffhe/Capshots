@@ -51,6 +51,28 @@ public class HudRulesTests
         Assert.AreEqual(168f * 0.5f + 176f + 16f, offset - 45f, 0.001f);
     }
 
+    [Test]
+    public void RadarPoint_TurnsWithYouAndPinsFarThingsToTheEdge()
+    {
+        // Facing north (yaw 0), something 10 m north on a 40 m radar 80 units across each way: straight up, 20
+        Vector2 p = HudRules.RadarPoint(new Vector2(0f, 10f), 0f, 40f, 80f, out bool edge);
+        Assert.AreEqual(0f, p.x, 0.01f);
+        Assert.AreEqual(20f, p.y, 0.01f);
+        Assert.IsFalse(edge);
+        // Facing east (yaw 90), something east is ahead (up), something north is to the left
+        p = HudRules.RadarPoint(new Vector2(10f, 0f), 90f, 40f, 80f, out edge);
+        Assert.AreEqual(0f, p.x, 0.01f);
+        Assert.AreEqual(20f, p.y, 0.01f);
+        p = HudRules.RadarPoint(new Vector2(0f, 10f), 90f, 40f, 80f, out edge);
+        Assert.AreEqual(-20f, p.x, 0.01f);
+        Assert.AreEqual(0f, p.y, 0.01f);
+        // 80 m north-east-ish: pulled in along the same line to the edge
+        p = HudRules.RadarPoint(new Vector2(40f, 80f), 0f, 40f, 80f, out edge);
+        Assert.IsTrue(edge);
+        Assert.AreEqual(40f, p.x, 0.01f);
+        Assert.AreEqual(80f, p.y, 0.01f);
+    }
+
     [TestCase(100f, 20f, 5)]       // five shots: five segments
     [TestCase(100f, 100f / 3f, 3)] // rounding still gives three
     [TestCase(100f, 3.4f, 0)]      // 29 shots: a smooth bar

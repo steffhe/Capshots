@@ -2,7 +2,7 @@ using UnityEngine;
 
 // The arithmetic behind the combat HUD (HudFeedback, FeedbackUI, Manager.ScoreStrip), kept apart from
 // the UI so the EditMode tests can check it: the safe width on very wide screens and the safe area on
-// phones, the touch layout's clusters and top buttons, the energy meter's
+// phones, the touch layout's clusters and top buttons, the minimap's radar, the energy meter's
 // segments, health states, who the score strip compares you with, and how combat feedback is merged
 // (which hit marker a frame's hits make, which damage chevrons share a direction, when the kill sound's
 // fallback plays).
@@ -123,6 +123,23 @@ public static class HudRules
     public static int CountdownSeconds(float remaining)
     {
         return remaining <= 0f ? 0 : Mathf.CeilToInt(remaining);
+    }
+
+    #endregion
+
+    #region Minimap
+
+    // Where something 'offset' away (world x, z) sits on a square radar 'half' units from its centre to
+    // each edge, showing 'range' metres each way, turned so the way you face ('yaw', degrees) is up.
+    // Further than the edge, it's pulled in along the same line to sit on the edge.
+    public static Vector2 RadarPoint(Vector2 offset, float yaw, float range, float half, out bool atEdge)
+    {
+        float r = yaw * Mathf.Deg2Rad, cos = Mathf.Cos(r), sin = Mathf.Sin(r);
+        Vector2 p = new Vector2(offset.x * cos - offset.y * sin, offset.x * sin + offset.y * cos);
+        p *= range > 0f ? half / range : 0f;
+        float reach = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y));
+        atEdge = reach > half;
+        return atEdge ? p * (half / reach) : p;
     }
 
     #endregion

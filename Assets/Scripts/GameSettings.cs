@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
-// crosshair, the HUD's size, opacity, animations and kill feed, sprint mode, camera effects and reduced motion).
+// crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
 public static class GameSettings
 {
     #region Cached saved values
@@ -393,6 +393,15 @@ public static class GameSettings
         set { SetInt(ShowKillFeedKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
+    // A small radar in the top-left corner: you, teammates and dropped caps (never opponents). Off by default.
+    private const string ShowMinimapKey = "settings.showMinimap";
+
+    public static bool ShowMinimap
+    {
+        get => GetInt(ShowMinimapKey, 0) == 1;
+        set { SetInt(ShowMinimapKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
     public static event System.Action HudChanged;
 
     #endregion
@@ -464,6 +473,7 @@ public static class GameSettings
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
+        SetInt(ShowMinimapKey, 0);
         PlayerPrefs.Save();
         CrosshairChanged?.Invoke();
         HudChanged?.Invoke();

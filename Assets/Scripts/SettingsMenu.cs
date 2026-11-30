@@ -12,7 +12,7 @@ using UnityEngine.UI;
 //  - AUDIO & VIDEO: master, effects and music volume; graphics quality and the FPS counter; colours
 //    and reduced motion.
 //  - HUD: the crosshair's size, colour, centre dot, spread ticks (dynamic or fixed, gap, thickness)
-//    and outline, with a preview; the HUD's size, panel opacity, animations and kill feed.
+//    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
 //    pressing its row and then the new key or button.
 // Each category resets to its defaults (after a confirmation dialog). Everything saves as it changes
@@ -34,7 +34,7 @@ public class SettingsMenu : MenuPanel
     private Text xSensCaption, stickCaption;
     private Button sprintButton, qualityButton, coloursButton, crosshairColourButton;
     private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
-    private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton;
+    private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
     private readonly Image[] previewTicks = new Image[4];
@@ -491,6 +491,7 @@ public class SettingsMenu : MenuPanel
         hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
+        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates and dropped caps; never opponents", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -604,6 +605,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(crosshairOutlineButton, GameSettings.CrosshairOutline);
         UITheme.SetSwitchState(hudAnimationsButton, GameSettings.HudAnimations);
         UITheme.SetSwitchState(killFeedButton, GameSettings.ShowKillFeed);
+        UITheme.SetSwitchState(minimapButton, GameSettings.ShowMinimap);
         UITheme.SetSlider(crosshairGapSlider, GameSettings.CrosshairGap, Whole);
         UITheme.SetSlider(crosshairThicknessSlider, GameSettings.CrosshairThickness, Whole);
         UITheme.SetSlider(hudScaleSlider, GameSettings.HudScale, Percent);
