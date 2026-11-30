@@ -31,6 +31,7 @@ public partial class Manager
     private AwardStage activeAwardsStage;
     private bool showingFinishView;
     private bool showingFinalPlay;
+    internal bool EndScreenHasCursor => matchEnded && !showingFinishView;
 
     // Where the level bar starts on the results screen: the profile as the match began
     private void RememberStartingXp()
@@ -106,6 +107,23 @@ public partial class Manager
             yield return null;
         }
         Destroy(root.gameObject);
+    }
+
+    private void ClearWarmupView()
+    {
+        pendingDeathReplay = null;
+        StopReplay();
+        DeathCam.End();
+    }
+
+    private IEnumerator RevealDeployment()
+    {
+        Image black = UITheme.NewImage("Deployment Fade", MatchCanvas, Color.black, 0f);
+        UITheme.Stretch(black.rectTransform);
+        yield return null;
+        while (state == GameState.Deploying && Player.Local == null) yield return null;
+        yield return FadeImage(black, 1f, 0f, CutFadeTime);
+        Destroy(black.gameObject);
     }
 
     #endregion

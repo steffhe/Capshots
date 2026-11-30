@@ -151,6 +151,14 @@ public partial class Manager
         return a >= 0 && a == b;
     }
 
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ClearWarmupCaps()
+    {
+        foreach (CapPickup cap in caps.Values)
+            if (cap != null) Destroy(cap.gameObject);
+        caps.Clear();
+    }
+
     private void RemoveCap(int id)
     {
         if (caps.TryGetValue(id, out CapPickup cap) && cap != null) Destroy(cap.gameObject);

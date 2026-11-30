@@ -63,7 +63,7 @@ public partial class Manager
     {
         if (leftPlate == null) return;
 
-        bool showPlates = state == GameState.Starting || state == GameState.Playing || state == GameState.Ending;
+        bool showPlates = state == GameState.Starting || state == GameState.Deploying || state == GameState.Playing || state == GameState.Ending;
         SetPlateShown(leftPlate, showPlates);
         SetPlateShown(rightPlate, showPlates);
 
