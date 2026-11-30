@@ -10,8 +10,8 @@ using UnityEngine.UI;
 //  - Hits: the host confirms each target a shot or blast hurt (Weapon.RPC_HitConfirm/RPC_ShieldHit).
 //    Several can land in one frame (a shotgun or grenade catching two players), so they're merged and
 //    shown once a frame (LateUpdate): one marker for the strongest (HudFeedback.HitMarker) and one sound.
-//  - Kills: the kill sound, ring and cap shot stamp come with the host's hit confirmation (the tick of
-//    the kill), the "ELIMINATED name" line with the kill feed message (the next tick). If the
+//  - Kills: the kill sound and ring come with the hit confirmation. The Capshot stamp and
+//    "ELIMINATED name" line come with the kill feed on the next tick. If the
 //    confirmation can't arrive (the shooter's body was already gone: a trade, or a grenade thrown
 //    before dying) the kill feed plays the kill sound instead, once.
 //  - Damage: outlined chevrons point towards incoming hits, and a short red flash hugs the screen edges.
@@ -213,10 +213,10 @@ public class FeedbackUI : MonoBehaviour
         headshotClip = MakeClip("Headshot", 0.18f, t => (Tone(t, 1500f) * Decay(t, 40f) + Tone(t, 2250f) * Decay(Mathf.Max(0f, t - 0.05f), 25f) * (t > 0.05f ? 1f : 0f)) * 0.6f);
         killClip = MakeClip("Kill", 0.35f, t => (Tone(t, 880f) + Tone(t, t > 0.09f ? 1320f : 0f)) * 0.5f * Decay(t, 9f));
         pickupClip = MakeClip("Pickup", 0.2f, t => (Tone(t, t < 0.07f ? 660f : 990f) * 0.5f + Tone(t, t < 0.07f ? 1320f : 1980f) * 0.15f) * Decay(t, 12f));
-        // A cap shot kill: the kill sound's two notes plus a third higher up, and a shimmer on top
-        capshotKillClip = MakeClip("Capshot Kill", 0.6f, t =>
-            (Tone(t, 880f) + Tone(t, t > 0.07f ? 1320f : 0f) + Tone(t, t > 0.14f ? 1760f : 0f) * 0.9f) * 0.4f * Decay(t, 5.5f) +
-            Tone(t, 3520f + 220f * Mathf.Sin(2f * Mathf.PI * 18f * t)) * 0.12f * Decay(Mathf.Max(0f, t - 0.14f), 6f) * (t > 0.14f ? 1f : 0f));
+        // A quiet confirmation tone for the shooter. The spatial burst carries the metallic pop.
+        capshotKillClip = MakeClip("Capshot Confirm", 0.26f, t =>
+            (Tone(t, 1175f) * Decay(t, 19f) + Tone(t, 1760f) * Mathf.Clamp01((t - 0.07f) / 0.015f) *
+             Decay(Mathf.Max(t - 0.07f, 0f), 17f)) * 0.48f);
         deathClip = MakeDeathClip();
         // A dull knock: a shot that hit a spawn shield and did nothing
         shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 420f) * 0.7f + Tone(t, 630f) * 0.3f) * Decay(t, 45f));
@@ -285,7 +285,7 @@ public class FeedbackUI : MonoBehaviour
         // One marker and one sound for everything confirmed this frame, the strongest winning
         HudRules.HitTier tier = HudRules.TierFor(pendingHit, pendingHead, pendingKill, pendingCapshotKill);
         HudFeedback.HitMarker(tier, pendingStrength);
-        if (pendingKill) HudFeedback.Confirmed(pendingCapshotKill, true);
+        if (pendingKill) HudFeedback.ConfirmKill(pendingCapshotKill);
 
         if (pendingKill) PlayKillSound(pendingCapshotKill);
         else if (pendingHit)
@@ -304,7 +304,7 @@ public class FeedbackUI : MonoBehaviour
     private void PlayKillSound(bool capshot)
     {
         lastKillSoundAt = Time.unscaledTime;
-        if (capshot) Play(capshotKillClip, 0.42f);
+        if (capshot) Play(capshotKillClip, 0.28f);
         else Play(killClip, 0.32f);
     }
 

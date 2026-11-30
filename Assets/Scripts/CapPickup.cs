@@ -28,6 +28,7 @@ public class CapPickup : MonoBehaviour
     public bool Landed => Time.time >= landsAt;
 
     private Transform pivot;
+    private PlayerCap hatVisual;
     private Renderer[] renderers;
     private LineRenderer beam, ring;
     private static Material markerMaterial;
@@ -41,6 +42,7 @@ public class CapPickup : MonoBehaviour
     // A flight off a head: where from, when it lands, and which way it tumbles
     private bool flying;
     private Vector3 flightFrom;
+    private TrailRenderer flightTrail;
     private float launchedAt, landsAt = -1f;
     private Vector3 tumbleAxis = Vector3.right;
     private float glowIntensity;
@@ -71,7 +73,7 @@ public class CapPickup : MonoBehaviour
         pivot.SetParent(transform, false);
         pivot.localPosition = Vector3.up * FloatHeight;
         pivot.localScale = Vector3.one * 0.7f;
-        PlayerCap.Attach(pivot, color, false, hat);
+        hatVisual = PlayerCap.Attach(pivot, color, false, hat);
 
         Color beamColor = mine ? Color.white : color;
         ring = MarkerLine("Landing ring", color, Texture2D.whiteTexture);
@@ -122,6 +124,7 @@ public class CapPickup : MonoBehaviour
         ring.enabled = beam.enabled = false;
         glow.intensity = 0f;
         Fly(launchedAt);
+        flightTrail = CapshotBurst.AttachTrail(hatVisual, color);
     }
 
     // The cap tumbles along the shot direction and settles upright.
@@ -133,6 +136,7 @@ public class CapPickup : MonoBehaviour
         Vector3 rest = transform.position + Vector3.up * FloatHeight;
         pivot.position = CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, s);
         pivot.rotation = Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis);
+        if (flightTrail != null && flightTrail.emitting && s >= 0.65f) flightTrail.emitting = false;
         // A bit smaller off the head, growing to the pickup's size
         pivot.localScale = Vector3.one * Mathf.Lerp(0.6f, 0.7f, s);
     }
@@ -167,6 +171,7 @@ public class CapPickup : MonoBehaviour
     {
         if (collectedAt >= 0f) return;
         collectedAt = Time.time;
+        if (flightTrail != null) flightTrail.emitting = false;
         collectFrom = pivot.localPosition;
         if (beam != null) beam.enabled = false;
         ring.enabled = markerSize > 0f;

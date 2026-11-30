@@ -105,6 +105,13 @@ public static class HudRules
         return hit ? HitTier.Hit : HitTier.Shield;
     }
 
+    // Consecutive Capshot eliminations use the same gap as other multi-kills.
+    public static int NextCapshotChain(int previous, float gap, bool capshot)
+    {
+        if (!capshot) return 0;
+        return gap <= KillStreaks.MultiKillWindow ? previous + 1 : 1;
+    }
+
     // In normalised screen coordinates [-1, 1], only the outer 10% on each side can tint.
     public static float DamageEdgeOpacity(Vector2 position)
     {

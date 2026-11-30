@@ -121,10 +121,15 @@ public class HudFeedback : MonoBehaviour
     private Image killRing;
     private float killRingTime = -1f;
     private RectTransform stamp;
+    private Text stampWord;
+    private Image stampIcon;
+    private int capshotChain;
+    private float lastCapshotAt;
+    private float stampStartScale;
     private CanvasGroup stampGroup;
     private float stampTime = -1f;
     private const float KillRingTime = 0.4f;
-    private const float StampPop = 0.12f, StampHold = 0.75f, StampFade = 0.3f;
+    private const float StampPop = 0.13f, StampHold = 0.44f, StampFade = 0.21f;
 
     #endregion
 
@@ -145,6 +150,7 @@ public class HudFeedback : MonoBehaviour
     private void OnEnable()
     {
         markTime = killRingTime = stampTime = -1f;
+        capshotChain = 0;
         if (markImages != null) foreach (Image mark in markImages) mark.enabled = false;
         if (killRing != null) killRing.enabled = false;
         if (stamp != null) stamp.gameObject.SetActive(false);
@@ -292,20 +298,14 @@ public class HudFeedback : MonoBehaviour
         stampGroup = stampObject.GetComponent<CanvasGroup>();
         stampGroup.interactable = stampGroup.blocksRaycasts = false;
 
-        Text word = UITheme.NewText("Word", stamp, 26, UITheme.Capshot, TextAnchor.MiddleCenter);
-        word.text = "CAPSHOT";
-        UITheme.AddShadow(word, 0.8f);
-        float wordWidth = word.preferredWidth;
-        const float iconSize = 30f, iconGap = 8f;
-        float group = iconSize + iconGap + wordWidth;
-        // The word moves right by half the icon and gap, the icon sits at the group's left end
-        word.rectTransform.anchoredPosition = new Vector2((iconSize + iconGap) / 2f, 0f);
+        stampWord = UITheme.NewText("Word", stamp, 26, UITheme.Capshot, TextAnchor.MiddleCenter);
+        UITheme.AddShadow(stampWord, 0.8f);
 
-        Image icon = UITheme.NewImage("Cap", stamp, Color.white, 0f);
-        icon.sprite = FeedbackUI.CapshotIcon;
-        icon.preserveAspect = true;
-        icon.enabled = icon.sprite != null;
-        UITheme.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-group / 2f + iconSize / 2f, 0f), new Vector2(iconSize, iconSize));
+        stampIcon = UITheme.NewImage("Cap", stamp, Color.white, 0f);
+        stampIcon.sprite = FeedbackUI.CapshotIcon;
+        stampIcon.preserveAspect = true;
+        stampIcon.enabled = stampIcon.sprite != null;
+        UITheme.Place(stampIcon.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
 
         stampObject.SetActive(false);
     }
@@ -410,23 +410,44 @@ public class HudFeedback : MonoBehaviour
         hud.markTime = 0f;
     }
 
-    // A kill adds the ring, a cap shot kill the stamp as well (from FeedbackUI, with the marker)
-    public static void Confirmed(bool headshot, bool killed)
+    // Hit confirmations play the ring immediately, even when several kills merge in one frame.
+    public static void ConfirmKill(bool capshot)
     {
-        if (Instance == null || !killed || !Instance.isActiveAndEnabled) return;
         HudFeedback hud = Instance;
-        if (hud.killRing != null && (headshot || hud.stampTime < 0f || hud.killRingTime < 0f))
+        if (hud == null || hud.killRing == null || !hud.isActiveAndEnabled) return;
+        if (!capshot && hud.killRingTime >= 0f && hud.killRing.color == UITheme.Capshot) return;
+        hud.killRing.color = capshot ? UITheme.Capshot : Color.white;
+        hud.killRing.enabled = true;
+        hud.killRing.canvasRenderer.SetAlpha(1f);
+        hud.killRingTime = 0f;
+    }
+
+    // Use the ordered kill feed for the stamp so even Capshots confirmed in the same frame count.
+    public static int AnnounceKill(bool capshot)
+    {
+        HudFeedback hud = Instance;
+        if (hud == null || hud.stamp == null || !hud.isActiveAndEnabled) return 0;
+        float now = Time.unscaledTime;
+        hud.capshotChain = HudRules.NextCapshotChain(hud.capshotChain, now - hud.lastCapshotAt, capshot);
+        if (!capshot) return 0;
+        hud.lastCapshotAt = now;
+        hud.PlayCapshotStamp();
+        return hud.capshotChain;
+    }
+
+    private void PlayCapshotStamp()
+    {
+        stampStartScale = capshotChain > 1 ? 1.34f : 1.2f;
+        stampWord.text = capshotChain > 1 ? $"CAPSHOT ×{capshotChain}" : "CAPSHOT";
+        if (stampIcon.enabled)
         {
-            hud.killRing.color = headshot ? UITheme.Capshot : Color.white;
-            hud.killRing.enabled = true;
-            hud.killRing.canvasRenderer.SetAlpha(1f);
-            hud.killRingTime = 0f;
+            const float iconGroupWidth = 38f;
+            stampWord.rectTransform.anchoredPosition = new Vector2(iconGroupWidth / 2f, 0f);
+            stampIcon.rectTransform.anchoredPosition = new Vector2(-stampWord.preferredWidth / 2f - 4f, 0f);
         }
-        if (headshot && hud.stamp != null)
-        {
-            hud.stamp.gameObject.SetActive(true);
-            hud.stampTime = 0f;
-        }
+        stampTime = 0f;
+        stampGroup.alpha = 0f;
+        stamp.gameObject.SetActive(true);
     }
 
     #endregion
@@ -741,9 +762,12 @@ public class HudFeedback : MonoBehaviour
         {
             stampTime += dt;
             float t = stampTime;
-            float scale = t < StampPop ? Mathf.Lerp(1.5f, 1f, 1f - Mathf.Pow(1f - t / StampPop, 3f)) : 1f;
-            stamp.localScale = Vector3.one * scale;
-            stampGroup.alpha = t < StampPop ? t / StampPop : t < StampPop + StampHold ? 1f : 1f - (t - StampPop - StampHold) / StampFade;
+            float enter = 1f - Mathf.Pow(1f - Mathf.Clamp01(t / StampPop), 3f);
+            float fade = Mathf.Clamp01((t - StampPop - StampHold) / StampFade);
+            stamp.localScale = Vector3.one * Mathf.Lerp(stampStartScale, 1f, enter);
+            stamp.anchoredPosition = new Vector2(0f, Mathf.Lerp(54f, 64f, enter) + 8f * fade);
+            stampIcon.rectTransform.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(-18f, 0f, enter));
+            stampGroup.alpha = enter * (1f - fade);
             if (t >= StampPop + StampHold + StampFade)
             {
                 stamp.gameObject.SetActive(false);

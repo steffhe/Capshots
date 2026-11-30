@@ -49,6 +49,8 @@ public class PlayerCap : MonoBehaviour
     private bool solid;
     // The head's radius (metres), while building
     private float headRadius;
+    // The hat's root is at the head centre. Mount the flight trail where the hat sits.
+    internal Vector3 TrailAnchor => Vector3.up * headRadius;
     // How many prints this hat has made so far, while building (see Print)
     private int printCount;
 
