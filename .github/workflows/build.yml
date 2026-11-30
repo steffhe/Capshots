@@ -524,7 +524,14 @@ jobs:
   release:
     name: Publish release
     needs: [setup, ci-gate]
-    if: github.event_name == 'push' && needs.setup.outputs.release == 'true'
+    # Optional jobs (Android) may be skipped; CI Gate validates every planned job.
+    # Override the implicit success() check, which can propagate skipped ancestors.
+    if: >-
+      ${{ !cancelled() &&
+          needs.setup.result == 'success' &&
+          needs.ci-gate.result == 'success' &&
+          github.event_name == 'push' &&
+          needs.setup.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Serialize tag publication across versions. Never cancel an active deployment.
