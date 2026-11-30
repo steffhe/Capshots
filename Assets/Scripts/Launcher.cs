@@ -360,6 +360,7 @@ public partial class Launcher : MonoBehaviour
     {
         if (modeValue != null) modeValue.text = UITheme.Option("MODE", modeNames[currentmode]);
         RefreshModeCards();
+        RefreshCreateGroups();
     }
 
     // A mode card in the create tab picked
@@ -384,6 +385,7 @@ public partial class Launcher : MonoBehaviour
     private void RefreshBotsText()
     {
         if (botsValue != null) botsValue.text = UITheme.Option("BOTS", currentbots == 0 ? "OFF" : currentbots.ToString());
+        RefreshCreateGroups();
     }
 
     public void ChangeBotSkill()

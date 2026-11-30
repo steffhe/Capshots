@@ -43,7 +43,7 @@ Every menu (main menu and its tabs, settings, customize, option lists, pause men
 
 ### Main menu (`Launcher.Home`, `Launcher.Style`)
 
-A persistent top bar (PLAY / CUSTOMIZE / SETTINGS tabs, profile with level and XP bar, next-unlock chip) over the live 3D drone and scenery, with a left gradient for contrast. Home: QUICK PLAY as the primary card, then Create Match, Join Match, Shooting Range (Range Tutorial until done) and Practice as secondary cards with short descriptions. Quit is hidden on WebGL. Create: mode cards, the map card with its thumbnail, RULES (win-by, target, max players) and BOTS (count, skill) groups, CREATE LOBBY. Join: room-code field with a status line for invalid or failed codes.
+A persistent top bar (PLAY / CUSTOMIZE / SETTINGS tabs, profile with level and XP bar, next-unlock chip) over the live 3D drone and scenery, with a left gradient for contrast. Home: QUICK PLAY as the primary card, then Create Match, Join Match, Shooting Range (Range Tutorial until done) and Practice as secondary cards with short descriptions. Quit is hidden on WebGL. Create: mode cards, the map card with its thumbnail, RULES (win-by, target, max players) and BOTS (count, skill) groups, CREATE LOBBY. The groups follow the picked mode: the target reads kills or caps, Gun Game's ladder hides it, each group has a note on the mode's rules and bot behaviour, and BOT SKILL only shows while bots are on. Join: room-code field with a status line for invalid or failed codes.
 
 ### Customize (`CustomizeMenu`)
 

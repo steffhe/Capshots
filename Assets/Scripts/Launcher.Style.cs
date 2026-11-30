@@ -4,7 +4,8 @@ using UnityEngine.UI;
 // Main menu look, in the menus' design system (UITheme.Menu, UITheme.Components): a dark gradient
 // down the left behind the menu column, the profile card's level and XP (built in Launcher.Home.cs),
 // a styled room list with room-code entry, the create tab's mode cards, arena card and grouped
-// rules / bots, BACK and QUIT as quiet ghost buttons, and each tab fading in as it opens. Applied at
+// rules / bots (with mode-specific notes, BOT SKILL only while bots are on), BACK and QUIT as quiet
+// ghost buttons, and each tab fading in as it opens. Applied at
 // runtime on top of the menu scene's original layout, so the scene needn't change.
 public partial class Launcher
 {
@@ -468,18 +469,16 @@ public partial class Launcher
         mapCard.transform.SetSiblingIndex(index++);
         ((RectTransform)mapCard.transform).sizeDelta = new Vector2(CreateWidth, MapCardHeight);
 
-        // Rules and bots, side by side
+        // Rules and bots, side by side, each with a note on how the picked mode plays
         const float gap = 20f;
         float half = (CreateWidth - gap) / 2f;
-        RectTransform groups = WideBlock(anchor, "Groups", index++, 18f + 3f * (CreateRowHeight + 6f) + 4f);
+        RectTransform groups = WideBlock(anchor, "Groups", index++, 18f + 3f * (CreateRowHeight + 6f) + 4f + GroupNoteHeight);
         Transform sliderRow = killsToWinSlider != null ? killsToWinSlider.transform.parent : null;
         Transform playersRow = maxPlayersSlider != null ? maxPlayersSlider.transform.parent : null;
-        GroupColumn(groups, "RULES", 0f, half, RowOf(winByValue), sliderRow, playersRow);
+        RectTransform rules = GroupColumn(groups, "RULES", 0f, half, RowOf(winByValue), sliderRow, playersRow);
         RectTransform bots = GroupColumn(groups, "BOTS", half + gap, half, RowOf(botsValue), RowOf(botSkillValue));
-        Text note = UITheme.NewText("Note", bots, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
-        note.text = "Bots fill empty slots and leave as players join";
-        note.horizontalOverflow = HorizontalWrapMode.Wrap;
-        note.rectTransform.sizeDelta = new Vector2(half, 36f);
+        rulesNote = GroupNote(rules, half);
+        botsNote = GroupNote(bots, half);
 
         // The match's name
         if (roomnameField != null)
@@ -513,6 +512,47 @@ public partial class Launcher
 
         RefreshModeCards();
         RefreshMapCard();
+        RefreshCreateGroups();
+    }
+
+    private const float GroupNoteHeight = 36f;
+    private Text rulesNote, botsNote;
+
+    private static Text GroupNote(RectTransform column, float width)
+    {
+        Text note = UITheme.NewText("Note", column, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
+        note.horizontalOverflow = HorizontalWrapMode.Wrap;
+        note.rectTransform.sizeDelta = new Vector2(width, GroupNoteHeight);
+        return note;
+    }
+
+    // Only what matters for the picked mode and bot count: the mode's own rules under RULES, how bots
+    // behave in it under BOTS, and BOT SKILL only while there are bots. (The score row's label and
+    // Gun Game's hidden score slider are handled by RefreshWinBy.)
+    private void RefreshCreateGroups()
+    {
+        bool teams = currentmode == (int)MatchMode.TeamDeathmatch || currentmode == (int)MatchMode.TeamCapGrab;
+        bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
+        if (rulesNote != null)
+        {
+            switch ((MatchMode)currentmode)
+            {
+                case MatchMode.TeamDeathmatch: rulesNote.text = "Two auto-balanced teams · no friendly fire"; break;
+                case MatchMode.CapGrab: rulesNote.text = $"Only lethal capshots drop caps · caps vanish after {Manager.CapLifetime:0} s"; break;
+                case MatchMode.GunGame: rulesNote.text = $"{GunGameRules.KillsPerStep} kills per gun form · grenade kills don't count"; break;
+                case MatchMode.TeamCapGrab: rulesNote.text = "Grab enemy caps to score · pick up a teammate's to deny"; break;
+                default: rulesNote.text = "Every drone for itself · each kill scores"; break;
+            }
+        }
+        if (botsNote != null)
+        {
+            botsNote.text = currentbots == 0 ? "Bots off: only players join"
+                : teams ? "Bots fill both teams evenly and leave as players join"
+                : caps ? "Bots chase nearby caps and leave as players join"
+                : "Bots fill empty slots and leave as players join";
+        }
+        Transform skillRow = RowOf(botSkillValue);
+        if (skillRow != null && botsNote != null) skillRow.gameObject.SetActive(currentbots > 0);
     }
 
     // A block as wide as the create tab, at this place in its column
