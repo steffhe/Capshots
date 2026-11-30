@@ -105,13 +105,16 @@ public class PlasmaGrenade : MonoBehaviour
         return grenade;
     }
 
-    internal void SampleReplay(Vector3 shown, Vector3 direction, float remaining, float dt)
+    internal void SampleReplay(Vector3 shown, Vector3 direction, float remaining, float dt, float attachedAge, float attachedFuse)
     {
         age += dt;
         fuseLeft = remaining;
+        stuck = attachedAge >= 0f;
+        stuckAge = Mathf.Max(0f, attachedAge);
+        stuckFuse = Mathf.Max(0.05f, attachedFuse);
         velocity = direction;
         transform.position = shown;
-        if (direction.sqrMagnitude > 0.5f) visual.rotation = Quaternion.LookRotation(direction);
+        if (!stuck && direction.sqrMagnitude > 0.5f) visual.rotation = Quaternion.LookRotation(direction);
         UpdateTail(shown, dt);
         UpdateGlow();
     }

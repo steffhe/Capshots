@@ -441,8 +441,8 @@ public class DroneHands : MonoBehaviour
 
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
-        float throwing = weapon != null ? weapon.ThrowProgress : -1f;
-        float cooking = weapon != null ? weapon.CookProgress : -1f;
+        float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
+        float cooking = weapon != null ? weapon.CookProgress : ReplayClock != null ? ReplayClock.Cook : -1f;
         UpdateHeldGrenade(cooking);
 
         float time = ReplayClock != null ? ReplayClock.Time : Time.time;
@@ -521,7 +521,7 @@ public class DroneHands : MonoBehaviour
         if (!show) return;
 
         float frequency = Mathf.Lerp(4f, 16f, cooking * cooking);
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * frequency * Mathf.PI * 2f);
+        float pulse = 0.5f + 0.5f * Mathf.Sin((ReplayClock != null ? ReplayClock.Time : Time.time) * frequency * Mathf.PI * 2f);
         Color glow = Color.Lerp(color, Color.white, 0.25f + 0.35f * cooking);
         Paint(heldGrenadeRenderer, glow, glow * (3f * (0.75f + 0.5f * pulse) * (1f + cooking)));
         heldGrenade.localScale = Vector3.one * (1f + 0.25f * cooking * cooking + 0.08f * pulse);

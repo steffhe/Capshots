@@ -28,6 +28,15 @@ public partial class Manager
         private readonly Vector3[] path = new Vector3[KillReplayClip.WindowTicks + 1];
         private int firstTick, lastTick;
         private bool recorded;
+        public int? stickTick, dropTick;
+        public float stickFuse;
+
+        public void CopyStickInterval(KillReplayClip clip, int killTick)
+        {
+            if (!stickTick.HasValue) return;
+            int origin = killTick - KillReplayClip.WindowTicks;
+            clip.SetStickInterval(stickTick.Value - origin, (dropTick ?? (killTick + 1)) - origin, stickFuse);
+        }
 
         public void Record(int tick)
         {
@@ -109,13 +118,14 @@ public partial class Manager
             LiveGrenade g = liveGrenades[i];
             g.fuse -= dt;
 
-            if (g.stuckTo != null)
+            if (g.stickTick.HasValue && !g.wasStuck)
             {
-                if (g.stuckTo.Object == null || !g.stuckTo.Object.IsValid || g.stuckTo.IsDead)
+                if (g.stuckTo == null || g.stuckTo.Object == null || !g.stuckTo.Object.IsValid || g.stuckTo.IsDead)
                 {
                     // Whoever it was stuck to died first: it drops where it was
                     g.stuckTo = null;
                     g.wasStuck = true;
+                    g.dropTick = Runner.Tick.Raw;
                     g.velocity = Vector3.zero;
                 }
                 else g.position = g.stuckTo.transform.TransformPoint(g.stuckOffset);
@@ -132,6 +142,8 @@ public partial class Manager
                     g.stuckOffset = target.transform.InverseTransformPoint(point);
                     g.velocity = Vector3.zero;
                     g.fuse = PlasmaGrenadeRules.FuseAfterSticking(g.fuse);
+                    g.stickTick = Runner.Tick.Raw;
+                    g.stickFuse = g.fuse;
                     RPC_GrenadeStuck(g.body, g.number, g.ownerActor, target.ActorId, g.stuckOffset, g.fuse);
                 }
                 // Only real bounces are sent; sliding along the floor plays out the same everywhere

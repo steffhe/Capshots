@@ -269,8 +269,7 @@ public class Player : NetworkBehaviour
             weapon.MorphProgress, weapon.PreviousForm),
         Sliding = Sliding,
         Yaw = transform.eulerAngles.y,
-        Crouched = Crouched || Sliding,
-        Aiming = weapon != null && weapon.isAiming
+        Crouched = Crouched || Sliding
     };
 
     internal KillReplayClip.Pose ReplayPoseAtHit(LagCompensatedHit hit)
@@ -417,6 +416,7 @@ public class Player : NetworkBehaviour
         if (hands == null) hands = DroneHands.Attach(this, capColor);
         // Pieces floating round the gun, arranged for its form
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
+        if (HasStateAuthority) ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
         // A hat, after the layers above are set so it's drawn like the head
         PutOnHat(WornHat());
         ApplyCrouchVisuals(true);
@@ -1220,7 +1220,11 @@ public class Player : NetworkBehaviour
             bool sameBody = attackerPlayer != null && (grenade == null || (int)attackerPlayer.Object.Id.Raw == grenade.body);
             var shooterPose = sameBody ? attackerPlayer.ReplayPose : history.At(DeathTick, grenade.releasePose);
             death.replay = KillReplayClip.Capture(shooterActor, history, shooterPose, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
-            if (grenade != null) death.replay.GrenadePath = grenade.Flight();
+            if (grenade != null)
+            {
+                death.replay.GrenadePath = grenade.Flight();
+                grenade.CopyStickInterval(death.replay, DeathTick);
+            }
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
         }
         return true;

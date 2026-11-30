@@ -11,6 +11,7 @@ internal sealed class ReplayGunClock
     public float Time, Delta;
     public float LastShot = -1f;
     public bool Aiming;
+    public float Cook = -1f, Throw = -1f;
     public float Reload = -1f, Energy = 1f, CellSwapTime = 1.5f;
 }
 
@@ -18,6 +19,9 @@ internal sealed class ReplayGunClock
 internal sealed class KillReplayView : MonoBehaviour
 {
     private KillReplayClip clip;
+    private readonly float[] aimAtTick = new float[KillReplayClip.WindowTicks + 1];
+    private float startOffset;
+    private bool firstDraw = true;
     private Transform victim, body, head;
     private Player playerTemplate;
     private float stanceProgress, slideProgress;
@@ -117,7 +121,12 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
         view.BuildOverlay(canvas, killerName);
-        view.Draw(0f);
+        view.BuildAimTrack();
+        view.startOffset = final ? clip.FinalStart : clip.StartTime;
+        view.previousDrawTime = clip.StartTime;
+        while (view.nextShot < clip.Shots.Length && KillReplayClip.ShotTick(clip.Shots[view.nextShot]) < clip.KillerStart)
+            view.nextShot++;
+        view.Draw(clip.StartTime);
         view.UpdateReplayAudio();
         return view;
     }
@@ -256,9 +265,23 @@ internal sealed class KillReplayView : MonoBehaviour
         parts.ReplayClock = held.Clock;
     }
 
+    private void BuildAimTrack()
+    {
+        int start = clip.KillerStart;
+        aimAtTick[start] = start == 0 && (clip.ActionsAt(start, false) & 256) != 0 ? 1f : 0f;
+        for (int i = start; i < KillReplayClip.WindowTicks; i++)
+            aimAtTick[i + 1] = AimBlend(i, KillReplayClip.LeadIn / KillReplayClip.WindowTicks);
+    }
+
+    private float AimBlend(int tick, float dt)
+    {
+        Gun form = Form(clip.FormAt(tick, false));
+        float target = (clip.ActionsAt(tick, false) & 256) != 0 ? 1f : 0f;
+        return Mathf.Lerp(aimAtTick[tick], target, LookRules.Ease(form != null ? form.aimSpeed : 15f, dt));
+    }
+
     private void PoseAttacker(float blend)
     {
-        attacker.Clock.Aiming = blend >= 0.5f;
         if (attacker.Anchor != null && attacker.Hip != null && attacker.Ads != null)
             attacker.Anchor.position = Vector3.Lerp(attacker.Hip.position, attacker.Ads.position, blend);
     }
@@ -268,6 +291,11 @@ internal sealed class KillReplayView : MonoBehaviour
         int a = clip.AnimationAt(tick, victimGun), b = clip.AnimationAt(next, victimGun);
         held.Clock.Energy = Mathf.Lerp(a & 127, b & 127, blend) / 127f;
         held.Clock.Reload = SamplePhase(a, b, 7, blend);
+        int action = clip.ActionsAt(tick, victimGun);
+        int hand = action & 255, nextHand = clip.ActionsAt(next, victimGun) & 255;
+        held.Clock.Aiming = (action & 256) != 0;
+        held.Clock.Cook = HandPhase(hand, nextHand, 1, blend);
+        held.Clock.Throw = HandPhase(hand, nextHand, 128, blend);
         float morph = SamplePhase(a, b, 14, blend);
         int form = clip.FormAt(tick, victimGun);
         if (held.Model == null && morph >= 0f) Equip(held, ((a >> 21) & 7) - 1);
@@ -277,6 +305,14 @@ internal sealed class KillReplayView : MonoBehaviour
             held.Morph.SampleReplay(morph);
             if (morph < 0f || morph >= 1f) held.Morph = null;
         }
+    }
+
+    private static float HandPhase(int current, int next, int first, float blend)
+    {
+        int phase = current - first, following = next - first;
+        if (phase < 0 || phase > 126) return -1f;
+        if (following < phase || following > 126) return phase / 126f;
+        return Mathf.Lerp(phase, following, blend) / 126f;
     }
 
     private static float SamplePhase(int a, int b, int shift, float t)
@@ -326,7 +362,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 RecoverKick(held, shotTime);
                 Weapon.KickModel(held.Model, held.Form);
                 held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
-                    !fromVictim && aimBlend >= 0.5f && held.Form.scopeViewmodelFov > 0f, shotTime);
+                    !fromVictim && (clip.ActionsAt(KillReplayClip.ShotTick(shot), false) & 256) != 0 && held.Form.scopeViewmodelFov > 0f, shotTime);
                 PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
                 if (sounds != null) sounds.PlayShot(held.Form);
             }
@@ -413,7 +449,7 @@ internal sealed class KillReplayView : MonoBehaviour
         track.offsetMax = new Vector2(-12f, 8f);
         progress = Bar("Elapsed", track, UITheme.TextColor);
         RectTransform marker = Bar("Lethal shot", track, new Color(1f, 0.80f, 0.32f));
-        float at = KillReplayClip.LeadIn / KillReplayClip.Duration;
+        float at = Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, KillReplayClip.LeadIn);
         marker.anchorMin = new Vector2(at, 0f);
         marker.anchorMax = new Vector2(at, 1f);
         marker.offsetMin = new Vector2(-1.5f, -3f);
@@ -451,13 +487,13 @@ internal sealed class KillReplayView : MonoBehaviour
     private void Update()
     {
         float elapsed = Time.unscaledTime - startedAt;
-        if (!final && (elapsed >= KillReplayClip.Duration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
+        if (!final && (elapsed + startOffset >= KillReplayClip.Duration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
         {
             Close();
             return;
         }
         if (!final) RefreshRespawnLabel();
-        Draw(final ? KillReplayClip.FinalPlaybackTime(elapsed) : elapsed);
+        Draw(final ? KillReplayClip.FinalPlaybackTime(startOffset + elapsed) : startOffset + elapsed);
     }
 
     private void LateUpdate()
@@ -554,6 +590,8 @@ internal sealed class KillReplayView : MonoBehaviour
         Vector3 eyeA = clip.Frames[offset], eyeB = clip.Frames[offset + 3];
         Vector2 aimA = new Vector2(a.x, victimGun ? a.z : a.y);
         Vector2 aimB = new Vector2(b.x, victimGun ? b.z : b.y);
+        left = Mathf.Clamp(victimGun ? clip.VictimStart : clip.KillerStart, left, right);
+        if (left == right) { eyeA = eyeB; aimA = aimB; }
         int end = right;
         for (int i = left; i <= end; i++)
         {
@@ -585,25 +623,25 @@ internal sealed class KillReplayView : MonoBehaviour
         attacker.Clock.Delta = defender.Clock.Delta = Mathf.Max(0f, elapsed - previousDrawTime);
         attacker.Clock.Time = defender.Clock.Time = elapsed;
         previousDrawTime = elapsed;
-        progress.anchorMax = new Vector2(Mathf.Clamp01(elapsed / KillReplayClip.Duration), 1f);
+        progress.anchorMax = new Vector2(Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, elapsed), 1f);
         float frame = Mathf.Clamp01(elapsed / KillReplayClip.LeadIn) * (KillReplayClip.FrameCount - 1);
         int first = Mathf.Min(Mathf.FloorToInt(frame), KillReplayClip.FrameCount - 2);
         int offset = first * 3;
-        float blend = frame - first;
-        Vector3 fromAngles = clip.Frames[offset + 2];
-        Vector3 toAngles = clip.Frames[offset + 5];
+
         float tickTime = Mathf.Clamp(elapsed * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn), 0f, KillReplayClip.WindowTicks);
         int tick = Mathf.FloorToInt(tickTime);
         SampleAim(first, tickTime, false, out Vector3 eye, out Vector2 viewAngles);
         transform.SetPositionAndRotation(eye, Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f));
         int nextTick = Mathf.Min(tick + 1, KillReplayClip.WindowTicks);
         float victimPitch = Mathf.LerpAngle(PitchAt(tick), PitchAt(nextTick), tickTime - tick);
-        float aimBlend = Mathf.Lerp(fromAngles.x > 180f ? 1f : 0f, toAngles.x > 180f ? 1f : 0f, blend);
+        float aimBlend = AimBlend(tick, Mathf.Max(0f, elapsed - tick * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks)));
         SampleAim(first, tickTime, true, out _, out Vector2 targetAngles);
         float victimYaw = targetAngles.y;
         bool crouched = clip.VictimCrouchedAt(tick);
         bool sliding = clip.VictimSlidingAt(tick);
-        if (elapsed == 0f)
+        bool victimVisible = tick >= clip.VictimStart;
+        if (!impactPlayed && victim.gameObject.activeSelf != victimVisible) victim.gameObject.SetActive(victimVisible);
+        if (firstDraw || tick == clip.VictimStart)
         {
             stanceProgress = crouched ? 1f : 0f;
             slideProgress = sliding ? 1f : 0f;
@@ -611,6 +649,10 @@ internal sealed class KillReplayView : MonoBehaviour
         Player.AdvanceStance(ref stanceProgress, ref slideProgress, crouched, sliding, defender.Clock.Delta);
         float crouch = Mathf.SmoothStep(0f, 1f, stanceProgress);
         float aftermath = Mathf.Clamp01((elapsed - KillReplayClip.LeadIn) / KillReplayClip.Aftermath);
+        firstDraw = false;
+        int frameEnd = (first + 1) * KillReplayClip.SampleTicks;
+        int frameStart = Mathf.Max(first * KillReplayClip.SampleTicks, clip.VictimStart);
+        float blend = frameStart >= frameEnd ? 1f : Mathf.InverseLerp(frameStart, frameEnd, tickTime);
         Vector3 victimPosition = Vector3.Lerp(clip.Frames[offset + 1], clip.Frames[offset + 4], blend);
         victim.SetPositionAndRotation(victimPosition, Quaternion.Euler(0f, victimYaw, 0f));
         if (playerTemplate != null)
@@ -685,7 +727,9 @@ internal sealed class KillReplayView : MonoBehaviour
         if (projectile == null)
             projectile = PlasmaGrenade.CreateReplay(point, Color.Lerp(attacker.Color, Color.white, 0.25f));
         Vector3 velocity = (path[next] - path[first]) * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
-        projectile.SampleReplay(point, velocity, KillReplayClip.LeadIn - elapsed, attacker.Clock.Delta);
+        Vector3 stick = clip.StickInterval;
+        float attachedAge = tick >= stick.x && tick < stick.y ? (tick - stick.x) * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks) : -1f;
+        projectile.SampleReplay(point, velocity, KillReplayClip.LeadIn - elapsed, attacker.Clock.Delta, attachedAge, stick.z);
     }
 
     private void StartRagdoll(Vector3 position, float yaw)

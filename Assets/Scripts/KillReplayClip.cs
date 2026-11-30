@@ -10,7 +10,30 @@ internal sealed class KillReplayClip
     private const int WeaponOffset = LaunchOffset + 6;
     // Three tick samples per Vector3. Each integer fits exactly in a float.
     private const int AnimationOffset = WeaponOffset + (WindowTicks + 3) / 3;
-    public const int DataLength = AnimationOffset + WindowTicks + 1;
+    private const int TimelineOffset = AnimationOffset + WindowTicks + 1;
+    public const int DataLength = TimelineOffset + 2;
+    internal int KillerStart => (int)Frames[TimelineOffset].x;
+    internal int VictimStart => (int)Frames[TimelineOffset].y;
+    internal float StartTime => KillerStart * (LeadIn / WindowTicks);
+    internal float FinalStart
+    {
+        get
+        {
+            if (StartTime <= SlowMotionStart) return StartTime;
+            float low = SlowMotionStart, high = FinalDuration;
+            for (int i = 0; i < 22; i++)
+            {
+                float mid = (low + high) * 0.5f;
+                if (FinalPlaybackTime(mid) < StartTime) low = mid;
+                else high = mid;
+            }
+            return high;
+        }
+    }
+
+    internal void SetStickInterval(int start, int end, float fuse)
+        => Frames[TimelineOffset + 1] = new Vector3(start, end, fuse);
+    internal Vector3 StickInterval => Frames[TimelineOffset + 1];
     // Each trigger adds its eye, authoritative muzzle and angles/key, once for all its pellets.
     public const int MaxFrameData = DataLength + 3 * MaxShots;
     public const float LeadIn = 3f;
@@ -92,7 +115,7 @@ internal sealed class KillReplayClip
     {
         public Vector3 Eye, Position;
         public float Pitch, Yaw;
-        public bool Crouched, Sliding, Aiming;
+        public bool Crouched, Sliding;
         public int GunForm, Animation;
     }
 
@@ -107,11 +130,15 @@ internal sealed class KillReplayClip
     internal int AnimationAt(int tick, bool victim) => (int)Frames[AnimationOffset + tick][victim ? 1 : 0];
     internal static float Phase(int packed, int shift) => (((packed >> shift) & 127) - 1) / 126f;
 
+    internal int ActionsAt(int tick, bool victim)
+        => ((int)Frames[AnimationOffset + tick].z >> (victim ? 9 : 0)) & 511;
+
     public enum ContactKind { Miss, Scenery, Drone, Field }
 
     internal struct FirePose
     {
         public Vector3 Eye, Muzzle, Angles;
+        public bool AimedShot;
         public int Tick;
     }
 
@@ -121,14 +148,33 @@ internal sealed class KillReplayClip
         private readonly Pose[] poses = new Pose[Capacity];
         private readonly int[] ticks = new int[Capacity];
         private int next, count;
+        public int FirstTick(int fallback) => count == 0 ? fallback : ticks[(next - count + Capacity) % Capacity];
+
+        // Written after Weapon simulates input, independently of Player simulation order.
+        private readonly int[] actionTicks = new int[Capacity + 1];
+        private readonly int[] actions = new int[Capacity + 1];
+        public void RecordActions(int tick, bool aim, float cook, float release)
+        {
+            int index = (int)((uint)tick % (uint)actions.Length);
+            int hand = cook >= 0f ? 1 + Mathf.RoundToInt(Mathf.Clamp01(cook) * 126f) :
+                release >= 0f ? 128 + Mathf.RoundToInt(Mathf.Clamp01(release) * 126f) : 0;
+            actions[index] = hand | (aim ? 256 : 0);
+            actionTicks[index] = tick;
+        }
+
+        public int ActionsAt(int tick)
+        {
+            int index = (int)((uint)tick % (uint)actions.Length);
+            return actionTicks[index] == tick ? actions[index] : 0;
+        }
         private readonly Queue<Shot> shots = new Queue<Shot>();
 
         private readonly Queue<FirePose> triggers = new Queue<FirePose>();
 
-        public void RecordTrigger(int tick, Vector3 eye, Vector3 muzzle, float pitch, float yaw)
+        public void RecordTrigger(int tick, Vector3 eye, Vector3 muzzle, float pitch, float yaw, bool aiming)
         {
             while (triggers.Count > 0 && tick - triggers.Peek().Tick > WindowTicks) triggers.Dequeue();
-            triggers.Enqueue(new FirePose { Tick = tick, Eye = eye, Muzzle = muzzle, Angles = new Vector3(pitch, yaw, 0f) });
+            triggers.Enqueue(new FirePose { Tick = tick, AimedShot = aiming, Eye = eye, Muzzle = muzzle, Angles = new Vector3(pitch, yaw, 0f) });
         }
 
         public void CopyTriggers(List<Vector3> frames, int killTick, bool victim)
@@ -137,6 +183,11 @@ internal sealed class KillReplayClip
             {
                 int tick = pose.Tick - killTick + WindowTicks;
                 if (tick < 0 || tick > WindowTicks) continue;
+                // A cell swap can start after the trigger on the same tick.
+                int aimBit = victim ? 1 << 17 : 1 << 8;
+                Vector3 state = frames[AnimationOffset + tick];
+                state.z = pose.AimedShot ? (int)state.z | aimBit : (int)state.z & ~aimBit;
+                frames[AnimationOffset + tick] = state;
                 frames.Add(pose.Eye);
                 frames.Add(pose.Muzzle);
                 frames.Add(new Vector3(pose.Angles.x, pose.Angles.y, tick * 2 + (victim ? 1 : 0)));
@@ -174,6 +225,12 @@ internal sealed class KillReplayClip
 
         public void Record(int tick, Pose pose)
         {
+            int last = (next - 1 + Capacity) % Capacity;
+            if (count > 0 && ticks[last] == tick)
+            {
+                poses[last] = pose;
+                return;
+            }
             poses[next] = pose;
             ticks[next] = tick;
             next = (next + 1) % Capacity;
@@ -252,6 +309,10 @@ internal sealed class KillReplayClip
             Grenade = grenade
         };
 
+        int windowStart = tick - WindowTicks;
+        clip.Frames[TimelineOffset] = new Vector3(
+            Mathf.Clamp(history.FirstTick(tick) - windowStart, 0, WindowTicks),
+            Mathf.Clamp(victim.ReplayHistory.FirstTick(tick) - windowStart, 0, WindowTicks), 0f);
         Pose victimNow = victim.ReplayPose;
         for (int i = 0; i < FrameCount; i++)
         {
@@ -262,11 +323,9 @@ internal sealed class KillReplayClip
             int offset = i * 3;
             clip.Frames[offset] = last && shotOrigin.HasValue ? shotOrigin.Value : view.Eye;
             clip.Frames[offset + 1] = target.Position;
-            float targetYaw = Mathf.Repeat(target.Yaw, 360f) + (target.Crouched ? 360f : 0f);
-            // Add a full turn to carry aim/crouch flags without changing the angles.
             float pitch = last && shotAngles.HasValue ? shotAngles.Value.x : view.Pitch;
             float yaw = last && shotAngles.HasValue ? shotAngles.Value.y : view.Yaw;
-            clip.Frames[offset + 2] = new Vector3(pitch + (view.Aiming ? 360f : 0f), yaw, targetYaw);
+            clip.Frames[offset + 2] = new Vector3(pitch, yaw, target.Yaw);
         }
         for (int i = 0; i <= WindowTicks; i++)
         {
@@ -300,6 +359,11 @@ internal sealed class KillReplayClip
 
     public void CaptureShots(History killer, History victim, int tick)
     {
+        for (int i = 0; i <= WindowTicks; i++)
+        {
+            int sample = tick - WindowTicks + i;
+            Frames[AnimationOffset + i].z = killer.ActionsAt(sample) | (victim.ActionsAt(sample) << 9);
+        }
         var frames = new List<Vector3>(Frames);
         killer.CopyTriggers(frames, tick, false);
         victim.CopyTriggers(frames, tick, true);

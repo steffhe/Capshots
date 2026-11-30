@@ -206,6 +206,13 @@ public class Weapon : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
+        SimulateWeapon();
+        if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid)
+            player.ReplayHistory.RecordActions(Runner.Tick.Raw, isAiming, CookProgress, ThrowProgress);
+    }
+
+    private void SimulateWeapon()
+    {
         // Killed earlier in this same tick, the gun still fires its shot: a trade (Player.TakeDamage)
         if (player.IsDead && !player.DiedThisTick) return;
         if (!player.ReadInput(out PlayerInputData input)) return;
@@ -635,7 +642,7 @@ public class Weapon : NetworkBehaviour
         bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.InRange;
         if (recordReplay)
             player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
-                input.Pitch, input.Yaw);
+                input.Pitch, input.Yaw, isAiming);
 
         // Scenery is hit with normal physics; players with their hitboxes, rewound to where they were
         // on the shooter's screen. Player bodies' own colliders are left out.
