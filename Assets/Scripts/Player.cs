@@ -100,6 +100,7 @@ public class Player : NetworkBehaviour
     private Vector2 weaponTrail;
     private float weaponHoverPhase;
     private float weaponLandingAge = 1f, weaponLandingSpeed, weaponFallSpeed;
+    internal Quaternion WeaponHandlingRotation { get; private set; } = Quaternion.identity;
     private Manager manager;
     private Weapon weapon;
     private Look look;
@@ -1101,7 +1102,7 @@ public class Player : NetworkBehaviour
         Vector3 idle = GunHandling.Hover(weaponHoverPhase) * (1f - 0.65f * Mathf.Max(run, slide));
         Vector3 settle = Vector3.down * (0.135f * landing);
         weaponParent.localPosition = weaponParentOrigin + weaponStance + free * (weaponOffset + idle + settle);
-        weaponParent.localRotation = Quaternion.Euler(free * (weaponAngles + Vector3.right * (8f * landing)));
+        WeaponHandlingRotation = Quaternion.Euler(free * (weaponAngles + Vector3.right * (8f * landing)));
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly

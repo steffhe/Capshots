@@ -17,7 +17,8 @@ public class Sway : MonoBehaviour
 
     internal Quaternion Sample(float aim, float dt)
     {
-        Vector2 look = isMine ? GameInput.MouseLookValue + GameInput.StickLookValue * 0.5f : Vector2.zero;
+        if (!isMine) return Quaternion.identity;
+        Vector2 look = GameInput.MouseLookValue + GameInput.StickLookValue * 0.5f;
         float amount = intensity * Mathf.Lerp(1f, 0.12f, aim);
         float pitch = amount * (GameSettings.InvertY ? -look.y : look.y);
         Quaternion target = Quaternion.AngleAxis(-amount * look.x, Vector3.up) * Quaternion.AngleAxis(pitch, Vector3.right);

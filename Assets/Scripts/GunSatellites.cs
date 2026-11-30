@@ -26,7 +26,6 @@ public class GunSatellites : MonoBehaviour
     // The glowing strip along each piece's outer face, as a share of the piece's size
     private static readonly Vector3 StripScale = new Vector3(0.4f, 0.16f, 0.86f);
     private const float Glow = 2.6f;
-    // The share of a cell swap at which the fresh cell clicks in (DroneHands' Inserted)
     // Seconds the pieces take to re-form into a new form's parts, and the stagger between pieces
     private const float ReformTime = 0.45f, ReformStagger = 0.025f;
     // How tightly the pieces follow the gun's own sway and kick (higher: less trailing). They trail
