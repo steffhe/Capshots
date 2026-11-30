@@ -8,23 +8,33 @@ public static partial class UITheme
 {
     #region Palette
 
-    // The logo's blue, and lighter shades of it for hover and small text
-    public static readonly Color Accent = PlayerCap.LogoColor;
-    public static readonly Color AccentHover = new Color(0.10f, 0.55f, 0.85f);
-    public static readonly Color AccentPressed = new Color(0.01f, 0.32f, 0.52f);
-    public static readonly Color AccentText = new Color(0.45f, 0.78f, 1f);
+    // Primary cyan (#70CBFF) for main actions and selected controls, with lighter / darker shades for
+    // hover and press. Text on a cyan fill is AccentInk, the background navy.
+    public static readonly Color Accent = new Color(0.439f, 0.796f, 1f);
+    public static readonly Color AccentHover = new Color(0.58f, 0.85f, 1f);
+    public static readonly Color AccentPressed = new Color(0.30f, 0.64f, 0.85f);
+    public static readonly Color AccentText = new Color(0.439f, 0.796f, 1f);
+    public static readonly Color AccentInk = new Color(0.063f, 0.098f, 0.145f);
+    // Cyan at low opacity: a selected card's or tab's tint
+    public static readonly Color AccentTint = new Color(0.439f, 0.796f, 1f, 0.14f);
 
-    public static readonly Color TextColor = Color.white;
-    public static readonly Color MutedText = new Color(1f, 1f, 1f, 0.6f);
+    public static readonly Color TextColor = new Color(0.957f, 0.973f, 0.988f);
+    public static readonly Color MutedText = new Color(0.631f, 0.698f, 0.773f);
 
-    // Dark, slightly blue surfaces, see-through so the 3D scene still shows
-    public static readonly Color Backdrop = new Color(0.02f, 0.03f, 0.06f, 0.9f);
-    public static readonly Color Panel = new Color(0.05f, 0.07f, 0.10f, 0.94f);
-    public static readonly Color Surface = new Color(0.12f, 0.15f, 0.20f, 0.92f);
-    public static readonly Color SurfaceAlt = new Color(0.16f, 0.20f, 0.26f, 0.92f);
-    public static readonly Color Field = new Color(1f, 1f, 1f, 0.1f);
-    public static readonly Color Track = new Color(1f, 1f, 1f, 0.18f);
-    public static readonly Color Dim = new Color(0.02f, 0.03f, 0.05f, 0.85f);
+    // Mint for success / ready, orange for opponents, gold reserved for rewards and Capshots
+    public static readonly Color Success = new Color(0.459f, 0.875f, 0.792f);
+    public static readonly Color Opponent = new Color(1f, 0.651f, 0.424f);
+    public static readonly Color Reward = new Color(1f, 0.863f, 0.502f);
+
+    // Navy surfaces (#101925 / #182536 / #26374A, #425367 borders), see-through so the 3D scene still shows
+    public static readonly Color Backdrop = new Color(0.063f, 0.098f, 0.145f, 0.9f);
+    public static readonly Color Panel = new Color(0.094f, 0.145f, 0.212f, 0.95f);
+    public static readonly Color Surface = new Color(0.149f, 0.216f, 0.290f, 0.94f);
+    public static readonly Color SurfaceAlt = new Color(0.19f, 0.26f, 0.34f, 0.94f);
+    public static readonly Color Border = new Color(0.259f, 0.325f, 0.404f);
+    public static readonly Color Field = new Color(0.063f, 0.098f, 0.145f, 0.85f);
+    public static readonly Color Track = new Color(0.259f, 0.325f, 0.404f, 0.9f);
+    public static readonly Color Dim = new Color(0.035f, 0.055f, 0.085f, 0.82f);
 
     public static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGBA(c);
 
@@ -227,7 +237,7 @@ public static partial class UITheme
                 break;
             case ButtonStyle.Ghost:
                 colors.normalColor = new Color(1f, 1f, 1f, 0.04f);
-                colors.highlightedColor = Field;
+                colors.highlightedColor = new Color(1f, 1f, 1f, 0.1f);
                 colors.pressedColor = new Color(1f, 1f, 1f, 0.16f);
                 break;
             case ButtonStyle.Danger:
@@ -238,7 +248,7 @@ public static partial class UITheme
             default:
                 colors.normalColor = Surface;
                 colors.highlightedColor = SurfaceHover;
-                colors.pressedColor = AccentPressed;
+                colors.pressedColor = Border;
                 break;
         }
         // After a click the button stays selected: keep it looking normal rather than highlighted
@@ -251,7 +261,19 @@ public static partial class UITheme
 
         MenuButtonFx fx = selectable.GetComponent<MenuButtonFx>();
         if (fx == null) fx = selectable.gameObject.AddComponent<MenuButtonFx>();
-        fx.SetColor(style == ButtonStyle.Primary ? Color.white : style == ButtonStyle.Danger ? DangerText : AccentText);
+        fx.SetColor(style == ButtonStyle.Primary ? AccentInk : style == ButtonStyle.Danger ? DangerText : AccentText);
+    }
+
+    // Label colour for a button style: navy ink on the cyan primary, muted for Ghost, red for Danger
+    public static Color ButtonTextColor(ButtonStyle style)
+    {
+        switch (style)
+        {
+            case ButtonStyle.Primary: return AccentInk;
+            case ButtonStyle.Ghost: return new Color(TextColor.r, TextColor.g, TextColor.b, 0.8f);
+            case ButtonStyle.Danger: return DangerText;
+            default: return TextColor;
+        }
     }
 
     // Background plus a centred, upper-case label (muted for Ghost, red for Danger)
@@ -261,7 +283,7 @@ public static partial class UITheme
         StyleButtonBackground(button, style);
         Text label = button.GetComponentInChildren<Text>(true);
         if (label == null) return;
-        Color color = style == ButtonStyle.Ghost ? new Color(1f, 1f, 1f, 0.78f) : style == ButtonStyle.Danger ? DangerText : TextColor;
+        Color color = ButtonTextColor(style);
         StyleText(label, fontSize, color, TextAnchor.MiddleCenter);
         // Leave rich text alone: upper-casing would break its tags
         if (!label.text.Contains("<")) label.text = label.text.ToUpperInvariant();
@@ -300,8 +322,8 @@ public static partial class UITheme
 
         ColorBlock colors = input.colors;
         colors.normalColor = Field;
-        colors.highlightedColor = new Color(1f, 1f, 1f, 0.16f);
-        colors.pressedColor = colors.selectedColor = new Color(1f, 1f, 1f, 0.2f);
+        colors.highlightedColor = Surface;
+        colors.pressedColor = colors.selectedColor = SurfaceAlt;
         colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.08f;
         input.colors = colors;

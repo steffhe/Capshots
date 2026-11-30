@@ -6,7 +6,7 @@ using UnityEngine;
 // unscaled time, so it works while the game is paused or frozen at the end of a match. Only ever
 // changes the CanvasGroup's alpha and the object's scale; input works throughout. Runs as a short
 // coroutine each time it's shown, so it costs nothing in between. Added with UITheme.Reveal.
-// Local presentation only.
+// Local presentation only. With GameSettings.ReducedMotion it's a shorter fade with no scale.
 [RequireComponent(typeof(RectTransform))]
 public class MenuReveal : MonoBehaviour
 {
@@ -14,9 +14,11 @@ public class MenuReveal : MonoBehaviour
 
     private CanvasGroup group;
     private bool running;
+    private bool scaling;
 
-    private const float Duration = 0.16f;
-    private const float FromScale = 0.985f;
+    private const float Duration = 0.18f;
+    private const float ReducedDuration = 0.1f;
+    private const float FromScale = 0.97f;
 
     private void OnEnable()
     {
@@ -25,9 +27,10 @@ public class MenuReveal : MonoBehaviour
             group = GetComponent<CanvasGroup>();
             if (group == null) group = gameObject.AddComponent<CanvasGroup>();
         }
+        scaling = scale && !GameSettings.ReducedMotion;
         Apply(0f);
         running = true;
-        StartCoroutine(Play());
+        StartCoroutine(Play(GameSettings.ReducedMotion ? ReducedDuration : Duration));
     }
 
     private void OnDisable()
@@ -37,11 +40,11 @@ public class MenuReveal : MonoBehaviour
         running = false;
     }
 
-    private IEnumerator Play()
+    private IEnumerator Play(float duration)
     {
-        for (float time = 0f; time < Duration; time += Time.unscaledDeltaTime)
+        for (float time = 0f; time < duration; time += Time.unscaledDeltaTime)
         {
-            float k = time / Duration;
+            float k = time / duration;
             Apply(1f - (1f - k) * (1f - k));
             yield return null;
         }
@@ -52,6 +55,7 @@ public class MenuReveal : MonoBehaviour
     private void Apply(float k)
     {
         group.alpha = k;
-        if (scale) transform.localScale = Vector3.one * Mathf.Lerp(FromScale, 1f, k);
+        if (scaling) transform.localScale = Vector3.one * Mathf.Lerp(FromScale, 1f, k);
+        else if (scale) transform.localScale = Vector3.one;
     }
 }

@@ -1,0 +1,95 @@
+// Pure rules behind the menus' layout and cosmetic cards, kept out of the uGUI code so they can be
+// tested: the safe area as canvas anchors, how many cards fit across a grid, when a screen counts
+// as compact (small browser windows, 4:3, phones in landscape), XP progress, the next cosmetic
+// unlock, and a cosmetic card's state. Used by UITheme.Components, the Launcher and CustomizeMenu.
+public static class MenuRules
+{
+    // The design is laid out for 1920x1080; narrower or shorter screens get the compact layout
+    public const float ReferenceWidth = 1920f, ReferenceHeight = 1080f;
+    public const float CompactAspect = 1.5f;
+    public const float CompactHeight = 640f;
+
+    // The safe area (in pixels, from the bottom-left) as anchors from 0 to 1, for a full-screen
+    // rect to keep its content clear of notches and rounded corners. A broken safe area (empty, or
+    // a screen of no size) gives the whole screen.
+    public static void SafeAnchors(float x, float y, float width, float height, float screenWidth, float screenHeight,
+        out float minX, out float minY, out float maxX, out float maxY)
+    {
+        if (screenWidth <= 0f || screenHeight <= 0f || width <= 0f || height <= 0f)
+        {
+            minX = minY = 0f;
+            maxX = maxY = 1f;
+            return;
+        }
+        minX = Clamp01(x / screenWidth);
+        minY = Clamp01(y / screenHeight);
+        maxX = Clamp01((x + width) / screenWidth);
+        maxY = Clamp01((y + height) / screenHeight);
+        if (maxX <= minX) { minX = 0f; maxX = 1f; }
+        if (maxY <= minY) { minY = 0f; maxY = 1f; }
+    }
+
+    // A window narrower than 3:2 or shorter than CompactHeight pixels
+    public static bool IsCompact(float screenWidth, float screenHeight)
+    {
+        if (screenWidth <= 0f || screenHeight <= 0f) return false;
+        return screenHeight < CompactHeight || screenWidth / screenHeight < CompactAspect;
+    }
+
+    // How many cards of at least minCard wide fit across width with spacing between, from 1 to max
+    public static int Columns(float width, float minCard, float spacing, int max)
+    {
+        if (max < 1) max = 1;
+        if (minCard <= 0f) return max;
+        int columns = (int)((width + spacing) / (minCard + spacing));
+        return columns < 1 ? 1 : columns > max ? max : columns;
+    }
+
+    // How far through the level the player is, 0 to 1
+    public static float XpProgress(int xp, int level)
+    {
+        int needed = ProfileData.XpToNextLevel(level);
+        if (needed <= 0) return 1f;
+        return Clamp01((float)xp / needed);
+    }
+
+    // The next level that unlocks a hat or a face, or -1 once they're all unlocked
+    public static int NextCosmeticUnlockLevel(int level)
+    {
+        int best = -1;
+        int hat = Hats.NextUnlock(level);
+        if (hat >= 0) best = Hats.UnlockLevel(hat);
+        for (int face = 0; face < Faces.Count; face++)
+        {
+            int at = Faces.UnlockLevel(face);
+            if (at > level && (best < 0 || at < best)) best = at;
+        }
+        return best;
+    }
+
+    public enum CardState { Available, Equipped, Locked }
+
+    // A cosmetic card's lasting state (hover, focus, previewing and NEW are shown on top of it).
+    // Locked wins: a locked item is never shown as equipped, and can only be previewed.
+    public static CardState Cosmetic(bool unlocked, bool equipped)
+    {
+        if (!unlocked) return CardState.Locked;
+        return equipped ? CardState.Equipped : CardState.Available;
+    }
+
+    // Whether choosing a card equips it (rather than only previewing it)
+    public static bool CanEquip(bool unlocked) => unlocked;
+
+    // A cosmetic unlocked since the player last looked (CustomizeMenu's NEW tag)
+    public static bool IsNew(int unlockLevel, int seenLevel, int level) => unlockLevel > seenLevel && unlockLevel <= level;
+
+    // Moving between tabs with the shoulder buttons wraps round
+    public static int StepTab(int current, int delta, int count)
+    {
+        if (count <= 0) return 0;
+        int next = (current + delta) % count;
+        return next < 0 ? next + count : next;
+    }
+
+    private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+}

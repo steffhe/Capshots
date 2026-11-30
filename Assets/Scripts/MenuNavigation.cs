@@ -26,7 +26,54 @@ public class MenuNavigation : MonoBehaviour
 
     // True while the controller is what's being used in the menus (since its last press, until
     // the mouse or a finger is used)
-    public static bool UsingGamepad { get; private set; }
+    public static bool UsingGamepad
+    {
+        get => usingGamepad;
+        private set
+        {
+            if (usingGamepad == value) return;
+            usingGamepad = value;
+            DeviceChanged?.Invoke();
+        }
+    }
+    private static bool usingGamepad;
+
+    // Raised when UsingGamepad flips, so input hints (MenuInputHints) refresh without polling
+    public static event System.Action DeviceChanged;
+
+    // Open dialogs (UITheme.Dialog), topmost last. While one is open only its own controls can be
+    // selected by the controller: nothing underneath it can be reached.
+    private static readonly System.Collections.Generic.List<Transform> modals = new System.Collections.Generic.List<Transform>();
+
+    public static void PushModal(Transform root)
+    {
+        if (root == null) return;
+        modals.Remove(root);
+        modals.Add(root);
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+    }
+
+    public static void PopModal(Transform root)
+    {
+        modals.Remove(root);
+        if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null
+            && !Usable(EventSystem.current.currentSelectedGameObject))
+            EventSystem.current.SetSelectedGameObject(null);
+    }
+
+    // The topmost open dialog, or null
+    public static Transform Modal
+    {
+        get
+        {
+            for (int i = modals.Count - 1; i >= 0; i--)
+            {
+                if (modals[i] == null || !modals[i].gameObject.activeInHierarchy) { modals.RemoveAt(i); continue; }
+                return modals[i];
+            }
+            return null;
+        }
+    }
 
     private static Selectable wanted;
 
@@ -195,9 +242,13 @@ public class MenuNavigation : MonoBehaviour
 
     private static bool IsTextField(GameObject go) => go != null && go.GetComponent<InputField>() != null;
 
-    private static bool Usable(GameObject go)
+    // A control the controller may select: shown, interactable, navigable, and inside the open
+    // dialog if there is one
+    public static bool Usable(GameObject go)
     {
         if (go == null || !go.activeInHierarchy) return false;
+        Transform modal = Modal;
+        if (modal != null && !go.transform.IsChildOf(modal)) return false;
         Selectable selectable = go.GetComponent<Selectable>();
         return selectable != null && selectable.IsInteractable() && selectable.navigation.mode != Navigation.Mode.None;
     }
