@@ -344,7 +344,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             pulse = time <= 10 && time > 0;
         }
         timer.color = color;
-        if (pulse)
+        if (pulse && HudFeedback.DecorativeMotion)
         {
             if (timerPulse != null) StopCoroutine(timerPulse);
             timerPulse = StartCoroutine(PulseTimer());

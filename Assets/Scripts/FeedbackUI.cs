@@ -122,6 +122,13 @@ public class FeedbackUI : MonoBehaviour
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        GameSettings.HudChanged -= ApplyHudSettings;
+    }
+
+    // SHOW KILL FEED off hides the feed; its rows still age and go as usual
+    private void ApplyHudSettings()
+    {
+        if (killFeed != null && killFeed.gameObject.activeSelf != GameSettings.ShowKillFeed) killFeed.gameObject.SetActive(GameSettings.ShowKillFeed);
     }
 
     private void Build()
@@ -176,6 +183,9 @@ public class FeedbackUI : MonoBehaviour
         killFeed.anchorMin = killFeed.anchorMax = killFeed.pivot = new Vector2(1f, 1f);
         killFeed.anchoredPosition = new Vector2(-20f, -20f);
         killFeed.sizeDelta = new Vector2(600f, 300f);
+        GameSettings.HudChanged -= ApplyHudSettings;
+        GameSettings.HudChanged += ApplyHudSettings;
+        ApplyHudSettings();
 
         // Multi-kill and streak callouts: a big gold word high in the middle, a smaller line under it.
         // Hung from the top, under the timer, with the XP popup (Manager.Xp) a fixed gap below, so the
@@ -322,7 +332,7 @@ public class FeedbackUI : MonoBehaviour
         string reward = ui.eliminatedXp > 0 ? $"   <color={muted}>+{ui.eliminatedXp} XP</color>" : "";
         ui.eliminatedText.text = $"<color={muted}>ELIMINATED</color>   " + ui.eliminatedNames + reward;
         ui.eliminatedTime = 0f;
-        ui.eliminatedGroup.transform.localScale = Vector3.one * 1.12f;
+        ui.eliminatedGroup.transform.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1.12f : 1f);
         ui.eliminatedGroup.gameObject.SetActive(true);
     }
 

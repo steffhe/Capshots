@@ -123,6 +123,8 @@ public class HudFeedback : MonoBehaviour
     private Color crosshairColour = Color.white;
     private float crosshairSize = 1f;
     private bool showTicks = true;
+    private bool dynamicTicks = true;
+    private float extraGap;
     private float gap, kick, tickAlpha;
     private int crosshairFrame = -1;
     private const float MinGap = 7f, MaxGap = 90f;
@@ -191,6 +193,7 @@ public class HudFeedback : MonoBehaviour
     {
         if (Instance == this) Instance = null;
         GameSettings.CrosshairChanged -= ApplyCrosshairSettings;
+        GameSettings.HudChanged -= ApplyHudSettings;
     }
 
     private void Setup(RectTransform healthBar, Image healthTrack, Text healthValue, Text weaponLabel, Transform crosshair,
@@ -229,7 +232,14 @@ public class HudFeedback : MonoBehaviour
         GameSettings.CrosshairChanged -= ApplyCrosshairSettings;
         GameSettings.CrosshairChanged += ApplyCrosshairSettings;
         ApplyCrosshairSettings();
+        healthRoot = bar != null ? bar.parent as RectTransform : null;
+        ammoRoot = ammo;
+        GameSettings.HudChanged -= ApplyHudSettings;
+        GameSettings.HudChanged += ApplyHudSettings;
+        ApplyHudSettings();
     }
+
+    private RectTransform healthRoot, ammoRoot;
 
     // The spawn shield: a ring and "SHIELD 2.4" in the health panel's top right corner
     private void BuildShield(Transform health)
@@ -606,7 +616,7 @@ public class HudFeedback : MonoBehaviour
             float h = healPulse * healPulse;
             if (track != null) track.color = Color.Lerp(trackColor, TrackHit, f);
             value.color = Color.Lerp(healthColor, UITheme.Danger, f);
-            value.rectTransform.localScale = Vector3.one * (1f + 0.08f * f + 0.04f * h);
+            value.rectTransform.localScale = DecorativeMotion ? Vector3.one * (1f + 0.08f * f + 0.04f * h) : Vector3.one;
         }
         else
         {
@@ -706,7 +716,7 @@ public class HudFeedback : MonoBehaviour
         weaponPop = Mathf.Max(0f, weaponPop - dt / 0.35f);
         float p = weaponPop * weaponPop;
         // Written only when they change: an idle label leaves the canvas alone
-        Vector3 scale = Vector3.one * (1f + 0.12f * p);
+        Vector3 scale = DecorativeMotion ? Vector3.one * (1f + 0.12f * p) : Vector3.one;
         if (weaponName.rectTransform.localScale != scale) weaponName.rectTransform.localScale = scale;
         SetColor(weaponName, Color.Lerp(UITheme.HudAccent, Color.white, p));
 
@@ -808,27 +818,57 @@ public class HudFeedback : MonoBehaviour
 
     #region Crosshair
 
-    // The crosshair as the settings have it: colour, size, the dot and the spread ticks
+    // The crosshair as the settings have it: colour, size, the dot, the spread ticks (following the
+    // spread or not, their gap and thickness) and the outline
     private void ApplyCrosshairSettings()
     {
         crosshairColour = GameSettings.CrosshairColour;
         crosshairSize = GameSettings.CrosshairSize;
         showTicks = GameSettings.CrosshairTicks;
+        dynamicTicks = GameSettings.CrosshairDynamic;
+        extraGap = GameSettings.CrosshairGap;
+        bool outline = GameSettings.CrosshairOutline;
         if (dot != null)
         {
             dot.enabled = GameSettings.CrosshairDot;
             dot.color = crosshairColour;
             dot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * crosshairSize);
+            SetOutline(dot, outline);
         }
         if (ticks != null)
         {
+            float length = Mathf.Round(8f * crosshairSize);
+            float width = Mathf.Max(1f, Mathf.Round(GameSettings.CrosshairThickness * crosshairSize));
             for (int i = 0; i < ticks.Length; i++)
             {
-                float length = Mathf.Round(8f * crosshairSize), width = Mathf.Max(2f, Mathf.Round(2f * crosshairSize));
                 ticks[i].sizeDelta = i % 2 == 0 ? new Vector2(width, length) : new Vector2(length, width);
                 tickGraphics[i].color = crosshairColour;
+                SetOutline(tickGraphics[i], outline);
             }
         }
+    }
+
+    private static void SetOutline(Graphic graphic, bool on)
+    {
+        Outline outline = graphic.GetComponent<Outline>();
+        if (outline != null) outline.enabled = on;
+    }
+
+    // The HUD as the settings have it: the clusters scaled round their own corners (never the canvas,
+    // so the crosshair and its spread stay true), the form strip moved up to stay above the scaled
+    // weapon panel, and the panels' opacity
+    private void ApplyHudSettings()
+    {
+        float s = GameSettings.HudScale;
+        Vector3 scale = new Vector3(s, s, 1f);
+        if (healthRoot != null) healthRoot.localScale = scale;
+        if (ammoRoot != null) ammoRoot.localScale = scale;
+        if (strip != null)
+        {
+            strip.localScale = scale;
+            strip.anchoredPosition = new Vector2(strip.anchoredPosition.x, UITheme.HudMargin + UITheme.FormStripY * s);
+        }
+        UITheme.SetHudPanelOpacity(GameSettings.HudOpacity);
     }
 
     // The spread's reach on screen, in canvas units. The shot's direction is forward * 1000 plus up
@@ -850,7 +890,7 @@ public class HudFeedback : MonoBehaviour
             bool live = crosshairFrame >= Time.frameCount - 1;
             kick = Mathf.MoveTowards(kick, 0f, dt * 40f);
             gap = Mathf.Lerp(gap, targetGap, 1f - Mathf.Exp(-dt * 14f));
-            float distance = gap + kick + 4f;
+            float distance = (dynamicTicks ? gap + kick : MinGap) + 4f + extraGap;
             float alpha = live && showTicks ? tickAlpha : 0f;
             for (int i = 0; i < ticks.Length; i++)
             {
