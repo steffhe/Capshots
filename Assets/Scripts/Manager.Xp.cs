@@ -55,7 +55,6 @@ public partial class Manager
         ProfileData profile = Launcher.myProfile;
         // Added up for the results screen, which fills the level bar with the whole match's XP
         xpGained += amount;
-        xpReason = reason;
         int oldLevel = profile.level;
         int levelsGained = profile.AddXp(amount);
         Data.SaveProfile(profile);

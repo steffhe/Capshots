@@ -12,8 +12,24 @@ using Fusion;
 public partial class Manager
 {
     public const int VoteOptions = 3;
-    // How long the results (and the vote) stay up
-    private const float VoteTime = 15f;
+    // Host tick targets for the results screen and voting window.
+    [Networked] private TickTimer FinishViewDeadline { get; set; }
+    [Networked] private TickTimer ResultsOpen { get; set; }
+    [Networked] private TickTimer ResultsDeadline { get; set; }
+
+    private bool VoteIsOpen => VotingAvailable && ResultsOpen.Expired(Runner) && !ResultsDeadline.ExpiredOrNotRunning(Runner);
+    private bool closingResults;
+
+    private void ScheduleResults()
+    {
+        float replay = HasFinalReplay ? KillReplayClip.FinalDuration - lastKillReplay.FinalStart : 0f;
+        float awards = AwardCards > 0 ? AwardStage.Duration(AwardCards) + AwardsFadeIn + CutFadeTime : 0f;
+        float finishView = FinalPlayTime + replay + BannerTime;
+        FinishViewDeadline = TickTimer.CreateFromSeconds(Runner, finishView);
+        float opens = finishView + CutFadeTime + awards + ResultsFadeIn;
+        ResultsOpen = TickTimer.CreateFromSeconds(Runner, opens);
+        ResultsDeadline = TickTimer.CreateFromSeconds(Runner, opens + ResultsTime);
+    }
 
     // The choices: map index + 1 (in Launcher.Maps), 0 for none
     [Networked, Capacity(VoteOptions)] private NetworkArray<int> VoteMaps => default;
@@ -29,8 +45,8 @@ public partial class Manager
     private class VoteButton
     {
         public Button button;
-        public Image background;
         public Text count;
+        public int option;
     }
 
     // The next map's name, from the host, until the session's properties catch up (they go through
@@ -78,10 +94,16 @@ public partial class Manager
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     private void RPC_Vote(byte option, RpcInfo info = default)
     {
-        if (option >= VoteOptions || VoteMaps[option] == 0) return;
+        if (!VoteIsOpen || closingResults || option >= VoteOptions || VoteMaps[option] == 0) return;
         PlayerRef voter = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!voter.IsRealPlayer || !Stats.ContainsKey(voter)) return;
+        if (voter != Runner.LocalPlayer && !Runner.IsPlayerCommitted(voter)) return;
         votes[voter] = option;
+        RecountVotes();
+    }
 
+    private void RecountVotes()
+    {
         int[] counts = new int[VoteOptions];
         foreach (KeyValuePair<PlayerRef, int> vote in votes) counts[vote.Value]++;
         for (int i = 0; i < VoteOptions; i++) VoteCounts.Set(i, (byte)Mathf.Min(counts[i], 255));
@@ -91,21 +113,19 @@ public partial class Manager
     // is settled at random among the leaders)
     private int WinningVote()
     {
-        int best = -1;
-        List<int> leaders = new List<int>();
+        int[] counts = new int[VoteOptions];
         for (int i = 0; i < VoteOptions; i++)
-        {
-            if (VoteMaps[i] == 0) continue;
-            int count = VoteCounts[i];
-            if (count > best) { best = count; leaders.Clear(); }
-            if (count == best) leaders.Add(i);
-        }
+            counts[i] = VoteMaps[i] > 0 ? VoteCounts[i] : -1;
+
+        List<int> leaders = MatchResults.VoteLeaders(counts);
         return leaders.Count > 0 ? leaders[Random.Range(0, leaders.Count)] : 0;
     }
 
     // Host: loads the winning map for everyone in the session
     private void StartNextMap()
     {
+        if (closingResults || !HasStateAuthority) return;
+        closingResults = true;
         int map = VoteMaps[WinningVote()] - 1;
         MapData[] maps = Launcher.Maps;
         if (maps == null || map < 0 || map >= maps.Length)
@@ -146,106 +166,87 @@ public partial class Manager
         LoadingScreen.Show("LOADING NEXT MAP", mapName, LoadingScreen.ModeName((int)mode));
     }
 
-    // The vote, down the right of the results screen: a button for each choice with its votes, and
-    // a button to leave to the menu instead
-    private void BuildVotePanel(Transform parent)
+    private void EndResultsLobby()
+    {
+        if (!HasStateAuthority || closingResults) return;
+        closingResults = true;
+        CloseVoteControls();
+        NetworkSession.Leave();
+    }
+
+    private void BuildVotePanel(RectTransform panel)
     {
         voteButtons.Clear();
         myVote = -1;
-        // The cursor was locked for playing; the results need it to click
-        if (!TouchControls.UsingTouch)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-
-        const float width = 300f, rowHeight = 56f, gap = 10f;
-        int choices = 0;
-        for (int i = 0; i < VoteOptions; i++) if (VoteMaps[i] > 0) choices++;
-        float height = 34f + choices * (rowHeight + gap) + 12f + rowHeight;
-
-        RectTransform panel = NewLayer("Vote", new Vector2(1f, 0.5f), new Vector2(width, height), parent);
-        panel.anchoredPosition = new Vector2(-48f, 0f);
-
-        // On a panel like the XP summary's, a little bigger than the buttons
-        Image background = UITheme.NewImage("Background", panel, UITheme.Panel, UITheme.PanelRadius);
-        UITheme.Stretch(background.rectTransform);
-        background.rectTransform.offsetMin = new Vector2(-18f, -18f);
-        background.rectTransform.offsetMax = new Vector2(18f, 14f);
-        UITheme.PanelChrome(background);
-
-        Text header = UITheme.NewText("Header", panel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
-        UITheme.Row(header.rectTransform, 0f, 26f);
-        UITheme.SectionHeader(header, "VOTE FOR THE NEXT MAP");
+        ResultText(panel, "Heading", "VOTE FOR THE NEXT MAP", 24, UITheme.AccentText, 10f, 38f);
 
         MapData[] maps = Launcher.Maps;
-        float top = 34f;
-        for (int i = 0; i < VoteOptions; i++)
+        int currentMap = CurrentMapIndex();
+        for (int option = 0; option < VoteOptions; option++)
         {
-            int map = VoteMaps[i] - 1;
+            int map = VoteMaps[option] - 1;
             if (map < 0 || map >= maps.Length) continue;
-            int option = i;
-            string name = maps[map].name.ToUpperInvariant() + (map == CurrentMapIndex() ? "  <size=14>(AGAIN)</size>" : "");
-            VoteButton vote = NewVoteButton(panel, name, top, rowHeight, () => Vote(option));
-            voteButtons.Add(vote);
-            top += rowHeight + gap;
+
+            Image background = UITheme.NewImage("Map Card", panel, UITheme.Surface, UITheme.ControlRadius);
+            background.raycastTarget = true;
+            UITheme.Row(background.rectTransform, 54f + voteButtons.Count * 89f, 80f, 0.035f, 0.965f);
+            Button button = background.gameObject.AddComponent<Button>();
+            button.targetGraphic = background;
+            UITheme.StyleButtonBackground(button, UITheme.ButtonStyle.Secondary);
+            int index = option;
+            button.onClick.AddListener(() => Vote(index));
+
+            MapData data = maps[map];
+            Sprite thumbnail = Resources.Load<Sprite>($"MapThumbnails/{data.scene}");
+            if (thumbnail != null)
+            {
+                Image art = UITheme.NewImage("Map Thumbnail", background.transform, Color.white, 0f);
+                art.sprite = thumbnail;
+                art.type = Image.Type.Simple;
+                art.preserveAspect = true;
+                UITheme.Place(art.rectTransform, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(118f, 70f));
+            }
+            float left = thumbnail != null ? 0.26f : 0f;
+            string name = TextRules.Escape(data.name) + (map == currentMap ? "  <size=17>· REPLAY</size>" : "");
+            ResultText(background.transform, "Map Name", name, 25, UITheme.TextColor, 4f, 36f, left: left);
+            Text count = ResultText(background.transform, "Votes", "", 20, UITheme.AccentText, 40f, 30f, left: left);
+            voteButtons.Add(new VoteButton { button = button, count = count, option = option });
         }
-
-        VoteButton leave = NewVoteButton(panel, "LEAVE TO MENU", top + 12f, rowHeight, () => NetworkSession.Leave());
-        // Quiet for everyone; a danger button for the host, for whom it ends the session for all
-        UITheme.StyleButtonBackground(leave.button, HasStateAuthority ? UITheme.ButtonStyle.Danger : UITheme.ButtonStyle.Ghost);
-        Text leaveName = leave.background.transform.Find("Name")?.GetComponent<Text>();
-        if (leaveName != null) leaveName.color = HasStateAuthority ? UITheme.DangerText : new Color(1f, 1f, 1f, 0.78f);
-        leave.count.color = UITheme.MutedText;
-        leave.count.text = HasStateAuthority ? $"<size={UITheme.MenuCaptionSize}>ENDS IT FOR ALL</size>" : "";
-
         RefreshVotes();
-    }
-
-    private VoteButton NewVoteButton(RectTransform panel, string label, float top, float height, UnityEngine.Events.UnityAction onClick)
-    {
-        Image background = UITheme.NewImage("Choice", panel, UITheme.Surface, UITheme.ControlRadius);
-        background.raycastTarget = true;
-        UITheme.Row(background.rectTransform, top, height);
-        Button button = background.gameObject.AddComponent<Button>();
-        button.targetGraphic = background;
-        UITheme.StyleButtonBackground(button, UITheme.ButtonStyle.Secondary);
-        button.onClick.AddListener(onClick);
-
-        Text name = UITheme.NewText("Name", background.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Stretch(name.rectTransform);
-        name.rectTransform.offsetMin = new Vector2(18f, 0f);
-        name.supportRichText = true;
-        name.horizontalOverflow = HorizontalWrapMode.Overflow;
-        name.text = label;
-
-        Text count = UITheme.NewText("Votes", background.transform, 20, UITheme.AccentText, TextAnchor.MiddleRight);
-        UITheme.Stretch(count.rectTransform);
-        count.rectTransform.offsetMax = new Vector2(-18f, 0f);
-        count.supportRichText = true;
-        count.horizontalOverflow = HorizontalWrapMode.Overflow;
-
-        return new VoteButton { button = button, background = background, count = count };
     }
 
     private void Vote(int option)
     {
+        if (!VoteIsOpen || closingResults) return;
         myVote = option;
         RPC_Vote((byte)option);
         RefreshVotes();
     }
 
-    // The counts, and the player's own choice in the accent colour
+    private void CloseVoteControls()
+    {
+        foreach (VoteButton vote in voteButtons) vote.button.interactable = false;
+    }
+
     private void RefreshVotes()
     {
-        for (int i = 0; i < voteButtons.Count; i++)
+        if (voteButtons.Count == 0 || !VotingAvailable) return;
+        int highest = 0, leaders = 0;
+        foreach (VoteButton vote in voteButtons)
         {
-            VoteButton vote = voteButtons[i];
-            if (vote.button == null) continue;
-            int count = VoteCounts[i];
-            vote.count.text = count > 0 ? count.ToString() : "";
+            int count = VoteCounts[vote.option];
+            if (count > highest) { highest = count; leaders = 0; }
+            if (count == highest) leaders++;
+        }
+
+        foreach (VoteButton vote in voteButtons)
+        {
+            int count = VoteCounts[vote.option];
+            bool selected = vote.option == myVote;
+            string leading = count > 0 && count == highest ? (leaders == 1 ? "  ·  LEADING" : "  ·  TIED LEAD") : "";
+            vote.count.text = (count == 1 ? "1 VOTE" : $"{count} VOTES") + leading + (selected ? "  ·  SELECTED" : "");
             ColorBlock colors = vote.button.colors;
-            colors.normalColor = colors.selectedColor = i == myVote ? UITheme.Accent : UITheme.Surface;
+            colors.normalColor = colors.selectedColor = selected ? UITheme.SurfaceHover : UITheme.Surface;
             vote.button.colors = colors;
         }
     }

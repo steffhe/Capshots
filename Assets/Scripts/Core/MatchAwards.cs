@@ -7,6 +7,8 @@ using System.Collections.Generic;
 public static class MatchAwards
 {
     public const int MaxAwards = 4;
+    public const int MaxShowcasedPlayers = 3;
+    public const int UntouchableMinKills = 3;
     // A streak shorter than this, or fewer deaths than this, isn't worth an award
     public const int MinStreak = 3;
     public const int MinDeaths = 3;
@@ -28,7 +30,7 @@ public static class MatchAwards
     }
 
     // Up to MaxAwards, in this order, each to the player who did it most (on a tie, the one with
-    // more kills, then the first listed). An award nobody qualifies for is left out.
+    // more kills, then actor order). An award nobody qualifies for is left out.
     public static List<Award> Choose(IList<Tally> players)
     {
         List<Award> awards = new List<Award>();
@@ -51,25 +53,27 @@ public static class MatchAwards
         {
             int s = score(players[i]);
             if (s < minimum) continue;
-            if (best < 0 || s > score(players[best]) || (s == score(players[best]) && players[i].kills > players[best].kills)) best = i;
+            if (best < 0 || s > score(players[best]) || (s == score(players[best]) && WinsTie(players[i], players[best]))) best = i;
         }
         if (best < 0) return;
         awards.Add(new Award { title = title, detail = detail(score(players[best])), actor = players[best].actor, name = players[best].name });
     }
 
-    // Fewest deaths among those who got a kill (on a tie, more kills)
+    private static bool WinsTie(Tally candidate, Tally current) =>
+        candidate.kills > current.kills || (candidate.kills == current.kills && candidate.actor < current.actor);
+
+    // Zero deaths and enough kills to demonstrate participation.
     private static void AddUntouchable(List<Award> awards, IList<Tally> players)
     {
         int best = -1;
         for (int i = 0; i < players.Count; i++)
         {
-            Tally t = players[i];
-            if (t.kills < 1) continue;
-            if (best < 0 || t.deaths < players[best].deaths || (t.deaths == players[best].deaths && t.kills > players[best].kills)) best = i;
+            Tally tally = players[i];
+            if (tally.deaths != 0 || tally.kills < UntouchableMinKills) continue;
+            if (best < 0 || WinsTie(tally, players[best])) best = i;
         }
         if (best < 0) return;
-        int deaths = players[best].deaths;
-        awards.Add(new Award { title = "UNTOUCHABLE", detail = deaths == 0 ? "NEVER DIED" : deaths == 1 ? "DIED ONCE" : $"DIED {deaths} TIMES", actor = players[best].actor, name = players[best].name });
+        awards.Add(new Award { title = "UNTOUCHABLE", detail = "0 DEATHS", actor = players[best].actor, name = players[best].name });
     }
 
     // Packed for the RPC that sends them to everyone: title, detail, actor and name, one award per line

@@ -1,8 +1,8 @@
 using System.Collections;
 using UnityEngine;
 
-// Scene-local music: a quiet menu loop in the shooting range, VictoryMusic over the awards,
-// and the menu loop for results and map voting. Tracks fade under loading and follow MusicOutput.
+// Scene-local music: a quiet range loop, and one track carried across the awards and results.
+// Results without awards use the menu loop. Tracks fade under loading and follow MusicOutput.
 public class MatchMusic : MonoBehaviour
 {
     private enum Track { None, Range, Victory, Menu }

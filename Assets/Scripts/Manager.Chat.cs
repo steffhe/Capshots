@@ -9,7 +9,7 @@ public partial class Manager
     // Sent by the host when a player dies, so everyone can show it in the kill feed.
     // killer is -1 when nobody gets the kill.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak)
+    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts)
     {
         int me = LocalActor;
         // The killer's drone looks happy for a moment
@@ -41,7 +41,6 @@ public partial class Manager
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} ENDED {ChatUI.Escape(GetPlayerName(victim))}'S STREAK OF {endedStreak}");
         }
 
-        bool counts = state == GameState.Playing && !matchEnded;
         if (killer == me && victim != me)
         {
             int killXp = 0;

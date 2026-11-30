@@ -13,6 +13,7 @@ public class Pause : MonoBehaviour
 {
     public static bool paused = false;
     private bool disconnecting = false;
+    private bool confirmEndLobby;
     private Manager manager;
     // Browser builds: whether the browser had the mouse locked last frame (see Update)
     private bool wasPointerLocked;
@@ -262,6 +263,7 @@ public class Pause : MonoBehaviour
         }
 
         transform.GetChild(0).gameObject.SetActive(paused);
+        if (!paused) ResetEndLobbyConfirmation();
         // Over everything else on the screen, the end screens included
         if (paused) transform.SetAsLastSibling();
         // Resuming while dead: nothing else locks the mouse again until the next spawn (Look does it
@@ -275,8 +277,26 @@ public class Pause : MonoBehaviour
         Cursor.visible = paused || (ended && !TouchControls.UsingTouch);
     }
 
+    private UnityEngine.UI.Text LeaveLabel => transform.GetChild(0).Find("Buttons/Button")?.GetComponentInChildren<UnityEngine.UI.Text>(true);
+
+    private void ResetEndLobbyConfirmation()
+    {
+        if (!confirmEndLobby) return;
+        confirmEndLobby = false;
+        UnityEngine.UI.Text label = LeaveLabel;
+        if (label != null) label.text = "LEAVE MATCH";
+    }
+
     public void Quit()
     {
+        if (manager == null) manager = FindAnyObjectByType<Manager>();
+        if (manager != null && manager.LeavingEndsResultsLobby && !confirmEndLobby)
+        {
+            confirmEndLobby = true;
+            UnityEngine.UI.Text label = LeaveLabel;
+            if (label != null) label.text = "END LOBBY FOR EVERYONE?";
+            return;
+        }
         disconnecting = true;
         // Shuts the runner down, which then loads the main menu
         NetworkSession.Leave();
