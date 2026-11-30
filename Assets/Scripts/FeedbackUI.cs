@@ -700,19 +700,21 @@ public class FeedbackUI : MonoBehaviour
 
     #region Update
 
-    private float killFeedInset = -1f;
+    private Vector2 killFeedInset = new Vector2(-1f, -1f);
 
     private void Update()
     {
-        // On a very wide screen the kill feed keeps to the HUD's centred area (HudRules.SafeInset)
+        // The kill feed keeps to the HUD's centred area and the safe area (HudRules.EdgeInsets)
         RectTransform canvasRect = root.parent as RectTransform;
         if (canvasRect != null)
         {
-            float inset = HudRules.SafeInset(canvasRect.rect.width, canvasRect.rect.height);
-            if (!Mathf.Approximately(inset, killFeedInset))
+            HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
+                out float _, out float right, out float _, out float top);
+            Vector2 inset = new Vector2(right, top);
+            if (inset != killFeedInset)
             {
                 killFeedInset = inset;
-                killFeed.anchoredPosition = new Vector2(-20f - inset, -20f);
+                killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
             }
         }
 

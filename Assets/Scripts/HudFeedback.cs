@@ -26,8 +26,9 @@ using UnityEngine.UI;
 //    once a frame, from the host's confirmations.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
 //    live while the settings are open.
-//  - Ultrawide screens: the HUD keeps to a centred area (HudRules.SafeInset), so health and the gun
-//    stay near the crosshair.
+//  - Ultrawide screens and phones: the HUD keeps to a centred area and inside the safe area
+//    (HudRules.EdgeInsets), so health and the gun stay near the crosshair and clear of notches. With
+//    the touch controls in use the clusters shrink and the weapon cluster sits at the bottom centre.
 // Everything is safe to call when there's no HUD (static methods do nothing).
 public class HudFeedback : MonoBehaviour
 {
@@ -35,7 +36,9 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform hudRect;
     private RectTransform canvasRect;
-    private float appliedInset = -1f;
+    private Vector2 appliedCanvas = new Vector2(-1f, -1f);
+    private Rect appliedSafe;
+    private bool appliedTouch;
 
     #region Health fields
 
@@ -856,13 +859,20 @@ public class HudFeedback : MonoBehaviour
 
     // The HUD as the settings have it: the clusters scaled round their own corners (never the canvas,
     // so the crosshair and its spread stay true), the form strip moved up to stay above the scaled
-    // weapon panel, and the panels' opacity
+    // weapon panel, and the panels' opacity. With the touch controls in use the clusters shrink and
+    // the weapon cluster moves to the bottom centre, clear of the buttons (HudRules.ClusterScale).
     private void ApplyHudSettings()
     {
-        float s = GameSettings.HudScale;
+        appliedTouch = TouchControls.UsingTouch;
+        float s = HudRules.ClusterScale(GameSettings.HudScale, appliedTouch);
         Vector3 scale = new Vector3(s, s, 1f);
         if (healthRoot != null) healthRoot.localScale = scale;
-        if (ammoRoot != null) ammoRoot.localScale = scale;
+        if (ammoRoot != null)
+        {
+            ammoRoot.localScale = scale;
+            if (appliedTouch) UITheme.Place(ammoRoot, new Vector2(0.5f, 0f), new Vector2(0f, UITheme.HudMargin), ammoRoot.sizeDelta);
+            else UITheme.Place(ammoRoot, new Vector2(1f, 0f), new Vector2(-UITheme.HudMargin, UITheme.HudMargin), ammoRoot.sizeDelta);
+        }
         if (strip != null)
         {
             strip.localScale = scale;
@@ -1015,24 +1025,29 @@ public class HudFeedback : MonoBehaviour
     private void Update()
     {
         float dt = Time.unscaledDeltaTime;
-        KeepToSafeWidth();
+        KeepToSafeArea();
+        if (TouchControls.UsingTouch != appliedTouch) ApplyHudSettings();
         UpdateHealth(dt);
         UpdateWeapon(dt);
         UpdateCrosshair(dt);
     }
 
-    // On a very wide screen the HUD keeps to a centred area (HudRules.SafeInset). Only for the HUD's
-    // usual full-screen stretch; set only when the screen's shape changes.
-    private void KeepToSafeWidth()
+    // The HUD keeps to a centred area on a very wide screen and inside a phone's safe area
+    // (HudRules.EdgeInsets). Only for the HUD's usual full-screen stretch; set only when the screen's
+    // shape or safe area changes.
+    private void KeepToSafeArea()
     {
         if (hudRect == null || canvasRect == null) return;
         if (hudRect.anchorMin.x != 0f || hudRect.anchorMax.x != 1f) return;
         Rect canvas = canvasRect.rect;
-        float inset = HudRules.SafeInset(canvas.width, canvas.height);
-        if (Mathf.Approximately(inset, appliedInset)) return;
-        appliedInset = inset;
-        hudRect.offsetMin = new Vector2(inset, hudRect.offsetMin.y);
-        hudRect.offsetMax = new Vector2(-inset, hudRect.offsetMax.y);
+        Rect safe = Screen.safeArea;
+        if (canvas.size == appliedCanvas && safe == appliedSafe) return;
+        appliedCanvas = canvas.size;
+        appliedSafe = safe;
+        HudRules.EdgeInsets(canvas.width, canvas.height, Screen.width, Screen.height, safe,
+            out float left, out float right, out float bottom, out float top);
+        hudRect.offsetMin = new Vector2(left, bottom);
+        hudRect.offsetMax = new Vector2(-right, -top);
     }
 
     // Setting a value only when it changes, so steady readouts don't make the canvas redraw them

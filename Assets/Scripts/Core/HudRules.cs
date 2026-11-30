@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // The arithmetic behind the combat HUD (HudFeedback, FeedbackUI, Manager.ScoreStrip), kept apart from
-// the UI so the EditMode tests can check it: the safe width on very wide screens, the energy meter's
+// the UI so the EditMode tests can check it: the safe width on very wide screens and the safe area on
+// phones, the touch layout's clusters and top buttons, the energy meter's
 // segments, health states, who the score strip compares you with, and how combat feedback is merged
 // (which hit marker a frame's hits make, which damage chevrons share a direction, when the kill sound's
 // fallback plays).
@@ -21,6 +22,42 @@ public static class HudRules
         if (width <= 0f || height <= 0f || maxAspect <= 0f) return 0f;
         float allowed = height * maxAspect;
         return width > allowed ? (width - allowed) * 0.5f : 0f;
+    }
+
+    // How far in from each edge the HUD sits, in canvas units: the ultrawide inset at the sides, and
+    // wherever the screen's safe area (a phone's notch or rounded corners, in pixels) cuts in further
+    public static void EdgeInsets(float canvasWidth, float canvasHeight, float screenWidth, float screenHeight, Rect safe,
+        out float left, out float right, out float bottom, out float top)
+    {
+        float side = SafeInset(canvasWidth, canvasHeight);
+        left = right = side;
+        bottom = top = 0f;
+        if (screenWidth <= 0f || screenHeight <= 0f) return;
+        float sx = canvasWidth / screenWidth, sy = canvasHeight / screenHeight;
+        left = Mathf.Max(side, safe.xMin * sx);
+        right = Mathf.Max(side, (screenWidth - safe.xMax) * sx);
+        bottom = Mathf.Max(0f, safe.yMin * sy);
+        top = Mathf.Max(0f, (screenHeight - safe.yMax) * sy);
+    }
+
+    #endregion
+
+    #region Touch layout
+
+    // With the on-screen controls the HUD's clusters shrink a little, and the weapon cluster moves to
+    // the bottom centre, clear of the fire, jump and crouch buttons in the bottom-right corner
+    public const float TouchClusterScale = 0.85f;
+
+    public static float ClusterScale(float setting, bool touch)
+    {
+        return touch ? setting * TouchClusterScale : setting;
+    }
+
+    // Half the score strip's widest span plus a touch button's radius and a gap: how far either side of
+    // the top centre the touch pause and scoreboard buttons sit so they never cover the strip
+    public static float TopButtonOffset(float clockWidth, float sideWidth, float buttonRadius, float gap)
+    {
+        return clockWidth * 0.5f + sideWidth + buttonRadius + gap;
     }
 
     #endregion
