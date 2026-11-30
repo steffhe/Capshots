@@ -123,10 +123,13 @@ public class GunMorph : MonoBehaviour
                 if (newModel != null && t.parent != null && t.parent.name == GunModel.GroupName)
                 {
                     part.staged = true;
-                    part.start = StagedStart;
-                    part.end = LockStart;
+                    // Assemble from the receiver out, with the front seating just before the lock.
+                    float reach = Mathf.InverseLerp(GunDesign.CorePosition.z, 3.5f, part.toPosition.z);
+                    part.start = StagedStart + 0.11f * reach;
+                    part.end = Mathf.Lerp(0.71f, LockStart, reach);
                     // Lifts the way it sits in the new form, or in the old one if it's tucking away
                     part.release = !newModel.IsCollapsed(r.name) || oldModel == null ? newModel.ReleaseOf(r.name) : oldModel.ReleaseOf(r.name);
+                    part.release *= GunHandling.For(newModel.Form).assembly;
                 }
             }
             else

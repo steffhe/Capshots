@@ -186,9 +186,6 @@ public class HoverVisuals : MonoBehaviour
         if (glowLight != null) glowLight.color = color;
     }
 
-    // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
-    public float Suspension => cushion;
-
     private void LateUpdate()
     {
         float dt = Time.deltaTime;

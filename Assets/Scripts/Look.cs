@@ -223,7 +223,11 @@ public class Look : MonoBehaviour
         // crosshair without moving it off where shots go; the gun takes the up and sideways kick.
         Vector3 shake = KillPunch() + FireShake();
         cam.localRotation = camCenter * Quaternion.AngleAxis(Pitch, -Vector3.right) * Quaternion.Euler(0f, 0f, shake.z);
-        weapon.rotation = cam.rotation * Quaternion.Euler(-shake.x, shake.y, 0f);
+        // Compose the locomotion pose here, after the newest look and shake, so the camera update
+        // does not replace the weapon's sprint, slide or landing tilt.
+        Quaternion handling = owner != null ? owner.WeaponHandlingRotation : Quaternion.identity;
+        weapon.rotation = cam.rotation * Quaternion.Euler(-shake.x, shake.y, 0f) * handling;
+        if (weaponComponent != null) weaponComponent.UpdateMuzzleFlash();
     }
 
     // Shakes the view for a moment: strength is the first swing, in degrees

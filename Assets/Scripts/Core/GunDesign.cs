@@ -55,6 +55,7 @@ public static class GunDesign
         Stock,      // floats behind the rear cap, kicked back by a shot
         Vent,       // glows with the machine gun's heat, the shotgun's recharge
         Line,       // the energy channels; a pulse runs along them with a sniper shot
+        CoreClamp,  // opens along the receiver before the energy cell comes out
     }
 
     public struct Part
@@ -107,9 +108,9 @@ public static class GunDesign
     // and the front assembly lift away from the receiver before moving), and which way
     public static Vector3 ReleaseOffset(Part part)
     {
-        if (part.shared && part.motion != Motion.CoreRing && !part.name.StartsWith("Core Clamp")) return Vector3.zero;
+        if (part.shared && part.motion != Motion.CoreRing && part.motion != Motion.CoreClamp) return Vector3.zero;
         Vector3 away = new Vector3(part.position.x - X, part.position.y - CorePosition.y, 0f);
-        if (part.name.StartsWith("Core Clamp")) away = new Vector3(0f, 0f, part.position.z - CorePosition.z);
+        if (part.motion == Motion.CoreClamp) away = new Vector3(0f, 0f, part.position.z - CorePosition.z);
         else if (part.side != 0) away = new Vector3(part.side, 0f, 0f);
         else if (away.sqrMagnitude < 1e-6f) away = new Vector3(0f, 0f, part.position.z >= CorePosition.z ? 1f : -1f);
         return away.normalized * Release;
@@ -166,8 +167,8 @@ public static class GunDesign
 
         // The energy core (the cell that's swapped on reload), its clamps, and two rings floating round it
         Add(parts, P("Core", Shape.Cylinder, Finish.Glow, CorePosition, new Vector3(CoreDiameter, CoreDiameter, CoreLength), Motion.Core), true);
-        Add(parts, P("Core Clamp Rear", Shape.Ring, Finish.Gunmetal, new Vector3(X, CorePosition.y, 1.178f), new Vector3(0.118f, 0.118f, 0.03f)), true);
-        Add(parts, P("Core Clamp Front", Shape.Ring, Finish.Gunmetal, new Vector3(X, CorePosition.y, 1.322f), new Vector3(0.118f, 0.118f, 0.03f)), true);
+        Add(parts, P("Core Clamp Rear", Shape.Ring, Finish.Gunmetal, new Vector3(X, CorePosition.y, 1.178f), new Vector3(0.118f, 0.118f, 0.03f), Motion.CoreClamp), true);
+        Add(parts, P("Core Clamp Front", Shape.Ring, Finish.Gunmetal, new Vector3(X, CorePosition.y, 1.322f), new Vector3(0.118f, 0.118f, 0.03f), Motion.CoreClamp), true);
         Add(parts, P("Core Ring A", Shape.Ring, Finish.Glow, new Vector3(X, CorePosition.y, 1.218f), new Vector3(0.13f, 0.13f, 0.014f), Motion.CoreRing), true);
         Add(parts, P("Core Ring B", Shape.Ring, Finish.Glow, new Vector3(X, CorePosition.y, 1.282f), new Vector3(0.13f, 0.13f, 0.014f), Motion.CoreRing), true);
 

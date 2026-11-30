@@ -26,8 +26,6 @@ public class GunSatellites : MonoBehaviour
     // The glowing strip along each piece's outer face, as a share of the piece's size
     private static readonly Vector3 StripScale = new Vector3(0.4f, 0.16f, 0.86f);
     private const float Glow = 2.6f;
-    // The share of a cell swap at which the fresh cell clicks in (DroneHands' Inserted)
-    private const float CellIn = 0.58f;
     // Seconds the pieces take to re-form into a new form's parts, and the stagger between pieces
     private const float ReformTime = 0.45f, ReformStagger = 0.025f;
     // How tightly the pieces follow the gun's own sway and kick (higher: less trailing). They trail
@@ -64,7 +62,6 @@ public class GunSatellites : MonoBehaviour
 
     private float spin, spinSpeed = RestSpin;
     private float seenShotTime = -1f;
-    private float aim;
     private float phase;
     private Color color = Color.white;
     private float shownGlow = -1f;
@@ -87,7 +84,7 @@ public class GunSatellites : MonoBehaviour
     private Gun CurrentForm => weapon != null ? weapon.ShownGun : displayForm;
     private bool Dead => player != null && player.IsDead;
     private float LastShotTime => weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : displayShotTime;
-    private bool Aiming => weapon != null ? weapon.isAiming : ReplayClock != null && ReplayClock.Aiming;
+    private float Aim => weapon != null ? weapon.VisualAim : ReplayClock != null ? ReplayClock.Aim : 0f;
     private float ReloadProgress => weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
     private float EnergyFraction => weapon != null ? weapon.EnergyFraction : ReplayClock != null ? ReplayClock.Energy : 1f;
 
@@ -369,7 +366,8 @@ public class GunSatellites : MonoBehaviour
         }
         spinSpeed = Mathf.Lerp(spinSpeed, RestSpin, 1f - Mathf.Exp(-dt * SpinDown));
         spin = Mathf.Repeat(spin + spinSpeed * dt, Mathf.PI * 2f);
-        aim = Mathf.MoveTowards(aim, Aiming ? 1f : 0f, dt * 5f);
+        float aim = Aim;
+        GunHandling.Profile handling = GunHandling.For(form);
 
         GunSatelliteLayout.Motion motion = new GunSatelliteLayout.Motion
         {
@@ -381,12 +379,14 @@ public class GunSatellites : MonoBehaviour
 
         // The cell swap: loose from when the spent cell comes out until the fresh one clicks in
         float reload = ReloadProgress;
-        float loose = reload >= 0f ? Ease(0f, 0.15f, reload) * (1f - Ease(CellIn - 0.02f, CellIn + 0.03f, reload)) : 0f;
+        float loose = GunHandling.CellOpening(reload, DroneHands.Inserted);
         float drift = shape.body.size.x * 0.5f;
 
-        // Dimmer as the energy runs down, and almost dark while the cell is out
+        // A gentle low-energy pulse. The strips go dark as the cell comes out.
         ApplyMaterials();
-        Paint(Mathf.Lerp(0.3f + 0.7f * EnergyFraction, 0.15f, loose));
+        float energy = EnergyFraction;
+        float pulse = reload < 0f ? GunHandling.LowPowerPulse(energy, now, handling) : 1f;
+        Paint(Mathf.Lerp((0.3f + 0.7f * energy) * pulse, 0.15f, loose));
 
         float trail = 1f - Mathf.Exp(-dt * TrailRate);
         // Sizes are in the gun model's units; the pieces hang off this holder, which may be scaled differently
@@ -413,7 +413,7 @@ public class GunSatellites : MonoBehaviour
                 Vector3 away = outward * (1f + 0.35f * Mathf.Sin(t * 1.7f + i * 2f))
                     + round * (0.5f * Mathf.Sin(t * 1.3f + i * 3.1f))
                     + Vector3.forward * (0.5f * Mathf.Sin(t * 1.1f + i));
-                position += away * (drift * loose);
+                position += away * (drift * loose * handling.opening);
                 rotation *= Quaternion.Euler(Mathf.Sin(t * 2.3f + i) * 50f * loose, Mathf.Sin(t * 1.9f + i * 2f) * 50f * loose, 0f);
                 // However it's turned, the whole piece stays out of the gun's body
                 position = Vector3.Lerp(position, ClearOfBody(position, size, i), loose);
@@ -462,7 +462,7 @@ public class GunSatellites : MonoBehaviour
                 aim = aim,
                 reload = reload,
                 loose = loose,
-                energy = EnergyFraction,
+                energy = energy,
                 color = color,
                 ghost = player != null && player.IsProtected,
                 ghostAlpha = player != null ? player.protectionAlpha : 1f,

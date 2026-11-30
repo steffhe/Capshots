@@ -495,7 +495,9 @@ public class DroneHands : MonoBehaviour
         // Short bumps: the cell clicking home, and the tap on top
         float click = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - Inserted) / 0.07f));
         float tap = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - (Tap - 0.02f)) / 0.06f));
-        Quaternion rotation = Quaternion.Euler(-14f * tip - 5f * click + 4f * tap, 0f, 28f * tip);
+        GunModel model = tintedGun != null ? tintedGun.GetComponent<GunModel>() : null;
+        GunHandling.Profile handling = GunHandling.For(model != null ? model.Form : GunSatelliteLayout.Form.Tight);
+        Quaternion rotation = Quaternion.Euler(-14f * tip * handling.weight - 5f * click + 4f * tap, 0f, 28f * tip * handling.opening);
 
         Vector3 pivot = localGrips[0];
         gunDesign.localRotation = rotation;
