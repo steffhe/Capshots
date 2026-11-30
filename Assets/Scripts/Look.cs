@@ -227,6 +227,7 @@ public class Look : MonoBehaviour
         // does not replace the weapon's sprint, slide or landing tilt.
         Quaternion handling = owner != null ? owner.WeaponHandlingRotation : Quaternion.identity;
         weapon.rotation = cam.rotation * Quaternion.Euler(-shake.x, shake.y, 0f) * handling;
+        if (weaponComponent != null) weaponComponent.UpdateMuzzleFlash();
     }
 
     // Shakes the view for a moment: strength is the first swing, in degrees

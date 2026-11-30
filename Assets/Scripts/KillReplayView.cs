@@ -243,6 +243,7 @@ internal sealed class KillReplayView : MonoBehaviour
         held.Model = held.Anchor = held.Hip = held.Ads = null;
         held.Clock.LastShot = -1f;
         held.Recoil = default;
+        held.Flash.Clear();
         if (form == null || form.prefab == null) return;
 
         GameObject model = Instantiate(form.prefab, held.Mount, false);

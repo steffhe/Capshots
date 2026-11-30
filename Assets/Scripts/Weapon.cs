@@ -391,11 +391,7 @@ public class Weapon : NetworkBehaviour
     // Presentation only: pose the viewmodel, then sample the flash from its current muzzle.
     void Update()
     {
-        if (Object == null || !Object.IsValid || currentWeapon == null)
-        {
-            UpdateMuzzleFlash();
-            return;
-        }
+        if (Object == null || !Object.IsValid || currentWeapon == null) return;
 
         float dt = Time.deltaTime;
         modelRecoil.Recover(GunHandling.For(GunSatelliteLayout.FormOf(ShownGun)), dt);
@@ -412,7 +408,12 @@ public class Weapon : NetworkBehaviour
             SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, dt * 10f));
             HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
         }
-        UpdateMuzzleFlash();
+    }
+
+    private void LateUpdate()
+    {
+        // Look samples the local flash after composing the final camera and weapon rotations.
+        if (Object != null && Object.IsValid && !HasInputAuthority) UpdateMuzzleFlash();
     }
     #endregion
 
@@ -1029,6 +1030,7 @@ public class Weapon : NetworkBehaviour
             modelSway.enabled = false;
         }
         modelRecoil = default;
+        flash.Clear();
         LastShotTime = -1f;
         // Bullets never hit guns, and a collider here would block the player's own character controller
         foreach (Collider c in newWeapon.GetComponentsInChildren<Collider>(true)) c.enabled = false;
@@ -1257,7 +1259,7 @@ public class Weapon : NetworkBehaviour
         UpdateMuzzleFlash();
     }
 
-    void UpdateMuzzleFlash()
+    internal void UpdateMuzzleFlash()
     {
         Transform model = currentWeapon != null ? currentWeapon.transform : null;
         flash.Sample(Time.frameCount == flashFrame ? flashAt : Time.time, model, model != null ? MuzzlePosition : Vector3.zero);
@@ -1317,6 +1319,13 @@ internal sealed class GunFlash
         if (showCore) flashCore.gameObject.layer = layer;
     }
 
+    public void Clear()
+    {
+        if (flashLight == null) return;
+        flashLight.enabled = false;
+        flashCore.gameObject.SetActive(false);
+    }
+
     // Fades the muzzle flash, following the muzzle. Always shown for at least the frame it fired in.
     public void Sample(float now, Transform model, Vector3 muzzle)
     {
@@ -1324,8 +1333,7 @@ internal sealed class GunFlash
         float t = (now - flashStart) / flashDuration;
         if (model == null || t >= 1f)
         {
-            flashLight.enabled = false;
-            flashCore.gameObject.SetActive(false);
+            Clear();
             return;
         }
 
