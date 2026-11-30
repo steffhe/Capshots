@@ -82,7 +82,6 @@ public class FeedbackUI : MonoBehaviour
     // The death screen's second line: the weapon, and on a cap shot the cap logo and CAPSHOT
     private Text deathWeapon;
     private Image deathIcon;
-    private Text protectionText;
     private Coroutine deathRoutine;
 
     private RectTransform killFeed;
@@ -169,13 +168,6 @@ public class FeedbackUI : MonoBehaviour
         eliminatedText = NewText("Text", eliminatedRect, 18, TextAnchor.MiddleCenter);
         Stretch(eliminatedText.rectTransform);
         eliminated.SetActive(false);
-
-        // Spawn protection countdown under the crosshair
-        protectionText = NewText("Spawn Protection Text", root, 22, TextAnchor.MiddleCenter);
-        Center(protectionText.rectTransform, new Vector2(600f, 40f));
-        protectionText.rectTransform.anchoredPosition = new Vector2(0f, -116f);
-        protectionText.color = UITheme.Shield;
-        protectionText.gameObject.SetActive(false);
 
         // Kill feed in the top right corner
         GameObject feed = new GameObject("Kill Feed", typeof(RectTransform));
@@ -421,7 +413,6 @@ public class FeedbackUI : MonoBehaviour
 
         ui.eliminatedTime = -1f;
         ui.eliminatedGroup.gameObject.SetActive(false);
-        ui.protectionText.gameObject.SetActive(false);
         foreach (DamageIndicator indicator in ui.damageIndicators)
         {
             indicator.timeLeft = 0f;
@@ -431,24 +422,6 @@ public class FeedbackUI : MonoBehaviour
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
         ui.deathRoutine = ui.StartCoroutine(ui.DeathText(text, duration));
     }
-
-    // Shows the spawn protection countdown; 0 or less hides it
-    public static void SpawnProtection(float secondsLeft)
-    {
-        if (Instance == null) return;
-        Text text = Instance.protectionText;
-
-        bool show = secondsLeft > 0f;
-        if (text.gameObject.activeSelf != show) text.gameObject.SetActive(show);
-        // Rebuilt only when the tenth of a second shown changes (it's called every frame)
-        int tenths = Mathf.RoundToInt(secondsLeft * 10f);
-        if (show && tenths != Instance.protectionTenths)
-        {
-            Instance.protectionTenths = tenths;
-            text.text = "SPAWN PROTECTION  " + (tenths / 10f).ToString("0.0");
-        }
-    }
-    private int protectionTenths = -1;
 
     // The cap logo used in the kill feed, death screen and crosshair stamp.
     private static Sprite capshotIcon;

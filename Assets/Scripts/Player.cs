@@ -77,7 +77,6 @@ public class Player : NetworkBehaviour
     private const float LegacyStep = 0.02f;
 
     private Transform uiHealthBar;
-    private Image uiHealthBarImage;
     private Text uiAmmo;
     private Text uiUsername;
 
@@ -387,9 +386,9 @@ public class Player : NetworkBehaviour
             CreateViewmodelCamera();
 
             uiHealthBar = GameObject.Find(HudPaths.HealthBar).transform;
-            uiHealthBarImage = uiHealthBar.GetComponent<Image>();
             uiAmmo = GameObject.Find(HudPaths.AmmoText).GetComponent<Text>();
             uiUsername = GameObject.Find(HudPaths.UsernameText).GetComponent<Text>();
+            HudFeedback.NewLife();
             RefreshHealthBar();
 
             uiUsername.text = Manager.UsernameWithLevel(Launcher.myProfile);
@@ -860,7 +859,7 @@ public class Player : NetworkBehaviour
         UpdateProtectionGhost();
 
         float protectionLeft = ProtectionTimer.RemainingTime(Runner) ?? 0f;
-        FeedbackUI.SpawnProtection(protectionLeft);
+        HudFeedback.SetProtection(protectionLeft);
 
         //Axis'
         Vector2 moveInput = GameInput.MoveValue;
@@ -1121,19 +1120,11 @@ public class Player : NetworkBehaviour
         if (IsLocal) FeedbackUI.LowHealth(fraction);
     }
 
-    private int shownBarHealth = int.MinValue;
-
     void RefreshHealthBar()
     {
         if (uiHealthBar == null) return;
-        // Called every frame: the bar is only touched when the health changes, since moving or
-        // recolouring a UI element makes its canvas rebuild
+        // Called every frame; HudFeedback draws the bar and number, and only touches them on a change
         HudFeedback.SetHealth(Health, maxHealth);
-        if (Health == shownBarHealth) return;
-        shownBarHealth = Health;
-        float healthRatio = (float)Health / (float)maxHealth;
-        uiHealthBar.localScale = new Vector3(healthRatio, 1, 1);
-        if (uiHealthBarImage != null) uiHealthBarImage.color = UITheme.HealthColor(healthRatio);
     }
 
     #endregion

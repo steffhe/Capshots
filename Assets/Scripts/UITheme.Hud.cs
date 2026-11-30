@@ -13,29 +13,41 @@ public static partial class UITheme
     //  - Capshot gold only for cap shots,
     //  - Danger red only for "you're hurt / in danger", Warning amber for "running low",
     //  - Shield light blue for spawn protection.
-    public static readonly Color HudText = new Color(1f, 1f, 1f, 0.92f);
-    public static readonly Color HudMuted = new Color(1f, 1f, 1f, 0.55f);
-    public static readonly Color HudFaint = new Color(1f, 1f, 1f, 0.22f);
-    // The dark plate behind HUD readouts, see-through so the world still shows
-    public static readonly Color HudPlate = new Color(0.02f, 0.03f, 0.06f, 0.55f);
-    public static readonly Color HudTrack = new Color(0f, 0f, 0f, 0.55f);
-    public static readonly Color Capshot = new Color(1f, 0.8f, 0.3f);
-    public static readonly Color Danger = new Color(1f, 0.3f, 0.26f);
-    public static readonly Color Warning = new Color(1f, 0.78f, 0.3f);
+    public static readonly Color HudText = new Color(0.922f, 0.953f, 1f, 1f);
+    public static readonly Color HudMuted = new Color(0.922f, 0.953f, 1f, 0.6f);
+    public static readonly Color HudFaint = new Color(0.922f, 0.953f, 1f, 0.22f);
+    // The HUD's accent (#73C7FF): the interface and "you"
+    public static readonly Color HudAccent = new Color(0.451f, 0.78f, 1f);
+    // The combat panels' surface (#101B29), drawn at HudPanelOpacity so the world still shows
+    public static readonly Color HudSurface = new Color(0.063f, 0.106f, 0.161f, 1f);
+    public const float HudPanelOpacity = 0.78f;
+    public const float HudPanelRadius = 8f;
+    // Smaller plates inside or beside the panels (form slots, kill feed rows)
+    public static readonly Color HudPlate = new Color(0.063f, 0.106f, 0.161f, 0.7f);
+    public static readonly Color HudTrack = new Color(0f, 0f, 0f, 0.5f);
+    public static readonly Color Capshot = new Color(1f, 0.8f, 0.302f);
+    public static readonly Color Danger = new Color(1f, 0.302f, 0.259f);
+    public static readonly Color Warning = new Color(1f, 0.78f, 0.302f);
     public static readonly Color Shield = new Color(0.55f, 0.85f, 1f);
 
-    // Type sizes: the big readouts (health, shots), the clock, labels and small captions
-    public const int HudValueSize = 44;
-    public const int HudClockSize = 30;
-    public const int HudLabelSize = 16;
-    public const int HudCaptionSize = 13;
+    // Type sizes (1080p canvas units): the big readouts (health, shots), the clock, the score strip's
+    // numbers, labels and small captions
+    public const int HudValueSize = 56;
+    public const int HudClockSize = 34;
+    public const int HudScoreSize = 36;
+    public const int HudLabelSize = 18;
+    public const int HudCaptionSize = 14;
 
-    // Spacing: the gap to the screen's edges, the width of the health and weapon clusters, and the
-    // gap between rows inside a cluster
-    public const float HudMargin = 40f;
-    public const float HudClusterWidth = 320f;
+    // Spacing: the gap to the screen's edges, the size of the health and weapon panels and the padding
+    // inside them, the gap between rows, and the bars' height
+    public const float HudMargin = 32f;
+    public const float HudClusterWidth = 360f;
+    public const float HudClusterHeight = 112f;
+    public const float HudPadding = 16f;
     public const float HudGap = 8f;
-    public const float HudBarHeight = 10f;
+    public const float HudBarHeight = 12f;
+    // The bars and meters inside a panel
+    public const float HudInnerWidth = HudClusterWidth - HudPadding * 2f;
 
     public static readonly Color HealthFull = HudText;
     public static readonly Color HealthLow = Danger;
@@ -56,6 +68,42 @@ public static partial class UITheme
 
     #region HUD
 
+    // Every combat panel, so the HUD opacity setting can recolour them all at once
+    private static readonly System.Collections.Generic.List<Image> combatPanels = new System.Collections.Generic.List<Image>();
+    private static float hudPanelAlpha = HudPanelOpacity;
+
+    // A flat dark HUD panel with small rounded corners, at the HUD opacity setting
+    public static Image StyleCombatPanel(Image image)
+    {
+        if (image == null) return null;
+        Round(image, HudPanelRadius);
+        image.color = new Color(HudSurface.r, HudSurface.g, HudSurface.b, hudPanelAlpha);
+        image.raycastTarget = false;
+        if (!combatPanels.Contains(image)) combatPanels.Add(image);
+        return image;
+    }
+
+    // The panels' opacity (the HUD OPACITY setting). Only the panels change; text, bars and icons
+    // keep their own colours.
+    public static void SetHudPanelOpacity(float alpha)
+    {
+        hudPanelAlpha = Mathf.Clamp01(alpha);
+        for (int i = combatPanels.Count - 1; i >= 0; i--)
+        {
+            Image panel = combatPanels[i];
+            if (panel == null) { combatPanels.RemoveAt(i); continue; }
+            panel.color = new Color(HudSurface.r, HudSurface.g, HudSurface.b, hudPanelAlpha);
+        }
+    }
+
+    // A HUD text element: no raycasts, overflowing rather than wrapping, and placed by the caller
+    public static Text CreateHudLabel(Transform parent, string name, string text, int size, Color color, TextAnchor alignment)
+    {
+        Text label = NewText(name, parent, size, color, alignment);
+        label.text = text;
+        return label;
+    }
+
     public static void AddCombatOutline(Graphic graphic)
     {
         Outline outline = graphic.GetComponent<Outline>();
@@ -66,13 +114,16 @@ public static partial class UITheme
     }
 
     // The combat HUD, laid out in four clusters round a clear centre:
-    //  - bottom left: health, a big number over a slim bar marked in quarters;
-    //  - bottom right: the gun, its form (or what it's busy doing) and shots left over a segmented
-    //    energy meter, the four forms as a strip with their keys, and the plasma grenade;
-    //  - top centre: the clock with the score either side and the goal under it (Manager.ScoreStrip);
+    //  - bottom left: the health panel, HEALTH and "72 / 100 HP" over a slim bar marked in quarters,
+    //    with the spawn shield's countdown in its corner;
+    //  - bottom right: the weapon panel, the form's name, energy left, shots left over a segmented
+    //    energy meter and what the gun's busy doing; the forms as a strip above it, and the plasma
+    //    grenade above that;
+    //  - top centre: the match score strip, the clock with the score and goal (Manager.ScoreStrip);
     //  - top right: the kill feed (FeedbackUI).
-    // Kills and deaths aren't on the HUD any more (the score strip and scoreboard have them), nor is
-    // the player's own name. The prefab objects stay where code looks them up; only their look changes.
+    // Panels are flat dark surfaces (StyleCombatPanel). Kills and deaths aren't on the HUD any more
+    // (the score strip and scoreboard have them), nor is the player's own name. The prefab objects
+    // stay where code looks them up (HudPaths); only their look changes.
     public static void StyleHud(Transform hud)
     {
         if (hud == null) return;
@@ -84,13 +135,25 @@ public static partial class UITheme
         RectTransform ammo = hud.Find("Ammo") as RectTransform;
         Text ammoText = null;
 
-        // Health: the number above a slim bar on a dark track, bottom left
+        // Health: a dark panel bottom left, HEALTH over "72 / 100 HP" over a slim bar marked in quarters
+        // (the spawn shield's countdown goes in its top right corner, HudFeedback)
         RectTransform health = hud.Find("Health") as RectTransform;
         RectTransform bar = health != null ? health.Find("Bar") as RectTransform : null;
         if (bar != null)
         {
-            Vector2 barPosition = new Vector2(HudMargin, HudMargin);
-            Vector2 barSize = new Vector2(HudClusterWidth, HudBarHeight);
+            Place(health, Vector2.zero, new Vector2(HudMargin, HudMargin), new Vector2(HudClusterWidth, HudClusterHeight));
+            health.localScale = Vector3.one;
+            Image panel = health.Find("Panel")?.GetComponent<Image>();
+            if (panel == null)
+            {
+                panel = NewImage("Panel", health, HudSurface, HudPanelRadius);
+                panel.transform.SetAsFirstSibling();
+            }
+            Stretch(panel.rectTransform);
+            StyleCombatPanel(panel);
+
+            Vector2 barPosition = new Vector2(HudPadding, HudPadding);
+            Vector2 barSize = new Vector2(HudInnerWidth, HudBarHeight);
             // The prefab's own background (missing in some maps) becomes the track; otherwise add one
             Image track = health.Find("Background")?.GetComponent<Image>();
             if (track == null) track = health.Find("Track")?.GetComponent<Image>();
@@ -101,8 +164,8 @@ public static partial class UITheme
             track.raycastTarget = false;
             track.transform.localScale = Vector3.one;
             track.transform.SetSiblingIndex(bar.GetSiblingIndex());
-            Place(track.rectTransform, Vector2.zero, barPosition - new Vector2(2f, 2f), barSize + new Vector2(4f, 4f));
-            // The Player scales the bar's width from its left edge, so the pivot stays bottom left
+            Place(track.rectTransform, Vector2.zero, barPosition, barSize);
+            // HudFeedback scales the bar's width from its left edge, so the pivot stays bottom left
             Place(bar, Vector2.zero, barPosition, barSize);
             Image barImage = bar.GetComponent<Image>();
             if (barImage != null)
@@ -118,24 +181,29 @@ public static partial class UITheme
             {
                 RectTransform quarters = new GameObject("Quarters", typeof(RectTransform)).GetComponent<RectTransform>();
                 quarters.SetParent(health, false);
-                Place(quarters, Vector2.zero, barPosition, barSize);
-                for (int i = 1; i < 4; i++)
-                {
-                    Image mark = NewImage("Mark " + i, quarters, HudTrack, 0f);
-                    Place(mark.rectTransform, Vector2.zero, new Vector2(barSize.x * i / 4f - 1f, 0f), new Vector2(2f, barSize.y));
-                }
+                for (int i = 1; i < 4; i++) NewImage("Mark " + i, quarters, HudSurface, 0f);
             }
+            RectTransform marks = (RectTransform)health.Find("Quarters");
+            Place(marks, Vector2.zero, barPosition, barSize);
+            for (int i = 0; i < marks.childCount; i++)
+                Place((RectTransform)marks.GetChild(i), Vector2.zero, new Vector2(barSize.x * (i + 1) / 4f - 1f, 0f), new Vector2(2f, barSize.y));
             // Above the bar and the damage trail HudFeedback puts under it
-            health.Find("Quarters").SetAsLastSibling();
+            marks.SetAsLastSibling();
 
-            // The number, above the bar's left end: "100 HP" (set by HudFeedback)
+            Text label = health.Find("Label")?.GetComponent<Text>();
+            if (label == null) label = CreateHudLabel(health, "Label", "HEALTH", HudCaptionSize, HudMuted, TextAnchor.UpperLeft);
+            Place(label.rectTransform, new Vector2(0f, 1f), new Vector2(HudPadding, -12f), new Vector2(160f, 20f));
+
+            // The number above the bar: "72 / 100 HP" (set by HudFeedback)
             healthValue = health.Find("Value")?.GetComponent<Text>();
             if (healthValue == null) healthValue = NewText("Value", health, HudValueSize, HealthFull, TextAnchor.LowerLeft);
             StyleText(healthValue, HudValueSize, HealthFull, TextAnchor.LowerLeft);
             healthValue.text = "";
+            healthValue.horizontalOverflow = HorizontalWrapMode.Overflow;
+            healthValue.verticalOverflow = VerticalWrapMode.Overflow;
             // Pivot on the bottom left, so the hit flash grows the number up and away from the bar
-            Place(healthValue.rectTransform, Vector2.zero, new Vector2(barPosition.x - 2f, barPosition.y + barSize.y + 2f), new Vector2(240f, 52f));
-            AddShadow(healthValue, 0.75f);
+            Place(healthValue.rectTransform, Vector2.zero, new Vector2(HudPadding - 2f, HudPadding + HudBarHeight + 2f), new Vector2(HudInnerWidth, 60f));
+            AddShadow(healthValue, 0.5f);
         }
 
         // The player's own name and level: kept (Player and Manager write to it) but not drawn, since
@@ -143,35 +211,50 @@ public static partial class UITheme
         Text username = hud.Find("Username/Text")?.GetComponent<Text>();
         if (username != null) username.enabled = false;
 
-        // Weapon: shots left big on the right, the form's name (or what the gun's busy doing) on the
-        // left of the same line, the energy meter under both (HudFeedback builds it)
+        // Weapon: a dark panel bottom right. The form's name top left (always), the energy left top
+        // right, shots left big over the segmented energy meter, and what's stopping the gun firing
+        // (swapping the cell, transforming, no energy) on its own line left of the count (HudFeedback
+        // builds the meter, the status and the energy readout)
         if (ammo != null)
         {
-            Place(ammo, new Vector2(1f, 0f), new Vector2(-HudMargin, HudMargin), Vector2.zero);
+            Place(ammo, new Vector2(1f, 0f), new Vector2(-HudMargin, HudMargin), new Vector2(HudClusterWidth, HudClusterHeight));
+            ammo.localScale = Vector3.one;
+            Image panel = ammo.Find("Panel")?.GetComponent<Image>();
+            if (panel == null)
+            {
+                panel = NewImage("Panel", ammo, HudSurface, HudPanelRadius);
+                panel.transform.SetAsFirstSibling();
+            }
+            Stretch(panel.rectTransform);
+            StyleCombatPanel(panel);
+
             ammoText = ammo.Find("Text")?.GetComponent<Text>();
             if (ammoText != null)
             {
                 StyleText(ammoText, HudValueSize, HudText, TextAnchor.LowerRight);
                 ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Place(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(0f, HudBarHeight + 2f), new Vector2(200f, 52f));
-                AddShadow(ammoText, 0.75f);
+                ammoText.verticalOverflow = VerticalWrapMode.Overflow;
+                Place(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(-HudPadding + 2f, HudPadding + HudBarHeight + 2f), new Vector2(220f, 60f));
+                AddShadow(ammoText, 0.5f);
             }
 
             weaponLabel = ammo.Find("Weapon")?.GetComponent<Text>();
-            if (weaponLabel == null) weaponLabel = NewText("Weapon", ammo, HudLabelSize, AccentText, TextAnchor.LowerLeft);
-            StyleText(weaponLabel, HudLabelSize, AccentText, TextAnchor.LowerLeft);
+            if (weaponLabel == null) weaponLabel = NewText("Weapon", ammo, HudLabelSize, HudAccent, TextAnchor.UpperLeft);
+            StyleText(weaponLabel, HudLabelSize, HudAccent, TextAnchor.UpperLeft);
+            weaponLabel.fontStyle = FontStyle.Bold;
             weaponLabel.text = "";
             weaponLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Place(weaponLabel.rectTransform, new Vector2(1f, 0f), new Vector2(-HudClusterWidth, HudBarHeight + 10f), new Vector2(200f, 24f));
-            weaponLabel.rectTransform.pivot = Vector2.zero;
-            weaponLabel.rectTransform.anchoredPosition = new Vector2(-HudClusterWidth, HudBarHeight + 10f);
-            AddShadow(weaponLabel, 0.75f);
+            Place(weaponLabel.rectTransform, new Vector2(0f, 1f), new Vector2(HudPadding, -11f), new Vector2(220f, 24f));
         }
 
-        // The gun forms: a strip of four slots over the weapon readout (HudFeedback fills it). The
+        // The gun forms: a strip of slots right above the weapon panel (HudFeedback fills it). The
         // prefab hangs it from the middle of the right edge as a tall column; it's now one short row.
         RectTransform arsenal = hud.Find("Arsenal") as RectTransform;
-        if (arsenal != null) Place(arsenal, new Vector2(1f, 0f), new Vector2(-HudMargin, HudMargin + FormStripY), new Vector2(HudClusterWidth, FormSlotHeight));
+        if (arsenal != null)
+        {
+            Place(arsenal, new Vector2(1f, 0f), new Vector2(-HudMargin, HudMargin + FormStripY), new Vector2(HudClusterWidth, FormSlotHeight));
+            arsenal.localScale = Vector3.one;
+        }
 
         // Timer: top centre on a dark pill with a thin accent line along its bottom, so it reads as
         // the match clock at a glance (the Manager turns it amber, then red, near the end, and moves it
@@ -240,11 +323,12 @@ public static partial class UITheme
             weaponLabel, hud.Find("Crosshair"), ammo, ammoText, arsenal);
     }
 
-    // The form strip's place over the weapon readout (bottom of the strip, above the HUD margin) and
-    // its slots' height. The grenade sits above the strip (Weapon.BuildGrenadeIndicator).
-    public const float FormStripY = 76f;
-    public const float FormSlotHeight = 44f;
+    // The form strip's place above the weapon panel (from the panel's bottom) and its slots' height.
+    // The grenade sits above the strip (Weapon.BuildGrenadeIndicator).
+    public const float FormStripY = HudClusterHeight + HudGap;
+    public const float FormSlotHeight = 52f;
     public const float GrenadeRowY = FormStripY + FormSlotHeight + HudGap;
+    public static readonly Vector2 GrenadeSize = new Vector2(132f, 36f);
 
     // Gives a part of the UI a canvas of its own, nested in its canvas: drawn in the same place and
     // order, but rebuilt on its own when something in it changes. Only for parts nobody clicks (a

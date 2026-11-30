@@ -5,15 +5,17 @@ using UnityEngine.UI;
 // The live combat HUD for the local player, on top of the layout in UITheme.StyleHud (which adds this
 // to the HUD when the map loads). Local presentation only: it reads what Player and Weapon hand it
 // and never changes game state.
-//  - Health: the number over the bar (white, amber from half, red from a quarter), a red trail on
+//  - Health: the bar and "72 / 100 HP" (white, amber from half, red from a quarter), a red trail on
 //    the bar showing the damage just taken that drains away after a moment, a short flash on every
-//    hit and a small pulse as health regenerates.
+//    hit and a small pulse as health regenerates. Player only hands over health and maximum health;
+//    the trail and flash reset on a new life. The spawn shield counts down in the panel's corner.
 //  - Weapon: shots left, coloured as they run low, over a meter with one segment per shot (a smooth
 //    bar for the machine gun's many), the segment being refilled showing how close the next shot is.
-//    The line left of the count names the form, or says what's stopping the gun firing (swapping the
-//    cell, transforming, out of energy). The four forms sit in a strip above with their keys: the
-//    active one lit and underlined, a change of form filling in under the one it's becoming, and in
-//    Gun Game the forms you can't pick dimmed.
+//    The form's name is always shown; what's stopping the gun firing (swapping the cell,
+//    transforming into the next form, out of energy) has its own line, and the energy left its own
+//    corner. The forms sit in a strip above with their keys: the active one raised and underlined, a
+//    change of form filling in under the one it's becoming, and in Gun Game the forms you can't pick
+//    dimmed.
 //  - Crosshair: four small ticks round the dot that sit where the gun's spread currently reaches
 //    (wider while moving or in the air, tight while aiming) and kick out a little with each shot.
 //  - Hit marker: four diagonal ticks that snap in round the crosshair, in five tiers that each look
@@ -37,15 +39,22 @@ public class HudFeedback : MonoBehaviour
     #region Health fields
 
     private RectTransform bar;
+    private Image barImage;
     private RectTransform chip;
     private Image chipImage;
     private Image track;
     private Color trackColor;
     private Text value;
-    private int shownHealth = -1;
+    private int shownHealth = -1, shownMax = -1;
     private float barRatio = 1f, chipRatio = 1f;
     private float chipHoldUntil;
     private float hitFlash, healPulse;
+
+    // The spawn shield's countdown, in the health panel's top right corner
+    private RectTransform shield;
+    private Image shieldIcon;
+    private Text shieldText;
+    private int shieldTenths = -1;
 
     private static readonly Color ChipColor = new Color(1f, 0.36f, 0.30f, 0.9f);
     private static readonly Color TrackHit = new Color(0.55f, 0.05f, 0.05f, 0.8f);
@@ -59,9 +68,15 @@ public class HudFeedback : MonoBehaviour
 
     private Text weaponName;
     private float weaponPop;
-    // The form's name, and the status shown instead of it while the gun can't fire
+    // The form's name (always shown), and what's stopping the gun firing on a line of its own
     private string formName = "";
-    private string shownStatus;
+    private Text statusText;
+    private int shownStatus;
+    private string shownStatusForm;
+    private const int StatusNone = 0, StatusSwapping = 1, StatusTransforming = 2, StatusEmpty = 3;
+    // The energy left, as a percentage, in the panel's top right corner
+    private Text energyText;
+    private int shownEnergy = -1;
 
     private Text ammoText;
     private int shownShots = -1, shownFull = -1;
@@ -93,6 +108,8 @@ public class HudFeedback : MonoBehaviour
     private float morphShown = -2f;
     // One sprite per gun icon texture for the whole game, instead of new ones every spawn
     private static readonly Dictionary<Texture2D, Sprite> iconSprites = new Dictionary<Texture2D, Sprite>();
+    // The selected slot's raised surface (#26374A)
+    private static readonly Color SlotSelected = new Color(0.149f, 0.216f, 0.29f, 0.92f);
 
     #endregion
 
@@ -148,6 +165,18 @@ public class HudFeedback : MonoBehaviour
         if (markImages != null) foreach (Image mark in markImages) mark.enabled = false;
         if (killRing != null) killRing.enabled = false;
         if (stamp != null) stamp.gameObject.SetActive(false);
+        ResetHealthState();
+    }
+
+    // A new life: the next health reading is a fresh one (no damage trail, flash or pulse)
+    private void ResetHealthState()
+    {
+        shownHealth = shownMax = -1;
+        hitFlash = healPulse = 0f;
+        chipRatio = barRatio;
+        if (chipImage != null) chipImage.enabled = false;
+        if (track != null) track.color = trackColor;
+        if (value != null) value.rectTransform.localScale = Vector3.one;
     }
 
     private void OnDestroy()
@@ -165,6 +194,7 @@ public class HudFeedback : MonoBehaviour
         if (canvas != null) canvasRect = canvas.rootCanvas.transform as RectTransform;
 
         bar = healthBar;
+        barImage = bar != null ? bar.GetComponent<Image>() : null;
         track = healthTrack;
         if (track != null) trackColor = track.color;
         value = healthValue;
@@ -181,6 +211,7 @@ public class HudFeedback : MonoBehaviour
             chip.SetSiblingIndex(bar.GetSiblingIndex());
             chip.localScale = new Vector3(1f, 1f, 1f);
         }
+        if (bar != null && shield == null) BuildShield(bar.parent);
 
         if (ammo != null && meter == null) BuildMeter(ammo);
         if (crosshair != null && ticks == null) BuildTicks(crosshair);
@@ -192,18 +223,40 @@ public class HudFeedback : MonoBehaviour
         ApplyCrosshairSettings();
     }
 
+    // The spawn shield: a ring and "SHIELD 2.4" in the health panel's top right corner
+    private void BuildShield(Transform health)
+    {
+        shield = new GameObject("Shield", typeof(RectTransform)).GetComponent<RectTransform>();
+        shield.SetParent(health, false);
+        UITheme.Place(shield, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -10f), new Vector2(200f, 22f));
+        shieldText = UITheme.CreateHudLabel(shield, "Text", "", UITheme.HudCaptionSize, UITheme.Shield, TextAnchor.MiddleRight);
+        shieldText.fontStyle = FontStyle.Bold;
+        shieldIcon = UITheme.NewImage("Icon", shield, UITheme.Shield, 0f);
+        shieldIcon.sprite = UITheme.Ring;
+        shieldIcon.type = Image.Type.Simple;
+        UITheme.Place(shieldIcon.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
+        shield.gameObject.SetActive(false);
+    }
+
     private void BuildMeter(RectTransform ammo)
     {
         meter = new GameObject("Energy", typeof(RectTransform)).GetComponent<RectTransform>();
         meter.SetParent(ammo, false);
-        UITheme.Place(meter, new Vector2(1f, 0f), Vector2.zero, new Vector2(UITheme.HudClusterWidth, UITheme.HudBarHeight));
+        UITheme.Place(meter, new Vector2(1f, 0f), new Vector2(-UITheme.HudPadding, UITheme.HudPadding), new Vector2(UITheme.HudInnerWidth, UITheme.HudBarHeight));
 
         // Swapping the cell: an accent bar sweeping across the whole meter, over the segments
-        swapImage = UITheme.NewImage("Cell Swap", meter, UITheme.AccentText, 0f);
+        swapImage = UITheme.NewImage("Cell Swap", meter, UITheme.HudAccent, 0f);
         swapFill = swapImage.rectTransform;
         UITheme.Place(swapFill, Vector2.zero, Vector2.zero, meter.sizeDelta);
         swapFill.localScale = new Vector3(0f, 1f, 1f);
         swapImage.enabled = false;
+
+        // What's stopping the gun, left of the shots left; the energy left in the top right corner
+        statusText = UITheme.CreateHudLabel(ammo, "Status", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.LowerLeft);
+        statusText.fontStyle = FontStyle.Bold;
+        UITheme.Place(statusText.rectTransform, Vector2.zero, new Vector2(UITheme.HudPadding, UITheme.HudPadding + UITheme.HudBarHeight + 10f), new Vector2(200f, 20f));
+        energyText = UITheme.CreateHudLabel(ammo, "Energy Left", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.UpperRight);
+        UITheme.Place(energyText.rectTransform, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -13f), new Vector2(120f, 20f));
     }
 
     // Builds the meter's segments for a form: one per shot, or one smooth bar
@@ -212,7 +265,7 @@ public class HudFeedback : MonoBehaviour
         if (count == segmentCount || meter == null) return;
         segmentCount = count;
         int needed = Mathf.Max(1, count);
-        float width = (UITheme.HudClusterWidth - SegmentGap * (needed - 1)) / needed;
+        float width = (UITheme.HudInnerWidth - SegmentGap * (needed - 1)) / needed;
 
         while (segmentTracks.Count < needed)
         {
@@ -314,11 +367,34 @@ public class HudFeedback : MonoBehaviour
 
     #region Static API
 
-    // Every frame from the local player
+    // Every frame from the local player: health and maximum health. Draws the bar, the number, the
+    // damage trail and the flash.
     public static void SetHealth(int health, int maxHealth)
     {
         if (Instance == null || maxHealth <= 0) return;
         Instance.OnHealth(Mathf.Max(0, health), maxHealth);
+    }
+
+    // The local player's body spawned: a fresh life, no trail or flash from the last one
+    public static void NewLife()
+    {
+        if (Instance != null) Instance.ResetHealthState();
+    }
+
+    // Every frame from the local player: the spawn shield's seconds left (0 or less hides it)
+    public static void SetProtection(float secondsLeft)
+    {
+        if (Instance == null || Instance.shield == null) return;
+        HudFeedback hud = Instance;
+        bool show = secondsLeft > 0f;
+        if (hud.shield.gameObject.activeSelf != show) hud.shield.gameObject.SetActive(show);
+        if (!show) { hud.shieldTenths = -1; return; }
+        // Rewritten only when the tenth of a second shown changes
+        int tenths = Mathf.RoundToInt(secondsLeft * 10f);
+        if (tenths == hud.shieldTenths) return;
+        hud.shieldTenths = tenths;
+        hud.shieldText.text = "SHIELD  " + (tenths / 10f).ToString("0.0");
+        hud.shieldIcon.rectTransform.anchoredPosition = new Vector2(-hud.shieldText.preferredWidth - 14f, 0f);
     }
 
     // The local player's gun changed form
@@ -328,12 +404,8 @@ public class HudFeedback : MonoBehaviour
         string upper = string.IsNullOrEmpty(name) ? "" : name.ToUpperInvariant();
         if (Instance.formName == upper) return;
         Instance.formName = upper;
-        // A status (transforming, swapping the cell) keeps the line until it's over; then the new name shows
-        if (Instance.shownStatus == null)
-        {
-            Instance.weaponName.text = upper;
-            Instance.weaponPop = 1f;
-        }
+        Instance.weaponName.text = upper;
+        Instance.weaponPop = 1f;
     }
 
     // Every frame from the local player's weapon: its forms (one slot each in the strip), which one is
@@ -435,10 +507,12 @@ public class HudFeedback : MonoBehaviour
 
     private void OnHealth(int health, int maxHealth)
     {
+        if (health == shownHealth && maxHealth == shownMax) return;
         float ratio = Mathf.Clamp01((float)health / maxHealth);
-        if (health == shownHealth) return;
+        // The first reading of a life (or a new maximum) is fresh: no trail, flash or pulse
+        bool fresh = shownHealth < 0 || maxHealth != shownMax;
 
-        if (shownHealth >= 0 && health < shownHealth)
+        if (!fresh && health < shownHealth)
         {
             // Hurt: the trail stays where the bar was, then drains
             chipRatio = Mathf.Max(chipRatio, barRatio);
@@ -447,16 +521,19 @@ public class HudFeedback : MonoBehaviour
         }
         else
         {
-            // Healing or a fresh spawn: no trail. Regenerating (not a spawn) gives the number a pulse.
-            if (shownHealth > 0 && health > shownHealth) healPulse = 1f;
+            // Regenerating gives the number a small pulse
+            if (!fresh && health > shownHealth) healPulse = 1f;
             chipRatio = ratio;
         }
 
         shownHealth = health;
+        shownMax = maxHealth;
         barRatio = ratio;
+        SetScaleX(bar, ratio);
+        SetColor(barImage, UITheme.HealthColor(ratio));
         if (value != null)
         {
-            value.text = health + $"<size={Mathf.RoundToInt(value.fontSize * 0.45f)}><color={UITheme.Hex(UITheme.HudMuted)}> HP</color></size>";
+            value.text = health + $"<size={Mathf.RoundToInt(value.fontSize * 0.43f)}><color={UITheme.Hex(UITheme.HudMuted)}> / {maxHealth} HP</color></size>";
         }
     }
 
@@ -479,7 +556,7 @@ public class HudFeedback : MonoBehaviour
             float h = healPulse * healPulse;
             if (track != null) track.color = Color.Lerp(trackColor, TrackHit, f);
             value.color = Color.Lerp(healthColor, UITheme.Danger, f);
-            value.rectTransform.localScale = Vector3.one * (1f + 0.2f * f + 0.06f * h);
+            value.rectTransform.localScale = Vector3.one * (1f + 0.08f * f + 0.04f * h);
         }
         else
         {
@@ -538,13 +615,30 @@ public class HudFeedback : MonoBehaviour
             }
         }
 
-        // The line by the count: what's stopping the gun, or the form's name
-        string status = reload >= 0f ? "SWAPPING CELL" : morph >= 0f ? "TRANSFORMING" : !canAfford ? "NO ENERGY" : null;
-        if (weaponName != null && status != shownStatus)
+        // What's stopping the gun, on its own line (the form's name stays up): rewritten only when it
+        // changes, so transforming doesn't build a string every frame
+        int status = reload >= 0f ? StatusSwapping : morph >= 0f ? StatusTransforming : !canAfford ? StatusEmpty : StatusNone;
+        if (statusText != null && (status != shownStatus || (status == StatusTransforming && !ReferenceEquals(formName, shownStatusForm))))
         {
             shownStatus = status;
-            weaponName.text = status ?? formName;
-            if (status == null) weaponPop = 1f;
+            shownStatusForm = formName;
+            switch (status)
+            {
+                case StatusSwapping: statusText.text = "SWAPPING CELL"; statusText.color = UITheme.HudText; break;
+                // While transforming the equipped form is already the one it's becoming
+                case StatusTransforming: statusText.text = "TRANSFORMING  \u203A  " + formName; statusText.color = UITheme.HudAccent; break;
+                case StatusEmpty: statusText.text = "NO ENERGY"; statusText.color = UITheme.Danger; break;
+                default: statusText.text = ""; break;
+            }
+        }
+        if (energyText != null)
+        {
+            int percent = maxEnergy > 0f ? Mathf.RoundToInt(Mathf.Clamp01(energy / maxEnergy) * 100f) : 100;
+            if (percent != shownEnergy)
+            {
+                shownEnergy = percent;
+                energyText.text = "ENERGY  " + percent + "%";
+            }
         }
 
         // The change of form fills in under the slot it's becoming
@@ -558,14 +652,13 @@ public class HudFeedback : MonoBehaviour
     private void UpdateWeapon(float dt)
     {
         if (weaponName == null) return;
-        // The form's name pops white when it changes; a status holds its own colour
+        // The form's name pops white when it changes
         weaponPop = Mathf.Max(0f, weaponPop - dt / 0.35f);
         float p = weaponPop * weaponPop;
-        Color baseColor = shownStatus == null ? UITheme.AccentText : shownStatus == "NO ENERGY" ? UITheme.Danger : UITheme.HudText;
         // Written only when they change: an idle label leaves the canvas alone
-        Vector3 scale = Vector3.one * (1f + 0.2f * p);
+        Vector3 scale = Vector3.one * (1f + 0.12f * p);
         if (weaponName.rectTransform.localScale != scale) weaponName.rectTransform.localScale = scale;
-        SetColor(weaponName, Color.Lerp(baseColor, Color.white, p));
+        SetColor(weaponName, Color.Lerp(UITheme.HudAccent, Color.white, p));
 
         // The touch controls cover the bottom right: there the SWAP button takes the strip's place
         if (strip != null)
@@ -599,7 +692,7 @@ public class HudFeedback : MonoBehaviour
     private Slot NewSlot(int index, float width)
     {
         Slot slot = new Slot();
-        slot.plate = UITheme.NewImage("Slot " + (index + 1), strip, UITheme.HudPlate, 6f);
+        slot.plate = UITheme.NewImage("Slot " + (index + 1), strip, UITheme.HudPlate, UITheme.HudPanelRadius);
         slot.root = slot.plate.rectTransform;
         UITheme.Place(slot.root, Vector2.zero, new Vector2(index * (width + UITheme.HudGap), 0f), new Vector2(width, UITheme.FormSlotHeight));
 
@@ -608,8 +701,8 @@ public class HudFeedback : MonoBehaviour
         RectTransform iconRect = slot.icon.rectTransform;
         iconRect.anchorMin = Vector2.zero;
         iconRect.anchorMax = Vector2.one;
-        iconRect.offsetMin = new Vector2(14f, 8f);
-        iconRect.offsetMax = new Vector2(-6f, -6f);
+        iconRect.offsetMin = new Vector2(18f, 7f);
+        iconRect.offsetMax = new Vector2(-6f, -5f);
         // A dark edge so the icons still read over sky and bright walls
         Outline edge = slot.icon.gameObject.AddComponent<Outline>();
         edge.effectColor = new Color(0f, 0f, 0f, 0.5f);
@@ -621,11 +714,11 @@ public class HudFeedback : MonoBehaviour
         slot.key.rectTransform.offsetMax = new Vector2(0f, -3f);
         slot.key.text = (index + 1).ToString();
 
-        slot.underline = UITheme.NewImage("Active", slot.root, UITheme.Accent, 1f);
-        UITheme.Place(slot.underline.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(width - 12f, 3f));
+        slot.underline = UITheme.NewImage("Active", slot.root, UITheme.HudAccent, 1f);
+        UITheme.Place(slot.underline.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(width - 16f, 3f));
 
-        slot.progress = UITheme.NewImage("Transform", slot.root, UITheme.AccentText, 0f);
-        UITheme.Place(slot.progress.rectTransform, Vector2.zero, new Vector2(6f, 0f), new Vector2(width - 12f, 3f));
+        slot.progress = UITheme.NewImage("Transform", slot.root, UITheme.HudAccent, 0f);
+        UITheme.Place(slot.progress.rectTransform, Vector2.zero, new Vector2(8f, 2f), new Vector2(width - 16f, 3f));
         slot.progress.enabled = false;
         return slot;
     }
@@ -640,7 +733,7 @@ public class HudFeedback : MonoBehaviour
             Slot slot = slots[i];
             bool active = i == activeSlot;
             bool available = canSwitchForms || active;
-            SetColor(slot.plate, active ? new Color(0.06f, 0.1f, 0.16f, 0.8f) : UITheme.HudPlate);
+            SetColor(slot.plate, active ? SlotSelected : UITheme.HudPlate);
             SetColor(slot.icon, new Color(1f, 1f, 1f, active ? 0.95f : available ? 0.45f : 0.15f));
             if (slot.key.enabled != available) slot.key.enabled = available;
             SetColor(slot.key, active ? UITheme.HudText : UITheme.HudMuted);
