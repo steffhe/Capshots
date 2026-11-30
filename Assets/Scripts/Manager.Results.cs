@@ -6,7 +6,6 @@ using UnityEngine.UI;
 // Client-side results UI. Reads the final scoreboard, voting state and persisted profile.
 public partial class Manager
 {
-    private static readonly Color LocalResultRow = new Color(0.035f, 0.15f, 0.28f, 0.98f);
     private RectTransform resultsRoot;
     private RectTransform countdownFill;
     private ResultCosmeticPreview cosmeticPreview;
@@ -146,24 +145,15 @@ public partial class Manager
 
     private void BuildResultsBoard(RectTransform panel, List<PlayerInfo> sorted, int me)
     {
-        ResultText(panel, "Heading", "FINAL SCOREBOARD", 24, UITheme.AccentText, 10f, 38f);
-        AddResultsCells(panel, 49f, 30f, UITheme.MutedText, "#", "PLAYER", "CAPSHOTS", ScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
-        Sprite capshot = FeedbackUI.CapshotIcon;
-        if (capshot != null)
-        {
-            Image icon = UITheme.NewImage("Capshot Icon", panel, UITheme.Capshot, 0f);
-            icon.sprite = capshot;
-            icon.type = Image.Type.Simple;
-            UITheme.Place(icon.rectTransform, new Vector2(0.57f, 1f), new Vector2(-65f, -55f), new Vector2(18f, 18f));
-        }
+        BuildBoardHeader(panel, "FINAL SCOREBOARD");
+        const float viewportHeight = 232f;
 
-        const float viewportHeight = 232f, rowHeight = 44f;
         Image viewport = UITheme.NewImage("Rows", panel, Color.clear, 0f);
         viewport.raycastTarget = true;
         UITheme.Row(viewport.rectTransform, 82f, viewportHeight);
         viewport.gameObject.AddComponent<RectMask2D>();
         RectTransform content = NewLayer("Content", new Vector2(0f, 1f), Vector2.zero, viewport.transform);
-        UITheme.Row(content, 0f, Mathf.Max(viewportHeight, sorted.Count * rowHeight));
+        UITheme.Row(content, 0f, Mathf.Max(viewportHeight, sorted.Count * ScoreboardRowHeight));
         ScrollRect scroll = viewport.gameObject.AddComponent<ScrollRect>();
         scroll.viewport = viewport.rectTransform;
         scroll.content = content;
@@ -176,31 +166,19 @@ public partial class Manager
             PlayerInfo player = sorted[index];
             bool mine = player.actor == me;
             if (mine) localRow = index;
-            Color surface = mine ? LocalResultRow : index % 2 == 0 ? UITheme.Surface : UITheme.SurfaceAlt;
-            Image row = UITheme.NewImage("Player", content, surface, 0f);
-            UITheme.Row(row.rectTransform, index * rowHeight, rowHeight - 2f);
-            if (mine)
-            {
-                Image rail = UITheme.NewImage("Local Player", row.transform, UITheme.AccentText, 0f);
-                UITheme.Place(rail.rectTransform, new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(4f, rowHeight - 2f));
-            }
-            string team = IsTeamMode ? $"<color={TeamHex(player.team)}>{TeamNames[player.team]}</color>  " : "";
-            string you = mine ? $"<color={UITheme.Hex(UITheme.AccentText)}>YOU</color>  " : "";
-            string name = $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>";
-            AddResultsCells(row.rectTransform, 0f, rowHeight - 2f, UITheme.TextColor, (index + 1).ToString(),
-                name, $"<color={UITheme.Hex(UITheme.Capshot)}>{player.capshots}</color>", player.kills.ToString(),
-                player.deaths.ToString(), IsCapGrab || IsGunGame ? "" : MatchResults.KillDeathRatio(player.kills, player.deaths));
-            CanvasGroup reveal = row.gameObject.AddComponent<CanvasGroup>();
+            ScoreboardRow row = CreateBoardRow(content, index);
+            FillBoardRow(row, player, index, mine);
+            CanvasGroup reveal = row.Plate.gameObject.AddComponent<CanvasGroup>();
             reveal.alpha = 0f;
             StartCoroutine(RevealResultRow(reveal, Mathf.Min(index, 8) * 0.035f));
         }
-        float overflow = sorted.Count * rowHeight - viewportHeight;
+        float overflow = sorted.Count * ScoreboardRowHeight - viewportHeight;
         if (overflow > 0f)
         {
             int firstRow = Mathf.Max(0, localRow - 4);
-            content.anchoredPosition = new Vector2(0f, Mathf.Min(firstRow * rowHeight, overflow));
-            ResultsAction(panel, "▲", panel.rect.width - 118f, 50f, () => ScrollResults(-rowHeight * 4f), 27f);
-            ResultsAction(panel, "▼", panel.rect.width - 62f, 50f, () => ScrollResults(rowHeight * 4f), 27f);
+            content.anchoredPosition = new Vector2(0f, Mathf.Min(firstRow * ScoreboardRowHeight, overflow));
+            ResultsAction(panel, "▲", panel.rect.width - 118f, 50f, () => ScrollResults(-ScoreboardRowHeight * 4f), 27f);
+            ResultsAction(panel, "▼", panel.rect.width - 62f, 50f, () => ScrollResults(ScoreboardRowHeight * 4f), 27f);
         }
 
         void ScrollResults(float delta)
@@ -214,14 +192,6 @@ public partial class Manager
     {
         yield return new WaitForSecondsRealtime(delay);
         yield return FadeGroup(group, 0.24f);
-    }
-
-    private static readonly float[] ResultColumn = { 0f, 0.085f, 0.49f, 0.65f, 0.76f, 0.88f, 1f };
-    private static void AddResultsCells(RectTransform parent, float top, float height, Color color, params string[] values)
-    {
-        for (int i = 0; i < values.Length; i++)
-            ResultText(parent, "Cell", values[i], 20, color, top, height, i == 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter,
-                ResultColumn[i], ResultColumn[i + 1]);
     }
 
     private static string SummaryText()

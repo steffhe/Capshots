@@ -248,7 +248,8 @@ public partial class Launcher : MonoBehaviour
             properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
             properties["bots"] = 1;
             properties["mode"] = (int)MatchMode.FreeForAll;
-            LoadingScreen.Show("SHOOTING RANGE", "FIRST CAP", "");
+            properties["mapname"] = Manager.RangeMapName;
+            LoadingScreen.Show("LOADING MAP", Manager.RangeMapName, "");
             sceneIndex = SceneUtility.GetBuildIndexByScenePath(Manager.RangeScenePath);
             if (sceneIndex < 0)
             {

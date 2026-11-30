@@ -69,7 +69,8 @@ public enum GameState
     Waiting = 0,
     Starting = 1,
     Playing = 2,
-    Ending = 3
+    Ending = 3,
+    Deploying = 4
 }
 
 // Physics layers, matching Project Settings > Tags and Layers

@@ -29,6 +29,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     [Header("Match start")]
     public int minPlayersToStart = 2;
     public int startCountdown = 5;
+    internal const int DeploymentSeconds = 3;
+    internal bool Deploying => Object != null && Object.IsValid && State == GameState.Deploying;
 
     public GameObject mapcam;
 
@@ -157,6 +159,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // The map is in: lift the loading screen and introduce the map
         if (InRange) LoadingScreen.Hide(0.3f);
+        else if (state == GameState.Deploying)
+        {
+            LoadingScreen.Hide();
+            StartCoroutine(RevealDeployment());
+        }
         else PlayIntro();
     }
 
@@ -168,6 +175,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GameSettings.ColoursChanged -= OnColoursChanged;
         ready = false;
         if (lobbyPanel != null) Destroy(lobbyPanel.gameObject);
+        if (liveBoard != null) Destroy(liveBoard.gameObject);
     }
 
     private void ReadMatchSettings()
@@ -210,13 +218,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (state == GameState.Ending) return;
 
-        if (GameInput.Pressed(GameInput.Scoreboard))
+        bool showBoard = GameInput.Held(GameInput.Scoreboard);
+        if (leaderboard.gameObject.activeSelf != showBoard)
         {
-            Leaderboard(leaderboard);
-        }else if (GameInput.Released(GameInput.Scoreboard))
-        {
-           leaderboard.gameObject.SetActive(false);
+            leaderboard.gameObject.SetActive(showBoard);
+            if (showBoard) RefreshLiveBoard();
         }
+        if (showBoard) ResizeLiveBoard();
     }
 
     public override void Render()
@@ -296,6 +304,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             clock.transform.SetParent(hud.parent, false);
             clock.transform.SetSiblingIndex(hud.GetSiblingIndex() + 1);
         }
+        CreateLiveBoard();
         endgame = canvas.Find(HudPaths.EndGame);
         uiUsername = GameObject.Find(HudPaths.UsernameText).GetComponent<Text>();
         CreateXpPopup();
@@ -324,13 +333,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         int time = Mathf.Max(0, currentMatchTime);
         string minutes = (time / 60).ToString("00");
         string seconds = (time % 60).ToString("00");
-        timer.text = $"{minutes}:{seconds}";
+        timer.text = state == GameState.Deploying ? $"FIGHT IN {time}" : $"{minutes}:{seconds}";
 
         // The countdown to the start in the accent colour; the last 30 seconds of a timed match in
         // amber and the last 10 in red, each second giving the clock a little pulse
         Color color = UITheme.TextColor;
         bool pulse = false;
-        if (state == GameState.Starting) color = UITheme.AccentText;
+        if (state == GameState.Starting || state == GameState.Deploying) color = UITheme.AccentText;
         else if (state == GameState.Playing && HasTimeLimit && time <= 30)
         {
             color = time <= 10 ? UITheme.TimerCritical : UITheme.TimerWarning;
@@ -377,7 +386,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         RefreshScoreStrip();
         RefreshLobbyPanel();
-        if (leaderboard.gameObject.activeSelf) Leaderboard(leaderboard);
+        if (leaderboard.gameObject.activeSelf) RefreshLiveBoard();
     }
 
     private void StateCheck()
@@ -579,7 +588,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     // Host only: when to remove the frozen players at the end of the match
     private TickTimer despawnTimer;
 
-    // Runs once a second on the host. Drives Waiting -> Starting -> Playing -> Ending.
+    // Runs once a second on the host. Lobby matches deploy before the clock starts.
     private void TimerStep()
     {
         switch (State)
@@ -614,13 +623,28 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         stats.Capshots = 0;
                         Stats.Set(player, stats);
                     }
-                    MatchTime = matchlength;
-                    State = GameState.Playing;
+                    MatchTime = IsLobby ? DeploymentSeconds : matchlength;
+                    State = IsLobby ? GameState.Deploying : GameState.Playing;
                     forceStart = false;
+                    if (IsLobby)
+                    {
+                        foreach (LiveGrenade grenade in liveGrenades) RPC_GrenadeGone(grenade.body, grenade.number);
+                        liveGrenades.Clear();
+                        capExpiry.Clear();
+                        RPC_ClearWarmupCaps();
+                    }
                     // Replace all warmup bodies and bring players waiting to respawn in immediately.
                     pendingSpawns.Clear();
                     DespawnPlayers();
                     foreach (PlayerRef player in StatsKeys()) SpawnPlayer(player);
+                }
+                break;
+
+            case GameState.Deploying:
+                if (--MatchTime <= 0)
+                {
+                    MatchTime = matchlength;
+                    State = GameState.Playing;
                 }
                 break;
 
@@ -840,13 +864,14 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             case GameState.Starting:
                 ShowMessage("MATCH STARTING");
                 break;
+            case GameState.Deploying:
+                ClearWarmupView();
+                StartCoroutine(RevealDeployment());
+                break;
             case GameState.Playing:
-                // A new match (not one carrying on after a host migration)
-                if (previousState == GameState.Starting)
+                if (previousState == GameState.Starting) ClearWarmupView();
+                if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
-                    pendingDeathReplay = null;
-                    StopReplay();
-                    DeathCam.End();
                     ShowMessage("FIGHT!");
                     Summary.Reset();
                 }

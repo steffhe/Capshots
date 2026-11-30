@@ -282,7 +282,7 @@ public class Look : MonoBehaviour
     void UpdateCursorLock()
     {
         // Touch controls have no mouse to lock, and the pause menu has its own on-screen button
-        if (TouchControls.UsingTouch) return;
+        if (TouchControls.UsingTouch || (Manager.Instance != null && Manager.Instance.EndScreenHasCursor)) return;
 
         if (cursorLocked)
         {

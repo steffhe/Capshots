@@ -37,7 +37,7 @@ Every menu (main menu and its tabs, settings, customize, option lists, pause men
 - **Transitions** (`MenuReveal`, added with `UITheme.Reveal`): the main menu's tabs, Settings, Customize and the pause menu fade in over 0.16 s as they open (the tabs also settle from 98.5% scale), in unscaled time. Only alpha and scale change, so input works throughout; scale is left off where code sets the scale (the settings panel's fit to the screen).
 - Removed for restraint: the Quick Play glow outline and pulse, and the NEW badge's pulse.
 
-- The scoreboard's header and the award stage's cards use the panel frame; award titles are in the accent and your own card is deep accent blue (gold stays for cap shots). The loading screen keeps its own full-screen look in the same palette.
+- The gameplay and final scoreboards share the panel frame, columns, and blue local-player row. The gameplay board also shows pings and the room code when available. Award cards use the same panel frame, with award titles in the accent color and gold for cap shots. The loading screen keeps its own full-screen look in the same palette.
 
 ### Settings (`SettingsMenu`)
 

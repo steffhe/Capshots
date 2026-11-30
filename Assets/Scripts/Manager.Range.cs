@@ -7,6 +7,7 @@ using UnityEngine.UI;
 // range input, so weapon spread, pellet aggregation, hit markers and the flying hat are shared.
 public partial class Manager
 {
+    internal const string RangeMapName = "Shooting Range";
     internal const string RangeScenePath = "Assets/Scenes/Shooting Range.unity";
 
     private Transform lane, shooterSpawn, targetSpawn;
@@ -281,11 +282,13 @@ public partial class Manager
         {
             sceneIndex = gameObject.scene.buildIndex;
             settings["replaydrill"] = 1;
-            LoadingScreen.Show("SHOOTING RANGE", "FIRST CAP TUTORIAL", "");
+            LoadingScreen.Show("LOADING MAP", RangeMapName, "FIRST CAP TUTORIAL");
         }
         else
         {
-            sceneIndex = Launcher.Maps[(int)settings["map"]].scene;
+            var practiceMap = Launcher.Maps[(int)settings["map"]];
+            sceneIndex = practiceMap.scene;
+            settings["mapname"] = practiceMap.name;
             settings.Remove("replaydrill");
             settings["bots"] = settings["practicebots"];
             settings.Remove("practicebots");

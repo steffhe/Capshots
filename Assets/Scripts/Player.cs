@@ -343,7 +343,8 @@ public class Player : NetworkBehaviour
         if (HasStateAuthority)
         {
             Health = maxHealth;
-            ProtectionTimer = spawnProtectionTime > 0f ? TickTimer.CreateFromSeconds(Runner, spawnProtectionTime) : TickTimer.None;
+            float deployment = manager != null && manager.Deploying ? Manager.DeploymentSeconds : 0f;
+            ProtectionTimer = spawnProtectionTime > 0f ? TickTimer.CreateFromSeconds(Runner, spawnProtectionTime + deployment) : TickTimer.None;
             // Bots aren't Fusion players, so they have no player object
             if (!IsBot) Runner.SetPlayerObject(Object.InputAuthority, Object);
             SetHitboxes(false);
@@ -438,7 +439,7 @@ public class Player : NetworkBehaviour
             Local = null;
             // Died: linger on the body a moment before the map view (not when the match is over,
             // which removes everyone's body)
-            if (manager != null && !manager.Ending && !manager.MatchOver) DeathCam.Begin(normalCam);
+            if (manager != null && !manager.Deploying && !manager.Ending && !manager.MatchOver) DeathCam.Begin(normalCam);
         }
         All.Remove(this);
     }
@@ -522,8 +523,8 @@ public class Player : NetworkBehaviour
         // A bridged tick has no presses, and leaves the buttons to compare the next real input with alone
         if (hasInput && !bridged) PreviousButtons = input.Buttons;
 
-        // The match is over: stand still (gravity still applies), but keep looking around
-        if (manager != null && manager.Ending)
+        // Stand still during deployment and after the match. Gravity and looking still apply.
+        if (manager != null && (manager.Deploying || manager.Ending))
         {
             input.Move = Vector2.zero;
             input.Buttons = default;
@@ -881,7 +882,7 @@ public class Player : NetworkBehaviour
             if (pauseMenu != null) pauseMenu.TogglePause();
         }
         PauseWhenBrowserReleasesMouse();
-        if (Pause.paused)
+        if (Pause.paused || (manager != null && manager.Deploying))
         {
             hmove = 0f;
             vmove = 0f;
@@ -1472,7 +1473,11 @@ public class Player : NetworkBehaviour
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Touch controls never lock the mouse, and switching to them lets go of it on purpose
-        if (TouchControls.UsingTouch) { wasCursorLocked = false; return; }
+        if (TouchControls.UsingTouch || (manager != null && manager.EndScreenHasCursor))
+        {
+            wasCursorLocked = false;
+            return;
+        }
         bool locked = Browser.IsPointerLocked;
         if (wasCursorLocked && !locked && !Pause.paused)
         {

@@ -1,105 +1,130 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// The scoreboard shown while holding the scoreboard key and at the end of the match. Each row: level,
-// name (with YOU and the ping), cap shots, score (kills, or caps in Cap Grab) and deaths. Rows are
-// copies of the board's template row (PlayerCard), made once and reused: the board refreshes whenever
-// the host's stats change (pings included, up to once a second while it's held up).
+// Both scoreboards use the same columns, colors and local-player marker. The live board
+// reuses its rows as scores and pings change. The results board reveals the final rows in order.
 public partial class Manager
 {
-    // The rows each board has made, in order (the held-up scoreboard and the end screen's)
-    private readonly Dictionary<Transform, List<GameObject>> boardRows = new Dictionary<Transform, List<GameObject>>();
+    private const float ScoreboardRowHeight = 44f;
+    private const float LiveBoardWidth = 896f;
+    private static readonly Color LocalScoreboardRow = new Color(0.035f, 0.15f, 0.28f, 0.98f);
+    private RectTransform liveBoard;
+    private Text liveBoardContext;
+    private readonly List<ScoreboardRow> liveRows = new List<ScoreboardRow>();
 
-    private void Leaderboard(Transform lb)
+    private class ScoreboardRow
     {
-        Text modeText = lb.Find("Header/Mode").GetComponent<Text>();
-        modeText.supportRichText = true;
-        modeText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        modeText.text = IsTeamMode ? TeamHeader() : LoadingScreen.ModeName((int)mode);
-        // The map, and the room code to give friends
+        public Image Plate;
+        public Image LocalMarker;
+        public Text[] Cells;
+    }
+
+    private void CreateLiveBoard()
+    {
+        Transform previous = leaderboard;
+        Image background = UITheme.NewImage("Live Scoreboard", previous.parent, UITheme.Panel, UITheme.PanelRadius);
+        liveBoard = background.rectTransform;
+        liveBoard.SetSiblingIndex(previous.GetSiblingIndex());
+        UITheme.Place(liveBoard, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(LiveBoardWidth, 0f));
+
+        UITheme.PanelChrome(background);
+        BuildBoardHeader(liveBoard, "SCOREBOARD");
+        liveBoardContext = ResultText(liveBoard, "Context", "", 19, UITheme.MutedText, 10f, 38f,
+            TextAnchor.MiddleRight, 0.27f);
+
+        previous.gameObject.SetActive(false);
+        leaderboard = liveBoard;
+        liveBoard.gameObject.SetActive(false);
+    }
+
+    private void RefreshLiveBoard()
+    {
+        string modeName = IsTeamMode ? TeamHeader() : LoadingScreen.ModeName((int)mode);
         string code = NetworkSession.RoomCode;
-        Text mapText = lb.Find("Header/Map").GetComponent<Text>();
-        mapText.supportRichText = true;
-        mapText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        mapText.text = code != null ? $"{CurrentMapName()}   <color={UITheme.Hex(UITheme.MutedText)}>CODE</color> {code}" : CurrentMapName();
-
-        GameObject playerCard = lb.GetChild(1).gameObject;
-        playerCard.SetActive(false);
-
-        if (!boardRows.TryGetValue(lb, out List<GameObject> rows))
-        {
-            rows = new List<GameObject>();
-            boardRows[lb] = rows;
-            // Anything after the template from before (the scene's own) goes
-            for (int i = lb.childCount - 1; i >= 2; i--) Destroy(lb.GetChild(i).gameObject);
-        }
+        liveBoardContext.text = $"{modeName}  ·  {CurrentMapName()}" + (code != null ? $"  ·  CODE {code}" : "");
 
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         int me = LocalActor;
-        for (int r = 0; r < sorted.Count; r++)
+        for (int index = 0; index < sorted.Count; index++)
         {
-            if (r >= rows.Count) rows.Add(Instantiate(playerCard, lb));
-            FillRow(rows[r], sorted[r], r, sorted[r].actor == me);
+            if (index == liveRows.Count) liveRows.Add(CreateBoardRow(liveBoard, index, 82f));
+            ScoreboardRow row = liveRows[index];
+            FillBoardRow(row, sorted[index], index, sorted[index].actor == me, PingLabel(sorted[index].actor));
+            row.Plate.gameObject.SetActive(true);
         }
-        for (int r = sorted.Count; r < rows.Count; r++)
-        {
-            if (rows[r].activeSelf) rows[r].SetActive(false);
-        }
+        for (int index = sorted.Count; index < liveRows.Count; index++)
+            liveRows[index].Plate.gameObject.SetActive(false);
 
-        lb.gameObject.SetActive(true);
+        liveBoard.sizeDelta = new Vector2(LiveBoardWidth, 94f + sorted.Count * ScoreboardRowHeight);
     }
 
-    private void FillRow(GameObject card, PlayerInfo a, int index, bool mine)
+    private void ResizeLiveBoard()
     {
-        Image image = card.GetComponent<Image>();
-        if (image != null)
-        {
-            Color color = index % 2 == 1 ? UITheme.SurfaceAlt : UITheme.Surface;
-            if (IsTeamMode)
-            {
-                color = TeamColors[a.team % 2];
-                color.a = 0.35f;
-            }
-            // Your own row: a brighter background (in teams, a stronger team tint) and a light outline,
-            // so you can find yourself at a glance
-            if (mine) color = IsTeamMode ? new Color(color.r, color.g, color.b, 0.7f) : new Color(UITheme.Accent.r, UITheme.Accent.g, UITheme.Accent.b, 0.75f);
-            image.color = color;
-        }
-        Outline outline = card.GetComponent<Outline>();
-        if (mine && outline == null)
-        {
-            outline = card.AddComponent<Outline>();
-            outline.effectColor = new Color(1f, 1f, 1f, 0.85f);
-            outline.effectDistance = new Vector2(2f, -2f);
-            outline.useGraphicAlpha = false;
-        }
-        if (outline != null) outline.enabled = mine;
-
-        card.transform.Find("Level").GetComponent<Text>().text = a.profile.level.ToString("00");
-        Text usernameText = card.transform.Find("Username").GetComponent<Text>();
-        usernameText.supportRichText = true;
-        usernameText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        usernameText.text = TextRules.Escape(a.profile.username) + (mine ? $"  <color={UITheme.Hex(UITheme.AccentText)}>YOU</color>" : "") + PingLabel(a.actor);
-
-        // The prefab's SCORE column (it showed kills x 100) shows cap shots, in the cap logo's gold
-        SetCell(card, "Score Tag", "CAPSHOTS", UITheme.MutedText);
-        SetCell(card, "Score Value", a.capshots.ToString(), a.capshots > 0 ? UITheme.Capshot : UITheme.TextColor);
-        // Kills, or caps in Cap Grab
-        SetCell(card, "Kills Tag", ScoreWord, UITheme.MutedText);
-        SetCell(card, "Kills Value", a.kills.ToString(), UITheme.TextColor);
-        SetCell(card, "Deaths Value", a.deaths.ToString(), UITheme.TextColor);
-
-        if (!card.activeSelf) card.SetActive(true);
+        Rect canvas = ((RectTransform)liveBoard.parent).rect;
+        float scale = Mathf.Clamp(Mathf.Min((canvas.width - 32f) / liveBoard.rect.width,
+            (canvas.height - 32f) / liveBoard.rect.height), 0.01f, 1f);
+        liveBoard.localScale = new Vector3(scale, scale, 1f);
     }
 
-    private static void SetCell(GameObject card, string name, string text, Color color)
+    private void BuildBoardHeader(RectTransform panel, string heading)
     {
-        Text cell = card.transform.Find(name)?.GetComponent<Text>();
-        if (cell == null) return;
-        cell.text = text;
-        cell.color = color;
+        ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f);
+        Text[] labels = CreateBoardCells(panel, 49f, 30f, UITheme.MutedText);
+        SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", ScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
+        Sprite capshot = FeedbackUI.CapshotIcon;
+        if (capshot != null)
+        {
+            Image icon = UITheme.NewImage("Capshot Icon", panel, UITheme.Capshot, 0f);
+            icon.sprite = capshot;
+            icon.type = Image.Type.Simple;
+            UITheme.Place(icon.rectTransform, new Vector2(0.57f, 1f), new Vector2(-65f, -55f), new Vector2(18f, 18f));
+        }
+    }
+
+    private static ScoreboardRow CreateBoardRow(RectTransform parent, int index, float top = 0f)
+    {
+        Image plate = UITheme.NewImage("Player", parent, UITheme.Surface, 0f);
+        UITheme.Row(plate.rectTransform, top + index * ScoreboardRowHeight, ScoreboardRowHeight - 2f);
+        Image marker = UITheme.NewImage("Local Player", plate.transform, UITheme.AccentText, 0f);
+        UITheme.Place(marker.rectTransform, new Vector2(0f, 0.5f), new Vector2(10f, 0f),
+            new Vector2(4f, ScoreboardRowHeight - 2f));
+        return new ScoreboardRow
+        {
+            Plate = plate,
+            LocalMarker = marker,
+            Cells = CreateBoardCells(plate.rectTransform, 0f, ScoreboardRowHeight - 2f, UITheme.TextColor)
+        };
+    }
+
+    private void FillBoardRow(ScoreboardRow row, PlayerInfo player, int index, bool mine, string ping = "")
+    {
+        row.Plate.color = mine ? LocalScoreboardRow : index % 2 == 0 ? UITheme.Surface : UITheme.SurfaceAlt;
+        row.LocalMarker.gameObject.SetActive(mine);
+        string team = IsTeamMode ? $"<color={TeamHex(player.team)}>{TeamNames[player.team]}</color>  " : "";
+        string you = mine ? $"<color={UITheme.Hex(UITheme.AccentText)}>YOU</color>  " : "";
+        string name = $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
+        SetBoardCells(row.Cells, (index + 1).ToString(), name,
+            $"<color={UITheme.Hex(UITheme.Capshot)}>{player.capshots}</color>", player.kills.ToString(),
+            player.deaths.ToString(), IsCapGrab || IsGunGame ? "" : MatchResults.KillDeathRatio(player.kills, player.deaths));
+    }
+
+    private static readonly float[] BoardColumns = { 0f, 0.085f, 0.49f, 0.65f, 0.76f, 0.88f, 1f };
+
+    private static Text[] CreateBoardCells(RectTransform parent, float top, float height, Color color)
+    {
+        Text[] cells = new Text[BoardColumns.Length - 1];
+        for (int i = 0; i < cells.Length; i++)
+        {
+            cells[i] = ResultText(parent, "Cell", "", 20, color, top, height,
+                i == 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, BoardColumns[i], BoardColumns[i + 1]);
+        }
+        return cells;
+    }
+
+    private static void SetBoardCells(Text[] cells, params string[] values)
+    {
+        for (int i = 0; i < cells.Length; i++) cells[i].text = values[i];
     }
 
     private List<PlayerInfo> SortPlayers (List<PlayerInfo> info)

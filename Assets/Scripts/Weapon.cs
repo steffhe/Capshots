@@ -165,7 +165,8 @@ public class Weapon : NetworkBehaviour
             Manager m = Manager.Instance;
             if (m != null && m.IsGunGame) Equipped = m.GunGameSlot(player.ActorId, loadout, DefaultSlot);
             Grenades = PlasmaGrenadeRules.MaxCarried;
-            StartingFormWindow = TickTimer.CreateFromSeconds(Runner, StartingFormSeconds);
+            float deployment = m != null && m.Deploying ? Manager.DeploymentSeconds : 0f;
+            StartingFormWindow = TickTimer.CreateFromSeconds(Runner, StartingFormSeconds + deployment);
         }
 
         if (HasInputAuthority)
@@ -217,8 +218,9 @@ public class Weapon : NetworkBehaviour
         if (player.IsDead && !player.DiedThisTick) return;
         if (!player.ReadInput(out PlayerInputData input)) return;
 
-        // The match is over: guns go quiet
-        if (Manager.Instance != null && Manager.Instance.Ending)
+        // Guns stay quiet during deployment and after the match.
+        Manager manager = Manager.Instance;
+        if (manager != null && (manager.Deploying || manager.Ending))
         {
             Aiming = false;
             AimStartTick = 0;
