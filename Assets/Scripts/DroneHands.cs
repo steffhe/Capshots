@@ -181,14 +181,16 @@ public class DroneHands : MonoBehaviour
     private const float ReticleCircle = 0.021f, ChevronArm = 0.0045f, TickRadius = 0.0115f, TickLength = 0.0035f;
     private const string ReticleSpinName = "Reticle Ticks";
     private Transform reticleSpin;
+    internal ReplayGunClock ReplayClock;
 
     // The ticks sway a few degrees either way at rest, and on each shot jump outwards and turn a
     // quarter, settling back over half a second
     private void AnimateReticle()
     {
         if (reticleSpin == null) return;
-        float now = Time.time;
-        float shot = weapon != null && weapon.LastShotTime >= 0f ? now - weapon.LastShotTime : 100f;
+        float now = ReplayClock != null ? ReplayClock.Time : Time.time;
+        float lastShot = weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : -1f;
+        float shot = lastShot >= 0f ? now - lastShot : 100f;
         float kick = shot < 0.5f ? Mathf.Exp(-shot * 9f) : 0f;
         reticleSpin.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(now * 0.9f) * 12f + kick * 45f);
         float spread = 1f + 0.6f * kick;
@@ -437,14 +439,14 @@ public class DroneHands : MonoBehaviour
             return;
         }
 
-        float reload = weapon != null ? weapon.ReloadProgress : -1f;
+        float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
-        float throwing = weapon != null ? weapon.ThrowProgress : -1f;
-        float cooking = weapon != null ? weapon.CookProgress : -1f;
+        float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
+        float cooking = weapon != null ? weapon.CookProgress : ReplayClock != null ? ReplayClock.Cook : -1f;
         UpdateHeldGrenade(cooking);
 
-        float time = Time.time;
-        float dt = Time.deltaTime;
+        float time = ReplayClock != null ? ReplayClock.Time : Time.time;
+        float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
         Transform root = player != null ? player.transform : owner;
 
         for (int i = 0; i < 2; i++)
@@ -519,7 +521,7 @@ public class DroneHands : MonoBehaviour
         if (!show) return;
 
         float frequency = Mathf.Lerp(4f, 16f, cooking * cooking);
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * frequency * Mathf.PI * 2f);
+        float pulse = 0.5f + 0.5f * Mathf.Sin((ReplayClock != null ? ReplayClock.Time : Time.time) * frequency * Mathf.PI * 2f);
         Color glow = Color.Lerp(color, Color.white, 0.25f + 0.35f * cooking);
         Paint(heldGrenadeRenderer, glow, glow * (3f * (0.75f + 0.5f * pulse) * (1f + cooking)));
         heldGrenade.localScale = Vector3.one * (1f + 0.25f * cooking * cooking + 0.08f * pulse);
@@ -577,7 +579,7 @@ public class DroneHands : MonoBehaviour
         else if (spent)
         {
             // Flicked away, tumbling and shrinking to nothing
-            float t = (p - Flick) * (weapon != null ? weapon.CellSwapTime : 1.5f);
+            float t = (p - Flick) * (weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f);
             Vector3 local = tossStart + tossVelocity * t + Vector3.down * (4.9f * t * t);
             cell.position = root.TransformPoint(local);
             cell.rotation = hand.rotation * Quaternion.Euler(t * 900f, 0f, t * 400f);

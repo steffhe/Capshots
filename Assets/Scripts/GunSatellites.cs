@@ -63,7 +63,7 @@ public class GunSatellites : MonoBehaviour
     private Quaternion[] shownRotations;
 
     private float spin, spinSpeed = RestSpin;
-    private float seenShotTime;
+    private float seenShotTime = -1f;
     private float aim;
     private float phase;
     private Color color = Color.white;
@@ -79,15 +79,17 @@ public class GunSatellites : MonoBehaviour
     private int demoShotsLeft;
     // Off when something else says when the display gun fires (the menu's background bots, MenuBattle)
     public bool demoShots = true;
+    internal ReplayGunClock ReplayClock;
+    private float Now => ReplayClock != null ? ReplayClock.Time : Time.time;
 
     // What drives the pieces: the player's gun in a match, or the display gun
     private GameObject CurrentGunModel => weapon != null ? weapon.GunModel : displayGun;
     private Gun CurrentForm => weapon != null ? weapon.ShownGun : displayForm;
     private bool Dead => player != null && player.IsDead;
-    private float LastShotTime => weapon != null ? weapon.LastShotTime : displayShotTime;
-    private bool Aiming => weapon != null && weapon.isAiming;
-    private float ReloadProgress => weapon != null ? weapon.ReloadProgress : -1f;
-    private float EnergyFraction => weapon != null ? weapon.EnergyFraction : 1f;
+    private float LastShotTime => weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : displayShotTime;
+    private bool Aiming => weapon != null ? weapon.isAiming : ReplayClock != null && ReplayClock.Aiming;
+    private float ReloadProgress => weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
+    private float EnergyFraction => weapon != null ? weapon.EnergyFraction : ReplayClock != null ? ReplayClock.Energy : 1f;
 
     // For a model that isn't a player in a match: owner is the model, gun the gun model it holds
     public static GunSatellites AttachToDisplay(Transform owner, GameObject gun, Gun form, Color color)
@@ -278,7 +280,7 @@ public class GunSatellites : MonoBehaviour
                 fromRotations[i] = Quaternion.Inverse(newDesign.rotation) * design.rotation * shownRotations[i];
                 fromSizes[i] = shownSizes[i];
             }
-            reformStart = Time.time;
+            reformStart = Now;
         }
 
         design = newDesign;
@@ -355,8 +357,8 @@ public class GunSatellites : MonoBehaviour
             return;
         }
 
-        float dt = Time.deltaTime;
-        float now = Time.time;
+        float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
+        float now = Now;
 
         // Each shot spins the machine gun's barrel up; it slows back down after
         float lastShot = LastShotTime;
@@ -466,7 +468,7 @@ public class GunSatellites : MonoBehaviour
                 ghostAlpha = player != null ? player.protectionAlpha : 1f,
                 // Other players' guns leave out the small parts
                 detail = player == null || player == Player.Local,
-            });
+            }, now, dt);
         }
     }
 

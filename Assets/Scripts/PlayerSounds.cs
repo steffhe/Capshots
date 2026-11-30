@@ -276,6 +276,15 @@ public class PlayerSounds : MonoBehaviour
     }
 
     // Called on every client for each shot this player fires
+    internal void SpatializeReplayShots()
+    {
+        foreach (AudioSource source in new[] { shotSource, cycleSource, rotorSource })
+        {
+            source.spatialBlend = 1f;
+            source.dopplerLevel = 0f;
+        }
+    }
+
     public void PlayShot(Gun gun)
     {
         if (gun == null) return;

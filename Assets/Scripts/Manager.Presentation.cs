@@ -148,8 +148,9 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(FinalPlayTime);
         if (HasFinalReplay)
         {
-            StartReplay(ReadFinalReplay(), true);
-            yield return new WaitForSecondsRealtime(KillReplayClip.FinalDuration);
+            var clip = ReadFinalReplay();
+            StartReplay(clip, true);
+            yield return new WaitForSecondsRealtime(KillReplayClip.FinalDuration - clip.FinalStart);
             StopReplay();
         }
         showingFinalPlay = false;

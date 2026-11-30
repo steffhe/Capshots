@@ -41,7 +41,16 @@ public class GunMorph : MonoBehaviour
     private const float StagedStart = 0.2f, LiftStart = 0.1f, LiftEnd = 0.9f;
 
     // How far through the change of form it is, 0 to 1 (GunModel's glow follows it)
-    public float Progress => duration > 0f ? Mathf.Clamp01((Time.time - startTime) / duration) : 1f;
+    private float? recordedProgress;
+    public float Progress => recordedProgress ?? (duration > 0f ? Mathf.Clamp01((Time.time - startTime) / duration) : 1f);
+
+    internal void SampleReplay(float progress)
+    {
+        enabled = false;
+        recordedProgress = progress < 0f ? 1f : progress;
+        if (Progress >= 1f) Finish();
+        else Apply(Progress);
+    }
     private float startTime;
     private float duration;
 
@@ -227,7 +236,7 @@ public class GunMorph : MonoBehaviour
         }
         else
         {
-            Apply(duration > 0f ? Mathf.Clamp01((Time.time - startTime) / duration) : 1f);
+            Apply(Progress);
         }
     }
 

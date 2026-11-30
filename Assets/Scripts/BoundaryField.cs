@@ -15,7 +15,7 @@ public class BoundaryField : MonoBehaviour
     private static readonly int RipplesId = Shader.PropertyToID("_CapshotsRipples");
 
     // Must match the shader's ripple array
-    private const int MaxRipples = 8;
+    internal const int MaxRipples = 8;
     // A hit this close (metres) to a panel counts as hitting the field
     private const float HitTolerance = 0.3f;
     // The hum is at full volume within HumNear metres of the field and silent beyond HumFar
@@ -47,6 +47,27 @@ public class BoundaryField : MonoBehaviour
     // ripple across it from there and returns true, so the shot leaves no scorch mark.
     public static bool Ripple(Vector3 point)
     {
+        if (!ContainsPoint(point)) return false;
+        ripples[nextRipple] = new Vector4(point.x, point.y, point.z, Time.timeSinceLevelLoad);
+        nextRipple = (nextRipple + 1) % MaxRipples;
+        RestoreLiveRipples();
+        return true;
+    }
+
+    internal static void RestoreLiveRipples() => Shader.SetGlobalVectorArray(RipplesId, ripples);
+
+    internal static void DrawReplayRipples(Vector4[] events, Vector4[] scratch, float playbackTime)
+    {
+        for (int i = 0; i < events.Length; i++)
+        {
+            scratch[i] = events[i];
+            scratch[i].w += Time.timeSinceLevelLoad - playbackTime;
+        }
+        Shader.SetGlobalVectorArray(RipplesId, scratch);
+    }
+
+    internal static bool ContainsPoint(Vector3 point)
+    {
         foreach (BoundaryField field in active)
         {
             for (int i = 0; i < field.panels.Count; i++)
@@ -54,10 +75,6 @@ public class BoundaryField : MonoBehaviour
                 Vector3 closest = field.panels[i].ClosestPoint(point, field.bottoms[i]);
                 if ((closest - point).sqrMagnitude > HitTolerance * HitTolerance) continue;
 
-                // _Time.y in shaders is the time since the scene loaded
-                ripples[nextRipple] = new Vector4(point.x, point.y, point.z, Time.timeSinceLevelLoad);
-                nextRipple = (nextRipple + 1) % MaxRipples;
-                Shader.SetGlobalVectorArray(RipplesId, ripples);
                 return true;
             }
         }

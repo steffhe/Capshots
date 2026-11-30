@@ -264,9 +264,12 @@ public class Player : NetworkBehaviour
         Eye = EyePosition,
         Position = transform.position,
         Pitch = Pitch,
+        GunForm = ReplayGunForm,
+        Animation = weapon == null ? 0 : KillReplayClip.PackAnimation(weapon.EnergyFraction, weapon.ReloadProgress,
+            weapon.MorphProgress, weapon.PreviousForm),
+        Sliding = Sliding,
         Yaw = transform.eulerAngles.y,
-        Crouched = Crouched || Sliding,
-        Aiming = weapon != null && weapon.isAiming
+        Crouched = Crouched || Sliding
     };
 
     internal KillReplayClip.Pose ReplayPoseAtHit(LagCompensatedHit hit)
@@ -373,6 +376,7 @@ public class Player : NetworkBehaviour
         else
         {
             Local = this;
+            if (manager != null) manager.LocalReplayBodySpawned((int)Object.Id.Raw);
             look.Initialize(transform.eulerAngles.y);
             // The first time ever: what the controls are (bots never get here: they aren't local players)
             if (!IsBot) ControlsHint.ShowOnce();
@@ -412,6 +416,7 @@ public class Player : NetworkBehaviour
         if (hands == null) hands = DroneHands.Attach(this, capColor);
         // Pieces floating round the gun, arranged for its form
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
+        if (HasStateAuthority) ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
         // A hat, after the layers above are set so it's drawn like the head
         PutOnHat(WornHat());
         ApplyCrouchVisuals(true);
@@ -1008,10 +1013,12 @@ public class Player : NetworkBehaviour
         }
         else if (stanceProgress == target && slidePoseProgress == slideTarget) return;
 
-        stanceProgress = force ? target : Mathf.MoveTowards(stanceProgress, target,
-            Time.deltaTime / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
-        slidePoseProgress = force ? slideTarget : Mathf.MoveTowards(slidePoseProgress, slideTarget,
-            Time.deltaTime / (sliding ? 0.10f : 0.18f));
+        if (force)
+        {
+            stanceProgress = target;
+            slidePoseProgress = slideTarget;
+        }
+        else AdvanceStance(ref stanceProgress, ref slidePoseProgress, crouched, sliding, Time.deltaTime);
         float blend = Mathf.SmoothStep(0f, 1f, stanceProgress);
         Transform body = standingCollider.transform;
         Transform head = standingColliderHead.transform;
@@ -1020,6 +1027,12 @@ public class Player : NetworkBehaviour
             standingHeadScale, lowBody, crouchingColliderHead.transform.localPosition, blend, RenderedSlideAmount);
 
         if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
+    }
+
+    internal static void AdvanceStance(ref float stance, ref float slide, bool crouched, bool sliding, float dt)
+    {
+        stance = Mathf.MoveTowards(stance, crouched ? 1f : 0f, dt / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
+        slide = Mathf.MoveTowards(slide, sliding ? 1f : 0f, dt / (sliding ? 0.10f : 0.18f));
     }
 
     internal static void ApplyShellPose(Transform body, Transform head, Quaternion standingRotation, Vector3 standingPosition,
@@ -1142,7 +1155,7 @@ public class Player : NetworkBehaviour
     }
 
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
-        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim)
+        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim, Manager.LiveGrenade grenade = null)
     {
         if (!HasStateAuthority || Dead || IsProtected) return false;
 
@@ -1198,11 +1211,20 @@ public class Player : NetworkBehaviour
             attacker = attacker, weaponName = weaponName, headshot = headshot,
             direction = hitDirection, offset = hitOffset, knockback = knockback,
         };
-        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && attackerPlayer != null && attackerPlayer != this)
+        var history = grenade?.shooterHistory ?? attackerPlayer?.ReplayHistory;
+        int shooterActor = grenade != null ? grenade.ownerActor : attackerPlayer != null ? attackerPlayer.ActorId : -1;
+        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
-            death.attackerHistory = attackerPlayer.ReplayHistory;
-            death.replay = KillReplayClip.Capture(attackerPlayer, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
+            death.attackerHistory = history;
+            bool sameBody = attackerPlayer != null && (grenade == null || (int)attackerPlayer.Object.Id.Raw == grenade.body);
+            var shooterPose = sameBody ? attackerPlayer.ReplayPose : history.At(DeathTick, grenade.releasePose);
+            death.replay = KillReplayClip.Capture(shooterActor, history, shooterPose, this, DeathTick, impact, shotAngles, shotOrigin, damageSource.HasValue, headshot, shotVictim);
+            if (grenade != null)
+            {
+                death.replay.GrenadePath = grenade.Flight();
+                grenade.CopyStickInterval(death.replay, DeathTick);
+            }
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
         }
         return true;
@@ -1405,14 +1427,19 @@ public class Player : NetworkBehaviour
     // so the gun never clips into walls. The main camera skips the gun's layer.
     private void CreateViewmodelCamera()
     {
-        normalCam.cullingMask &= ~(1 << Layers.LocalGun);
+        viewmodelCam = CreateViewmodelCamera(normalCam, Layers.LocalGun, viewmodelFov);
+    }
+
+    internal static Camera CreateViewmodelCamera(Camera normalCam, int layer, float fov)
+    {
+        normalCam.cullingMask &= ~(1 << layer);
 
         GameObject go = new GameObject("Viewmodel Camera");
         go.transform.SetParent(normalCam.transform, false);
 
-        viewmodelCam = go.AddComponent<Camera>();
-        viewmodelCam.cullingMask = 1 << Layers.LocalGun;
-        viewmodelCam.fieldOfView = viewmodelFov;
+        Camera viewmodelCam = go.AddComponent<Camera>();
+        viewmodelCam.cullingMask = 1 << layer;
+        viewmodelCam.fieldOfView = fov;
         viewmodelCam.nearClipPlane = 0.01f;
         viewmodelCam.farClipPlane = 10f;
 
@@ -1429,6 +1456,7 @@ public class Player : NetworkBehaviour
         viewmodelData.antialiasingQuality = mainData.antialiasingQuality;
 
         normalCam.GetUniversalAdditionalCameraData().cameraStack.Add(viewmodelCam);
+        return viewmodelCam;
     }
 
     // Browser builds only: the browser releases the mouse when the player presses Escape (or switches

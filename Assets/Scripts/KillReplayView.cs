@@ -5,11 +5,43 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 
+// Cosmetic drivers share the clip clock, including the slowed last second.
+internal sealed class ReplayGunClock
+{
+    public float Time, Delta;
+    public float LastShot = -1f;
+    public bool Aiming;
+    public float Cook = -1f, Throw = -1f;
+    public float Reload = -1f, Energy = 1f, CellSwapTime = 1.5f;
+}
+
 // Reconstructs a kill with a first-person camera and a cosmetic victim. Live simulation keeps running.
 internal sealed class KillReplayView : MonoBehaviour
 {
     private KillReplayClip clip;
-    private Transform victim, gunModel, victimGun;
+    private readonly float[] aimAtTick = new float[KillReplayClip.WindowTicks + 1];
+    private float startOffset;
+    private bool firstDraw = true;
+    private Transform victim, body, head;
+    private Player playerTemplate;
+    private float stanceProgress, slideProgress;
+    private Camera gunCamera;
+    private HeldGun attacker, defender;
+    private Vector3 victimMountPosition;
+
+    private sealed class HeldGun
+    {
+        public Transform Mount, Model, Anchor, Hip, Ads;
+        public LineRenderer BeamTemplate;
+        public Gun Form;
+        public GunMorph Morph;
+        public float RecoveryTime, SwayRecovery;
+        public Vector3 Muzzle => BeamTemplate != null ? BeamTemplate.transform.position : Mount.position;
+        public readonly GunFlash Flash = new GunFlash();
+        public int Layer;
+        public Color Color;
+        public readonly ReplayGunClock Clock = new ReplayGunClock();
+    }
     private Color victimColor;
     private bool teamMode;
     private int victimHat;
@@ -21,20 +53,25 @@ internal sealed class KillReplayView : MonoBehaviour
     private static int nextDeathScene;
     private Quaternion capRotation;
     private Camera replayCamera;
-    private Gun gun;
     private Gun[] forms;
-    private PlayerSounds gunSounds;
+    private PlayerSounds gunSounds, returnFire;
+    private AudioListener liveListener;
     private AudioSource blastSound;
     private readonly List<ReplayBeam> beams = new List<ReplayBeam>();
     private int nextShot;
-    private float killerRecoilAt = -1f, victimRecoilAt = -1f;
+    private readonly KillReplayClip.FirePose?[] triggers = new KillReplayClip.FirePose?[KillReplayClip.MaxShots];
+    private readonly Vector4[] fieldHits = new Vector4[BoundaryField.MaxRipples];
+    private readonly Vector4[] shaderHits = new Vector4[BoundaryField.MaxRipples];
+    private int nextFieldHit;
+    private GameObject markPrefab;
 
     private struct ReplayBeam
     {
-        public LineRenderer Line;
-        public float Until;
+        public BeamFade Fade;
+        public float Started;
     }
-    private Transform blast;
+    private PlasmaGrenade projectile;
+    private PlasmaBlast blast;
     private RectTransform overlay;
     private Text respawnLabel;
     private RectTransform progress;
@@ -59,12 +96,22 @@ internal sealed class KillReplayView : MonoBehaviour
     private bool final, impactPlayed;
 
     public static KillReplayView Create(Transform parent, Transform canvas, Camera template, KillReplayClip clip,
-        bool final, string killerName, Color victimColor, bool teamMode, int hat, int face, string playerPrefab, System.Func<float> respawnSeconds)
+        bool final, string killerName, Color killerColor, Color victimColor, bool teamMode, int hat, int face, string playerPrefab, System.Func<float> respawnSeconds)
     {
         var view = new GameObject("Kill Replay").AddComponent<KillReplayView>();
         view.transform.SetParent(parent, false);
         view.clip = clip;
         view.final = final;
+        for (int i = KillReplayClip.DataLength; i < clip.Frames.Length; i += 3)
+        {
+            Vector3 angles = clip.Frames[i + 2];
+            int key = (int)angles.z;
+            if ((uint)key < (uint)view.triggers.Length)
+                view.triggers[key] = new KillReplayClip.FirePose { Eye = clip.Frames[i], Muzzle = clip.Frames[i + 1], Angles = angles };
+        }
+        for (int i = 0; i < view.fieldHits.Length; i++) view.fieldHits[i].w = -10000f;
+        RenderPipelineManager.beginCameraRendering += view.BeginCamera;
+        RenderPipelineManager.endCameraRendering += view.EndCamera;
         view.respawnSeconds = respawnSeconds;
         view.startedAt = Time.unscaledTime;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -72,11 +119,26 @@ internal sealed class KillReplayView : MonoBehaviour
 #endif
         view.BuildCamera(template);
         view.BuildVictim(victimColor, teamMode, hat, face);
-        view.BuildGun(playerPrefab);
+        view.BuildGun(playerPrefab, killerColor);
         view.BuildOverlay(canvas, killerName);
-        view.Draw(0f);
+        view.BuildAimTrack();
+        view.startOffset = final ? clip.FinalStart : clip.StartTime;
+        view.previousDrawTime = clip.StartTime;
+        while (view.nextShot < clip.Shots.Length && KillReplayClip.ShotTick(clip.Shots[view.nextShot]) < clip.KillerStart)
+            view.nextShot++;
+        view.Draw(clip.StartTime);
         view.UpdateReplayAudio();
         return view;
+    }
+
+    private void BeginCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == replayCamera) BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+    }
+
+    private void EndCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == replayCamera) BoundaryField.RestoreLiveRipples();
     }
 
     private void BuildCamera(Camera template)
@@ -107,10 +169,10 @@ internal sealed class KillReplayView : MonoBehaviour
         victim = new GameObject("Replay Victim").transform;
         victim.SetParent(transform, false);
 
-        Transform body = Primitive(PrimitiveType.Capsule, "Body", victim);
+        body = Primitive(PrimitiveType.Capsule, "Body", victim);
         body.localPosition = new Vector3(0f, -0.34f, 0f);
         body.localScale = new Vector3(1f, 0.61387f, 1f);
-        Transform head = Primitive(PrimitiveType.Sphere, "Head", body);
+        head = Primitive(PrimitiveType.Sphere, "Head", body);
         head.localPosition = new Vector3(0f, 1.4498f, 0f);
         head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
         DroneBody.Dress(body, head, color, teamMode, false, face).showSparks = false;
@@ -120,100 +182,240 @@ internal sealed class KillReplayView : MonoBehaviour
         victimHat = hat;
     }
 
-    private void BuildGun(string playerPrefab)
+    private void BuildGun(string playerPrefab, Color killerColor)
     {
         GameObject prefab = Resources.Load<GameObject>(playerPrefab);
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
+        markPrefab = weapon != null ? weapon.bulletholePrefab : null;
         forms = weapon != null ? weapon.loadout : null;
-        gun = Form(clip.GunForm);
-        gunModel = BuildGunModel(gun, transform);
-        victimGun = BuildGunModel(Form(clip.VictimGunForm), victim);
-        if (victimGun != null) victimGun.localPosition = new Vector3(-0.03f, 0.2f, 0.35f);
-        if (clip.Shots.Length > 0) gunSounds = gameObject.AddComponent<PlayerSounds>();
-
+        playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
+        attacker = CreateMount(transform, Layers.ReplayGun, killerColor);
+        defender = CreateMount(victim, 0, victimColor);
+        if (weapon != null) attacker.Clock.CellSwapTime = defender.Clock.CellSwapTime = weapon.CellSwapTime;
+        if (playerTemplate != null && weapon != null && weapon.weaponParent != null)
+        {
+            Transform mount = weapon.weaponParent;
+            attacker.Mount.localPosition = playerTemplate.normalCam.transform.InverseTransformPoint(mount.position);
+            victimMountPosition = prefab.transform.InverseTransformPoint(mount.position);
+            gunCamera = Player.CreateViewmodelCamera(replayCamera, Layers.ReplayGun, playerTemplate.viewmodelFov);
+        }
+        if (clip.Shots.Length > 0)
+        {
+            gunSounds = gameObject.AddComponent<PlayerSounds>();
+            var emitter = new GameObject("Replay Return Fire");
+            emitter.transform.SetParent(transform, false);
+            returnFire = emitter.AddComponent<PlayerSounds>();
+            returnFire.SpatializeReplayShots();
+        }
         if (clip.Grenade)
         {
             blastSound = gameObject.AddComponent<AudioSource>();
             blastSound.spatialBlend = 0f;
-            blast = Primitive(PrimitiveType.Sphere, "Replay Blast", transform);
-            var renderer = blast.GetComponent<Renderer>();
-            renderer.sharedMaterial = DroneBody.GlowMaterial;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            blast.gameObject.SetActive(false);
         }
     }
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
 
-    private Transform BuildGunModel(Gun form, Transform parent)
+    private static HeldGun CreateMount(Transform parent, int layer, Color color)
     {
-        if (form == null || form.prefab == null) return null;
-
-        GameObject model = Instantiate(form.prefab, parent, false);
-        GunModel.Build(model, form);
-        foreach (Transform part in model.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = 0;
-        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-        foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
-        foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-        return model.transform;
+        Transform mount = new GameObject("Replay Weapon Mount").transform;
+        mount.SetParent(parent, false);
+        return new HeldGun { Mount = mount, Layer = layer, Color = color };
     }
 
-    private void PlayShots(float elapsed)
+    private void Equip(HeldGun held, int index, float morph = -1f)
+    {
+        Gun form = Form(index);
+        if (held.Form == form) return;
+        Transform old = held.Model;
+        held.Morph = null;
+        if (old != null)
+        {
+            held.Model.gameObject.SetActive(false);
+            Destroy(held.Model.gameObject);
+        }
+        held.Form = form;
+        held.BeamTemplate = null;
+        held.Model = held.Anchor = held.Hip = held.Ads = null;
+        held.Clock.LastShot = -1f;
+        if (form == null || form.prefab == null) return;
+
+        GameObject model = Instantiate(form.prefab, held.Mount, false);
+        model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        GunModel.Build(model, form);
+        foreach (Transform part in model.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = held.Layer;
+        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+        foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
+        LineRenderer line = model.GetComponentInChildren<LineRenderer>(true);
+        if (line != null) line.enabled = false;
+        Sway swaySettings = model.GetComponent<Sway>();
+        held.SwayRecovery = swaySettings != null ? swaySettings.smooth : 10f;
+        if (old != null && morph >= 0f)
+        {
+            held.Morph = GunMorph.Begin(model, old.gameObject, 1f);
+        }
+        held.Model = model.transform;
+        held.BeamTemplate = line;
+        held.Anchor = held.Model.Find("Anchor");
+        held.Hip = held.Model.Find("States/Hip");
+        held.Ads = held.Model.Find("States/ADS");
+        DroneHands.AttachToDisplay(held.Model, model, held.Color).ReplayClock = held.Clock;
+        GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
+        parts.demoShots = false;
+        parts.ReplayClock = held.Clock;
+    }
+
+    private void BuildAimTrack()
+    {
+        int start = clip.KillerStart;
+        aimAtTick[start] = start == 0 && (clip.ActionsAt(start, false) & 256) != 0 ? 1f : 0f;
+        for (int i = start; i < KillReplayClip.WindowTicks; i++)
+            aimAtTick[i + 1] = AimBlend(i, KillReplayClip.LeadIn / KillReplayClip.WindowTicks);
+    }
+
+    private float AimBlend(int tick, float dt)
+    {
+        Gun form = Form(clip.FormAt(tick, false));
+        float target = (clip.ActionsAt(tick, false) & 256) != 0 ? 1f : 0f;
+        return Mathf.Lerp(aimAtTick[tick], target, LookRules.Ease(form != null ? form.aimSpeed : 15f, dt));
+    }
+
+    private void PoseAttacker(float blend)
+    {
+        if (attacker.Anchor != null && attacker.Hip != null && attacker.Ads != null)
+            attacker.Anchor.position = Vector3.Lerp(attacker.Hip.position, attacker.Ads.position, blend);
+    }
+
+    private void SampleWeapon(HeldGun held, bool victimGun, int tick, int next, float blend)
+    {
+        int a = clip.AnimationAt(tick, victimGun), b = clip.AnimationAt(next, victimGun);
+        held.Clock.Energy = Mathf.Lerp(a & 127, b & 127, blend) / 127f;
+        held.Clock.Reload = SamplePhase(a, b, 7, blend);
+        int action = clip.ActionsAt(tick, victimGun);
+        int hand = action & 255, nextHand = clip.ActionsAt(next, victimGun) & 255;
+        held.Clock.Aiming = (action & 256) != 0;
+        held.Clock.Cook = HandPhase(hand, nextHand, 1, blend);
+        held.Clock.Throw = HandPhase(hand, nextHand, 128, blend);
+        float morph = SamplePhase(a, b, 14, blend);
+        int form = clip.FormAt(tick, victimGun);
+        if (held.Model == null && morph >= 0f) Equip(held, ((a >> 21) & 7) - 1);
+        Equip(held, form, morph);
+        if (held.Morph != null)
+        {
+            held.Morph.SampleReplay(morph);
+            if (morph < 0f || morph >= 1f) held.Morph = null;
+        }
+    }
+
+    private static float HandPhase(int current, int next, int first, float blend)
+    {
+        int phase = current - first, following = next - first;
+        if (phase < 0 || phase > 126) return -1f;
+        if (following < phase || following > 126) return phase / 126f;
+        return Mathf.Lerp(phase, following, blend) / 126f;
+    }
+
+    private static float SamplePhase(int a, int b, int shift, float t)
+    {
+        float from = KillReplayClip.Phase(a, shift), to = KillReplayClip.Phase(b, shift);
+        return from < 0f || to < from ? from : Mathf.Lerp(from, to, t);
+    }
+
+    private static void RecoverKick(HeldGun held, float now)
+    {
+        float dt = Mathf.Max(0f, now - held.RecoveryTime);
+        held.RecoveryTime = now;
+        if (held.Model == null) return;
+        held.Model.localPosition = Vector3.Lerp(held.Model.localPosition, Vector3.zero, dt * 4f);
+        held.Model.localRotation = Quaternion.Lerp(held.Model.localRotation, Quaternion.identity, dt * held.SwayRecovery);
+    }
+
+    private void PlayShots(float elapsed, float aimBlend)
     {
         for (int i = 0; i < beams.Count; i++)
         {
             ReplayBeam beam = beams[i];
-            if (beam.Line.enabled && elapsed >= beam.Until) beam.Line.enabled = false;
+            if (beam.Fade.Line.enabled && beam.Fade.SampleAge(elapsed - beam.Started)) beam.Fade.Line.enabled = false;
         }
 
+        float impactTime = elapsed - attacker.Clock.Delta;
         float clipTick = elapsed * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
         while (nextShot < clip.Shots.Length && KillReplayClip.ShotTick(clip.Shots[nextShot]) <= clipTick)
         {
             Vector4 shot = clip.Shots[nextShot++];
             bool fromVictim = KillReplayClip.VictimShot(shot);
-            if (fromVictim) victimRecoilAt = elapsed;
-            else killerRecoilAt = elapsed;
-
-            Vector3 muzzle = fromVictim
-                ? victim.TransformPoint(new Vector3(-0.03f, 0.2f, 0.7f))
-                : transform.TransformPoint(new Vector3(0.19f, -0.2f, 0.9f));
-            Vector3 end = new Vector3(shot.x, shot.y, shot.z);
-            DrawBeam(muzzle, end, elapsed);
-            ShotEffects.Surface surface = KillReplayClip.ShotSurface(shot);
-            if (surface != ShotEffects.Surface.Default)
+            HeldGun held = fromVictim ? defender : attacker;
+            Equip(held, KillReplayClip.ShotForm(shot));
+            if (!fromVictim) PoseAttacker(aimBlend);
+            float shotTime = KillReplayClip.ShotTick(shot) * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks);
+            int key = KillReplayClip.ShotTick(shot) * 2 + (fromVictim ? 1 : 0);
+            var trigger = triggers[key];
+            Vector3 muzzle = trigger.HasValue ? trigger.Value.Muzzle :
+                held.BeamTemplate != null ? held.BeamTemplate.transform.position : held.Mount.position;
+            DrawBeam(held, muzzle, new Vector3(shot.x, shot.y, shot.z), shotTime, elapsed);
+            if (replayImpacts != null) replayImpacts.StepSparks(Mathf.Max(0f, shotTime - impactTime));
+            impactTime = Mathf.Max(impactTime, shotTime);
+            ShowContact(held, shot, shotTime);
+            if (!KillReplayClip.ExtraPellet(shot) && held.Form != null && held.Model != null)
             {
-                if (replayImpacts == null)
-                {
-                    replayImpacts = new GameObject("Replay impacts").AddComponent<ShotEffects>();
-                    replayImpacts.enabled = false;
-                }
-                Gun shotForm = Form(KillReplayClip.ShotForm(shot));
-                replayImpacts.Emit(end, KillReplayClip.ShotNormal(shot), Color.white, shotForm != null ? shotForm.impactSparks : 3, surface);
+                held.Clock.LastShot = shotTime;
+                RecoverKick(held, shotTime);
+                Weapon.KickModel(held.Model, held.Form);
+                held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
+                    !fromVictim && (clip.ActionsAt(KillReplayClip.ShotTick(shot), false) & 256) != 0 && held.Form.scopeViewmodelFov > 0f, shotTime);
+                PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
+                if (sounds != null) sounds.PlayShot(held.Form);
             }
-            if (gunSounds != null) gunSounds.PlayShot(Form(KillReplayClip.ShotForm(shot)));
         }
+        if (replayImpacts != null) replayImpacts.StepSparks(Mathf.Max(0f, elapsed - impactTime));
     }
 
-    private void DrawBeam(Vector3 start, Vector3 end, float elapsed)
+    private void ShowContact(HeldGun held, Vector4 shot, float shotTime)
     {
-        int index = beams.FindIndex(beam => !beam.Line.enabled);
+        var kind = KillReplayClip.Kind(shot);
+        if (kind == KillReplayClip.ContactKind.Miss || held.Form == null) return;
+        Vector3 end = new Vector3(shot.x, shot.y, shot.z);
+        if (kind == KillReplayClip.ContactKind.Field)
+        {
+            fieldHits[nextFieldHit] = new Vector4(end.x, end.y, end.z, shotTime);
+            nextFieldHit = (nextFieldHit + 1) % fieldHits.Length;
+            return;
+        }
+        if (replayImpacts == null)
+        {
+            replayImpacts = new GameObject("Replay impacts").AddComponent<ShotEffects>();
+            replayImpacts.enabled = false;
+        }
+        Vector3 normal = KillReplayClip.ShotNormal(shot);
+        int count = held.Form.impactSparks;
+        if (kind == KillReplayClip.ContactKind.Scenery) replayImpacts.PlaceMark(markPrefab, end, normal, shotTime);
+        else count = Mathf.Max(1, count / 2);
+        replayImpacts.Emit(end, normal, Weapon.TracerColor(held.Color), count, KillReplayClip.ShotSurface(shot));
+    }
+
+    private void DrawBeam(HeldGun held, Vector3 muzzle, Vector3 end, float shotTime, float elapsed)
+    {
+        if (held.BeamTemplate == null || held.Form == null) return;
+        float age = elapsed - shotTime;
+        if (age >= Mathf.Max(0.01f, held.Form.beamTime)) return;
+
+        int index = beams.FindIndex(candidate => !candidate.Fade.Line.enabled);
         if (index < 0)
         {
-            var line = new GameObject("Replay Tracer").AddComponent<LineRenderer>();
-            line.transform.SetParent(transform, false);
-            line.sharedMaterial = DroneBody.GlowMaterial;
-            line.positionCount = 2;
-            line.widthMultiplier = 0.035f;
-            line.shadowCastingMode = ShadowCastingMode.Off;
+            var tracer = new GameObject("Replay Tracer", typeof(LineRenderer), typeof(BeamFade));
+            tracer.transform.SetParent(transform, false);
             index = beams.Count;
-            beams.Add(new ReplayBeam { Line = line });
+            beams.Add(new ReplayBeam { Fade = tracer.GetComponent<BeamFade>() });
         }
-        ReplayBeam tracer = beams[index];
-        tracer.Line.SetPosition(0, start);
-        tracer.Line.SetPosition(1, end);
-        tracer.Line.enabled = true;
-        tracer.Until = elapsed + 0.09f;
-        beams[index] = tracer;
+
+        ReplayBeam beam = beams[index];
+        Weapon.CopyLineSettings(held.BeamTemplate, beam.Fade.Line);
+        Weapon.StartTracer(beam.Fade, held.BeamTemplate, held.Form, end, Weapon.TracerColor(held.Color));
+        beam.Fade.Line.SetPosition(0, muzzle);
+        beam.Fade.enabled = false; // The replay samples its age explicitly.
+        beam.Fade.SampleAge(age);
+        beam.Started = shotTime;
+        beams[index] = beam;
     }
 
     private void BuildOverlay(Transform canvas, string killerName)
@@ -247,7 +449,7 @@ internal sealed class KillReplayView : MonoBehaviour
         track.offsetMax = new Vector2(-12f, 8f);
         progress = Bar("Elapsed", track, UITheme.TextColor);
         RectTransform marker = Bar("Lethal shot", track, new Color(1f, 0.80f, 0.32f));
-        float at = KillReplayClip.LeadIn / KillReplayClip.Duration;
+        float at = Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, KillReplayClip.LeadIn);
         marker.anchorMin = new Vector2(at, 0f);
         marker.anchorMax = new Vector2(at, 1f);
         marker.offsetMin = new Vector2(-1.5f, -3f);
@@ -285,18 +487,33 @@ internal sealed class KillReplayView : MonoBehaviour
     private void Update()
     {
         float elapsed = Time.unscaledTime - startedAt;
-        if (!final && (elapsed >= KillReplayClip.Duration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
+        if (!final && (elapsed + startOffset >= KillReplayClip.Duration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
         {
             Close();
             return;
         }
         if (!final) RefreshRespawnLabel();
-        Draw(final ? KillReplayClip.FinalPlaybackTime(elapsed) : elapsed);
+        Draw(final ? KillReplayClip.FinalPlaybackTime(startOffset + elapsed) : startOffset + elapsed);
     }
 
     private void LateUpdate()
     {
         UpdateReplayAudio();
+    }
+
+    private void PositionReturnFire()
+    {
+        if (returnFire == null) return;
+        if (liveListener == null || !liveListener.isActiveAndEnabled)
+        {
+            foreach (var listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                if (listener.isActiveAndEnabled) { liveListener = listener; break; }
+        }
+        if (liveListener == null || !liveListener.isActiveAndEnabled) return;
+        // The listener can still be on the death or map camera. Preserve the
+        // direction and distance of the victim as heard from the replay camera.
+        Vector3 relative = Quaternion.Inverse(transform.rotation) * (defender.Muzzle - transform.position);
+        returnFire.transform.position = liveListener.transform.position + liveListener.transform.rotation * relative;
     }
 
     private void UpdateReplayAudio()
@@ -307,6 +524,7 @@ internal sealed class KillReplayView : MonoBehaviour
             foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
             {
                 if (!knownSources.Add(source)) continue;
+                if (returnFire != null && source.transform == returnFire.transform) continue;
                 if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene)
                 {
                     // The live listener may still be following the local player or the map camera.
@@ -357,46 +575,122 @@ internal sealed class KillReplayView : MonoBehaviour
         respawnLabel.text = seconds > 0 ? $"RESPAWN IN {seconds}  ·  PRESS JUMP TO SKIP" : "RESPAWNING  ·  PRESS JUMP TO SKIP";
     }
 
+    private float PitchAt(int tick)
+    {
+        var trigger = triggers[tick * 2 + 1];
+        return trigger.HasValue ? trigger.Value.Angles.x : clip.VictimPitchAt(tick);
+    }
+
+    // Bracket playback with the nearest camera samples or intervening trigger poses.
+    private void SampleAim(int frame, float time, bool victimGun, out Vector3 eye, out Vector2 angles)
+    {
+        int left = frame * KillReplayClip.SampleTicks, right = left + KillReplayClip.SampleTicks;
+        int offset = frame * 3;
+        Vector3 a = clip.Frames[offset + 2], b = clip.Frames[offset + 5];
+        Vector3 eyeA = clip.Frames[offset], eyeB = clip.Frames[offset + 3];
+        Vector2 aimA = new Vector2(a.x, victimGun ? a.z : a.y);
+        Vector2 aimB = new Vector2(b.x, victimGun ? b.z : b.y);
+        left = Mathf.Clamp(victimGun ? clip.VictimStart : clip.KillerStart, left, right);
+        if (left == right) { eyeA = eyeB; aimA = aimB; }
+        int end = right;
+        for (int i = left; i <= end; i++)
+        {
+            var sample = triggers[i * 2 + (victimGun ? 1 : 0)];
+            if (!sample.HasValue) continue;
+            var pose = sample.Value;
+            Vector2 rotation = new Vector2(pose.Angles.x, pose.Angles.y);
+            if (i <= time)
+            {
+                left = i;
+                aimA = rotation;
+                eyeA = pose.Eye;
+            }
+            else
+            {
+                right = i;
+                aimB = rotation;
+                eyeB = pose.Eye;
+                break;
+            }
+        }
+        float blend = Mathf.InverseLerp(left, right, time);
+        eye = Vector3.Lerp(eyeA, eyeB, blend);
+        angles = new Vector2(Mathf.LerpAngle(aimA.x, aimB.x, blend), Mathf.LerpAngle(aimA.y, aimB.y, blend));
+    }
+
     private void Draw(float elapsed)
     {
-        if (replayImpacts != null) replayImpacts.StepSparks(Mathf.Max(0f, elapsed - previousDrawTime));
+        attacker.Clock.Delta = defender.Clock.Delta = Mathf.Max(0f, elapsed - previousDrawTime);
+        attacker.Clock.Time = defender.Clock.Time = elapsed;
         previousDrawTime = elapsed;
-        progress.anchorMax = new Vector2(Mathf.Clamp01(elapsed / KillReplayClip.Duration), 1f);
+        progress.anchorMax = new Vector2(Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, elapsed), 1f);
         float frame = Mathf.Clamp01(elapsed / KillReplayClip.LeadIn) * (KillReplayClip.FrameCount - 1);
         int first = Mathf.Min(Mathf.FloorToInt(frame), KillReplayClip.FrameCount - 2);
         int offset = first * 3;
-        float blend = frame - first;
-        Vector3 fromAngles = clip.Frames[offset + 2];
-        Vector3 toAngles = clip.Frames[offset + 5];
-        Vector3 eye = Vector3.Lerp(clip.Frames[offset], clip.Frames[offset + 3], blend);
-        Quaternion aim = Quaternion.Euler(-Mathf.LerpAngle(fromAngles.x, toAngles.x, blend),
-            Mathf.LerpAngle(fromAngles.y, toAngles.y, blend), 0f);
-        transform.SetPositionAndRotation(eye, aim);
-        float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;
-        float aimBlend = Mathf.Lerp(fromAngles.x > 180f ? 1f : 0f, toAngles.x > 180f ? 1f : 0f, blend);
-        replayCamera.fieldOfView = Mathf.Lerp(GameSettings.Fov, zoom, aimBlend);
-        if (gunModel != null)
-        {
-            gunModel.localPosition = Vector3.Lerp(new Vector3(0.23f, -0.24f, 0.49f), new Vector3(0.07f, -0.23f, 0.49f), aimBlend);
-            gunModel.gameObject.SetActive(gun.scopeFov <= 0f || aimBlend < 0.95f);
-        }
 
-        float victimYaw = Mathf.LerpAngle(fromAngles.z, toAngles.z, blend);
-        bool crouched = (blend < 0.5f ? fromAngles.z : toAngles.z) >= 360f;
+        float tickTime = Mathf.Clamp(elapsed * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn), 0f, KillReplayClip.WindowTicks);
+        int tick = Mathf.FloorToInt(tickTime);
+        SampleAim(first, tickTime, false, out Vector3 eye, out Vector2 viewAngles);
+        transform.SetPositionAndRotation(eye, Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f));
+        int nextTick = Mathf.Min(tick + 1, KillReplayClip.WindowTicks);
+        float victimPitch = Mathf.LerpAngle(PitchAt(tick), PitchAt(nextTick), tickTime - tick);
+        float aimBlend = AimBlend(tick, Mathf.Max(0f, elapsed - tick * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks)));
+        SampleAim(first, tickTime, true, out _, out Vector2 targetAngles);
+        float victimYaw = targetAngles.y;
+        bool crouched = clip.VictimCrouchedAt(tick);
+        bool sliding = clip.VictimSlidingAt(tick);
+        bool victimVisible = tick >= clip.VictimStart;
+        if (!impactPlayed && victim.gameObject.activeSelf != victimVisible) victim.gameObject.SetActive(victimVisible);
+        if (firstDraw || tick == clip.VictimStart)
+        {
+            stanceProgress = crouched ? 1f : 0f;
+            slideProgress = sliding ? 1f : 0f;
+        }
+        Player.AdvanceStance(ref stanceProgress, ref slideProgress, crouched, sliding, defender.Clock.Delta);
+        float crouch = Mathf.SmoothStep(0f, 1f, stanceProgress);
         float aftermath = Mathf.Clamp01((elapsed - KillReplayClip.LeadIn) / KillReplayClip.Aftermath);
+        firstDraw = false;
+        int frameEnd = (first + 1) * KillReplayClip.SampleTicks;
+        int frameStart = Mathf.Max(first * KillReplayClip.SampleTicks, clip.VictimStart);
+        float blend = frameStart >= frameEnd ? 1f : Mathf.InverseLerp(frameStart, frameEnd, tickTime);
         Vector3 victimPosition = Vector3.Lerp(clip.Frames[offset + 1], clip.Frames[offset + 4], blend);
         victim.SetPositionAndRotation(victimPosition, Quaternion.Euler(0f, victimYaw, 0f));
-        victim.localScale = new Vector3(1f, crouched ? 0.7f : 1f, 1f);
-        PlayShots(elapsed);
+        if (playerTemplate != null)
+        {
+            Transform standing = playerTemplate.standingCollider.transform;
+            Transform standingHead = playerTemplate.standingColliderHead.transform;
+            Player.ApplyShellPose(body, head, standing.localRotation, standing.localPosition, standing.localScale,
+                standingHead.localPosition, standingHead.localScale, playerTemplate.crouchingCollider.transform,
+                playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, slideProgress));
+            defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
+        }
+        defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        PositionReturnFire();
+        PlayShots(elapsed, aimBlend);
+        SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
+        SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
+        PoseAttacker(aimBlend);
+        Gun gun = attacker.Form;
+        float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;
+        replayCamera.fieldOfView = Mathf.Lerp(GameSettings.Fov, zoom, aimBlend);
+        if (gunCamera != null)
+        {
+            float fov = playerTemplate.viewmodelFov;
+            float scoped = gun != null && gun.scopeViewmodelFov > 0f ? gun.scopeViewmodelFov : fov;
+            gunCamera.fieldOfView = Mathf.Lerp(fov, scoped, aimBlend);
+        }
 
+        if (clip.Grenade && elapsed < KillReplayClip.LeadIn) DrawGrenade(tickTime, elapsed);
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
             impactPlayed = true;
             StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
             if (clip.Grenade)
             {
-                blast.position = clip.Impact;
-                blastSound.PlayOneShot(PlasmaSounds.Boom, 0.13f);
+                if (projectile != null) Destroy(projectile.gameObject);
+                blast = PlasmaBlast.SpawnReplay(clip.Impact, Color.Lerp(attacker.Color, Color.white, 0.25f));
+                blastSound.PlayOneShot(PlasmaSounds.Boom, 0.5f);
+                blastSound.PlayOneShot(KillSpark.ZapClip(), 0.25f);
             }
         }
 
@@ -414,15 +708,28 @@ internal sealed class KillReplayView : MonoBehaviour
             }
         }
 
-        if (blast != null)
-        {
-            blast.gameObject.SetActive(impactPlayed && aftermath < 0.4f);
-            blast.localScale = Vector3.one * (0.2f + 7f * aftermath);
-        }
-        if (gunModel != null)
-            gunModel.localRotation = Quaternion.Euler(-7f * Mathf.Clamp01(1f - (elapsed - killerRecoilAt) * 10f), 0f, 0f);
-        if (victimGun != null)
-            victimGun.localRotation = Quaternion.Euler(-9f * Mathf.Clamp01(1f - (elapsed - victimRecoilAt) * 10f), 0f, 0f);
+        if (blast != null) blast.StepVisual(Mathf.Min(attacker.Clock.Delta, Mathf.Max(0f, elapsed - KillReplayClip.LeadIn)));
+        RecoverKick(attacker, elapsed);
+        RecoverKick(defender, elapsed);
+        attacker.Flash.Sample(elapsed, attacker.Model, attacker.Muzzle);
+        defender.Flash.Sample(elapsed, defender.Model, defender.Muzzle);
+    }
+
+    private void DrawGrenade(float tick, float elapsed)
+    {
+        Vector3[] path = clip.GrenadePath;
+        int count = path.Length;
+        float sample = tick - (KillReplayClip.WindowTicks + 1 - count);
+        if (count == 0 || sample < 0f) return;
+        int first = Mathf.Min(Mathf.FloorToInt(sample), count - 1);
+        int next = Mathf.Min(first + 1, count - 1);
+        Vector3 point = Vector3.Lerp(path[first], path[next], sample - first);
+        if (projectile == null)
+            projectile = PlasmaGrenade.CreateReplay(point, Color.Lerp(attacker.Color, Color.white, 0.25f));
+        Vector3 velocity = (path[next] - path[first]) * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
+        Vector3 stick = clip.StickInterval;
+        float attachedAge = tick >= stick.x && tick < stick.y ? (tick - stick.x) * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks) : -1f;
+        projectile.SampleReplay(point, velocity, KillReplayClip.LeadIn - elapsed, attacker.Clock.Delta, attachedAge, stick.z);
     }
 
     private void StartRagdoll(Vector3 position, float yaw)
@@ -521,7 +828,11 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void OnDestroy()
     {
+        RenderPipelineManager.beginCameraRendering -= BeginCamera;
+        RenderPipelineManager.endCameraRendering -= EndCamera;
         ReleaseDeathScene();
+        if (projectile != null) Destroy(projectile.gameObject);
+        if (blast != null) Destroy(blast.gameObject);
         if (replayImpacts != null) Destroy(replayImpacts.gameObject);
         if (overlay != null) Destroy(overlay.gameObject);
     }
