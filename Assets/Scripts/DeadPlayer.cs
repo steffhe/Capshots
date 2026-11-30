@@ -18,13 +18,17 @@ public class DeadPlayer : MonoBehaviour
     private Rigidbody body;
     private Transform head, cap;
     private Rigidbody capBody;
+    private TrailRenderer capTrail;
+    private CapshotBurst replayBurst;
+    private float capFlightTime;
     private Vector3 bodyScale, headScale, capScale;
     private float age;
     private bool manualPhysics;
 
-    internal void StepReplayPhysics()
+    internal void StepReplayPhysics(float dt)
     {
-        UpdateCapDamping();
+        UpdateCapFlight(dt);
+        if (replayBurst != null) replayBurst.Step(dt);
     }
 
     // What the death camera watches: the cap if a headshot knocked it off, else the head
@@ -153,8 +157,13 @@ public class DeadPlayer : MonoBehaviour
         // (In Cap Grab the cap pickup flies off instead: see CapPickup.)
         if (headshot)
         {
-            if (headCap != null) KnockOffCap(headCap.transform, headVelocity, push, knockback, random);
-            CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
+            if (headCap != null) KnockOffCap(headCap.transform, velocity, push, knockback, capColor, random);
+            CapshotBurst burst = CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
+            if (manualPhysics)
+            {
+                replayBurst = burst;
+                replayBurst.enabled = false;
+            }
         }
 
         // Head and body start out touching: ignore each other briefly so they don't shove each other apart
@@ -172,7 +181,7 @@ public class DeadPlayer : MonoBehaviour
         headScale = head.localScale;
     }
 
-    private void KnockOffCap(Transform capTransform, Vector3 headVelocity, Vector3 push, float knockback, System.Random random)
+    private void KnockOffCap(Transform capTransform, Vector3 velocity, Vector3 push, float knockback, Color color, System.Random random)
     {
         cap = capTransform;
         cap.SetParent(null, true);
@@ -187,10 +196,10 @@ public class DeadPlayer : MonoBehaviour
         capBody.interpolation = RigidbodyInterpolation.Interpolate;
         capBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-        // Mostly straight up (about 3 m high), only partly following the bullet, so it's clearly a cap flying off
-        capBody.linearVelocity = headVelocity * 0.5f + push * (knockback * 0.3f) + Vector3.up * 8f + InsideUnitSphere(random) * 0.6f;
-        // Spins mostly end over end along the bullet's path, plus some wobble
-        capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 18f + InsideUnitSphere(random) * 8f;
+        // A distinct kick along the incoming shot, with enough loft to clear the head.
+        capBody.linearVelocity = CapFlight.LaunchVelocity(velocity, push, knockback) + InsideUnitSphere(random) * 0.35f;
+        capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 23f + InsideUnitSphere(random) * 4f;
+        capTrail = CapshotBurst.AttachTrail(cap, color);
     }
 
     // Stops two sets of colliders hitting each other for a quarter of a second, while they move apart
@@ -224,7 +233,7 @@ public class DeadPlayer : MonoBehaviour
     {
         if (manualPhysics) return;
         age += Time.deltaTime;
-        UpdateCapDamping();
+        UpdateCapFlight(Time.deltaTime);
 
         float left = lifetime - age;
         if (left <= 0f)
@@ -243,10 +252,13 @@ public class DeadPlayer : MonoBehaviour
         }
     }
 
-    private void UpdateCapDamping()
+    private void UpdateCapFlight(float dt)
     {
+        if (capBody == null) return;
         // A knocked-off cap that has started falling catches the air and flutters down.
-        if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+        if (capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+        capFlightTime += dt;
+        if (capTrail != null && capTrail.emitting && capFlightTime >= 0.65f) capTrail.emitting = false;
     }
 
     internal void ShowInReplay()

@@ -1,17 +1,16 @@
 using UnityEngine;
 
-// The burst on a headshot kill: a quick flash, a "pop" with a sparkly ring to it, a spray of confetti in
-// the cap's colours and a few yellow four-pointed stars like the sparkle in the logo, flung up and along
-// the bullet's path. Each piece is a small mesh moved by this script rather than a ParticleSystem, so it
-// can use the same lit material as the caps (a particle shader might be left out of builds).
-// Purely cosmetic and local: every client spawns its own burst together with the ragdoll.
+// The headshot kill effect: a metallic pop and energy chirp, an expanding ring, and logo stars.
+// Each client plays this at the ragdoll's head, including in replays. The flying cap shares the
+// ring's material for its trail.
 public class CapshotBurst : MonoBehaviour
 {
-    private const int ConfettiCount = 40;
-    private const int StarCount = 10;
+    private const int ConfettiCount = 18;
+    private const int StarCount = 5;
     private const float Gravity = 9.81f;
-    private const float FlashTime = 0.12f;
-    private const float FlashIntensity = 6f;
+    private const float FlashTime = 0.09f;
+    private const float FlashIntensity = 3.2f;
+    private const float RingTime = 0.28f;
 
     // The yellow of the sparkle in the logo
     private static readonly Color StarColor = new Color(1f, 0.82f, 0.31f);
@@ -29,6 +28,7 @@ public class CapshotBurst : MonoBehaviour
     private float[] gravityScales;
     private bool[] isStar;
     private Light flash;
+    private LineRenderer ring;
     private float age;
     // Height of the floor under the burst: pieces settle on it instead of sinking through
     private float groundY = float.NegativeInfinity;
@@ -42,8 +42,9 @@ public class CapshotBurst : MonoBehaviour
     private bool reusable;
     private static Mesh starMesh;
     private static AudioClip popClip;
+    private static Material energyMaterial;
 
-    public static void Spawn(Vector3 position, Vector3 push, Color capColor, Transform parent = null)
+    public static CapshotBurst Spawn(Vector3 position, Vector3 push, Color capColor, Transform parent = null)
     {
         CapshotBurst burst = null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -56,6 +57,7 @@ public class CapshotBurst : MonoBehaviour
         burst.transform.position = position;
         burst.gameObject.SetActive(true);
         burst.Build(push, capColor);
+        return burst;
     }
 
     private void Build(Vector3 push, Color capColor)
@@ -67,10 +69,18 @@ public class CapshotBurst : MonoBehaviour
         flash.enabled = true;
         flash.type = LightType.Point;
         flash.color = Color.Lerp(capColor, Color.white, 0.4f);
-        flash.range = 7f;
+        flash.range = 4f;
         flash.intensity = FlashIntensity;
         flash.shadows = LightShadows.None;
 
+        Quaternion impactPlane = Quaternion.LookRotation(push,
+            Mathf.Abs(push.y) > 0.98f ? Vector3.forward : Vector3.up);
+        if (ring == null) BuildRing();
+        if (ring != null)
+        {
+            ring.transform.rotation = impactPlane;
+            UpdateRing();
+        }
         PlayPop();
 
         // The nearest surface below that isn't moving: the ragdoll, its head and players have Rigidbodies
@@ -110,11 +120,19 @@ public class CapshotBurst : MonoBehaviour
 
             if (pieces[i] == null)
             {
-                GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                DestroyImmediate(obj.GetComponent<Collider>());
-                obj.name = star ? "Sparkle" : "Confetti";
+                GameObject obj;
+                if (star)
+                {
+                    obj = new GameObject("Logo Star", typeof(MeshFilter), typeof(MeshRenderer));
+                    obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
+                }
+                else
+                {
+                    obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    DestroyImmediate(obj.GetComponent<Collider>());
+                    obj.name = "Confetti";
+                }
                 obj.transform.SetParent(transform, false);
-                if (star) obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
                 pieces[i] = obj.transform;
                 renderers[i] = obj.GetComponent<Renderer>();
                 renderers[i].sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderers[i].sharedMaterial);
@@ -127,20 +145,21 @@ public class CapshotBurst : MonoBehaviour
             Color color = star ? StarColor : (i % 3 == 0 ? capColor : i % 3 == 1 ? dark : Color.white);
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
-            block.SetColor("_EmissionColor", star ? StarColor * 1.8f : Color.black);
+            block.SetColor("_EmissionColor", star ? StarColor * 1.3f : Color.black);
             renderer.SetPropertyBlock(block);
 
             if (star)
             {
-                // Stars fan out around the hit, leaving the middle clear for the flying cap.
-                float size = Random.Range(0.36f, 0.52f);
-                scales[i] = new Vector3(size, size, size);
-                piece.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
+                // Fan out in the impact plane so a shooter sees the logo shape clearly.
+                float size = i == ConfettiCount ? 0.88f : Random.Range(0.57f, 0.72f);
+                scales[i] = Vector3.one * size;
                 float angle = starOffset + (i - ConfettiCount) * (2f * Mathf.PI / StarCount);
-                Vector3 outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                velocities[i] = outward * Random.Range(3f, 5f) + Vector3.up * Random.Range(2f, 4f) + push;
-                spins[i] = new Vector3(Random.Range(-40f, 40f), Random.Range(-40f, 40f), Random.Range(180f, 360f) * (Random.value < 0.5f ? -1f : 1f));
-                lifetimes[i] = Random.Range(0.65f, 1f);
+                Vector3 outward = impactPlane * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                piece.position = transform.position + outward * 0.34f;
+                piece.rotation = impactPlane * Quaternion.Euler(0f, 0f, Random.Range(-18f, 18f));
+                velocities[i] = outward * Random.Range(3.5f, 4.8f) + Vector3.up * 1.3f + push;
+                spins[i] = Vector3.forward * Random.Range(-125f, 125f);
+                lifetimes[i] = Random.Range(0.46f, 0.64f);
                 drags[i] = 2.2f;
                 gravityScales[i] = 0.3f;
             }
@@ -161,6 +180,71 @@ public class CapshotBurst : MonoBehaviour
         }
     }
 
+    private static Material EnergyMaterial()
+    {
+        if (energyMaterial == null)
+        {
+            Shader shader = Resources.Load<Shader>("CapshotEnergy");
+            if (shader != null) energyMaterial = new Material(shader) { name = "Capshot Energy" };
+        }
+        return energyMaterial;
+    }
+
+    private void BuildRing()
+    {
+        Material material = EnergyMaterial();
+        if (material == null) return;
+        GameObject part = new GameObject("Capshot Shock Ring");
+        part.transform.SetParent(transform, false);
+        ring = part.AddComponent<LineRenderer>();
+        ring.sharedMaterial = material;
+        ring.useWorldSpace = false;
+        ring.loop = true;
+        ring.alignment = LineAlignment.TransformZ;
+        ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ring.receiveShadows = false;
+
+        const int samples = 48;
+        ring.positionCount = samples;
+        for (int i = 0; i < samples; i++)
+        {
+            float angle = i * (2f * Mathf.PI / samples);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f));
+        }
+    }
+
+    private void UpdateRing()
+    {
+        float t = Mathf.Clamp01(age / RingTime);
+        ring.enabled = t < 1f;
+        ring.transform.localScale = Vector3.one * Mathf.Lerp(0.35f, 1.65f, 1f - (1f - t) * (1f - t));
+        ring.startWidth = ring.endWidth = Mathf.Lerp(0.075f, 0.015f, t);
+        Color tint = Color.Lerp(StarColor, Color.white, 0.25f * (1f - t));
+        tint.a = 0.85f * (1f - t) * (1f - t);
+        ring.startColor = ring.endColor = tint;
+    }
+
+    internal static TrailRenderer AttachTrail(Transform cap, Color capColor)
+    {
+        Material material = EnergyMaterial();
+        if (material == null) return null;
+        TrailRenderer trail = cap.gameObject.AddComponent<TrailRenderer>();
+        trail.sharedMaterial = material;
+        trail.emitting = true;
+        trail.time = 0.2f;
+        trail.minVertexDistance = 0.04f;
+        trail.startWidth = 0.095f;
+        trail.endWidth = 0.012f;
+        Color tint = Color.Lerp(capColor, StarColor, 0.6f);
+        tint.a = 0.58f;
+        trail.startColor = tint;
+        tint.a = 0f;
+        trail.endColor = tint;
+        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        trail.receiveShadows = false;
+        return trail;
+    }
+
     private void PlayPop()
     {
         if (source == null) source = gameObject.AddComponent<AudioSource>();
@@ -178,6 +262,7 @@ public class CapshotBurst : MonoBehaviour
     internal void Step(float dt)
     {
         age += dt;
+        if (ring != null && ring.enabled) UpdateRing();
 
         if (flash.enabled)
         {
@@ -288,37 +373,34 @@ public class CapshotBurst : MonoBehaviour
         return starMesh;
     }
 
-    // A cork-like pop (a fast downward pitch sweep with a click) followed by a short shimmering "ting",
-    // synthesized once so no audio file is needed
+    // A short metallic strike followed by a rising energy sweep. The delay leaves room for
+    // the initial impact to cut through the weapon sound.
     private static AudioClip PopClip()
     {
         if (popClip != null) return popClip;
 
         const int rate = 44100;
-        int samples = Mathf.CeilToInt(0.6f * rate);
+        const int samples = (int)(0.38f * rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(5);
-        float phase = 0f, noiseFilter = 0f, peak = 0f;
+        float energyPhase = 0f, peak = 0f;
         for (int i = 0; i < samples; i++)
         {
             float t = (float)i / rate;
             float noise = (float)rng.NextDouble() * 2f - 1f;
+            float metal = Mathf.Sin(2f * Mathf.PI * 1160f * t) * Mathf.Exp(-t * 52f)
+                + 0.45f * Mathf.Sin(2f * Mathf.PI * 2840f * t) * Mathf.Exp(-t * 85f)
+                + 0.24f * Mathf.Sin(2f * Mathf.PI * 4660f * t) * Mathf.Exp(-t * 112f);
+            float pop = 0.52f * metal + 0.3f * noise * Mathf.Exp(-t * 180f)
+                + 0.38f * Mathf.Sin(2f * Mathf.PI * 310f * t) * Mathf.Exp(-t * 70f);
 
-            float frequency = 250f + 650f * Mathf.Exp(-t * 60f);
-            phase += 2f * Mathf.PI * frequency / rate;
-            float body = Mathf.Sin(phase) * Mathf.Exp(-t * 28f);
-
-            noiseFilter += (noise - noiseFilter) * 0.6f;
-            float click = noiseFilter * Mathf.Exp(-t * 220f) * 0.8f;
-
-            float sinceTing = Mathf.Max(0f, t - 0.03f);
-            float shimmer = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * 9f * t);
-            float ting = t > 0.03f
-                ? (Mathf.Sin(2f * Mathf.PI * 2350f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 3520f * t) * 0.3f) * Mathf.Exp(-sinceTing * 7f) * shimmer * 0.45f
-                : 0f;
-
+            float sincePop = Mathf.Max(0f, t - 0.044f);
+            float frequency = 690f + 970f * (1f - Mathf.Exp(-sincePop * 15f));
+            energyPhase += 2f * Mathf.PI * frequency / rate;
+            float envelope = Mathf.Clamp01(sincePop / 0.018f) * Mathf.Exp(-sincePop * 12f);
+            float energy = (Mathf.Sin(energyPhase) + 0.27f * Mathf.Sin(2f * energyPhase)) * envelope * 0.58f;
             float edge = Mathf.Clamp01(i / 16f) * Mathf.Clamp01((samples - i) / 1024f);
-            data[i] = (float)System.Math.Tanh(body + click + ting) * edge;
+            data[i] = (float)System.Math.Tanh(pop + energy) * edge;
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
 

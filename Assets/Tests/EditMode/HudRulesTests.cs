@@ -87,6 +87,16 @@ public class HudRulesTests
         Assert.AreEqual(HudRules.HitTier.CapshotKill, HudRules.TierFor(true, true, true, true));
     }
 
+    [TestCase(0, 0f, true, 1)]
+    [TestCase(1, 0f, true, 2)]
+    [TestCase(2, 4f, true, 3)]
+    [TestCase(2, 4.01f, true, 1)]
+    [TestCase(2, 0.5f, false, 0)]
+    public void NextCapshotChain_CountsConsecutiveEliminations(int previous, float gap, bool capshot, int expected)
+    {
+        Assert.AreEqual(expected, HudRules.NextCapshotChain(previous, gap, capshot));
+    }
+
     [TestCase(0f, 0f, 0f)]
     [TestCase(0.79f, -0.79f, 0f)]
     [TestCase(0.9f, 0f, 0.5f)]

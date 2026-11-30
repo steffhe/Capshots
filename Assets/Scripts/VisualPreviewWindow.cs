@@ -23,7 +23,6 @@ public class VisualPreviewWindow : EditorWindow
     private Player template;
     private Gun[] forms;
     private DeadPlayer ragdoll;
-    private CapshotBurst burst;
     private float started, physicsTime;
     private bool triggered;
     private string map;
@@ -165,8 +164,6 @@ public class VisualPreviewWindow : EditorWindow
                     ragdoll.Dress(PlayerCap.LogoColor, false);
                     ragdoll.Launch(Vector3.zero, view.transform.forward, Vector3.up * 0.75f, 4f, true, PlayerCap.LogoColor, hat, seed, root.transform);
                     ragdoll.ShowInReplay();
-                    burst = root.GetComponentInChildren<CapshotBurst>();
-                    if (burst != null) burst.enabled = false;
                     actor.SetActive(false);
                 }
                 finally { Random.state = saved; }
@@ -175,8 +172,7 @@ public class VisualPreviewWindow : EditorWindow
         if (ragdoll != null)
             while (physicsTime + 0.02f <= Mathf.Min(t - 0.35f, 2.2f))
             {
-                ragdoll.StepReplayPhysics();
-                if (burst != null) burst.Step(0.02f);
+                ragdoll.StepReplayPhysics(0.02f);
                 studio.GetPhysicsScene().Simulate(0.02f);
                 physicsTime += 0.02f;
             }
@@ -195,7 +191,6 @@ public class VisualPreviewWindow : EditorWindow
         studio = default;
         root = gun = null;
         ragdoll = null;
-        burst = null;
         hands = null;
         satellites = null;
     }

@@ -1,9 +1,17 @@
 using UnityEngine;
 
-// Cap Grab: the path of a cap shot off a head (CapPickup). The same on every machine, so everyone
-// sees it land where the host put the pickup. Kept here so the EditMode tests can check it.
+// Flight of a detached cap. Ragdolls launch under local physics. In Cap Grab, the scripted cap
+// flight ends at the pickup location chosen by the host.
 public static class CapFlight
 {
+    public static Vector3 LaunchVelocity(Vector3 momentum, Vector3 shotDirection, float knockback)
+    {
+        Vector3 shot = shotDirection.normalized;
+        Vector3 lateral = new Vector3(shot.x, 0f, shot.z) * (2.8f + knockback * 0.95f);
+        float lift = 7.7f + shot.y * 1.8f;
+        return Vector3.ClampMagnitude(momentum, 8f) * 0.4f + lateral + Vector3.up * lift;
+    }
+
     // Where the cap is at s (0 when it's knocked off, 1 when it lands): most of the way across early,
     // like something thrown; up quickly to height above the straight line, slowing at the top, then
     // fluttering down slower; swaying a little sideways (along side) on the way, but not at either end

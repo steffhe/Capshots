@@ -702,7 +702,7 @@ internal sealed class KillReplayView : MonoBehaviour
             if (replayCap != null) replayCap.ReplayFlight(deathTime);
             while (deathSimulated + step <= deathTime)
             {
-                ragdoll.StepReplayPhysics();
+                ragdoll.StepReplayPhysics(step);
                 deathPhysics.Simulate(step);
                 deathSimulated += step;
             }

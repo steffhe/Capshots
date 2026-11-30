@@ -44,6 +44,7 @@ public partial class Manager
         bool counts = state == GameState.Playing && !matchEnded;
         if (killer == me && victim != me)
         {
+            int capshotChain = HudFeedback.AnnounceKill(headshot);
             int killXp = 0;
             // Kills during warmup and the countdown don't count
             if (counts)
@@ -52,7 +53,9 @@ public partial class Manager
                 // The biggest thing that happened is called out in the middle of the screen
                 string multiName = KillStreaks.MultiKillName(multiKill);
                 string callout = streakName ?? multiName ?? (shutdown ? "SHUTDOWN" : null);
-                if (callout != null)
+                // The Capshot stamp already carries this multi-kill count. Keep other milestones.
+                bool stampCoversCallout = streakName == null && !shutdown && capshotChain > 1 && capshotChain == multiKill;
+                if (callout != null && !stampCoversCallout)
                 {
                     string detail = streakName != null ? $"{streak} KILLS WITHOUT DYING" : shutdown && multiName == null ? $"ENDED {GetPlayerName(victim)}'S STREAK OF {endedStreak}" : null;
                     FeedbackUI.Callout(callout, detail);
@@ -65,7 +68,7 @@ public partial class Manager
                 AwardXp(killXp, reason, showAwardPopup: false);
             }
 
-            // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
+            // The elimination line carries the XP.
             FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp);
         }
 
