@@ -3,7 +3,7 @@ using UnityEngine;
 // The arithmetic behind the combat HUD (HudFeedback, FeedbackUI, Manager.ScoreStrip), kept apart from
 // the UI so the EditMode tests can check it: the safe width on very wide screens, the energy meter's
 // segments, health states, who the score strip compares you with, and how combat feedback is merged
-// (which hit marker a frame's hits make, which damage arcs share a direction, when the kill sound's
+// (which hit marker a frame's hits make, which damage chevrons share a direction, when the kill sound's
 // fallback plays).
 public static class HudRules
 {
@@ -105,7 +105,14 @@ public static class HudRules
         return hit ? HitTier.Hit : HitTier.Shield;
     }
 
-    // Whether two damage directions (degrees) are close enough to share one arc
+    // In normalised screen coordinates [-1, 1], only the outer 10% on each side can tint.
+    public static float DamageEdgeOpacity(Vector2 position)
+    {
+        float edge = Mathf.Max(Mathf.Abs(position.x), Mathf.Abs(position.y));
+        return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 1f, edge));
+    }
+
+    // Whether two damage directions (degrees) are close enough to share one chevron
     public static bool SameDirection(float angleA, float angleB, float within)
     {
         return Mathf.Abs(Mathf.DeltaAngle(angleA, angleB)) < within;

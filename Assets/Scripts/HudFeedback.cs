@@ -17,7 +17,7 @@ using UnityEngine.UI;
 //  - Crosshair: four small ticks round the dot that sit where the gun's spread currently reaches
 //    (wider while moving or in the air, tight while aiming) and kick out a little with each shot.
 //  - Hit marker: four diagonal ticks that snap in round the crosshair, in five tiers that each look
-//    different even at a glance (see HitTier): a hit, a head hit (gold), a kill (heavier, drifting
+//    different even at a glance (see HitTier): a hit (white X), a head hit (amber diamond), a kill (heavier, drifting
 //    out, with a ring), a cap shot kill (gold, heaviest, with the ring and the cap logo and CAPSHOT
 //    stamped just above), and a spawn shield (small, light blue). FeedbackUI decides what to show,
 //    once a frame, from the host's confirmations.
@@ -241,9 +241,7 @@ public class HudFeedback : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             Image tick = UITheme.NewImage("Spread Tick " + i, crosshair, new Color(1f, 1f, 1f, 0.8f), 0f);
-            Outline outline = tick.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.5f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            UITheme.AddCombatOutline(tick);
             RectTransform rect = tick.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             // Up, right, down, left; the long side points away from the dot
@@ -264,13 +262,9 @@ public class HudFeedback : MonoBehaviour
         for (int i = 0; i < 4; i++)
         {
             Image mark = UITheme.NewImage("Hit Mark " + i, crosshair, Color.white, 0f);
-            Outline outline = mark.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.55f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            UITheme.AddCombatOutline(mark);
             RectTransform rect = mark.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-            // Pointing out from the crosshair along the diagonals: up-right, down-right, down-left, up-left
-            rect.localEulerAngles = new Vector3(0f, 0f, -45f - 90f * i);
             mark.enabled = false;
             marks[i] = rect;
             markImages[i] = mark;
@@ -282,6 +276,7 @@ public class HudFeedback : MonoBehaviour
         killRing = UITheme.NewImage("Kill Ring", crosshair, Color.white, 0f);
         killRing.sprite = UITheme.Ring;
         killRing.type = Image.Type.Simple;
+        UITheme.AddCombatOutline(killRing);
         RectTransform ringRect = killRing.rectTransform;
         ringRect.anchorMin = ringRect.anchorMax = ringRect.pivot = new Vector2(0.5f, 0.5f);
         ringRect.anchoredPosition = Vector2.zero;
@@ -404,9 +399,15 @@ public class HudFeedback : MonoBehaviour
     {
         // Not while the HUD is hidden (dead): it would freeze and play on the next spawn
         if (Instance == null || Instance.marks == null || !Instance.isActiveAndEnabled) return;
-        Instance.markTier = tier;
-        Instance.markStrength = Mathf.Clamp01(strength);
-        Instance.markTime = 0f;
+        HudFeedback hud = Instance;
+        if (hud.markTime >= 0f && tier < hud.markTier)
+        {
+            MarkStyle active = hud.StyleFor(hud.markTier, hud.markStrength);
+            if (hud.markTime < active.pop + active.hold) return;
+        }
+        hud.markTier = tier;
+        hud.markStrength = Mathf.Clamp01(strength);
+        hud.markTime = 0f;
     }
 
     // A kill adds the ring, a cap shot kill the stamp as well (from FeedbackUI, with the marker)
@@ -414,10 +415,11 @@ public class HudFeedback : MonoBehaviour
     {
         if (Instance == null || !killed || !Instance.isActiveAndEnabled) return;
         HudFeedback hud = Instance;
-        if (hud.killRing != null)
+        if (hud.killRing != null && (headshot || hud.stampTime < 0f || hud.killRingTime < 0f))
         {
             hud.killRing.color = headshot ? UITheme.Capshot : Color.white;
             hud.killRing.enabled = true;
+            hud.killRing.canvasRenderer.SetAlpha(1f);
             hud.killRingTime = 0f;
         }
         if (headshot && hud.stamp != null)
@@ -672,7 +674,7 @@ public class HudFeedback : MonoBehaviour
         if (dot != null)
         {
             dot.enabled = GameSettings.CrosshairDot;
-            dot.color = new Color(crosshairColour.r, crosshairColour.g, crosshairColour.b, 0.92f);
+            dot.color = crosshairColour;
             dot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * crosshairSize);
         }
         if (ticks != null)
@@ -681,7 +683,7 @@ public class HudFeedback : MonoBehaviour
             {
                 float length = Mathf.Round(8f * crosshairSize), width = Mathf.Max(2f, Mathf.Round(2f * crosshairSize));
                 ticks[i].sizeDelta = i % 2 == 0 ? new Vector2(width, length) : new Vector2(length, width);
-                tickGraphics[i].color = new Color(crosshairColour.r, crosshairColour.g, crosshairColour.b, 0.8f);
+                tickGraphics[i].color = crosshairColour;
             }
         }
     }
@@ -726,9 +728,7 @@ public class HudFeedback : MonoBehaviour
             float ease = 1f - (1f - k) * (1f - k);
             float size = Mathf.Lerp(22f, 64f, ease);
             killRing.rectTransform.sizeDelta = new Vector2(size, size);
-            Color c = killRing.color;
-            c.a = 1f - k;
-            killRing.color = c;
+            killRing.canvasRenderer.SetAlpha(1f - k);
             if (k >= 1f)
             {
                 killRing.enabled = false;
@@ -767,7 +767,7 @@ public class HudFeedback : MonoBehaviour
             case HudRules.HitTier.Shield:
                 return new MarkStyle { color = UITheme.Shield, length = 6f, width = 2f, distance = 8f, drift = 0f, pop = 0.04f, hold = 0.1f, fade = 0.2f };
             case HudRules.HitTier.Head:
-                return new MarkStyle { color = UITheme.Capshot, length = Mathf.Lerp(9f, 12f, strength), width = 3f, distance = 10f, drift = 0f, pop = 0.06f, hold = Mathf.Lerp(0.1f, 0.2f, strength), fade = 0.15f };
+                return new MarkStyle { color = new Color(1f, 0.72f, 0.3f), length = 18f, width = 3f, distance = 11f, drift = 0f, pop = 0.06f, hold = Mathf.Lerp(0.15f, 0.26f, strength), fade = 0.15f };
             case HudRules.HitTier.Kill:
                 return new MarkStyle { color = Color.white, length = 13f, width = 3f, distance = 10f, drift = 7f, pop = 0.07f, hold = 0.3f, fade = 0.25f };
             case HudRules.HitTier.CapshotKill:
@@ -794,17 +794,20 @@ public class HudFeedback : MonoBehaviour
         float pop = Mathf.Clamp01(markTime / style.pop);
         float snap = 1f - (1f - pop) * (1f - pop) * (1f - pop);
         float distance = style.distance + 6f * (1f - snap) + style.drift * Mathf.Clamp01(markTime / life);
-        Color color = style.color;
-        color.a = markTime < style.pop + style.hold ? 1f : 1f - (markTime - style.pop - style.hold) / style.fade;
+        bool diamond = markTier == HudRules.HitTier.Head;
+        float alpha = markTime < style.pop + style.hold ? 1f : 1f - (markTime - style.pop - style.hold) / style.fade;
         for (int i = 0; i < marks.Length; i++)
         {
             float angle = (45f - 90f * i) * Mathf.Deg2Rad;
             Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
             marks[i].sizeDelta = new Vector2(style.width, style.length);
-            // The tick's middle sits half its length beyond the gap
-            marks[i].anchoredPosition = direction * (distance + style.length / 2f);
-            markImages[i].color = color;
+            // Head hits turn the ticks across the diagonals to form a diamond. Other tiers radiate out.
+            float rotation = -45f - 90f * i + (diamond ? 90f : 0f);
+            marks[i].localEulerAngles = new Vector3(0f, 0f, rotation);
+            marks[i].anchoredPosition = direction * (diamond ? distance : distance + style.length / 2f);
+            markImages[i].color = style.color;
             markImages[i].enabled = true;
+            markImages[i].canvasRenderer.SetAlpha(alpha);
         }
     }
 

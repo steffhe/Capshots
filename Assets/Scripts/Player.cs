@@ -847,6 +847,9 @@ public class Player : NetworkBehaviour
             RefreshMultiplayerState();
             UpdateProtectionGhost();
             RefreshTeamVisuals();
+            bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
+                && manager.AreEnemies(Local.ActorId, ActorId);
+            foreach (DroneBody drone in drones) if (drone != null) drone.ShowEnemyRim(showEnemyRim);
             return;
         }
 

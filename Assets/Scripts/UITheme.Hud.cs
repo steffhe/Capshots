@@ -56,6 +56,15 @@ public static partial class UITheme
 
     #region HUD
 
+    public static void AddCombatOutline(Graphic graphic)
+    {
+        Outline outline = graphic.GetComponent<Outline>();
+        if (outline == null) outline = graphic.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.02f, 0.025f, 0.04f, 0.96f);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+        outline.useGraphicAlpha = false;
+    }
+
     // The combat HUD, laid out in four clusters round a clear centre:
     //  - bottom left: health, a big number over a slim bar marked in quarters;
     //  - bottom right: the gun, its form (or what it's busy doing) and shots left over a segmented
@@ -213,10 +222,7 @@ public static partial class UITheme
             image.type = Image.Type.Simple;
             image.color = HudText;
             ((RectTransform)dot).sizeDelta = new Vector2(5f, 5f);
-            Outline outline = dot.GetComponent<Outline>();
-            if (outline == null) outline = dot.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.6f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            AddCombatOutline(image);
         }
 
         StyleLeaderboard(hud.Find("Leaderboard"));

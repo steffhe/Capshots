@@ -52,7 +52,7 @@ public partial class Manager
         // Carrying on after the host left: no need to introduce the map again
         if (resumed)
         {
-            ShowMessage(HasStateAuthority ? "YOU'RE THE HOST NOW" : "NEW HOST: THE MATCH GOES ON", false, PopupQueue.Kind.Urgent);
+            ShowMessage(HasStateAuthority ? "YOU'RE THE HOST NOW" : "NEW HOST: THE MATCH GOES ON", PopupQueue.Kind.Urgent);
             return;
         }
         introRoutine = StartCoroutine(IntroBanner());

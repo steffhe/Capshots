@@ -14,16 +14,15 @@ using UnityEngine.UI;
 //    the kill), the "ELIMINATED name" line with the kill feed message (the next tick). If the
 //    confirmation can't arrive (the shooter's body was already gone: a trade, or a grenade thrown
 //    before dying) the kill feed plays the kill sound instead, once.
-//  - Damage: a red arc round the crosshair towards each source (merged per direction, up to four at
-//    once), and a red glow at the screen's edges, not over the middle where you aim.
+//  - Damage: outlined chevrons point towards incoming hits, and a short red flash hugs the screen edges.
 public class FeedbackUI : MonoBehaviour
 {
     public static FeedbackUI Instance { get; private set; }
 
     [Header("Damage")]
-    public float maxFlashAlpha = 0.55f;
-    public float flashFadeTime = 0.5f;
-    public float indicatorTime = 1.4f;
+    public float maxFlashAlpha = 0.42f;
+    public float flashFadeTime = 0.32f;
+    public float indicatorTime = 0.95f;
     public float indicatorRadius = 150f;
 
     [Header("Kill feed")]
@@ -49,19 +48,19 @@ public class FeedbackUI : MonoBehaviour
     private int lowHealthFrame = -1;
     private float pulsePhase;
 
-    // Damage direction arcs, one per direction hurt from (see Damaged)
-    private class DamageArc
+    // One chevron per incoming direction (see Damaged)
+    private class DamageIndicator
     {
         public RectTransform pivot;
-        public Image arc;
+        public CanvasGroup group;
         public Vector3 source;
         public float timeLeft, strength;
     }
-    private readonly List<DamageArc> damageArcs = new List<DamageArc>();
+    private readonly List<DamageIndicator> damageIndicators = new List<DamageIndicator>();
     private Transform viewer;
-    private const int MaxDamageArcs = 4;
-    // Hits from within this many degrees of an arc already showing refresh it instead of adding one
-    private const float DamageArcMerge = 35f;
+    private const int MaxDamageIndicators = 4;
+    // Nearby directions share one chevron.
+    private const float DamageIndicatorMerge = 35f;
 
     // This frame's confirmed hits, merged and shown once in LateUpdate
     private bool pendingHit, pendingHead, pendingKill, pendingCapshotKill, pendingShield;
@@ -73,9 +72,9 @@ public class FeedbackUI : MonoBehaviour
     private Text eliminatedText;
     private CanvasGroup eliminatedGroup;
     private string eliminatedNames = "";
-    private int eliminatedCount;
+    private int eliminatedCount, eliminatedXp;
     private float eliminatedTime = -1f;
-    private const float EliminatedHold = 1.6f, EliminatedFade = 0.3f;
+    private const float EliminatedHold = 1.15f, EliminatedFade = 0.25f;
 
     private Text deathText;
     // Under the weapon line: "RESPAWN IN 3"
@@ -141,8 +140,6 @@ public class FeedbackUI : MonoBehaviour
         damageFlash.sprite = EdgeSprite();
         Stretch(damageFlash.rectTransform);
 
-        // Arcs round the crosshair pointing towards whatever hurt you, built when first needed
-
         // "Killed by" text in the middle of the screen while waiting to respawn
         deathText = NewText("Death Text", root, 32, TextAnchor.MiddleCenter);
         Center(deathText.rectTransform, new Vector2(900f, 44f));
@@ -166,7 +163,7 @@ public class FeedbackUI : MonoBehaviour
         RectTransform eliminatedRect = (RectTransform)eliminated.transform;
         eliminatedRect.SetParent(root, false);
         Center(eliminatedRect, new Vector2(900f, 28f));
-        eliminatedRect.anchoredPosition = new Vector2(0f, -62f);
+        eliminatedRect.anchoredPosition = new Vector2(0f, -82f);
         eliminatedGroup = eliminated.GetComponent<CanvasGroup>();
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
         eliminatedText = NewText("Text", eliminatedRect, 18, TextAnchor.MiddleCenter);
@@ -176,7 +173,7 @@ public class FeedbackUI : MonoBehaviour
         // Spawn protection countdown under the crosshair
         protectionText = NewText("Spawn Protection Text", root, 22, TextAnchor.MiddleCenter);
         Center(protectionText.rectTransform, new Vector2(600f, 40f));
-        protectionText.rectTransform.anchoredPosition = new Vector2(0f, -90f);
+        protectionText.rectTransform.anchoredPosition = new Vector2(0f, -116f);
         protectionText.color = UITheme.Shield;
         protectionText.gameObject.SetActive(false);
 
@@ -199,11 +196,11 @@ public class FeedbackUI : MonoBehaviour
         callout.sizeDelta = new Vector2(900f, CalloutHeight);
         calloutGroup = calloutObject.GetComponent<CanvasGroup>();
         calloutGroup.interactable = calloutGroup.blocksRaycasts = false;
-        calloutTitle = NewText("Title", callout, 46, TextAnchor.MiddleCenter);
+        calloutTitle = NewText("Title", callout, 34, TextAnchor.MiddleCenter);
         Center(calloutTitle.rectTransform, new Vector2(900f, 56f));
         calloutTitle.rectTransform.anchoredPosition = new Vector2(0f, 14f);
         calloutTitle.color = new Color(1f, 0.8f, 0.3f);
-        calloutDetail = NewText("Detail", callout, 20, TextAnchor.MiddleCenter);
+        calloutDetail = NewText("Detail", callout, 17, TextAnchor.MiddleCenter);
         Center(calloutDetail.rectTransform, new Vector2(900f, 28f));
         calloutDetail.rectTransform.anchoredPosition = new Vector2(0f, -28f);
         calloutObject.SetActive(false);
@@ -246,7 +243,7 @@ public class FeedbackUI : MonoBehaviour
         if (fromPosition.HasValue && viewerTransform != null)
         {
             ui.viewer = viewerTransform;
-            ui.AddDamageArc(fromPosition.Value, Mathf.Clamp01(fraction * 2f));
+            ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(fraction * 2f));
         }
 
         ui.Play(ui.hurtClip, 0.43f);
@@ -312,27 +309,31 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // The host's kill feed says the local player got a kill: "ELIMINATED name" under the crosshair
-    // (kills within a moment of each other list their names together). The kill sound came with the
+    // (nearby kills list their names and total XP together). The kill sound came with the
     // hit confirmation; it plays here only if that couldn't arrive because the local player's body is
     // gone (died in the same moment, or a grenade thrown before dying), and not twice in a row.
-    public static void KillAnnounced(string victimName, bool capshot)
+    public static void KillAnnounced(string victimName, bool capshot, int xp)
     {
         if (Instance == null) return;
         FeedbackUI ui = Instance;
         if (HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
+        if (ui.deathRoutine != null) return;
 
         string name = ChatUI.Escape(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName);
         string coloured = capshot ? $"<color={CapshotColor}>{name}</color>" : name;
         bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold && ui.eliminatedCount < 3;
         ui.eliminatedNames = stacking ? ui.eliminatedNames + $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured : coloured;
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
-        ui.eliminatedText.text = $"<color={UITheme.Hex(UITheme.HudMuted)}>ELIMINATED</color>   " + ui.eliminatedNames;
+        ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
+        string muted = UITheme.Hex(UITheme.HudMuted);
+        string reward = ui.eliminatedXp > 0 ? $"   <color={muted}>+{ui.eliminatedXp} XP</color>" : "";
+        ui.eliminatedText.text = $"<color={muted}>ELIMINATED</color>   " + ui.eliminatedNames + reward;
         ui.eliminatedTime = 0f;
         ui.eliminatedGroup.transform.localScale = Vector3.one * 1.12f;
         ui.eliminatedGroup.gameObject.SetActive(true);
     }
 
-    // A multi-kill or streak for the local player: "DOUBLE KILL" big and gold, with an optional detail
+    // A multi-kill or streak for the local player: "DOUBLE KILL" in gold, with an optional detail
     // line under it. Pops in, holds and fades; a new one replaces the last.
     public static void Callout(string title, string detail = null)
     {
@@ -418,6 +419,15 @@ public class FeedbackUI : MonoBehaviour
             ui.deathWeapon.rectTransform.anchoredPosition = new Vector2(group / 2f - width / 2f, -36f);
         }
 
+        ui.eliminatedTime = -1f;
+        ui.eliminatedGroup.gameObject.SetActive(false);
+        ui.protectionText.gameObject.SetActive(false);
+        foreach (DamageIndicator indicator in ui.damageIndicators)
+        {
+            indicator.timeLeft = 0f;
+            indicator.pivot.gameObject.SetActive(false);
+        }
+
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
         ui.deathRoutine = ui.StartCoroutine(ui.DeathText(text, duration));
     }
@@ -440,8 +450,7 @@ public class FeedbackUI : MonoBehaviour
     }
     private int protectionTenths = -1;
 
-    // The cap logo (the game's icon), shown with a cap shot in the kill feed, on the death screen
-    // and in the XP popup. Null if it's missing, and then they show without it.
+    // The cap logo used in the kill feed, death screen and crosshair stamp.
     private static Sprite capshotIcon;
     public static Sprite CapshotIcon => capshotIcon != null ? capshotIcon : (capshotIcon = Resources.Load<Sprite>("UI/CapshotIcon"));
     // The callout's place, from the top of the screen: below the timer (and the touch SCORE and II
@@ -692,7 +701,7 @@ public class FeedbackUI : MonoBehaviour
             pulsePhase += Time.deltaTime * Mathf.Lerp(1.2f, 2.3f, lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
-            edge.a = lowHealthShown * (0.35f + 0.3f * beat);
+            edge.a = lowHealthShown * (0.15f + 0.22f * beat);
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)
@@ -702,7 +711,7 @@ public class FeedbackUI : MonoBehaviour
             lowHealthEdge.color = edge;
         }
 
-        UpdateDamageArcs();
+        UpdateDamageIndicators();
         UpdateEliminated();
         UpdateKillFeed();
     }
@@ -716,81 +725,81 @@ public class FeedbackUI : MonoBehaviour
         return Vector3.SignedAngle(forward, toSource, Vector3.up);
     }
 
-    // A hit from 'source': refreshes the arc already pointing that way, or takes a free one (or the
-    // one closest to fading). strength 0 to 1 makes the arc longer.
-    private void AddDamageArc(Vector3 source, float strength)
+    // Refresh a nearby chevron, or reuse the one closest to fading when all are in use.
+    private void AddDamageIndicator(Vector3 source, float strength)
     {
         // Damage from right on top of you (a grenade stuck to you) has no direction to show
         if (viewer == null || Vector3.ProjectOnPlane(source - viewer.position, Vector3.up).sqrMagnitude < 0.75f * 0.75f) return;
         float angle = AngleTo(source);
-        DamageArc pick = null;
-        foreach (DamageArc a in damageArcs)
+        DamageIndicator pick = null;
+        foreach (DamageIndicator a in damageIndicators)
         {
-            if (a.timeLeft > 0f && HudRules.SameDirection(AngleTo(a.source), angle, DamageArcMerge)) { pick = a; break; }
+            if (a.timeLeft > 0f && HudRules.SameDirection(AngleTo(a.source), angle, DamageIndicatorMerge)) { pick = a; break; }
         }
         if (pick == null)
         {
-            foreach (DamageArc a in damageArcs)
+            foreach (DamageIndicator a in damageIndicators)
             {
                 if (a.timeLeft <= 0f) { pick = a; break; }
             }
         }
-        if (pick == null && damageArcs.Count < MaxDamageArcs) pick = NewDamageArc();
+        if (pick == null && damageIndicators.Count < MaxDamageIndicators) pick = NewDamageIndicator();
         if (pick == null)
         {
-            pick = damageArcs[0];
-            foreach (DamageArc a in damageArcs) if (a.timeLeft < pick.timeLeft) pick = a;
+            pick = damageIndicators[0];
+            foreach (DamageIndicator a in damageIndicators) if (a.timeLeft < pick.timeLeft) pick = a;
         }
 
         pick.strength = pick.timeLeft > 0f ? Mathf.Max(pick.strength, strength) : strength;
         pick.source = source;
         pick.timeLeft = indicatorTime;
-        // A short arc of the ring, centred on its top: the fill runs clockwise from the top, so it's
-        // turned back by half its length
-        float fill = Mathf.Lerp(0.07f, 0.12f, pick.strength);
-        pick.arc.fillAmount = fill;
-        pick.arc.rectTransform.localEulerAngles = new Vector3(0f, 0f, fill * 180f);
-        pick.arc.enabled = true;
+        pick.pivot.localEulerAngles = new Vector3(0f, 0f, -angle);
+        pick.group.alpha = Mathf.Lerp(0.8f, 1f, pick.strength);
+        pick.pivot.gameObject.SetActive(true);
     }
 
-    private DamageArc NewDamageArc()
+    private DamageIndicator NewDamageIndicator()
     {
-        DamageArc a = new DamageArc();
-        GameObject pivot = new GameObject("Damage Arc", typeof(RectTransform));
-        a.pivot = (RectTransform)pivot.transform;
-        a.pivot.SetParent(root, false);
-        Center(a.pivot, Vector2.zero);
-        // Over the edge glow, under everything else
-        a.pivot.SetSiblingIndex(damageFlash.transform.GetSiblingIndex() + 1);
-        a.arc = NewImage("Arc", a.pivot, UITheme.Danger);
-        a.arc.sprite = UITheme.ThinRing;
-        a.arc.type = Image.Type.Filled;
-        a.arc.fillMethod = Image.FillMethod.Radial360;
-        a.arc.fillOrigin = (int)Image.Origin360.Top;
-        a.arc.fillClockwise = true;
-        Center(a.arc.rectTransform, new Vector2(indicatorRadius * 2f, indicatorRadius * 2f));
-        a.arc.enabled = false;
-        damageArcs.Add(a);
-        return a;
-    }
-
-    // Arcs keep pointing at where the damage came from as the player turns, and fade over the second half
-    private void UpdateDamageArcs()
-    {
-        foreach (DamageArc a in damageArcs)
+        GameObject pivot = new GameObject("Damage Direction", typeof(RectTransform), typeof(CanvasGroup));
+        DamageIndicator indicator = new DamageIndicator
         {
-            if (a.timeLeft <= 0f) continue;
-            a.timeLeft -= Time.deltaTime;
-            if (a.timeLeft <= 0f || viewer == null)
+            pivot = (RectTransform)pivot.transform,
+            group = pivot.GetComponent<CanvasGroup>()
+        };
+        indicator.pivot.SetParent(root, false);
+        Center(indicator.pivot, Vector2.zero);
+        indicator.pivot.SetSiblingIndex(damageFlash.transform.GetSiblingIndex() + 1);
+
+        Color coral = new Color(1f, 0.34f, 0.27f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Image arm = UITheme.NewImage("Chevron Arm", indicator.pivot, coral, 0f);
+            UITheme.Place(arm.rectTransform, new Vector2(0.5f, 0.5f),
+                new Vector2(side * 6f, indicatorRadius), new Vector2(16f, 4f));
+            arm.rectTransform.localEulerAngles = new Vector3(0f, 0f, -side * 40f);
+            UITheme.AddCombatOutline(arm);
+        }
+
+        damageIndicators.Add(indicator);
+        return indicator;
+    }
+
+    // Keep pointing at the source as the player turns, then fade over the second half.
+    private void UpdateDamageIndicators()
+    {
+        foreach (DamageIndicator indicator in damageIndicators)
+        {
+            if (indicator.timeLeft <= 0f) continue;
+            indicator.timeLeft -= Time.deltaTime;
+            if (indicator.timeLeft <= 0f || viewer == null)
             {
-                a.timeLeft = 0f;
-                a.arc.enabled = false;
+                indicator.timeLeft = 0f;
+                indicator.pivot.gameObject.SetActive(false);
                 continue;
             }
-            a.pivot.localEulerAngles = new Vector3(0f, 0f, -AngleTo(a.source));
-            Color c = UITheme.Danger;
-            c.a = Mathf.Clamp01(a.timeLeft / (indicatorTime * 0.5f)) * Mathf.Lerp(0.6f, 0.9f, a.strength);
-            a.arc.color = c;
+            indicator.pivot.localEulerAngles = new Vector3(0f, 0f, -AngleTo(indicator.source));
+            indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicatorTime * 0.5f))
+                * Mathf.Lerp(0.8f, 1f, indicator.strength);
         }
     }
 
@@ -811,10 +820,10 @@ public class FeedbackUI : MonoBehaviour
 
     private IEnumerator ShowCallout()
     {
-        const float pop = 0.18f, hold = 1.4f, fade = 0.4f;
+        const float pop = 0.14f, hold = 1.1f, fade = 0.25f;
         for (float t = 0f; t < pop + hold + fade; t += Time.deltaTime)
         {
-            float scale = t < pop ? Mathf.Lerp(1.6f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
+            float scale = t < pop ? Mathf.Lerp(1.18f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
             callout.localScale = Vector3.one * scale;
             calloutGroup.alpha = t < pop ? t / pop : t < pop + hold ? 1f : 1f - (t - pop - hold) / fade;
             yield return null;
@@ -876,7 +885,7 @@ public class FeedbackUI : MonoBehaviour
         if (edgeSprite != null) return edgeSprite;
         const int size = 128;
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        texture.name = "Low Health Edge";
+        texture.name = "Damage Edge";
         texture.wrapMode = TextureWrapMode.Clamp;
         Color[] pixels = new Color[size * size];
         for (int y = 0; y < size; y++)
@@ -884,9 +893,7 @@ public class FeedbackUI : MonoBehaviour
             for (int x = 0; x < size; x++)
             {
                 Vector2 p = new Vector2(x / (size - 1f) * 2f - 1f, y / (size - 1f) * 2f - 1f);
-                // A rounded square, so the glow hugs the sides instead of a circle
-                float d = Mathf.Pow(Mathf.Pow(Mathf.Abs(p.x), 4f) + Mathf.Pow(Mathf.Abs(p.y), 4f), 0.25f);
-                float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1.05f, d));
+                float a = HudRules.DamageEdgeOpacity(p);
                 pixels[y * size + x] = new Color(1f, 1f, 1f, a);
             }
         }

@@ -112,15 +112,11 @@ public static partial class UITheme
         }
     }
 
-    private static Sprite ring, thinRing;
+    private static Sprite ring;
 
     // A white ring (a circle's outline, a tenth of its width thick), smooth-edged. The HUD's kill
     // confirmation expands one round the crosshair.
     public static Sprite Ring => ring != null ? ring : (ring = MakeRing("UITheme Ring", 64, 0.1f));
-
-    // A large thin ring (3% of its width thick). Drawn as a radial fill, a short arc of it is a damage
-    // direction marker round the crosshair (FeedbackUI).
-    public static Sprite ThinRing => thinRing != null ? thinRing : (thinRing = MakeRing("UITheme Thin Ring", 256, 0.03f));
 
     private static Sprite MakeRing(string name, int size, float thicknessFraction)
     {

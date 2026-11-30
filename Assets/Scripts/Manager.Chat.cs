@@ -44,9 +44,7 @@ public partial class Manager
         bool counts = state == GameState.Playing && !matchEnded;
         if (killer == me && victim != me)
         {
-            // "ELIMINATED name" under the crosshair. The kill sound, ring and cap shot stamp already came
-            // with the host's hit confirmation (FeedbackUI.ConfirmHit), a tick earlier.
-            FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot);
+            int killXp = 0;
             // Kills during warmup and the countdown don't count
             if (counts)
             {
@@ -61,11 +59,14 @@ public partial class Manager
                 }
 
                 int bonus = KillStreaks.BonusXp(multiKill, streak) + (shutdown ? KillStreaks.ShutdownXp : 0);
-                string reason = callout ?? (headshot ? "CAPSHOT" : "KILL");
-                // A cap shot kill earns a bonus, shown with the cap logo
-                if (headshot) AwardXp(xpPerKill + xpCapshotBonus + bonus, callout != null ? "CAPSHOT + " + callout : "CAPSHOT", true);
-                else AwardXp(xpPerKill + bonus, reason);
+                killXp = xpPerKill + bonus + (headshot ? xpCapshotBonus : 0);
+                string reason = callout ?? "KILL";
+                if (headshot) reason = callout == null ? "CAPSHOT" : "CAPSHOT + " + callout;
+                AwardXp(killXp, reason, showAwardPopup: false);
             }
+
+            // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
+            FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp);
         }
 
         if (victim == me)
