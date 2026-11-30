@@ -256,9 +256,10 @@ public static partial class UITheme
             arsenal.localScale = Vector3.one;
         }
 
-        // Timer: top centre on a dark pill with a thin accent line along its bottom, so it reads as
-        // the match clock at a glance (the Manager turns it amber, then red, near the end, and moves it
-        // out of the HUD so it stays up while you're dead)
+        // Timer: the root of the match score strip, top centre. Its backdrop is the strip's one panel
+        // (clock in the middle, the two sides either side, Manager.ScoreStrip), with a thin accent line
+        // under the clock. The Manager turns the clock amber, then red, near the end, and moves the
+        // whole strip out of the HUD so it stays up while you're dead.
         RectTransform timer = hud.Find("Timer") as RectTransform;
         if (timer != null)
         {
@@ -266,21 +267,21 @@ public static partial class UITheme
             Image backdrop = timer.Find("Backdrop")?.GetComponent<Image>();
             if (backdrop == null)
             {
-                backdrop = NewImage("Backdrop", timer, TimerBackdrop, 8f);
+                backdrop = NewImage("Backdrop", timer, HudSurface, HudPanelRadius);
                 backdrop.transform.SetAsFirstSibling();
             }
-            Place(backdrop.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, TimerSize);
-            if (backdrop.transform.Find("Accent") == null)
-            {
-                Image accent = NewImage("Accent", backdrop.transform, Accent, 1.5f);
-                Place(accent.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(TimerSize.x - 48f, 3f));
-            }
+            StyleCombatPanel(backdrop);
+            Place(backdrop.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(TimerSize.x, ScoreStripHeight));
+            Image accent = backdrop.transform.Find("Accent")?.GetComponent<Image>();
+            if (accent == null) accent = NewImage("Accent", backdrop.transform, HudAccent, 1.5f);
+            accent.color = HudAccent;
+            Place(accent.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(TimerSize.x - 72f, 3f));
             Text text = timer.Find("Text")?.GetComponent<Text>();
             if (text != null)
             {
                 StyleText(text, HudClockSize, TextColor, TextAnchor.MiddleCenter);
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Place(text.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, TimerSize);
+                Place(text.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(TimerSize.x, ScoreStripHeight));
             }
         }
 
@@ -340,6 +341,10 @@ public static partial class UITheme
     }
 
     public static readonly Vector2 TimerSize = new Vector2(168f, 46f);
+    // The match score strip: one panel this tall, the clock's TimerSize.x in the middle and a side of
+    // ScoreSideWidth either side while the scores show
+    public const float ScoreStripHeight = 72f;
+    public const float ScoreSideWidth = 176f;
     public static readonly Color TimerBackdrop = new Color(0f, 0f, 0f, 0.6f);
     // The timer near the end of a timed match: amber for the last 30 seconds, red for the last 10
     public static readonly Color TimerWarning = Warning;
