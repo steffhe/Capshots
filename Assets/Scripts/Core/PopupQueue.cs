@@ -15,7 +15,6 @@ public sealed class PopupQueue
     public struct Popup
     {
         public string text;
-        public bool icon;
         public Kind kind;
     }
 

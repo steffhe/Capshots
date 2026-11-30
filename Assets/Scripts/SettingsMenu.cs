@@ -486,12 +486,12 @@ public class SettingsMenu : MenuPanel
         previewDot = UITheme.NewImage("Dot", plate.transform, Color.white, 0f);
         previewDot.sprite = UITheme.Rounded;
         previewDot.type = Image.Type.Simple;
-        previewDot.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.6f);
+        UITheme.AddCombatOutline(previewDot);
         UITheme.Place(previewDot.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(5f, 5f));
         for (int i = 0; i < previewTicks.Length; i++)
         {
             previewTicks[i] = UITheme.NewImage("Tick", plate.transform, Color.white, 0f);
-            previewTicks[i].gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.5f);
+            UITheme.AddCombatOutline(previewTicks[i]);
         }
     }
 
@@ -661,14 +661,14 @@ public class SettingsMenu : MenuPanel
         Color colour = GameSettings.CrosshairColour;
         float size = GameSettings.CrosshairSize;
         previewDot.enabled = GameSettings.CrosshairDot;
-        previewDot.color = new Color(colour.r, colour.g, colour.b, 0.92f);
+        previewDot.color = colour;
         previewDot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * size);
         float length = Mathf.Round(8f * size), width = Mathf.Max(2f, Mathf.Round(2f * size));
         for (int i = 0; i < previewTicks.Length; i++)
         {
             Image tick = previewTicks[i];
             tick.enabled = GameSettings.CrosshairTicks;
-            tick.color = new Color(colour.r, colour.g, colour.b, 0.8f);
+            tick.color = colour;
             Vector2 direction = i == 0 ? Vector2.up : i == 1 ? Vector2.right : i == 2 ? Vector2.down : Vector2.left;
             UITheme.Place(tick.rectTransform, new Vector2(0.5f, 0.5f), direction * (11f + length / 2f), i % 2 == 0 ? new Vector2(width, length) : new Vector2(length, width));
         }

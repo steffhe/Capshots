@@ -855,7 +855,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (matchEnded) return false;
         bool timedOut = reason == ShutdownReason.ConnectionTimeout || reason == ShutdownReason.PhotonCloudTimeout || reason == ShutdownReason.OperationTimeout;
-        ShowMessage(timedOut ? "CONNECTION LOST" : "THE HOST LEFT THE MATCH", false, PopupQueue.Kind.Urgent);
+        ShowMessage(timedOut ? "CONNECTION LOST" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
         return true;
     }
 

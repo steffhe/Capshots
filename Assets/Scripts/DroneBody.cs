@@ -25,6 +25,8 @@ public class DroneBody : MonoBehaviour
     private const float BodyRadius = 0.3f;
 
     private Renderer[] shell;   // body shell and head
+    private Renderer[] enemyRim;
+    private bool enemyRimVisible;
     private Renderer[] accents; // belt and ear pods: lit, in the accent colour
     private Renderer[] lights;  // chest light, thruster, neck ring and ear dots: glowing accent colour
     private Renderer[] eyes;
@@ -38,7 +40,7 @@ public class DroneBody : MonoBehaviour
     private float blinkStart = -1f;
     private float flickerSeed;
 
-    private static Material shellMaterial, visorMaterial, glowMaterial, trimMaterial;
+    private static Material shellMaterial, visorMaterial, glowMaterial, trimMaterial, enemyRimMaterial;
 
     // Hit feedback and damage, set by Player from its health on every machine: the shell flashes
     // white for a moment when hit, and below LowHealth the lights and eyes flicker and the collar
@@ -81,6 +83,41 @@ public class DroneBody : MonoBehaviour
             if (body == null || body.GetComponent<MeshFilter>() == null || body.GetComponent<DroneBody>() != null) continue;
             Dress(body, t, accent, false, false, face);
         }
+    }
+
+    // Reuse the shell meshes so the rim follows the drone's stance and shares its depth.
+    public void ShowEnemyRim(bool visible)
+    {
+        if (dead || visible == enemyRimVisible) return;
+        if (enemyRim == null)
+        {
+            if (enemyRimMaterial == null)
+            {
+                Shader shader = Resources.Load<Shader>("EnemyRim");
+                if (shader == null) return;
+                enemyRimMaterial = new Material(shader) { name = "Enemy Rim" };
+            }
+
+            enemyRim = new Renderer[shell.Length];
+            for (int i = 0; i < shell.Length; i++)
+            {
+                Renderer surface = shell[i];
+                MeshFilter mesh = surface.GetComponent<MeshFilter>();
+                if (mesh == null) continue;
+                GameObject rim = new GameObject("Enemy Rim", typeof(MeshFilter), typeof(MeshRenderer));
+                rim.layer = surface.gameObject.layer;
+                rim.transform.SetParent(surface.transform, false);
+                rim.GetComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                MeshRenderer renderer = rim.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = enemyRimMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                enemyRim[i] = renderer;
+            }
+        }
+
+        enemyRimVisible = visible;
+        foreach (Renderer rim in enemyRim) if (rim != null) rim.enabled = visible;
     }
 
     public void SetColor(Color color, bool teamMode)

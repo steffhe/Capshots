@@ -17,8 +17,6 @@ public partial class Manager
     public int xpWin = 300;
 
     private Text xpPopup;
-    private Image xpPopupIcon;
-    private const float XpPopupIconSize = 56f;
     private Coroutine xpPopupRoutine;
     private CanvasGroup xpPopupGroup;
     private readonly PopupQueue popups = new PopupQueue();
@@ -51,8 +49,8 @@ public partial class Manager
         else AwardXp(xpMatchComplete, "MATCH COMPLETE");
     }
 
-    // capshot: the reason is shown in the logo's gold, with the cap logo over the popup
-    private void AwardXp(int amount, string reason, bool capshot = false)
+    // Kill XP is already shown on the elimination line. Level ups still show in the popup.
+    private void AwardXp(int amount, string reason, bool showAwardPopup = true)
     {
         ProfileData profile = Launcher.myProfile;
         // Added up for the results screen, which fills the level bar with the whole match's XP
@@ -62,10 +60,11 @@ public partial class Manager
         int levelsGained = profile.AddXp(amount);
         Data.SaveProfile(profile);
 
-        string message = capshot ? $"+{amount} XP  <color={FeedbackUI.CapshotColor}>{reason}</color>" : $"+{amount} XP  {reason}";
+        string message = showAwardPopup ? $"+{amount} XP  {reason}" : "";
         if (levelsGained > 0)
         {
-            message += $"\nLEVEL UP!  LVL {profile.level}";
+            if (showAwardPopup) message += "\n";
+            message += $"LEVEL UP!  LVL {profile.level}";
             string hats = NewHatsText(oldLevel, profile.level);
             if (hats != null) message += "\n" + hats;
             // Let everyone update this player's level on the scoreboard
@@ -76,7 +75,7 @@ public partial class Manager
 
         if (uiUsername != null) uiUsername.text = UsernameWithLevel(profile);
         // At the end of the match the results screen shows the XP instead
-        if (!matchEnded) ShowMessage(message, capshot, PopupQueue.Kind.Xp);
+        if (!matchEnded && message.Length > 0) ShowMessage(message, levelsGained > 0 ? PopupQueue.Kind.Info : PopupQueue.Kind.Xp);
     }
 
     // "NEW CAP UNLOCKED: BEANIE" for the hats unlocked between these levels, or null if none were
@@ -114,65 +113,41 @@ public partial class Manager
         xpPopupGroup.interactable = false;
         xpPopupGroup.blocksRaycasts = false;
         xpPopup.supportRichText = true;
-        xpPopup.fontSize = 34;
-        xpPopup.alignment = TextAnchor.MiddleCenter;
+        xpPopup.fontSize = 24;
+        xpPopup.alignment = TextAnchor.UpperCenter;
         xpPopup.horizontalOverflow = HorizontalWrapMode.Overflow;
         xpPopup.verticalOverflow = VerticalWrapMode.Overflow;
 
-        // Under the kill streak callouts (FeedbackUI), hung from the top of the screen like them: the
-        // cap logo shown above a cap shot's message clears the callout by a small gap
+        // Below the streak callout, with room for level and unlock details.
         RectTransform rect = popupObject.GetComponent<RectTransform>();
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = new Vector2(0f, -(FeedbackUI.CalloutBottom + 14f + XpPopupIconSize + 4f + 20f));
-        rect.sizeDelta = new Vector2(600f, 100f);
-
-        // The cap logo, over the message on a cap shot. A child, so it fades with the message.
-        GameObject icon = new GameObject("Capshot Icon", typeof(RectTransform), typeof(Image));
-        RectTransform iconRect = (RectTransform)icon.transform;
-        iconRect.SetParent(rect, false);
-        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
-        iconRect.sizeDelta = new Vector2(XpPopupIconSize, XpPopupIconSize);
-        xpPopupIcon = icon.GetComponent<Image>();
-        xpPopupIcon.preserveAspect = true;
-        xpPopupIcon.raycastTarget = false;
-        icon.SetActive(false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -FeedbackUI.CalloutBottom);
+        rect.sizeDelta = new Vector2(600f, 84f);
 
         popupObject.SetActive(false);
     }
 
     // A message in the popup: shown now, or after the one showing (see PopupQueue for the order)
-    private void ShowMessage(string message, bool capshotIcon = false, PopupQueue.Kind kind = PopupQueue.Kind.Info)
+    private void ShowMessage(string message, PopupQueue.Kind kind = PopupQueue.Kind.Info)
     {
         if (xpPopup == null) return;
-        if (!popups.Push(new PopupQueue.Popup { text = message, icon = capshotIcon, kind = kind })) return;
+        if (!popups.Push(new PopupQueue.Popup { text = message, kind = kind })) return;
         PlayPopup(popups.Current);
     }
 
     private void PlayPopup(PopupQueue.Popup popup)
     {
         if (xpPopupRoutine != null) StopCoroutine(xpPopupRoutine);
-        xpPopupRoutine = StartCoroutine(XpPopup(popup.text, popup.icon));
+        xpPopupRoutine = StartCoroutine(XpPopup(popup.text));
     }
 
-    private IEnumerator XpPopup(string message, bool capshotIcon)
+    private IEnumerator XpPopup(string message)
     {
         // Shorter while others are waiting, so a queue doesn't drag on
         float holdTime = popups.Waiting > 0 ? 1f : 1.5f;
         const float fadeTime = 0.5f;
 
         xpPopup.text = message;
-        Sprite icon = capshotIcon ? FeedbackUI.CapshotIcon : null;
-        if (xpPopupIcon != null)
-        {
-            xpPopupIcon.gameObject.SetActive(icon != null);
-            if (icon != null)
-            {
-                xpPopupIcon.sprite = icon;
-                // Just above the message's first line, however many lines it has
-                xpPopupIcon.rectTransform.anchoredPosition = new Vector2(0f, xpPopup.preferredHeight / 2f + XpPopupIconSize / 2f + 4f);
-            }
-        }
         xpPopup.transform.SetAsLastSibling();
         xpPopup.gameObject.SetActive(true);
 

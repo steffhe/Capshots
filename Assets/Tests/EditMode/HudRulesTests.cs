@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 public class HudRulesTests
 {
@@ -84,6 +85,17 @@ public class HudRulesTests
         // A shotgun blast that kills one player and grazes another's head: the kill wins
         Assert.AreEqual(HudRules.HitTier.Kill, HudRules.TierFor(true, true, true, false));
         Assert.AreEqual(HudRules.HitTier.CapshotKill, HudRules.TierFor(true, true, true, true));
+    }
+
+    [TestCase(0f, 0f, 0f)]
+    [TestCase(0.79f, -0.79f, 0f)]
+    [TestCase(0.9f, 0f, 0.5f)]
+    [TestCase(0f, -0.9f, 0.5f)]
+    [TestCase(-1f, 0f, 1f)]
+    [TestCase(1f, 1f, 1f)]
+    public void DamageEdgeOpacity_TintsOnlyTheOuterBand(float x, float y, float expected)
+    {
+        Assert.AreEqual(expected, HudRules.DamageEdgeOpacity(new Vector2(x, y)), 0.0001f);
     }
 
     [TestCase(10f, 30f, true)]
