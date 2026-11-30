@@ -117,6 +117,14 @@ public partial class Manager
         if (p.plate.gameObject.activeSelf != show) p.plate.gameObject.SetActive(show);
     }
 
+    // The strip as one line for the pause menu's match summary ("YOU 7  ·  LEADER 9"), or null while
+    // its plates are hidden (before the countdown)
+    public string ScoreSummary => leftPlate != null && leftPlate.plate.gameObject.activeSelf
+        ? $"{leftPlate.label.text} {leftPlate.value.text}   ·   {rightPlate.label.text} {rightPlate.value.text}"
+        : null;
+
+    public string GoalSummary => scoreGoal != null ? scoreGoal.text : null;
+
     private static void FillPlate(ScorePlate p, string label, string value, Color lineColor)
     {
         p.label.text = label;

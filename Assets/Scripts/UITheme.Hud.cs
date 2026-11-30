@@ -369,7 +369,8 @@ public static partial class UITheme
 
     #region Pause menu
 
-    // Dims the match behind the menu and styles its buttons: BACK TO MATCH primary, LEAVE MATCH as a
+    // Lightly dims the match behind the menu (darker behind the button column on the left) and styles
+    // its buttons: BACK TO MATCH primary, LEAVE MATCH as a
     // danger button, the rest secondary, all one text size. It fades in as it opens. The settings
     // panel copies the pause menu's button, slider and label, so it picks up this style too.
     public static void StylePause(Transform pause)
@@ -379,8 +380,21 @@ public static partial class UITheme
         Transform anchor = pause.GetChild(0);
         Reveal(anchor.gameObject);
 
+        // The match stays visible: a light navy wash, darker behind the button column on the left
         Image overlay = anchor.Find("Overlay")?.GetComponent<Image>();
-        if (overlay != null) overlay.color = Dim;
+        if (overlay != null)
+        {
+            Color wash = Backdrop;
+            wash.a = 0.35f;
+            overlay.color = wash;
+            if (anchor.Find("Gradient") == null)
+            {
+                Color shade = Backdrop;
+                shade.a = 0.85f;
+                Image gradient = NewGradient(anchor, Vector2.left, shade, 760f);
+                gradient.transform.SetSiblingIndex(overlay.transform.GetSiblingIndex() + 1);
+            }
+        }
 
         Transform buttons = anchor.Find("Buttons");
         if (buttons != null)
@@ -391,16 +405,20 @@ public static partial class UITheme
                 layout.spacing = 12f;
                 layout.childForceExpandHeight = false;
             }
-            // The column is 300 wide and starts at the holder's left edge (upper-left layout): put
-            // its middle on the screen's middle, where the settings and customize panels open (the
-            // prefab had it 21 units right of centre)
+            // The column is 300 wide and starts at the holder's left edge (upper-left layout): pin
+            // the holder to the screen's left, clear of the match summary card on the right
             RectTransform holder = (RectTransform)buttons;
-            holder.anchoredPosition = new Vector2(holder.sizeDelta.x / 2f - 150f, holder.anchoredPosition.y);
+            float width = holder.rect.width;
+            holder.anchorMin = new Vector2(0f, holder.anchorMin.y);
+            holder.anchorMax = new Vector2(0f, holder.anchorMax.y);
+            holder.pivot = new Vector2(0f, holder.pivot.y);
+            holder.sizeDelta = new Vector2(width, holder.sizeDelta.y);
+            holder.anchoredPosition = new Vector2(120f, holder.anchoredPosition.y);
 
             Text title = buttons.Find("Logo")?.GetComponent<Text>();
             if (title != null)
             {
-                StyleText(title, MenuDisplaySize, TextColor, TextAnchor.MiddleCenter);
+                StyleText(title, MenuDisplaySize, TextColor, TextAnchor.MiddleLeft);
                 // The match carries on behind it, so it isn't "paused": just the menu
                 title.text = "MENU";
                 title.rectTransform.sizeDelta = new Vector2(300f, 120f);
