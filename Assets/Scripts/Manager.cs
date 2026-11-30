@@ -90,6 +90,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (Instance == this) Instance = null;
         StopReplay();
+        if (activeAwardsStage != null) Destroy(activeAwardsStage.gameObject);
         DestroyEndVolume();
         BotNavigation.Clear();
     }
@@ -465,11 +466,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (!HasStateAuthority) return;
 
-        Stats.Remove(player);
+        if (State != GameState.Ending) Stats.Remove(player);
+        if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
         NetworkObject body;
         if (Runner.TryGetPlayerObject(player, out body) && body != null) Runner.Despawn(body);
-        // A bot takes their place
+        // A bot takes their place in an active match.
         UpdateBots();
     }
 
@@ -670,7 +672,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Kills and deaths during warmup and the countdown don't count
         int multiKill = 0, streak = 0, endedStreak = 0;
-        if (State == GameState.Playing)
+        bool counts = State == GameState.Playing;
+        if (counts)
         {
             ChangeStats(victim, 0, 1);
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores (Manager.CapGrab.cs).
@@ -685,7 +688,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
 
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
-            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255));
+            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts);
 
         ScheduleSpawn(victim, true);
         ScoreCheck();
@@ -782,6 +785,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         NetworkSession.SetOpen(Runner, false);
         ChooseVoteMaps();
         SendAwards();
+        ScheduleResults();
 
         despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? KillReplayClip.FinalDuration - lastKillReplay.FinalStart : 0f));
     }
@@ -808,6 +812,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The host only stops the clock at zero when time runs out; a kill limit ends it early
         bool timeUp = HasTimeLimit && MatchTime <= 0;
 
+        CaptureAwardWeapons();
         AwardMatchXp();
 
         // Show the authoritative final clock during the last play.

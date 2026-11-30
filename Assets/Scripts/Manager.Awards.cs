@@ -56,7 +56,7 @@ public partial class Manager
         List<MatchAwards.Award> chosen = MatchAwards.Choose(tallies);
         // How many cards the awards screen has, so every machine gives it the same time, even one
         // the awards themselves reach late (it arrives with the end of the match: Manager.Presentation)
-        AwardCards = (byte)MatchAwards.GroupByPlayer(chosen).Count;
+        AwardCards = (byte)Mathf.Min(MatchAwards.MaxShowcasedPlayers, MatchAwards.GroupByPlayer(chosen).Count);
         if (chosen.Count > 0) RPC_Awards(MatchAwards.Pack(chosen));
     }
 
@@ -68,19 +68,33 @@ public partial class Manager
 
     // For the awards screen: each player who won something, once, with all their awards, in the order
     // their first award comes
+    private readonly Dictionary<int, Gun> finalAwardWeapons = new Dictionary<int, Gun>();
+
+    private void CaptureAwardWeapons()
+    {
+        foreach (Player player in Player.All)
+        {
+            Weapon weapon = player.GetComponent<Weapon>();
+            if (weapon != null && weapon.CurrentGun != null) finalAwardWeapons[player.ActorId] = weapon.CurrentGun;
+        }
+    }
+
     private List<AwardStage.Entry> AwardEntries()
     {
         List<AwardStage.Entry> entries = new List<AwardStage.Entry>();
         int me = LocalActor;
         foreach (List<MatchAwards.Award> group in MatchAwards.GroupByPlayer(awards))
         {
+            if (entries.Count == MatchAwards.MaxShowcasedPlayers) break;
             MatchAwards.Award first = group[0];
+            finalAwardWeapons.TryGetValue(first.actor, out Gun weapon);
             AwardStage.Entry entry = new AwardStage.Entry
             {
                 name = first.name,
                 color = PlayerCap.ColorFor(first.actor),
                 hat = GetPlayerHat(first.actor),
                 face = GetPlayerFace(first.actor),
+                weapon = weapon,
                 teamMode = IsTeamMode,
                 mine = first.actor == me,
             };

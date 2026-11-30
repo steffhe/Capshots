@@ -11,7 +11,7 @@ using UnityEngine.UI;
 // another, each drone popping in over its card.
 //
 // The drones stand on a little stage of their own, in front of a dark backdrop with neon strips and a
-// glowing disc behind each winner, lit by a spotlight each, with confetti in the
+// glowing ring behind each winner, lit by a spotlight each, with confetti in the
 // winners' colours drifting down, built far above the map and filmed by a camera
 // of its own drawn over the map view, so nothing in the map gets in the way. Purely local
 // presentation: Manager builds it from the awards the host sent (Manager.Awards.cs).
@@ -22,6 +22,7 @@ public class AwardStage : MonoBehaviour
     public class Entry
     {
         public string name;
+        public Gun weapon;
         public Color color;
         public int hat;
         public int face;
@@ -31,7 +32,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // Timing: a moment for the title, then each player's card, then a long hold on all of them
-    private const float IntroTime = 1f, PerAward = 1.2f, HoldTime = 4.5f;
+    private const float IntroTime = 0.65f, PerAward = 0.65f, HoldTime = 4.4f;
     public static float Duration(int count) => IntroTime + count * PerAward + HoldTime;
 
     // Far above any map, so the map's own geometry is never in the shot (the camera's far plane is short)
@@ -41,15 +42,15 @@ public class AwardStage : MonoBehaviour
     private const float FeetToRoot = 0.97f, RootToGun = 0.556f, HoverHeight = 0.12f;
     // Cards: size and gap in canvas units, and where their tops sit (fraction of the screen's height)
     // A card's height: the name, then a title and detail line for each award
-    private const float CardWidth = 330f, CardGap = 70f, CardTop = 0.27f;
-    private const float CardNameHeight = 64f, CardAwardHeight = 50f, CardPadding = 12f;
+    private const float CardWidth = 345f, CardGap = 58f, CardTop = 0.31f;
+    private const float CardNameHeight = 51f, CardAwardHeight = 61f, CardPadding = 10f;
     private const float PopTime = 0.4f;
 
     private class Drone
     {
         public Transform root;
         public Vector3 home;
-        public float yaw, phase;
+        public float yaw, phase, scale;
         public float shownAt = -1f;
     }
 
@@ -93,6 +94,7 @@ public class AwardStage : MonoBehaviour
         yield return new WaitForSecondsRealtime(IntroTime);
         for (int i = 0; i < drones.Count; i++)
         {
+            if (until >= 0f && Time.unscaledTime >= until) yield break;
             drones[i].shownAt = Time.time;
             drones[i].root.gameObject.SetActive(true);
             StartCoroutine(Fade(cards[i], 0.3f));
@@ -106,6 +108,7 @@ public class AwardStage : MonoBehaviour
     private void OnDestroy()
     {
         RenderSettings.fog = fogWas;
+        if (starShape != null) Destroy(starShape);
         if (screen != null) Destroy(screen.gameObject);
     }
 
@@ -129,7 +132,8 @@ public class AwardStage : MonoBehaviour
             Drone drone = BuildDrone(entries[i], i);
             Vector3 feet = FeetOver(cardRects[i]);
             floor = feet;
-            drone.home = feet + Vector3.up * (FeetToRoot + HoverHeight);
+            drone.scale = entries.Count == 1 ? 1.17f : entries.Count == 3 ? (i == 0 ? 1.08f : 0.88f) : 1f;
+            drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
             // Turned a little towards the middle, so the guns don't point straight out of the screen
             float side = feet.x - transform.position.x;
             // (+z is the way a drone faces, and the camera looks along +z, so 180 faces the camera)
@@ -168,7 +172,7 @@ public class AwardStage : MonoBehaviour
             Transform strip = Primitive(PrimitiveType.Cube, "Neon", transform);
             strip.position = new Vector3(transform.position.x, floorY + heights[i], wallZ - 0.02f);
             strip.localScale = new Vector3(40f, thickness[i], 0.03f);
-            Paint(strip, DroneBody.GlowMaterial, color, color * 2f);
+            Paint(strip, DroneBody.GlowMaterial, Color.Lerp(BackdropColor, color, 0.38f), color * 0.45f);
         }
 
         // A soft glowing disc behind each drone, and a brighter ring round it. Each is sized to the
@@ -188,14 +192,14 @@ public class AwardStage : MonoBehaviour
             ring.position = behind;
             ring.rotation = Quaternion.Euler(90f, 0f, 0f);
             ring.localScale = new Vector3(size, 0.004f, size);
-            Paint(ring, DroneBody.GlowMaterial, entries[i].color, entries[i].color * 1.4f);
+            Paint(ring, DroneBody.GlowMaterial, entries[i].color, entries[i].color * 0.9f);
             Transform disc = Primitive(PrimitiveType.Cylinder, "Halo", transform);
             disc.position = behind - Vector3.forward * 0.01f;
             disc.rotation = Quaternion.Euler(90f, 0f, 0f);
-            float inner = size - 0.12f;
+            float inner = size - 0.055f;
             disc.localScale = new Vector3(inner, 0.004f, inner);
-            Color dim = Color.Lerp(BackdropColor, entries[i].color, 0.35f);
-            Paint(disc, DroneBody.GlowMaterial, dim, entries[i].color * 0.35f);
+            Color dim = Color.Lerp(BackdropColor, entries[i].color, 0.09f);
+            Paint(disc, DroneBody.GlowMaterial, dim, entries[i].color * 0.05f);
         }
     }
 
@@ -232,23 +236,28 @@ public class AwardStage : MonoBehaviour
     }
     private readonly List<Piece> confetti = new List<Piece>();
     private float confettiTop, confettiBottom;
-    private const int ConfettiCount = 70;
+    private const int ConfettiCount = 48;
+    private Mesh starShape;
 
     private void Confetti(List<Entry> entries, float floorY)
     {
         confettiBottom = floorY - 0.2f;
         confettiTop = floorY + 5.5f;
         Vector3 centre = transform.position;
+        bool hasGold = entries.Exists(entry => entry.titles.Contains("CAPSHOT KING") || entry.titles.Contains("UNTOUCHABLE"));
+        starShape = BuildStar();
         for (int i = 0; i < ConfettiCount; i++)
         {
-            Transform piece = Primitive(PrimitiveType.Cube, "Confetti", transform);
+            bool star = i % 3 == 0;
+            Transform piece = Primitive(PrimitiveType.Cube, star ? "Four-point Star" : "Confetti", transform);
+            if (star) piece.GetComponent<MeshFilter>().sharedMesh = starShape;
             piece.position = new Vector3(centre.x + Random.Range(-6f, 6f), Random.Range(confettiBottom, confettiTop), centre.z + Random.Range(-2f, 4f));
             piece.rotation = Random.rotation;
-            piece.localScale = new Vector3(0.08f, 0.005f, 0.13f);
+            piece.localScale = star ? Vector3.one * 0.18f : new Vector3(0.07f, 0.005f, 0.11f);
             Renderer r = piece.GetComponent<Renderer>();
             r.sharedMaterial = DroneBody.GlowMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Color color = entries.Count > 0 && i % 4 != 3 ? entries[i % entries.Count].color : Color.white;
+            Color color = hasGold && star && i % 2 == 0 ? UITheme.Capshot : i % 4 == 3 ? Color.white : UITheme.AccentText;
             MaterialPropertyBlock block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
@@ -263,6 +272,31 @@ public class AwardStage : MonoBehaviour
                 phase = Random.value * 10f,
             });
         }
+    }
+
+    private static Mesh BuildStar()
+    {
+        Vector3[] vertices = new Vector3[9];
+        int[] triangles = new int[48];
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * Mathf.PI / 4f;
+            float radius = i % 2 == 0 ? 1f : 0.28f;
+            vertices[i + 1] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+            int next = (i + 1) % 8 + 1;
+            int offset = i * 6;
+            triangles[offset] = 0;
+            triangles[offset + 1] = i + 1;
+            triangles[offset + 2] = next;
+            triangles[offset + 3] = 0;
+            triangles[offset + 4] = next;
+            triangles[offset + 5] = i + 1;
+        }
+        Mesh mesh = new Mesh { name = "Award Star", vertices = vertices, triangles = triangles };
+        Vector3[] normals = new Vector3[vertices.Length];
+        for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
+        mesh.normals = normals;
+        return mesh;
     }
 
     private void FallConfetti(float dt, float time)
@@ -374,7 +408,9 @@ public class AwardStage : MonoBehaviour
         else if (dressed != null) dressed.Celebrate(float.PositiveInfinity);
         PlayerCap.Attach(head, entry.color, false, entry.hat);
 
-        Gun form = entry.mine && startingGun != null && startingGun.prefab != null ? startingGun : FormFor(entry.titles.Count > 0 ? entry.titles[0] : "");
+        Gun form = entry.weapon;
+        if (form == null || form.prefab == null)
+            form = entry.mine && startingGun != null && startingGun.prefab != null ? startingGun : FormFor(entry.titles[0]);
         if (form != null)
         {
             Transform holder = new GameObject("Weapon").transform;
@@ -418,8 +454,8 @@ public class AwardStage : MonoBehaviour
         // can be left out of a build, and then draws pink)
         r.sharedMaterial = DroneBody.ShellMaterial;
         MaterialPropertyBlock block = new MaterialPropertyBlock();
-        block.SetColor("_BaseColor", new Color(0.05f, 0.06f, 0.09f));
-        block.SetColor("_Color", new Color(0.05f, 0.06f, 0.09f));
+        block.SetColor("_BaseColor", new Color(0.022f, 0.03f, 0.05f));
+        block.SetColor("_Color", new Color(0.022f, 0.03f, 0.05f));
         r.SetPropertyBlock(block);
     }
 
@@ -474,22 +510,26 @@ public class AwardStage : MonoBehaviour
         title.SetParent(screen, false);
         title.anchorMin = title.anchorMax = new Vector2(0.5f, 1f);
         title.pivot = new Vector2(0.5f, 1f);
-        title.sizeDelta = new Vector2(1200f, 120f);
-        title.anchoredPosition = new Vector2(0f, -40f);
+        title.anchorMin = new Vector2(0.1f, 1f);
+        title.anchorMax = new Vector2(0.9f, 1f);
+        title.sizeDelta = new Vector2(0f, 96f);
+        title.anchoredPosition = new Vector2(0f, -16f);
         titleGroup = title.gameObject.AddComponent<CanvasGroup>();
         titleGroup.alpha = 0f;
 
-        Text kicker = UITheme.NewText("Kicker", title, 20, UITheme.MutedText, TextAnchor.MiddleCenter);
-        UITheme.Row(kicker.rectTransform, 0f, 26f);
-        kicker.text = "THE BEST (AND WORST) OF THE MATCH";
-        // White, like the other end screens' titles (gold is kept for cap shots)
         Text heading = UITheme.NewText("Heading", title, 64, UITheme.TextColor, TextAnchor.MiddleCenter);
-        UITheme.Row(heading.rectTransform, 30f, 76f);
+        UITheme.Row(heading.rectTransform, 0f, 76f);
+        heading.resizeTextForBestFit = true;
+        heading.resizeTextMinSize = 28;
+        heading.resizeTextMaxSize = 60;
+        heading.horizontalOverflow = HorizontalWrapMode.Wrap;
         heading.text = "MATCH AWARDS";
         UITheme.AddShadow(heading, 0.8f);
 
         // The cards in a row, their tops at CardTop of the screen's height
+        Canvas.ForceUpdateCanvases();
         float width = entries.Count * CardWidth + (entries.Count - 1) * CardGap;
+        float scale = Mathf.Clamp(Mathf.Min((screen.rect.width - 40f) / width, screen.rect.height * CardTop / 310f), 0.01f, 1f);
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
@@ -502,23 +542,40 @@ public class AwardStage : MonoBehaviour
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, CardTop);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
-            rect.anchoredPosition = new Vector2(-width / 2f + CardWidth / 2f + i * (CardWidth + CardGap), 0f);
+            int column = entries.Count == 3 && i < 2 ? 1 - i : i;
+            rect.localScale = Vector3.one * scale;
+            rect.anchoredPosition = new Vector2((-width / 2f + CardWidth / 2f + column * (CardWidth + CardGap)) * scale, 0f);
             Image accent = UITheme.NewImage("Accent", rect, entry.color, 0f);
             UITheme.Row(accent.rectTransform, 0f, 3f);
 
             Text name = UITheme.NewText("Name", rect, 32, Color.white, TextAnchor.MiddleCenter);
             UITheme.Row(name.rectTransform, 14f, 40f);
-            name.text = entry.mine ? "YOU" : TextRules.Escape(entry.name.ToUpperInvariant());
+            name.text = TextRules.Escape(entry.name) + (entry.mine ? $"  <size=17><color={UITheme.Hex(UITheme.AccentText)}>YOU</color></size>" : "");
+            name.horizontalOverflow = HorizontalWrapMode.Wrap;
+            name.verticalOverflow = VerticalWrapMode.Truncate;
+            name.resizeTextForBestFit = true;
+            name.resizeTextMinSize = 16;
+            name.resizeTextMaxSize = 30;
 
             // Each award under the name: its title, and why
             for (int a = 0; a < entry.titles.Count; a++)
             {
                 float top = CardNameHeight + a * CardAwardHeight;
-                Text awardTitle = UITheme.NewText("Title", rect, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleCenter);
-                UITheme.Row(awardTitle.rectTransform, top, 24f);
-                awardTitle.text = entry.titles[a];
-                Text detail = UITheme.NewText("Detail", rect, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleCenter);
-                UITheme.Row(detail.rectTransform, top + 23f, 20f);
+                string label = entry.titles[a];
+                Color tint = label == "PUNCHING BAG" ? UITheme.MutedText
+                    : label == "CAPSHOT KING" || label == "UNTOUCHABLE" ? UITheme.Capshot : UITheme.AccentText;
+                Text awardTitle = UITheme.NewText("Title", rect, 24, tint, TextAnchor.MiddleCenter);
+                UITheme.Row(awardTitle.rectTransform, top, 27f);
+                awardTitle.text = label;
+                Sprite icon = FeedbackUI.CapshotIcon;
+                if (icon != null)
+                {
+                    Image star = UITheme.NewImage("Award Icon", rect, tint, 0f);
+                    star.sprite = icon;
+                    UITheme.Place(star.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -top - 4f), new Vector2(16f, 16f));
+                }
+                Text detail = UITheme.NewText("Detail", rect, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
+                UITheme.Row(detail.rectTransform, top + 27f, 26f);
                 detail.text = entry.details[a];
             }
 
@@ -552,7 +609,7 @@ public class AwardStage : MonoBehaviour
             if (drone.shownAt < 0f) continue;
             float age = time - drone.shownAt;
             float pop = age < PopTime ? BackOut(age / PopTime) : 1f;
-            drone.root.localScale = Vector3.one * Mathf.Max(0.001f, pop);
+            drone.root.localScale = Vector3.one * (drone.scale * Mathf.Max(0.001f, pop));
             float bob = Mathf.Sin((time + drone.phase) * 2.1f) * 0.05f;
             // Drops in from a little above
             float drop = age < PopTime ? (1f - age / PopTime) * 0.4f : 0f;
@@ -563,7 +620,7 @@ public class AwardStage : MonoBehaviour
                 jump = MoveMine(Time.deltaTime);
                 bob *= 1f - Mathf.Clamp01(myHeight * 4f);
                 float squash = 0.2f * myCrouch + 0.18f * myLanding - Mathf.Clamp(myRise * 0.025f, -0.08f, 0.08f);
-                drone.root.localScale = new Vector3(pop * (1f + squash * 0.5f), pop * (1f - squash), pop * (1f + squash * 0.5f));
+                drone.root.localScale = drone.scale * new Vector3(pop * (1f + squash * 0.5f), pop * (1f - squash), pop * (1f + squash * 0.5f));
             }
             drone.root.position = drone.home + Vector3.up * (bob + drop + jump);
             float turn = Mathf.Sin((time + drone.phase) * 0.7f) * 8f;

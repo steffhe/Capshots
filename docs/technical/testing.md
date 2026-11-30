@@ -5,9 +5,9 @@
 - Location: `Assets/Tests/EditMode/` (assembly `Capshots.Tests.EditMode`, NUnit). Editor-only; references `Capshots.Core` and the Fusion DLLs.
 - Run in Unity: **Window → General → Test Runner → EditMode → Run All**.
 - CI runs them on every PR, push to `main` and release tag (`game-ci/unity-test-runner`, `testMode: editmode`); a release is only published if they pass.
-- There are no PlayMode tests.
+- Run **PlayMode → Run All** for `ResultsLayoutTests`, which exercises the results canvas at desktop, ultrawide and smaller browser aspect ratios.
 
-Tests only reach code in `Assets/Scripts/Core/` (plus config files they parse). To make something testable, move its rules into `Core/` without scene access.
+EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests can exercise Unity UI and scene behaviour.
 
 | Area | Test files |
 | --- | --- |

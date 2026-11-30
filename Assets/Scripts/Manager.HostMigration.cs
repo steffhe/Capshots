@@ -23,7 +23,6 @@ public partial class Manager
         public List<PlayerInfo> players;
         public int[] glass;
         public int xpStartLevel, xpStartXp, xpGained;
-        public string xpReason;
     }
 
     // Survives the map reloading; read (and cleared) by the next Manager to spawn
@@ -49,7 +48,6 @@ public partial class Manager
             xpStartLevel = xpStartLevel,
             xpStartXp = xpStartXp,
             xpGained = xpGained,
-            xpReason = xpReason,
         };
     }
 
@@ -74,7 +72,6 @@ public partial class Manager
         xpStartLevel = from.xpStartLevel;
         xpStartXp = from.xpStartXp;
         xpGained = from.xpGained;
-        xpReason = from.xpReason;
     }
 
     // New host: the clock and the bots, before anyone is added. People get their scores back as

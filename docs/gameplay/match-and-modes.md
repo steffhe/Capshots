@@ -28,6 +28,20 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 
 `Waiting` (warmup until `minPlayersToStart` 2, or lobby ready-up) → `Starting` (`startCountdown` 5 s; stats reset at the end) → `Playing` → `Ending` (players frozen, awards, results, vote). When the countdown completes, the host respawns all players and bots at fresh spawn points. On entering Ending, scoring stops and the HUD stays up briefly for the final play. After the final score hold, everyone sees the last available kill replay from the live match, including when time or a cap pickup ends the match. Playback eases to quarter speed as the lethal hit approaches and returns to full speed as the ragdoll flies. Live audio is lowered while the replay plays. A short cue introduces the result banner, then the view fades to black before switching to the awards or results camera.
 
+The host publishes tick deadlines for the finish view, results opening and voting close. Results give every player the same 22-second vote window. Players can revise their votes while the window is open. Leaving during voting removes that player's ballot while keeping their final scoreboard row. The host randomly chooses among tied leaders, including all options when nobody votes.
+
+Awards group by player. The stage shows up to three distinct winners in award priority order, with the highest-priority winner centered in a group of three. Untouchable requires zero deaths and at least three eliminations. The host's scoring rules continue to decide placements and team outcomes.
+
+Results use tracked eliminations and deaths for personal K/D. In Cap Grab and Gun Game, the public scoreboard follows mode scoring. Reward animation reads the saved profile. Players can skip it and equip unlocked hats or faces through the existing profile settings. A remote player can leave independently. The host's confirmed end-lobby action closes the session, following the existing policy for host departure during results.
+
+### Match-end validation
+
+Exercise a kill-limit finish, a timed finish without a replay, a team draw and a Cap Grab finish. Use a host and a client to verify the deadline and late-vote rejection, change votes on both peers, disconnect a voter, and play a second match. Verify that cancelling the host action leaves the lobby open. Test multi-level XP, skipped animations, equipping each type of unlock and the award stage with one, two and three winners.
+
+Review 1280 × 720, 1920 × 1080, 2560 × 1440, 3440 × 1440 and smaller WebGL viewports. Check scrolling with 16 rows and controller navigation through rewards, voting and the footer.
+
+The Prototype and Office cards use their map overviews. Test Site 07 uses its rendered hero view. To capture Proving Ground or Downtown, open that map in Play Mode, wait for its spectator camera to frame a clear view and choose **Capshots → Capture map voting thumbnail**. The command writes the map image to `Assets/Resources/MapThumbnails` using the build index. Cards display names and vote states when art is unavailable.
+
 Win conditions come from room properties set in `Launcher`: kills (up to 50, default 20, clock counts up) or time (1–20 minutes, default 5, most kills wins). `Manager.killcount` / `matchlength` hold them; 0 means no limit of that kind.
 
 ## Game modes (`MatchMode` in `MatchTypes.cs`)

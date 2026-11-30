@@ -29,14 +29,14 @@ public class MatchAwardsTests
         {
             T(1, kills: 8, deaths: 2, capshots: 1, grenades: 0, streak: 4),
             T(2, kills: 5, deaths: 6, capshots: 3, grenades: 2, streak: 2),
-            T(3, kills: 1, deaths: 1, capshots: 0, grenades: 0, streak: 1),
+            T(3, kills: 3, deaths: 0, capshots: 0, grenades: 0, streak: 1),
         };
         var awards = MatchAwards.Choose(players);
 
         Assert.AreEqual(2, Find(awards, "CAPSHOT KING").actor);
         Assert.AreEqual(1, Find(awards, "ON A ROLL").actor);
         Assert.AreEqual(2, Find(awards, "STICKY FINGERS").actor);
-        // Fewest deaths among those with a kill; a tie goes to more kills
+        // Zero deaths and enough kills to qualify.
         Assert.AreEqual(3, Find(awards, "UNTOUCHABLE").actor);
         Assert.LessOrEqual(awards.Count, MatchAwards.MaxAwards);
     }
@@ -44,16 +44,9 @@ public class MatchAwardsTests
     [Test]
     public void AwardsNobodyQualifiesFor_AreLeftOut()
     {
-        var players = new List<MatchAwards.Tally> { T(1, 2, 1, streak: 2), T(2, 0, 2) };
+        var players = new List<MatchAwards.Tally> { T(1, 2, 0, streak: 2), T(2, 0, 2) };
         var awards = MatchAwards.Choose(players);
-        foreach (MatchAwards.Award a in awards)
-        {
-            Assert.AreNotEqual("CAPSHOT KING", a.title);
-            Assert.AreNotEqual("ON A ROLL", a.title);
-            Assert.AreNotEqual("STICKY FINGERS", a.title);
-            Assert.AreNotEqual("PUNCHING BAG", a.title);
-        }
-        Assert.AreEqual(1, Find(awards, "UNTOUCHABLE").actor);
+        Assert.IsEmpty(awards);
     }
 
     [Test]
@@ -64,12 +57,30 @@ public class MatchAwardsTests
     }
 
     [Test]
+    public void UntouchableRequiresZeroDeaths()
+    {
+        var players = new List<MatchAwards.Tally> { T(1, 10, 1), T(2, 3, 0) };
+        var award = Find(MatchAwards.Choose(players), "UNTOUCHABLE");
+        Assert.AreEqual(2, award.actor);
+        Assert.AreEqual("0 DEATHS", award.detail);
+    }
+
+    [Test]
+    public void EqualTiesUseActorIdRegardlessOfInputOrder()
+    {
+        var players = new List<MatchAwards.Tally> { T(8, 5, 0, 4), T(2, 5, 0, 4) };
+        var awards = MatchAwards.Choose(players);
+        Assert.AreEqual(2, Find(awards, "CAPSHOT KING").actor);
+        Assert.AreEqual(2, Find(awards, "UNTOUCHABLE").actor);
+    }
+
+    [Test]
     public void PackAndUnpack_RoundTrip_AndKeepSeparatorsOutOfNames()
     {
         var awards = new List<MatchAwards.Award>
         {
             new MatchAwards.Award { title = "CAPSHOT KING", detail = "3 CAPSHOTS", actor = 4, name = "Odd|Name" },
-            new MatchAwards.Award { title = "UNTOUCHABLE", detail = "NEVER DIED", actor = 101, name = "Volt BOT" },
+            new MatchAwards.Award { title = "UNTOUCHABLE", detail = "0 DEATHS", actor = 101, name = "Volt BOT" },
         };
         var back = MatchAwards.Unpack(MatchAwards.Pack(awards));
         Assert.AreEqual(2, back.Count);
