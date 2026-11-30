@@ -82,7 +82,6 @@ public class FeedbackUI : MonoBehaviour
     // The death screen's second line: the weapon, and on a cap shot the cap logo and CAPSHOT
     private Text deathWeapon;
     private Image deathIcon;
-    private Text protectionText;
     private Coroutine deathRoutine;
 
     private RectTransform killFeed;
@@ -123,6 +122,13 @@ public class FeedbackUI : MonoBehaviour
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        GameSettings.HudChanged -= ApplyHudSettings;
+    }
+
+    // SHOW KILL FEED off hides the feed; its rows still age and go as usual
+    private void ApplyHudSettings()
+    {
+        if (killFeed != null && killFeed.gameObject.activeSelf != GameSettings.ShowKillFeed) killFeed.gameObject.SetActive(GameSettings.ShowKillFeed);
     }
 
     private void Build()
@@ -170,13 +176,6 @@ public class FeedbackUI : MonoBehaviour
         Stretch(eliminatedText.rectTransform);
         eliminated.SetActive(false);
 
-        // Spawn protection countdown under the crosshair
-        protectionText = NewText("Spawn Protection Text", root, 22, TextAnchor.MiddleCenter);
-        Center(protectionText.rectTransform, new Vector2(600f, 40f));
-        protectionText.rectTransform.anchoredPosition = new Vector2(0f, -116f);
-        protectionText.color = UITheme.Shield;
-        protectionText.gameObject.SetActive(false);
-
         // Kill feed in the top right corner
         GameObject feed = new GameObject("Kill Feed", typeof(RectTransform));
         killFeed = (RectTransform)feed.transform;
@@ -184,6 +183,9 @@ public class FeedbackUI : MonoBehaviour
         killFeed.anchorMin = killFeed.anchorMax = killFeed.pivot = new Vector2(1f, 1f);
         killFeed.anchoredPosition = new Vector2(-20f, -20f);
         killFeed.sizeDelta = new Vector2(600f, 300f);
+        GameSettings.HudChanged -= ApplyHudSettings;
+        GameSettings.HudChanged += ApplyHudSettings;
+        ApplyHudSettings();
 
         // Multi-kill and streak callouts: a big gold word high in the middle, a smaller line under it.
         // Hung from the top, under the timer, with the XP popup (Manager.Xp) a fixed gap below, so the
@@ -317,6 +319,7 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null) return;
         FeedbackUI ui = Instance;
         if (HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
+        if (capshot) HudFeedback.CapshotNamed(victimName, xp);
         if (ui.deathRoutine != null) return;
 
         string name = ChatUI.Escape(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName);
@@ -329,7 +332,7 @@ public class FeedbackUI : MonoBehaviour
         string reward = ui.eliminatedXp > 0 ? $"   <color={muted}>+{ui.eliminatedXp} XP</color>" : "";
         ui.eliminatedText.text = $"<color={muted}>ELIMINATED</color>   " + ui.eliminatedNames + reward;
         ui.eliminatedTime = 0f;
-        ui.eliminatedGroup.transform.localScale = Vector3.one * 1.12f;
+        ui.eliminatedGroup.transform.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1.12f : 1f);
         ui.eliminatedGroup.gameObject.SetActive(true);
     }
 
@@ -421,7 +424,6 @@ public class FeedbackUI : MonoBehaviour
 
         ui.eliminatedTime = -1f;
         ui.eliminatedGroup.gameObject.SetActive(false);
-        ui.protectionText.gameObject.SetActive(false);
         foreach (DamageIndicator indicator in ui.damageIndicators)
         {
             indicator.timeLeft = 0f;
@@ -431,24 +433,6 @@ public class FeedbackUI : MonoBehaviour
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
         ui.deathRoutine = ui.StartCoroutine(ui.DeathText(text, duration));
     }
-
-    // Shows the spawn protection countdown; 0 or less hides it
-    public static void SpawnProtection(float secondsLeft)
-    {
-        if (Instance == null) return;
-        Text text = Instance.protectionText;
-
-        bool show = secondsLeft > 0f;
-        if (text.gameObject.activeSelf != show) text.gameObject.SetActive(show);
-        // Rebuilt only when the tenth of a second shown changes (it's called every frame)
-        int tenths = Mathf.RoundToInt(secondsLeft * 10f);
-        if (show && tenths != Instance.protectionTenths)
-        {
-            Instance.protectionTenths = tenths;
-            text.text = "SPAWN PROTECTION  " + (tenths / 10f).ToString("0.0");
-        }
-    }
-    private int protectionTenths = -1;
 
     // The cap logo used in the kill feed, death screen and crosshair stamp.
     private static Sprite capshotIcon;
@@ -466,10 +450,12 @@ public class FeedbackUI : MonoBehaviour
     public const string CapshotColor = "#ffcc4d";
 
     // killerColor and victimColor colour the names (team colours in team modes; the accent for you
-    // in free for all; white otherwise). killer is null for a death nobody else caused (a fall, your
-    // own grenade): then the row is just "[FELL]  VICTIM". A cap shot is "KILLER  (cap logo)
-    // [SNIPER RIFLE · CAPSHOT]  VICTIM", the weapon in gold. Names are escaped, so a name can't carry
-    // rich text tags into everyone's feed. Your own kills and deaths get an accent stripe.
+    // in free for all; white otherwise). Right to left: the victim, the cap logo for a cap shot (its own
+    // indicator), the weapon's icon (the gun form's image, a ring for the plasma grenade), the killer.
+    // A weapon without an icon (a fall) is a [FELL] tag instead. killer is null for a death nobody else
+    // caused: then the row is just "[FELL]  VICTIM". Names are cut to FeedNameLength and escaped, so a
+    // name can't carry rich text tags into everyone's feed. Your own kills and deaths get a raised
+    // plate with an accent stripe.
     public static void AddKillFeed(string killer, string victim, string weapon, bool headshot, bool involvesMe, string killerColor = null, string victimColor = null)
     {
         if (Instance == null) return;
@@ -478,36 +464,71 @@ public class FeedbackUI : MonoBehaviour
 
         if (killerColor == null) killerColor = "#ffffff";
         if (victimColor == null) victimColor = "#ffffff";
-        string weaponName = string.IsNullOrEmpty(weapon) ? "" : weapon.ToUpperInvariant();
-        string killerPart = killer != null ? $"<color={killerColor}>{TextRules.Escape(killer)}</color>" : "";
-        string weaponPart = headshot ? $"<color={CapshotColor}>[{weaponName} · CAPSHOT]</color>" : $"<color={UITheme.Hex(UITheme.HudMuted)}>[{weaponName}]</color>";
-        string victimPart = $"<color={victimColor}>{TextRules.Escape(victim)}</color>";
+        string killerPart = killer != null ? $"<color={killerColor}>{TextRules.Escape(TextRules.Truncate(killer, FeedNameLength))}</color>" : "";
+        string victimPart = $"<color={victimColor}>{TextRules.Escape(TextRules.Truncate(victim, FeedNameLength))}</color>";
 
-        Sprite iconSprite = headshot ? CapshotIcon : null;
-        if (iconSprite == null)
+        FeedInset(row.text.rectTransform, 0f);
+        row.text.text = victimPart;
+        float x = row.text.preferredWidth + IconGap;
+
+        if (headshot && CapshotIcon != null)
         {
-            FeedInset(row.text.rectTransform, 0f);
-            row.text.text = (killer != null ? killerPart + "  " : "") + weaponPart + "  " + victimPart;
-            FitKillFeedEntry(row, row.text.preferredWidth);
+            row.icon.sprite = CapshotIcon;
+            row.icon.enabled = true;
+            row.icon.rectTransform.anchoredPosition = new Vector2(-(FeedPadding + x), 0f);
+            x += CapshotIconSize + IconGap;
+        }
+
+        string left = killerPart;
+        Sprite weaponIcon = WeaponIcon(weapon);
+        if (weaponIcon != null)
+        {
+            float width = Mathf.Min(FeedWeaponMaxWidth, FeedWeaponHeight * weaponIcon.rect.width / Mathf.Max(1f, weaponIcon.rect.height));
+            row.weapon.sprite = weaponIcon;
+            row.weapon.color = headshot ? UITheme.Capshot : UITheme.HudText;
+            row.weapon.enabled = true;
+            row.weapon.rectTransform.sizeDelta = new Vector2(width, FeedWeaponHeight);
+            row.weapon.rectTransform.anchoredPosition = new Vector2(-(FeedPadding + x), 0f);
+            x += width + IconGap;
         }
         else
         {
-            // Right to left: weapon and victim, the cap logo, then the killer
-            FeedInset(row.text.rectTransform, 0f);
-            row.text.text = weaponPart + "  " + victimPart;
-            float iconRight = row.text.preferredWidth + IconGap;
-
-            row.icon.sprite = iconSprite;
-            row.icon.enabled = true;
-            row.icon.rectTransform.anchoredPosition = new Vector2(-(FeedPadding + iconRight), 0f);
-
-            row.killer.enabled = true;
-            FeedInset(row.killer.rectTransform, iconRight + CapshotIconSize + IconGap);
-            row.killer.text = killerPart;
-            FitKillFeedEntry(row, iconRight + CapshotIconSize + IconGap + row.killer.preferredWidth);
+            string weaponName = string.IsNullOrEmpty(weapon) ? "?" : weapon.ToUpperInvariant();
+            string tag = $"<color={(headshot ? CapshotColor : UITheme.Hex(UITheme.HudMuted))}>[{weaponName}]</color>";
+            left = left.Length > 0 ? left + "  " + tag : tag;
         }
 
+        row.killer.enabled = true;
+        FeedInset(row.killer.rectTransform, x);
+        row.killer.text = left;
+        FitKillFeedEntry(row, x + row.killer.preferredWidth);
+
         ui.ShowFeedRow(row);
+    }
+
+    // The kill feed's weapon icons, by the name the host sends: the gun forms' images, a ring for the
+    // plasma grenade, none for anything else (a fall). Looked up once and cached.
+    private static Dictionary<string, Sprite> weaponIcons;
+
+    private static Sprite WeaponIcon(string weapon)
+    {
+        if (string.IsNullOrEmpty(weapon)) return null;
+        if (weaponIcons == null)
+        {
+            weaponIcons = new Dictionary<string, Sprite>(System.StringComparer.OrdinalIgnoreCase);
+            GameObject prefab = Resources.Load<GameObject>("Player");
+            Weapon template = prefab != null ? prefab.GetComponent<Weapon>() : null;
+            if (template != null && template.loadout != null)
+            {
+                foreach (Gun gun in template.loadout)
+                {
+                    Sprite sprite = gun != null ? HudFeedback.IconFor(gun.image) : null;
+                    if (sprite != null && !string.IsNullOrEmpty(gun.gunName)) weaponIcons[gun.gunName] = sprite;
+                }
+            }
+            weaponIcons[Manager.PlasmaWeaponName] = UITheme.Ring;
+        }
+        return weaponIcons.TryGetValue(weapon, out Sprite icon) ? icon : null;
     }
 
     // A line of its own in the kill feed, like "VOLT IS ON A KILLING SPREE", in light grey. The text is
@@ -524,22 +545,25 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // Kill feed rows: each on its own dark, see-through plate sized to its text, so the names stay
-    // readable over a bright sky. Your own kills and deaths get an accent stripe on the plate's left.
+    // readable over a bright sky. Your own kills and deaths get a raised plate and an accent stripe.
     // Rows are made once and reused (feedPool): a busy match adds one every second or so.
     private const float FeedRowHeight = 30f;
     private const float FeedRowGap = 5f;
     private const float FeedPadding = 12f;
     private const float FeedSlideTime = 0.15f;
     private const float FeedFadeTime = 0.5f;
-    private static readonly Color FeedPlate = new Color(0.02f, 0.03f, 0.06f, 0.55f);
+    private const int FeedNameLength = 14;
+    private const float FeedWeaponHeight = 20f, FeedWeaponMaxWidth = 44f;
+    private static readonly Color FeedPlate = new Color(UITheme.HudSurface.r, UITheme.HudSurface.g, UITheme.HudSurface.b, 0.6f);
+    private static readonly Color FeedPlateMine = new Color(0.149f, 0.216f, 0.29f, 0.88f);
     // Your own rows: the accent, which means "you" across the HUD (gold is kept for cap shots)
-    private static readonly Color FeedStripe = UITheme.AccentText;
+    private static readonly Color FeedStripe = UITheme.HudAccent;
 
     private class FeedRow
     {
         public RectTransform rect, plate;
         public CanvasGroup group;
-        public Image stripe, icon;
+        public Image plateImage, stripe, icon, weapon;
         public Text text, killer;
         // Seconds shown (scaled, for how long it stays) and since it appeared (unscaled, for the slide in)
         public float age, slide;
@@ -562,6 +586,7 @@ public class FeedbackUI : MonoBehaviour
         row.group.interactable = row.group.blocksRaycasts = false;
 
         Image plate = UITheme.NewImage("Plate", row.rect, FeedPlate, 6f);
+        row.plateImage = plate;
         row.plate = plate.rectTransform;
         row.plate.anchorMin = row.plate.anchorMax = row.plate.pivot = new Vector2(1f, 0.5f);
         row.plate.anchoredPosition = Vector2.zero;
@@ -572,8 +597,8 @@ public class FeedbackUI : MonoBehaviour
         stripeRect.anchorMin = new Vector2(0f, 0f);
         stripeRect.anchorMax = new Vector2(0f, 1f);
         stripeRect.pivot = new Vector2(0f, 0.5f);
-        stripeRect.offsetMin = new Vector2(0f, 4f);
-        stripeRect.offsetMax = new Vector2(3f, -4f);
+        stripeRect.offsetMin = new Vector2(0f, 3f);
+        stripeRect.offsetMax = new Vector2(4f, -3f);
 
         row.text = NewText("Text", row.rect, 20, TextAnchor.MiddleRight);
 
@@ -582,6 +607,11 @@ public class FeedbackUI : MonoBehaviour
         RectTransform iconRect = row.icon.rectTransform;
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(1f, 0.5f);
         iconRect.sizeDelta = new Vector2(CapshotIconSize, CapshotIconSize);
+
+        row.weapon = NewImage("Weapon Icon", row.rect, Color.white);
+        row.weapon.preserveAspect = true;
+        RectTransform weaponRect = row.weapon.rectTransform;
+        weaponRect.anchorMin = weaponRect.anchorMax = weaponRect.pivot = new Vector2(1f, 0.5f);
 
         row.killer = NewText("Killer", row.rect, 20, TextAnchor.MiddleRight);
         return row;
@@ -593,9 +623,11 @@ public class FeedbackUI : MonoBehaviour
         FeedRow row = feedPool.Count > 0 ? feedPool.Pop() : BuildFeedRow();
         row.rect.SetAsLastSibling();
         row.stripe.enabled = involvesMe;
+        row.plateImage.color = involvesMe ? FeedPlateMine : FeedPlate;
         row.text.fontSize = fontSize;
         row.text.color = textColor;
         row.icon.enabled = false;
+        row.weapon.enabled = false;
         row.killer.enabled = false;
         row.killer.text = "";
         row.age = row.slide = 0f;
@@ -668,19 +700,21 @@ public class FeedbackUI : MonoBehaviour
 
     #region Update
 
-    private float killFeedInset = -1f;
+    private Vector2 killFeedInset = new Vector2(-1f, -1f);
 
     private void Update()
     {
-        // On a very wide screen the kill feed keeps to the HUD's centred area (HudRules.SafeInset)
+        // The kill feed keeps to the HUD's centred area and the safe area (HudRules.EdgeInsets)
         RectTransform canvasRect = root.parent as RectTransform;
         if (canvasRect != null)
         {
-            float inset = HudRules.SafeInset(canvasRect.rect.width, canvasRect.rect.height);
-            if (!Mathf.Approximately(inset, killFeedInset))
+            HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
+                out float _, out float right, out float _, out float top);
+            Vector2 inset = new Vector2(right, top);
+            if (inset != killFeedInset)
             {
                 killFeedInset = inset;
-                killFeed.anchoredPosition = new Vector2(-20f - inset, -20f);
+                killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
             }
         }
 

@@ -44,4 +44,14 @@ public static class TextRules
         if (string.IsNullOrEmpty(text)) return "";
         return text.Replace("<", "<​");
     }
+
+    // A name cut to fit a tight space (the kill feed): at most maxLength characters, the last three
+    // of them "..." when it had to be cut
+    public static string Truncate(string text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || maxLength <= 0) return "";
+        if (text.Length <= maxLength) return text;
+        if (maxLength <= 3) return text.Substring(0, maxLength);
+        return text.Substring(0, maxLength - 3).TrimEnd() + "...";
+    }
 }

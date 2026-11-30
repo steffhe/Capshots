@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
-// crosshair, sprint mode, camera effects and reduced motion).
+// crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
 public static class GameSettings
 {
     #region Cached saved values
@@ -319,7 +319,90 @@ public static class GameSettings
         set { SetFloat(CrosshairSizeKey, Mathf.Clamp(value, MinCrosshairSize, MaxCrosshairSize)); PlayerPrefs.Save(); CrosshairChanged?.Invoke(); }
     }
 
+    // The spread ticks follow the gun's spread (on, the default) or stay put at the gap
+    private const string CrosshairDynamicKey = "settings.crosshairDynamic";
+    public static bool CrosshairDynamic
+    {
+        get => GetInt(CrosshairDynamicKey, 1) == 1;
+        set { SetInt(CrosshairDynamicKey, value ? 1 : 0); PlayerPrefs.Save(); CrosshairChanged?.Invoke(); }
+    }
+
+    // Extra space between the dot and the spread ticks, in canvas units
+    private const string CrosshairGapKey = "settings.crosshairGap";
+    public const float MaxCrosshairGap = 12f;
+    public static float CrosshairGap
+    {
+        get => Mathf.Clamp(GetFloat(CrosshairGapKey, 0f), 0f, MaxCrosshairGap);
+        set { SetFloat(CrosshairGapKey, Mathf.Clamp(Mathf.Round(value), 0f, MaxCrosshairGap)); PlayerPrefs.Save(); CrosshairChanged?.Invoke(); }
+    }
+
+    // The spread ticks' thickness, in canvas units
+    private const string CrosshairThicknessKey = "settings.crosshairThickness";
+    public const int MinCrosshairThickness = 1, MaxCrosshairThickness = 4;
+    public static int CrosshairThickness
+    {
+        get => Mathf.Clamp(GetInt(CrosshairThicknessKey, 2), MinCrosshairThickness, MaxCrosshairThickness);
+        set { SetInt(CrosshairThicknessKey, Mathf.Clamp(value, MinCrosshairThickness, MaxCrosshairThickness)); PlayerPrefs.Save(); CrosshairChanged?.Invoke(); }
+    }
+
+    // The dark outline round the dot and ticks, for bright scenery
+    private const string CrosshairOutlineKey = "settings.crosshairOutline";
+    public static bool CrosshairOutline
+    {
+        get => GetInt(CrosshairOutlineKey, 1) == 1;
+        set { SetInt(CrosshairOutlineKey, value ? 1 : 0); PlayerPrefs.Save(); CrosshairChanged?.Invoke(); }
+    }
+
     public static event System.Action CrosshairChanged;
+
+    #endregion
+
+    #region HUD
+
+    // The combat HUD's size (the health and weapon panels and the form strip, each round its own
+    // corner), its panels' opacity, its decorative motion and the kill feed. Read by HudFeedback and
+    // FeedbackUI, which apply them when HudChanged fires.
+    private const string HudScaleKey = "settings.hudScale";
+    private const string HudOpacityKey = "settings.hudOpacity";
+    private const string HudAnimationsKey = "settings.hudAnimations";
+    private const string ShowKillFeedKey = "settings.showKillFeed";
+    public const float MinHudScale = 0.75f, MaxHudScale = 1.25f;
+    public const float MinHudOpacity = 0.4f, MaxHudOpacity = 1f;
+
+    public static float HudScale
+    {
+        get => Mathf.Clamp(GetFloat(HudScaleKey, 1f), MinHudScale, MaxHudScale);
+        set { SetFloat(HudScaleKey, Mathf.Clamp(value, MinHudScale, MaxHudScale)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static float HudOpacity
+    {
+        get => Mathf.Clamp(GetFloat(HudOpacityKey, UITheme.HudPanelOpacity), MinHudOpacity, MaxHudOpacity);
+        set { SetFloat(HudOpacityKey, Mathf.Clamp(value, MinHudOpacity, MaxHudOpacity)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static bool HudAnimations
+    {
+        get => GetInt(HudAnimationsKey, 1) == 1;
+        set { SetInt(HudAnimationsKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static bool ShowKillFeed
+    {
+        get => GetInt(ShowKillFeedKey, 1) == 1;
+        set { SetInt(ShowKillFeedKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    // A small radar in the top-left corner: you, teammates and dropped caps (never opponents). Off by default.
+    private const string ShowMinimapKey = "settings.showMinimap";
+
+    public static bool ShowMinimap
+    {
+        get => GetInt(ShowMinimapKey, 0) == 1;
+        set { SetInt(ShowMinimapKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static event System.Action HudChanged;
 
     #endregion
 
@@ -382,8 +465,18 @@ public static class GameSettings
         SetInt(CrosshairDotKey, 1);
         SetInt(CrosshairTicksKey, 1);
         SetFloat(CrosshairSizeKey, 1f);
+        SetInt(CrosshairDynamicKey, 1);
+        SetFloat(CrosshairGapKey, 0f);
+        SetInt(CrosshairThicknessKey, 2);
+        SetInt(CrosshairOutlineKey, 1);
+        SetFloat(HudScaleKey, 1f);
+        SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
+        SetInt(HudAnimationsKey, 1);
+        SetInt(ShowKillFeedKey, 1);
+        SetInt(ShowMinimapKey, 0);
         PlayerPrefs.Save();
         CrosshairChanged?.Invoke();
+        HudChanged?.Invoke();
     }
 
     #endregion

@@ -142,7 +142,7 @@ static class UICapture
             SetText(hud, "Username/Text", Manager.UsernameWithLevel(Launcher.myProfile));
             Text ammo = hud != null ? hud.Find("Ammo/Text")?.GetComponent<Text>() : null;
             if (ammo != null)
-                ammo.text = $"12<size={Mathf.RoundToInt(ammo.fontSize * 0.55f)}><color={UITheme.Hex(UITheme.MutedText)}> / 90</color></size>";
+                ammo.text = $"12<size={Mathf.RoundToInt(ammo.fontSize * 0.45f)}><color={UITheme.Hex(UITheme.HudMuted)}> / 29</color></size>";
             Transform bar = hud != null ? hud.Find("Health/Bar") : null;
             if (bar != null)
             {
@@ -151,7 +151,7 @@ static class UICapture
             }
             Text healthValue = hud != null ? hud.Find("Health/Value")?.GetComponent<Text>() : null;
             if (healthValue != null)
-                healthValue.text = $"72<size={Mathf.RoundToInt(healthValue.fontSize * 0.55f)}><color={UITheme.Hex(UITheme.MutedText)}> HP</color></size>";
+                healthValue.text = $"72<size={Mathf.RoundToInt(healthValue.fontSize * 0.43f)}><color={UITheme.Hex(UITheme.HudMuted)}> / 100 HP</color></size>";
             SetText(hud, "Ammo/Weapon", "MACHINE GUN");
             FillLeaderboard(hud != null ? hud.Find("Leaderboard") : null);
             FillLeaderboard(end != null ? end.Find("Leaderboard") : null);

@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // The arithmetic behind the combat HUD (HudFeedback, FeedbackUI, Manager.ScoreStrip), kept apart from
-// the UI so the EditMode tests can check it: the safe width on very wide screens, the energy meter's
+// the UI so the EditMode tests can check it: the safe width on very wide screens and the safe area on
+// phones, the touch layout's clusters and top buttons, the minimap's radar, the energy meter's
 // segments, health states, who the score strip compares you with, and how combat feedback is merged
 // (which hit marker a frame's hits make, which damage chevrons share a direction, when the kill sound's
 // fallback plays).
@@ -21,6 +22,42 @@ public static class HudRules
         if (width <= 0f || height <= 0f || maxAspect <= 0f) return 0f;
         float allowed = height * maxAspect;
         return width > allowed ? (width - allowed) * 0.5f : 0f;
+    }
+
+    // How far in from each edge the HUD sits, in canvas units: the ultrawide inset at the sides, and
+    // wherever the screen's safe area (a phone's notch or rounded corners, in pixels) cuts in further
+    public static void EdgeInsets(float canvasWidth, float canvasHeight, float screenWidth, float screenHeight, Rect safe,
+        out float left, out float right, out float bottom, out float top)
+    {
+        float side = SafeInset(canvasWidth, canvasHeight);
+        left = right = side;
+        bottom = top = 0f;
+        if (screenWidth <= 0f || screenHeight <= 0f) return;
+        float sx = canvasWidth / screenWidth, sy = canvasHeight / screenHeight;
+        left = Mathf.Max(side, safe.xMin * sx);
+        right = Mathf.Max(side, (screenWidth - safe.xMax) * sx);
+        bottom = Mathf.Max(0f, safe.yMin * sy);
+        top = Mathf.Max(0f, (screenHeight - safe.yMax) * sy);
+    }
+
+    #endregion
+
+    #region Touch layout
+
+    // With the on-screen controls the HUD's clusters shrink a little, and the weapon cluster moves to
+    // the bottom centre, clear of the fire, jump and crouch buttons in the bottom-right corner
+    public const float TouchClusterScale = 0.85f;
+
+    public static float ClusterScale(float setting, bool touch)
+    {
+        return touch ? setting * TouchClusterScale : setting;
+    }
+
+    // Half the score strip's widest span plus a touch button's radius and a gap: how far either side of
+    // the top centre the touch pause and scoreboard buttons sit so they never cover the strip
+    public static float TopButtonOffset(float clockWidth, float sideWidth, float buttonRadius, float gap)
+    {
+        return clockWidth * 0.5f + sideWidth + buttonRadius + gap;
     }
 
     #endregion
@@ -86,6 +123,23 @@ public static class HudRules
     public static int CountdownSeconds(float remaining)
     {
         return remaining <= 0f ? 0 : Mathf.CeilToInt(remaining);
+    }
+
+    #endregion
+
+    #region Minimap
+
+    // Where something 'offset' away (world x, z) sits on a square radar 'half' units from its centre to
+    // each edge, showing 'range' metres each way, turned so the way you face ('yaw', degrees) is up.
+    // Further than the edge, it's pulled in along the same line to sit on the edge.
+    public static Vector2 RadarPoint(Vector2 offset, float yaw, float range, float half, out bool atEdge)
+    {
+        float r = yaw * Mathf.Deg2Rad, cos = Mathf.Cos(r), sin = Mathf.Sin(r);
+        Vector2 p = new Vector2(offset.x * cos - offset.y * sin, offset.x * sin + offset.y * cos);
+        p *= range > 0f ? half / range : 0f;
+        float reach = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y));
+        atEdge = reach > half;
+        return atEdge ? p * (half / reach) : p;
     }
 
     #endregion

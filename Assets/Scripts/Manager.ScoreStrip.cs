@@ -1,81 +1,106 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// The score strip round the match clock, top centre: your side on a plate left of the clock, the side
-// you're up against on the right, and the goal on a line under it. Local presentation, rebuilt from
-// the scoreboard (playerInfo) whenever it changes; it lives with the clock outside the HUD, so it stays
-// up while you're dead.
+// The match score strip, top centre: one panel with the clock in the middle, your side on the left and
+// the side you're up against on the right, and the goal on a line under it. Local presentation, rebuilt
+// from the scoreboard (playerInfo) whenever it changes; it's built inside the clock's "Timer" object,
+// which the Manager moves out of the HUD and shows or hides as one group (up while waiting to respawn,
+// hidden during a kill cam, the results and the shooting range).
 //  - Team modes: your team left, the other team right, in team colours; "YOU'RE BLUE · FIRST TO 50 KILLS".
 //  - Free for all and Cap Grab: YOU against the LEADER, or the 2ND while you lead (HudRules.OpponentLabel).
 //  - Gun Game: the form each of you is on ("2/4"), and how many kills to the next form or the win.
-// The plates show from the countdown on (warmup kills don't count); the goal line shows throughout.
+//  - A progress bar under each score only when there is a target (a kill or cap limit, Gun Game's
+//    ladder); a timed match without one shows "MOST KILLS WINS" and a short line in the side's colour.
+// The sides show from the countdown on (warmup kills don't count); the clock and goal line throughout.
 public partial class Manager
 {
-    private class ScorePlate
+    private class ScoreSide
     {
-        public Image plate, line;
+        public RectTransform root;
+        public Image line, track, fill;
         public Text label, value;
     }
 
-    private ScorePlate leftPlate, rightPlate;
+    private ScoreSide leftSide, rightSide;
+    private RectTransform scorePanel;
     private Text scoreGoal;
     private Image scoreGoalBackdrop;
 
-    private const float PlateWidth = 76f;
-    private const float PlateGap = 6f;
+    private const float ScoreBarWidth = 132f;
 
     private void CreateScoreStrip()
     {
-        if (timer == null || leftPlate != null) return;
+        if (timer == null || leftSide != null) return;
         Transform parent = timer.transform.parent;
-        float x = UITheme.TimerSize.x / 2f + PlateGap + PlateWidth / 2f;
-        leftPlate = NewScorePlate("Score Left", parent, -x);
-        rightPlate = NewScorePlate("Score Right", parent, x);
+        scorePanel = parent.Find("Backdrop") as RectTransform;
+        float x = (UITheme.TimerSize.x + UITheme.ScoreSideWidth) / 2f;
+        leftSide = NewScoreSide("Score Left", parent, -x);
+        rightSide = NewScoreSide("Score Right", parent, x);
 
-        scoreGoal = UITheme.NewText("Score Goal", parent, UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.Place(scoreGoal.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.TimerSize.y + 6f)), new Vector2(480f, 22f));
+        scoreGoal = UITheme.CreateHudLabel(parent, "Score Goal", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
+        UITheme.Place(scoreGoal.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.ScoreStripHeight + 6f)), new Vector2(480f, 22f));
         scoreGoal.supportRichText = true;
         UITheme.AddShadow(scoreGoal);
 
         RefreshScoreStrip();
     }
 
-    private static ScorePlate NewScorePlate(string name, Transform parent, float x)
+    private static ScoreSide NewScoreSide(string name, Transform parent, float x)
     {
-        ScorePlate p = new ScorePlate();
-        p.plate = UITheme.NewImage(name, parent, UITheme.TimerBackdrop, 8f);
-        RectTransform rect = p.plate.rectTransform;
-        UITheme.Place(rect, new Vector2(0.5f, 1f), new Vector2(x, 0f), new Vector2(PlateWidth, UITheme.TimerSize.y));
+        ScoreSide s = new ScoreSide();
+        s.root = UITheme.NewRect(name, parent);
+        UITheme.Place(s.root, new Vector2(0.5f, 1f), new Vector2(x, 0f), new Vector2(UITheme.ScoreSideWidth, UITheme.ScoreStripHeight));
 
-        // A line along the bottom in the side's colour, like the clock's accent line
-        p.line = UITheme.NewImage("Line", rect, UITheme.Accent, 1.5f);
-        UITheme.Place(p.line.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(PlateWidth - 20f, 3f));
+        s.label = UITheme.CreateHudLabel(s.root, "Label", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
+        UITheme.Row(s.label.rectTransform, 6f, 16f);
+        s.value = UITheme.CreateHudLabel(s.root, "Value", "", UITheme.HudScoreSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.Row(s.value.rectTransform, 20f, 36f);
+        s.value.supportRichText = true;
 
-        p.label = UITheme.NewText("Label", rect, 11, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.Row(p.label.rectTransform, 3f, 14f);
-        p.value = UITheme.NewText("Value", rect, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
-        UITheme.Row(p.value.rectTransform, 15f, 26f);
-        p.value.supportRichText = true;
-        return p;
+        // Without a target: a short line in the side's colour. With one: a bar filling toward it.
+        s.line = UITheme.NewImage("Line", s.root, UITheme.HudAccent, 1.5f);
+        UITheme.Place(s.line.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(36f, 3f));
+        s.track = UITheme.NewImage("Track", s.root, UITheme.HudTrack, 2f);
+        UITheme.Place(s.track.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(ScoreBarWidth, 4f));
+        s.fill = UITheme.NewImage("Fill", s.track.rectTransform, UITheme.HudAccent, 2f);
+        RectTransform fill = s.fill.rectTransform;
+        fill.anchorMin = Vector2.zero;
+        fill.anchorMax = new Vector2(0f, 1f);
+        fill.pivot = new Vector2(0f, 0.5f);
+        fill.anchoredPosition = Vector2.zero;
+        fill.sizeDelta = new Vector2(ScoreBarWidth, 0f);
+        fill.localScale = new Vector3(0f, 1f, 1f);
+        return s;
     }
 
     private void RefreshScoreStrip()
     {
-        if (leftPlate == null) return;
+        if (leftSide == null) return;
 
-        bool showPlates = state == GameState.Starting || state == GameState.Deploying || state == GameState.Playing || state == GameState.Ending;
-        SetPlateShown(leftPlate, showPlates);
-        SetPlateShown(rightPlate, showPlates);
+        bool showSides = state == GameState.Starting || state == GameState.Deploying || state == GameState.Playing || state == GameState.Ending;
+        if (leftSide.root.gameObject.activeSelf != showSides)
+        {
+            leftSide.root.gameObject.SetActive(showSides);
+            rightSide.root.gameObject.SetActive(showSides);
+            if (scorePanel != null)
+            {
+                float width = UITheme.TimerSize.x + (showSides ? UITheme.ScoreSideWidth * 2f : 0f);
+                scorePanel.sizeDelta = new Vector2(width, UITheme.ScoreStripHeight);
+            }
+        }
 
         string goal = HasKillLimit ? $"FIRST TO {killcount} {ScoreWord}" : $"MOST {ScoreWord} WINS";
         string goalLine;
+        // Each side's share of the way to the target, or below 0 for no target
+        int target = HasKillLimit ? killcount : 0;
 
         if (IsTeamMode)
         {
             int myTeam = Mathf.Max(0, GetTeam(LocalActor));
             int otherTeam = 1 - myTeam;
-            FillPlate(leftPlate, TeamNames[myTeam], TeamKills(myTeam).ToString(), TeamColors[myTeam]);
-            FillPlate(rightPlate, TeamNames[otherTeam], TeamKills(otherTeam).ToString(), TeamColors[otherTeam]);
+            int mine = TeamKills(myTeam), theirs = TeamKills(otherTeam);
+            FillSide(leftSide, TeamNames[myTeam], mine.ToString(), TeamColors[myTeam], mine, target);
+            FillSide(rightSide, TeamNames[otherTeam], theirs.ToString(), TeamColors[otherTeam], theirs, target);
             goalLine = $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
         }
         else
@@ -90,17 +115,17 @@ public partial class Manager
 
             if (IsGunGame)
             {
-                string of = $"<size=14><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Ladder.Length}</color></size>";
-                FillPlate(leftPlate, "YOU", HudRules.GunGameForm(mine) + of, UITheme.Accent);
-                FillPlate(rightPlate, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted);
+                string of = $"<size=18><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Ladder.Length}</color></size>";
+                FillSide(leftSide, "YOU", HudRules.GunGameForm(mine) + of, UITheme.HudAccent, mine, GunGameRules.KillsToWin);
+                FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
                 goalLine = $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "WIN" : "NEXT FORM")}";
             }
             else
             {
-                FillPlate(leftPlate, "YOU", mine.ToString(), UITheme.Accent);
-                FillPlate(rightPlate, opponent, others.ToString(), UITheme.HudMuted);
+                FillSide(leftSide, "YOU", mine.ToString(), UITheme.HudAccent, mine, target);
+                FillSide(rightSide, opponent, others.ToString(), UITheme.HudMuted, others, target);
                 goalLine = goal;
             }
         }
@@ -112,24 +137,27 @@ public partial class Manager
         }
     }
 
-    private static void SetPlateShown(ScorePlate p, bool show)
-    {
-        if (p.plate.gameObject.activeSelf != show) p.plate.gameObject.SetActive(show);
-    }
-
     // The strip as one line for the pause menu's match summary ("YOU 7  ·  LEADER 9"), or null while
-    // its plates are hidden (before the countdown)
-    public string ScoreSummary => leftPlate != null && leftPlate.plate.gameObject.activeSelf
-        ? $"{leftPlate.label.text} {leftPlate.value.text}   ·   {rightPlate.label.text} {rightPlate.value.text}"
+    // its sides are hidden (before the countdown)
+    public string ScoreSummary => leftSide != null && leftSide.root.gameObject.activeSelf
+        ? $"{leftSide.label.text} {leftSide.value.text}   ·   {rightSide.label.text} {rightSide.value.text}"
         : null;
 
     public string GoalSummary => scoreGoal != null ? scoreGoal.text : null;
 
-    private static void FillPlate(ScorePlate p, string label, string value, Color lineColor)
+    private static void FillSide(ScoreSide s, string label, string value, Color color, int score, int target)
     {
-        p.label.text = label;
-        p.value.text = value;
-        lineColor.a = 0.9f;
-        if (p.line.color != lineColor) p.line.color = lineColor;
+        if (s.label.text != label) s.label.text = label;
+        if (s.value.text != value) s.value.text = value;
+        bool hasTarget = target > 0;
+        if (s.track.gameObject.activeSelf != hasTarget) s.track.gameObject.SetActive(hasTarget);
+        if (s.line.gameObject.activeSelf == hasTarget) s.line.gameObject.SetActive(!hasTarget);
+        color.a = 0.9f;
+        if (hasTarget)
+        {
+            if (s.fill.color != color) s.fill.color = color;
+            s.fill.rectTransform.localScale = new Vector3(Mathf.Clamp01(score / (float)target), 1f, 1f);
+        }
+        else if (s.line.color != color) s.line.color = color;
     }
 }
