@@ -8,7 +8,8 @@ public partial class Manager
 {
     private const float ScoreboardRowHeight = 44f;
     private const float LiveBoardWidth = 896f;
-    private static readonly Color LocalScoreboardRow = new Color(0.035f, 0.15f, 0.28f, 0.98f);
+    private static readonly Color LocalScoreboardRow = new Color(
+        Mathf.Lerp(UITheme.Panel.r, UITheme.Accent.r, 0.18f), Mathf.Lerp(UITheme.Panel.g, UITheme.Accent.g, 0.18f), Mathf.Lerp(UITheme.Panel.b, UITheme.Accent.b, 0.18f), 0.98f);
     private RectTransform liveBoard;
     private Text liveBoardContext;
     private readonly List<ScoreboardRow> liveRows = new List<ScoreboardRow>();

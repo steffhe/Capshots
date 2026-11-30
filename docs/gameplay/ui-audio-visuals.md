@@ -18,8 +18,8 @@ When adding UI, follow this pattern and `UITheme` helpers instead of adding new 
 | Area | Scripts |
 | --- | --- |
 | Main menu | `Launcher.cs` (rooms, create/join, settings fields wired in `Menu.unity`), `Launcher.Home.cs`, `Launcher.Style.cs`, `MainMenu`, `MenuScenery`, `MenuBattle` (cosmetic bots), `RotateTowards` |
-| In-match menus | `Pause.cs`, `SettingsMenu`, `CustomizeMenu`, `Manager.Scoreboard`, `Manager.Voting`, `AwardStage` |
-| Menu design system | `UITheme.Menu` (tokens, panel chrome, section headers, switches), `UITheme.StyleButton*` (button styles), `MenuButtonFx` (hover / focus rail), `MenuReveal` (screen fade-in), `MenuNavigation` (controller focus brackets) |
+| In-match menus | `Pause.cs` (button column, match summary card, leave confirmation), `SettingsMenu`, `CustomizeMenu`, `Manager.Scoreboard`, `Manager.Voting`, `AwardStage` |
+| Menu design system | `UITheme.Menu` (tokens, panel chrome, section headers, switches), `UITheme.Components` (shared factories: layout, cards, tabs, setting rows, sliders, switches, selectors, tags, profile, input hints, safe area, map thumbnails), `UITheme.StyleButton*` (button styles), `MenuDialog` (modal confirmations), `MenuButtonFx` (hover / focus rail), `MenuReveal` (screen fade-in), `MenuNavigation` (controller focus brackets, modal scope), `Core/MenuRules` (pure layout and card-state rules) |
 | HUD and feedback | `UITheme.Hud` (layout and tokens), `HudFeedback` (health, weapon cluster, crosshair, kill confirmation), `FeedbackUI` (damage flash, kill feed, death screen), `Manager.ScoreStrip`, `Manager.CapArrows`, `Manager.Lobby` (lobby card), `Core/HudRules` |
 | Controller / touch / browser | `MenuNavigation` (controller menus), `TouchControls`, `BrowserGamepad`, `Browser` + `Assets/Plugins/WebGL/Browser.jslib`, `BrowserGraphics` |
 | Cameras | `Look` (player view), `DeathCam`, `MapCamera` (directed spectator/results camera) |
@@ -30,14 +30,36 @@ When adding UI, follow this pattern and `UITheme` helpers instead of adding new 
 
 Every menu (main menu and its tabs, settings, customize, option lists, pause menu, lobby card, results and the vote) is styled from `UITheme` at runtime, so the look lives in code, not in scenes:
 
-- **Tokens** (`UITheme.Menu`): type scale `MenuDisplaySize` 56 / `MenuTitleSize` 34 / `MenuHeadingSize` 20 / `MenuBodySize` 18 / `MenuLabelSize` 15 / `MenuCaptionSize` 13; spacing `Space1`-`Space6` on a 4-unit grid; `ControlRadius` 6 and `PanelRadius` 10. Colours are the palette in `UITheme` plus `Hairline`, `Bracket`, `SurfaceHover`, `DangerText` and `DangerSurface`. Accent blue means interface and "you"; gold stays for cap shots.
-- **Buttons** (`UITheme.ButtonStyle`): `Primary` (accent; the one main action on a screen: QUICK PLAY, CREATE MATCH, DONE, BACK TO MATCH), `Secondary` (dark surface, lighter on hover), `Ghost` (quiet: BACK, QUIT, RESET CONTROLS, leaving the results) and `Danger` (red text and hover: LEAVE MATCH, the host leaving the results). Every styled button gets an accent rail on its left edge while pointed at, or selected with a controller (`MenuButtonFx`; a mouse click's leftover selection doesn't show it). Selectors that open a list keep a downward chevron; buttons that step through values (`UITheme.StyleCycle`) point onwards; on / off settings show a switch (`UITheme.AddSwitch` / `SetSwitch`).
-- **Panels** (`UITheme.PanelChrome`): the dark plate with corner brackets just inside each corner and a short accent tab on its top edge. Settings, Customize, the profile card, the XP summary and the vote have it; the lobby card and option lists have the brackets only. The controller's selection is shown with the same brackets in the accent (`MenuNavigation`).
+- **Tokens** (`UITheme.Menu`): type scale `MenuDisplaySize` 56 / `MenuTitleSize` 34 / `MenuHeadingSize` 20 / `MenuBodySize` 18 / `MenuLabelSize` 15 / `MenuCaptionSize` 13; spacing `Space1`-`Space6` on a 4-unit grid; `ControlRadius` 6 and `PanelRadius` 10. Palette (`UITheme`): navy `Backdrop` #101925, `Panel` #182536, `Surface` #26374A, `Border` #425367, accent cyan #70CBFF (`AccentInk` #101925 is the text on it), `Opponent` orange #FFA66C, `Success` mint #75DFCA, `Reward` gold #FFDC80, text #F4F8FC and muted #A1B2C5, plus `Hairline`, `Bracket`, `SurfaceHover`, `DangerText` and `DangerSurface`. Cyan means primary actions, selection and "you"; mint means ready / saved / recommended; gold is kept for unlocks, rewards and cap shots.
+- **Buttons** (`UITheme.ButtonStyle`): `Primary` (cyan with ink text; the one main action on a screen: QUICK PLAY, CREATE LOBBY, DONE, BACK TO MATCH), `Secondary` (dark surface, lighter on hover), `Ghost` (quiet: BACK, QUIT, RESET TAB TO DEFAULTS, leaving the results) and `Danger` (red text and hover: LEAVE MATCH and the confirm in leave / reset dialogs). Every styled button gets an accent rail on its left edge while pointed at, or selected with a controller (`MenuButtonFx`; a mouse click's leftover selection doesn't show it). Selectors that open a list keep a downward chevron; buttons that step through values (`UITheme.StyleCycle`) point onwards; on / off settings show a switch.
+- **Components** (`UITheme.Components`): `NewButton`, `NewCard` (title, description, optional art and chevron: home actions, mode cards, cosmetic cards, the welcome's range card), `SetSelected` (cyan outline and wash), `NewTabs` (horizontal or vertical, LB / RB via `Step`), `NewSettingRow` + `NewSlider` / `NewSwitch` / `NewSelector`, `NewTag` (EQUIPPED, NEW, LVL n, READY), `NewProfile` (name, level, XP bar), `NewScroll`, `Stack` / `Columns`, `NewGradient` (cheap contrast behind controls, no blur), `NewSafeArea` (`MenuSafeArea`, one per screen) and `MenuInputHints` (keyboard or controller hints, refreshed only when the device changes; hidden on touch-only devices). Textures (gradients, outline, map thumbnails from `Resources/MapThumbnails/<build index>`) are made or loaded once and cached.
+- **Dialogs** (`MenuDialog.Open`): a modal on its own canvas (sorting order 900) with a click-blocking dim layer; `MenuNavigation.PushModal` keeps the controller inside it, Esc / B cancels when it has a cancel, and closing hands focus back. `MenuDialog.IsOpen` (also true in the frame it closed) lets menus underneath leave Esc / B alone. Used for leaving a match, resetting a settings tab and the first-visit welcome.
+- **Panels** (`UITheme.PanelChrome`): the navy plate with a short accent tab on its top edge; corner brackets only where asked (used sparingly). The controller's selection is shown with brackets in the accent (`MenuNavigation`).
 - **Section headings** (`UITheme.SectionHeader`): caption size, accent, with a hairline running on to the right.
-- **Transitions** (`MenuReveal`, added with `UITheme.Reveal`): the main menu's tabs, Settings, Customize and the pause menu fade in over 0.16 s as they open (the tabs also settle from 98.5% scale), in unscaled time. Only alpha and scale change, so input works throughout; scale is left off where code sets the scale (the settings panel's fit to the screen).
+- **Transitions** (`MenuReveal`, added with `UITheme.Reveal`): screens fade in over 0.18 s as they open (the main menu's tabs also settle from 98.5% scale), in unscaled time. Only alpha and scale change, so input works throughout. **Reduced motion** (`GameSettings.ReducedMotion`, in Settings) shortens the fade to 0.1 s with no scale and stills the menu camera's drift.
 - Removed for restraint: the Quick Play glow outline and pulse, and the NEW badge's pulse.
 
-- The gameplay and final scoreboards share the panel frame, columns, and blue local-player row. The gameplay board also shows pings and the room code when available. Award cards use the same panel frame, with award titles in the accent color and gold for cap shots. The loading screen keeps its own full-screen look in the same palette.
+- The gameplay and final scoreboards share the panel frame, columns, and cyan-tinted local-player row. The gameplay board also shows pings and the room code when available. Award cards use the same panel frame, with award titles in the accent color and gold for cap shots.
+
+### Main menu (`Launcher.Home`, `Launcher.Style`)
+
+A persistent top bar (PLAY / CUSTOMIZE / SETTINGS tabs, profile with level and XP bar, next-unlock chip) over the live 3D drone and scenery, with a left gradient for contrast. Home: QUICK PLAY as the primary card, then Create Match, Join Match, Shooting Range (Range Tutorial until done) and Practice as secondary cards with short descriptions. Quit is hidden on WebGL. Create: mode cards, the map card with its thumbnail, RULES (win-by, target, max players) and BOTS (count, skill) groups, CREATE LOBBY. Join: room-code field with a status line for invalid or failed codes.
+
+### Customize (`CustomizeMenu`)
+
+Tabs HATS / FACES / WEAPON (LB / RB), each a scrolling grid of cards. Card states: available, hovered (previews on the live drone), selected (keyboard / controller focus), EQUIPPED (cyan), PREVIEW (a locked item pinned on the drone), LVL n (locked, dimmed; preview only, `MenuRules.CanEquip` blocks equipping), NEW (gold, unlocked since last opened). Weapon cards show the gun's own image and a stats line. Hat and face cards rely on the live 3D drone rather than rendered thumbnails (those are built in 3D by `PlayerCap` / `DroneBody`).
+
+### Pause menu (`Pause`, `UITheme.StylePause`)
+
+The match keeps running visibly behind a light navy wash, darker behind the button column on the left (BACK TO MATCH, lobby READY / START MATCH NOW for the host only, range options, SETTINGS, CUSTOMIZE, LEAVE MATCH, room code with COPY INVITE LINK). On the right a CURRENT MATCH card shows the map thumbnail, mode, map, clock, score, goal and player count, read from `Manager`'s presentation accessors (`MapDisplayName`, `ClockLabel`, `ScoreSummary`, `GoalSummary`) four times a second while open; it hides while Settings or Customize is open. LEAVE MATCH asks in a `MenuDialog` (END LOBBY for the host on the results screen).
+
+### Lobby card (`Manager.Lobby`)
+
+Top left during a lobby's warmup: LOBBY with the room code on a chip, the ready count over a mint bar, a row per person (you tinted cyan; the host with a gold HOST tag and star; a mint READY or grey WAITING pill), bots listed as always ready, the cyan countdown, the status line and how to ready up. Presentation only: ready and start still go through `RPC_SetReady` / `ForceStart` on the host.
+
+### Loading screen (`LoadingScreen`)
+
+Full screen over the glow backdrop: the map's thumbnail (when the map is one of `Launcher.Maps`) faded in behind the mode and map name bottom left, a spinner with the real status line (FINDING A MATCH, JOINING ..., LOADING MAP, RETURNING TO MENU), a tip card bottom right and an indeterminate bar along the bottom. Content sits in the safe area.
 
 ### Settings (`SettingsMenu`)
 
@@ -59,7 +81,7 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 
 ### Startup and audio
 
-- The welcome dialog asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch offers the offline Shooting Range tutorial if it is still incomplete. The player can start the tutorial or continue to the main menu. The offer is remembered in PlayerPrefs.
+- The welcome `MenuDialog` asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch also shows a RECOMMENDED Shooting Range card if the tutorial is still incomplete; the player can start it or continue with LET'S PLAY. The offer is remembered in PlayerPrefs.
 - Buttons and toggles in the main menu, pause menu and results use the same soft hover and press cues. The press has a lower pitch and gentler attack. These cues and the range completion chime follow Effects Volume.
 - The Shooting Range plays the menu loop at 28% of its menu level and gives a chime once when the tutorial is completed. Music follows Music Volume and fades under loading.
 

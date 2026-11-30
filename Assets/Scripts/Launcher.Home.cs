@@ -35,11 +35,9 @@ public partial class Launcher
     private MenuInputHints menuHints;
     // Which screen the chrome was last set up for (see MenuScreen), so Update only changes it on a change
     private int shownScreen = -2;
-    private RectTransform welcomeOverlay;
-    private RectTransform welcomePanel;
+    // The first-visit welcome dialog, while it's open
+    private MenuDialog welcome;
     private const string RangeWelcomeSeenKey = "range.welcomeSeen";
-    private const float WelcomeWidth = 600f;
-    private const float WelcomeInset = 32f / WelcomeWidth;
 
     private void BuildHome()
     {
@@ -208,7 +206,7 @@ public partial class Launcher
     // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms or create tab
     private int MenuScreen()
     {
-        if (welcomeOverlay != null || LoadingScreen.Visible) return -1;
+        if (welcome != null || LoadingScreen.Visible) return -1;
         if (customizeMenu != null && customizeMenu.IsOpen) return 1;
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
         if (tabMain != null && tabMain.activeSelf) return 0;
@@ -258,39 +256,27 @@ public partial class Launcher
 
     #endregion
 
+    // First visit: a welcome dialog to choose a username and/or a recommendation to try the shooting
+    // range first. A MenuDialog with its own buttons (it closes only once the name is valid); the
+    // menu underneath can't be used until it's done.
     private bool ShowWelcome(bool needsName, bool offerRange, string inviteCode)
     {
         if (tabMain == null || quickPlayButton == null || (needsName && usernameField == null)) return false;
 
-        Image shade = UITheme.NewImage("Welcome Overlay", tabMain.transform.parent, new Color(0f, 0f, 0f, 0.75f), 0f);
-        welcomeOverlay = shade.rectTransform;
-        UITheme.Stretch(welcomeOverlay);
-        shade.raycastTarget = true;
-
-        Image card = UITheme.NewImage("Welcome Panel", welcomeOverlay, UITheme.Panel, UITheme.PanelRadius);
-        welcomePanel = card.rectTransform;
-        welcomePanel.sizeDelta = new Vector2(WelcomeWidth, needsName ? 318f : 230f);
-        UITheme.PanelChrome(card);
-        FitWelcome();
-
-        Text title = UITheme.NewText("Title", welcomePanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Row(title.rectTransform, 24f, 48f, WelcomeInset, 1f - WelcomeInset);
-        title.text = needsName ? "CHOOSE A USERNAME" : "TRY THE SHOOTING RANGE";
-
-        Text instructions = UITheme.NewText("Instructions", welcomePanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.UpperLeft);
-        UITheme.Row(instructions.rectTransform, 82f, 60f, WelcomeInset, 1f - WelcomeInset);
-        instructions.horizontalOverflow = HorizontalWrapMode.Wrap;
-        instructions.text = needsName ? $"Enter the name other players will see (up to {TextRules.MaxNameLength} characters). " +
-            (offerRange ? "Try the offline Shooting Range to learn aiming and capshots." : "You can change your name from the profile card.")
+        string message = needsName
+            ? $"Choose the name other players will see (up to {TextRules.MaxNameLength} characters). You can change it later from your profile."
             : "Learn aiming, capshots and cap pickups in the offline tutorial before your first match.";
+        welcome = MenuDialog.Open(needsName ? "Welcome to Capshots" : "Try the shooting range", message,
+            null, UITheme.ButtonStyle.Primary, null, null, null, 620f, false);
+        Transform content = welcome.Content;
 
         InputField nameInput = null;
         Text error = null;
         if (needsName)
         {
-            Image field = UITheme.NewImage("Username", welcomePanel, UITheme.Field, 8f);
+            Image field = UITheme.NewImage("Username", content, UITheme.Field, 8f);
             field.raycastTarget = true;
-            UITheme.Row(field.rectTransform, 152f, 48f, WelcomeInset, 1f - WelcomeInset);
+            UITheme.Size(field, 52f);
             nameInput = field.gameObject.AddComponent<InputField>();
             nameInput.targetGraphic = field;
             nameInput.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
@@ -299,8 +285,7 @@ public partial class Launcher
             nameInput.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
             UITheme.StyleInput(nameInput, "YOUR USERNAME");
 
-            error = UITheme.NewText("Error", welcomePanel, UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft);
-            UITheme.Row(error.rectTransform, 204f, 22f, WelcomeInset, 1f - WelcomeInset);
+            error = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft, 22f);
             nameInput.onValueChanged.AddListener(_ => error.text = "");
         }
 
@@ -319,6 +304,7 @@ public partial class Launcher
                 myProfile.username = name;
                 usernameField.SetTextWithoutNotify(name);
                 Data.SaveProfile(myProfile);
+                RefreshProfileCard();
             }
             if (offerRange)
             {
@@ -326,63 +312,41 @@ public partial class Launcher
                 PlayerPrefs.Save();
             }
 
-            welcomeOverlay.gameObject.SetActive(false);
-            Destroy(welcomeOverlay.gameObject);
-            welcomeOverlay = null;
-            welcomePanel = null;
+            MenuDialog dialog = welcome;
+            welcome = null;
+            if (dialog != null) dialog.Close();
             TabOpenMain();
             if (startRange) StartPractice(true);
             else if (inviteCode != null) StartCoroutine(JoinInvite(inviteCode));
         }
 
-        Button continueButton = WelcomeButton(inviteCode != null ? "JOIN MATCH" : "CONTINUE", offerRange ? -137f : 0f,
-            offerRange ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => Complete(false));
-        Button range = offerRange
-            ? WelcomeButton("START SHOOTING RANGE", 137f, UITheme.ButtonStyle.Primary, () => Complete(true))
-            : null;
-
-        // Keep navigation within the dialog and let controller players select the name field.
-        continueButton.navigation = new Navigation
+        // The recommendation: a card that starts the range tutorial, tagged in mint
+        Button range = null;
+        if (offerRange)
         {
-            mode = Navigation.Mode.Explicit,
-            selectOnUp = nameInput,
-            selectOnRight = range
-        };
-        if (range != null)
-            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnLeft = continueButton };
+            Text heading = UITheme.NewLabel(content, "", UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft, 24f);
+            UITheme.SectionHeader(heading, "NEW HERE?");
+            range = UITheme.NewCard(content, "Shooting Range", "Offline tutorial: aiming, capshots and caps", UITheme.ButtonStyle.Secondary,
+                () => Complete(true), 84f, null, true, UITheme.MenuHeadingSize);
+            UITheme.NewTag(range.transform, "RECOMMENDED", UITheme.Success, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-48f, -10f));
+        }
+
+        Button play = UITheme.NewButton(content, inviteCode != null ? "JOIN MATCH" : "LET'S PLAY",
+            offerRange ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => Complete(false), UITheme.MenuBodySize, 56f);
+        if (nameInput != null) nameInput.onSubmit.AddListener(_ => { if (!offerRange) Complete(false); });
+
+        // Navigation stays inside the dialog (MenuNavigation's modal scope); top to bottom
+        Selectable first = nameInput != null ? nameInput : (Selectable)range;
         if (nameInput != null)
-            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : continueButton };
+            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : play };
+        if (range != null)
+            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnDown = play };
+        play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = range != null ? range : (Selectable)nameInput };
 
         TabCloseAll();
-        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
-        MenuNavigation.Focus(range != null ? range : continueButton);
+        MenuNavigation.Focus(range != null ? range : first != null ? first : play);
         return true;
     }
-
-    private Button WelcomeButton(string title, float x, UITheme.ButtonStyle style, UnityEngine.Events.UnityAction action)
-    {
-        Image image = UITheme.NewImage(title, welcomePanel, Color.white, UITheme.ControlRadius);
-        image.raycastTarget = true;
-        UITheme.Place(image.rectTransform, new Vector2(0.5f, 0f), new Vector2(x, 28f), new Vector2(260f, 54f));
-        Button button = image.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        Text label = UITheme.NewText("Text", image.transform, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter);
-        label.text = title;
-        UITheme.StyleButton(button, style, UITheme.MenuBodySize);
-        button.gameObject.AddComponent<MenuSoundHook>();
-        button.onClick.AddListener(action);
-        return button;
-    }
-
-    private void FitWelcome()
-    {
-        Vector2 available = welcomeOverlay.rect.size - new Vector2(32f, 32f);
-        Vector2 size = welcomePanel.sizeDelta;
-        float fit = Mathf.Clamp(Mathf.Min(available.x / size.x, available.y / size.y), 0.1f, 1f);
-        welcomePanel.localScale = new Vector3(fit, fit, 1f);
-    }
-
-
     #region Profile card
 
     // The level badge, the name (with a pencil button to edit it), level and an XP bar, top right;
@@ -506,8 +470,6 @@ public partial class Launcher
 
     private void Update()
     {
-        if (welcomePanel != null) FitWelcome();
-
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
 
