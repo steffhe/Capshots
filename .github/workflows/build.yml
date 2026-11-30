@@ -159,11 +159,11 @@ jobs:
 
       - name: Check out repository
         if: env.PROJECT_CHANGED == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Cache Unity Library folder
         if: env.PROJECT_CHANGED == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: Library
           key: Library-Tests-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
@@ -186,7 +186,7 @@ jobs:
 
       - name: Upload test results
         if: always() && env.PROJECT_CHANGED == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: ${{ steps.tests.outputs.artifactsPath }}
@@ -224,7 +224,7 @@ jobs:
 
       - name: Check out repository
         if: env.PROJECT_CHANGED == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Builds always start from a clean Library. A cached Library didn't make them any faster:
       # Unity still compiled every shader variant and nearly all the IL2CPP C++ code (measured
@@ -232,7 +232,7 @@ jobs:
       # exit code 137. The tests job still caches its Library.
       - name: Build with Unity
         if: env.PROJECT_CHANGED == 'true'
-        uses: game-ci/unity-builder@v5
+        uses: game-ci/unity-builder@v6
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -261,7 +261,7 @@ jobs:
 
       - name: Upload build artifact
         if: matrix.targetPlatform == 'StandaloneWindows64'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
           path: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows.zip
@@ -270,7 +270,7 @@ jobs:
       # ---- WebGL: upload for testing, and hand the site to GitHub Pages on tags ----
       - name: Upload browser build artifact
         if: env.PROJECT_CHANGED == 'true' && matrix.targetPlatform == 'WebGL'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WebGL
           path: build/WebGL/${{ env.BUILD_NAME }}
@@ -293,7 +293,7 @@ jobs:
       contents: write # needed to create the release
     steps:
       - name: Download Windows build
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ needs.setup.outputs.version }}-Windows
 
