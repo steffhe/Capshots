@@ -20,8 +20,9 @@ using UnityEngine.UI;
 //    (wider while moving or in the air, tight while aiming) and kick out a little with each shot.
 //  - Hit marker: four diagonal ticks that snap in round the crosshair, in five tiers that each look
 //    different even at a glance (see HitTier): a hit (white X), a head hit (amber diamond), a kill (heavier, drifting
-//    out, with a ring), a cap shot kill (gold, heaviest, with the ring and the cap logo and CAPSHOT
-//    stamped just above), and a spawn shield (small, light blue). FeedbackUI decides what to show,
+//    out, with a ring), a cap shot kill (gold, heaviest, with a sparkle, the gold ring and the cap logo
+//    and CAPSHOT settling in just above, then the victim and XP under it once the kill feed names
+//    them), and a spawn shield (small, light blue). FeedbackUI decides what to show,
 //    once a frame, from the host's confirmations.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
 //    live while the settings are open.
@@ -140,8 +141,14 @@ public class HudFeedback : MonoBehaviour
     private RectTransform stamp;
     private CanvasGroup stampGroup;
     private float stampTime = -1f;
+    private Text stampDetail;
+    private RectTransform sparkle;
+    private Graphic[] sparkleRays;
+    // The cap shot sequence, from the host's confirmation: a gold marker and a four-point sparkle with
+    // the gold ring (0 to 0.1 s), the stamp settling from 125% (0.1 to 0.22 s), holding with the victim
+    // and XP once the kill feed names them (to 0.95 s), then fading (to 1.25 s)
+    private const float SparkleTime = 0.1f, StampIn = 0.1f, StampPop = 0.12f, StampHoldUntil = 0.95f, StampFade = 0.3f;
     private const float KillRingTime = 0.4f;
-    private const float StampPop = 0.12f, StampHold = 0.75f, StampFade = 0.3f;
 
     #endregion
 
@@ -165,6 +172,7 @@ public class HudFeedback : MonoBehaviour
         if (markImages != null) foreach (Image mark in markImages) mark.enabled = false;
         if (killRing != null) killRing.enabled = false;
         if (stamp != null) stamp.gameObject.SetActive(false);
+        if (sparkle != null) sparkle.gameObject.SetActive(false);
         ResetHealthState();
     }
 
@@ -360,7 +368,27 @@ public class HudFeedback : MonoBehaviour
         icon.enabled = icon.sprite != null;
         UITheme.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-group / 2f + iconSize / 2f, 0f), new Vector2(iconSize, iconSize));
 
+        // The victim and the XP, once the kill feed names them
+        stampDetail = UITheme.CreateHudLabel(stamp, "Detail", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.Place(stampDetail.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(360f, 20f));
+        stampDetail.supportRichText = true;
+        UITheme.AddShadow(stampDetail, 0.8f);
+
         stampObject.SetActive(false);
+
+        // A four-point sparkle on the crosshair: two crossed thin rays that flash out and fade
+        sparkle = UITheme.NewRect("Capshot Sparkle", crosshair);
+        UITheme.Place(sparkle, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56f, 56f));
+        sparkleRays = new Graphic[2];
+        for (int i = 0; i < 2; i++)
+        {
+            Image ray = UITheme.NewImage(i == 0 ? "Ray V" : "Ray H", sparkle, UITheme.Capshot, 1.5f);
+            ray.raycastTarget = false;
+            UITheme.Place(ray.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, i == 0 ? new Vector2(3f, 56f) : new Vector2(56f, 3f));
+            sparkleRays[i] = ray;
+        }
+        sparkle.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        sparkle.gameObject.SetActive(false);
     }
 
     #endregion
@@ -496,10 +524,32 @@ public class HudFeedback : MonoBehaviour
         }
         if (headshot && hud.stamp != null)
         {
+            hud.stampDetail.text = "";
             hud.stamp.gameObject.SetActive(true);
+            hud.stampGroup.alpha = 0f;
+            hud.sparkle.gameObject.SetActive(true);
             hud.stampTime = 0f;
         }
     }
+
+    // The kill feed named the victim of the local player's cap shot: the stamp's detail line. Starts the
+    // stamp late (from its settled state) if the confirmation couldn't arrive.
+    public static void CapshotNamed(string victimName, int xp)
+    {
+        if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return;
+        HudFeedback hud = Instance;
+        string name = ChatUI.Escape(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName);
+        string reward = xp > 0 ? $"   <color={UITheme.Hex(UITheme.Capshot)}>+{xp} XP</color>" : "";
+        hud.stampDetail.text = name + reward;
+        if (hud.stampTime < 0f || hud.stampTime > StampHoldUntil)
+        {
+            hud.stamp.gameObject.SetActive(true);
+            hud.stampTime = StampIn + StampPop;
+        }
+    }
+
+    // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
+    public static bool DecorativeMotion => !GameSettings.ReducedMotion;
 
     #endregion
 
@@ -745,7 +795,7 @@ public class HudFeedback : MonoBehaviour
         }
     }
 
-    private static Sprite IconFor(Texture2D texture)
+    public static Sprite IconFor(Texture2D texture)
     {
         if (texture == null) return null;
         if (iconSprites.TryGetValue(texture, out Sprite sprite) && sprite != null) return sprite;
@@ -829,17 +879,31 @@ public class HudFeedback : MonoBehaviour
             }
         }
 
-        // The cap shot stamp pops in, holds and fades
+        // The cap shot sequence: sparkle, then the stamp settles in, holds and fades
         if (stampTime >= 0f && stamp != null)
         {
             stampTime += dt;
             float t = stampTime;
-            float scale = t < StampPop ? Mathf.Lerp(1.5f, 1f, 1f - Mathf.Pow(1f - t / StampPop, 3f)) : 1f;
+            bool motion = DecorativeMotion;
+
+            bool sparkling = t < SparkleTime * 2.5f && motion;
+            if (sparkle.gameObject.activeSelf != sparkling) sparkle.gameObject.SetActive(sparkling);
+            if (sparkling)
+            {
+                float grow = Mathf.Clamp01(t / SparkleTime);
+                sparkle.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, 1f - (1f - grow) * (1f - grow));
+                float alpha = t < SparkleTime ? 1f : 1f - (t - SparkleTime) / (SparkleTime * 1.5f);
+                for (int i = 0; i < sparkleRays.Length; i++) sparkleRays[i].canvasRenderer.SetAlpha(alpha);
+            }
+
+            float settle = Mathf.Clamp01((t - StampIn) / StampPop);
+            float scale = motion ? Mathf.Lerp(1.25f, 1f, 1f - Mathf.Pow(1f - settle, 3f)) : 1f;
             stamp.localScale = Vector3.one * scale;
-            stampGroup.alpha = t < StampPop ? t / StampPop : t < StampPop + StampHold ? 1f : 1f - (t - StampPop - StampHold) / StampFade;
-            if (t >= StampPop + StampHold + StampFade)
+            stampGroup.alpha = t < StampIn ? 0f : t < StampIn + StampPop ? settle : t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
+            if (t >= StampHoldUntil + StampFade)
             {
                 stamp.gameObject.SetActive(false);
+                sparkle.gameObject.SetActive(false);
                 stampTime = -1f;
             }
         }

@@ -38,4 +38,13 @@ public class TextRulesTests
         Assert.IsFalse(escaped.Contains("<b>"));
         Assert.AreEqual("", TextRules.Escape(null));
     }
+
+    [Test]
+    public void Truncate_CutsLongNamesWithDots()
+    {
+        Assert.AreEqual("SHORT", TextRules.Truncate("SHORT", 14));
+        Assert.AreEqual("ABCDEFGHIJK...", TextRules.Truncate("ABCDEFGHIJKLMNOP", 14));
+        Assert.AreEqual(14, TextRules.Truncate("ABCDEFGHIJKLMNOP", 14).Length);
+        Assert.AreEqual("", TextRules.Truncate(null, 14));
+    }
 }
