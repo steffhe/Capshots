@@ -157,7 +157,7 @@ public class DeadPlayer : MonoBehaviour
         // (In Cap Grab the cap pickup flies off instead: see CapPickup.)
         if (headshot)
         {
-            if (headCap != null) KnockOffCap(headCap.transform, velocity, push, knockback, capColor, random);
+            if (headCap != null) KnockOffCap(headCap, velocity, push, knockback, capColor, random);
             CapshotBurst burst = CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
             if (manualPhysics)
             {
@@ -181,9 +181,9 @@ public class DeadPlayer : MonoBehaviour
         headScale = head.localScale;
     }
 
-    private void KnockOffCap(Transform capTransform, Vector3 velocity, Vector3 push, float knockback, Color color, System.Random random)
+    private void KnockOffCap(PlayerCap hat, Vector3 velocity, Vector3 push, float knockback, Color color, System.Random random)
     {
-        cap = capTransform;
+        cap = hat.transform;
         cap.SetParent(null, true);
         capScale = cap.localScale;
 
@@ -199,7 +199,7 @@ public class DeadPlayer : MonoBehaviour
         // A distinct kick along the incoming shot, with enough loft to clear the head.
         capBody.linearVelocity = CapFlight.LaunchVelocity(velocity, push, knockback) + InsideUnitSphere(random) * 0.35f;
         capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 23f + InsideUnitSphere(random) * 4f;
-        capTrail = CapshotBurst.AttachTrail(cap, color);
+        capTrail = CapshotBurst.AttachTrail(hat, color);
     }
 
     // Stops two sets of colliders hitting each other for a quarter of a second, while they move apart

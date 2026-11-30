@@ -224,11 +224,15 @@ public class CapshotBurst : MonoBehaviour
         ring.startColor = ring.endColor = tint;
     }
 
-    internal static TrailRenderer AttachTrail(Transform cap, Color capColor)
+    internal static TrailRenderer AttachTrail(PlayerCap cap, Color capColor)
     {
         Material material = EnergyMaterial();
-        if (material == null) return null;
-        TrailRenderer trail = cap.gameObject.AddComponent<TrailRenderer>();
+        if (material == null || cap == null) return null;
+        GameObject anchor = new GameObject("Capshot Trail");
+        anchor.layer = cap.gameObject.layer;
+        anchor.transform.SetParent(cap.transform, false);
+        anchor.transform.localPosition = cap.TrailAnchor;
+        TrailRenderer trail = anchor.AddComponent<TrailRenderer>();
         trail.sharedMaterial = material;
         trail.emitting = true;
         trail.time = 0.2f;

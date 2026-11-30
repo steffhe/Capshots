@@ -28,6 +28,7 @@ public class CapPickup : MonoBehaviour
     public bool Landed => Time.time >= landsAt;
 
     private Transform pivot;
+    private PlayerCap hatVisual;
     private Renderer[] renderers;
     private LineRenderer beam, ring;
     private static Material markerMaterial;
@@ -72,7 +73,7 @@ public class CapPickup : MonoBehaviour
         pivot.SetParent(transform, false);
         pivot.localPosition = Vector3.up * FloatHeight;
         pivot.localScale = Vector3.one * 0.7f;
-        PlayerCap.Attach(pivot, color, false, hat);
+        hatVisual = PlayerCap.Attach(pivot, color, false, hat);
 
         Color beamColor = mine ? Color.white : color;
         ring = MarkerLine("Landing ring", color, Texture2D.whiteTexture);
@@ -123,7 +124,7 @@ public class CapPickup : MonoBehaviour
         ring.enabled = beam.enabled = false;
         glow.intensity = 0f;
         Fly(launchedAt);
-        flightTrail = CapshotBurst.AttachTrail(pivot, color);
+        flightTrail = CapshotBurst.AttachTrail(hatVisual, color);
     }
 
     // The cap tumbles along the shot direction and settles upright.
