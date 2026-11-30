@@ -116,7 +116,7 @@ public class CustomizeMenu : MenuPanel
         }
     }
 
-    private void Close()
+    public override void Close()
     {
         pinned = -1;
         Preview(-1);

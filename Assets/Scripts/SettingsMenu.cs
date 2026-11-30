@@ -696,6 +696,11 @@ public class SettingsMenu : MenuPanel
         MenuNavigation.Focus(FirstOnTab());
     }
 
+    public override void Close()
+    {
+        if (IsOpen) CloseSettings();
+    }
+
     private void CloseSettings()
     {
         panel.SetActive(false);

@@ -9,6 +9,8 @@ public abstract class MenuPanel : MonoBehaviour
 {
     // Whether the panel is showing
     public abstract bool IsOpen { get; }
+    // Closes the panel, showing what it hid and focusing what was selected before it opened
+    public abstract void Close();
 
     protected GameObject buttonTemplate;
     protected Slider sliderTemplate;

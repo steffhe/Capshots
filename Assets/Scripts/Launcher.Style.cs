@@ -1,10 +1,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Main menu look, in the menus' design system (UITheme.Menu): a dark sidebar behind the menu column,
-// a profile card with level and XP (Launcher.Home.cs), a styled room list and option rows in the
-// create tab, ruled section headings, BACK and QUIT as quiet ghost buttons, and each tab fading in as
-// it opens. Applied at runtime on top of the menu scene's original layout, so the scene needn't change.
+// Main menu look, in the menus' design system (UITheme.Menu, UITheme.Components): a dark gradient
+// down the left behind the menu column, the profile card's level and XP (built in Launcher.Home.cs),
+// a styled room list with room-code entry, the create tab's mode cards, arena card and grouped
+// rules / bots, BACK and QUIT as quiet ghost buttons, and each tab fading in as it opens. Applied at
+// runtime on top of the menu scene's original layout, so the scene needn't change.
 public partial class Launcher
 {
     private const float ColumnWidth = 300f;
@@ -151,9 +152,16 @@ public partial class Launcher
     private void RefreshProfileCard()
     {
         int needed = ProfileData.XpToNextLevel(myProfile.level);
+        if (levelBadge != null) levelBadge.text = myProfile.level.ToString();
         if (levelText != null) levelText.text = "LEVEL " + myProfile.level;
-        if (xpText != null) xpText.text = $"{myProfile.xp} / {needed} XP";
-        if (xpFill != null) xpFill.anchorMax = new Vector2(Mathf.Clamp01((float)myProfile.xp / needed), 1f);
+        if (xpText != null) xpText.text = $"{myProfile.xp:N0} / {needed:N0} XP";
+        if (xpFill != null) xpFill.anchorMax = new Vector2(Mathf.Max(0.02f, MenuRules.XpProgress(myProfile.xp, myProfile.level)), 1f);
+        if (unlockText != null)
+        {
+            int next = MenuRules.NextCosmeticUnlockLevel(myProfile.level);
+            unlockText.text = next < 0 ? "" : $"NEXT COSMETIC UNLOCK  ·  <color={UITheme.Hex(UITheme.Reward)}>LVL {next}</color>";
+            if (unlockChip != null && next < 0) unlockChip.gameObject.SetActive(false);
+        }
     }
 
     #endregion
@@ -254,23 +262,15 @@ public partial class Launcher
         GapBeforeBack(tabRooms);
     }
 
-    // Under the list: a field for a friend's room code and a JOIN button
+    // Under the list: a field for a friend's room code, a JOIN button, and a line saying what's wrong
+    // with a code that isn't one
     private void BuildJoinCode(Transform anchor, int index)
     {
-        Button template = null;
-        foreach (Transform child in anchor)
-        {
-            template = child.GetComponent<Button>();
-            if (template != null) break;
-        }
-        if (template == null) return;
-
-        RectTransform block = new GameObject("Join Code", typeof(RectTransform)).GetComponent<RectTransform>();
-        block.SetParent(anchor, false);
+        RectTransform block = UITheme.NewRect("Join Code", anchor);
         block.SetSiblingIndex(index);
         block.anchorMin = block.anchorMax = new Vector2(0f, 1f);
         block.pivot = new Vector2(0.5f, 0.5f);
-        block.sizeDelta = new Vector2(RoomListWidth, 70f);
+        block.sizeDelta = new Vector2(RoomListWidth, 92f);
 
         Text caption = UITheme.NewText("Caption", block, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
         UITheme.Row(caption.rectTransform, 0f, 18f);
@@ -299,24 +299,23 @@ public partial class Launcher
             if (keyboard != null && (keyboard.enterKey.isPressed || keyboard.numpadEnterKey.isPressed)) JoinWithCode();
         });
 
-        GameObject buttonObject = Instantiate(template.gameObject, block);
-        buttonObject.name = "Join";
-        Button button = buttonObject.GetComponent<Button>();
-        // The copy would still do whatever the original does: switch that off
-        for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-        {
-            if (button.onClick.GetPersistentTarget(i) is Launcher)
-            {
-                button.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
-            }
-        }
-        button.onClick.AddListener(JoinWithCode);
-        Text label = buttonObject.GetComponentInChildren<Text>(true);
-        if (label != null) label.text = "JOIN";
-        RectTransform buttonRect = (RectTransform)buttonObject.transform;
+        joinCodeField.onValueChanged.AddListener(_ => ShowJoinCodeStatus(null));
+
+        Button button = UITheme.NewButton(block, "JOIN", UITheme.ButtonStyle.Primary, JoinWithCode, 20, 46f);
+        RectTransform buttonRect = (RectTransform)button.transform;
         UITheme.Row(buttonRect, 24f, 46f, 0.7f, 1f);
         buttonRect.offsetMin = new Vector2(6f, buttonRect.offsetMin.y);
-        UITheme.StyleButton(button, UITheme.ButtonStyle.Primary, 20);
+
+        joinCodeStatus = UITheme.NewText("Status", block, UITheme.MenuCaptionSize, UITheme.DangerText, TextAnchor.MiddleLeft);
+        UITheme.Row(joinCodeStatus.rectTransform, 74f, 18f);
+        joinCodeStatus.horizontalOverflow = HorizontalWrapMode.Overflow;
+    }
+
+    private Text joinCodeStatus;
+
+    private void ShowJoinCodeStatus(string message)
+    {
+        if (joinCodeStatus != null) joinCodeStatus.text = message ?? "";
     }
 
     private void ShowRoomsEmptyState(bool empty, string message = null)
@@ -399,15 +398,93 @@ public partial class Launcher
 
     #region Create tab
 
+    // The create tab, wider than the other columns: a title, the game modes as cards (each saying
+    // what it is, the picked one outlined), the arena as a card with its thumbnail, then the rules and
+    // the bots side by side, the match's name, and CREATE LOBBY. The map and mode selector rows from
+    // the scene are kept, hidden, as the pickers' labels (mapValue / modeValue).
+    private const float CreateWidth = 620f;
+    private const float ModeCardHeight = 70f;
+    private const float MapCardHeight = 88f;
+    private static readonly string[] modeBlurbs =
+    {
+        "Every drone for itself", "Two teams, most kills", "Shoot off caps, grab them", "Climb the gun ladder", "Teams race for caps",
+    };
+    private Button mapCard;
+    private Button[] modeCards;
+
     private void BuildCreateTab()
     {
         Transform anchor = tabCreate.transform.Find("Anchor");
         if (anchor == null) return;
+        VerticalLayoutGroup layout = anchor.GetComponent<VerticalLayoutGroup>();
+        if (layout != null) layout.spacing = 8f;
 
-        // Match name field under the logo
+        RectTransform hidden = UITheme.NewRect("Templates", tabCreate.transform);
+        hidden.gameObject.SetActive(false);
+        Transform logo = anchor.Find("Logo");
+        if (logo != null) logo.SetParent(hidden, false);
+        Transform mapRow = RowOf(mapValue), modeRow = RowOf(modeValue);
+        if (mapRow != null) mapRow.SetParent(hidden, false);
+        if (modeRow != null) modeRow.SetParent(hidden, false);
+
+        foreach (Transform child in anchor)
+        {
+            Button button = child.GetComponent<Button>();
+            Text label = button != null ? button.GetComponentInChildren<Text>() : null;
+            if (label != null && (label == botsValue || label == botSkillValue || label == winByValue))
+            {
+                UITheme.StyleSelector(button);
+            }
+            else if (child.GetComponentInChildren<Slider>(true) != null)
+            {
+                StyleSliderRow((RectTransform)child, CreateRowHeight);
+            }
+        }
+
+        int index = 0;
+        RectTransform title = WideBlock(anchor, "Title", index++, 44f);
+        Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        titleText.fontStyle = FontStyle.Bold;
+        titleText.text = "CREATE MATCH";
+
+        WideCaption(anchor, index++, "GAME MODE");
+        RectTransform grid = WideBlock(anchor, "Modes", index++, ModeCardHeight * 2f + 8f);
+        GridLayoutGroup cells = grid.gameObject.AddComponent<GridLayoutGroup>();
+        cells.cellSize = new Vector2((CreateWidth - 16f) / 3f, ModeCardHeight);
+        cells.spacing = new Vector2(8f, 8f);
+        cells.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        cells.constraintCount = 3;
+        modeCards = new Button[modeNames.Length];
+        foreach (int mode in modeOrder)
+        {
+            int picked = mode;
+            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 16);
+        }
+
+        WideCaption(anchor, index++, "ARENA");
+        Sprite thumb = UITheme.MapThumbnail(maps[currentmap].scene);
+        mapCard = UITheme.NewCard(anchor, maps[currentmap].name, "CHANGE ARENA", UITheme.ButtonStyle.Secondary, ChangeMap, MapCardHeight,
+            thumb != null ? thumb : UITheme.Gradient(Vector2.left));
+        mapCard.transform.SetSiblingIndex(index++);
+        ((RectTransform)mapCard.transform).sizeDelta = new Vector2(CreateWidth, MapCardHeight);
+
+        // Rules and bots, side by side
+        const float gap = 20f;
+        float half = (CreateWidth - gap) / 2f;
+        RectTransform groups = WideBlock(anchor, "Groups", index++, 18f + 3f * (CreateRowHeight + 6f) + 4f);
+        Transform sliderRow = killsToWinSlider != null ? killsToWinSlider.transform.parent : null;
+        Transform playersRow = maxPlayersSlider != null ? maxPlayersSlider.transform.parent : null;
+        GroupColumn(groups, "RULES", 0f, half, RowOf(winByValue), sliderRow, playersRow);
+        RectTransform bots = GroupColumn(groups, "BOTS", half + gap, half, RowOf(botsValue), RowOf(botSkillValue));
+        Text note = UITheme.NewText("Note", bots, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
+        note.text = "Bots fill empty slots and leave as players join";
+        note.horizontalOverflow = HorizontalWrapMode.Wrap;
+        note.rectTransform.sizeDelta = new Vector2(half, 36f);
+
+        // The match's name
         if (roomnameField != null)
         {
-            RectTransform card = ColumnBlock(tabCreate, "Name Card", 1, 62f);
+            RectTransform card = WideBlock(anchor, "Name Card", index++, 62f);
             Text caption = Caption(tabCreate.transform.Find("CreateTesxt"), "MATCH NAME");
             if (caption != null)
             {
@@ -420,60 +497,89 @@ public partial class Launcher
             roomnameField.characterLimit = TextRules.MaxTitleLength;
             roomnameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
         }
-        RectTransform nameCard = anchor.Find("Name Card") as RectTransform;
-
-        foreach (Transform child in anchor)
-        {
-            Button button = child.GetComponent<Button>();
-            Text label = button != null ? button.GetComponentInChildren<Text>() : null;
-            if (label != null && (label == mapValue || label == modeValue || label == botsValue || label == botSkillValue || label == winByValue))
-            {
-                UITheme.StyleSelector(button);
-                ((RectTransform)child).sizeDelta = new Vector2(ColumnWidth, CreateRowHeight);
-            }
-            else if (child.GetComponentInChildren<Slider>(true) != null)
-            {
-                StyleSliderRow((RectTransform)child, CreateRowHeight);
-            }
-        }
-
-        // Three groups, each under a heading: the match (name, map, mode), its rules (what it's won
-        // by, the number for that, and how many can play) and the bots. Then Create, a gap, and Back.
-        VerticalLayoutGroup layout = anchor.GetComponent<VerticalLayoutGroup>();
-        if (layout != null) layout.spacing = 6f;
-        int index = 1;
-        SectionCaption(tabCreate, index++, "MATCH SETUP");
-        index = PlaceRow(nameCard, index);
-        index = PlaceRow(RowOf(mapValue), index);
-        index = PlaceRow(RowOf(modeValue), index);
-        SectionCaption(tabCreate, index++, "RULES");
-        index = PlaceRow(RowOf(winByValue), index);
-        index = PlaceRow(killsToWinSlider != null ? killsToWinSlider.transform.parent : null, index);
-        index = PlaceRow(maxPlayersSlider != null ? maxPlayersSlider.transform.parent : null, index);
-        SectionCaption(tabCreate, index++, "BOTS");
-        index = PlaceRow(RowOf(botsValue), index);
-        index = PlaceRow(RowOf(botSkillValue), index);
-        index = PlaceRow(anchor.Find("Create"), index);
-        GapBeforeBack(tabCreate);
 
         Transform create = anchor.Find("Create");
         if (create != null)
         {
-            UITheme.StyleButton(create.GetComponent<Button>(), UITheme.ButtonStyle.Primary);
+            create.SetSiblingIndex(index++);
+            ((RectTransform)create).sizeDelta = new Vector2(CreateWidth, 60f);
+            UITheme.StyleButton(create.GetComponent<Button>(), UITheme.ButtonStyle.Primary, 22);
             Text label = create.GetComponentInChildren<Text>();
-            if (label != null) label.text = "CREATE MATCH";
+            if (label != null) label.text = "CREATE LOBBY";
         }
+        GapBeforeBack(tabCreate);
+        Transform back = anchor.Find("Back");
+        if (back != null) ((RectTransform)back).sizeDelta = new Vector2(CreateWidth, 48f);
+
+        RefreshModeCards();
+        RefreshMapCard();
+    }
+
+    // A block as wide as the create tab, at this place in its column
+    private static RectTransform WideBlock(Transform anchor, string name, int index, float height)
+    {
+        RectTransform rect = UITheme.NewRect(name, anchor);
+        rect.SetSiblingIndex(index);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(CreateWidth, height);
+        return rect;
+    }
+
+    private static void WideCaption(Transform anchor, int index, string caption)
+    {
+        RectTransform block = WideBlock(anchor, caption, index, 18f);
+        Text text = UITheme.NewText("Text", block, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
+        UITheme.SectionHeader(text, caption);
+    }
+
+    // A column of option rows under a heading, inside the create tab's groups block
+    private static RectTransform GroupColumn(RectTransform parent, string caption, float x, float width, params Transform[] rows)
+    {
+        RectTransform column = UITheme.NewRect(caption, parent);
+        column.anchorMin = new Vector2(0f, 0f);
+        column.anchorMax = new Vector2(0f, 1f);
+        column.pivot = new Vector2(0f, 1f);
+        column.offsetMin = new Vector2(x, 0f);
+        column.offsetMax = new Vector2(x + width, 0f);
+        VerticalLayoutGroup stack = column.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.spacing = 6f;
+        stack.childAlignment = TextAnchor.UpperLeft;
+        stack.childControlWidth = stack.childControlHeight = false;
+        stack.childForceExpandWidth = stack.childForceExpandHeight = false;
+
+        RectTransform head = UITheme.NewRect("Caption", column);
+        head.sizeDelta = new Vector2(width, 18f);
+        Text text = UITheme.NewText("Text", head, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
+        UITheme.SectionHeader(text, caption);
+        foreach (Transform row in rows)
+        {
+            if (row == null) continue;
+            row.SetParent(column, false);
+            ((RectTransform)row).sizeDelta = new Vector2(width, CreateRowHeight);
+        }
+        return column;
+    }
+
+    private void RefreshModeCards()
+    {
+        if (modeCards == null) return;
+        for (int i = 0; i < modeCards.Length; i++) UITheme.SetSelected(modeCards[i], i == currentmode);
+    }
+
+    // The arena card: the map's name and thumbnail (Resources/MapThumbnails/<build index>)
+    private void RefreshMapCard()
+    {
+        if (mapCard == null || maps == null || currentmap >= maps.Length) return;
+        UITheme.SetCardText(mapCard, maps[currentmap].name);
+        Image art = mapCard.transform.Find("Art")?.GetComponent<Image>();
+        if (art == null) return;
+        Sprite thumb = UITheme.MapThumbnail(maps[currentmap].scene);
+        art.sprite = thumb != null ? thumb : UITheme.Gradient(Vector2.left);
+        art.color = thumb != null ? Color.white : UITheme.Surface;
     }
 
     private static Transform RowOf(Text label) => label != null ? label.transform.parent : null;
-
-    // Puts a row at this place in its column; returns the next place
-    private static int PlaceRow(Transform row, int index)
-    {
-        if (row == null) return index;
-        row.SetSiblingIndex(index);
-        return index + 1;
-    }
 
     // A slider row in the create tab: name on the left, slider, value on the right
     private static void StyleSliderRow(RectTransform row, float height = RowHeight)
