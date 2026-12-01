@@ -52,17 +52,17 @@ public partial class Manager
         // Back before the host noticed the old connection was gone: that one is dropped now, and its
         // score comes along (so does a second tab of the same install, which replaces the first)
         bool stale = false;
-        PlayerRef old = default;
+        PlayerRef stalePlayer = default;
         foreach (KeyValuePair<PlayerRef, int> entry in playerKeys)
         {
             if (entry.Value != key || entry.Key == player) continue;
-            old = entry.Key;
+            stalePlayer = entry.Key;
             stale = true;
         }
         if (stale)
         {
-            RememberDeparted(old);
-            if (Runner.IsPlayerValid(old)) Runner.Disconnect(old, null);
+            RememberDeparted(stalePlayer);
+            if (Runner.IsPlayerValid(stalePlayer)) Runner.Disconnect(stalePlayer, null);
         }
         playerKeys[player] = key;
         if (!departedPlayers.TryGetValue(key, out PlayerStats old)) return;
