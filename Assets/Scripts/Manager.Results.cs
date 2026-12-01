@@ -33,6 +33,7 @@ public partial class Manager
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         string winner = ResultWinner(sorted);
         Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.Capshot : color, 44f, 60f, TextAnchor.MiddleCenter);
+        UITheme.SetFont(outcome, UITheme.FontRole.Display);
         string localOutcome = IsTeamMode && winner != null ? $"{title}  ·  {subtitle}" : subtitle;
         ResultText(header, "Local Outcome", localOutcome, 24, UITheme.TextColor, 106f, 32f, TextAnchor.MiddleCenter);
         CanvasGroup outcomeReveal = outcome.gameObject.AddComponent<CanvasGroup>();
@@ -60,6 +61,7 @@ public partial class Manager
         BuildXpPanel(ResultsPanel("XP", 0f, 670f, 800f, 114f), ResultsPanel("Rewards", 816f, 670f, 624f, 114f));
         RectTransform footer = ResultsPanel("Next Match", 0f, 800f, 1440f, 64f);
         Text countdown = ResultText(footer, "Countdown", "", 28, UITheme.TextColor, 4f, 42f);
+        UITheme.SetFont(countdown, UITheme.FontRole.Data);
         Image track = UITheme.NewImage("Countdown Track", footer, UITheme.Track, 3f);
         UITheme.Row(track.rectTransform, 50f, 6f, 0.018f, 0.49f);
         countdownFill = UITheme.NewImage("Remaining", track.transform, UITheme.AccentText, 3f).rectTransform;
@@ -141,8 +143,8 @@ public partial class Manager
     {
         float left = index * 0.25f;
         ResultText(parent, label, label, 18, UITheme.MutedText, 12f, 25f, TextAnchor.MiddleCenter, left, left + 0.25f);
-        ResultText(parent, label + " Value", value, 41, index == 3 ? UITheme.Capshot : UITheme.TextColor,
-            40f, 55f, TextAnchor.MiddleCenter, left, left + 0.25f);
+        UITheme.SetFont(ResultText(parent, label + " Value", value, 41, index == 3 ? UITheme.Capshot : UITheme.TextColor,
+            40f, 55f, TextAnchor.MiddleCenter, left, left + 0.25f), UITheme.FontRole.Data);
     }
 
     private void BuildResultsBoard(RectTransform panel, List<PlayerInfo> sorted, int me)
@@ -213,8 +215,10 @@ public partial class Manager
     private void BuildXpPanel(RectTransform panel, RectTransform rewards)
     {
         Text gained = ResultText(panel, "XP Earned", $"+{xpGained} XP", 32, UITheme.AccentText, 7f, 40f, right: 0.27f);
+        UITheme.SetFont(gained, UITheme.FontRole.Data);
         UITheme.AddShadow(gained);
         Text level = ResultText(panel, "Level", "", 24, UITheme.TextColor, 7f, 40f, TextAnchor.MiddleRight, 0.27f, 1f);
+        UITheme.SetFont(level, UITheme.FontRole.Data);
         if (FeedbackUI.CapshotIcon != null)
         {
             Image star = UITheme.NewImage("Level Up Star", level.transform, UITheme.Capshot, 0f);

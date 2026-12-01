@@ -518,6 +518,7 @@ public class AwardStage : MonoBehaviour
         titleGroup.alpha = 0f;
 
         Text heading = UITheme.NewText("Heading", title, 64, UITheme.TextColor, TextAnchor.MiddleCenter);
+        UITheme.SetFont(heading, UITheme.FontRole.Display);
         UITheme.Row(heading.rectTransform, 0f, 76f);
         heading.resizeTextForBestFit = true;
         heading.resizeTextMinSize = 28;
@@ -565,6 +566,7 @@ public class AwardStage : MonoBehaviour
                 Color tint = label == "PUNCHING BAG" ? UITheme.MutedText
                     : label == "CAPSHOT KING" || label == "UNTOUCHABLE" ? UITheme.Capshot : UITheme.AccentText;
                 Text awardTitle = UITheme.NewText("Title", rect, 24, tint, TextAnchor.MiddleCenter);
+                UITheme.SetFont(awardTitle, UITheme.FontRole.Display);
                 UITheme.Row(awardTitle.rectTransform, top, 27f);
                 awardTitle.text = label;
                 Sprite icon = FeedbackUI.CapshotIcon;
@@ -575,6 +577,7 @@ public class AwardStage : MonoBehaviour
                     UITheme.Place(star.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -top - 4f), new Vector2(16f, 16f));
                 }
                 Text detail = UITheme.NewText("Detail", rect, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
+                UITheme.SetFont(detail, UITheme.FontRole.Body);
                 UITheme.Row(detail.rectTransform, top + 27f, 26f);
                 detail.text = entry.details[a];
             }

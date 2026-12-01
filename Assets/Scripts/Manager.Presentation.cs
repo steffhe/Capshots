@@ -6,8 +6,9 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 // How a match opens and closes for the local player:
-// - Intro: the loading screen fades away and the map's name and rules slide in.
-// - Ending: announce match completion, replay the final elimination when available, then fade
+// - Intro: the loading screen fades away and a cinematic band brings in the mode, the map's name and
+//   the rules (stepping aside early if a fight starts).
+// - Ending: clear the combat notifications, announce match completion on a cinematic band, replay the final elimination when available, then fade
 //   through the outcome banner and awards. Results and voting follow the host's tick deadlines.
 public partial class Manager
 {
@@ -58,55 +59,101 @@ public partial class Manager
         introRoutine = StartCoroutine(IntroBanner());
     }
 
+    // A cinematic band across the screen: the mode as a blue heading, the map's name large, the goal
+    // and the rules under a divider. Holds about 3.5 s and fades, sooner once the local player hits or
+    // is hit, so it never sits over a fight.
     private IEnumerator IntroBanner()
     {
         yield return new WaitForSecondsRealtime(0.8f);
 
-        RectTransform root = NewLayer("Map Intro", new Vector2(0.5f, 0.24f), new Vector2(1200f, 140f));
-        CanvasGroup group = root.gameObject.AddComponent<CanvasGroup>();
-
-        Text kicker = UITheme.NewText("Kicker", root, 18, UITheme.MutedText, TextAnchor.MiddleCenter);
-        UITheme.Row(kicker.rectTransform, 0f, 24f);
-        kicker.text = "NOW PLAYING";
-
-        Image line = UITheme.NewImage("Line", root, UITheme.AccentText, 1f);
-        UITheme.Place(line.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(48f, 2f));
-
-        Text map = UITheme.NewText("Map", root, 56, UITheme.TextColor, TextAnchor.MiddleCenter);
-        UITheme.Row(map.rectTransform, 36f, 66f);
-        map.text = CurrentMapName().ToUpperInvariant();
-        UITheme.AddShadow(map);
-
-        Text rules = UITheme.NewText("Rules", root, 20, UITheme.AccentText, TextAnchor.MiddleCenter);
-        UITheme.Row(rules.rectTransform, 104f, 28f);
         string goal;
         if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM TO WIN";
         else if (HasKillLimit) goal = IsTeamMode ? $"FIRST TEAM TO {killcount} {ScoreWord}" : $"FIRST TO {killcount} {ScoreWord}";
         else goal = $"MOST {ScoreWord} IN {Mathf.Max(1, matchlength / 60)} MIN";
-        if (HasKillLimit && HasTimeLimit) goal += $"   ·   {Mathf.Max(1, matchlength / 60)} MIN";
-        rules.text = $"{LoadingScreen.ModeName((int)mode)}   ·   {goal}";
-        UITheme.AddShadow(rules);
+        string dot = $"<color={UITheme.Hex(UITheme.HudMuted)}>   ·   </color>";
+        string rules = "";
+        if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
+        if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
 
-        // Rise and fade in, hold, fade out
-        Vector2 home = root.anchoredPosition;
+        RectTransform root = BuildMapIntro(LoadingScreen.ModeName((int)mode), CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);
+        group.alpha = 0f;
+
+        // Fade in with the text rising and the accent line growing, hold, fade out
+        int combat = FeedbackUI.CombatEvents;
+        bool motion = HudFeedback.DecorativeMotion;
         for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.5f)
         {
             float e = Mathf.SmoothStep(0f, 1f, t);
             group.alpha = e;
-            root.anchoredPosition = home + new Vector2(0f, -24f * (1f - e));
-            line.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(0f, 48f, e), 2f);
+            content.anchoredPosition = new Vector2(0f, motion ? -20f * (1f - e) : 0f);
+            line.rectTransform.sizeDelta = new Vector2(UITheme.AnnounceAccentSize.x * e, UITheme.AnnounceAccentSize.y);
             yield return null;
         }
         group.alpha = 1f;
-        root.anchoredPosition = home;
+        content.anchoredPosition = Vector2.zero;
+        line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
 
-        yield return new WaitForSecondsRealtime(3.5f);
-        for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / 0.6f)
+        for (float t = 0f; t < 3.5f && FeedbackUI.CombatEvents == combat; t += Time.unscaledDeltaTime) yield return null;
+        float fade = FeedbackUI.CombatEvents == combat ? 0.6f : 0.25f;
+        for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / fade)
         {
             group.alpha = 1f - t;
             yield return null;
         }
         Destroy(root.gameObject);
+        introRoutine = null;
+    }
+
+    // The map intro's band (also used by the UI capture tool): the mode as a blue heading, the map's
+    // name large, then the goal and the rules under a divider
+    public static RectTransform BuildMapIntro(string modeName, string mapName, string goal, string rules,
+        out CanvasGroup group, out RectTransform content, out Image line, Transform parent = null)
+    {
+        RectTransform root = NewLayer("Map Intro", new Vector2(0.5f, 0.66f), new Vector2(0f, 260f), parent);
+        root.anchorMin = new Vector2(0f, 0.66f);
+        root.anchorMax = new Vector2(1f, 0.66f);
+        root.sizeDelta = new Vector2(0f, 260f);
+        group = root.gameObject.AddComponent<CanvasGroup>();
+        group.interactable = group.blocksRaycasts = false;
+
+        UITheme.NewCinemaBand(root, 0f, 260f, 0.82f);
+        content = UITheme.NewRect("Content", root);
+        UITheme.Place(content, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 260f));
+
+        line = UITheme.NewImage("Line", content, UITheme.HudAccent, 1.5f);
+        UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 96f), UITheme.AnnounceAccentSize);
+        Text heading = UITheme.NewAnnounceText("Mode", content, 20, UITheme.HudAccent, 72f, 1100f, true);
+        heading.text = modeName.ToUpperInvariant();
+        Text map = UITheme.NewAnnounceText("Map", content, 80, UITheme.HudText, 18f, 1180f, true);
+        map.text = mapName.ToUpperInvariant();
+        map.horizontalOverflow = HorizontalWrapMode.Wrap;
+        map.resizeTextForBestFit = true;
+        map.resizeTextMinSize = 40;
+        map.resizeTextMaxSize = 80;
+        Image divider = UITheme.NewImage("Divider", content, UITheme.AnnounceDivider, 0f);
+        UITheme.Place(divider.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -32f), new Vector2(320f, 1f));
+        Text objective = UITheme.NewAnnounceText("Goal", content, 22, UITheme.HudText, -58f, 1100f, true);
+        objective.text = goal;
+        Text info = UITheme.NewAnnounceText("Rules", content, 15, UITheme.HudMuted, -90f, 1100f);
+        info.text = rules;
+        return root;
+    }
+
+    // The match complete band (also used by the UI capture tool): why the match ended over MATCH COMPLETE
+    public static RectTransform BuildMatchComplete(string reason, Transform parent = null)
+    {
+        RectTransform announcement = NewLayer("Match Complete", new Vector2(0.5f, 0.66f), new Vector2(0f, 170f), parent);
+        announcement.anchorMin = new Vector2(0f, 0.66f);
+        announcement.anchorMax = new Vector2(1f, 0.66f);
+        announcement.sizeDelta = new Vector2(0f, 170f);
+        UITheme.NewCinemaBand(announcement, 0f, 170f, 0.82f);
+        Image line = UITheme.NewImage("Line", announcement, UITheme.HudAccent, 1.5f);
+        UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 52f), UITheme.AnnounceAccentSize);
+        Text kicker = UITheme.NewAnnounceText("Reason", announcement, 18, UITheme.HudAccent, 30f, 1100f, true);
+        kicker.text = reason;
+        Text complete = UITheme.NewAnnounceText("Title", announcement, 56, UITheme.HudText, -18f, 1100f, true);
+        complete.text = "MATCH COMPLETE";
+        return announcement;
     }
 
     private void ClearWarmupView()
@@ -149,7 +196,7 @@ public partial class Manager
         if (xpPopupRoutine != null) StopCoroutine(xpPopupRoutine);
         xpPopupRoutine = null;
         popups.Clear();
-        if (xpPopup != null) xpPopup.gameObject.SetActive(false);
+        HideXpPopup();
         leaderboard.gameObject.SetActive(false);
         if (introRoutine != null) StopCoroutine(introRoutine);
         introRoutine = null;
@@ -160,11 +207,11 @@ public partial class Manager
 
         // Keep the final score visible, then give everyone the same replay slot.
         StopReplay();
-        Text announcement = UITheme.NewText("Match Complete", MatchCanvas, 38, UITheme.TextColor, TextAnchor.MiddleCenter);
-        announcement.text = "MATCH COMPLETE";
-        UITheme.Row(announcement.rectTransform, 80f, 64f);
-        UITheme.AddShadow(announcement);
+        FeedbackUI.ClearCombat();
+        // A cinematic band: why it ended over MATCH COMPLETE, before the final replay and results
+        RectTransform announcement = BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
+        introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
         StartCoroutine(FadeGroup(introduction, 0.25f));
         pendingDeathReplay = null;
@@ -394,15 +441,18 @@ public partial class Manager
         UITheme.Row(accentBottom.rectTransform, 238f, 2f);
 
         Text kick = UITheme.NewText("Kicker", root, 22, UITheme.MutedText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(kick, UITheme.FontRole.Body);
         UITheme.Row(kick.rectTransform, 28f, 28f);
         kick.text = kicker;
 
         titleText = UITheme.NewText("Title", root, 104, color, TextAnchor.MiddleCenter);
+        UITheme.SetFont(titleText, UITheme.FontRole.Display);
         UITheme.Row(titleText.rectTransform, 58f, 120f);
         titleText.text = title;
         UITheme.AddShadow(titleText, 0.8f);
 
         Text sub = UITheme.NewText("Subtitle", root, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
+        UITheme.SetFont(sub, UITheme.FontRole.Body);
         UITheme.Row(sub.rectTransform, 178f, 32f);
         sub.text = subtitle;
         return root;

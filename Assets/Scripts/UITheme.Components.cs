@@ -244,7 +244,7 @@ public static partial class UITheme
         Image tag = NewImage("Tag", parent, fill, 4f);
         Text text = NewText("Text", tag.transform, MenuCaptionSize - 1, ink, TextAnchor.MiddleCenter);
         text.text = label;
-        text.fontStyle = FontStyle.Bold;
+        SetFont(text, FontRole.Data);
         Place(tag.rectTransform, corner, offset, new Vector2(text.preferredWidth + 14f, 20f));
         LayoutElement ignore = tag.gameObject.AddComponent<LayoutElement>();
         ignore.ignoreLayout = true;
@@ -321,9 +321,8 @@ public static partial class UITheme
         bool twoLines = !string.IsNullOrEmpty(description);
         float titleHeight = titleSize + 8f;
         float top = twoLines ? (height - titleHeight - MenuLabelSize - 6f) * 0.5f : (height - titleHeight) * 0.5f;
-        Text titleText = TextBand(go.transform, "Title", title.ToUpperInvariant(), titleSize, ink, left, right, top, titleHeight);
-        titleText.fontStyle = FontStyle.Bold;
-        if (twoLines) TextBand(go.transform, "Description", description, MenuLabelSize, muted, left, right, top + titleHeight, MenuLabelSize + 6f);
+        TextBand(go.transform, "Title", title.ToUpperInvariant(), titleSize, ink, left, right, top, titleHeight);
+        if (twoLines) SetFont(TextBand(go.transform, "Description", description, MenuLabelSize, muted, left, right, top + titleHeight, MenuLabelSize + 6f), FontRole.Body);
         if (chevron)
         {
             Text mark = NewText("Chevron", go.transform, 34, style == ButtonStyle.Primary ? AccentInk : MutedText, TextAnchor.MiddleCenter);
@@ -421,7 +420,6 @@ public static partial class UITheme
             colors.highlightedColor = new Color(1f, 1f, 1f, 0.06f);
             b.colors = colors;
             Text text = b.transform.Find("Text").GetComponent<Text>();
-            text.fontStyle = FontStyle.Bold;
             if (vertical)
             {
                 text.alignment = TextAnchor.MiddleLeft;
@@ -488,7 +486,7 @@ public static partial class UITheme
         bool two = !string.IsNullOrEmpty(caption);
         float top = two ? (height - 44f) * 0.5f : (height - 26f) * 0.5f;
         TextBand(row.transform, "Name", label.ToUpperInvariant(), MenuBodySize, TextColor, Space5, controlWidth + Space5, top, 26f);
-        if (two) TextBand(row.transform, "Caption", caption, MenuCaptionSize, MutedText, Space5, controlWidth + Space5, top + 26f, 18f);
+        if (two) SetFont(TextBand(row.transform, "Caption", caption, MenuCaptionSize, MutedText, Space5, controlWidth + Space5, top + 26f, 18f), FontRole.Body);
         RectTransform slot = NewRect("Control", row.transform);
         slot.anchorMin = new Vector2(1f, 0f);
         slot.anchorMax = new Vector2(1f, 1f);
@@ -552,6 +550,7 @@ public static partial class UITheme
         slider.colors = colors;
 
         Text readout = NewText("Value", slot, MenuBodySize, TextColor, TextAnchor.MiddleRight);
+        SetFont(readout, FontRole.Data);
         readout.rectTransform.anchorMin = new Vector2(1f, 0f);
         readout.rectTransform.anchorMax = new Vector2(1f, 1f);
         readout.rectTransform.pivot = new Vector2(1f, 0.5f);
@@ -651,11 +650,10 @@ public static partial class UITheme
         Image badge = NewImage("Badge", plate.transform, Accent, ControlRadius);
         Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(Space3, 0f), new Vector2(52f, 52f));
         p.Badge = NewText("Level", badge.transform, MenuHeadingSize + 2, AccentInk, TextAnchor.MiddleCenter);
-        p.Badge.fontStyle = FontStyle.Bold;
+        SetFont(p.Badge, FontRole.Data);
 
         const float left = Space3 + 52f + Space3;
         p.Name = TextBand(plate.transform, "Name", "", MenuBodySize, TextColor, left, Space4, 10f, 24f);
-        p.Name.fontStyle = FontStyle.Bold;
         p.Name.horizontalOverflow = HorizontalWrapMode.Wrap;
         p.Level = TextBand(plate.transform, "Level Text", "", MenuCaptionSize, AccentText, left, Space4, 36f, 16f);
         p.Xp = TextBand(plate.transform, "XP", "", MenuCaptionSize, MutedText, left, Space4, 36f, 16f, TextAnchor.MiddleRight);

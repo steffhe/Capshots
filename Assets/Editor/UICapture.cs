@@ -9,8 +9,9 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Dev tool: renders the menu tabs and the in-game HUD, scoreboard, pause, settings and end screens
-// to PNG files, with the runtime UITheme styling and sample data applied, so UI changes can be
+// Dev tool: renders the menu tabs and the in-game HUD, scoreboard, gameplay announcements (map intro,
+// Capshot, elimination, streak callout, objective, countdown, death card, match complete), pause,
+// settings and end screens to PNG files, with the runtime UITheme styling and sample data applied, so UI changes can be
 // reviewed without playing a match. Run it from Tools > Capture UI Screenshots (writes to
 // Temp/UICaptures), or create Temp/capture-ui.trigger containing an output folder.
 // Scenes are opened as preview copies, so nothing in the open scenes is touched or saved.
@@ -174,6 +175,11 @@ static class UICapture
                     leaderboard.gameObject.SetActive(false);
                 }
             }
+            if (hud != null && Styled)
+            {
+                try { CaptureAnnouncements(scene, source, canvas, hud, Only, outDir, log); }
+                catch (Exception e) { log.Add("announcements: " + e); }
+            }
             if (pause != null)
             {
                 Only(hud, pause);
@@ -206,6 +212,96 @@ static class UICapture
             EditorSceneManager.ClosePreviewScene(scene);
         }
     }
+
+    // The gameplay announcements with sample data. Built by the same code as in a match; the animations
+    // don't run in edit mode, so each is set to its fully shown state.
+    static void CaptureAnnouncements(Scene scene, Camera source, Canvas canvas, Transform hud, Action<Transform[]> only, string outDir, List<string> log)
+    {
+        Text sample = hud.GetComponentInChildren<Text>(true);
+        FeedbackUI ui = FeedbackUI.Create(canvas.transform, sample != null ? sample.font : null);
+        SetStatic(typeof(FeedbackUI), "Instance", ui);
+        try
+        {
+            string rules = $"8 MIN TIME LIMIT   ·   <color={Manager.TeamHex(0)}>{Manager.TeamNames[0]}</color>  VS  <color={Manager.TeamHex(1)}>{Manager.TeamNames[1]}</color>";
+            RectTransform intro = Manager.BuildMapIntro("Team Deathmatch", "Battlefield", "FIRST TEAM TO 50 KILLS", rules,
+                out CanvasGroup _, out RectTransform _, out Image _, canvas.transform);
+            only(new[] { hud, intro });
+            RenderScene(scene, source, outDir, "game-intro", log);
+            UnityEngine.Object.DestroyImmediate(intro.gameObject);
+
+            only(new[] { hud, ui.transform });
+            FeedbackUI.Countdown("GET READY", 3);
+            RenderScene(scene, source, outDir, "game-countdown", log);
+            FeedbackUI.Countdown(null, 0);
+
+            // The Capshot stamp with its details in, and a multi-kill callout above
+            HudFeedback feedback = HudFeedback.Instance;
+            if (feedback != null)
+            {
+                Call(feedback, "ShowStamp");
+                HudFeedback.CapshotNamed("sniperwolf", 150);
+                Call(feedback, "UpdateStamp", 0.7f);
+            }
+            FeedbackUI.Callout("DOUBLE KILL", "2 ELIMINATIONS", 2);
+            ShowGroup(ui, "calloutGroup", "callout");
+            RenderScene(scene, source, outDir, "game-capshot", log);
+            FeedbackUI.ClearCombat();
+
+            // An ordinary elimination, and cap collection under it
+            FeedbackUI.KillAnnounced("noscope_nora", false, 100);
+            ShowGroup(ui, "eliminatedGroup", "eliminatedCard");
+            FeedbackUI.Objective("CAP COLLECTED", "+1", "TEAM SCORE  ·  +50 XP", UITheme.HudAccent);
+            ShowGroup(ui, "objectiveGroup", "objectiveCard");
+            FeedbackUI.Callout("KILLING SPREE", "5 KILL STREAK");
+            ShowGroup(ui, "calloutGroup", "callout");
+            RenderScene(scene, source, outDir, "game-elimination", log);
+            FeedbackUI.ClearCombat();
+
+            // A level up in the XP popup, with the award and an unlocked cap under it
+            Text kills = hud.Find("Stats/Kills")?.GetComponent<Text>();
+            if (kills != null)
+            {
+                Text popup = Manager.BuildXpPopup(kills, canvas.transform, out CanvasGroup _, out RectTransform plate, out Image accent);
+                Manager.LayoutXpPopup(popup, plate, accent, Manager.LevelUpText(12, "+150 XP  MATCH COMPLETE", "NEW CAP UNLOCKED: BEANIE"), PopupQueue.Kind.Info);
+                only(new[] { hud, plate, popup.transform });
+                RenderScene(scene, source, outDir, "game-level-up", log);
+                UnityEngine.Object.DestroyImmediate(popup.gameObject);
+                UnityEngine.Object.DestroyImmediate(plate.gameObject);
+            }
+
+            // The death card, part way through the respawn
+            only(new[] { ui.transform });
+            FeedbackUI.ShowDeath("sniperwolf", "Sniper", true, 5f);
+            ShowGroup(ui, "deathGroup", "deathCard");
+            ((RectTransform)Field(ui, "respawnFill")).localScale = new Vector3(0.4f, 1f, 1f);
+            ((Text)Field(ui, "respawnText")).text = "RESPAWN IN 3";
+            RenderScene(scene, source, outDir, "game-death", log);
+            FeedbackUI.ClearCombat();
+
+            RectTransform complete = Manager.BuildMatchComplete("TIME LIMIT REACHED", canvas.transform);
+            only(new[] { hud, complete });
+            RenderScene(scene, source, outDir, "game-match-complete", log);
+            UnityEngine.Object.DestroyImmediate(complete.gameObject);
+        }
+        finally
+        {
+            SetStatic(typeof(FeedbackUI), "Instance", null);
+            UnityEngine.Object.DestroyImmediate(ui.gameObject);
+        }
+    }
+
+    static object Field(object target, string name) =>
+        target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(target);
+
+    // A FeedbackUI element shown in full: its CanvasGroup opaque and its rect at full size
+    static void ShowGroup(object target, string group, string rect)
+    {
+        ((CanvasGroup)Field(target, group)).alpha = 1f;
+        ((RectTransform)Field(target, rect)).localScale = Vector3.one;
+    }
+
+    static void SetStatic(Type type, string property, object value) =>
+        type.GetProperty(property, BindingFlags.Static | BindingFlags.Public).GetSetMethod(true).Invoke(null, new[] { value });
 
     static void SetText(Transform root, string path, string text)
     {

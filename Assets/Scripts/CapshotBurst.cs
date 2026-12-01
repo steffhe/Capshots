@@ -228,31 +228,38 @@ public class CapshotBurst : MonoBehaviour
         else Destroy(gameObject);
     }
 
-    // A flat four-pointed star in the XY plane, one unit across, drawn from both sides.
-    // The sides curve inwards between the points, like the sparkle in the logo.
-    internal static Mesh StarMesh()
+    // The logo's four-point sparkle as an outline in the XY plane, one unit across: the sides curve
+    // inwards between the points. Shared by the in-world star mesh and the HUD sprite
+    // (UITheme.Sparkle), so both are the same shape.
+    internal static Vector2[] StarOutline(int pointsPerEdge = 6)
     {
-        if (starMesh != null) return starMesh;
-
-        const int pointsPerEdge = 6;
         const float waist = 0.1f; // how far in the sides curve, as a fraction of the size
-        int rim = 4 * pointsPerEdge;
-        Vector3[] outline = new Vector3[rim];
+        Vector2[] outline = new Vector2[4 * pointsPerEdge];
         for (int p = 0; p < 4; p++)
         {
             float a0 = p * Mathf.PI * 0.5f, a1 = a0 + Mathf.PI * 0.5f;
-            Vector3 tip0 = new Vector3(Mathf.Cos(a0), Mathf.Sin(a0)) * 0.5f;
-            Vector3 tip1 = new Vector3(Mathf.Cos(a1), Mathf.Sin(a1)) * 0.5f;
+            Vector2 tip0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * 0.5f;
+            Vector2 tip1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * 0.5f;
             for (int k = 0; k < pointsPerEdge; k++)
             {
                 float t = (float)k / pointsPerEdge;
                 // A curve from one tip to the next that bends in towards the centre
-                Vector3 straight = Vector3.Lerp(tip0, tip1, t);
+                Vector2 straight = Vector2.Lerp(tip0, tip1, t);
                 float pull = Mathf.Sin(t * Mathf.PI); // 0 at the tips, 1 halfway
-                Vector3 inward = Vector3.Lerp(straight, straight.normalized * waist, pull);
+                Vector2 inward = Vector2.Lerp(straight, straight.normalized * waist, pull);
                 outline[p * pointsPerEdge + k] = k == 0 ? tip0 : inward;
             }
         }
+        return outline;
+    }
+
+    // A flat four-pointed star in the XY plane, one unit across, drawn from both sides.
+    internal static Mesh StarMesh()
+    {
+        if (starMesh != null) return starMesh;
+
+        Vector2[] outline = StarOutline();
+        int rim = outline.Length;
 
         // Front: centre + rim, normals towards -Z (Unity's camera-facing side for an unrotated quad);
         // back: the same vertices again with flipped normals and winding

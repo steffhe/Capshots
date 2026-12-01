@@ -198,6 +198,7 @@ public static partial class UITheme
             healthValue = health.Find("Value")?.GetComponent<Text>();
             if (healthValue == null) healthValue = NewText("Value", health, HudValueSize, HealthFull, TextAnchor.LowerLeft);
             StyleText(healthValue, HudValueSize, HealthFull, TextAnchor.LowerLeft);
+            SetFont(healthValue, FontRole.Data);
             healthValue.text = "";
             healthValue.horizontalOverflow = HorizontalWrapMode.Overflow;
             healthValue.verticalOverflow = VerticalWrapMode.Overflow;
@@ -232,6 +233,7 @@ public static partial class UITheme
             if (ammoText != null)
             {
                 StyleText(ammoText, HudValueSize, HudText, TextAnchor.LowerRight);
+                SetFont(ammoText, FontRole.Data);
                 ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 ammoText.verticalOverflow = VerticalWrapMode.Overflow;
                 Place(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(-HudPadding + 2f, HudPadding + HudBarHeight + 2f), new Vector2(220f, 60f));
@@ -241,7 +243,7 @@ public static partial class UITheme
             weaponLabel = ammo.Find("Weapon")?.GetComponent<Text>();
             if (weaponLabel == null) weaponLabel = NewText("Weapon", ammo, HudLabelSize, HudAccent, TextAnchor.UpperLeft);
             StyleText(weaponLabel, HudLabelSize, HudAccent, TextAnchor.UpperLeft);
-            weaponLabel.fontStyle = FontStyle.Bold;
+            SetFont(weaponLabel, FontRole.Data);
             weaponLabel.text = "";
             weaponLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
             Place(weaponLabel.rectTransform, new Vector2(0f, 1f), new Vector2(HudPadding, -11f), new Vector2(220f, 24f));
@@ -280,6 +282,7 @@ public static partial class UITheme
             if (text != null)
             {
                 StyleText(text, HudClockSize, TextColor, TextAnchor.MiddleCenter);
+                SetFont(text, FontRole.Data);
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
                 Place(text.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(TimerSize.x, ScoreStripHeight));
             }
@@ -426,6 +429,7 @@ public static partial class UITheme
             {
                 bool tag = text.name.EndsWith("Tag");
                 StyleText(text, tag ? MenuCaptionSize : MenuLabelSize, tag ? MutedText : TextColor);
+                if (text.name == "Level" || text.name.EndsWith("Value")) SetFont(text, FontRole.Data);
                 if (text.name == "Level") text.color = AccentText;
             }
             Image icon = card.Find("Icon")?.GetComponent<Image>();
@@ -446,6 +450,7 @@ public static partial class UITheme
         if (message != null)
         {
             StyleText(message, 56, TextColor, TextAnchor.MiddleCenter);
+            SetFont(message, FontRole.Display);
             message.horizontalOverflow = HorizontalWrapMode.Overflow;
             Place(message.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(800f, 80f));
             AddShadow(message);
@@ -508,6 +513,7 @@ public static partial class UITheme
             if (title != null)
             {
                 StyleText(title, MenuDisplaySize, TextColor, TextAnchor.MiddleLeft);
+                SetFont(title, FontRole.Display);
                 // The match carries on behind it, so it isn't "paused": just the menu
                 title.text = "MENU";
                 title.rectTransform.sizeDelta = new Vector2(300f, 120f);

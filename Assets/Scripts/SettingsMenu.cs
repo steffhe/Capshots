@@ -273,7 +273,7 @@ public class SettingsMenu : MenuPanel
         s.offsetMin = new Vector2(0f, 0f);
         s.offsetMax = new Vector2(SideWidth, 0f);
         Text title = UITheme.TextBand(s, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space3, 36f, 48f);
-        title.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(title, UITheme.FontRole.Display);
         tabs = UITheme.NewTabs(s, TabNames, ShowTab, true);
         RectTransform t = tabs.Root;
         t.anchorMin = new Vector2(0f, 1f);
@@ -289,7 +289,7 @@ public class SettingsMenu : MenuPanel
         body.offsetMin = new Vector2(SideWidth + 40f, 104f);
         body.offsetMax = new Vector2(-40f, -32f);
         pageTitle = UITheme.TextBand(body, "Category", "", UITheme.MenuHeadingSize, UITheme.TextColor, 0f, 0f, 4f, 48f);
-        pageTitle.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(pageTitle, UITheme.FontRole.Display);
         RectTransform pages = UITheme.NewRect("Pages", body);
         UITheme.Stretch(pages);
         pages.offsetMax = new Vector2(0f, -64f);
@@ -498,7 +498,7 @@ public class SettingsMenu : MenuPanel
     private void BuildControlsTab(RectTransform page)
     {
         Text hint = UITheme.NewLabel(page, "SELECT A ROW, THEN PRESS THE NEW KEY OR BUTTON", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
-        hint.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(hint, UITheme.FontRole.Data);
 
         Section(page, "KEYBOARD & MOUSE");
         int[] moveParts = GameInput.MovePartIndices();
@@ -525,7 +525,7 @@ public class SettingsMenu : MenuPanel
         Button button = UITheme.NewButton(slot, "", UITheme.ButtonStyle.Secondary, () => Rebind(row), UITheme.MenuLabelSize, 40f);
         UITheme.Stretch((RectTransform)button.transform);
         row.key = button.transform.Find("Text").GetComponent<Text>();
-        row.key.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(row.key, UITheme.FontRole.Data);
         bindingRows.Add(row);
     }
 

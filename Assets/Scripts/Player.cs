@@ -338,6 +338,7 @@ public class Player : NetworkBehaviour
         manager = Manager.Instance != null ? Manager.Instance : FindAnyObjectByType<Manager>();
         if (GetComponent<PlayerSounds>() == null) gameObject.AddComponent<PlayerSounds>();
         if (!All.Contains(this)) All.Add(this);
+        UITheme.SetWorldFont(playerUsername);
 
         if (HasStateAuthority)
         {

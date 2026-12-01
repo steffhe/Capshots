@@ -54,6 +54,7 @@ public partial class Manager
         s.label = UITheme.CreateHudLabel(s.root, "Label", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
         UITheme.Row(s.label.rectTransform, 6f, 16f);
         s.value = UITheme.CreateHudLabel(s.root, "Value", "", UITheme.HudScoreSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(s.value, UITheme.FontRole.Data);
         UITheme.Row(s.value.rectTransform, 20f, 36f);
         s.value.supportRichText = true;
 

@@ -347,7 +347,7 @@ public class Pause : MonoBehaviour
         UITheme.SectionHeader(UITheme.TextBand(card.transform, "Heading", "CURRENT MATCH", UITheme.MenuCaptionSize, UITheme.AccentText, inset, inset, y, 20f));
         summaryMode = UITheme.TextBand(card.transform, "Mode", "", UITheme.MenuLabelSize, UITheme.MutedText, inset, inset, y + 30f, 22f);
         summaryMap = UITheme.TextBand(card.transform, "Map", "", UITheme.MenuTitleSize, UITheme.TextColor, inset, inset, y + 52f, 44f);
-        summaryMap.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(summaryMap, UITheme.FontRole.Display);
         summaryMap.resizeTextForBestFit = true;
         summaryMap.resizeTextMinSize = 20;
         summaryMap.resizeTextMaxSize = UITheme.MenuTitleSize;

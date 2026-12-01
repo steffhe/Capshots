@@ -6,7 +6,9 @@ using Fusion;
 
 // XP and the message popup used for XP, level ups and match messages. Messages take turns in the
 // popup by importance (PopupQueue): urgent ones at once, match information before XP, the newest XP
-// replacing older XP, so one message never silently wipes out another that matters more.
+// replacing older XP, so one message never silently wipes out another that matters more. The popup
+// sits on a dark announcement plate under the streak callouts: blue for XP and match information,
+// gold for a level up (LEVEL UP over the new level), amber for urgent news.
 public partial class Manager
 {
     [Header("XP")]
@@ -19,6 +21,10 @@ public partial class Manager
     private Text xpPopup;
     private Coroutine xpPopupRoutine;
     private CanvasGroup xpPopupGroup;
+    // The popup's plate, a sibling drawn just behind it and sized to its text
+    private RectTransform xpPlate;
+    private Image xpPlateAccent;
+    private const string LevelUpHeading = "LEVEL UP";
     private readonly PopupQueue popups = new PopupQueue();
 
     public static string UsernameWithLevel(ProfileData profile)
@@ -62,10 +68,8 @@ public partial class Manager
         string message = showAwardPopup ? $"+{amount} XP  {reason}" : "";
         if (levelsGained > 0)
         {
-            if (showAwardPopup) message += "\n";
-            message += $"LEVEL UP!  LVL {profile.level}";
-            string hats = NewHatsText(oldLevel, profile.level);
-            if (hats != null) message += "\n" + hats;
+            // The level up leads: LEVEL UP, the new level large, the award and any unlocked caps under it
+            message = LevelUpText(profile.level, message, NewHatsText(oldLevel, profile.level));
             // Let everyone update this player's level on the scoreboard
             RPC_LevelUp(levelsGained);
             // At the end of the match the fanfare plays as the results screen's level bar rolls over
@@ -75,6 +79,15 @@ public partial class Manager
         if (uiUsername != null) uiUsername.text = UsernameWithLevel(profile);
         // At the end of the match the results screen shows the XP instead
         if (!matchEnded && message.Length > 0) ShowMessage(message, levelsGained > 0 ? PopupQueue.Kind.Info : PopupQueue.Kind.Xp);
+    }
+
+    // The level-up popup text: LEVEL UP, the new level large, then the award and any unlocked caps (either may be empty/null)
+    public static string LevelUpText(int level, string award, string hats)
+    {
+        string message = $"<color={FeedbackUI.CapshotColor}>{LevelUpHeading}</color>\n<size=44><b>{level}</b></size>\n<size=14><color={UITheme.Hex(UITheme.HudMuted)}>NEW LEVEL</color></size>";
+        if (!string.IsNullOrEmpty(award)) message += "\n<size=18>" + award + "</size>";
+        if (hats != null) message += $"\n<size=16><color={FeedbackUI.CapshotColor}>{hats}</color></size>";
+        return message;
     }
 
     // "NEW CAP UNLOCKED: BEANIE" for the hats unlocked between these levels, or null if none were
@@ -100,22 +113,28 @@ public partial class Manager
 
     private void CreateXpPopup()
     {
+        xpPopup = BuildXpPopup(myKills, MatchCanvas, out xpPopupGroup, out xpPlate, out xpPlateAccent);
+    }
+
+    // The popup text and its plate, hidden. Static so the UI capture tool builds the same thing.
+    public static Text BuildXpPopup(Text template, Transform parent, out CanvasGroup group, out RectTransform plate, out Image accent)
+    {
         // Built at runtime from the existing Kills text so it matches the HUD font and style
-        GameObject popupObject = Instantiate(myKills.gameObject, MatchCanvas);
+        GameObject popupObject = Instantiate(template.gameObject, parent);
         popupObject.name = "XP Popup";
 
-        xpPopup = popupObject.GetComponent<Text>();
+        Text popup = popupObject.GetComponent<Text>();
         // The Kills text it's copied from isn't drawn on the HUD any more (UITheme.StyleHud)
-        xpPopup.enabled = true;
+        popup.enabled = true;
         // Faded with a CanvasGroup so coloured words (like a team name) fade too
-        xpPopupGroup = popupObject.AddComponent<CanvasGroup>();
-        xpPopupGroup.interactable = false;
-        xpPopupGroup.blocksRaycasts = false;
-        xpPopup.supportRichText = true;
-        xpPopup.fontSize = 24;
-        xpPopup.alignment = TextAnchor.UpperCenter;
-        xpPopup.horizontalOverflow = HorizontalWrapMode.Overflow;
-        xpPopup.verticalOverflow = VerticalWrapMode.Overflow;
+        group = popupObject.AddComponent<CanvasGroup>();
+        group.interactable = false;
+        group.blocksRaycasts = false;
+        popup.supportRichText = true;
+        popup.fontSize = 24;
+        popup.alignment = TextAnchor.UpperCenter;
+        popup.horizontalOverflow = HorizontalWrapMode.Overflow;
+        popup.verticalOverflow = VerticalWrapMode.Overflow;
 
         // Below the streak callout, with room for level and unlock details.
         RectTransform rect = popupObject.GetComponent<RectTransform>();
@@ -123,7 +142,30 @@ public partial class Manager
         rect.anchoredPosition = new Vector2(0f, -FeedbackUI.CalloutBottom);
         rect.sizeDelta = new Vector2(600f, 84f);
 
+        Image plateImage = UITheme.NewAnnounceCard("XP Plate", parent, UITheme.HudAccent);
+        plate = plateImage.rectTransform;
+        accent = plate.Find("Accent").GetComponent<Image>();
+        UITheme.Place(plate, new Vector2(0.5f, 1f), rect.anchoredPosition, new Vector2(200f, 40f));
+        plate.gameObject.SetActive(false);
+
         popupObject.SetActive(false);
+        return popup;
+    }
+
+    // Shows a message in the popup: under the callouts and the screen's top inset, on a plate sized to the text
+    public static void LayoutXpPopup(Text popup, RectTransform plate, Image accent, string message, PopupQueue.Kind kind)
+    {
+        UITheme.SetFont(popup, message.Contains(LevelUpHeading) ? UITheme.FontRole.Display : UITheme.FontRole.Interface);
+        popup.text = message;
+        Vector2 position = new Vector2(0f, -FeedbackUI.CalloutBottom - FeedbackUI.TopInset);
+        popup.rectTransform.anchoredPosition = position - new Vector2(0f, 10f);
+        plate.anchoredPosition = position;
+        plate.sizeDelta = new Vector2(Mathf.Max(160f, Mathf.Min(popup.preferredWidth, 760f) + 48f), popup.preferredHeight + 22f);
+        accent.color = message.Contains(LevelUpHeading) ? UITheme.Capshot : kind == PopupQueue.Kind.Urgent ? UITheme.Warning : UITheme.HudAccent;
+        plate.SetAsLastSibling();
+        popup.transform.SetAsLastSibling();
+        plate.gameObject.SetActive(true);
+        popup.gameObject.SetActive(true);
     }
 
     // A message in the popup: shown now, or after the one showing (see PopupQueue for the order)
@@ -137,32 +179,44 @@ public partial class Manager
     private void PlayPopup(PopupQueue.Popup popup)
     {
         if (xpPopupRoutine != null) StopCoroutine(xpPopupRoutine);
-        xpPopupRoutine = StartCoroutine(XpPopup(popup.text));
+        xpPopupRoutine = StartCoroutine(XpPopup(popup.text, popup.kind));
     }
 
-    private IEnumerator XpPopup(string message)
+    private void HideXpPopup()
+    {
+        if (xpPopup != null) xpPopup.gameObject.SetActive(false);
+        if (xpPlate != null) xpPlate.gameObject.SetActive(false);
+    }
+
+    private IEnumerator XpPopup(string message, PopupQueue.Kind kind)
     {
         // Shorter while others are waiting, so a queue doesn't drag on
         float holdTime = popups.Waiting > 0 ? 1f : 1.5f;
         const float fadeTime = 0.5f;
 
-        xpPopup.text = message;
-        xpPopup.transform.SetAsLastSibling();
-        xpPopup.gameObject.SetActive(true);
+        LayoutXpPopup(xpPopup, xpPlate, xpPlateAccent, message, kind);
 
-        xpPopupGroup.alpha = 1f;
+        Image plate = xpPlate.GetComponent<Image>();
+        SetPopupAlpha(plate, 1f);
 
         yield return new WaitForSeconds(holdTime);
 
         for (float t = 0f; t < fadeTime; t += Time.deltaTime)
         {
-            xpPopupGroup.alpha = 1f - t / fadeTime;
+            SetPopupAlpha(plate, 1f - t / fadeTime);
             yield return null;
         }
 
-        xpPopup.gameObject.SetActive(false);
+        HideXpPopup();
         xpPopupRoutine = null;
         // The next message waiting, if any
         if (popups.Next(out PopupQueue.Popup next)) PlayPopup(next);
+    }
+
+    private void SetPopupAlpha(Image plate, float alpha)
+    {
+        xpPopupGroup.alpha = alpha;
+        plate.canvasRenderer.SetAlpha(alpha);
+        xpPlateAccent.canvasRenderer.SetAlpha(alpha);
     }
 }

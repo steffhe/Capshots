@@ -1,7 +1,9 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// One look for the menus and HUD: colours, the Jura font, rounded shapes and styling helpers.
+// One look for the menus and HUD: colours, the Barlow font family, rounded shapes and styling helpers.
 // The scenes and prefabs keep their original layout and are restyled at runtime with these
 // (see Launcher.Style.cs and UITheme.Hud.cs), so no scene or prefab needs editing.
 public static partial class UITheme
@@ -45,23 +47,87 @@ public static partial class UITheme
 
     #region Font
 
-    private static Font font;
+    public enum FontRole { Interface, Body, Data, Display }
 
-    // The game's font. Taken from any Jura text under 'root' the first time, since the font
-    // isn't in a Resources folder. Falls back to whatever font the first text uses.
-    public static Font Font => font;
+    private static Font mediumFont, regularFont, semiboldFont, displayFont;
+    private static TMP_FontAsset worldFont;
+    private static bool worldFontAttempted;
+
+    public static Font Font => LoadFont(ref mediumFont, "Barlow-Medium");
+
+    private static Font LoadFont(ref Font cached, string name)
+    {
+        if (cached != null) return cached;
+        cached = Resources.Load<Font>("Fonts/" + name);
+        if (cached == null)
+        {
+            Debug.LogError("UITheme: missing bundled font " + name);
+            cached = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+        return cached;
+    }
+
+    public static Text SetFont(Text text, FontRole role)
+    {
+        if (text == null) return null;
+        switch (role)
+        {
+            case FontRole.Body:
+                text.font = LoadFont(ref regularFont, "Barlow-Regular");
+                break;
+            case FontRole.Data:
+                text.font = LoadFont(ref semiboldFont, "Barlow-SemiBold");
+                break;
+            case FontRole.Display:
+                text.font = LoadFont(ref displayFont, "BarlowCondensed-Bold");
+                break;
+            default:
+                text.font = Font;
+                break;
+        }
+        text.fontStyle = FontStyle.Normal;
+        return text;
+    }
 
     public static void UseFontIn(Transform root)
     {
-        if (font != null || root == null) return;
-        Text fallback = null;
+        if (root == null) return;
         foreach (Text t in root.GetComponentsInChildren<Text>(true))
         {
-            if (t.font == null) continue;
-            if (t.font.name.StartsWith("Jura")) { font = t.font; return; }
-            if (fallback == null) fallback = t;
+            if (t.font == null || !t.font.name.StartsWith("Barlow", System.StringComparison.Ordinal))
+                t.font = Font;
         }
-        if (fallback != null) font = fallback.font;
+    }
+
+    // TextMesh Pro is used for world signs and player names. Share one dynamic atlas and keep the
+    // original default font as a fallback for glyphs Barlow does not contain.
+    public static void SetWorldFont(TMP_Text text)
+    {
+        if (text == null) return;
+        if (!worldFontAttempted)
+        {
+            worldFontAttempted = true;
+            worldFont = TMP_FontAsset.CreateFontAsset(Font);
+            if (worldFont == null) Debug.LogError("UITheme: could not create the Barlow world font");
+            else if (TMP_Settings.defaultFontAsset != null)
+                worldFont.fallbackFontAssetTable = new System.Collections.Generic.List<TMP_FontAsset> { TMP_Settings.defaultFontAsset };
+        }
+        if (worldFont != null) text.font = worldFont;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegisterWorldFont()
+    {
+        worldFontAttempted = worldFont != null;
+        SceneManager.sceneLoaded -= StyleWorldText;
+        SceneManager.sceneLoaded += StyleWorldText;
+    }
+
+    private static void StyleWorldText(Scene scene, LoadSceneMode mode)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (TextMeshPro text in root.GetComponentsInChildren<TextMeshPro>(true))
+                SetWorldFont(text);
     }
 
     #endregion
@@ -189,9 +255,8 @@ public static partial class UITheme
     public static Text StyleText(Text text, int size, Color color, TextAnchor? alignment = null)
     {
         if (text == null) return null;
-        if (font != null) text.font = font;
+        SetFont(text, FontRole.Interface);
         text.fontSize = size;
-        text.fontStyle = FontStyle.Normal;
         text.resizeTextForBestFit = false;
         text.color = color;
         text.supportRichText = true;

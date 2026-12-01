@@ -8,7 +8,8 @@ using UnityEngine.UI;
 //  - Health: the bar and "72 / 100 HP" (white, amber from half, red from a quarter), a red trail on
 //    the bar showing the damage just taken that drains away after a moment, a short flash on every
 //    hit and a small pulse as health regenerates. Player only hands over health and maximum health;
-//    the trail and flash reset on a new life. The spawn shield counts down in the panel's corner.
+//    the trail and flash reset on a new life. Spawn protection counts down in the panel's corner,
+//    with a shield symbol.
 //  - Weapon: shots left, coloured as they run low, over a meter with one segment per shot (a smooth
 //    bar for the machine gun's many), the segment being refilled showing how close the next shot is.
 //    The form's name is always shown; what's stopping the gun firing (swapping the cell,
@@ -20,10 +21,13 @@ using UnityEngine.UI;
 //    (wider while moving or in the air, tight while aiming) and kick out a little with each shot.
 //  - Hit marker: four diagonal ticks that snap in round the crosshair, in five tiers that each look
 //    different even at a glance (see HitTier): a hit (white X), a head hit (amber diamond), a kill (heavier, drifting
-//    out, with a ring), a cap shot kill (gold, heaviest, with a sparkle, the gold ring and the cap logo
-//    and CAPSHOT settling in just above, then the victim and XP under it once the kill feed names
-//    them), and a spawn shield (small, light blue). FeedbackUI decides what to show,
-//    once a frame, from the host's confirmations.
+//    out, with a ring), a cap shot kill (gold, heaviest, with the gold ring) and a spawn shield (small,
+//    light blue). FeedbackUI decides what to show, once a frame, from the host's confirmations.
+//  - The Capshot stamp, the game's signature: the logo's gold sparkle flashes on the crosshair, then a
+//    big sparkle (two small ones beside it) and CAPSHOT! pop in above it over a soft radial shadow, no
+//    box. ELIMINATED name and the gold XP fill in below the crosshair when the kill feed names the
+//    victim (in either order; more kills while it shows join it). Settles in about 0.22 s, holds to
+//    1.2 s, gone by 1.5 s.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
 //    live while the settings are open.
 //  - Ultrawide screens and phones: the HUD keeps to a centred area and inside the safe area
@@ -140,19 +144,28 @@ public class HudFeedback : MonoBehaviour
     private HudRules.HitTier markTier;
     private float markStrength;
 
-    // Kill confirmation: a ring out from the crosshair, and the cap shot stamp above it
+    // Kill confirmation: a ring out from the crosshair, and the Capshot stamp round it
     private Image killRing;
     private float killRingTime = -1f;
     private RectTransform stamp;
     private CanvasGroup stampGroup;
     private float stampTime = -1f;
-    private Text stampDetail;
-    private RectTransform sparkle;
-    private Graphic[] sparkleRays;
-    // The cap shot sequence, from the host's confirmation: a gold marker and a four-point sparkle with
-    // the gold ring (0 to 0.1 s), the stamp settling from 125% (0.1 to 0.22 s), holding with the victim
-    // and XP once the kill feed names them (to 0.95 s), then fading (to 1.25 s)
-    private const float SparkleTime = 0.1f, StampIn = 0.1f, StampPop = 0.12f, StampHoldUntil = 0.95f, StampFade = 0.3f;
+    // The sparkles and CAPSHOT! above the crosshair (popping in), and the details below it
+    private CanvasGroup stampHead;
+    private RectTransform stampStar, stampTitle;
+    private RectTransform[] stampSmallStars;
+    private CanvasGroup stampDetails;
+    private Text stampVictim, stampXp;
+    private float detailsTime = -1f;
+    // The kills the stamp names: up to three names, and the XP added up
+    private string stampNames = "";
+    private int stampKills, stampXpTotal;
+    // The sparkle flashing on the crosshair with each cap shot kill confirmed
+    private Image flash;
+    private float flashTime = -1f;
+    // The Capshot sequence: the head pops in (to 0.22 s), everything holds (to 1.2 s) and fades (to 1.5 s)
+    private const float StampEnter = 0.22f, StampHoldUntil = 1.2f, StampFade = 0.3f, CapshotFlashTime = 0.25f;
+    private const int StampNameLength = 16;
     private const float KillRingTime = 0.4f;
 
     #endregion
@@ -173,12 +186,26 @@ public class HudFeedback : MonoBehaviour
     // The HUD shows again (a new spawn): nothing left over from the last life's hits
     private void OnEnable()
     {
-        markTime = killRingTime = stampTime = -1f;
+        ClearCombatMarks();
+        ResetHealthState();
+    }
+
+    // No hit marker, kill ring or Capshot stamp left showing
+    private void ClearCombatMarks()
+    {
+        markTime = killRingTime = -1f;
         if (markImages != null) foreach (Image mark in markImages) mark.enabled = false;
         if (killRing != null) killRing.enabled = false;
+        HideStamp();
+    }
+
+    private void HideStamp()
+    {
+        stampTime = detailsTime = flashTime = -1f;
+        stampNames = "";
+        stampKills = stampXpTotal = 0;
         if (stamp != null) stamp.gameObject.SetActive(false);
-        if (sparkle != null) sparkle.gameObject.SetActive(false);
-        ResetHealthState();
+        if (flash != null) flash.enabled = false;
     }
 
     // A new life: the next health reading is a fresh one (no damage trail, flash or pulse)
@@ -244,17 +271,17 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform healthRoot, ammoRoot;
 
-    // The spawn shield: a ring and "SHIELD 2.4" in the health panel's top right corner
+    // Spawn protection: a shield symbol and "SPAWN PROTECTION 2.4s" in the health panel's top right corner
     private void BuildShield(Transform health)
     {
         shield = new GameObject("Shield", typeof(RectTransform)).GetComponent<RectTransform>();
         shield.SetParent(health, false);
-        UITheme.Place(shield, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -10f), new Vector2(200f, 22f));
+        UITheme.Place(shield, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -10f), new Vector2(260f, 22f));
         shieldText = UITheme.CreateHudLabel(shield, "Text", "", UITheme.HudCaptionSize, UITheme.Shield, TextAnchor.MiddleRight);
-        shieldText.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(shieldText, UITheme.FontRole.Data);
         shieldIcon = UITheme.NewImage("Icon", shield, UITheme.Shield, 0f);
-        shieldIcon.sprite = UITheme.Ring;
-        shieldIcon.type = Image.Type.Simple;
+        shieldIcon.sprite = UITheme.ShieldIcon;
+        shieldIcon.preserveAspect = true;
         UITheme.Place(shieldIcon.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
         shield.gameObject.SetActive(false);
     }
@@ -274,9 +301,10 @@ public class HudFeedback : MonoBehaviour
 
         // What's stopping the gun, left of the shots left; the energy left in the top right corner
         statusText = UITheme.CreateHudLabel(ammo, "Status", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.LowerLeft);
-        statusText.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(statusText, UITheme.FontRole.Data);
         UITheme.Place(statusText.rectTransform, Vector2.zero, new Vector2(UITheme.HudPadding, UITheme.HudPadding + UITheme.HudBarHeight + 10f), new Vector2(200f, 20f));
         energyText = UITheme.CreateHudLabel(ammo, "Energy Left", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.UpperRight);
+        UITheme.SetFont(energyText, UITheme.FontRole.Data);
         UITheme.Place(energyText.rectTransform, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -13f), new Vector2(120f, 20f));
     }
 
@@ -358,50 +386,49 @@ public class HudFeedback : MonoBehaviour
         // Under the hit marker, over the spread ticks
         killRing.transform.SetSiblingIndex(4);
 
-        // CAPSHOT with the cap logo on its left, centred together just above the crosshair
+        // The logo's sparkle flashing gold on the crosshair, over the hit marker's ring
+        flash = UITheme.NewSparkle("Capshot Flash", crosshair, UITheme.Capshot, 56f, Vector2.zero);
+        flash.enabled = false;
+
+        // The Capshot stamp: no box, just a soft radial shadow behind it for contrast
         GameObject stampObject = new GameObject("Capshot Stamp", typeof(RectTransform), typeof(CanvasGroup));
         stamp = (RectTransform)stampObject.transform;
         stamp.SetParent(crosshair, false);
-        UITheme.Place(stamp, new Vector2(0.5f, 0.5f), new Vector2(0f, 62f), new Vector2(240f, 34f));
+        UITheme.Place(stamp, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
+        stamp.SetAsFirstSibling();
         stampGroup = stampObject.GetComponent<CanvasGroup>();
         stampGroup.interactable = stampGroup.blocksRaycasts = false;
+        UITheme.NewRadialShadow(stamp, new Vector2(0f, 24f), new Vector2(560f, 400f), 0.55f);
 
-        Text word = UITheme.NewText("Word", stamp, 26, UITheme.Capshot, TextAnchor.MiddleCenter);
-        word.text = "CAPSHOT";
-        UITheme.AddShadow(word, 0.8f);
-        float wordWidth = word.preferredWidth;
-        const float iconSize = 30f, iconGap = 8f;
-        float group = iconSize + iconGap + wordWidth;
-        // The word moves right by half the icon and gap, the icon sits at the group's left end
-        word.rectTransform.anchoredPosition = new Vector2((iconSize + iconGap) / 2f, 0f);
+        // Above the crosshair: one big sparkle with two small ones, and CAPSHOT!
+        GameObject head = new GameObject("Head", typeof(RectTransform), typeof(CanvasGroup));
+        RectTransform headRect = (RectTransform)head.transform;
+        headRect.SetParent(stamp, false);
+        UITheme.Place(headRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
+        stampHead = head.GetComponent<CanvasGroup>();
+        stampStar = UITheme.NewSparkle("Sparkle", headRect, UITheme.Capshot, 64f, new Vector2(0f, 132f)).rectTransform;
+        stampSmallStars = new[]
+        {
+            UITheme.NewSparkle("Sparkle Left", headRect, UITheme.Capshot, 24f, new Vector2(-62f, 122f)).rectTransform,
+            UITheme.NewSparkle("Sparkle Right", headRect, UITheme.Capshot, 19f, new Vector2(58f, 114f)).rectTransform,
+        };
+        Text title = UITheme.NewAnnounceText("Title", headRect, 46, UITheme.Capshot, 72f, 520f, true);
+        title.text = "CAPSHOT!";
+        UITheme.AddShadow(title, 0.8f);
+        stampTitle = title.rectTransform;
 
-        Image icon = UITheme.NewImage("Cap", stamp, Color.white, 0f);
-        icon.sprite = FeedbackUI.CapshotIcon;
-        icon.preserveAspect = true;
-        icon.enabled = icon.sprite != null;
-        UITheme.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-group / 2f + iconSize / 2f, 0f), new Vector2(iconSize, iconSize));
-
-        // The victim and the XP, once the kill feed names them
-        stampDetail = UITheme.CreateHudLabel(stamp, "Detail", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
-        UITheme.Place(stampDetail.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(360f, 20f));
-        stampDetail.supportRichText = true;
-        UITheme.AddShadow(stampDetail, 0.8f);
+        // Below the crosshair: ELIMINATED and the victim, then the XP in gold, once the kill feed names them
+        GameObject details = new GameObject("Details", typeof(RectTransform), typeof(CanvasGroup));
+        RectTransform detailsRect = (RectTransform)details.transform;
+        detailsRect.SetParent(stamp, false);
+        UITheme.Place(detailsRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
+        stampDetails = details.GetComponent<CanvasGroup>();
+        stampVictim = UITheme.NewAnnounceText("Victim", detailsRect, 22, UITheme.HudText, -UITheme.AnnounceBelowCrosshair, 600f);
+        UITheme.SetFont(stampVictim, UITheme.FontRole.Interface);
+        stampXp = UITheme.NewAnnounceText("XP", detailsRect, 26, UITheme.Capshot, -UITheme.AnnounceBelowCrosshair - 32f, 400f, true);
+        UITheme.SetFont(stampXp, UITheme.FontRole.Data);
 
         stampObject.SetActive(false);
-
-        // A four-point sparkle on the crosshair: two crossed thin rays that flash out and fade
-        sparkle = UITheme.NewRect("Capshot Sparkle", crosshair);
-        UITheme.Place(sparkle, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56f, 56f));
-        sparkleRays = new Graphic[2];
-        for (int i = 0; i < 2; i++)
-        {
-            Image ray = UITheme.NewImage(i == 0 ? "Ray V" : "Ray H", sparkle, UITheme.Capshot, 1.5f);
-            ray.raycastTarget = false;
-            UITheme.Place(ray.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, i == 0 ? new Vector2(3f, 56f) : new Vector2(56f, 3f));
-            sparkleRays[i] = ray;
-        }
-        sparkle.localRotation = Quaternion.Euler(0f, 0f, 45f);
-        sparkle.gameObject.SetActive(false);
     }
 
     #endregion
@@ -434,9 +461,11 @@ public class HudFeedback : MonoBehaviour
         int tenths = Mathf.RoundToInt(secondsLeft * 10f);
         if (tenths == hud.shieldTenths) return;
         hud.shieldTenths = tenths;
-        hud.shieldText.text = "SHIELD  " + (tenths / 10f).ToString("0.0");
-        hud.shieldIcon.rectTransform.anchoredPosition = new Vector2(-hud.shieldText.preferredWidth - 14f, 0f);
+        hud.shieldText.text = "SPAWN PROTECTION  " + ShieldValueOpen + (tenths / 10f).ToString("0.0") + "s</color>";
+        hud.shieldIcon.rectTransform.anchoredPosition = new Vector2(-hud.shieldText.preferredWidth - 8f, 0f);
     }
+
+    private static readonly string ShieldValueOpen = $"<color={UITheme.Hex(UITheme.HudText)}>";
 
     // The local player's gun changed form
     public static void SetWeapon(string name)
@@ -523,7 +552,9 @@ public class HudFeedback : MonoBehaviour
         hud.markTime = 0f;
     }
 
-    // A kill adds the ring, a cap shot kill the stamp as well (from FeedbackUI, with the marker)
+    // A kill adds the ring, a cap shot kill the sparkle flash and the Capshot stamp as well (from
+    // FeedbackUI, with the marker). A stamp already showing isn't restarted: it holds on, keeping the
+    // details it has (the kill feed can name the victim before the confirmation's frame).
     public static void Confirmed(bool headshot, bool killed)
     {
         if (Instance == null || !killed || !Instance.isActiveAndEnabled) return;
@@ -537,28 +568,72 @@ public class HudFeedback : MonoBehaviour
         }
         if (headshot && hud.stamp != null)
         {
-            hud.stampDetail.text = "";
-            hud.stamp.gameObject.SetActive(true);
-            hud.stampGroup.alpha = 0f;
-            hud.sparkle.gameObject.SetActive(true);
-            hud.stampTime = 0f;
+            hud.flashTime = 0f;
+            hud.ShowStamp();
         }
     }
 
-    // The kill feed named the victim of the local player's cap shot: the stamp's detail line. Starts the
-    // stamp late (from its settled state) if the confirmation couldn't arrive.
-    public static void CapshotNamed(string victimName, int xp)
+    // The kill feed named the victim of the local player's cap shot: ELIMINATED name and the XP under
+    // the crosshair. Starts the stamp if the confirmation couldn't arrive (or hasn't yet). False when
+    // there's no HUD to show it on (dead).
+    public static bool CapshotNamed(string victimName, int xp)
     {
-        if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return;
-        HudFeedback hud = Instance;
-        string name = ChatUI.Escape(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName);
-        string reward = xp > 0 ? $"   <color={UITheme.Hex(UITheme.Capshot)}>+{xp} XP</color>" : "";
-        hud.stampDetail.text = name + reward;
-        if (hud.stampTime < 0f || hud.stampTime > StampHoldUntil)
+        if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return false;
+        Instance.ShowStamp();
+        Instance.AddStampKill(victimName, xp);
+        return true;
+    }
+
+    // An ordinary kill while the Capshot stamp is up joins its details (the stamp takes priority over
+    // the elimination card). False when no stamp is showing.
+    public static bool JoinCapshot(string victimName, int xp)
+    {
+        if (Instance == null || !Instance.isActiveAndEnabled || !Instance.StampShowing) return false;
+        Instance.ShowStamp();
+        Instance.AddStampKill(victimName, xp);
+        return true;
+    }
+
+    // The match is ending: no combat feedback left over the final replay and results
+    public static void ClearCombat()
+    {
+        if (Instance != null) Instance.ClearCombatMarks();
+    }
+
+    private bool StampShowing => stampTime >= 0f && stampTime < StampHoldUntil;
+    // The Capshot stamp is on screen: it takes priority over the elimination card (FeedbackUI)
+    public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.StampShowing;
+
+    // Starts the stamp, or keeps one already showing up for the full hold (without popping it in again)
+    private void ShowStamp()
+    {
+        if (StampShowing)
         {
-            hud.stamp.gameObject.SetActive(true);
-            hud.stampTime = StampIn + StampPop;
+            stampTime = Mathf.Min(stampTime, StampEnter);
+            return;
         }
+        stampNames = "";
+        stampKills = stampXpTotal = 0;
+        detailsTime = -1f;
+        stampDetails.alpha = 0f;
+        stampTime = 0f;
+        stampGroup.alpha = 1f;
+        stampHead.alpha = 0f;
+        stamp.gameObject.SetActive(true);
+    }
+
+    private void AddStampKill(string victimName, int xp)
+    {
+        stampKills++;
+        string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, StampNameLength));
+        string muted = UITheme.Hex(UITheme.HudMuted);
+        if (stampKills == 1) stampNames = name;
+        else if (stampKills <= 3) stampNames += $"<color={muted}>  ·  </color>" + name;
+        stampXpTotal += Mathf.Max(0, xp);
+        string more = stampKills > 3 ? $"<color={muted}>  +{stampKills - 3}</color>" : "";
+        stampVictim.text = $"<color={muted}>ELIMINATED</color>  " + stampNames + more;
+        stampXp.text = stampXpTotal > 0 ? $"+{stampXpTotal} XP" : "";
+        if (detailsTime < 0f) detailsTime = 0f;
     }
 
     // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
@@ -929,34 +1004,55 @@ public class HudFeedback : MonoBehaviour
             }
         }
 
-        // The cap shot sequence: sparkle, then the stamp settles in, holds and fades
-        if (stampTime >= 0f && stamp != null)
+        UpdateStamp(dt);
+    }
+
+    // The Capshot sequence: the crosshair flash, the head popping in, the details fading in when named,
+    // the hold and the fade. With reduced motion everything fades instead of scaling.
+    private void UpdateStamp(float dt)
+    {
+        bool motion = DecorativeMotion;
+        if (flashTime >= 0f && flash != null)
         {
-            stampTime += dt;
-            float t = stampTime;
-            bool motion = DecorativeMotion;
-
-            bool sparkling = t < SparkleTime * 2.5f && motion;
-            if (sparkle.gameObject.activeSelf != sparkling) sparkle.gameObject.SetActive(sparkling);
-            if (sparkling)
+            flashTime += dt;
+            bool show = flashTime < CapshotFlashTime && motion;
+            if (flash.enabled != show) flash.enabled = show;
+            if (show)
             {
-                float grow = Mathf.Clamp01(t / SparkleTime);
-                sparkle.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, 1f - (1f - grow) * (1f - grow));
-                float alpha = t < SparkleTime ? 1f : 1f - (t - SparkleTime) / (SparkleTime * 1.5f);
-                for (int i = 0; i < sparkleRays.Length; i++) sparkleRays[i].canvasRenderer.SetAlpha(alpha);
+                float k = Mathf.Clamp01(flashTime / (CapshotFlashTime * 0.4f));
+                flash.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, 1f - (1f - k) * (1f - k));
+                flash.canvasRenderer.SetAlpha(1f - Mathf.Clamp01((flashTime - CapshotFlashTime * 0.4f) / (CapshotFlashTime * 0.6f)));
             }
-
-            float settle = Mathf.Clamp01((t - StampIn) / StampPop);
-            float scale = motion ? Mathf.Lerp(1.25f, 1f, 1f - Mathf.Pow(1f - settle, 3f)) : 1f;
-            stamp.localScale = Vector3.one * scale;
-            stampGroup.alpha = t < StampIn ? 0f : t < StampIn + StampPop ? settle : t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
-            if (t >= StampHoldUntil + StampFade)
-            {
-                stamp.gameObject.SetActive(false);
-                sparkle.gameObject.SetActive(false);
-                stampTime = -1f;
-            }
+            else flashTime = -1f;
         }
+
+        if (stampTime < 0f || stamp == null) return;
+        stampTime += dt;
+        float t = stampTime;
+
+        float enter = Mathf.Clamp01(t / StampEnter);
+        float ease = 1f - Mathf.Pow(1f - enter, 3f);
+        stampHead.alpha = ease;
+        // The big sparkle overshoots and turns into place; CAPSHOT! settles from 125%
+        float pop = enter < 0.6f ? Mathf.Lerp(0.2f, 1.15f, enter / 0.6f) : Mathf.Lerp(1.15f, 1f, (enter - 0.6f) / 0.4f);
+        stampStar.localScale = Vector3.one * (motion ? pop : 1f);
+        stampStar.localEulerAngles = new Vector3(0f, 0f, motion ? Mathf.Lerp(-45f, 0f, ease) : 0f);
+        stampTitle.localScale = Vector3.one * (motion ? Mathf.Lerp(1.25f, 1f, ease) : 1f);
+        // The small sparkles twinkle while it holds
+        for (int i = 0; i < stampSmallStars.Length; i++)
+        {
+            float twinkle = motion ? ease * (1f + 0.18f * Mathf.Sin(t * 11f + i * 2.1f)) : 1f;
+            stampSmallStars[i].localScale = Vector3.one * twinkle;
+        }
+
+        if (detailsTime >= 0f)
+        {
+            detailsTime += dt;
+            stampDetails.alpha = Mathf.Clamp01(detailsTime / 0.12f);
+        }
+
+        stampGroup.alpha = t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
+        if (t >= StampHoldUntil + StampFade) HideStamp();
     }
 
     // How each tier looks: tick length and width, how far out from the centre, how far it drifts out
