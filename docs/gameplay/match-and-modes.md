@@ -53,7 +53,7 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 | --- | --- | --- |
 | 0 | Free For All | Kills score |
 | 1 | Team Deathmatch | Blue vs red, auto-balanced, no friendly fire, team kill limit |
-| 2 | Cap Grab | Only a lethal capshot drops the victim's cap. Collecting an enemy cap scores a point. Other kills award kill XP and leave the hat on the body. Caps vanish after 15 s (`CapLifetime`) |
+| 2 | Cap Grab | Only a lethal capshot drops the victim's cap. Collecting an enemy cap scores a point. Other kills award kill XP and leave the hat on the body. The cap flies off for 1.35 s (`CapPickup.FlightTime`, path in `Core/CapFlight`) and can be caught in the air from 0.15 s after it leaves the head (within `PickupRadius` of the flying hat), or taken once it rests. Caps vanish 15 s after landing (`CapLifetime`) |
 | 3 | Gun Game | Ladder of forms, `KillsPerStep` 2 per form; grenade kills don't count |
 | 4 | Team Cap Grab | Cap Grab in teams; picking up a teammate's cap denies it |
 | 5 | Domination | Teams hold capture points A, B and C. See below |

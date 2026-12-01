@@ -5,8 +5,9 @@ using UnityEngine;
 // marks where to step to take it and drains like a clock as its time runs out; a thin column of light
 // above it lets it be found from across the map. It blinks for its last few seconds, then vanishes. Every
 // client makes its own copy when the host says a cap dropped; the host decides who takes it.
-// On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and flutters
-// down to where it rests (the same path on every machine), and only then can it be taken.
+// On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and drifts
+// down to where it rests (the same path on every machine, Core/CapFlight). It can be taken in the
+// air too, by flying into it, a moment after it leaves the head.
 public class CapPickup : MonoBehaviour
 {
     public const float PickupRadius = 1.4f;
@@ -23,8 +24,10 @@ public class CapPickup : MonoBehaviour
     private const float CollectTime = 0.3f;
     // A cap shot off a head: how long it flies, how high above the head it goes, and how long the
     // ring and column of light take to come up once it lands
-    public const float FlightTime = 1.1f;
-    private const float FlightHeight = 2.6f;
+    public const float FlightTime = 1.35f;
+    private const float FlightHeight = 2.2f;
+    // How long after leaving the head it can be caught in the air (so the knock-off is seen first)
+    public const float CatchDelay = 0.15f;
     private const float AppearTime = 0.3f;
 
     public int Id { get; private set; }
@@ -35,6 +38,10 @@ public class CapPickup : MonoBehaviour
     public Transform Pivot => pivot;
     // Down where it can be taken (always, unless it was shot off a head and is still flying)
     public bool Landed => Time.time >= landsAt;
+    // Can be taken: landed, or flying for at least CatchDelay
+    public bool Catchable => Time.time >= launchedAt + CatchDelay;
+    // Where a player has to reach to take it: its resting point once landed, the flying hat before
+    public Vector3 PickupPoint => Landed || pivot == null ? BasePosition : pivot.position;
 
     private Transform pivot;
     private Renderer[] renderers;

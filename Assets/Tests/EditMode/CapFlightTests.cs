@@ -35,9 +35,52 @@ public class CapFlightTests
     }
 
     [Test]
-    public void CompletesTwoFlips()
+    public void CompletesTwoFlips_BeforeItSettles()
     {
         Assert.AreEqual(0f, CapFlight.Tumble(0f));
         Assert.AreEqual(720f, CapFlight.Tumble(1f), 0.001f);
+        Assert.AreEqual(720f, CapFlight.Tumble(CapFlight.TumbleShare), 0.001f);
+    }
+
+    private static float Y(float s) => CapFlight.Position(From, To, Side, 2.6f, s).y;
+
+    [Test]
+    public void ArrivesWithoutSpeed()
+    {
+        const float ds = 0.001f;
+        float speed = Mathf.Abs(Y(1f) - Y(1f - ds)) / ds;
+        Assert.Less(speed, 0.1f, "per unit of flight");
+        Vector3 end = CapFlight.Position(From, To, Side, 2.6f, 1f);
+        Vector3 before = CapFlight.Position(From, To, Side, 2.6f, 1f - ds);
+        Assert.Less(Vector3.Distance(end, before) / ds, 0.1f);
+    }
+
+    [Test]
+    public void LeavesTheHeadWithAFiniteKick()
+    {
+        const float ds = 0.001f;
+        float first = (Y(ds) - Y(0f)) / ds;
+        float next = (Y(2f * ds) - Y(ds)) / ds;
+        Assert.Greater(first, 0f);
+        Assert.Less(first, 20f);
+        Assert.AreEqual(first, next, first * 0.05f, "no jump in the first frames");
+    }
+
+    [Test]
+    public void DipsAndSettlesOntoTheSpot()
+    {
+        float lowest = float.MaxValue;
+        for (int i = 80; i <= 100; i++) lowest = Mathf.Min(lowest, Y(i / 100f));
+        Assert.Less(lowest, To.y - 0.03f);
+        Assert.Greater(lowest, To.y - CapFlight.SettleDip - 0.001f);
+    }
+
+    [Test]
+    public void FallsSmoothly_NoJumps()
+    {
+        const int steps = 400;
+        float largest = 0f;
+        for (int i = 1; i <= steps; i++) largest = Mathf.Max(largest, Mathf.Abs(Y(i / (float)steps) - Y((i - 1) / (float)steps)));
+        Assert.Less(largest, 0.05f);
     }
 }

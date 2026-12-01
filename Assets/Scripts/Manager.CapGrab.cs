@@ -77,7 +77,7 @@ public partial class Manager
         if (ownerActor == LocalActor) DeathCam.Follow(cap.Pivot);
     }
 
-    // Host only, every tick: the first living player on a cap takes it
+    // Host only, every tick: the first living player on a cap takes it, on the ground or in the air
     private void CheckCaps()
     {
         if (capExpiry.Count == 0) return;
@@ -93,13 +93,14 @@ public partial class Manager
                 done.Add(id);
                 continue;
             }
-            // Still flying off a head
-            if (!cap.Landed) continue;
+            // Just knocked off a head: a moment before it can be caught in the air
+            if (!cap.Catchable) continue;
+            Vector3 at = cap.PickupPoint;
 
             foreach (Player p in Player.All)
             {
                 if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
-                if (Vector3.Distance(p.transform.position, cap.BasePosition) > CapPickup.PickupRadius) continue;
+                if (Vector3.Distance(p.transform.position, at) > CapPickup.PickupRadius) continue;
 
                 // Its owner, or in teams a teammate, takes it back: denied
                 bool denied = p.ActorId == cap.OwnerActor || SameTeam(p.ActorId, cap.OwnerActor);
