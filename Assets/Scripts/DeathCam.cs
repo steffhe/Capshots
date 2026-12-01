@@ -182,6 +182,8 @@ public class DeathCam : MonoBehaviour
         }
 
         overlay.enabled = !manager.IsReplaying;
+        // The replay camera covers the whole screen: stop drawing the scene a second time underneath
+        if (cam.enabled == manager.IsReplaying) cam.enabled = !manager.IsReplaying;
         if (manager.MatchOver)
         {
             fade.color = Color.clear;

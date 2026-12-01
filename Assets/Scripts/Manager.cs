@@ -50,6 +50,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private Text timer;
     // The clock and score strip, moved out of the HUD so they stay up while the local player is dead
     private GameObject clock;
+    private Camera mapCamera;
 
     public Transform leaderboard;
     private Transform endgame;
@@ -206,6 +207,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         bool showMap = !alive && !DeathCam.Active;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
+        // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
+        // the map underneath (the camera only; its audio listener keeps running)
+        if (mapCamera == null) mapCamera = mapcam.GetComponentInChildren<Camera>(true);
+        bool covered = replayView != null || activeAwardsStage != null;
+        if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
         // The HUD goes away for the end of match banner and results
         bool showHud = alive && replayView == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);

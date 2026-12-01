@@ -351,7 +351,7 @@ public class AwardStage : MonoBehaviour
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = BackdropColor;
         cam.useOcclusionCulling = false;
-        // Drawn after (over) the map camera, which keeps running underneath with the audio listener
+        // Drawn after (over) the map camera, whose camera Manager turns off meanwhile (its audio listener keeps running)
         cam.depth = (template != null ? template.depth : 0f) + 10f;
 
         UniversalAdditionalCameraData data = cam.GetUniversalAdditionalCameraData();

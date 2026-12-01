@@ -181,11 +181,14 @@ public class FeedbackUI : MonoBehaviour
         lowHealthEdge = NewImage("Low Health", root, new Color(0.75f, 0f, 0f, 0f));
         lowHealthEdge.sprite = EdgeSprite();
         Stretch(lowHealthEdge.rectTransform);
+        // Full-screen and see-through nearly all the time: skip drawing it while its alpha is 0
+        lowHealthEdge.canvasRenderer.cullTransparentMesh = true;
 
         // A red flash at the screen's edges when taking damage, leaving the middle (where you aim) clear
         damageFlash = NewImage("Damage Flash", root, new Color(0.85f, 0.02f, 0f, 0f));
         damageFlash.sprite = EdgeSprite();
         Stretch(damageFlash.rectTransform);
+        damageFlash.canvasRenderer.cullTransparentMesh = true;
 
         // The death card in the middle of the screen while waiting to respawn
         Image deathPanel = UITheme.NewAnnounceCard("Death Card", root, UITheme.Danger);
