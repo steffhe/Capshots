@@ -45,12 +45,19 @@ Where each map gets it:
 
 | Map | How |
 | --- | --- |
-| Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. |
+| Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. The Moon around it is `MoonSurface` (below). |
 | Test Site 07 | `Kit.cs` material specs; `python3 Tools/MapPalette/apply.py` writes them into the saved materials (a kit rebuild does the same). |
 | Downtown, Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
 | Office | Not yet converted (`Tools/OfficeMap` materials). |
 
-Lighting, fog, ambient colour and skyboxes are per scene and not part of the palette yet.
+### Lighting, fog and sky (`MapLook`)
+
+`MapLook` overrides each match scene's own Lighting settings when it loads (by scene name; the menu keeps `MenuScenery`'s look). Local and cosmetic.
+
+- **Earth maps** (Proving Ground, Downtown, Test Site 07, Office, Shooting Range) share one clear day: warm-neutral sun (intensity 1.25), cool trilight ambient, exponential-squared fog in the Haze horizon colour (density 0.0045), and the procedural sky `Resources/Sky.shader` (muted blue top, Haze horizon, Slate below, a sun disc). The Office and the range get 1.2× ambient and +0.3 exposure for their interiors.
+- **Prototype is a station on the Moon:** black sky with stars, a faint galaxy band and the lit Earth; no fog; a hard white sun at a low angle (32°); dim sky ambient with more bounce from the ground. `MoonSurface` builds the lunar surface round it: a ring mesh out to 900 m, a levelled pad under the station, rolling ground, 70 seeded craters and ridges at the horizon, in grey regolith. It has no collider, so bots and shots ignore it.
+- A global volume per map applies neutral tone mapping and the map's exposure (priority -10, under the end-of-match and menu looks). This replaces the Office's own ACES volume.
+- Sun angles are left as they are on maps with baked lighting (Proving Ground, Office, Shooting Range), so their bakes still match; only colour and intensity change. Rebaking those scenes brings their baked bounce light and reflections in line with the new sky (unverified how far they differ now).
 
 ## Map features
 

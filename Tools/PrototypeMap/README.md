@@ -4,6 +4,9 @@ The Prototype map is an open arena in the spirit of Proving Ground: a grid floor
 three clear lanes split by two long walls, and a few blocks, crates and low walls for cover. It
 replaced the asset-pack map that was there before, whose corridors made it a maze.
 
+It stands as a station on the Moon: the sky, lighting and lunar surface round it come from `MapLook` and
+`MoonSurface` at runtime ([maps.md](../../docs/gameplay/maps.md#lighting-fog-and-sky-maplook)), not from this generator.
+
 ![Top-down: the south team's side in red, the north team's in blue, spawn points as dots](preview.png)
 
 ## Layout
