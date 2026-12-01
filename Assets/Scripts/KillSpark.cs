@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // What an ordinary kill (not a cap shot) leaves behind: the drone shorting out. A quick flash in the
@@ -35,15 +36,26 @@ public class KillSpark : MonoBehaviour
         root.AddComponent<KillSpark>().Build(push, color);
     }
 
+    // Silent hit sparks come on every hit, so they're kept and reused: a finished one hides itself
+    // (its light off, its cubes inactive) and waits here. A scene change destroys them with it.
+    private static readonly Stack<KillSpark> smallPool = new Stack<KillSpark>();
+    private bool pooled;
+
     // A few sparks and a dim flash, silent: a drone taking a hit, or one sparking when badly hurt
     public static void SpawnSmall(Vector3 position, Vector3 push, Color color, int count = 5)
     {
-        GameObject root = new GameObject("Hit Spark");
-        root.transform.position = position;
-        KillSpark spark = root.AddComponent<KillSpark>();
+        KillSpark spark = null;
+        while (spark == null && smallPool.Count > 0) spark = smallPool.Pop();
+        if (spark == null)
+        {
+            spark = new GameObject("Hit Spark").AddComponent<KillSpark>();
+            spark.pooled = true;
+            spark.flashIntensity = FlashIntensity * 0.35f;
+            spark.zap = false;
+        }
+        spark.transform.position = position;
         spark.sparkCount = Mathf.Clamp(count, 1, SparkCount);
-        spark.flashIntensity = FlashIntensity * 0.35f;
-        spark.zap = false;
+        spark.gameObject.SetActive(true);
         spark.Build(push, color);
     }
 
@@ -69,16 +81,26 @@ public class KillSpark : MonoBehaviour
         return renderer;
     }
 
+    private bool[] alive;
+    private bool flashOn;
+    private static MaterialPropertyBlock block;
+
     private void Build(Vector3 push, Color color)
     {
         Color bright = Color.Lerp(color, Color.white, 0.5f);
+        age = 0f;
 
-        flash = gameObject.AddComponent<Light>();
-        flash.type = LightType.Point;
+        if (flash == null)
+        {
+            flash = gameObject.AddComponent<Light>();
+            flash.type = LightType.Point;
+            flash.range = 4f;
+            flash.shadows = LightShadows.None;
+        }
         flash.color = bright;
-        flash.range = 4f;
         flash.intensity = flashIntensity;
-        flash.shadows = LightShadows.None;
+        flash.enabled = true;
+        flashOn = true;
 
         if (zap)
         {
@@ -92,58 +114,78 @@ public class KillSpark : MonoBehaviour
             source.PlayOneShot(ZapClip(), ZapVolume);
         }
 
-        Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
-        sparks = new Transform[sparkCount];
-        velocities = new Vector3[sparkCount];
-        lifetimes = new float[sparkCount];
-        scales = new Vector3[sparkCount];
-        MaterialPropertyBlock block = new MaterialPropertyBlock();
-
-        for (int i = 0; i < sparkCount; i++)
+        // A pooled spark has room for the most it can be asked for
+        int capacity = pooled ? SparkCount : sparkCount;
+        if (sparks == null)
         {
-            Renderer renderer = NewSparkCube();
-            GameObject spark = renderer.gameObject;
-            spark.transform.SetParent(transform, false);
-            spark.transform.localPosition = Random.insideUnitSphere * 0.15f;
+            sparks = new Transform[capacity];
+            velocities = new Vector3[capacity];
+            lifetimes = new float[capacity];
+            scales = new Vector3[capacity];
+            alive = new bool[capacity];
+        }
+        if (block == null) block = new MaterialPropertyBlock();
+
+        Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
+        for (int i = 0; i < sparks.Length; i++)
+        {
+            alive[i] = i < sparkCount;
+            if (!alive[i])
+            {
+                if (sparks[i] != null) sparks[i].gameObject.SetActive(false);
+                continue;
+            }
+            if (sparks[i] == null)
+            {
+                Renderer created = NewSparkCube();
+                created.transform.SetParent(transform, false);
+                sparks[i] = created.transform;
+            }
+            Transform spark = sparks[i];
+            spark.gameObject.SetActive(true);
+            spark.localPosition = Random.insideUnitSphere * 0.15f;
+
             // Mostly white-hot, a few in the player's colour
             Color c = i % 3 == 0 ? bright : new Color(1f, 0.95f, 0.8f);
-            block.SetColor("_BaseColor", c);
-            block.SetColor("_Color", c);
-            renderer.SetPropertyBlock(block);
+            block.SetColor(BaseColorId, c);
+            block.SetColor(ColorId, c);
+            spark.GetComponent<Renderer>().SetPropertyBlock(block);
 
             // Short thin streaks, spat out all round, a little more the way the bullet went
             float size = Random.Range(0.015f, 0.03f);
             scales[i] = new Vector3(size, size, size * 3f);
             Vector3 direction = (Random.onUnitSphere + away * 0.6f + Vector3.up * 0.5f).normalized;
             velocities[i] = direction * Random.Range(2f, 5f);
-            spark.transform.rotation = Quaternion.LookRotation(direction);
+            spark.rotation = Quaternion.LookRotation(direction);
             lifetimes[i] = Random.Range(0.25f, 0.5f);
-            spark.transform.localScale = scales[i];
-            sparks[i] = spark.transform;
+            spark.localScale = scales[i];
         }
     }
+
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     private void Update()
     {
         float dt = Time.deltaTime;
         age += dt;
 
-        if (flash != null)
+        if (flashOn)
         {
             // Flickers as it dies, like a short circuit
             float flicker = Random.value < 0.3f ? 0.3f : 1f;
             flash.intensity = Mathf.Lerp(flashIntensity, 0f, age / FlashTime) * flicker;
-            if (age >= FlashTime) { Destroy(flash); flash = null; }
+            if (age >= FlashTime) { flash.enabled = false; flashOn = false; }
         }
 
         bool anyLeft = false;
         for (int i = 0; i < sparks.Length; i++)
         {
+            if (!alive[i]) continue;
             Transform spark = sparks[i];
-            if (spark == null) continue;
 
             float left = lifetimes[i] - age;
-            if (left <= 0f) { Destroy(spark.gameObject); sparks[i] = null; continue; }
+            if (left <= 0f) { spark.gameObject.SetActive(false); alive[i] = false; continue; }
             anyLeft = true;
 
             velocities[i] += Vector3.down * Gravity * dt;
@@ -153,7 +195,13 @@ public class KillSpark : MonoBehaviour
             spark.localScale = scales[i] * Mathf.Clamp01(left / 0.15f);
         }
 
-        if (!anyLeft && flash == null && (!zap || age > ZapClip().length)) Destroy(gameObject);
+        if (anyLeft || flashOn || (zap && age <= ZapClip().length)) return;
+        if (pooled)
+        {
+            gameObject.SetActive(false);
+            smallPool.Push(this);
+        }
+        else Destroy(gameObject);
     }
 
     // A short electric zap: a buzzy crackle that drops in pitch, synthesized once. NeckSparks

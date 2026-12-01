@@ -14,7 +14,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Office map:** optional baked floor (**Capshots → Bake Office Map**) enables baked lighting and occlusion culling.
 - **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera and the death camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
 - **Invisible overlays aren't drawn:** the full-screen damage flash and low-health edge cull themselves at alpha 0 (`cullTransparentMesh`).
-- **Sparks without physics:** hit, kill and neck sparks (`KillSpark.NewSparkCube`) are plain mesh objects sharing one cube mesh and material, never primitives with a collider; silent hit sparks get no `AudioSource`.
+- **Sparks without physics:** hit, kill and neck sparks (`KillSpark.NewSparkCube`) are plain mesh objects sharing one cube mesh and material, never primitives with a collider; silent hit sparks get no `AudioSource` and are pooled (`KillSpark.SpawnSmall`): a finished one turns its light off, hides its cubes and is reused by the next hit.
 - **Static batching on WebGL** (Player Settings, build time): scenery marked Batching Static is combined per scene, so Test Site 07's ~1,000 renderers (2,300 material slots) no longer draw one by one. Makes the build somewhat larger (unmeasured).
 - **Small props cast no shadows** on Test Site 07 (`MapShadows`: under 1.2 m on every side), trimming the shadow pass.
 - **Office and Prototype surfaces use URP Simple Lit** (`OfficeMap.CreateMaterial`), not Lit; glass and glow keep their templates.
