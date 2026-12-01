@@ -113,15 +113,10 @@ public class NeckSparks : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(spark.GetComponent<Collider>());
-            spark.name = "Spark";
+            Renderer renderer = KillSpark.NewSparkCube();
+            GameObject spark = renderer.gameObject;
             // In the world, not on the host: they fly off on their own instead of tumbling with it
             spark.transform.position = transform.position + Random.insideUnitSphere * 0.03f;
-
-            Renderer renderer = spark.GetComponent<Renderer>();
-            renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // Mostly white-hot, now and then in the player's colour
             Color c = Random.value < 0.3f ? color : new Color(1f, 0.95f, 0.8f);
             block.SetColor("_BaseColor", c);

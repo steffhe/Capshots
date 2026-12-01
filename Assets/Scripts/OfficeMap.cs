@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 // Builds the Office map (the 3rd floor of an office building) when its scene loads, from the
 // boxes in Assets/Resources/Maps/Office.txt. That file is made by Tools/OfficeMap/generate.py
@@ -33,18 +32,12 @@ public class OfficeMap : MonoBehaviour
     public Manager manager;
     [Tooltip("The baked floor (set by Capshots > Bake Office Map). Empty: the floor is built when the scene loads.")]
     public OfficeBake baked;
-    [Header("Look")]
-    [Tooltip("Tone mapping for the Office, so sunlit walls and grass roll off instead of clipping to white")]
-    public TonemappingMode tonemapping = TonemappingMode.ACES;
-    [Tooltip("Brightens (+) or darkens (-) the whole picture, in stops")]
-    public float exposure = 0f;
 
     // Boxes are merged into one mesh per material per square this size, so frustum (and occlusion)
     // culling can still leave out what's out of sight; far scenery in bigger squares (fewer draw calls)
     private const float CellSize = 32f, FarCellSize = 160f;
     // How bright glowing materials are: the ceiling panels light the rooms in baked lighting
     private const float GlowStrength = 2.2f;
-    private VolumeProfile lookProfile;
     private const int CollidersPerObject = 256;
 
     private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
@@ -58,28 +51,6 @@ public class OfficeMap : MonoBehaviour
             return;
         }
         Build(OfficeMapData.Parse(layout.text), LayoutHash(layout));
-        CreateLook();
-    }
-
-    private void OnDestroy()
-    {
-        if (lookProfile != null) Destroy(lookProfile);
-    }
-
-    // A global volume for the Office's tone mapping and exposure. Made here rather than placed in the
-    // scene so a bake can't lose it. Edit "Office Look" in play mode to try values, then set them above.
-    private void CreateLook()
-    {
-        var go = new GameObject("Office Look");
-        go.transform.SetParent(transform, false);
-        Volume volume = go.AddComponent<Volume>();
-        volume.isGlobal = true;
-        lookProfile = ScriptableObject.CreateInstance<VolumeProfile>();
-        Tonemapping tone = lookProfile.Add<Tonemapping>(true);
-        tone.mode.Override(tonemapping);
-        ColorAdjustments color = lookProfile.Add<ColorAdjustments>(true);
-        color.postExposure.Override(exposure);
-        volume.sharedProfile = lookProfile;
     }
 
     // Identifies a layout, so a bake can tell whether it was made from this one

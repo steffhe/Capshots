@@ -137,6 +137,10 @@ public class DroneBody : MonoBehaviour
         Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
     }
 
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
     private void Paint(Renderer[] renderers, Color color, Color emission)
     {
         if (renderers == null) return;
@@ -147,9 +151,9 @@ public class DroneBody : MonoBehaviour
     {
         if (r == null) return;
         r.GetPropertyBlock(block);
-        block.SetColor("_BaseColor", color); // URP
-        block.SetColor("_Color", color);     // built-in shaders
-        block.SetColor("_EmissionColor", emission);
+        block.SetColor(BaseColorId, color); // URP
+        block.SetColor(ColorId, color);     // built-in shaders
+        block.SetColor(EmissionColorId, emission);
         r.SetPropertyBlock(block);
     }
 

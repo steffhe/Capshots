@@ -1,0 +1,188 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+// One look for every match map, applied when its scene loads (docs/gameplay/maps.md "Map style"):
+// the sun's colour and strength, trilight ambient, fog, the procedural sky (Resources/Sky.shader)
+// and a global volume with neutral tone mapping and the map's exposure. The Earth maps share one
+// clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
+// Prototype is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
+// a generated lunar surface round it (MoonSurface). Overrides each scene's own Lighting settings, so
+// they don't need editing; the menu keeps its own look (MenuScenery). Local and cosmetic, on every
+// peer; nothing here is networked.
+public static class MapLook
+{
+    private struct Preset
+    {
+        public Color sun;
+        public float sunIntensity;
+        // Only for maps without baked lighting: elsewhere the sun keeps the angle its bake was made with
+        public Vector3? sunAngles;
+        public Color ambientSky, ambientEquator, ambientGround;
+        public bool fog;
+        public Color fogColor;
+        public float fogDensity;
+        public Color skyTop, skyHorizon, skyGround;
+        public float sunSize, sunGlow, stars, planetSize;
+        public Vector3 planetDirection;
+        public float exposure;
+        public bool moon;
+    }
+
+    // The shared day: palette sky (Haze horizon, muted blue top, Slate below), a warm-neutral sun
+    private static Preset Day(float exposure = 0f, float ambient = 1f) => new Preset
+    {
+        sun = new Color(1f, 0.94f, 0.86f),
+        sunIntensity = 1.25f,
+        ambientSky = new Color(0.62f, 0.69f, 0.78f) * ambient,
+        ambientEquator = new Color(0.55f, 0.57f, 0.60f) * ambient,
+        ambientGround = new Color(0.30f, 0.31f, 0.33f) * ambient,
+        fog = true,
+        fogColor = new Color(0.725f, 0.78f, 0.84f),
+        fogDensity = 0.0045f,
+        skyTop = new Color(0.37f, 0.53f, 0.71f),
+        skyHorizon = new Color(0.725f, 0.78f, 0.84f),
+        skyGround = new Color(0.29f, 0.345f, 0.41f),
+        sunSize = 0.03f,
+        sunGlow = 0.35f,
+        exposure = exposure,
+    };
+
+    private static Preset Moon() => new Preset
+    {
+        sun = Color.white,
+        sunIntensity = 1.6f,
+        sunAngles = new Vector3(32f, -38f, 0f),
+        // No atmosphere: little light from the sky, more bounced off the grey ground
+        ambientSky = new Color(0.24f, 0.28f, 0.36f),
+        ambientEquator = new Color(0.30f, 0.32f, 0.36f),
+        ambientGround = new Color(0.40f, 0.41f, 0.43f),
+        fog = false,
+        skyTop = new Color(0.008f, 0.012f, 0.025f),
+        skyHorizon = new Color(0.03f, 0.04f, 0.06f),
+        skyGround = new Color(0.02f, 0.025f, 0.035f),
+        sunSize = 0.02f,
+        sunGlow = 0.12f,
+        stars = 1f,
+        planetSize = 0.12f,
+        planetDirection = new Vector3(0.5f, 0.42f, 0.76f),
+        moon = true,
+    };
+
+    private static bool TryGetPreset(string scene, out Preset preset)
+    {
+        switch (scene)
+        {
+            case "Map 2":
+            case "Downtown":
+            case "Test Site 07":
+                preset = Day();
+                return true;
+            case "Office":
+            case "Shooting Range":
+                preset = Day(0.3f, 1.2f);
+                return true;
+            case "Prototype":
+                preset = Moon();
+                return true;
+            default:
+                preset = default;
+                return false;
+        }
+    }
+
+    private static Material sky;
+    // The current map's look; the last map's is destroyed with it
+    private static VolumeProfile profile;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Init()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        // The scene that was open when the game started (playing a map straight from the editor)
+        OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (!TryGetPreset(scene.name, out Preset p)) return;
+
+        Light sun = FindSun(scene);
+        if (sun != null)
+        {
+            sun.color = p.sun;
+            sun.intensity = p.sunIntensity;
+            if (p.sunAngles.HasValue) sun.transform.rotation = Quaternion.Euler(p.sunAngles.Value);
+            RenderSettings.sun = sun;
+        }
+
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = p.ambientSky;
+        RenderSettings.ambientEquatorColor = p.ambientEquator;
+        RenderSettings.ambientGroundColor = p.ambientGround;
+        RenderSettings.fog = p.fog;
+        RenderSettings.fogMode = FogMode.ExponentialSquared;
+        RenderSettings.fogColor = p.fogColor;
+        RenderSettings.fogDensity = p.fogDensity;
+
+        ApplySky(p, sun);
+        CreateVolume(scene, p.exposure);
+        if (p.moon) MoonSurface.Build(scene);
+    }
+
+    private static Light FindSun(Scene scene)
+    {
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Light light in root.GetComponentsInChildren<Light>(true))
+            {
+                if (light.type == LightType.Directional) return light;
+            }
+        }
+        return null;
+    }
+
+    private static void ApplySky(Preset p, Light sun)
+    {
+        if (sky == null)
+        {
+            Shader shader = Resources.Load<Shader>("Sky");
+            if (shader == null)
+            {
+                Debug.LogError("MapLook: missing Resources/Sky.shader");
+                return;
+            }
+            sky = new Material(shader) { name = "Map Sky" };
+        }
+        sky.SetColor("_TopColor", p.skyTop);
+        sky.SetColor("_HorizonColor", p.skyHorizon);
+        sky.SetColor("_GroundColor", p.skyGround);
+        sky.SetColor("_SunColor", p.sun);
+        Vector3 towardSun = sun != null ? -sun.transform.forward : new Vector3(0.3f, 0.6f, 0.4f);
+        sky.SetVector("_SunDirection", towardSun.normalized);
+        sky.SetFloat("_SunSize", p.sunSize);
+        sky.SetFloat("_SunGlow", p.sunGlow);
+        sky.SetFloat("_Stars", p.stars);
+        sky.SetFloat("_PlanetSize", p.planetSize);
+        sky.SetVector("_PlanetDirection", p.planetDirection.normalized);
+        RenderSettings.skybox = sky;
+    }
+
+    // Neutral tone mapping and the map's exposure, for the whole scene (low priority: the end of
+    // match and menu looks go over it)
+    private static void CreateVolume(Scene scene, float exposure)
+    {
+        GameObject go = new GameObject("Map Look");
+        SceneManager.MoveGameObjectToScene(go, scene);
+        Volume volume = go.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = -10f;
+        if (profile != null) Object.Destroy(profile);
+        profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        profile.Add<Tonemapping>(true).mode.Override(TonemappingMode.Neutral);
+        if (exposure != 0f) profile.Add<ColorAdjustments>(true).postExposure.Override(exposure);
+        volume.sharedProfile = profile;
+    }
+}
