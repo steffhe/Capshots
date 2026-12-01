@@ -7,7 +7,7 @@ blocks, crates and low walls for cover. Everything is boxes, in the same format 
 so the same builder (OfficeMap) makes it when the scene loads.
 
 The south half is laid out here, and placed again turned 180 degrees about the middle for the north
-half, so both teams get the same cover at the same distances. Orange is the south team's side,
+half, so both teams get the same cover at the same distances. Red is the south team's side,
 blue the north's.
 
 Standard library only. Run from the repository root:
@@ -18,6 +18,9 @@ import os
 import struct
 import sys
 import zlib
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "MapPalette"))
+import palette as P  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "Assets", "Resources", "Maps", "Prototype.txt")
@@ -36,22 +39,23 @@ DECK = 2.5           # the base decks and the side-lane perches
 TOWER = 3.4          # the tower's top
 PARAPET = 1.0
 
-# name: (r, g, b, a, texture, metres per repeat, smoothness, kind)
+# name: (r, g, b, a, texture, metres per repeat, smoothness, kind). Colours from the shared map
+# palette (Tools/MapPalette/palette.py, docs/gameplay/maps.md "Map style")
 MATERIALS = {
-    "floor": (0.43, 0.45, 0.48, 1, "tile", 2.0, 0.15, "opaque"),
-    "edge": (0.3, 0.32, 0.35, 1, "tile", 2.0, 0.1, "opaque"),
-    "wall": (0.8, 0.81, 0.83, 1, "tile", 1.0, 0.1, "opaque"),
-    "centre": (0.9, 0.9, 0.88, 1, "tile", 1.0, 0.15, "opaque"),
-    "crate": (0.56, 0.58, 0.61, 1, "tile", 0.5, 0.1, "opaque"),
-    "trim": (0.2, 0.21, 0.23, 1, "none", 1.0, 0.4, "opaque"),
-    "orange": (0.95, 0.52, 0.2, 1, "tile", 1.0, 0.15, "opaque"),
-    "blue": (0.24, 0.5, 0.9, 1, "tile", 1.0, 0.15, "opaque"),
-    "glow_orange": (1.0, 0.55, 0.2, 1, "none", 1.0, 0.0, "glow"),
-    "glow_blue": (0.3, 0.6, 1.0, 1, "none", 1.0, 0.0, "glow"),
-    "glow_white": (0.95, 0.97, 1.0, 1, "none", 1.0, 0.0, "glow"),
+    "floor": (*P.rgb(P.STEEL), 1, "tile", 2.0, 0.15, "opaque"),
+    "edge": (*P.rgb(P.DEEP), 1, "tile", 2.0, 0.1, "opaque"),
+    "wall": (*P.rgb(P.HAZE), 1, "tile", 1.0, 0.1, "opaque"),
+    "centre": (*P.rgb(P.LIGHT), 1, "tile", 1.0, 0.15, "opaque"),
+    "crate": (*P.rgb(P.MIST), 1, "tile", 0.5, 0.1, "opaque"),
+    "trim": (*P.rgb(P.INK), 1, "none", 1.0, 0.4, "opaque"),
+    "red": (*P.rgb(P.SIDE_RED), 1, "tile", 1.0, 0.15, "opaque"),
+    "blue": (*P.rgb(P.SIDE_BLUE), 1, "tile", 1.0, 0.15, "opaque"),
+    "glow_red": (*P.rgb(P.GLOW_RED), 1, "none", 1.0, 0.0, "glow"),
+    "glow_blue": (*P.rgb(P.GLOW_BLUE), 1, "none", 1.0, 0.0, "glow"),
+    "glow_white": (*P.rgb(P.LAMP), 1, "none", 1.0, 0.0, "glow"),
 }
 # What a material becomes on the other side of the map
-SWAP = {"orange": "blue", "blue": "orange", "glow_orange": "glow_blue", "glow_blue": "glow_orange"}
+SWAP = {"red": "blue", "blue": "red", "glow_red": "glow_blue", "glow_blue": "glow_red"}
 
 
 class Box:
@@ -124,12 +128,12 @@ def layout():
 
     # --- The base deck, at the back of the south end: high ground over the spawn, with steps up
     # at both ends and a parapet along its front with a gap in the middle to drop down from
-    box("orange", -10, 10, 0, DECK, -HALF, -32)
-    stairs("orange", -15, -10, -37.5, -34.5, DECK, "+x")
-    stairs("orange", 10, 15, -37.5, -34.5, DECK, "-x")
-    box("orange", -10, -2.5, DECK, DECK + PARAPET, -32.5, -32)
-    box("orange", 2.5, 10, DECK, DECK + PARAPET, -32.5, -32)
-    glow_strip("glow_orange", -10, 10, DECK - 0.3, -32, -31.95)
+    box("red", -10, 10, 0, DECK, -HALF, -32)
+    stairs("red", -15, -10, -37.5, -34.5, DECK, "+x")
+    stairs("red", 10, 15, -37.5, -34.5, DECK, "-x")
+    box("red", -10, -2.5, DECK, DECK + PARAPET, -32.5, -32)
+    box("red", 2.5, 10, DECK, DECK + PARAPET, -32.5, -32)
+    glow_strip("glow_red", -10, 10, DECK - 0.3, -32, -31.95)
 
     # --- The two long walls splitting the map into three lanes, each with two gaps to cut
     # through between lanes (the wall at x 14 turned round is the wall at x -14)
@@ -160,10 +164,10 @@ def layout():
 
     # --- The west lane, south: a perch overlooking the lane, steps up behind it, a parapet along
     # its front, and a low wall and a crate further up the lane
-    box("orange", -38, -30, 0, DECK, -22, -15)
-    stairs("orange", -36, -33, -27, -22, DECK, "+z")
-    box("orange", -38, -30, DECK, DECK + PARAPET, -15.5, -15)
-    glow_strip("glow_orange", -38, -30, DECK - 0.3, -15, -14.95)
+    box("red", -38, -30, 0, DECK, -22, -15)
+    stairs("red", -36, -33, -27, -22, DECK, "+z")
+    box("red", -38, -30, DECK, DECK + PARAPET, -15.5, -15)
+    glow_strip("glow_red", -38, -30, DECK - 0.3, -15, -14.95)
     box("crate", -30, -22, 0, LOW_WALL, -6.4, -5.6)
     box("crate", -21, -19, 0, 2, -13, -11)
 
@@ -248,7 +252,7 @@ def preview(boxes, points, path, scale=8):
                     k = shade * (0.7 if edge and b.y1 > 0 else 1.0)
                     pixels[i * 3:i * 3 + 3] = bytes(int(min(255, c * k * 255)) for c in (r, g, bl))
     for n, (x, y, z, yaw) in enumerate(points):
-        colour = (255, 140, 40) if z < 0 else (60, 140, 255)
+        colour = (255, 89, 77) if z < 0 else (60, 140, 255)
         cx, cy = (x + HALF + 1) * scale, (HALF + 1 - z) * scale
         for py in range(int(cy - 5), int(cy + 6)):
             for px in range(int(cx - 5), int(cx + 6)):

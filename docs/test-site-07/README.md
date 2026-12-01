@@ -1,7 +1,7 @@
 # Test Site 07
 
 A compact three-lane map for 6v6: a 1950s desert town built as a nuclear test site, in flat-shaded
-pastel low-poly. 120 x 90 m, one Unity unit per metre (x west to east, z south to north).
+muted low-poly in the shared [map palette](../gameplay/maps.md#map-style). 120 x 90 m, one Unity unit per metre (x west to east, z south to north).
 
 ![Top-down overview: team A spawns at the bottom (blue), team B at the top (red), free-for-all lane spawns in grey, capture points A, B and C in yellow](overview.png)
 
@@ -74,7 +74,8 @@ Walking distance from each team's spawns: A 54 / 60 m, B 50 / 45 m, C 58 / 55 m.
 ## Art and performance
 
 - Flat colours only (no textures except the diner's checker floor): about 35 shared URP Lit
-  materials with GPU instancing, in `Assets/Prefabs/Test Site 07/Materials`.
+  materials with GPU instancing, in `Assets/Prefabs/Test Site 07/Materials`. Their colours are
+  set in `Kit.cs` from the map palette; `python3 Tools/MapPalette/apply.py` copies them into the saved materials.
 - Every prefab's visual parts are merged into one mesh with one sub-mesh per material; collision is
   separate, as primitive box colliders on child objects. Everything static is marked for static
   batching, lightmapping and occlusion. About 1,900 objects, 81,000 triangles.

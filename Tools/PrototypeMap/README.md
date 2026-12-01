@@ -4,7 +4,7 @@ The Prototype map is an open arena in the spirit of Proving Ground: a grid floor
 three clear lanes split by two long walls, and a few blocks, crates and low walls for cover. It
 replaced the asset-pack map that was there before, whose corridors made it a maze.
 
-![Top-down: the south team's side in orange, the north team's in blue, spawn points as dots](preview.png)
+![Top-down: the south team's side in red, the north team's in blue, spawn points as dots](preview.png)
 
 ## Layout
 
@@ -17,7 +17,7 @@ replaced the asset-pack map that was there before, whose corridors made it a maz
 | Side lanes | x 14..40 and -40..-14 | At one end of each lane a perch 2.5 m up looking up the lane (the west lane's at the south end, the east lane's at the north), at the other a crate cluster and a wall breaking the long sight line; low walls near the middle |
 
 The south half is laid out, then placed again turned 180 degrees about the middle for the north
-half, so both teams get the same cover at the same distances. Orange is the south team's side,
+half, so both teams get the same cover at the same distances. Red is the south team's side,
 blue the north's, so you can tell which half you're in. 16 spawn points: 8 at each end, 2 of them
 up on the deck.
 

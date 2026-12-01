@@ -30,6 +30,28 @@ Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a 
 
 Generated files are checked in; edit the generator, not the output. `OfficeMapTests` and `PrototypeMapTests` check the generated data.
 
+## Map style
+
+Every stage uses one palette, derived from the UI palette ([ui-audio-visuals](ui-audio-visuals.md)). The values live in `Tools/MapPalette/palette.py` (sRGB hex).
+
+- **Neutrals carry the map.** Cool, navy-tinted greys from the UI ramp make up most surfaces: Ink #1E2835 (trim, window voids), Deep #2F3C4C (edges, asphalt), Slate #4A5869 (dark floors, roofs), Steel #6C7A8B (floors, metal), Mist #98A5B4 (cover, concrete), Haze #C3CCD6 (walls), Light #E3E8EE (landmarks, paint). Floors sit darker than walls.
+- **Earth tones** for natural materials, pulled toward the neutrals: sand, clay, brick, bone, moss, leaf, pine, wood, bark, burlap.
+- **Muted accents** give a district its identity: Teal #6FA6A4, Rose #B8726B, Ochre #CDAE6E, Navy #3E5A80, Glass #B8D3E0. Large surfaces stay under about 35% saturation and props under about 50%: saturated colour belongs to players, caps, effects and the UI.
+- **Reserved colours** never go on geometry: cyan #70CBFF ("you"), orange #FFA66C (opponents, and the enemy rim) and gold #FFDC80 (caps and rewards; objective markers excepted).
+- **Team sides** use muted team colours on large surfaces (Side Blue #4F76A8, Side Red #A85650) and the full team colours (#4D99FF, #FF594D) only on light strips. Colour-blind mode recolours players, not maps.
+- **Emissive:** Lamp #F4F8FC for panels and strips, Lamp Warm #FFE6B8 for streetlights and dials, neon only in Mint #75DFCA or Rose #F08CA0.
+
+Where each map gets it:
+
+| Map | How |
+| --- | --- |
+| Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. |
+| Test Site 07 | `Kit.cs` material specs; `python3 Tools/MapPalette/apply.py` writes them into the saved materials (a kit rebuild does the same). |
+| Downtown, Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
+| Office | Not yet converted (`Tools/OfficeMap` materials). |
+
+Lighting, fog, ambient colour and skyboxes are per scene and not part of the palette yet.
+
 ## Map features
 
 - Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks.
