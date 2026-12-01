@@ -612,14 +612,13 @@ jobs:
             fi
             sha256sum -- "${files[@]}" > SHA256SUMS.txt
           )
-      - name: Stage draft GitHub Release
+      - name: Create or reuse GitHub Release
         run: |
           tag="$GITHUB_REF_NAME"
+          # A release created in the GitHub UI is already public when its tag triggers CI.
+          # Reuse it without changing its title or notes. For tag-only pushes, create a draft.
           if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null); then
-            if [[ "$draft" != true ]]; then
-              echo '::error::Release already published; refusing to replace public assets.'
-              exit 1
-            fi
+            echo "Reusing existing release $tag (draft: $draft)."
           else
             flags=(--draft --verify-tag --generate-notes --title "Capshots $tag")
             [[ "$PRERELEASE" != true ]] || flags+=(--prerelease)
@@ -628,7 +627,7 @@ jobs:
           # Require an unchanged release configuration between attempts; fail rather than publish mixed assets.
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
           if [[ "$HAS_ANDROID" != true ]] && grep -Fxq "$BUILD_NAME-$VERSION-Android.apk" <<< "$assets"; then
-            echo '::error::Draft contains an Android APK from an earlier attempt. Review the draft before retrying.'
+            echo '::error::Release contains an Android APK but Android is disabled. Review the release before retrying.'
             exit 1
           fi
           gh release upload "$tag" release-assets/* --clobber
@@ -646,13 +645,22 @@ jobs:
           artifact_name: github-pages-${{ github.run_attempt }}
       - name: Finalize GitHub Release
         run: |
-          flags=(--draft=false)
-          if [[ "$PRERELEASE" == true ]]; then
-            flags+=(--prerelease --latest=false)
+          # Only publish drafts. Leave the metadata of an already-published release intact.
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft')
+          if [[ "$draft" == true ]]; then
+            flags=(--draft=false)
+            if [[ "$PRERELEASE" == true ]]; then
+              flags+=(--prerelease --latest=false)
+            else
+              flags+=(--latest)
+            fi
+            gh release edit "$GITHUB_REF_NAME" "${flags[@]}"
+          elif [[ "$draft" == false ]]; then
+            echo 'Release already public; assets are updated.'
           else
-            flags+=(--latest)
+            echo '::error::Unable to determine release draft status.'
+            exit 1
           fi
-          gh release edit "$GITHUB_REF_NAME" "${flags[@]}"
           {
             echo '## Published release'
             echo "- $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
