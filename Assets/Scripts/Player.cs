@@ -103,6 +103,7 @@ public class Player : NetworkBehaviour
     private Vector2 weaponTrail;
     private Manager manager;
     private Weapon weapon;
+    internal Weapon OwnWeapon => weapon;
     private Look look;
     private Pause pauseMenu;
     private Camera viewmodelCam;

@@ -45,7 +45,7 @@ public partial class Manager
             bool teammate = IsTeamMode && SameTeam(other.ActorId, me);
             if (!teammate)
             {
-                Weapon weapon = other.GetComponent<Weapon>();
+                Weapon weapon = other.OwnWeapon;
                 if (weapon == null || !weapon.RevealedOnMinimap) continue;
             }
             PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, teammate ? UITheme.HudAccent : UITheme.Opponent, false);

@@ -78,10 +78,16 @@ public class ShotEffects : MonoBehaviour
     // The kit shares one physics slab below its flat road, paint and sand meshes.
     public static Surface SurfaceAt(Collider collider, Vector3 point)
     {
-        if (collider == null || collider.gameObject.scene.name != "Test Site 07") return Surface.Default;
+        if (collider == null) return Surface.Default;
         ShotEffects fx = Instance;
         if (!fx.surfaces.TryGetValue(collider, out Surface surface))
         {
+            // Read once per collider: a scene's name is a new string each time
+            if (collider.gameObject.scene.name != "Test Site 07")
+            {
+                fx.surfaces.Add(collider, Surface.Default);
+                return Surface.Default;
+            }
             for (Transform t = collider.transform; t != null; t = t.parent)
             {
                 switch (t.name)

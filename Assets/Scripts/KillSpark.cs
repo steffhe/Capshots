@@ -47,6 +47,28 @@ public class KillSpark : MonoBehaviour
         spark.Build(push, color);
     }
 
+    private static Mesh cubeMesh;
+    private static Material cubeSource;
+
+    // A small unlit-by-shadow cube in the shared cap material, with no collider: sparks are spawned
+    // on every hit, and making a primitive (then destroying its collider) costs physics work each time
+    internal static Renderer NewSparkCube()
+    {
+        if (cubeMesh == null)
+        {
+            GameObject primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cubeMesh = primitive.GetComponent<MeshFilter>().sharedMesh;
+            cubeSource = primitive.GetComponent<Renderer>().sharedMaterial;
+            DestroyImmediate(primitive);
+        }
+        GameObject spark = new GameObject("Spark", typeof(MeshFilter), typeof(MeshRenderer));
+        spark.GetComponent<MeshFilter>().sharedMesh = cubeMesh;
+        MeshRenderer renderer = spark.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = PlayerCap.SharedMaterial(cubeSource);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return renderer;
+    }
+
     private void Build(Vector3 push, Color color)
     {
         Color bright = Color.Lerp(color, Color.white, 0.5f);
@@ -58,14 +80,17 @@ public class KillSpark : MonoBehaviour
         flash.intensity = flashIntensity;
         flash.shadows = LightShadows.None;
 
-        AudioSource source = gameObject.AddComponent<AudioSource>();
-        source.playOnAwake = false;
-        source.spatialBlend = 1f;
-        source.rolloffMode = AudioRolloffMode.Linear;
-        source.minDistance = 2f;
-        source.maxDistance = 40f;
-        source.dopplerLevel = 0f;
-        if (zap) source.PlayOneShot(ZapClip(), ZapVolume);
+        if (zap)
+        {
+            AudioSource source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 1f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.minDistance = 2f;
+            source.maxDistance = 40f;
+            source.dopplerLevel = 0f;
+            source.PlayOneShot(ZapClip(), ZapVolume);
+        }
 
         Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
         sparks = new Transform[sparkCount];
@@ -76,15 +101,10 @@ public class KillSpark : MonoBehaviour
 
         for (int i = 0; i < sparkCount; i++)
         {
-            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(spark.GetComponent<Collider>());
-            spark.name = "Spark";
+            Renderer renderer = NewSparkCube();
+            GameObject spark = renderer.gameObject;
             spark.transform.SetParent(transform, false);
             spark.transform.localPosition = Random.insideUnitSphere * 0.15f;
-
-            Renderer renderer = spark.GetComponent<Renderer>();
-            renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             // Mostly white-hot, a few in the player's colour
             Color c = i % 3 == 0 ? bright : new Color(1f, 0.95f, 0.8f);
             block.SetColor("_BaseColor", c);

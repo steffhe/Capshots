@@ -14,6 +14,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Office map:** optional baked floor (**Capshots → Bake Office Map**) enables baked lighting and occlusion culling.
 - **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera and the death camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
 - **Invisible overlays aren't drawn:** the full-screen damage flash and low-health edge cull themselves at alpha 0 (`cullTransparentMesh`).
+- **Sparks without physics:** hit, kill and neck sparks (`KillSpark.NewSparkCube`) are plain mesh objects sharing one cube mesh and material, never primitives with a collider; silent hit sparks get no `AudioSource`.
 - URP Forward+ rendering (`Assets/Settings/ForwardRenderer.asset`, `m_RenderingMode: 2`).
 
 ## UI (verified by reading the code; not profiled)
