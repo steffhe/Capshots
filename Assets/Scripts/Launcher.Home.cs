@@ -68,6 +68,7 @@ public partial class Launcher
         Text playTitle = UITheme.TextBand(heading, "Title", "PLAY", UITheme.MenuDisplaySize, UITheme.TextColor, 0f, 0f, 20f, 56f);
         UITheme.SetFont(playTitle, UITheme.FontRole.Display);
 
+        AddRejoinCard(anchor, ref index);
         quickPlayButton = HomeCard(anchor, ref index, "Quick Play", "Jump into a match, or start one with bots",
             UITheme.ButtonStyle.Primary, Join, QuickPlayHeight, 30);
 
@@ -243,6 +244,11 @@ public partial class Launcher
         if (topNav != null) topNav.Select(screen == 3 ? 0 : screen, false);
         if (profileCard != null) profileCard.gameObject.SetActive(home);
         if (unlockChip != null) unlockChip.gameObject.SetActive(home && unlockText != null && unlockText.text.Length > 0);
+        if (challengesCard != null)
+        {
+            challengesCard.gameObject.SetActive(home);
+            if (home) RefreshChallengesCard();
+        }
         if (topNav != null)
         {
             foreach (Button b in topNav.Buttons)
@@ -498,6 +504,9 @@ public partial class Launcher
                 }
             }
         }
+
+        // The rejoin offer runs out while the menu is open
+        if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);
 
         if (newCosmeticsTag != null)
         {

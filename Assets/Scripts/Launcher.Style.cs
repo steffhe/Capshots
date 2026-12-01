@@ -43,6 +43,7 @@ public partial class Launcher
         StyleColumn(tabCreate);
         MenuColumnMargin.Attach(canvas, tabMain, tabRooms, tabCreate);
         BuildProfileCard();
+        BuildChallengesCard();
         BuildRoomList();
         BuildCreateTab();
         RefreshProfileCard();
@@ -162,6 +163,7 @@ public partial class Launcher
             unlockText.text = next < 0 ? "" : $"NEXT COSMETIC UNLOCK  ·  <color={UITheme.Hex(UITheme.Reward)}>LVL {next}</color>";
             if (unlockChip != null && next < 0) unlockChip.gameObject.SetActive(false);
         }
+        RefreshChallengesCard();
     }
 
     #endregion
@@ -410,6 +412,7 @@ public partial class Launcher
     private static readonly string[] modeBlurbs =
     {
         "Every drone for itself", "Two teams, most kills", "Shoot off caps, grab them", "Climb the gun ladder", "Teams race for caps",
+        "Hold A, B and C to score",
     };
     private Button mapCard;
     private Button[] modeCards;
@@ -576,7 +579,7 @@ public partial class Launcher
     // Gun Game's hidden score slider are handled by RefreshWinBy.)
     private void RefreshCreateGroups()
     {
-        bool teams = currentmode == (int)MatchMode.TeamDeathmatch || currentmode == (int)MatchMode.TeamCapGrab;
+        bool teams = currentmode == (int)MatchMode.TeamDeathmatch || currentmode == (int)MatchMode.TeamCapGrab || currentmode == (int)MatchMode.Domination;
         bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
         if (rulesNote != null)
         {
@@ -586,6 +589,7 @@ public partial class Launcher
                 case MatchMode.CapGrab: rulesNote.text = $"Only lethal capshots drop caps · caps vanish after {Manager.CapLifetime:0} s"; break;
                 case MatchMode.GunGame: rulesNote.text = $"{GunGameRules.KillsPerStep} kills per gun form · grenade kills don't count"; break;
                 case MatchMode.TeamCapGrab: rulesNote.text = "Grab enemy caps to score · pick up a teammate's to deny"; break;
+                case MatchMode.Domination: rulesNote.text = $"Hold points A, B and C · each scores 1 a second · first to {DominationRules.ScoreToWin}"; break;
                 default: rulesNote.text = "Every drone for itself · each kill scores"; break;
             }
         }

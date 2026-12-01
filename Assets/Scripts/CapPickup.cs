@@ -1,21 +1,33 @@
 using UnityEngine;
 
 // A cap lying where a player died in Cap Grab (Manager.CapGrab.cs): their own hat, in their colour,
-// floating at head height and turning slowly over a glowing ring, with a column of light above it so
-// it can be found from across the map. It blinks for its last few seconds, then vanishes. Every
+// hovering low and turning slowly over a pool of light on the floor. The ring round it on the floor
+// marks where to step to take it and drains like a clock as its time runs out; a thin column of light
+// above it lets it be found from across the map. It blinks for its last few seconds, then vanishes. Every
 // client makes its own copy when the host says a cap dropped; the host decides who takes it.
-// On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and flutters
-// down to where it rests (the same path on every machine), and only then can it be taken.
+// On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and drifts
+// down to where it rests (the same path on every machine, Core/CapFlight). It can be taken in the
+// air too, by flying into it, a moment after it leaves the head.
 public class CapPickup : MonoBehaviour
 {
     public const float PickupRadius = 1.4f;
-    private const float FloatHeight = 0.9f;
+    // The cap's resting point (BasePosition, what the host measures pickups from) is this far above
+    // the floor (Player.GroundPosition, Manager.CapLanding); the floor marks sit that far below it
+    private const float GroundOffset = 0.4f;
+    // How high the hat hovers above its resting point
+    private const float FloatHeight = 0.3f;
+    // The floor ring, about where a drone's body comes within PickupRadius
+    private const float RingRadius = 1.2f;
+    private const int RingSegments = 64;
+    private const float BeamHeight = 3.6f;
     private const float BlinkTime = 3f;
     private const float CollectTime = 0.3f;
     // A cap shot off a head: how long it flies, how high above the head it goes, and how long the
     // ring and column of light take to come up once it lands
-    public const float FlightTime = 1.1f;
-    private const float FlightHeight = 2.6f;
+    public const float FlightTime = 1.35f;
+    private const float FlightHeight = 2.2f;
+    // How long after leaving the head it can be caught in the air (so the knock-off is seen first)
+    public const float CatchDelay = 0.15f;
     private const float AppearTime = 0.3f;
 
     public int Id { get; private set; }
@@ -26,10 +38,18 @@ public class CapPickup : MonoBehaviour
     public Transform Pivot => pivot;
     // Down where it can be taken (always, unless it was shot off a head and is still flying)
     public bool Landed => Time.time >= landsAt;
+    // Can be taken: landed, or flying for at least CatchDelay
+    public bool Catchable => Time.time >= launchedAt + CatchDelay;
+    // Where a player has to reach to take it: its resting point once landed, the flying hat before
+    public Vector3 PickupPoint => Landed || pivot == null ? BasePosition : pivot.position;
 
     private Transform pivot;
     private Renderer[] renderers;
     private LineRenderer beam, ring;
+    private Renderer pool;
+    // How much of the ring is drawn (the time left), so it's only rebuilt when that changes
+    private int ringShown = -1;
+    private float lifetime;
     private static Material markerMaterial;
     private float markerSize;
     private Light glow;
@@ -74,40 +94,79 @@ public class CapPickup : MonoBehaviour
         PlayerCap.Attach(pivot, color, false, hat);
 
         Color beamColor = mine ? Color.white : color;
-        ring = MarkerLine("Landing ring", color, Texture2D.whiteTexture);
-        ring.loop = true;
-        ring.positionCount = 48;
+        // On the floor: the ring to step into, a soft pool of light inside it
+        ring = MarkerLine("Pickup ring", color, Texture2D.whiteTexture);
         ring.alignment = LineAlignment.TransformZ;
         ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        ring.transform.localPosition = Vector3.up * 0.025f;
-        for (int i = 0; i < ring.positionCount; i++)
-        {
-            float angle = i * (2f * Mathf.PI / ring.positionCount);
-            ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * 0.66f);
-        }
-        ring.startWidth = ring.endWidth = 0.045f;
+        ring.transform.localPosition = Vector3.up * (0.03f - GroundOffset);
+        ring.startWidth = ring.endWidth = 0.06f;
+        DrawRing(1f);
 
-        // A soft shaft above the hat keeps its silhouette clear from the side.
+        pool = FloorPool(color);
+
+        // A thin shaft rising from just above the hat keeps it findable from across the map
         beam = MarkerLine("Pickup beacon", beamColor, HoverVisuals.GlowTexture());
         beam.positionCount = 2;
-        beam.transform.localPosition = Vector3.up * (FloatHeight + 0.5f);
+        beam.transform.localPosition = Vector3.up * (FloatHeight + 0.35f);
         beam.SetPosition(0, Vector3.zero);
-        beam.SetPosition(1, Vector3.up * 4.8f);
-        beam.startWidth = 0.65f;
-        beam.endWidth = 0.12f;
+        beam.SetPosition(1, Vector3.up * BeamHeight);
+        beam.startWidth = 0.35f;
+        beam.endWidth = 0.05f;
 
         glow = gameObject.AddComponent<Light>();
         glow.type = LightType.Point;
         glow.color = color;
-        glow.range = 3f;
-        glow.intensity = glowIntensity = 1.6f;
+        glow.range = 2.6f;
+        glow.intensity = glowIntensity = 1.4f;
         glow.shadows = LightShadows.None;
 
         renderers = GetComponentsInChildren<Renderer>(true);
     }
 
+    // The ring on the floor, drawn round 'share' of the way (1: a full circle), from the top clockwise
+    private void DrawRing(float share)
+    {
+        int segments = Mathf.Clamp(Mathf.CeilToInt(share * RingSegments), 0, RingSegments);
+        if (segments == ringShown) return;
+        ringShown = segments;
+        bool full = segments >= RingSegments;
+        ring.loop = full;
+        ring.positionCount = full ? RingSegments : segments + 1;
+        for (int i = 0; i < ring.positionCount; i++)
+        {
+            float angle = Mathf.PI / 2f - i * (2f * Mathf.PI / RingSegments);
+            ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * RingRadius);
+        }
+    }
+
+    // A flat quad on the floor painted with a round falloff (HoverVisuals.GlowTexture): a pool of light
+    private Renderer FloorPool(Color tint)
+    {
+        GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        disc.name = "Pickup pool";
+        // No collider: nothing should trip over it or be stopped by it
+        DestroyImmediate(disc.GetComponent<Collider>());
+        disc.transform.SetParent(transform, false);
+        disc.transform.localPosition = Vector3.up * (0.02f - GroundOffset);
+        disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        disc.transform.localScale = new Vector3(RingRadius * 2.2f, RingRadius * 2.2f, 1f);
+        Renderer r = disc.GetComponent<Renderer>();
+        r.sharedMaterial = markerMaterial;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        Color soft = new Color(tint.r, tint.g, tint.b, 0.45f);
+        block.SetTexture("_BaseMap", HoverVisuals.GlowTexture());
+        block.SetTexture("_MainTex", HoverVisuals.GlowTexture());
+        block.SetColor("_BaseColor", soft);
+        block.SetColor("_Color", soft);
+        block.SetColor("_EmissionColor", tint * 0.8f);
+        r.SetPropertyBlock(block);
+        return r;
+    }
+
     private void Launch(Vector3 from, float lifetime)
     {
+        this.lifetime = lifetime;
         flying = true;
         flightFrom = from;
         launchedAt = Time.time;
@@ -119,7 +178,7 @@ public class CapPickup : MonoBehaviour
         Vector3 axis = Vector3.Cross(Vector3.up, travel);
         tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, OwnerActor * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
-        ring.enabled = beam.enabled = false;
+        ring.enabled = beam.enabled = pool.enabled = false;
         glow.intensity = 0f;
         Fly(launchedAt);
     }
@@ -170,6 +229,7 @@ public class CapPickup : MonoBehaviour
         collectFrom = pivot.localPosition;
         if (beam != null) beam.enabled = false;
         ring.enabled = markerSize > 0f;
+        DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
         Destroy(gameObject, CollectTime);
     }
@@ -181,7 +241,10 @@ public class CapPickup : MonoBehaviour
         if (collectedAt >= 0f)
         {
             float t = Mathf.Clamp01((time - collectedAt) / CollectTime);
-            ring.transform.localScale = Vector3.one * (markerSize * (1f - t));
+            // The ring snaps in round the cap, the pool goes with it
+            float k = markerSize * (1f - t) * (1f - t);
+            ring.transform.localScale = Vector3.one * k;
+            pool.transform.localScale = new Vector3(RingRadius * 2.2f * k, RingRadius * 2.2f * k, 1f);
             pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
             pivot.localScale = Vector3.one * (0.7f * (1f - t));
             pivot.Rotate(0f, 720f * Time.deltaTime, 0f, Space.World);
@@ -201,16 +264,24 @@ public class CapPickup : MonoBehaviour
             Fly(landsAt);
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
-            ring.enabled = beam.enabled = true;
+            ring.enabled = beam.enabled = pool.enabled = true;
         }
         float landedFor = time - landsAt;
-        float rise = Mathf.SmoothStep(0f, 1f, landedFor / AppearTime);
+        // Landing: the ring springs out a little past its size and settles, with a flash of light
+        float s = Mathf.Clamp01(landedFor / AppearTime);
+        float rise = s >= 1f ? 1f : 1f - Mathf.Pow(1f - s, 3f) + Mathf.Sin(s * Mathf.PI) * 0.12f;
         float pulse = Mathf.Sin(landedFor * 3f);
-        markerSize = rise * (1f + 0.08f * pulse);
+        markerSize = rise;
         ring.transform.localScale = Vector3.one * markerSize;
-        beam.SetPosition(1, Vector3.up * (4.8f * rise));
-        beam.widthMultiplier = rise * (1f + 0.12f * pulse);
-        glow.intensity = glowIntensity * (1f + 0.15f * pulse + (1f - rise));
+        float poolSize = RingRadius * 2.2f * rise * (1f + 0.04f * pulse);
+        pool.transform.localScale = new Vector3(poolSize, poolSize, 1f);
+        beam.SetPosition(1, Vector3.up * (BeamHeight * Mathf.Min(1f, rise)));
+        beam.widthMultiplier = Mathf.Min(1f, rise) * (1f + 0.1f * pulse);
+        float flash = Mathf.Max(0f, 1f - landedFor / 0.5f);
+        glow.intensity = glowIntensity * (1f + 0.12f * pulse + 2f * flash);
+
+        // The ring drains like a clock as its time on the ground runs out (a full circle when it never does)
+        if (!float.IsInfinity(expiresAt) && lifetime > 0f) DrawRing(Mathf.Clamp01((expiresAt - time) / lifetime));
 
         if (time >= expiresAt)
         {
@@ -219,7 +290,7 @@ public class CapPickup : MonoBehaviour
         }
 
         // Turn and bob, like a hat on a hovering drone
-        pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin(landedFor * 2.2f) * 0.08f);
+        pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin(landedFor * 2.2f) * 0.05f);
         pivot.Rotate(0f, 70f * Time.deltaTime, 0f, Space.World);
 
         // Blink faster and faster in its last seconds

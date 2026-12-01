@@ -13,7 +13,7 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 | --- | --- |
 | Guns | `GunTests`, `GunBalanceTests`, `GunFormsTests`, `GunEnergyTests`, `GunTransformTests`, `GunDesignTests`, `GunSatelliteLayoutTests`, `ShotRulesTests` |
 | Network config | `NetworkConfigTests` (40 Hz tick, fire rates fit ticks, ≥ 400 ms hitbox buffer), `HitboxLayoutTests`, `InputRulesTests` |
-| Match | `GunGameRulesTests`, `KillStreaksTests`, `LobbyRulesTests`, `MatchAwardsTests`, `ModeOrderTests`, `RoomCodesTests`, `CapFlightTests`, `PlasmaGrenadeRulesTests` |
+| Match | `DominationRulesTests`, `QuickPlayRulesTests`, `ChallengesTests`, `GunGameRulesTests`, `KillStreaksTests`, `LobbyRulesTests`, `MatchAwardsTests`, `ModeOrderTests`, `RoomCodesTests`, `CapFlightTests`, `PlasmaGrenadeRulesTests` |
 | Bots / input | `BotLogicTests`, `AimAssistTests` |
 | Profile / cosmetics | `ProfileDataTests`, `HatsTests`, `FacesTests`, `FaceDesignsTests`, `SurfacePrintTests` |
 | Maps | `OfficeMapTests`, `PrototypeMapTests`, `BoundaryLayoutTests` |
@@ -27,6 +27,20 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 ## What needs manual play-testing
 
 Anything networked (prediction feel, hit registration under latency, host migration, bots in a full room), visuals, audio and UI layout. Test with at least two instances (see [unity-setup](unity-setup.md#testing-multiplayer-locally)); for browser-specific changes use the PR WebGL build.
+
+### Network checklist
+
+Run before a release that touches `Manager`, `Player`, `Weapon`, `NetworkSession` or bots, with a host and at least one client (one in the browser where possible), and `NetworkConditions` in `NetworkProjectConfig.fusion` turned on for some latency and loss:
+
+1. **Host leaves mid-match** in Cap Grab and in Domination (with bots): the client becomes host, the clock, scores, teams, bots, glass and Domination's points carry on.
+2. **Host leaves in warmup, countdown and results:** warmup starts over; results end the match for everyone.
+3. **Client drops** (kill the process or turn the network off until CONNECTION LOST): REJOIN MATCH appears in the menu; rejoining restores kills, deaths and team. Rejoin before the host has timed the old connection out too.
+4. **Rejoin after the match has ended:** THAT MATCH HAS ENDED, and the card is gone.
+5. **Quick play** with one Windows-hosted and one browser-hosted room open: it joins the Windows one.
+6. **Domination:** capture, contest (both teams on a point: no progress), neutralise and flip; the score limit and the time limit both end it; bots spread across the points.
+7. **Browser tab in the background** for a minute mid-match: it times out or carries on, and REJOIN works when it times out.
+
+Multiplayer Play Mode (`com.unity.multiplayer.playmode`) isn't in the project yet; adding it would let one editor run the host and clients for this list.
 
 ## Without a Unity editor (e.g. cloud sessions)
 

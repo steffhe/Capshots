@@ -61,7 +61,9 @@ public enum MatchMode
     // Everyone climbs the same ladder of gun forms, two kills on each (Manager.GunGame.cs)
     GunGame = 3,
     // Cap Grab in teams: a teammate's cap picked up is denied (Manager.CapGrab.cs)
-    TeamCapGrab = 4
+    TeamCapGrab = 4,
+    // Teams hold capture points A, B and C for score (Manager.Domination.cs)
+    Domination = 5
 }
 
 public enum GameState

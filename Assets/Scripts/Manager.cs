@@ -93,9 +93,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (Instance == this) Instance = null;
         StopReplay();
+        SavePlayTime();
         if (activeAwardsStage != null) Destroy(activeAwardsStage.gameObject);
         DestroyEndVolume();
         BotNavigation.Clear();
+        DestroyDominationPoints();
     }
 
     private void Start()
@@ -118,6 +120,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (NetworkSession.IsPractice(Runner) && gameObject.scene.path == RangeScenePath) BuildRange();
         InitializeUI();
+        BuildDominationPoints();
         MenuAudio.Create(playMusic: false);
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
@@ -133,6 +136,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             // Open again after the last map's results (a map voted for on the results screen)
             NetworkSession.SetOpen(Runner, true);
+            // After a host migration the new host may be on another platform (QuickPlayRules)
+            if (migrated != null) MarkHostPlatform();
             State = GameState.Waiting;
             MatchTime = matchlength;
             HostPlayer = Runner.LocalPlayer;
@@ -145,13 +150,15 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Tell the host our name and level for the scoreboard, and the hat everyone sees us in. After
         // a host migration, also who we were before, so the new host can give us our score back.
-        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, migrated != null ? migrated.localActor : -1);
+        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, migrated != null ? migrated.localActor : -1, PlayerKey);
+        NetworkSession.RememberRoom(Runner);
         GameSettings.HatChanged += SendHat;
         GameSettings.FaceChanged += SendFace;
         GameSettings.ColoursChanged += OnColoursChanged;
 
         state = State;
         currentMatchTime = MatchTime;
+        if (state == GameState.Playing) StartPlayTime();
         OnStatsChanged();
         RefreshTimerUI();
         // Glass already broken when joining a match in progress
@@ -195,6 +202,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;
         // Gun Game always ends at the top of the ladder (and maybe on time as well)
         if (mode == MatchMode.GunGame) killcount = GunGameRules.KillsToWin;
+        // Domination is won on team score, not kills: the room's number only says it isn't timed
+        if (mode == MatchMode.Domination && HasKillLimit) killcount = DominationRules.ScoreToWin;
     }
 
     private void Update()
@@ -220,6 +229,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
+        UpdateDomination();
         UpdateMinimap();
         UpdateLobby();
 
@@ -246,6 +256,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 case nameof(MatchTime): timeChanged = true; break;
                 case nameof(GlassPanes): glassChanged = true; break;
                 case nameof(VoteCounts): RefreshVotes(); break;
+                case nameof(TeamScores): RefreshScoreStrip(); break;
             }
         }
 
@@ -383,12 +394,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (myind >= 0 && playerInfo.Count > myind)
         {
-            myKills.text = $"{playerInfo[myind].kills} {ScoreWord}";
+            myKills.text = $"{playerInfo[myind].kills} {PlayerScoreWord}";
             myDeaths.text = $"{playerInfo[myind].deaths} DEATHS";
         }
         else
         {
-            myKills.text = $"0 {ScoreWord}";
+            myKills.text = $"0 {PlayerScoreWord}";
             myDeaths.text = "0 DEATHS";
         }
 
@@ -483,6 +494,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (!HasStateAuthority) return;
 
+        // Kept for a while in case they come back (a dropped connection; Manager.Rejoin.cs)
+        RememberDeparted(player);
         if (State != GameState.Ending) Stats.Remove(player);
         if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
@@ -532,7 +545,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     // Each player tells the host its name, level, hat and face once it has joined
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    private void RPC_Register(string username, int level, int hat, int face, int oldActor, RpcInfo info = default)
+    private void RPC_Register(string username, int level, int hat, int face, int oldActor, int playerKey, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         if (!Stats.ContainsKey(player)) AddPlayer(player);
@@ -546,6 +559,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         stats.Hat = (byte)Hats.Wearable(hat, level);
         stats.Face = (byte)Faces.Wearable(face, level);
         RestoreReturningPlayer(ref stats, oldActor);
+        if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
+        else if (playerKey != 0) playerKeys[player] = playerKey;
         Stats.Set(player, stats);
     }
 
@@ -623,6 +638,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
                     streaks.Clear();
                     awardCounts.Clear();
+                    departedPlayers.Clear();
+                    ResetDomination();
                     foreach (PlayerRef player in StatsKeys())
                     {
                         PlayerStats stats = Stats[player];
@@ -657,6 +674,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 break;
 
             case GameState.Playing:
+                // Domination's points score (and may end the match) once a second
+                DominationStep();
+                if (State != GameState.Playing) break;
                 // Won on kills only: the clock shows how long the match has been going
                 if (!HasTimeLimit)
                 {
@@ -796,6 +816,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private int HostTeamKills(int team)
     {
+        if (IsDomination) return DominationScore(team);
         int kills = 0;
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
@@ -845,7 +866,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool timeUp = HasTimeLimit && MatchTime <= 0;
 
         CaptureAwardWeapons();
-        AwardMatchXp();
+        TrackMatchFinished(AwardMatchXp());
 
         // Show the authoritative final clock during the last play.
         currentMatchTime = MatchTime;
@@ -883,6 +904,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     ShowMessage("FIGHT!");
                     Summary.Reset();
                 }
+                StartPlayTime();
                 break;
         }
     }
@@ -892,8 +914,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     public bool ShowDisconnected(ShutdownReason reason)
     {
         if (matchEnded) return false;
-        bool timedOut = reason == ShutdownReason.ConnectionTimeout || reason == ShutdownReason.PhotonCloudTimeout || reason == ShutdownReason.OperationTimeout;
-        ShowMessage(timedOut ? "CONNECTION LOST" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
+        ShowMessage(IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
         return true;
     }
 

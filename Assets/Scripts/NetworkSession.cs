@@ -9,6 +9,8 @@ using UnityEngine.SceneManagement;
 
 // Owns the Fusion NetworkRunner: the session lobby, hosting and joining matches, sending the
 // local player's input and leaving. Lives across scene loads; there is at most one runner at a time.
+// Quick play prefers matches hosted on Windows (QuickPlayRules), and a match lost to a dropped
+// connection can be rejoined from the menu for a few minutes (PendingRejoin).
 public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
@@ -28,6 +30,24 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static event Action<List<SessionInfo>> SessionListUpdated;
     // Joining the session lobby failed (no connection, or Photon unreachable): the menu says so and retries
     public static event Action LobbyFailed;
+
+    // The lobby's latest session list, for quick play to choose from
+    private static List<SessionInfo> lastSessions = new List<SessionInfo>();
+
+    // The room code of the match being played (set by Manager when it spawns), and a match whose
+    // connection dropped, which the menu offers to rejoin until RejoinWindow has passed
+    private static string currentRoom;
+    private static string rejoinRoom;
+    private static float rejoinUntil;
+    public const float RejoinWindow = 300f;
+    public static string PendingRejoin => rejoinRoom != null && Time.realtimeSinceStartup < rejoinUntil ? rejoinRoom : null;
+    public static void ClearRejoin() => rejoinRoom = null;
+    public static void RememberRoom(NetworkRunner r) => currentRoom = r != null && r.IsRunning && !r.IsSinglePlayer && r.SessionInfo.IsValid && RoomCodes.IsValid(r.SessionInfo.Name) ? r.SessionInfo.Name : null;
+
+    // A session property every host sets: 1 when it runs in a browser, whose players always go through
+    // Photon's relay, so quick play tries Windows hosts first
+    public const string BrowserHostProperty = "web";
+    public static int BrowserHostValue => Application.platform == RuntimePlatform.WebGLPlayer ? 1 : 0;
 
     private static NetworkSession Instance
     {
@@ -89,6 +109,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static async Task<StartGameResult> Host(int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
         StartGameResult result = null;
+        properties = properties != null ? new Dictionary<string, SessionProperty>(properties) : new Dictionary<string, SessionProperty>();
+        properties[BrowserHostProperty] = BrowserHostValue;
         // A code someone else's match already has: try another
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -103,10 +125,37 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the same map, mode, bots and limits would be found.)
     public static async Task<StartGameResult> JoinRandomOrHost(int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
+        // The best matches the room list knows of first (Windows hosts, then the fullest), at most two tries
+        List<string> best = QuickPlayRules.Order(QuickPlayRooms());
+        for (int i = 0; i < best.Count && i < 2; i++)
+        {
+            StartGameResult picked = await Start(GameMode.Client, best[i], 0, null, -1, false);
+            if (picked.Ok) return picked;
+        }
         StartGameResult joined = await Start(GameMode.Client, null, 0, null, -1, false);
         if (joined.Ok) return joined;
         Debug.Log($"No open match to join ({joined.ShutdownReason}): hosting one");
         return await Host(maxPlayers, properties, sceneIndex);
+    }
+
+    private static List<QuickPlayRules.Room> QuickPlayRooms()
+    {
+        List<QuickPlayRules.Room> rooms = new List<QuickPlayRules.Room>();
+        foreach (SessionInfo s in lastSessions)
+        {
+            if (s == null || !s.IsValid) continue;
+            var properties = s.Properties;
+            rooms.Add(new QuickPlayRules.Room
+            {
+                Name = s.Name,
+                Players = s.PlayerCount,
+                MaxPlayers = s.MaxPlayers,
+                Open = s.IsOpen && s.IsVisible,
+                BrowserHost = properties != null && properties.TryGetValue(BrowserHostProperty, out SessionProperty web) && (int)web != 0,
+                Lobby = properties != null && properties.TryGetValue("lobby", out SessionProperty lobby) && (int)lobby != 0,
+            });
+        }
+        return rooms;
     }
 
     // Joins the match with this room code
@@ -264,6 +313,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList)
     {
+        lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
         SessionListUpdated?.Invoke(sessionList);
     }
 
@@ -277,6 +327,14 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // Shutting down only the lobby runner (to start a match) needs nothing else
         if (SceneManager.GetActiveScene().buildIndex == MenuScene) return;
         Manager.ClearHostMigration();
+
+        // The connection dropped mid-match: the menu offers to go straight back in
+        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason))
+        {
+            rejoinRoom = currentRoom;
+            rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;
+        }
+        currentRoom = null;
 
         // The host left or the connection dropped: say so for a moment, then go back to the menu
         if (!leaving && Manager.Instance != null && Manager.Instance.ShowDisconnected(reason))

@@ -16,7 +16,8 @@ That file is generated. To change the map:
    It writes `Office.txt`, redraws `preview.png` (a top-down view, spawn points in red) and
    fails if a spawn point is off the floor or blocked. It also walks the floor on a 25 cm grid
    with the player's size and step height and notes any room (or the courtyard, or the garden
-   house) nobody can walk into. Today that's 44a and 58: their doors open onto a 24 cm gap.
+   house) nobody can walk into. Doors go on runs with at least 80 cm of corridor in front of them
+   (`DOOR_DEPTH`) when a room has one, so every room can be entered today.
 3. Optionally bake it in Unity: **Capshots → Bake Office Map** (`Assets/Editor/OfficeMapBaker.cs`).
    It builds the floor's meshes, colliders and signs with the same code that runs at load and saves
    them as a prefab (`Assets/Prefabs/Office Floor/`, with its meshes, materials and textures),
@@ -34,7 +35,8 @@ What the generator works out by itself:
 - Walls: each side of a room facing a corridor gets a glass wall with the frosted film, facing
   another room a solid partition, and on the outside of the building nothing (the outside wall
   with its windows is there).
-- Doors: on the longest corridor-facing side, in the middle (two doors on sides over 13 m).
+- Doors: on the longest corridor-facing side with room to walk in front of it, in the middle (two
+  doors on sides over 13 m).
 - Furniture: desk clusters that fit each office and keep clear of the doors, a table and chairs
   in meeting rooms, and so on. Corridor furniture is listed in `layout.py`.
 

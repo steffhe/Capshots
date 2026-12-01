@@ -51,7 +51,7 @@ The awards stage keeps its animated 3D drones, interaction and sequential reveal
 
 ### Main menu (`Launcher.Home`, `Launcher.Style`)
 
-A persistent top bar (wordmark, PLAY / CUSTOMIZE / SETTINGS tabs, profile with level and XP bar, next-unlock chip) over the live 3D drone and scenery, with a left gradient for contrast. The drone is shifted right to clear the menu cards. Home: a PLAY heading and vertical action cards, with QUICK PLAY primary, followed by Create Match, Join Match, Shooting Range (Range Tutorial until done) and Practice. Quit is hidden on WebGL. Create: a non-scrolling panel with mode cards above three columns (arena thumbnail and match name, RULES, BOTS); BACK and CREATE LOBBY stay visible in its footer. The complete panel scales to the available safe width and height. The groups follow the picked mode: the target reads kills or caps, Gun Game's ladder hides it, each group has a note on the mode's rules and bot behaviour, and BOT SKILL only shows while bots are on. Join: the room-code field and its status line come before the open match list.
+A persistent top bar (wordmark, PLAY / CUSTOMIZE / SETTINGS tabs, profile with level and XP bar, next-unlock chip) over the live 3D drone and scenery, with a left gradient for contrast. The drone is shifted right to clear the menu cards. Home: a PLAY heading and vertical action cards (REJOIN MATCH first for five minutes after a dropped connection), with QUICK PLAY primary, followed by Create Match, Join Match, Shooting Range (Range Tutorial until done) and Practice. Quit is hidden on WebGL. Create: a non-scrolling panel with mode cards above three columns (arena thumbnail and match name, RULES, BOTS); BACK and CREATE LOBBY stay visible in its footer. The complete panel scales to the available safe width and height. The groups follow the picked mode: the target reads kills or caps, Gun Game's ladder hides it, each group has a note on the mode's rules and bot behaviour, and BOT SKILL only shows while bots are on. Join: the room-code field and its status line come before the open match list. Under the next-unlock chip, the challenges card (`Launcher.Challenges`) lists the three daily challenges and the weekly one with progress bars, the hours until the next daily set, and a lifetime line (matches, win rate, K/D, time played).
 
 ### Customize (`CustomizeMenu`)
 
@@ -86,6 +86,7 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 
 - A start or join that fails (`LoadingScreen.Fail`) stays on the loading screen with the reason in red and PRESS ANY KEY TO CONTINUE, until a key, click, tap or controller button, or 8 seconds.
 - If the room list can't connect (`NetworkSession.LobbyFailed`), it says COULDN'T REACH THE MATCH SERVER and retries every 5 seconds; practice still works offline.
+- A match lost to a dropped connection says CONNECTION LOST · REJOIN FROM THE MENU; the menu's REJOIN MATCH card joins the same room code again (see [fusion.md](../networking/fusion.md#rejoining-after-a-dropped-connection)).
 
 ### Startup and audio
 

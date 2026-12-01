@@ -16,7 +16,9 @@ public partial class Manager
 
     public bool IsCapGrab => mode == MatchMode.CapGrab || mode == MatchMode.TeamCapGrab;
     // What the score counts, for the HUD, scoreboard and results
-    public string ScoreWord => IsCapGrab ? "CAPS" : "KILLS";
+    public string ScoreWord => IsCapGrab ? "CAPS" : IsDomination ? "POINTS" : "KILLS";
+    // What a player's own score counts (Domination scores teams; players still count kills)
+    public string PlayerScoreWord => IsDomination ? "KILLS" : ScoreWord;
 
     private readonly Dictionary<int, CapPickup> caps = new Dictionary<int, CapPickup>();
     // Host only: when each cap vanishes
@@ -75,7 +77,7 @@ public partial class Manager
         if (ownerActor == LocalActor) DeathCam.Follow(cap.Pivot);
     }
 
-    // Host only, every tick: the first living player on a cap takes it
+    // Host only, every tick: the first living player on a cap takes it, on the ground or in the air
     private void CheckCaps()
     {
         if (capExpiry.Count == 0) return;
@@ -91,13 +93,14 @@ public partial class Manager
                 done.Add(id);
                 continue;
             }
-            // Still flying off a head
-            if (!cap.Landed) continue;
+            // Just knocked off a head: a moment before it can be caught in the air
+            if (!cap.Catchable) continue;
+            Vector3 at = cap.PickupPoint;
 
             foreach (Player p in Player.All)
             {
                 if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
-                if (Vector3.Distance(p.transform.position, cap.BasePosition) > CapPickup.PickupRadius) continue;
+                if (Vector3.Distance(p.transform.position, at) > CapPickup.PickupRadius) continue;
 
                 // Its owner, or in teams a teammate, takes it back: denied
                 bool denied = p.ActorId == cap.OwnerActor || SameTeam(p.ActorId, cap.OwnerActor);
@@ -139,6 +142,7 @@ public partial class Manager
             {
                 AwardXp(xpPerCap, "CAP GRABBED", showAwardPopup: false);
                 FeedbackUI.Objective("CAP COLLECTED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+                TrackChallenge(ChallengeStat.CapsGrabbed);
             }
         }
         else if (ownerActor == me && !denied && counts)

@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Team modes (Team Deathmatch, Team Cap Grab): teams, team score and team colours. The team score on
+// Team modes (Team Deathmatch, Team Cap Grab, Domination): teams, team score and team colours. The team score on
 // the HUD is part of the score strip (Manager.ScoreStrip.cs).
 public partial class Manager
 {
     public MatchMode mode = MatchMode.FreeForAll;
-    public bool IsTeamMode => mode == MatchMode.TeamDeathmatch || mode == MatchMode.TeamCapGrab;
+    public bool IsTeamMode => mode == MatchMode.TeamDeathmatch || mode == MatchMode.TeamCapGrab || mode == MatchMode.Domination;
 
     // Blue against red, or against orange with the colour blind setting (GameSettings.Colourblind)
     private static readonly string[] StandardTeamNames = { "BLUE", "RED" };
@@ -52,8 +52,10 @@ public partial class Manager
         return teamA != teamB;
     }
 
+    // The team's score: its kills (caps in Team Cap Grab), or the points it has earned in Domination
     public int TeamKills(int team)
     {
+        if (IsDomination) return DominationScore(team);
         int kills = 0;
         foreach (PlayerInfo p in playerInfo)
         {

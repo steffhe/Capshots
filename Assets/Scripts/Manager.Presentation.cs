@@ -74,6 +74,7 @@ public partial class Manager
         string rules = "";
         if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
+        if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
 
         RectTransform root = BuildMapIntro(LoadingScreen.ModeName((int)mode), CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);
         group.alpha = 0f;
@@ -209,7 +210,7 @@ public partial class Manager
         StopReplay();
         FeedbackUI.ClearCombat();
         // A cinematic band: why it ended over MATCH COMPLETE, before the final replay and results
-        RectTransform announcement = BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : "KILL LIMIT REACHED");
+        RectTransform announcement = BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
@@ -359,7 +360,7 @@ public partial class Manager
     // The banner's words for the local player
     private void DescribeResult(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
-        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : "KILL LIMIT REACHED";
+        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;
         Color lose = new Color(1f, 0.42f, 0.38f);
 
