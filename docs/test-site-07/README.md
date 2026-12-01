@@ -78,8 +78,8 @@ Walking distance from each team's spawns: A 54 / 60 m, B 50 / 45 m, C 58 / 55 m.
   set in `Kit.cs` from the map palette; `python3 Tools/MapPalette/apply.py` copies them into the saved materials.
 - Every prefab's visual parts are merged into one mesh with one sub-mesh per material; collision is
   separate, as primitive box colliders on child objects. Everything static is marked for static
-  batching, lightmapping and occlusion. About 1,900 objects, 81,000 triangles. Build-time static batching
-  is off for WebGL, so `MapBatching` combines the `Map` object at load instead.
+  batching, lightmapping and occlusion. About 1,900 objects, 81,000 triangles. Static batching is on for
+  WebGL too; small props (under 1.2 m) cast no shadows (`MapShadows`).
 - Reused from the SimplePoly Town Pack: the dumpster, electrical panel and AC unit.
 - Lighting: one real-time sun (mixed: baked bounce light, real-time shadows), trilight ambient,
   light fog, a light probe grid. The lighting settings (`Test Site 07 Lighting`) are ready for a

@@ -127,7 +127,10 @@ public class OfficeMap : MonoBehaviour
                 material = new Material(glowTemplate);
                 break;
             default:
-                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                // Simple Lit: flat colours and patterns need no PBR, and it is much cheaper per pixel in
+                // the browser (already in the build through the town pack's material); Lit if missing
+                Shader lit = Shader.Find("Universal Render Pipeline/Simple Lit");
+                if (lit == null) lit = Shader.Find("Universal Render Pipeline/Lit");
                 // The fallback is the glow material with its glow turned off below
                 material = lit != null ? new Material(lit) : new Material(glowTemplate);
                 material.DisableKeyword("_EMISSION");
