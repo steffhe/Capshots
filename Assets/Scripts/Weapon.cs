@@ -16,7 +16,8 @@ using Fusion;
 // Firing, energy and switching run in FixedUpdateNetwork from the player's input: the host decides
 // what is hit (with lag compensation, so shots are checked against where targets were on the
 // shooter's screen) and the shooter's own game predicts the rest, so shooting feels instant. Laser
-// beams, sounds and the gun model are local presentation.
+// beams, sounds and the gun model are local presentation. Host-confirmed shots reveal the shooter
+// on opponents' minimaps for three seconds through replicated state, not the cosmetic shot RPC.
 public class Weapon : NetworkBehaviour
 {
     #region Variables
@@ -89,6 +90,7 @@ public class Weapon : NetworkBehaviour
     // Not while swapping the energy cell (the gun is tipped over) or changing form
     public bool isAiming => Object != null && Object.IsValid && Aiming && !ReloadTimer.IsRunning && !MorphTimer.IsRunning;
     public float CellSwapTime => cellSwapTime;
+    public bool RevealedOnMinimap => Object != null && Object.IsValid && !MinimapReveal.ExpiredOrNotRunning(Runner);
 
     // How far through a reload this player is (0 to 1), or -1 when not reloading. For the reload animation.
     public float ReloadProgress
@@ -127,6 +129,7 @@ public class Weapon : NetworkBehaviour
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     // Counts every shot, so each one gets its own (but on every machine the same) random spread
     [Networked] private int ShotCount { get; set; }
+    [Networked] private TickTimer MinimapReveal { get; set; }
     // Running for a moment after spawning. A first change of form in that time, before any shot, that
     // the player's game marks as the starting form picked in the settings (InputButton.StartingForm)
     // happens instantly; a change the player picks always transforms.
@@ -627,6 +630,8 @@ public class Weapon : NetworkBehaviour
         RegenDelay = TickTimer.CreateFromSeconds(Runner, regenDelay);
         FireCooldown = TickTimer.CreateFromSeconds(Runner, gun.fireRate);
         ShotCount++;
+        if (HasStateAuthority && Runner.IsForward)
+            MinimapReveal = TickTimer.CreateFromSeconds(Runner, 3f);
 
         // Shooting gives up spawn protection
         player.EndSpawnProtection();

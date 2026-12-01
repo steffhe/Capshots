@@ -5,7 +5,7 @@ using UnityEngine.UI;
 // the Manager's intro, popup and match end. Local presentation only.
 //  - Dark navy surfaces (#101B29) with a short accent bar: blue for the interface and you, gold for
 //    cap shots and achievements, red for death and danger. The countdown's bar sits at the bottom.
-//  - The logo's curved four-point sparkle (the same outline as CapshotBurst's star), a shield symbol,
+//  - The logo's curved four-point sparkle, a shield symbol,
 //    soft radial shadows (contrast without a box) and cinematic bands that fade out at both ends.
 // Each kind of announcement has its own screen region, so they never pile up on each other:
 //  - top centre: the score strip, then streak / multi-kill callouts and the countdown
@@ -32,10 +32,12 @@ public static partial class UITheme
 
     #region Sprites
 
-    private static Sprite sparkle, shieldIcon, radialShade, cinemaBand;
+    private static Sprite sparkle, sparkleTrio, shieldIcon, radialShade, cinemaBand;
 
-    // The Capshot logo's four-point sparkle, white (tint it with the image colour)
-    public static Sprite Sparkle => sparkle != null ? sparkle : (sparkle = RasterShape("UITheme Sparkle", 128, CapshotBurst.StarOutline(16)));
+    // The Capshot logo's four-point sparkle
+    public static Sprite Sparkle => sparkle != null ? sparkle : (sparkle =
+        Resources.Load<Sprite>("UI/CapshotIcon") ?? RasterShape("UITheme Sparkle", 128, CapshotBurst.StarOutline(16)));
+    public static Sprite SparkleTrio => sparkleTrio != null ? sparkleTrio : (sparkleTrio = Resources.Load<Sprite>("UI/CapshotSparkleTrio"));
 
     // A shield: flat top, straight sides curving to a point
     public static Sprite ShieldIcon => shieldIcon != null ? shieldIcon : (shieldIcon = RasterShape("UITheme Shield", 64, ShieldOutline()));

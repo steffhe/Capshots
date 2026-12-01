@@ -15,8 +15,7 @@ public partial class Launcher
     private const float RoomListWidth = ColumnWidth;
     private const float RoomRowHeight = 58f;
     private const float RoomListMaxHeight = 340f;
-    // The create tab's option rows are a little shorter, to fit its three groups
-    private const float CreateRowHeight = 44f;
+    private const float CreateRowHeight = 56f;
     // Extra space above Back, so it's never hit by mistake at the end of a list
     private const float BackGap = 10f;
     // Each tab's column is raised this much from where the scene has it: the scene left about 290
@@ -401,13 +400,12 @@ public partial class Launcher
 
     #region Create tab
 
-    // The create tab, wider than the other columns: a title, the game modes as cards (each saying
-    // what it is, the picked one outlined), the arena as a card with its thumbnail, then the rules and
-    // the bots side by side, the match's name, and CREATE LOBBY. The map and mode selector rows from
+    // A non-scrolling setup panel: mode cards above the arena/name, rules and bots columns, with
+    // Back and Create always visible in the footer. The map and mode selector rows from
     // the scene are kept, hidden, as the pickers' labels (mapValue / modeValue).
-    private const float CreateWidth = 620f;
-    private const float ModeCardHeight = 70f;
-    private const float MapCardHeight = 168f;
+    private const float CreateWidth = 940f;
+    private const float ModeCardHeight = 64f;
+    private const float MapCardHeight = 140f;
     private const float CreatePadding = 16f;
     private static readonly string[] modeBlurbs =
     {
@@ -415,7 +413,7 @@ public partial class Launcher
     };
     private Button mapCard;
     private Button[] modeCards;
-    private RectTransform createScroll;
+    private RectTransform createPanel;
     private readonly Vector3[] createCorners = new Vector3[4];
 
     private void BuildCreateTab()
@@ -448,7 +446,7 @@ public partial class Launcher
         }
 
         int index = 0;
-        RectTransform title = WideBlock(anchor, "Title", index++, 44f);
+        RectTransform title = WideBlock(anchor, "Title", index++, 40f);
         Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
         titleText.text = "CREATE MATCH";
@@ -467,11 +465,17 @@ public partial class Launcher
             modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 16);
         }
 
-        WideCaption(anchor, index++, "ARENA");
-        mapCard = UITheme.NewCard(anchor, maps[currentmap].name, "CHANGE ARENA", UITheme.ButtonStyle.Secondary, ChangeMap, MapCardHeight,
+        const float arenaWidth = 300f, gap = 20f;
+        float groupWidth = CreateWidth - arenaWidth - gap;
+        float half = (groupWidth - gap) / 2f;
+        float groupHeight = 18f + 3f * (CreateRowHeight + 6f) + 4f + GroupNoteHeight;
+        RectTransform setup = WideBlock(anchor, "Setup", index++, groupHeight);
+        Text arenaHeading = UITheme.NewText("Arena Heading", setup, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
+        UITheme.Place(arenaHeading.rectTransform, new Vector2(0f, 1f), Vector2.zero, new Vector2(arenaWidth, 18f));
+        UITheme.SectionHeader(arenaHeading, "ARENA");
+        mapCard = UITheme.NewCard(setup, maps[currentmap].name, "CHANGE", UITheme.ButtonStyle.Secondary, ChangeMap, MapCardHeight,
             null, false);
-        mapCard.transform.SetSiblingIndex(index++);
-        ((RectTransform)mapCard.transform).sizeDelta = new Vector2(CreateWidth, MapCardHeight);
+        UITheme.Place((RectTransform)mapCard.transform, new Vector2(0f, 1f), new Vector2(0f, -24f), new Vector2(arenaWidth, MapCardHeight));
         Image artFrame = UITheme.NewImage("Art", mapCard.transform, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Stretch(artFrame.rectTransform);
         artFrame.rectTransform.offsetMin = new Vector2(6f, 6f);
@@ -493,9 +497,8 @@ public partial class Launcher
         mapChange.color = UITheme.AccentText;
 
         // Rules and bots, side by side, each with a note on how the picked mode plays
-        const float gap = 20f;
-        float half = (CreateWidth - gap) / 2f;
-        RectTransform groups = WideBlock(anchor, "Groups", index++, 18f + 3f * (CreateRowHeight + 6f) + 4f + GroupNoteHeight);
+        RectTransform groups = UITheme.NewRect("Groups", setup);
+        UITheme.Place(groups, new Vector2(0f, 1f), new Vector2(arenaWidth + gap, 0f), new Vector2(groupWidth, groupHeight));
         Transform sliderRow = killsToWinSlider != null ? killsToWinSlider.transform.parent : null;
         Transform playersRow = maxPlayersSlider != null ? maxPlayersSlider.transform.parent : null;
         RectTransform rules = GroupColumn(groups, "RULES", 0f, half, RowOf(winByValue), sliderRow, playersRow);
@@ -506,7 +509,8 @@ public partial class Launcher
         // The match's name
         if (roomnameField != null)
         {
-            RectTransform card = WideBlock(anchor, "Name Card", index++, 62f);
+            RectTransform card = UITheme.NewRect("Name Card", setup);
+            UITheme.Place(card, new Vector2(0f, 1f), new Vector2(0f, -MapCardHeight - 40f), new Vector2(arenaWidth, 62f));
             Text caption = Caption(tabCreate.transform.Find("CreateTesxt"), "MATCH NAME");
             if (caption != null)
             {
@@ -520,41 +524,43 @@ public partial class Launcher
             roomnameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
         }
 
+        RectTransform actions = WideBlock(anchor, "Actions", index++, 52f);
         Transform create = anchor.Find("Create");
         if (create != null)
         {
-            create.SetSiblingIndex(index++);
-            ((RectTransform)create).sizeDelta = new Vector2(CreateWidth, 60f);
+            create.SetParent(actions, false);
+            UITheme.Row((RectTransform)create, 0f, 52f, 0.24f, 1f);
             UITheme.StyleButton(create.GetComponent<Button>(), UITheme.ButtonStyle.Primary, 22);
             Text label = create.GetComponentInChildren<Text>();
             if (label != null) label.text = "CREATE LOBBY";
         }
-        GapBeforeBack(tabCreate);
         Transform back = anchor.Find("Back");
-        if (back != null) ((RectTransform)back).sizeDelta = new Vector2(CreateWidth, 48f);
+        if (back != null)
+        {
+            back.SetParent(actions, false);
+            UITheme.Row((RectTransform)back, 0f, 52f, 0f, 0.22f);
+        }
 
-        // Keep the larger arena art and all match options reachable on shorter windows.
         var children = new System.Collections.Generic.List<Transform>();
         foreach (Transform child in anchor) children.Add(child);
-        ScrollRect scroll = UITheme.NewScroll(anchor, out RectTransform content, UITheme.Space2);
-        createScroll = (RectTransform)scroll.transform;
-        createScroll.pivot = new Vector2(0f, 1f);
-        UITheme.Size(scroll, 700f, CreateWidth + CreatePadding * 2f);
-        Image scrollBackground = scroll.GetComponent<Image>();
-        UITheme.Round(scrollBackground, UITheme.PanelRadius);
-        scrollBackground.color = UITheme.Panel;
-        VerticalLayoutGroup stack = content.GetComponent<VerticalLayoutGroup>();
+        Image panel = UITheme.NewImage("Match Setup", anchor, UITheme.Panel, UITheme.PanelRadius);
+        createPanel = panel.rectTransform;
+        createPanel.pivot = new Vector2(0f, 1f);
+        UITheme.Size(panel, 672f, CreateWidth + CreatePadding * 2f);
+        VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.spacing = UITheme.Space2;
         stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
+        stack.childAlignment = TextAnchor.UpperLeft;
         stack.childControlWidth = stack.childControlHeight = false;
         stack.childForceExpandWidth = stack.childForceExpandHeight = false;
-        foreach (Transform child in children) child.SetParent(content, false);
+        foreach (Transform child in children) child.SetParent(createPanel, false);
 
         RefreshModeCards();
         RefreshMapCard();
         RefreshCreateGroups();
     }
 
-    private const float GroupNoteHeight = 36f;
+    private const float GroupNoteHeight = 54f;
     private Text rulesNote, botsNote;
 
     private static Text GroupNote(RectTransform column, float width)
@@ -664,7 +670,7 @@ public partial class Launcher
 
     private static Transform RowOf(Text label) => label != null ? label.transform.parent : null;
 
-    // A slider row in the create tab: name on the left, slider, value on the right
+    // A slider row in the create tab: label and readout above a full-width settings-style slider.
     private static void StyleSliderRow(RectTransform row, float height = RowHeight)
     {
         row.sizeDelta = new Vector2(ColumnWidth, height);
@@ -678,16 +684,17 @@ public partial class Launcher
             UITheme.StyleText(name, 15, UITheme.MutedText, TextAnchor.MiddleLeft);
             name.text = name.text.Trim();
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UITheme.Stretch(name.rectTransform);
-            name.rectTransform.anchorMax = new Vector2(0.45f, 1f);
-            name.rectTransform.offsetMin = new Vector2(16f, 0f);
+            UITheme.Row(name.rectTransform, 4f, 22f, 0f, 0.7f);
+            name.rectTransform.offsetMin = new Vector2(16f, name.rectTransform.offsetMin.y);
         }
 
         Slider slider = row.GetComponentInChildren<Slider>(true);
         if (slider != null)
         {
-            // A little left of centre, leaving room on the right for a value like "20 MIN"
-            UITheme.Place((RectTransform)slider.transform, new Vector2(0.5f, 0.5f), new Vector2(18f, 0f), new Vector2(92f, 20f));
+            RectTransform control = (RectTransform)slider.transform;
+            UITheme.Row(control, 28f, 20f);
+            control.offsetMin = new Vector2(16f, control.offsetMin.y);
+            control.offsetMax = new Vector2(-16f, control.offsetMax.y);
             UITheme.StyleSlider(slider);
         }
 
@@ -695,8 +702,9 @@ public partial class Launcher
         if (value != null)
         {
             UITheme.StyleText(value, 18, UITheme.TextColor, TextAnchor.MiddleRight);
-            UITheme.Place(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(40f, 30f));
-            // "20 MIN" is wider than the box: it grows to the left
+            UITheme.SetFont(value, UITheme.FontRole.Data);
+            UITheme.Row(value.rectTransform, 4f, 22f, 0.7f, 1f);
+            value.rectTransform.offsetMax = new Vector2(-16f, value.rectTransform.offsetMax.y);
             value.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
     }

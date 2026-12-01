@@ -339,7 +339,9 @@ public static partial class UITheme
     public static void IsolateCanvas(Transform part)
     {
         if (part == null || part.GetComponent<Canvas>() != null) return;
-        part.gameObject.AddComponent<Canvas>();
+        Canvas parent = part.GetComponentInParent<Canvas>(true);
+        Canvas canvas = part.gameObject.AddComponent<Canvas>();
+        if (parent != null) canvas.referencePixelsPerUnit = parent.referencePixelsPerUnit;
     }
 
     public static readonly Vector2 TimerSize = new Vector2(168f, 46f);
@@ -462,31 +464,24 @@ public static partial class UITheme
 
     #region Pause menu
 
-    // Lightly dims the match behind the menu (darker behind the button column on the left) and styles
-    // its buttons: RESUME primary, LEAVE MATCH as a
-    // danger button, the rest secondary, all one text size. It fades in as it opens. The settings
-    // panel copies the pause menu's button, slider and label, so it picks up this style too.
+    // A clean button card beside the match summary, fitted together to the safe area by Pause.
+    // Settings and Customize keep using the original controls as templates.
     public static void StylePause(Transform pause)
     {
         if (pause == null || pause.childCount == 0) return;
         UseFontIn(pause.root);
         Transform anchor = pause.GetChild(0);
+        Stretch((RectTransform)pause);
+        Stretch((RectTransform)anchor);
         Reveal(anchor.gameObject);
 
-        // The match stays visible: a light navy wash, darker behind the button column on the left
         Image overlay = anchor.Find("Overlay")?.GetComponent<Image>();
         if (overlay != null)
         {
             Color wash = Backdrop;
-            wash.a = 0.35f;
+            wash.a = 0.6f;
             overlay.color = wash;
-            if (anchor.Find("Gradient") == null)
-            {
-                Color shade = Backdrop;
-                shade.a = 0.85f;
-                Image gradient = NewGradient(anchor, Vector2.left, shade, 760f);
-                gradient.transform.SetSiblingIndex(overlay.transform.GetSiblingIndex() + 1);
-            }
+            Stretch(overlay.rectTransform);
         }
 
         Transform buttons = anchor.Find("Buttons");
@@ -495,36 +490,35 @@ public static partial class UITheme
             VerticalLayoutGroup layout = buttons.GetComponent<VerticalLayoutGroup>();
             if (layout != null)
             {
-                layout.spacing = 12f;
-                layout.childForceExpandHeight = false;
+                layout.spacing = 8f;
+                layout.padding = new RectOffset(24, 24, 24, 24);
+                layout.childAlignment = TextAnchor.UpperLeft;
+                layout.childControlWidth = layout.childControlHeight = false;
+                layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             }
-            // The column is 300 wide and starts at the holder's left edge (upper-left layout): pin
-            // the holder to the screen's left, clear of the match summary card on the right
             RectTransform holder = (RectTransform)buttons;
-            float width = holder.rect.width;
-            holder.anchorMin = new Vector2(0f, holder.anchorMin.y);
-            holder.anchorMax = new Vector2(0f, holder.anchorMax.y);
-            holder.pivot = new Vector2(0f, holder.pivot.y);
-            holder.sizeDelta = new Vector2(width, holder.sizeDelta.y);
-            holder.anchoredPosition = new Vector2(120f, holder.anchoredPosition.y);
+            Place(holder, new Vector2(0.5f, 0.5f), new Vector2(-244f, 0f), new Vector2(360f, 560f));
+            Image plate = buttons.GetComponent<Image>();
+            if (plate == null) plate = buttons.gameObject.AddComponent<Image>();
+            PanelChrome(plate, false);
 
             Text title = buttons.Find("Logo")?.GetComponent<Text>();
             if (title != null)
             {
-                StyleText(title, MenuDisplaySize, TextColor, TextAnchor.MiddleLeft);
+                StyleText(title, 48, TextColor, TextAnchor.UpperLeft);
                 SetFont(title, FontRole.Display);
                 title.text = "PAUSED";
-                title.rectTransform.sizeDelta = new Vector2(300f, 120f);
+                title.rectTransform.sizeDelta = new Vector2(312f, 90f);
                 Text note = NewText("Pause Note", title.transform, MenuCaptionSize, MutedText, TextAnchor.LowerLeft);
                 note.text = "THE ONLINE MATCH CONTINUES";
-                Place(note.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 4f), new Vector2(300f, 24f));
+                Place(note.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 8f), new Vector2(312f, 20f));
             }
 
             foreach (Transform child in buttons)
             {
                 Button button = child.GetComponent<Button>();
                 if (button == null) continue;
-                ((RectTransform)child).sizeDelta = new Vector2(300f, 52f);
+                ((RectTransform)child).sizeDelta = new Vector2(312f, 48f);
                 // "Button (1)" is Resume, "Button" is Quit (leave the match)
                 ButtonStyle style = child.name == "Button (1)" ? ButtonStyle.Primary : child.name == "Button" ? ButtonStyle.Danger : ButtonStyle.Secondary;
                 StyleButton(button, style, 20);

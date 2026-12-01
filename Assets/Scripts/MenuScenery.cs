@@ -8,7 +8,8 @@ using UnityEngine.Rendering.Universal;
 // mouse, and a player model that breathes and glances towards the cursor (held still with
 // GameSettings.ReducedMotion). Built at runtime by
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
-// in Customize, with its hand-orbs and floating pieces, as in a match. Behind it, three bots fight
+// in Customize, with its hand-orbs and floating pieces, as in a match, shifted right to clear the
+// menu cards. Behind it, three bots fight
 // (MenuBattle).
 public class MenuScenery : MonoBehaviour
 {
@@ -77,6 +78,11 @@ public class MenuScenery : MonoBehaviour
             model = gunOwner;
             modelRotation = model.rotation;
             modelPosition = model.position;
+        }
+        if (model != null && cam != null)
+        {
+            modelPosition += cam.right * 0.65f;
+            model.position = modelPosition;
         }
         HoldStartingGun();
         GameSettings.StartingGunChanged += HoldStartingGun;

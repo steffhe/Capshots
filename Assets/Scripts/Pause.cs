@@ -4,9 +4,10 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // The in-match menu (the Pause prefab in each map scene). It doesn't pause the match, which carries
-// on behind it, lightly dimmed: a button column on the left (RESUME, Settings and Customize
+// on behind it, dimmed: a button card on the left (RESUME, Settings and Customize
 // (SettingsMenu adds them), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
-// the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Leaving
+// the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Both
+// cards fit together inside the safe area, including shorter windows and range options. Leaving
 // asks first (MenuDialog). Styled by UITheme.StylePause; opened with Esc / Start by Player while alive
 // and by this script while dead or on the end screens. Local only: Ready goes to the host by RPC
 // (Manager.ToggleReady); Start is only shown to the host and runs there (Manager.ForceStart).
@@ -97,6 +98,27 @@ public class Pause : MonoBehaviour
 
     private bool MatchEnded => manager != null && (manager.Ending || manager.MatchOver);
 
+    private void LateUpdate()
+    {
+        if (!paused || PanelOpen() || summaryCard == null) return;
+        RectTransform anchor = (RectTransform)transform.GetChild(0);
+        RectTransform buttons = anchor.Find("Buttons") as RectTransform;
+        if (buttons == null) return;
+
+        float height = UnityEngine.UI.LayoutUtility.GetPreferredHeight(buttons);
+        buttons.sizeDelta = new Vector2(360f, height);
+        float tallest = Mathf.Max(height, summaryCard.rect.height);
+        Canvas canvas = anchor.GetComponentInParent<Canvas>().rootCanvas;
+        Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        Rect safe = Screen.safeArea;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(anchor, safe.center, camera, out Vector2 centre)) return;
+        float fit = Mathf.Clamp(Mathf.Min((safe.width - 64f) / (848f * anchor.lossyScale.x),
+            (safe.height - 128f) / (tallest * anchor.lossyScale.y)), 0.01f, 1f);
+        buttons.localScale = summaryCard.localScale = new Vector3(fit, fit, 1f);
+        buttons.anchoredPosition = centre + new Vector2(-244f * fit, 0f);
+        summaryCard.anchoredPosition = centre + new Vector2(204f * fit, 0f);
+    }
+
     private void OnDestroy()
     {
         Browser.SetLeaveWarning(false);
@@ -112,8 +134,8 @@ public class Pause : MonoBehaviour
         Transform panel = transform.GetChild(0);
         Transform buttons = panel.Find("Buttons");
         Transform logo = buttons != null ? buttons.Find("Logo") : null;
-        UnityEngine.UI.Text text = UITheme.NewText("Room Code", buttons != null ? buttons : panel, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
-        text.rectTransform.sizeDelta = new Vector2(300f, 36f);
+        UnityEngine.UI.Text text = UITheme.NewText("Room Code", buttons != null ? buttons : panel, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
+        text.rectTransform.sizeDelta = new Vector2(312f, 28f);
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         if (logo != null) text.transform.SetSiblingIndex(logo.GetSiblingIndex() + 1);
         else UITheme.Place(text.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(800f, 32f));
@@ -128,6 +150,7 @@ public class Pause : MonoBehaviour
         UnityEngine.UI.Text label;
         UnityEngine.UI.Button button = CopyMenuButton(buttons, "Invite", index, out label);
         if (button == null) return;
+        ((RectTransform)button.transform).sizeDelta = new Vector2(312f, 40f);
         const string idle = "COPY INVITE LINK";
         label.text = idle;
         button.onClick.AddListener(() =>
@@ -306,6 +329,7 @@ public class Pause : MonoBehaviour
     // players) and the input hint along the bottom. Read from Manager's presentation; refreshed a
     // few times a second while the menu is open, and hidden while Settings or Customize is.
     private GameObject summaryLayer;
+    private RectTransform summaryCard;
     private UnityEngine.UI.Text summaryMode, summaryMap, summaryClock, summaryScore, summaryGoal, summaryPlayers;
     private GameObject clockRow, scoreRow, goalRow;
     private float summaryRefreshAt;
@@ -322,18 +346,20 @@ public class Pause : MonoBehaviour
         float art = 150f;
         UnityEngine.UI.Image card = UITheme.NewImage("Card", layer, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card);
-        UITheme.Place(card.rectTransform, new Vector2(1f, 0.5f), new Vector2(-120f, 0f), new Vector2(width, art + 290f));
+        summaryCard = card.rectTransform;
+        UITheme.Place(summaryCard, new Vector2(0.5f, 0.5f), new Vector2(204f, 0f), new Vector2(width, art + 290f));
 
         Sprite thumbnail = UITheme.MapThumbnail(SceneManager.GetActiveScene().buildIndex);
         if (thumbnail != null)
         {
-            RectTransform frame = UITheme.NewRect("Art", card.transform);
+            UnityEngine.UI.Image artMask = UITheme.NewImage("Art", card.transform, Color.white, UITheme.ControlRadius);
+            RectTransform frame = artMask.rectTransform;
             frame.anchorMin = new Vector2(0f, 1f);
             frame.anchorMax = new Vector2(1f, 1f);
             frame.pivot = new Vector2(0.5f, 1f);
             frame.offsetMin = new Vector2(8f, -8f - art);
             frame.offsetMax = new Vector2(-8f, -8f);
-            frame.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            frame.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
             UnityEngine.UI.Image image = UITheme.NewImage("Thumbnail", frame, Color.white, 0f);
             image.sprite = thumbnail;
             image.type = UnityEngine.UI.Image.Type.Simple;
@@ -360,7 +386,7 @@ public class Pause : MonoBehaviour
         card.rectTransform.sizeDelta = new Vector2(width, y + 34f + 24f);
 
         UnityEngine.UI.Text hints = MenuInputHints.Add(layer, new MenuInputHints.Hint("ESC", "B", "RESUME")).GetComponent<UnityEngine.UI.Text>();
-        UITheme.Place(hints.rectTransform, new Vector2(1f, 0f), new Vector2(-120f, 48f), new Vector2(800f, 28f));
+        UITheme.Place(hints.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 32f), new Vector2(600f, 28f));
     }
 
     private static GameObject SummaryRow(Transform card, string label, float y, out UnityEngine.UI.Text value)
