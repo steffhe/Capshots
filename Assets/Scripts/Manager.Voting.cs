@@ -46,6 +46,7 @@ public partial class Manager
     {
         public Button button;
         public Text count;
+        public GameObject selected;
         public int option;
     }
 
@@ -208,9 +209,14 @@ public partial class Manager
             }
             float left = thumbnail != null ? 0.26f : 0f;
             string name = TextRules.Escape(data.name) + (map == currentMap ? "  <size=17>· REPLAY</size>" : "");
-            ResultText(background.transform, "Map Name", name, 25, UITheme.TextColor, 4f, 36f, left: left);
-            Text count = ResultText(background.transform, "Votes", "", 20, UITheme.AccentText, 40f, 30f, left: left);
-            voteButtons.Add(new VoteButton { button = button, count = count, option = option });
+            ResultText(background.transform, "Map Name", name, 25, UITheme.TextColor, 4f, 36f, left: left, right: 0.91f);
+            Text count = ResultText(background.transform, "Votes", "", 20, UITheme.AccentText, 40f, 30f, left: left, right: 0.91f);
+            Image selected = UITheme.NewImage("Selected Mark", background.transform, UITheme.Accent, 12f);
+            UITheme.Place(selected.rectTransform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(24f, 24f));
+            Text check = UITheme.NewText("Check", selected.transform, 18, UITheme.AccentInk, TextAnchor.MiddleCenter);
+            check.text = "✓";
+            selected.gameObject.SetActive(false);
+            voteButtons.Add(new VoteButton { button = button, count = count, selected = selected.gameObject, option = option });
         }
         RefreshVotes();
     }
@@ -248,6 +254,8 @@ public partial class Manager
             ColorBlock colors = vote.button.colors;
             colors.normalColor = colors.selectedColor = selected ? UITheme.SurfaceHover : UITheme.Surface;
             vote.button.colors = colors;
+            UITheme.SetSelected(vote.button, selected);
+            vote.selected.SetActive(selected);
         }
     }
 }

@@ -60,7 +60,6 @@ public class HudFeedback : MonoBehaviour
 
     // The spawn shield's countdown, in the health panel's top right corner
     private RectTransform shield;
-    private Image shieldIcon;
     private Text shieldText;
     private int shieldTenths = -1;
 
@@ -246,7 +245,7 @@ public class HudFeedback : MonoBehaviour
         // The damage trail: a copy of the bar's shape, drawn just under it
         if (bar != null && chip == null)
         {
-            chipImage = UITheme.NewImage("Damage Trail", bar.parent, ChipColor, 0f);
+            chipImage = UITheme.NewImage("Damage Trail", bar.parent, ChipColor, UITheme.HudMeterRadius);
             chip = chipImage.rectTransform;
             UITheme.Place(chip, Vector2.zero, bar.anchoredPosition, bar.sizeDelta);
             chip.SetSiblingIndex(bar.GetSiblingIndex());
@@ -271,18 +270,23 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform healthRoot, ammoRoot;
 
-    // Spawn protection: a shield symbol and "SPAWN PROTECTION 2.4s" in the health panel's top right corner
+    // Spawn protection: a compact shield card above the health panel
     private void BuildShield(Transform health)
     {
-        shield = new GameObject("Shield", typeof(RectTransform)).GetComponent<RectTransform>();
-        shield.SetParent(health, false);
-        UITheme.Place(shield, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -10f), new Vector2(260f, 22f));
-        shieldText = UITheme.CreateHudLabel(shield, "Text", "", UITheme.HudCaptionSize, UITheme.Shield, TextAnchor.MiddleRight);
-        UITheme.SetFont(shieldText, UITheme.FontRole.Data);
-        shieldIcon = UITheme.NewImage("Icon", shield, UITheme.Shield, 0f);
+        Image panel = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Shield", health, UITheme.Shield));
+        shield = panel.rectTransform;
+        UITheme.Place(shield, new Vector2(0f, 1f), new Vector2(0f, UITheme.HudGap), new Vector2(160f, 76f));
+        shield.pivot = Vector2.zero;
+        Image shieldIcon = UITheme.NewImage("Icon", shield, UITheme.Shield, 0f);
         shieldIcon.sprite = UITheme.ShieldIcon;
         shieldIcon.preserveAspect = true;
-        UITheme.Place(shieldIcon.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
+        UITheme.Place(shieldIcon.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(20f, 20f));
+        Text caption = UITheme.CreateHudLabel(shield, "Caption", "SPAWN PROTECTION", UITheme.HudCaptionSize, UITheme.Shield, TextAnchor.MiddleCenter);
+        UITheme.SetFont(caption, UITheme.FontRole.Data);
+        UITheme.Row(caption.rectTransform, 30f, 18f);
+        shieldText = UITheme.CreateHudLabel(shield, "Text", "", 20, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(shieldText, UITheme.FontRole.Data);
+        UITheme.Row(shieldText.rectTransform, 48f, 22f);
         shield.gameObject.SetActive(false);
     }
 
@@ -318,8 +322,8 @@ public class HudFeedback : MonoBehaviour
 
         while (segmentTracks.Count < needed)
         {
-            Image back = UITheme.NewImage("Segment", meter, UITheme.HudTrack, 0f);
-            Image fill = UITheme.NewImage("Fill", back.transform, UITheme.HudText, 0f);
+            Image back = UITheme.NewImage("Segment", meter, UITheme.HudTrack, UITheme.HudMeterRadius);
+            Image fill = UITheme.NewImage("Fill", back.transform, UITheme.HudText, UITheme.HudMeterRadius);
             segmentTracks.Add(back);
             segmentImages.Add(fill);
             segmentFills.Add(fill.rectTransform);
@@ -461,11 +465,8 @@ public class HudFeedback : MonoBehaviour
         int tenths = Mathf.RoundToInt(secondsLeft * 10f);
         if (tenths == hud.shieldTenths) return;
         hud.shieldTenths = tenths;
-        hud.shieldText.text = "SPAWN PROTECTION  " + ShieldValueOpen + (tenths / 10f).ToString("0.0") + "s</color>";
-        hud.shieldIcon.rectTransform.anchoredPosition = new Vector2(-hud.shieldText.preferredWidth - 8f, 0f);
+        hud.shieldText.text = (tenths / 10f).ToString("0.0") + "s";
     }
-
-    private static readonly string ShieldValueOpen = $"<color={UITheme.Hex(UITheme.HudText)}>";
 
     // The local player's gun changed form
     public static void SetWeapon(string name)

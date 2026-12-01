@@ -21,7 +21,8 @@ public static partial class UITheme
     // The combat panels' surface (#101B29), drawn at HudPanelOpacity so the world still shows
     public static readonly Color HudSurface = new Color(0.063f, 0.106f, 0.161f, 1f);
     public const float HudPanelOpacity = 0.78f;
-    public const float HudPanelRadius = 8f;
+    public const float HudPanelRadius = 12f;
+    public const float HudMeterRadius = 4f;
     // Smaller plates inside or beside the panels (form slots, kill feed rows)
     public static readonly Color HudPlate = new Color(0.063f, 0.106f, 0.161f, 0.7f);
     public static readonly Color HudTrack = new Color(0f, 0f, 0f, 0.5f);
@@ -72,7 +73,7 @@ public static partial class UITheme
     private static readonly System.Collections.Generic.List<Image> combatPanels = new System.Collections.Generic.List<Image>();
     private static float hudPanelAlpha = HudPanelOpacity;
 
-    // A flat dark HUD panel with small rounded corners, at the HUD opacity setting
+    // A flat dark HUD panel with rounded corners, at the HUD opacity setting
     public static Image StyleCombatPanel(Image image)
     {
         if (image == null) return null;
@@ -115,7 +116,7 @@ public static partial class UITheme
 
     // The combat HUD, laid out in four clusters round a clear centre:
     //  - bottom left: the health panel, HEALTH and "72 / 100 HP" over a slim bar marked in quarters,
-    //    with the spawn shield's countdown in its corner;
+    //    with the spawn shield's countdown above it;
     //  - bottom right: the weapon panel, the form's name, energy left, shots left over a segmented
     //    energy meter and what the gun's busy doing; the forms as a strip above it, and the plasma
     //    grenade above that;
@@ -136,7 +137,7 @@ public static partial class UITheme
         Text ammoText = null;
 
         // Health: a dark panel bottom left, HEALTH over "72 / 100 HP" over a slim bar marked in quarters
-        // (the spawn shield's countdown goes in its top right corner, HudFeedback)
+        // (the spawn shield's card sits above it, HudFeedback)
         RectTransform health = hud.Find("Health") as RectTransform;
         RectTransform bar = health != null ? health.Find("Bar") as RectTransform : null;
         if (bar != null)
@@ -158,8 +159,7 @@ public static partial class UITheme
             Image track = health.Find("Background")?.GetComponent<Image>();
             if (track == null) track = health.Find("Track")?.GetComponent<Image>();
             if (track == null) track = NewImage("Track", health, Color.clear, 0f);
-            track.sprite = null;
-            track.type = Image.Type.Simple;
+            Round(track, HudMeterRadius);
             track.color = HudTrack;
             track.raycastTarget = false;
             track.transform.localScale = Vector3.one;
@@ -170,8 +170,7 @@ public static partial class UITheme
             Image barImage = bar.GetComponent<Image>();
             if (barImage != null)
             {
-                barImage.sprite = null;
-                barImage.type = Image.Type.Simple;
+                Round(barImage, HudMeterRadius);
                 barImage.color = HealthFull;
             }
             healthTrack = track;
@@ -423,7 +422,7 @@ public static partial class UITheme
         if (card != null)
         {
             Image image = card.GetComponent<Image>();
-            Round(image, Space1);
+            Round(image, ControlRadius);
             if (image != null) image.color = Surface;
             foreach (Text text in card.GetComponentsInChildren<Text>(true))
             {
@@ -464,7 +463,7 @@ public static partial class UITheme
     #region Pause menu
 
     // Lightly dims the match behind the menu (darker behind the button column on the left) and styles
-    // its buttons: BACK TO MATCH primary, LEAVE MATCH as a
+    // its buttons: RESUME primary, LEAVE MATCH as a
     // danger button, the rest secondary, all one text size. It fades in as it opens. The settings
     // panel copies the pause menu's button, slider and label, so it picks up this style too.
     public static void StylePause(Transform pause)
@@ -514,9 +513,11 @@ public static partial class UITheme
             {
                 StyleText(title, MenuDisplaySize, TextColor, TextAnchor.MiddleLeft);
                 SetFont(title, FontRole.Display);
-                // The match carries on behind it, so it isn't "paused": just the menu
-                title.text = "MENU";
+                title.text = "PAUSED";
                 title.rectTransform.sizeDelta = new Vector2(300f, 120f);
+                Text note = NewText("Pause Note", title.transform, MenuCaptionSize, MutedText, TextAnchor.LowerLeft);
+                note.text = "THE ONLINE MATCH CONTINUES";
+                Place(note.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 4f), new Vector2(300f, 24f));
             }
 
             foreach (Transform child in buttons)
@@ -529,7 +530,7 @@ public static partial class UITheme
                 StyleButton(button, style, 20);
                 Text label = button.GetComponentInChildren<Text>(true);
                 if (label != null && label.text == "QUIT") label.text = "LEAVE MATCH";
-                if (label != null && label.text == "RESUME") label.text = "BACK TO MATCH";
+                if (label != null && label.text == "BACK TO MATCH") label.text = "RESUME";
             }
         }
 

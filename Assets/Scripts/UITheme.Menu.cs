@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // The menus' design system, shared by the main menu, settings, customize, pause menu, lobby and the
-// end of match screens. Restrained and mechanical: dark plates with small radii, one accent colour,
+// end of match screens. Restrained and mechanical: dark plates with generous radii, one accent colour,
 // thin hairlines, and corner brackets on panels like the marks on a machined part. Interaction states
 // are a quiet surface change plus an accent rail on the button's left edge (MenuButtonFx), and screens
 // fade in briefly as they open (MenuReveal). Everything here is local presentation.
@@ -21,9 +21,9 @@ public static partial class UITheme
     // Spacing steps (canvas units), on a 4 unit grid
     public const float Space1 = 4f, Space2 = 8f, Space3 = 12f, Space4 = 16f, Space5 = 24f, Space6 = 32f;
 
-    // Corners: small on controls, a little larger on panels (machined, not bubbly)
-    public const float ControlRadius = 6f;
-    public const float PanelRadius = 10f;
+    // Soft, consistent corners across controls and larger menu panels
+    public const float ControlRadius = 9f;
+    public const float PanelRadius = 14f;
 
     public static readonly Color Hairline = new Color(0.259f, 0.325f, 0.404f, 0.7f);
     public static readonly Color Bracket = new Color(0.631f, 0.698f, 0.773f, 0.45f);

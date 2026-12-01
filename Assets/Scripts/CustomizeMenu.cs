@@ -45,12 +45,14 @@ public class CustomizeMenu : MenuPanel
     private int previewing = -1;
     private int pinned = -1;
     private int pinnedFace = -1;
+    private int previewedFace = -1;
     // The level hats were last looked at, before this opening: hats and faces unlocked since are NEW
     private int seenLevel;
     // What was selected when the panel opened (its button), to go back to with a controller
     private Selectable returnTo;
     // In the main menu: a hint under the model saying it can be turned (see MenuScenery.Turnable)
     private Text turnHint;
+    private Text previewLabel;
 
     private static readonly string[] TabNames = { "HATS", "FACES", "WEAPON" };
     private const int HatsTab = 0, FacesTab = 1, WeaponTab = 2;
@@ -65,7 +67,7 @@ public class CustomizeMenu : MenuPanel
     private const float PanelWidth = 680f;
     private const float PanelHeight = 860f;
     private const float Margin = 32f;
-    private const float CardHeight = 84f;
+    private const float CardHeight = 116f;
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
     private const float MainMenuMargin = 80f;
@@ -118,6 +120,7 @@ public class CustomizeMenu : MenuPanel
         panel.SetActive(true);
         if (inMainMenu) MenuScenery.Turnable = true;
         if (turnHint != null) turnHint.gameObject.SetActive(true);
+        if (previewLabel != null) previewLabel.gameObject.SetActive(true);
         // Looking at the cosmetics: the ones unlocked since last time are marked NEW this time, and
         // the Customize tab's NEW badge goes
         seenLevel = GameSettings.HatsSeenLevel;
@@ -135,10 +138,12 @@ public class CustomizeMenu : MenuPanel
         pinned = -1;
         Preview(-1);
         pinnedFace = -1;
+        previewedFace = -1;
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
         if (turnHint != null) turnHint.gameObject.SetActive(false);
+        if (previewLabel != null) previewLabel.gameObject.SetActive(false);
         if (mainButtons != null) mainButtons.SetActive(true);
         MenuNavigation.Focus(returnTo);
     }
@@ -146,6 +151,7 @@ public class CustomizeMenu : MenuPanel
     private void Update()
     {
         if (panel == null || !panel.activeSelf) return;
+        FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
         if (MenuDialog.IsOpen || OptionPicker.Showing) return;
@@ -169,6 +175,18 @@ public class CustomizeMenu : MenuPanel
     }
 
     #region Layout
+
+    private void FitToScreen()
+    {
+        float parentScale = anchor.lossyScale.y;
+        if (parentScale <= 0f) return;
+        Rect safe = Screen.safeArea;
+        float width = safe.width / parentScale - (inMainMenu ? MainMenuMargin + 24f : 48f);
+        float scale = Mathf.Min(1f, width / PanelWidth, safe.height * 0.94f / (parentScale * PanelHeight));
+        scale = Mathf.Max(0.01f, scale);
+        if (!Mathf.Approximately(panel.transform.localScale.x, scale))
+            panel.transform.localScale = new Vector3(scale, scale, 1f);
+    }
 
     private void BuildPanel()
     {
@@ -214,17 +232,22 @@ public class CustomizeMenu : MenuPanel
         rule.rectTransform.offsetMin = new Vector2(Margin, -129f);
         rule.rectTransform.offsetMax = new Vector2(-Margin, -128f);
 
-        // What the open tab is for, or the next unlock
-        infoText = UITheme.TextBand(rect, "Info", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin, Margin, 140f, 24f);
+        // The next unlock sits below the inventory, as in the main menu's preview.
+        infoText = UITheme.NewText("Info", rect, UITheme.MenuLabelSize, UITheme.Reward, TextAnchor.MiddleLeft);
+        UITheme.Stretch(infoText.rectTransform);
+        infoText.rectTransform.anchorMin = new Vector2(0f, 0f);
+        infoText.rectTransform.anchorMax = new Vector2(1f, 0f);
+        infoText.rectTransform.offsetMin = new Vector2(Margin, 98f);
+        infoText.rectTransform.offsetMax = new Vector2(-Margin, 126f);
 
         RectTransform area = UITheme.NewRect("Pages", rect);
         UITheme.Stretch(area);
-        area.offsetMin = new Vector2(Margin, 104f);
-        area.offsetMax = new Vector2(-Margin, -176f);
+        area.offsetMin = new Vector2(Margin, 138f);
+        area.offsetMax = new Vector2(-Margin, -144f);
 
-        RectTransform hats = NewGrid(NewPage(area, "Hats"), 2, CardHeight);
+        RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
         for (int i = 0; i < Hats.Count; i++) AddHatCard(hats, i);
-        RectTransform faces = NewGrid(NewPage(area, "Faces"), 2, CardHeight);
+        RectTransform faces = NewGrid(NewPage(area, "Faces"), 3, CardHeight);
         for (int i = 0; i < Faces.Count; i++) AddFaceCard(faces, i);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
         Weapon weapon = PlayerWeapon();
@@ -243,10 +266,16 @@ public class CustomizeMenu : MenuPanel
 
         if (inMainMenu)
         {
+            previewLabel = UITheme.NewText("Preview Label", anchor, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter);
+            UITheme.SetFont(previewLabel, UITheme.FontRole.Data);
+            UITheme.Place(previewLabel.rectTransform, new Vector2(0.7f, 0f), new Vector2(0f, 92f), new Vector2(420f, 32f));
+            previewLabel.rectTransform.pivot = new Vector2(0.5f, 0f);
+            previewLabel.gameObject.SetActive(false);
             // Under the model, right of the panel
             turnHint = UITheme.NewText("Turn Hint", anchor, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleCenter);
             turnHint.raycastTarget = false;
-            UITheme.Place(turnHint.rectTransform, new Vector2(0.62f, 0f), new Vector2(0f, 56f), new Vector2(420f, 24f));
+            UITheme.Place(turnHint.rectTransform, new Vector2(0.7f, 0f), new Vector2(0f, 56f), new Vector2(420f, 24f));
+            turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
         }
         ShowTab(currentTab);
@@ -282,7 +311,7 @@ public class CustomizeMenu : MenuPanel
         return grid;
     }
 
-    private Card NewCosmeticCard(RectTransform grid, List<Card> list, int index, string title, float height, Sprite art, UnityAction onClick)
+    private Card NewCosmeticCard(RectTransform grid, List<Card> list, int index, string title, float height, Sprite art, UnityAction onClick, string category = null)
     {
         Card card = new Card { index = index };
         card.button = UITheme.NewCard(grid, title, " ", UITheme.ButtonStyle.Secondary, onClick, height, art, false, UITheme.MenuBodySize);
@@ -292,19 +321,32 @@ public class CustomizeMenu : MenuPanel
         RectTransform desc = card.description.rectTransform;
         desc.offsetMax = new Vector2(-104f, desc.offsetMax.y);
         card.tag = UITheme.NewTag(card.button.transform, "", UITheme.Accent, UITheme.AccentInk, new Vector2(1f, 0f), new Vector2(-UITheme.Space3, UITheme.Space3));
+        if (category != null)
+        {
+            Text caption = UITheme.TextBand(card.button.transform, "Category", category, UITheme.MenuCaptionSize, UITheme.MutedText,
+                UITheme.Space3, UITheme.Space3, 10f, 20f, TextAnchor.MiddleCenter);
+            UITheme.SetFont(caption, UITheme.FontRole.Data);
+            UITheme.Row(card.title.rectTransform, 32f, 48f);
+            card.title.rectTransform.offsetMin = new Vector2(UITheme.Space2, card.title.rectTransform.offsetMin.y);
+            card.title.rectTransform.offsetMax = new Vector2(-UITheme.Space2, card.title.rectTransform.offsetMax.y);
+            card.title.alignment = TextAnchor.MiddleCenter;
+            card.title.horizontalOverflow = HorizontalWrapMode.Wrap;
+            card.title.verticalOverflow = VerticalWrapMode.Truncate;
+            card.description.gameObject.SetActive(false);
+        }
         list.Add(card);
         return card;
     }
 
     private void AddHatCard(RectTransform grid, int hat)
     {
-        Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat));
+        Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat), "HAT");
         if (inMainMenu) PointerHover.Add(card.button.gameObject, () => Preview(hat), () => Preview(pinned));
     }
 
     private void AddFaceCard(RectTransform grid, int face)
     {
-        Card card = NewCosmeticCard(grid, faceCards, face, Faces.Name(face), CardHeight, null, () => ClickFace(face));
+        Card card = NewCosmeticCard(grid, faceCards, face, Faces.Name(face), CardHeight, null, () => ClickFace(face), "FACE");
         if (inMainMenu) PointerHover.Add(card.button.gameObject, () => PreviewFaceOption(face), () => PreviewFaceOption(-1));
     }
 
@@ -390,14 +432,16 @@ public class CustomizeMenu : MenuPanel
             GameSettings.Face = face;
         }
         else if (inMainMenu) pinnedFace = face;
-        if (inMainMenu) Launcher.PreviewFace(face);
+        if (inMainMenu) PreviewFaceOption(face);
         Refresh();
     }
 
     private void PreviewFaceOption(int index)
     {
         int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
-        Launcher.PreviewFace(index >= 0 ? index : fallback);
+        previewedFace = index >= 0 ? index : fallback;
+        Launcher.PreviewFace(previewedFace);
+        Refresh();
     }
 
     // A new hat put on dresses the player model in it (Launcher), replacing any preview
@@ -468,6 +512,22 @@ public class CustomizeMenu : MenuPanel
             infoText.text = next >= 0 ? $"NEXT FACE  <color={gold}>LVL {Faces.UnlockLevel(next)}</color>  {Faces.Name(next).ToUpperInvariant()}" : "EVERY FACE UNLOCKED";
         }
         else infoText.text = "THE FORM YOUR GUN TAKES WHEN YOU SPAWN";
+
+        if (previewLabel != null)
+        {
+            if (currentTab == HatsTab)
+            {
+                int shown = previewing >= 0 ? previewing : worn;
+                previewLabel.text = Hats.Name(shown) + (shown == worn ? "  ·  EQUIPPED" : "  ·  PREVIEW");
+            }
+            else if (currentTab == FacesTab)
+            {
+                int shown = previewedFace >= 0 ? previewedFace : face;
+                previewLabel.text = Faces.Name(shown) + (shown == face ? "  ·  EQUIPPED" : "  ·  PREVIEW");
+            }
+            else previewLabel.text = slot >= 0 && weapon != null && slot < weapon.loadout.Length
+                ? weapon.loadout[slot].gunName.ToUpperInvariant() + "  ·  EQUIPPED" : "PLAYER PREVIEW";
+        }
     }
 
     // A card's state: equipped (cyan frame), previewing (grey frame), NEW (gold tag), locked (dimmed,
@@ -478,7 +538,7 @@ public class CustomizeMenu : MenuPanel
         // In the main menu a locked card can still be clicked, to preview it
         card.button.interactable = unlocked || inMainMenu;
         card.title.color = state == MenuRules.CardState.Locked ? UITheme.MutedText : UITheme.TextColor;
-        UITheme.SetSelected(card.button, equipped || previewingThis, equipped ? UITheme.Accent : UITheme.MutedText);
+        UITheme.SetSelected(card.button, equipped || previewingThis, UITheme.Accent);
         card.tag.transform.SetAsLastSibling();
 
         string label;

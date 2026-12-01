@@ -73,10 +73,11 @@ internal sealed class KillReplayView : MonoBehaviour
     private PlasmaBlast blast;
     private RectTransform overlay;
     private Text respawnLabel;
-    private RectTransform progress, playhead;
+    private RectTransform progress, playhead, respawnFill;
     private ShotEffects replayImpacts;
     private float previousDrawTime;
     private System.Func<float> respawnSeconds;
+    private float respawnDuration;
     private int lastRespawnSeconds = -1;
 
     private const float LiveVolumeScale = 0.28f;
@@ -99,7 +100,8 @@ internal sealed class KillReplayView : MonoBehaviour
     public static bool Showing => current != null && current.gameObject.activeInHierarchy;
 
     public static KillReplayView Create(Transform parent, Transform canvas, Camera template, KillReplayClip clip,
-        bool final, string killerName, Color killerColor, Color victimColor, bool teamMode, int hat, int face, string playerPrefab, System.Func<float> respawnSeconds)
+        bool final, string killerName, Color killerColor, Color victimColor, bool teamMode, int hat, int face, string playerPrefab,
+        System.Func<float> respawnSeconds, float respawnDuration)
     {
         var view = new GameObject("Kill Replay").AddComponent<KillReplayView>();
         view.transform.SetParent(parent, false);
@@ -117,6 +119,7 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering += view.BeginCamera;
         RenderPipelineManager.endCameraRendering += view.EndCamera;
         view.respawnSeconds = respawnSeconds;
+        view.respawnDuration = respawnDuration;
         view.startedAt = Time.unscaledTime;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         CombatFrameCapture.Replay();
@@ -457,39 +460,47 @@ internal sealed class KillReplayView : MonoBehaviour
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
         playhead = knob.rectTransform;
 
-        // The death card's look (FeedbackUI): a dark card with a red accent (gold for the final kill),
-        // ELIMINATED BY over the killer's name, and the sparkle with CAPSHOT for a cap shot
+        // The same killer, weapon, Capshot and respawn rows as the death card.
         bool capshot = clip.Headshot;
+        Gun lethalForm = clip.Grenade ? null : Form(clip.GunForm);
+        string weaponName = clip.Grenade ? Manager.PlasmaWeaponName
+            : lethalForm != null && !string.IsNullOrEmpty(lethalForm.gunName) ? lethalForm.gunName : "UNKNOWN WEAPON";
+        Sprite weaponIcon = clip.Grenade ? UITheme.Ring : lethalForm != null ? HudFeedback.IconFor(lethalForm.image) : null;
+        float height = 108f + 28f + (capshot ? 28f : 0f) + (final ? 12f : 40f);
         RectTransform card = UITheme.NewAnnounceCard("Killer card", overlay, final ? UITheme.Capshot : UITheme.Danger).rectTransform;
-        Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-220f, 70f), new Vector2(220f, capshot ? 168f : 140f));
-        Text label = UITheme.NewText("Killer label", card, 14, final ? UITheme.Capshot : UITheme.Danger, TextAnchor.MiddleCenter);
-        UITheme.SetFont(label, UITheme.FontRole.Data);
+        Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-FeedbackUI.DeathCardWidth / 2f, 70f), new Vector2(FeedbackUI.DeathCardWidth / 2f, 70f + height));
+        Text label = FeedbackUI.CardText("Killer label", card, 15, final ? UITheme.Capshot : UITheme.Danger, 16f, 20f, true);
         label.text = final ? "FINAL KILL BY" : "ELIMINATED BY";
-        UITheme.Row(label.rectTransform, 12f, 20f);
-        Text name = UITheme.NewText("Killer name", card, 34, Color.Lerp(killerColor, Color.white, 0.6f), TextAnchor.MiddleCenter);
+        Text name = FeedbackUI.CardText("Killer name", card, 42, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
         name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
         name.supportRichText = false;
         name.resizeTextForBestFit = true;
-        name.resizeTextMinSize = 16;
-        name.resizeTextMaxSize = 34;
+        name.resizeTextMinSize = 20;
+        name.resizeTextMaxSize = 42;
         name.horizontalOverflow = HorizontalWrapMode.Wrap;
         name.verticalOverflow = VerticalWrapMode.Truncate;
-        UITheme.Row(name.rectTransform, 32f, 40f, 0.04f, 0.96f);
+        Image divider = UITheme.NewImage("Divider", card, UITheme.AnnounceDivider, 0f);
+        UITheme.Place(divider.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -98f),
+            new Vector2(FeedbackUI.DeathCardWidth - 80f, 1f));
+        RectTransform weaponRow = FeedbackUI.IconRow("Weapon", card, out Image icon, out Text weapon, UITheme.HudText, false);
+        weapon.text = weaponName.ToUpperInvariant();
+        FeedbackUI.LayoutIconRow(weaponRow, icon, weapon, weaponIcon, 108f);
         if (capshot)
         {
-            Text tag = UITheme.NewText("Capshot", card, 16, UITheme.Capshot, TextAnchor.MiddleCenter);
-            UITheme.SetFont(tag, UITheme.FontRole.Data);
+            RectTransform capshotRow = FeedbackUI.IconRow("Capshot", card, out Image star, out Text tag, UITheme.Capshot, true);
+            star.color = UITheme.Capshot;
             tag.text = "CAPSHOT";
-            UITheme.Row(tag.rectTransform, 76f, 22f);
-            RectTransform star = UITheme.NewSparkle("Capshot sparkle", card, UITheme.Capshot, 16f, Vector2.zero).rectTransform;
-            UITheme.Place(star, new Vector2(0.5f, 1f), new Vector2(-tag.preferredWidth / 2f - 14f, -79f), new Vector2(16f, 16f));
+            FeedbackUI.LayoutIconRow(capshotRow, star, tag, UITheme.Sparkle, 136f);
         }
 
         if (final) return;
-        respawnLabel = UITheme.NewText("Respawn countdown", footer, 15, UITheme.TextColor, TextAnchor.MiddleCenter);
+        respawnLabel = UITheme.NewText("Respawn countdown", card, 14, UITheme.HudMuted, TextAnchor.MiddleCenter);
         UITheme.SetFont(respawnLabel, UITheme.FontRole.Data);
-        Place(respawnLabel.rectTransform, Vector2.zero, Vector2.right, new Vector2(0f, 4f), new Vector2(0f, 33f));
+        UITheme.Place(respawnLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f),
+            new Vector2(FeedbackUI.DeathCardWidth - 32f, 22f));
+        respawnFill = FeedbackUI.NewRespawnBar(card);
         RefreshRespawnLabel();
 
         Image skip = UITheme.NewImage("Skip replay", footer, new Color(0.17f, 0.24f, 0.36f, 0.75f), 5f);
@@ -616,7 +627,9 @@ internal sealed class KillReplayView : MonoBehaviour
     private void RefreshRespawnLabel()
     {
         if (respawnLabel == null || respawnSeconds == null) return;
-        int seconds = Mathf.Max(0, Mathf.CeilToInt(respawnSeconds()));
+        float remaining = Mathf.Max(0f, respawnSeconds());
+        respawnFill.localScale = new Vector3(Mathf.Clamp01(1f - remaining / Mathf.Max(0.01f, respawnDuration)), 1f, 1f);
+        int seconds = Mathf.CeilToInt(remaining);
         if (seconds == lastRespawnSeconds) return;
         lastRespawnSeconds = seconds;
         respawnLabel.text = seconds > 0 ? $"RESPAWN IN {seconds}" : "RESPAWNING";

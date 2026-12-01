@@ -4,8 +4,8 @@ using UnityEngine.Events;
 using UnityEngine.UI;
 
 // The main menu's front page, rearranged at runtime on top of the scene's column:
-//  - A top bar (the "Menu Chrome", kept inside the safe area): PLAY / CUSTOMIZE / SETTINGS tabs
-//    on the left, with a gold NEW tag on Customize while there are hats unlocked since it was last
+//  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CUSTOMIZE /
+//    SETTINGS tabs, with a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom.
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
@@ -60,24 +60,24 @@ public partial class Launcher
         }
 
         Transform logo = anchor.Find("Logo");
-        if (logo != null) ((RectTransform)logo).sizeDelta = new Vector2(HomeWidth, 130f);
-        int index = logo != null ? logo.GetSiblingIndex() + 1 : 0;
+        if (logo != null) logo.gameObject.SetActive(false);
+        int index = 0;
+        RectTransform heading = ColumnBlock(tabMain, "Play Heading", index++, 76f);
+        heading.sizeDelta = new Vector2(HomeWidth, 76f);
+        UITheme.TextBand(heading, "Caption", "MULTIPLAYER ARENA", UITheme.MenuCaptionSize, UITheme.AccentText, 0f, 0f, 0f, 20f);
+        Text playTitle = UITheme.TextBand(heading, "Title", "PLAY", UITheme.MenuDisplaySize, UITheme.TextColor, 0f, 0f, 20f, 56f);
+        UITheme.SetFont(playTitle, UITheme.FontRole.Display);
 
         quickPlayButton = HomeCard(anchor, ref index, "Quick Play", "Jump into a match, or start one with bots",
             UITheme.ButtonStyle.Primary, Join, QuickPlayHeight, 30);
 
-        AddHomeCaption("Friends Caption", index++, "PLAY WITH FRIENDS");
         HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
         HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
 
-        AddHomeCaption("Offline Caption", index++, "PLAY OFFLINE");
-        RectTransform row = ColumnBlock(tabMain, "Offline", index++, HomeCardHeight);
-        row.sizeDelta = new Vector2(HomeWidth, HomeCardHeight);
-        UITheme.Columns(row.gameObject, UITheme.Space3);
         bool drilled = myProfile.completedRangeDrill;
-        rangeButton = UITheme.NewCard(row, drilled ? "Shooting Range" : "Range Tutorial", drilled ? "Warm up offline" : "Learn aiming and capshots",
-            UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight, null, false, 18);
-        UITheme.NewCard(row, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight, null, false, 18);
+        rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
+            drilled ? "Warm up offline" : "Learn aiming and capshots", UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight);
+        HomeCard(anchor, ref index, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight);
 
         if (quit != null)
         {
@@ -100,15 +100,6 @@ public partial class Launcher
         card.transform.SetSiblingIndex(index++);
         ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);
         return card;
-    }
-
-    private void AddHomeCaption(string name, int index, string title)
-    {
-        RectTransform caption = ColumnBlock(tabMain, name, index, 18f);
-        caption.sizeDelta = new Vector2(HomeWidth, 18f);
-        Text label = UITheme.NewText("Text", caption, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        label.text = title;
-        UITheme.AddRule(label);
     }
 
     // A controller's way round the front page, set out by hand: the column goes row by row, left
@@ -171,8 +162,23 @@ public partial class Launcher
         Transform sidebar = canvas.Find("Sidebar");
         shade.transform.SetSiblingIndex(sidebar != null ? sidebar.GetSiblingIndex() + 1 : 0);
 
+        Sprite wordmark = Resources.Load<Sprite>("UI/CapshotsWordmark");
+        if (wordmark != null)
+        {
+            Image brand = UITheme.NewImage("Wordmark", chrome, Color.white, 0f);
+            brand.sprite = wordmark;
+            brand.preserveAspect = true;
+            UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
+        }
+        else
+        {
+            Text brand = UITheme.NewText("Wordmark", chrome, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+            UITheme.SetFont(brand, UITheme.FontRole.Display);
+            brand.text = "CAPSHOTS";
+            UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
+        }
         topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
-        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(56f, -28f), new Vector2(640f, 44f));
+        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(640f, 44f));
         topNav.Select(0, false);
         for (int i = 0; i < topNav.Buttons.Count; i++)
         {
@@ -471,6 +477,32 @@ public partial class Launcher
     {
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
+
+        if (createScroll != null && tabCreate.activeInHierarchy)
+        {
+            Canvas canvas = createScroll.GetComponentInParent<Canvas>();
+            if (canvas != null)
+            {
+                Canvas root = canvas.rootCanvas;
+                Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+                createScroll.GetWorldCorners(createCorners);
+                Vector2 topLeft = RectTransformUtility.WorldToScreenPoint(camera, createCorners[1]);
+                float parentScale = createScroll.parent.lossyScale.y;
+                if (parentScale > 0f)
+                {
+                    float width = Mathf.Max(0f, Screen.safeArea.xMax - topLeft.x - 24f * parentScale);
+                    float fit = Mathf.Clamp(width / ((CreateWidth + CreatePadding * 2f) * parentScale), 0.01f, 1f);
+                    createScroll.localScale = new Vector3(fit, fit, 1f);
+                }
+                float scale = createScroll.lossyScale.y;
+                if (scale > 0f)
+                {
+                    float height = Mathf.Clamp((topLeft.y - Screen.safeArea.yMin) / scale - 24f, 50f, 700f);
+                    if (!Mathf.Approximately(createScroll.sizeDelta.y, height))
+                        UITheme.Size(createScroll, height, CreateWidth + CreatePadding * 2f);
+                }
+            }
+        }
 
         if (newCosmeticsTag != null)
         {

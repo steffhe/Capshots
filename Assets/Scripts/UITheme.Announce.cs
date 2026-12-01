@@ -3,8 +3,8 @@ using UnityEngine.UI;
 
 // Gameplay announcements' shared look, built in code for FeedbackUI, HudFeedback, KillReplayView and
 // the Manager's intro, popup and match end. Local presentation only.
-//  - Dark navy surfaces (#101B29) with a short accent bar on top: blue for the interface and you,
-//    gold for cap shots and achievements, red for death and danger.
+//  - Dark navy surfaces (#101B29) with a short accent bar: blue for the interface and you, gold for
+//    cap shots and achievements, red for death and danger. The countdown's bar sits at the bottom.
 //  - The logo's curved four-point sparkle (the same outline as CapshotBurst's star), a shield symbol,
 //    soft radial shadows (contrast without a box) and cinematic bands that fade out at both ends.
 // Each kind of announcement has its own screen region, so they never pile up on each other:
@@ -22,7 +22,7 @@ public static partial class UITheme
     // The radial shadow and cinematic band: the surface's navy, darker
     public static readonly Color AnnounceShade = new Color(0.024f, 0.043f, 0.071f, 1f);
     public static readonly Color AnnounceDivider = new Color(0.922f, 0.953f, 1f, 0.14f);
-    public const float AnnounceRadius = 8f;
+    public const float AnnounceRadius = 12f;
     public static readonly Vector2 AnnounceAccentSize = new Vector2(56f, 3f);
     // From the crosshair (the screen's centre), in canvas units
     public const float AnnounceBelowCrosshair = 64f;
