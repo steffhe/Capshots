@@ -245,7 +245,15 @@ public static partial class UITheme
         }
         image.sprite = Rounded;
         image.type = Image.Type.Sliced;
-        image.pixelsPerUnitMultiplier = (SpriteRadius + 0.5f) / radius;
+        image.pixelsPerUnitMultiplier = CornerMultiplier(image, radius);
+    }
+
+    private static float CornerMultiplier(Image image, float radius)
+    {
+        // Legacy scene canvases use 10 reference pixels per unit; new canvases use 100.
+        Canvas canvas = image.GetComponentInParent<Canvas>(true);
+        float reference = canvas != null ? canvas.referencePixelsPerUnit : 100f;
+        return (SpriteRadius + 0.5f) / radius * reference / image.sprite.pixelsPerUnit;
     }
 
     #endregion
@@ -422,33 +430,49 @@ public static partial class UITheme
         if (background != null)
         {
             Image track = background.GetComponent<Image>();
-            Round(track, HudMeterRadius);
+            Round(track, 3f);
             if (track != null) track.color = Track;
             ThinTrack((RectTransform)background);
         }
         if (slider.fillRect != null)
         {
             Image fill = slider.fillRect.GetComponent<Image>();
-            Round(fill, HudMeterRadius);
+            Round(fill, 3f);
             if (fill != null) fill.color = AccentText;
-            if (slider.fillRect.parent is RectTransform fillArea) ThinTrack(fillArea);
+            slider.fillRect.anchorMin = new Vector2(slider.fillRect.anchorMin.x, 0f);
+            slider.fillRect.anchorMax = new Vector2(slider.fillRect.anchorMax.x, 1f);
+            slider.fillRect.offsetMin = slider.fillRect.offsetMax = Vector2.zero;
+            if (slider.fillRect.parent is RectTransform fillArea)
+            {
+                ThinTrack(fillArea);
+                fillArea.offsetMin = new Vector2(9f, -3f);
+                fillArea.offsetMax = new Vector2(-9f, 3f);
+            }
         }
         if (slider.handleRect != null)
         {
             Image handle = slider.handleRect.GetComponent<Image>();
             if (handle != null)
             {
-                handle.sprite = Rounded;
-                handle.type = Image.Type.Simple;
+                Round(handle, 9f);
                 handle.color = Color.white;
                 slider.targetGraphic = handle;
             }
-            slider.handleRect.sizeDelta = new Vector2(18f, 18f - ((RectTransform)slider.transform).rect.height);
+            if (slider.handleRect.parent is RectTransform handleArea)
+            {
+                Stretch(handleArea);
+                handleArea.offsetMin = new Vector2(9f, 0f);
+                handleArea.offsetMax = new Vector2(-9f, 0f);
+            }
+            slider.handleRect.anchorMin = slider.handleRect.anchorMax = new Vector2(slider.normalizedValue, 0.5f);
+            slider.handleRect.pivot = new Vector2(0.5f, 0.5f);
+            slider.handleRect.anchoredPosition = Vector2.zero;
+            slider.handleRect.sizeDelta = new Vector2(18f, 18f);
         }
 
         ColorBlock colors = slider.colors;
-        colors.normalColor = colors.selectedColor = Color.white;
-        colors.highlightedColor = new Color(0.85f, 0.94f, 1f);
+        colors.normalColor = colors.selectedColor = TextColor;
+        colors.highlightedColor = Color.white;
         colors.pressedColor = AccentText;
         colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.08f;
@@ -457,8 +481,10 @@ public static partial class UITheme
 
     private static void ThinTrack(RectTransform rect)
     {
-        rect.anchorMin = new Vector2(rect.anchorMin.x, 0.35f);
-        rect.anchorMax = new Vector2(rect.anchorMax.x, 0.65f);
+        rect.anchorMin = new Vector2(0f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(0f, 6f);
     }
 
     public static Image NewImage(string name, Transform parent, Color color, float radius)

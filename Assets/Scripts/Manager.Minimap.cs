@@ -4,8 +4,9 @@ using UnityEngine.UI;
 
 // An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, off by default): a small
 // square radar centred on you that turns with your view, with teammates (team modes) and dropped caps
-// (Cap Grab) as dots, pinned to the edge when they're out of its range (HudRules.RadarPoint). Never
-// opponents. No camera or render texture: a few images on a canvas of their own, moved only while it's
+// (Cap Grab) as dots, pinned to the edge when they're out of its range (HudRules.RadarPoint). Enemies
+// appear for three seconds after firing, from Weapon's host-confirmed reveal timer. No camera or
+// render texture: a few images on a canvas of their own, moved only while it's
 // shown. Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
 // every peer, from Manager.Update; reads state only.
 public partial class Manager
@@ -37,15 +38,17 @@ public partial class Manager
         float half = MinimapSize * 0.5f - MinimapDotSize;
         int used = 0;
 
-        if (IsTeamMode)
+        int me = LocalActor;
+        foreach (Player other in Player.All)
         {
-            int me = LocalActor;
-            foreach (Player other in Player.All)
+            if (other == null || other == local || other.Object == null || !other.Object.IsValid || other.IsDead) continue;
+            bool teammate = IsTeamMode && SameTeam(other.ActorId, me);
+            if (!teammate)
             {
-                if (other == null || other == local || other.Object == null || !other.Object.IsValid || other.IsDead) continue;
-                if (!SameTeam(other.ActorId, me)) continue;
-                PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, UITheme.HudAccent, false);
+                Weapon weapon = other.GetComponent<Weapon>();
+                if (weapon == null || !weapon.RevealedOnMinimap) continue;
             }
+            PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, teammate ? UITheme.HudAccent : UITheme.Opponent, false);
         }
         if (IsCapGrab)
         {
@@ -79,6 +82,7 @@ public partial class Manager
         {
             dot.sprite = sprite;
             dot.type = cap ? Image.Type.Simple : Image.Type.Sliced;
+            if (!cap) UITheme.Round(dot, MinimapDotSize * 0.5f);
         }
         float size = cap ? MinimapDotSize + 4f : MinimapDotSize;
         dot.rectTransform.sizeDelta = new Vector2(size, size);

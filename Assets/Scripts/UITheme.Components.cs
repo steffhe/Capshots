@@ -353,7 +353,7 @@ public static partial class UITheme
             frame = NewImage("Selected", card.transform, Accent, 0f);
             frame.sprite = Outline;
             frame.type = Image.Type.Sliced;
-            frame.pixelsPerUnitMultiplier = (SpriteRadius + 0.5f) / ControlRadius;
+            frame.pixelsPerUnitMultiplier = CornerMultiplier(frame, ControlRadius);
             Stretch(frame.rectTransform);
             LayoutElement ignore = frame.gameObject.AddComponent<LayoutElement>();
             ignore.ignoreLayout = true;
@@ -545,13 +545,7 @@ public static partial class UITheme
         slider.maxValue = max;
         slider.wholeNumbers = whole;
         slider.SetValueWithoutNotify(value);
-        ColorBlock colors = slider.colors;
-        colors.normalColor = colors.selectedColor = TextColor;
-        colors.highlightedColor = Color.white;
-        colors.pressedColor = Accent;
-        colors.colorMultiplier = 1f;
-        colors.fadeDuration = 0.08f;
-        slider.colors = colors;
+        StyleSlider(slider);
 
         Text readout = NewText("Value", slot, MenuBodySize, TextColor, TextAnchor.MiddleRight);
         SetFont(readout, FontRole.Data);

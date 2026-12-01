@@ -24,8 +24,8 @@ using UnityEngine.UI;
 //    out, with a ring), a cap shot kill (gold, heaviest, with the gold ring) and a spawn shield (small,
 //    light blue). FeedbackUI decides what to show, once a frame, from the host's confirmations.
 //  - The Capshot stamp, the game's signature: the logo's gold sparkle flashes on the crosshair, then a
-//    big sparkle (two small ones beside it) and CAPSHOT! pop in above it over a soft radial shadow, no
-//    box. ELIMINATED name and the gold XP fill in below the crosshair when the kill feed names the
+//    big sparkle (two small ones twinkling beside it) and CAPSHOT! pop in above it over a soft radial
+//    shadow, no box. ELIMINATED name and the gold XP fill in below the crosshair when the kill feed names the
 //    victim (in either order; more kills while it shows join it). Settles in about 0.22 s, holds to
 //    1.2 s, gone by 1.5 s.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
@@ -166,6 +166,15 @@ public class HudFeedback : MonoBehaviour
     private const float StampEnter = 0.22f, StampHoldUntil = 1.2f, StampFade = 0.3f, CapshotFlashTime = 0.25f;
     private const int StampNameLength = 16;
     private const float KillRingTime = 0.4f;
+    private const float StampTrioWidth = 145f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
+    // Padded bounds of each sparkle in the supplied trio image, in bottom-left-origin pixels.
+    private static readonly Rect[] StampSparkleBounds =
+    {
+        new Rect(68f, 538f, 581f, 581f),
+        new Rect(840f, 40f, 1392f, 1391f),
+        new Rect(2479f, 412f, 488f, 489f)
+    };
+    private static Sprite[] stampSparkleSprites;
 
     #endregion
 
@@ -410,12 +419,23 @@ public class HudFeedback : MonoBehaviour
         headRect.SetParent(stamp, false);
         UITheme.Place(headRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
         stampHead = head.GetComponent<CanvasGroup>();
-        stampStar = UITheme.NewSparkle("Sparkle", headRect, UITheme.Capshot, 64f, new Vector2(0f, 132f)).rectTransform;
-        stampSmallStars = new[]
+        Sprite[] sprites = StampSparkleSprites();
+        stampSmallStars = new RectTransform[2];
+        float unit = StampTrioWidth / StampTrioSourceWidth;
+        for (int i = 0; i < StampSparkleBounds.Length; i++)
         {
-            UITheme.NewSparkle("Sparkle Left", headRect, UITheme.Capshot, 24f, new Vector2(-62f, 122f)).rectTransform,
-            UITheme.NewSparkle("Sparkle Right", headRect, UITheme.Capshot, 19f, new Vector2(58f, 114f)).rectTransform,
-        };
+            Rect bounds = StampSparkleBounds[i];
+            string name = i == 0 ? "Sparkle Left" : i == 1 ? "Sparkle" : "Sparkle Right";
+            Image sparkle = UITheme.NewImage(name, headRect, Color.white, 0f);
+            sparkle.sprite = sprites[i];
+            sparkle.type = Image.Type.Simple;
+            sparkle.preserveAspect = true;
+            Vector2 position = new Vector2((bounds.center.x - StampTrioSourceWidth * 0.5f) * unit,
+                132f + (bounds.center.y - StampTrioSourceHeight * 0.5f) * unit);
+            UITheme.Place(sparkle.rectTransform, new Vector2(0.5f, 0.5f), position, bounds.size * unit);
+            if (i == 1) stampStar = sparkle.rectTransform;
+            else stampSmallStars[i == 0 ? 0 : 1] = sparkle.rectTransform;
+        }
         Text title = UITheme.NewAnnounceText("Title", headRect, 46, UITheme.Capshot, 72f, 520f, true);
         title.text = "CAPSHOT!";
         UITheme.AddShadow(title, 0.8f);
@@ -433,6 +453,35 @@ public class HudFeedback : MonoBehaviour
         UITheme.SetFont(stampXp, UITheme.FontRole.Data);
 
         stampObject.SetActive(false);
+    }
+
+    private static Sprite[] StampSparkleSprites()
+    {
+        if (stampSparkleSprites != null) return stampSparkleSprites;
+        Sprite trio = UITheme.SparkleTrio;
+        if (trio == null)
+        {
+            Debug.LogError("Capshot sparkle trio is missing; using the single sparkle instead.");
+            Sprite fallback = UITheme.Sparkle;
+            return stampSparkleSprites = new[] { fallback, fallback, fallback };
+        }
+
+        stampSparkleSprites = new Sprite[StampSparkleBounds.Length];
+        Rect textureRect = trio.textureRect;
+        float scaleX = textureRect.width / StampTrioSourceWidth;
+        float scaleY = textureRect.height / StampTrioSourceHeight;
+        for (int i = 0; i < StampSparkleBounds.Length; i++)
+        {
+            Rect bounds = StampSparkleBounds[i];
+            Rect slice = Rect.MinMaxRect(
+                Mathf.Floor(textureRect.xMin + bounds.xMin * scaleX),
+                Mathf.Floor(textureRect.yMin + bounds.yMin * scaleY),
+                Mathf.Ceil(textureRect.xMin + bounds.xMax * scaleX),
+                Mathf.Ceil(textureRect.yMin + bounds.yMax * scaleY));
+            stampSparkleSprites[i] = Sprite.Create(trio.texture, slice, new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            stampSparkleSprites[i].name = "Capshot Sparkle " + i;
+        }
+        return stampSparkleSprites;
     }
 
     #endregion
@@ -1009,10 +1058,10 @@ public class HudFeedback : MonoBehaviour
     }
 
     // The Capshot sequence: the crosshair flash, the head popping in, the details fading in when named,
-    // the hold and the fade. With reduced motion everything fades instead of scaling.
+    // the hold and the fade. With reduced motion or HUD animations off, everything fades instead of scaling.
     private void UpdateStamp(float dt)
     {
-        bool motion = DecorativeMotion;
+        bool motion = DecorativeMotion && GameSettings.HudAnimations;
         if (flashTime >= 0f && flash != null)
         {
             flashTime += dt;
@@ -1039,7 +1088,6 @@ public class HudFeedback : MonoBehaviour
         stampStar.localScale = Vector3.one * (motion ? pop : 1f);
         stampStar.localEulerAngles = new Vector3(0f, 0f, motion ? Mathf.Lerp(-45f, 0f, ease) : 0f);
         stampTitle.localScale = Vector3.one * (motion ? Mathf.Lerp(1.25f, 1f, ease) : 1f);
-        // The small sparkles twinkle while it holds
         for (int i = 0; i < stampSmallStars.Length; i++)
         {
             float twinkle = motion ? ease * (1f + 0.18f * Mathf.Sin(t * 11f + i * 2.1f)) : 1f;

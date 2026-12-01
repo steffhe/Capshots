@@ -894,7 +894,9 @@ public class FeedbackUI : MonoBehaviour
             row.weapon.color = UITheme.HudText;
             row.weapon.enabled = true;
             row.weapon.rectTransform.sizeDelta = new Vector2(weaponWidth, FeedWeaponHeight);
-            row.weapon.rectTransform.anchoredPosition = new Vector2(-(FeedPadding + position), 0f);
+            row.weapon.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            row.weapon.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+            row.weapon.rectTransform.anchoredPosition = new Vector2(-(FeedPadding + position + weaponWidth * 0.5f), 0f);
         }
         row.killer.enabled = true;
         FeedInset(row.killer.rectTransform, x);

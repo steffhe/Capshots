@@ -478,28 +478,23 @@ public partial class Launcher
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
 
-        if (createScroll != null && tabCreate.activeInHierarchy)
+        if (createPanel != null && tabCreate.activeInHierarchy)
         {
-            Canvas canvas = createScroll.GetComponentInParent<Canvas>();
+            Canvas canvas = createPanel.GetComponentInParent<Canvas>();
             if (canvas != null)
             {
                 Canvas root = canvas.rootCanvas;
                 Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
-                createScroll.GetWorldCorners(createCorners);
+                createPanel.GetWorldCorners(createCorners);
                 Vector2 topLeft = RectTransformUtility.WorldToScreenPoint(camera, createCorners[1]);
-                float parentScale = createScroll.parent.lossyScale.y;
+                float parentScale = createPanel.parent.lossyScale.y;
                 if (parentScale > 0f)
                 {
                     float width = Mathf.Max(0f, Screen.safeArea.xMax - topLeft.x - 24f * parentScale);
-                    float fit = Mathf.Clamp(width / ((CreateWidth + CreatePadding * 2f) * parentScale), 0.01f, 1f);
-                    createScroll.localScale = new Vector3(fit, fit, 1f);
-                }
-                float scale = createScroll.lossyScale.y;
-                if (scale > 0f)
-                {
-                    float height = Mathf.Clamp((topLeft.y - Screen.safeArea.yMin) / scale - 24f, 50f, 700f);
-                    if (!Mathf.Approximately(createScroll.sizeDelta.y, height))
-                        UITheme.Size(createScroll, height, CreateWidth + CreatePadding * 2f);
+                    float height = Mathf.Max(0f, topLeft.y - Screen.safeArea.yMin - 72f * parentScale);
+                    float fit = Mathf.Clamp(Mathf.Min(width / (createPanel.rect.width * parentScale),
+                        height / (createPanel.rect.height * parentScale)), 0.01f, 1f);
+                    createPanel.localScale = new Vector3(fit, fit, 1f);
                 }
             }
         }
