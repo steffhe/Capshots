@@ -4,17 +4,24 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Combat feedback for the local player: damage flash, damage direction, hit confirmation, kill
-// confirmation, kill feed, death screen ("ELIMINATED BY", how, and a respawn countdown) and short
-// feedback sounds. Everything is built at runtime, so no scene or prefab changes are needed. The
-// Manager creates it when a map loads. Local presentation only, driven by the host's RPCs:
+// confirmation, kill feed, the death card, streak callouts, the start countdown, objective feedback
+// and short feedback sounds. Everything is built at runtime in the announcement style (UITheme.Announce),
+// so no scene or prefab changes are needed. The Manager creates it when a map loads. Local
+// presentation only, driven by the host's RPCs:
 //  - Hits: the host confirms each target a shot or blast hurt (Weapon.RPC_HitConfirm/RPC_ShieldHit).
 //    Several can land in one frame (a shotgun or grenade catching two players), so they're merged and
 //    shown once a frame (LateUpdate): one marker for the strongest (HudFeedback.HitMarker) and one sound.
-//  - Kills: the kill sound, ring and cap shot stamp come with the host's hit confirmation (the tick of
-//    the kill), the "ELIMINATED name" line with the kill feed message (the next tick). If the
-//    confirmation can't arrive (the shooter's body was already gone: a trade, or a grenade thrown
-//    before dying) the kill feed plays the kill sound instead, once.
+//  - Kills: the kill sound, ring and Capshot stamp come with the host's hit confirmation (the tick of
+//    the kill), the elimination card under the crosshair with the kill feed message (the next tick).
+//    A Capshot's victim and XP go in the Capshot stamp instead (HudFeedback), and the stamp takes
+//    priority: other kills while it shows join it rather than showing a card. If the confirmation
+//    can't arrive (the shooter's body was already gone: a trade, or a grenade thrown before dying) the
+//    kill feed plays the kill sound instead, once.
+//  - Death: a dark card with ELIMINATED BY, the killer, the weapon, CAPSHOT for a cap shot and the
+//    respawn countdown with a progress bar. Hidden while the kill cam plays (its overlay has the same
+//    card) and gone once the new body is back.
 //  - Damage: outlined chevrons point towards incoming hits, and a short red flash hugs the screen edges.
+//  - Match end: ClearCombat takes every combat notification away before the final replay.
 public class FeedbackUI : MonoBehaviour
 {
     public static FeedbackUI Instance { get; private set; }
@@ -68,32 +75,65 @@ public class FeedbackUI : MonoBehaviour
     // When the last kill sound played (unscaled), so the kill feed's fallback never doubles it
     private float lastKillSoundAt = -10f;
 
-    // "ELIMINATED VOLT · SPARK" under the crosshair, for the local player's kills
-    private Text eliminatedText;
+    // The elimination card under the crosshair for the local player's kills: ELIMINATED, the victims
+    // (nearby kills stack, up to three names) and the XP
+    private RectTransform eliminatedCard;
     private CanvasGroup eliminatedGroup;
+    private Image eliminatedAccent;
+    private Text eliminatedHeading, eliminatedText, eliminatedXpText;
     private string eliminatedNames = "";
     private int eliminatedCount, eliminatedXp;
+    private bool eliminatedGold;
     private float eliminatedTime = -1f;
     private const float EliminatedHold = 1.15f, EliminatedFade = 0.25f;
+    private const int EliminatedNameLength = 16;
 
-    private Text deathText;
-    // Under the weapon line: "RESPAWN IN 3"
-    private Text respawnText;
-    // The death screen's second line: the weapon, and on a cap shot the cap logo and CAPSHOT
-    private Text deathWeapon;
-    private Image deathIcon;
+    // The death card: ELIMINATED BY, the killer, the weapon row, the CAPSHOT row and the respawn
+    private RectTransform deathCard;
+    private CanvasGroup deathGroup;
+    private Text deathHeading, deathName, deathWeapon, deathCapshot, respawnText;
+    private Image deathWeaponIcon, deathCapshotIcon, deathDivider;
+    private RectTransform deathWeaponRow, deathCapshotRow, respawnFill;
+    private float deathAge;
     private Coroutine deathRoutine;
+    private const float DeathCardWidth = 440f;
+
+    // The start countdown ("GET READY 3") in the callout's place
+    private RectTransform countdownCard;
+    private CanvasGroup countdownGroup;
+    private Text countdownCaption, countdownValue;
+    private int countdownShown = -1;
+    private float countdownPop = -1f;
+
+    // Objective feedback ("CAP COLLECTED +1") under the elimination card
+    private RectTransform objectiveCard;
+    private CanvasGroup objectiveGroup;
+    private Image objectiveAccent;
+    private Text objectiveTitle, objectiveValue, objectiveDetail;
+    private float objectiveTime = -1f;
+    private const float ObjectiveHold = 1.6f;
 
     private RectTransform killFeed;
 
     private AudioSource audioSource;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
-    // Multi-kill and streak callouts, above the XP popup
-    private RectTransform callout;
+    // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
+    private RectTransform callout, calloutCard;
     private CanvasGroup calloutGroup;
+    private Image calloutAccent;
+    private Image[] calloutStars;
     private Text calloutTitle, calloutDetail;
     private Coroutine calloutRoutine;
+    private const int MaxCalloutStars = 5;
+
+    // The screen's top safe-area inset (and wide-screen margin), so callouts and the XP popup stay
+    // under a phone's notch
+    public static float TopInset { get; private set; }
+
+    // Counts the local player's hits and damage taken, so announcements (the map intro) can step
+    // aside once a fight starts
+    public static int CombatEvents { get; private set; }
 
     #region Setup
 
@@ -146,35 +186,71 @@ public class FeedbackUI : MonoBehaviour
         damageFlash.sprite = EdgeSprite();
         Stretch(damageFlash.rectTransform);
 
-        // "Killed by" text in the middle of the screen while waiting to respawn
-        deathText = NewText("Death Text", root, 32, TextAnchor.MiddleCenter);
-        Center(deathText.rectTransform, new Vector2(900f, 44f));
-        deathText.rectTransform.anchoredPosition = new Vector2(0f, 76f);
-        // The weapon line under it, with room for the cap logo on its left
-        deathWeapon = NewText("Weapon", deathText.transform, 22, TextAnchor.MiddleCenter);
-        Center(deathWeapon.rectTransform, new Vector2(900f, 30f));
-        deathWeapon.rectTransform.anchoredPosition = new Vector2(0f, -36f);
-        deathIcon = NewImage("Capshot Icon", deathText.transform, Color.white);
-        deathIcon.preserveAspect = true;
-        Center(deathIcon.rectTransform, new Vector2(DeathIconSize, DeathIconSize));
-        deathIcon.gameObject.SetActive(false);
-        respawnText = NewText("Respawn", deathText.transform, 18, TextAnchor.MiddleCenter);
-        Center(respawnText.rectTransform, new Vector2(900f, 26f));
-        respawnText.rectTransform.anchoredPosition = new Vector2(0f, -70f);
-        respawnText.color = UITheme.HudMuted;
-        deathText.gameObject.SetActive(false);
+        // The death card in the middle of the screen while waiting to respawn
+        Image deathPanel = UITheme.NewAnnounceCard("Death Card", root, UITheme.Danger);
+        deathCard = deathPanel.rectTransform;
+        UITheme.Place(deathCard, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(DeathCardWidth, 200f));
+        deathGroup = deathCard.gameObject.AddComponent<CanvasGroup>();
+        deathGroup.interactable = deathGroup.blocksRaycasts = false;
+        deathHeading = CardText("Heading", deathCard, 15, UITheme.Danger, 16f, 20f, true);
+        deathName = CardText("Killer", deathCard, 42, UITheme.HudText, 38f, 52f, true);
+        UITheme.SetFont(deathName, UITheme.FontRole.Display);
+        deathName.supportRichText = false;
+        deathName.resizeTextForBestFit = true;
+        deathName.resizeTextMinSize = 20;
+        deathName.resizeTextMaxSize = 42;
+        deathName.horizontalOverflow = HorizontalWrapMode.Wrap;
+        deathName.verticalOverflow = VerticalWrapMode.Truncate;
+        deathDivider = UITheme.NewImage("Divider", deathCard, UITheme.AnnounceDivider, 0f);
+        UITheme.Place(deathDivider.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -98f), new Vector2(DeathCardWidth - 80f, 1f));
+        deathWeaponRow = IconRow("Weapon", deathCard, out deathWeaponIcon, out deathWeapon, UITheme.HudText, false);
+        deathCapshotRow = IconRow("Capshot", deathCard, out deathCapshotIcon, out deathCapshot, UITheme.Capshot, true);
+        deathCapshotIcon.sprite = UITheme.Sparkle;
+        deathCapshotIcon.color = UITheme.Capshot;
+        deathCapshot.text = "CAPSHOT";
+        respawnText = UITheme.NewText("Respawn", deathCard, 14, UITheme.HudMuted, TextAnchor.MiddleCenter);
+        UITheme.SetFont(respawnText, UITheme.FontRole.Data);
+        UITheme.Place(respawnText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(DeathCardWidth - 32f, 22f));
+        // The respawn's progress along the card's bottom edge
+        Image respawnTrack = UITheme.NewImage("Respawn Track", deathCard, new Color(UITheme.Danger.r, UITheme.Danger.g, UITheme.Danger.b, 0.18f), 0f);
+        RectTransform track = respawnTrack.rectTransform;
+        track.anchorMin = Vector2.zero;
+        track.anchorMax = new Vector2(1f, 0f);
+        track.pivot = new Vector2(0.5f, 0f);
+        track.offsetMin = new Vector2(UITheme.AnnounceRadius, 0f);
+        track.offsetMax = new Vector2(-UITheme.AnnounceRadius, 3f);
+        respawnFill = UITheme.NewImage("Respawn Fill", track, UITheme.Danger, 0f).rectTransform;
+        UITheme.Stretch(respawnFill);
+        respawnFill.pivot = new Vector2(0f, 0.5f);
+        deathCard.gameObject.SetActive(false);
 
-        // "ELIMINATED VOLT" under the crosshair when the local player gets a kill
-        GameObject eliminated = new GameObject("Eliminated", typeof(RectTransform), typeof(CanvasGroup));
-        RectTransform eliminatedRect = (RectTransform)eliminated.transform;
-        eliminatedRect.SetParent(root, false);
-        Center(eliminatedRect, new Vector2(900f, 28f));
-        eliminatedRect.anchoredPosition = new Vector2(0f, -82f);
-        eliminatedGroup = eliminated.GetComponent<CanvasGroup>();
+        // The elimination card under the crosshair when the local player gets a kill
+        Image eliminatedPanel = UITheme.NewAnnounceCard("Eliminated", root, UITheme.HudAccent);
+        eliminatedCard = eliminatedPanel.rectTransform;
+        UITheme.Place(eliminatedCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceBelowCrosshair), new Vector2(260f, 92f));
+        eliminatedCard.pivot = new Vector2(0.5f, 1f);
+        eliminatedAccent = eliminatedCard.Find("Accent").GetComponent<Image>();
+        eliminatedGroup = eliminatedCard.gameObject.AddComponent<CanvasGroup>();
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
-        eliminatedText = NewText("Text", eliminatedRect, 18, TextAnchor.MiddleCenter);
-        Stretch(eliminatedText.rectTransform);
-        eliminated.SetActive(false);
+        eliminatedHeading = CardText("Heading", eliminatedCard, 13, UITheme.HudMuted, 12f, 18f, true);
+        eliminatedHeading.text = "ELIMINATED";
+        eliminatedText = CardText("Victims", eliminatedCard, 26, UITheme.HudText, 30f, 32f, true);
+        UITheme.SetFont(eliminatedText, UITheme.FontRole.Display);
+        eliminatedXpText = CardText("XP", eliminatedCard, 18, UITheme.HudAccent, 62f, 22f, true);
+        eliminatedCard.gameObject.SetActive(false);
+
+        // Objective feedback under the elimination card: "CAP COLLECTED", "+1", "TEAM SCORE"
+        Image objectivePanel = UITheme.NewAnnounceCard("Objective", root, UITheme.HudAccent);
+        objectiveCard = objectivePanel.rectTransform;
+        UITheme.Place(objectiveCard, new Vector2(0.5f, 0.5f), new Vector2(0f, UITheme.AnnounceStatusY), new Vector2(220f, 86f));
+        objectiveAccent = objectiveCard.Find("Accent").GetComponent<Image>();
+        objectiveGroup = objectiveCard.gameObject.AddComponent<CanvasGroup>();
+        objectiveGroup.interactable = objectiveGroup.blocksRaycasts = false;
+        objectiveTitle = CardText("Title", objectiveCard, 14, UITheme.HudAccent, 10f, 20f, true);
+        objectiveValue = CardText("Value", objectiveCard, 30, UITheme.HudText, 28f, 34f, true);
+        objectiveDetail = CardText("Detail", objectiveCard, 12, UITheme.HudMuted, 62f, 18f, false);
+        UITheme.SetFont(objectiveDetail, UITheme.FontRole.Body);
+        objectiveCard.gameObject.SetActive(false);
 
         // Kill feed in the top right corner
         GameObject feed = new GameObject("Kill Feed", typeof(RectTransform));
@@ -187,9 +263,10 @@ public class FeedbackUI : MonoBehaviour
         GameSettings.HudChanged += ApplyHudSettings;
         ApplyHudSettings();
 
-        // Multi-kill and streak callouts: a big gold word high in the middle, a smaller line under it.
-        // Hung from the top, under the timer, with the XP popup (Manager.Xp) a fixed gap below, so the
-        // two never meet whatever the screen's shape (the HUD is shorter on wide screens and phones)
+        // Multi-kill and streak callouts: a dark card high in the middle with gold sparkles, the title
+        // and a smaller line under it. Hung from the top, under the score strip, with the XP popup
+        // (Manager.Xp) a fixed gap below, so the two never meet whatever the screen's shape (the HUD is
+        // shorter on wide screens and phones)
         GameObject calloutObject = new GameObject("Callout", typeof(RectTransform), typeof(CanvasGroup));
         callout = (RectTransform)calloutObject.transform;
         callout.SetParent(root, false);
@@ -198,14 +275,25 @@ public class FeedbackUI : MonoBehaviour
         callout.sizeDelta = new Vector2(900f, CalloutHeight);
         calloutGroup = calloutObject.GetComponent<CanvasGroup>();
         calloutGroup.interactable = calloutGroup.blocksRaycasts = false;
-        calloutTitle = NewText("Title", callout, 34, TextAnchor.MiddleCenter);
-        Center(calloutTitle.rectTransform, new Vector2(900f, 56f));
-        calloutTitle.rectTransform.anchoredPosition = new Vector2(0f, 14f);
-        calloutTitle.color = new Color(1f, 0.8f, 0.3f);
-        calloutDetail = NewText("Detail", callout, 17, TextAnchor.MiddleCenter);
-        Center(calloutDetail.rectTransform, new Vector2(900f, 28f));
-        calloutDetail.rectTransform.anchoredPosition = new Vector2(0f, -28f);
+        Image calloutPanel = UITheme.NewAnnounceCard("Card", callout, UITheme.Capshot);
+        calloutCard = calloutPanel.rectTransform;
+        UITheme.Place(calloutCard, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(320f, CalloutHeight - 6f));
+        calloutAccent = calloutCard.Find("Accent").GetComponent<Image>();
+        calloutStars = new Image[MaxCalloutStars];
+        for (int i = 0; i < MaxCalloutStars; i++) calloutStars[i] = UITheme.NewSparkle("Sparkle", calloutCard, UITheme.Capshot, 15f, Vector2.zero);
+        calloutTitle = UITheme.NewAnnounceText("Title", calloutCard, 28, UITheme.Capshot, 0f, 900f, true);
+        calloutDetail = UITheme.NewAnnounceText("Detail", calloutCard, 13, UITheme.HudMuted, 0f, 900f);
         calloutObject.SetActive(false);
+
+        // The start countdown in the same place (no callouts before the match counts)
+        Image countdownPanel = UITheme.NewAnnounceCard("Countdown", root, UITheme.HudAccent);
+        countdownCard = countdownPanel.rectTransform;
+        UITheme.Place(countdownCard, new Vector2(0.5f, 1f), new Vector2(0f, -CalloutTop), new Vector2(190f, 80f));
+        countdownGroup = countdownCard.gameObject.AddComponent<CanvasGroup>();
+        countdownGroup.interactable = countdownGroup.blocksRaycasts = false;
+        countdownCaption = CardText("Caption", countdownCard, 14, UITheme.HudAccent, 12f, 20f, true);
+        countdownValue = CardText("Value", countdownCard, 36, UITheme.HudText, 32f, 40f, true);
+        countdownCard.gameObject.SetActive(false);
 
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
@@ -237,6 +325,7 @@ public class FeedbackUI : MonoBehaviour
     // Local player was hit: flash the screen and point towards the attacker
     public static void Damaged(float fraction, Vector3? fromPosition, Transform viewerTransform)
     {
+        CombatEvents++;
         if (Instance == null) return;
         FeedbackUI ui = Instance;
 
@@ -264,6 +353,7 @@ public class FeedbackUI : MonoBehaviour
     // in LateUpdate, merged with any other hit confirmed this frame.
     public static void ConfirmHit(bool headshot, bool killed, float strength)
     {
+        CombatEvents++;
         if (Instance == null) return;
         FeedbackUI ui = Instance;
         ui.pendingHit = true;
@@ -310,8 +400,9 @@ public class FeedbackUI : MonoBehaviour
         else Play(killClip, 0.32f);
     }
 
-    // The host's kill feed says the local player got a kill: "ELIMINATED name" under the crosshair
-    // (nearby kills list their names and total XP together). The kill sound came with the
+    // The host's kill feed says the local player got a kill. A Capshot names the victim and XP in the
+    // Capshot stamp; an ordinary kill joins a stamp still showing, or gets the elimination card under
+    // the crosshair (nearby kills list their names and total XP together). The kill sound came with the
     // hit confirmation; it plays here only if that couldn't arrive because the local player's body is
     // gone (died in the same moment, or a grenade thrown before dying), and not twice in a row.
     public static void KillAnnounced(string victimName, bool capshot, int xp)
@@ -319,35 +410,142 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null) return;
         FeedbackUI ui = Instance;
         if (HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
-        if (capshot) HudFeedback.CapshotNamed(victimName, xp);
+        if (capshot ? HudFeedback.CapshotNamed(victimName, xp) : HudFeedback.JoinCapshot(victimName, xp))
+        {
+            ui.HideEliminated();
+            return;
+        }
         if (ui.deathRoutine != null) return;
 
-        string name = ChatUI.Escape(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName);
+        string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, EliminatedNameLength));
         string coloured = capshot ? $"<color={CapshotColor}>{name}</color>" : name;
         bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold && ui.eliminatedCount < 3;
         ui.eliminatedNames = stacking ? ui.eliminatedNames + $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured : coloured;
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
-        string muted = UITheme.Hex(UITheme.HudMuted);
-        string reward = ui.eliminatedXp > 0 ? $"   <color={muted}>+{ui.eliminatedXp} XP</color>" : "";
-        ui.eliminatedText.text = $"<color={muted}>ELIMINATED</color>   " + ui.eliminatedNames + reward;
+        ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
+        ui.eliminatedText.text = ui.eliminatedNames;
+        ui.eliminatedXpText.text = ui.eliminatedXp > 0 ? $"+{ui.eliminatedXp} XP" : "";
+        Color accent = ui.eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;
+        ui.eliminatedAccent.color = accent;
+        ui.eliminatedXpText.color = accent;
+        float width = Mathf.Max(240f, ui.eliminatedText.preferredWidth + 56f);
+        ui.eliminatedCard.sizeDelta = new Vector2(width, ui.eliminatedXp > 0 ? 92f : 70f);
         ui.eliminatedTime = 0f;
-        ui.eliminatedGroup.transform.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1.12f : 1f);
-        ui.eliminatedGroup.gameObject.SetActive(true);
+        ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1.08f : 1f);
+        ui.eliminatedGroup.alpha = 0f;
+        ui.eliminatedCard.gameObject.SetActive(true);
     }
 
-    // A multi-kill or streak for the local player: "DOUBLE KILL" in gold, with an optional detail
-    // line under it. Pops in, holds and fades; a new one replaces the last.
-    public static void Callout(string title, string detail = null)
+    private void HideEliminated()
+    {
+        eliminatedTime = -1f;
+        eliminatedCard.gameObject.SetActive(false);
+    }
+
+    // A multi-kill or streak for the local player: a dark card with 'stars' gold sparkles (0 for none)
+    // over the title and an optional detail line. gold false is the interface's blue, for progress
+    // (Gun Game's next form) rather than an achievement. Pops in, holds and fades; a new one replaces
+    // the last.
+    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true)
     {
         if (Instance == null) return;
         FeedbackUI ui = Instance;
+        Color accent = gold ? UITheme.Capshot : UITheme.HudAccent;
+        ui.calloutAccent.color = accent;
+        ui.calloutTitle.color = gold ? UITheme.Capshot : UITheme.HudText;
         ui.calloutTitle.text = title;
         ui.calloutDetail.text = detail ?? "";
+        stars = Mathf.Clamp(stars, 0, MaxCalloutStars);
+        bool hasDetail = !string.IsNullOrEmpty(detail);
+        // Top to bottom: the sparkles, the title, the detail, centred in the card together
+        float height = CalloutHeight - 6f;
+        float block = (stars > 0 ? 20f : 0f) + 34f + (hasDetail ? 20f : 0f);
+        float y = block / 2f;
+        if (stars > 0)
+        {
+            for (int i = 0; i < MaxCalloutStars; i++)
+            {
+                bool on = i < stars;
+                ui.calloutStars[i].gameObject.SetActive(on);
+                ui.calloutStars[i].color = accent;
+                if (on) ui.calloutStars[i].rectTransform.anchoredPosition = new Vector2((i - (stars - 1) / 2f) * 18f, y - 8f);
+            }
+            y -= 20f;
+        }
+        else foreach (Image star in ui.calloutStars) star.gameObject.SetActive(false);
+        ui.calloutTitle.rectTransform.anchoredPosition = new Vector2(0f, y - 17f);
+        y -= 34f;
+        ui.calloutDetail.rectTransform.anchoredPosition = new Vector2(0f, y - 10f);
+        float width = Mathf.Max(ui.calloutTitle.preferredWidth, ui.calloutDetail.preferredWidth) + 64f;
+        ui.calloutCard.sizeDelta = new Vector2(Mathf.Max(260f, width), height);
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = ui.StartCoroutine(ui.ShowCallout());
         ui.Play(ui.calloutClip, 0.3f);
+    }
+
+    // The start countdown: "GET READY" over the seconds left, popping on each new second. seconds 0 or
+    // less hides it.
+    public static void Countdown(string caption, int seconds)
+    {
+        if (Instance == null) return;
+        FeedbackUI ui = Instance;
+        bool show = seconds > 0;
+        if (!show)
+        {
+            ui.countdownShown = -1;
+            ui.countdownCard.gameObject.SetActive(false);
+            return;
+        }
+        ui.countdownCaption.text = caption;
+        if (seconds == ui.countdownShown && ui.countdownCard.gameObject.activeSelf) return;
+        ui.countdownShown = seconds;
+        ui.countdownValue.text = seconds.ToString();
+        ui.countdownPop = 0f;
+        ui.countdownCard.gameObject.SetActive(true);
+    }
+
+    // Objective feedback under the elimination card, such as "CAP COLLECTED" over "+1" over "TEAM
+    // SCORE". 'color' is the title and accent: blue for scoring, muted for a denial.
+    public static void Objective(string title, string value, string detail, Color color)
+    {
+        if (Instance == null) return;
+        FeedbackUI ui = Instance;
+        ui.objectiveTitle.text = title;
+        ui.objectiveTitle.color = color;
+        ui.objectiveAccent.color = color;
+        ui.objectiveValue.text = value ?? "";
+        ui.objectiveDetail.text = detail ?? "";
+        float width = Mathf.Max(ui.objectiveTitle.preferredWidth, ui.objectiveValue.preferredWidth, ui.objectiveDetail.preferredWidth) + 48f;
+        ui.objectiveCard.sizeDelta = new Vector2(Mathf.Max(200f, width), 86f);
+        ui.objectiveTime = 0f;
+        ui.objectiveGroup.alpha = 0f;
+        ui.objectiveCard.gameObject.SetActive(true);
+    }
+
+    // The match is ending: every combat notification goes, so the final replay and results start clean
+    public static void ClearCombat()
+    {
+        HudFeedback.ClearCombat();
+        if (Instance == null) return;
+        FeedbackUI ui = Instance;
+        ui.HideEliminated();
+        ui.objectiveTime = -1f;
+        ui.objectiveCard.gameObject.SetActive(false);
+        Countdown(null, 0);
+        if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
+        ui.calloutRoutine = null;
+        ui.callout.gameObject.SetActive(false);
+        if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
+        ui.deathRoutine = null;
+        ui.deathCard.gameObject.SetActive(false);
+        ui.flashAlpha = 0f;
+        foreach (DamageIndicator indicator in ui.damageIndicators)
+        {
+            indicator.timeLeft = 0f;
+            indicator.pivot.gameObject.SetActive(false);
+        }
     }
 
     // The local player reached a new level: a fanfare, a moment later so it doesn't land on top of
@@ -401,29 +599,39 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null) return;
         FeedbackUI ui = Instance;
 
-        string text = !string.IsNullOrEmpty(killerName)
-            ? $"ELIMINATED BY <color={UITheme.Hex(UITheme.Danger)}>{ChatUI.Escape(killerName)}</color>"
+        // Killed by someone: ELIMINATED BY over their name. Otherwise what happened (a fall, your own
+        // grenade) is the big line, or just ELIMINATED.
+        bool byOther = !string.IsNullOrEmpty(killerName);
+        ui.deathHeading.text = byOther ? "ELIMINATED BY" : "";
+        ui.deathName.text = byOther ? TextRules.Truncate(killerName, TextRules.MaxNameLength).ToUpperInvariant()
             : string.IsNullOrEmpty(headline) ? "ELIMINATED" : headline;
-        string weapon = string.IsNullOrEmpty(weaponName) ? "" : weaponName.ToUpper();
-        // A cap shot: "(cap logo) SNIPER · CAPSHOT", the CAPSHOT in the logo's gold
-        if (headshot) weapon = (weapon.Length > 0 ? weapon + "  ·  " : "") + $"<color={CapshotColor}>CAPSHOT</color>";
-        ui.deathWeapon.text = weapon;
+        ui.deathName.rectTransform.anchoredPosition = new Vector2(0f, byOther ? -38f : -24f);
 
-        Sprite icon = headshot ? CapshotIcon : null;
-        ui.deathIcon.gameObject.SetActive(icon != null);
-        ui.deathWeapon.rectTransform.anchoredPosition = new Vector2(0f, -36f);
-        if (icon != null)
+        // The weapon row (its icon and name), then CAPSHOT with the sparkle, each only when there is one
+        float y = 108f;
+        Sprite weaponIcon = WeaponIcon(weaponName);
+        bool hasWeapon = !string.IsNullOrEmpty(weaponName);
+        ui.deathWeaponRow.gameObject.SetActive(hasWeapon);
+        if (hasWeapon)
         {
-            // Logo and text centred together as one group
-            ui.deathIcon.sprite = icon;
-            float width = ui.deathWeapon.preferredWidth;
-            float group = DeathIconSize + IconGap + width;
-            ui.deathIcon.rectTransform.anchoredPosition = new Vector2(-group / 2f + DeathIconSize / 2f, -36f);
-            ui.deathWeapon.rectTransform.anchoredPosition = new Vector2(group / 2f - width / 2f, -36f);
+            ui.deathWeapon.text = weaponName.ToUpperInvariant();
+            LayoutIconRow(ui.deathWeaponRow, ui.deathWeaponIcon, ui.deathWeapon, weaponIcon, y);
+            y += 28f;
         }
+        ui.deathCapshotRow.gameObject.SetActive(headshot);
+        if (headshot)
+        {
+            LayoutIconRow(ui.deathCapshotRow, ui.deathCapshotIcon, ui.deathCapshot, UITheme.Sparkle, y);
+            y += 28f;
+        }
+        bool rows = hasWeapon || headshot;
+        ui.deathDivider.gameObject.SetActive(rows);
+        float height = (rows ? y : 96f) + 40f;
+        ui.deathCard.sizeDelta = new Vector2(DeathCardWidth, height);
 
-        ui.eliminatedTime = -1f;
-        ui.eliminatedGroup.gameObject.SetActive(false);
+        ui.HideEliminated();
+        ui.objectiveTime = -1f;
+        ui.objectiveCard.gameObject.SetActive(false);
         foreach (DamageIndicator indicator in ui.damageIndicators)
         {
             indicator.timeLeft = 0f;
@@ -431,7 +639,7 @@ public class FeedbackUI : MonoBehaviour
         }
 
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
-        ui.deathRoutine = ui.StartCoroutine(ui.DeathText(text, duration));
+        ui.deathRoutine = ui.StartCoroutine(ui.DeathText(duration));
     }
 
     // The cap logo used in the kill feed, death screen and crosshair stamp.
@@ -444,7 +652,6 @@ public class FeedbackUI : MonoBehaviour
     public const float CalloutBottom = CalloutTop + CalloutHeight;
 
     private const float CapshotIconSize = 26f;
-    private const float DeathIconSize = 30f;
     private const float IconGap = 6f;
     // The gold of the logo's sparkle
     public const string CapshotColor = "#ffcc4d";
@@ -715,6 +922,9 @@ public class FeedbackUI : MonoBehaviour
             {
                 killFeedInset = inset;
                 killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
+                TopInset = top;
+                callout.anchoredPosition = new Vector2(0f, -CalloutTop - top);
+                countdownCard.anchoredPosition = new Vector2(0f, -CalloutTop - top);
             }
         }
 
@@ -747,6 +957,7 @@ public class FeedbackUI : MonoBehaviour
 
         UpdateDamageIndicators();
         UpdateEliminated();
+        UpdateAnnouncements();
         UpdateKillFeed();
     }
 
@@ -837,27 +1048,56 @@ public class FeedbackUI : MonoBehaviour
         }
     }
 
-    // The "ELIMINATED" line: settles from a touch larger, holds, fades
+    // The elimination card: fades in settling from a touch larger, holds, fades
     private void UpdateEliminated()
     {
         if (eliminatedTime < 0f) return;
-        eliminatedTime += Time.unscaledDeltaTime;
-        Transform t = eliminatedGroup.transform;
-        t.localScale = Vector3.one * Mathf.Lerp(1.12f, 1f, Mathf.Clamp01(eliminatedTime / 0.12f));
-        eliminatedGroup.alpha = eliminatedTime < EliminatedHold ? 1f : 1f - (eliminatedTime - EliminatedHold) / EliminatedFade;
-        if (eliminatedTime >= EliminatedHold + EliminatedFade)
+        // A Capshot landed while the card showed: the stamp has the screen
+        if (HudFeedback.CapshotShowing)
         {
-            eliminatedTime = -1f;
-            eliminatedGroup.gameObject.SetActive(false);
+            HideEliminated();
+            return;
+        }
+        eliminatedTime += Time.unscaledDeltaTime;
+        float k = Mathf.Clamp01(eliminatedTime / 0.12f);
+        eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
+        eliminatedGroup.alpha = eliminatedTime < EliminatedHold ? k : 1f - (eliminatedTime - EliminatedHold) / EliminatedFade;
+        if (eliminatedTime >= EliminatedHold + EliminatedFade) HideEliminated();
+    }
+
+    // The countdown's pop on each second and the objective card's fade in, hold and fade out
+    private void UpdateAnnouncements()
+    {
+        bool motion = HudFeedback.DecorativeMotion;
+        if (countdownPop >= 0f)
+        {
+            countdownPop += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(countdownPop / 0.18f);
+            countdownValue.rectTransform.localScale = Vector3.one * (motion ? Mathf.Lerp(1.3f, 1f, 1f - (1f - k) * (1f - k)) : 1f);
+            countdownGroup.alpha = 1f;
+            if (k >= 1f) countdownPop = -1f;
+        }
+        if (objectiveTime >= 0f)
+        {
+            objectiveTime += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(objectiveTime / 0.15f);
+            objectiveCard.localScale = Vector3.one * (motion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
+            objectiveGroup.alpha = objectiveTime < ObjectiveHold ? k : 1f - (objectiveTime - ObjectiveHold) / 0.3f;
+            if (objectiveTime >= ObjectiveHold + 0.3f)
+            {
+                objectiveTime = -1f;
+                objectiveCard.gameObject.SetActive(false);
+            }
         }
     }
 
     private IEnumerator ShowCallout()
     {
-        const float pop = 0.14f, hold = 1.1f, fade = 0.25f;
+        const float pop = 0.14f, hold = 1.3f, fade = 0.25f;
+        bool motion = HudFeedback.DecorativeMotion;
         for (float t = 0f; t < pop + hold + fade; t += Time.deltaTime)
         {
-            float scale = t < pop ? Mathf.Lerp(1.18f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
+            float scale = t < pop && motion ? Mathf.Lerp(1.12f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
             callout.localScale = Vector3.one * scale;
             calloutGroup.alpha = t < pop ? t / pop : t < pop + hold ? 1f : 1f - (t - pop - hold) / fade;
             yield return null;
@@ -866,17 +1106,18 @@ public class FeedbackUI : MonoBehaviour
         calloutRoutine = null;
     }
 
-    // The death screen, with the respawn counting down under it. The host respawns the player
-    // respawnTime after the death, so counted from here (when the kill feed arrived) it's a close
-    // estimate; at zero it says RESPAWNING until the body appears.
-    private IEnumerator DeathText(string text, float duration)
+    // The death card, with the respawn counting down and filling along its bottom. The host respawns
+    // the player respawnTime after the death, so counted from here (when the kill feed arrived) it's a
+    // close estimate; at zero it says RESPAWNING until the body appears.
+    private IEnumerator DeathText(float duration)
     {
-        deathText.text = text;
-        deathText.gameObject.SetActive(true);
+        deathAge = 0f;
+        deathGroup.alpha = 0f;
+        deathCard.gameObject.SetActive(true);
         int shown = -1;
         for (float left = duration; left > 0f; left -= Time.deltaTime)
         {
-            // Back early (the respawn came sooner than counted): the screen goes with the new body
+            // Back early (the respawn came sooner than counted): the card goes with the new body
             if (left < duration - 1f && Player.Local != null) break;
             int seconds = HudRules.CountdownSeconds(left);
             if (seconds != shown)
@@ -884,13 +1125,29 @@ public class FeedbackUI : MonoBehaviour
                 shown = seconds;
                 respawnText.text = "RESPAWN IN " + seconds;
             }
+            AnimateDeathCard(1f - left / Mathf.Max(0.01f, duration));
             yield return null;
         }
         if (Player.Local == null) respawnText.text = "RESPAWNING";
         // Gone once the body is back (or after a moment, if something holds the respawn up)
-        for (float wait = 0f; wait < 3f && Player.Local == null; wait += Time.deltaTime) yield return null;
-        deathText.gameObject.SetActive(false);
+        for (float wait = 0f; wait < 3f && Player.Local == null; wait += Time.deltaTime)
+        {
+            AnimateDeathCard(1f);
+            yield return null;
+        }
+        deathCard.gameObject.SetActive(false);
         deathRoutine = null;
+    }
+
+    // Fades and settles in; hidden while the kill cam's overlay shows the same card
+    private void AnimateDeathCard(float progress)
+    {
+        deathAge += Time.unscaledDeltaTime;
+        float k = Mathf.Clamp01(deathAge / 0.2f);
+        float alpha = KillReplayView.Showing ? 0f : k;
+        if (deathGroup.alpha != alpha) deathGroup.alpha = alpha;
+        deathCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(1.05f, 1f, 1f - (1f - k) * (1f - k)) : 1f);
+        respawnFill.localScale = new Vector3(Mathf.Clamp01(progress), 1f, 1f);
     }
 
     private void LayoutKillFeed()
@@ -935,6 +1192,42 @@ public class FeedbackUI : MonoBehaviour
         texture.Apply();
         edgeSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         return edgeSprite;
+    }
+
+    // A line of text across an announcement card, 'top' units down from its top edge
+    private static Text CardText(string name, RectTransform card, int size, Color color, float top, float height, bool bold)
+    {
+        Text text = UITheme.NewText(name, card, size, color, TextAnchor.MiddleCenter);
+        UITheme.Row(text.rectTransform, top, height);
+        text.rectTransform.offsetMin = new Vector2(16f, text.rectTransform.offsetMin.y);
+        text.rectTransform.offsetMax = new Vector2(-16f, text.rectTransform.offsetMax.y);
+        if (bold) UITheme.SetFont(text, UITheme.FontRole.Data);
+        return text;
+    }
+
+    // An icon and a label centred together on a row of a card (see LayoutIconRow)
+    private static RectTransform IconRow(string name, RectTransform card, out Image icon, out Text label, Color color, bool bold)
+    {
+        RectTransform row = UITheme.NewRect(name, card);
+        icon = UITheme.NewImage("Icon", row, UITheme.HudText, 0f);
+        icon.preserveAspect = true;
+        label = UITheme.NewText("Label", row, 16, color, TextAnchor.MiddleLeft);
+        if (bold) UITheme.SetFont(label, UITheme.FontRole.Data);
+        return row;
+    }
+
+    private static void LayoutIconRow(RectTransform row, Image icon, Text label, Sprite sprite, float top)
+    {
+        UITheme.Place(row, new Vector2(0.5f, 1f), new Vector2(0f, -top), new Vector2(DeathCardWidth - 32f, 24f));
+        float iconHeight = sprite == UITheme.Sparkle ? 16f : 18f;
+        float iconWidth = sprite == null ? 0f : Mathf.Min(48f, iconHeight * sprite.rect.width / Mathf.Max(1f, sprite.rect.height));
+        icon.sprite = sprite;
+        icon.enabled = sprite != null;
+        float gap = sprite != null ? 10f : 0f;
+        float textWidth = label.preferredWidth;
+        float total = iconWidth + gap + textWidth;
+        UITheme.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-total / 2f + iconWidth / 2f, 0f), new Vector2(iconWidth, iconHeight));
+        UITheme.Place(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(total / 2f - textWidth / 2f, 0f), new Vector2(textWidth + 2f, 24f));
     }
 
     private Image NewImage(string name, Transform parent, Color color)

@@ -130,8 +130,16 @@ public partial class Manager
         {
             FeedbackUI.Pickup();
             if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED");
-            else if (denied) AwardXp(xpPerDeny, "DENIED");
-            else AwardXp(xpPerCap, "CAP GRABBED");
+            else if (denied)
+            {
+                AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);
+                FeedbackUI.Objective("CAP DENIED", $"+{xpPerDeny} XP", "CAP SAVED", UITheme.HudMuted);
+            }
+            else
+            {
+                AwardXp(xpPerCap, "CAP GRABBED", showAwardPopup: false);
+                FeedbackUI.Objective("CAP COLLECTED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+            }
         }
         else if (ownerActor == me && !denied && counts)
         {

@@ -12,6 +12,8 @@ public partial class Manager
 
     private Transform lane, shooterSpawn, targetSpawn;
     private Text rangeTitle, rangeHint, backstopSign;
+    // The coaching hint's dark plate, sized to the hint
+    private Image rangeHintPlate;
     private int displayedCaps = -1, displayedDistance;
     private bool displayedMotion;
     private int rangeCaps;
@@ -122,7 +124,7 @@ public partial class Manager
         rect.localPosition = position;
         rect.sizeDelta = size;
         rect.localScale = Vector3.one * scale;
-        return UITheme.NewText("Lettering", rect, fontSize, Color.white, TextAnchor.MiddleCenter);
+        return UITheme.SetFont(UITheme.NewText("Lettering", rect, fontSize, Color.white, TextAnchor.MiddleCenter), UITheme.FontRole.Display);
     }
 
     private Transform LaneBlock(string label, Vector3 position, Vector3 scale, Color color, bool solid = false, bool lit = false)
@@ -227,14 +229,20 @@ public partial class Manager
         if (rangeTitle == null)
         {
             var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
-            Image plate = UITheme.NewImage("Coaching panel", top, UITheme.TimerBackdrop, 8f);
+            // The announcement style: a dark card with a blue accent on its top edge
+            Image plate = UITheme.NewAnnounceCard("Coaching panel", top, UITheme.HudAccent);
             UITheme.Stretch(plate.rectTransform);
             plate.raycastTarget = false;
             rangeTitle = UITheme.NewText("Caps", top, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
+            UITheme.SetFont(rangeTitle, UITheme.FontRole.Data);
             UITheme.Inset(rangeTitle.rectTransform, 0, 0);
             UITheme.AddShadow(rangeTitle);
             var aim = NewLayer("Range coaching", new Vector2(0.5f, 0.43f), new Vector2(540f, 40f), Hud.transform);
-            rangeHint = UITheme.NewText("Hint", aim, 20, UITheme.AccentText, TextAnchor.MiddleCenter);
+            rangeHintPlate = UITheme.NewImage("Hint plate", aim, UITheme.AnnounceSurface, UITheme.AnnounceRadius);
+            rangeHintPlate.raycastTarget = false;
+            rangeHintPlate.gameObject.SetActive(false);
+            rangeHint = UITheme.NewText("Hint", aim, 20, UITheme.HudAccent, TextAnchor.MiddleCenter);
+            UITheme.SetFont(rangeHint, UITheme.FontRole.Body);
             UITheme.Inset(rangeHint.rectTransform, 0, 0);
             UITheme.AddShadow(rangeHint);
         }
@@ -258,7 +266,13 @@ public partial class Manager
                 rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Try another gun, or pause to change the target or start a match.</size>";
             }
         }
-        rangeHint.text = Time.unscaledTime < hintUntil ? "BODY HIT   ·   AIM UP AT THE HAT" : "";
+        string hint = Time.unscaledTime < hintUntil ? "BODY HIT   ·   AIM UP AT THE HAT" : "";
+        if (rangeHint.text != hint)
+        {
+            rangeHint.text = hint;
+            rangeHintPlate.gameObject.SetActive(hint.Length > 0);
+            UITheme.Place(rangeHintPlate.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(rangeHint.preferredWidth + 40f, 40f));
+        }
         if (offerMatch && Time.unscaledTime >= offerAfter)
         {
             offerMatch = false;

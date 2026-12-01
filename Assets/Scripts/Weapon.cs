@@ -1108,7 +1108,7 @@ public class Weapon : NetworkBehaviour
             UITheme.Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(15f, 0f), new Vector2(12f, 12f));
 
             Text label = UITheme.CreateHudLabel(holder, "Label", "PLASMA", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
-            label.fontStyle = FontStyle.Bold;
+            UITheme.SetFont(label, UITheme.FontRole.Data);
             label.rectTransform.offsetMin = new Vector2(42f, 0f);
             label.rectTransform.offsetMax = new Vector2(-10f, 0f);
         }

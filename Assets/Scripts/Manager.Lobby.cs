@@ -137,6 +137,7 @@ public partial class Manager
 
         // Header: LOBBY on the left, the room code on a chip on the right
         lobbyTitle = UITheme.NewText("Title", lobbyPanel, 24, UITheme.TextColor, TextAnchor.MiddleLeft);
+        UITheme.SetFont(lobbyTitle, UITheme.FontRole.Display);
         LobbyPlace(lobbyTitle.rectTransform, 14f, 34f, LobbyPadding, LobbyPadding);
         lobbyTitle.text = "LOBBY";
         UITheme.AddShadow(lobbyTitle);
@@ -163,6 +164,7 @@ public partial class Manager
 
         // The countdown, big, and the status line under it
         lobbyCountdown = UITheme.NewText("Countdown", lobbyPanel, 28, UITheme.AccentText, TextAnchor.MiddleLeft);
+        UITheme.SetFont(lobbyCountdown, UITheme.FontRole.Data);
         UITheme.AddShadow(lobbyCountdown);
         lobbyStatus = UITheme.NewText("Status", lobbyPanel, 17, UITheme.TextColor, TextAnchor.MiddleLeft);
         lobbyStatus.supportRichText = true;
@@ -173,6 +175,8 @@ public partial class Manager
         lobbyKey = UITheme.NewText("Text", lobbyKeyChip, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
         lobbyHint = UITheme.NewText("Hint", lobbyPanel, 16, UITheme.TextColor, TextAnchor.MiddleLeft);
         lobbyHostHint = UITheme.NewText("Host Hint", lobbyPanel, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.SetFont(lobbyHint, UITheme.FontRole.Body);
+        UITheme.SetFont(lobbyHostHint, UITheme.FontRole.Body);
 
         RefreshLobbyPanel();
     }
@@ -330,7 +334,7 @@ public partial class Manager
         // The host's tag in reward gold, with the star
         row.host = UITheme.NewText("Host", row.root, 13, UITheme.Reward, TextAnchor.MiddleRight);
         row.host.text = "HOST";
-        row.host.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(row.host, UITheme.FontRole.Data);
         RectTransform host = row.host.rectTransform;
         host.anchorMin = new Vector2(1f, 0f);
         host.anchorMax = Vector2.one;

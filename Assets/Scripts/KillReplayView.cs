@@ -94,11 +94,16 @@ internal sealed class KillReplayView : MonoBehaviour
     private float startedAt;
     private bool final, impactPlayed;
 
+    private static KillReplayView current;
+    // A kill cam is on screen: its overlay has the killer card, so the death card (FeedbackUI) hides
+    public static bool Showing => current != null && current.gameObject.activeInHierarchy;
+
     public static KillReplayView Create(Transform parent, Transform canvas, Camera template, KillReplayClip clip,
         bool final, string killerName, Color killerColor, Color victimColor, bool teamMode, int hat, int face, string playerPrefab, System.Func<float> respawnSeconds)
     {
         var view = new GameObject("Kill Replay").AddComponent<KillReplayView>();
         view.transform.SetParent(parent, false);
+        current = view;
         view.clip = clip;
         view.final = final;
         for (int i = KillReplayClip.DataLength; i < clip.Frames.Length; i += 3)
@@ -425,18 +430,21 @@ internal sealed class KillReplayView : MonoBehaviour
         Place(top, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -42f), Vector2.zero);
         Color accent = final ? new Color(1f, 0.79f, 0.36f) : new Color(1f, 0.42f, 0.45f);
         Text title = UITheme.NewText("Replay title", top, 21, UITheme.TextColor, TextAnchor.MiddleLeft);
+        UITheme.SetFont(title, UITheme.FontRole.Display);
         title.text = final ? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
         title.rectTransform.offsetMin = new Vector2(44f, 0f);
         Image dot = UITheme.NewImage("Replay indicator", top, accent, 5f);
         Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(22f, -5f), new Vector2(32f, 5f));
         Text replay = UITheme.NewText("Replay label", top, 15, UITheme.MutedText, TextAnchor.MiddleRight);
+        UITheme.SetFont(replay, UITheme.FontRole.Body);
         replay.text = "REPLAY";
         replay.rectTransform.offsetMax = new Vector2(-24f, 0f);
 
         RectTransform footer = Bar("Replay footer", overlay, bandColor);
         Place(footer, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 54f));
         Text perspective = UITheme.NewText("Killer perspective", footer, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.SetFont(perspective, UITheme.FontRole.Body);
         perspective.text = "KILLER’S PERSPECTIVE";
         Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f, 4f), new Vector2(-24f, 33f));
 
@@ -449,23 +457,38 @@ internal sealed class KillReplayView : MonoBehaviour
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
         playhead = knob.rectTransform;
 
-        RectTransform card = UITheme.NewImage("Killer card", overlay, bandColor, 8f).rectTransform;
-        Place(card, new Vector2(0.27f, 0f), new Vector2(0.73f, 0f), new Vector2(0f, 70f), new Vector2(0f, 132f));
-        Text label = UITheme.NewText("Killer label", card, 14, Color.Lerp(killerColor, Color.white, 0.48f), TextAnchor.MiddleCenter);
+        // The death card's look (FeedbackUI): a dark card with a red accent (gold for the final kill),
+        // ELIMINATED BY over the killer's name, and the sparkle with CAPSHOT for a cap shot
+        bool capshot = clip.Headshot;
+        RectTransform card = UITheme.NewAnnounceCard("Killer card", overlay, final ? UITheme.Capshot : UITheme.Danger).rectTransform;
+        Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-220f, 70f), new Vector2(220f, capshot ? 168f : 140f));
+        Text label = UITheme.NewText("Killer label", card, 14, final ? UITheme.Capshot : UITheme.Danger, TextAnchor.MiddleCenter);
+        UITheme.SetFont(label, UITheme.FontRole.Data);
         label.text = final ? "FINAL KILL BY" : "ELIMINATED BY";
-        Place(label.rectTransform, Vector2.zero, Vector2.right, new Vector2(8f, 34f), new Vector2(-8f, 56f));
-        Text name = UITheme.NewText("Killer name", card, 25, UITheme.TextColor, TextAnchor.MiddleCenter);
-        name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName;
+        UITheme.Row(label.rectTransform, 12f, 20f);
+        Text name = UITheme.NewText("Killer name", card, 34, Color.Lerp(killerColor, Color.white, 0.6f), TextAnchor.MiddleCenter);
+        UITheme.SetFont(name, UITheme.FontRole.Display);
+        name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
         name.supportRichText = false;
         name.resizeTextForBestFit = true;
-        name.resizeTextMinSize = 14;
-        name.resizeTextMaxSize = 25;
+        name.resizeTextMinSize = 16;
+        name.resizeTextMaxSize = 34;
         name.horizontalOverflow = HorizontalWrapMode.Wrap;
         name.verticalOverflow = VerticalWrapMode.Truncate;
-        Place(name.rectTransform, Vector2.zero, Vector2.right, new Vector2(10f, 4f), new Vector2(-10f, 36f));
+        UITheme.Row(name.rectTransform, 32f, 40f, 0.04f, 0.96f);
+        if (capshot)
+        {
+            Text tag = UITheme.NewText("Capshot", card, 16, UITheme.Capshot, TextAnchor.MiddleCenter);
+            UITheme.SetFont(tag, UITheme.FontRole.Data);
+            tag.text = "CAPSHOT";
+            UITheme.Row(tag.rectTransform, 76f, 22f);
+            RectTransform star = UITheme.NewSparkle("Capshot sparkle", card, UITheme.Capshot, 16f, Vector2.zero).rectTransform;
+            UITheme.Place(star, new Vector2(0.5f, 1f), new Vector2(-tag.preferredWidth / 2f - 14f, -79f), new Vector2(16f, 16f));
+        }
 
         if (final) return;
         respawnLabel = UITheme.NewText("Respawn countdown", footer, 15, UITheme.TextColor, TextAnchor.MiddleCenter);
+        UITheme.SetFont(respawnLabel, UITheme.FontRole.Data);
         Place(respawnLabel.rectTransform, Vector2.zero, Vector2.right, new Vector2(0f, 4f), new Vector2(0f, 33f));
         RefreshRespawnLabel();
 
@@ -867,6 +890,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (current == this) current = null;
         RenderPipelineManager.beginCameraRendering -= BeginCamera;
         RenderPipelineManager.endCameraRendering -= EndCamera;
         ReleaseDeathScene();

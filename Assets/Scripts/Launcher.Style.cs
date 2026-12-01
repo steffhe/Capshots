@@ -378,6 +378,7 @@ public partial class Launcher
             if (mapName != null)
             {
                 UITheme.StyleText(mapName, 13, UITheme.MutedText, TextAnchor.UpperLeft);
+                UITheme.SetFont(mapName, UITheme.FontRole.Body);
                 mapName.horizontalOverflow = HorizontalWrapMode.Wrap;
                 mapName.verticalOverflow = VerticalWrapMode.Truncate;
                 UITheme.Stretch(mapName.rectTransform);
@@ -388,6 +389,7 @@ public partial class Launcher
         if (players != null)
         {
             UITheme.StyleText(players, 18, UITheme.AccentText, TextAnchor.MiddleRight);
+            UITheme.SetFont(players, UITheme.FontRole.Data);
             players.horizontalOverflow = HorizontalWrapMode.Overflow;
             UITheme.Stretch(players.rectTransform);
             players.rectTransform.anchorMin = new Vector2(0.78f, 0f);
@@ -445,7 +447,7 @@ public partial class Launcher
         int index = 0;
         RectTransform title = WideBlock(anchor, "Title", index++, 44f);
         Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
-        titleText.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(titleText, UITheme.FontRole.Display);
         titleText.text = "CREATE MATCH";
 
         WideCaption(anchor, index++, "GAME MODE");

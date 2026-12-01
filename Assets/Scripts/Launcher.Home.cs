@@ -365,7 +365,7 @@ public partial class Launcher
         Image badge = UITheme.NewImage("Badge", profileCard, UITheme.Accent, UITheme.ControlRadius);
         UITheme.Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 60f));
         levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
-        levelBadge.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
 
         RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
@@ -383,7 +383,6 @@ public partial class Launcher
         colors.normalColor = new Color(1f, 1f, 1f, 0f);
         colors.highlightedColor = UITheme.Field;
         usernameField.colors = colors;
-        if (usernameField.textComponent != null) usernameField.textComponent.fontStyle = FontStyle.Bold;
         // Left out of controller navigation (moving onto it would start typing): the pencil button edits it
         usernameField.navigation = new Navigation { mode = Navigation.Mode.None };
         // As long as everyone else will see it, and no tag brackets (TextRules)

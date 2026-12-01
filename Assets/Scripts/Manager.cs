@@ -322,6 +322,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         // The lobby's countdown line
         RefreshLobbyPanel();
+        // The start countdown's announcement (the lobby has its own in its panel)
+        bool counting = !IsLobby && !matchEnded && (state == GameState.Starting || state == GameState.Deploying);
+        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", counting ? currentMatchTime : 0);
         if (timer == null) return;
 
         if (state == GameState.Waiting)

@@ -194,9 +194,9 @@ public class CustomizeMenu : MenuPanel
         UITheme.Reveal(panel);
 
         Text title = UITheme.TextBand(rect, "Title", "CUSTOMIZE", UITheme.MenuTitleSize, UITheme.TextColor, Margin, Margin, 28f, 44f);
-        title.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(title, UITheme.FontRole.Display);
         levelText = UITheme.TextBand(rect, "Level", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin, Margin, 28f, 44f, TextAnchor.MiddleRight);
-        levelText.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(levelText, UITheme.FontRole.Data);
 
         tabs = UITheme.NewTabs(rect, TabNames, ShowTab);
         RectTransform t = tabs.Root;

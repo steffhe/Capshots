@@ -87,6 +87,7 @@ public class ControlsHint : MonoBehaviour
         for (int i = 0; i < lines.Length; i++)
         {
             Text line = UITheme.NewText("Line", rect, 16, UITheme.TextColor, TextAnchor.MiddleLeft);
+            UITheme.SetFont(line, UITheme.FontRole.Body);
             UITheme.Row(line.rectTransform, padding + 30f + i * lineHeight, lineHeight);
             line.rectTransform.offsetMin = new Vector2(padding, line.rectTransform.offsetMin.y);
             line.supportRichText = true;

@@ -53,8 +53,10 @@ public partial class Manager
                 string callout = streakName ?? multiName ?? (shutdown ? "SHUTDOWN" : null);
                 if (callout != null)
                 {
-                    string detail = streakName != null ? $"{streak} KILLS WITHOUT DYING" : shutdown && multiName == null ? $"ENDED {GetPlayerName(victim)}'S STREAK OF {endedStreak}" : null;
-                    FeedbackUI.Callout(callout, detail);
+                    string detail = streakName != null ? $"{streak} KILL STREAK"
+                        : multiName != null ? $"{multiKill} ELIMINATIONS"
+                        : $"ENDED {ChatUI.Escape(GetPlayerName(victim))}'S STREAK OF {endedStreak}";
+                    FeedbackUI.Callout(callout, detail, streakName == null && multiName != null ? multiKill : 1);
                 }
 
                 int bonus = KillStreaks.BonusXp(multiKill, streak) + (shutdown ? KillStreaks.ShutdownXp : 0);

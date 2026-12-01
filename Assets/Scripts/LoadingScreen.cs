@@ -295,11 +295,11 @@ public class LoadingScreen : MonoBehaviour
 
         // Bottom left: the mode, the map, and the spinner with the status
         screen.subtitle = UITheme.NewText("Mode", ui, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
-        screen.subtitle.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(screen.subtitle, UITheme.FontRole.Display);
         UITheme.Place(screen.subtitle.rectTransform, Vector2.zero, new Vector2(Margin, 256f), new Vector2(1100f, 30f));
 
         screen.title = UITheme.NewText("Map", ui, 72, UITheme.TextColor, TextAnchor.MiddleLeft);
-        screen.title.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(screen.title, UITheme.FontRole.Display);
         UITheme.Place(screen.title.rectTransform, Vector2.zero, new Vector2(Margin, 170f), new Vector2(1100f, 86f));
         UITheme.AddShadow(screen.title);
 
@@ -325,6 +325,7 @@ public class LoadingScreen : MonoBehaviour
         UITheme.Place(tipCard.rectTransform, new Vector2(1f, 0f), new Vector2(-Margin, 76f), new Vector2(560f, 104f));
         UITheme.SectionHeader(UITheme.TextBand(tipCard.transform, "Heading", "TIP", UITheme.MenuCaptionSize, UITheme.AccentText, 24f, 24f, 18f, 18f));
         screen.tip = UITheme.TextBand(tipCard.transform, "Tip", "", UITheme.MenuLabelSize + 1, UITheme.TextColor, 24f, 24f, 42f, 46f, TextAnchor.UpperLeft);
+        UITheme.SetFont(screen.tip, UITheme.FontRole.Body);
         screen.tip.horizontalOverflow = HorizontalWrapMode.Wrap;
 
         Image track = UITheme.NewImage("Progress", t, new Color(1f, 1f, 1f, 0.06f), 0f);

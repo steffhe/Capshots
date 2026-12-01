@@ -70,7 +70,7 @@ public partial class Manager
 
     private void BuildBoardHeader(RectTransform panel, string heading)
     {
-        ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f);
+        UITheme.SetFont(ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f), UITheme.FontRole.Display);
         Text[] labels = CreateBoardCells(panel, 49f, 30f, UITheme.MutedText);
         SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", ScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
         Sprite capshot = FeedbackUI.CapshotIcon;
@@ -119,6 +119,7 @@ public partial class Manager
         {
             cells[i] = ResultText(parent, "Cell", "", 20, color, top, height,
                 i == 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter, BoardColumns[i], BoardColumns[i + 1]);
+            if (i != 1) UITheme.SetFont(cells[i], UITheme.FontRole.Data);
         }
         return cells;
     }

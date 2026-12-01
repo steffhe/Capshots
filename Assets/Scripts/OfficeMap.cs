@@ -518,6 +518,7 @@ public class OfficeMap : MonoBehaviour
             go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(sign.position, Quaternion.Euler(0f, sign.yaw, 0f));
             TextMeshPro text = go.AddComponent<TextMeshPro>();
+            if (Application.isPlaying) UITheme.SetWorldFont(text);
             text.text = sign.text;
             // TextMeshPro's 3D text is a tenth of a unit per point; this makes capitals about 'height' tall
             text.fontSize = sign.height * 13f;

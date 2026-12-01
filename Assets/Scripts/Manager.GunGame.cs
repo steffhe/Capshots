@@ -31,6 +31,6 @@ public partial class Manager
 
         bool last = step == GunGameRules.Ladder.Length - 1;
         int left = GunGameRules.KillsLeftOnStep(kills);
-        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? $"LAST FORM: {left} KILLS TO WIN" : $"STEP {step + 1} OF {GunGameRules.Ladder.Length}");
+        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? $"LAST FORM: {left} KILLS TO WIN" : $"STEP {step + 1} OF {GunGameRules.Ladder.Length}", last ? 1 : 0, last);
     }
 }

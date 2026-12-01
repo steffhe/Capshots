@@ -70,10 +70,11 @@ public class MenuDialog : MonoBehaviour
         fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         Text heading = UITheme.NewLabel(panel.transform, title.ToUpperInvariant(), UITheme.MenuTitleSize - 4, UITheme.TextColor, TextAnchor.MiddleCenter, 44f);
-        heading.fontStyle = FontStyle.Bold;
+        UITheme.SetFont(heading, UITheme.FontRole.Display);
         if (!string.IsNullOrEmpty(message))
         {
             Text body = UITheme.NewText("Message", panel.transform, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.UpperCenter);
+            UITheme.SetFont(body, UITheme.FontRole.Body);
             body.text = message;
             body.horizontalOverflow = HorizontalWrapMode.Wrap;
             body.verticalOverflow = VerticalWrapMode.Overflow;
