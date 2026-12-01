@@ -15,6 +15,8 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera and the death camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
 - **Invisible overlays aren't drawn:** the full-screen damage flash and low-health edge cull themselves at alpha 0 (`cullTransparentMesh`).
 - **Sparks without physics:** hit, kill and neck sparks (`KillSpark.NewSparkCube`) are plain mesh objects sharing one cube mesh and material, never primitives with a collider; silent hit sparks get no `AudioSource`.
+- **Static batching at load (`MapBatching`):** build-time static batching is off for WebGL, so Test Site 07's scenery (about 1,000 renderers, 2,300 material slots, nearly all casting shadows) is combined with `StaticBatchingUtility` when the scene loads. Not measured yet.
+- **Office glass** (`Materials/Transparent.mat`, the glass template) doesn't receive shadows, so its transparent pixels skip shadow sampling.
 - URP Forward+ rendering (`Assets/Settings/ForwardRenderer.asset`, `m_RenderingMode: 2`).
 
 ## UI (verified by reading the code; not profiled)
