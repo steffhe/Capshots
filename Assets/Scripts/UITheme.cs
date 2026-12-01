@@ -382,7 +382,7 @@ public static partial class UITheme
         if (input == null) return;
         Image image = input.targetGraphic as Image;
         if (image == null) image = input.GetComponent<Image>();
-        Round(image, 8f);
+        Round(image, ControlRadius);
         if (image != null) image.color = Color.white;
 
         ColorBlock colors = input.colors;
@@ -422,14 +422,14 @@ public static partial class UITheme
         if (background != null)
         {
             Image track = background.GetComponent<Image>();
-            Round(track, 3f);
+            Round(track, HudMeterRadius);
             if (track != null) track.color = Track;
             ThinTrack((RectTransform)background);
         }
         if (slider.fillRect != null)
         {
             Image fill = slider.fillRect.GetComponent<Image>();
-            Round(fill, 3f);
+            Round(fill, HudMeterRadius);
             if (fill != null) fill.color = AccentText;
             if (slider.fillRect.parent is RectTransform fillArea) ThinTrack(fillArea);
         }

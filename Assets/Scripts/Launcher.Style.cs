@@ -179,11 +179,12 @@ public partial class Launcher
         // The scene's own title goes: a section heading like the create tab's takes its place
         Transform oldTitle = tabRooms.transform.Find("Title");
         if (oldTitle != null) oldTitle.gameObject.SetActive(false);
-        Text caption = SectionCaption(tabRooms, 1, "OPEN MATCHES");
+        BuildJoinCode(anchor, 1);
+        Text caption = SectionCaption(tabRooms, 2, "OPEN MATCHES");
 
         RectTransform view = (RectTransform)scroll.transform;
         view.SetParent(anchor, false);
-        view.SetSiblingIndex(caption != null ? 2 : 1);
+        view.SetSiblingIndex(caption != null ? 3 : 2);
         // The scene stretches the list with its scale; size it properly instead
         view.localScale = Vector3.one;
         view.anchorMin = view.anchorMax = new Vector2(0f, 1f);
@@ -259,11 +260,10 @@ public partial class Launcher
         // Don't let any room rows from the scene template show before the first update
         foreach (Transform row in scroll.content) row.gameObject.SetActive(false);
 
-        BuildJoinCode(anchor, view.GetSiblingIndex() + 1);
         GapBeforeBack(tabRooms);
     }
 
-    // Under the list: a field for a friend's room code, a JOIN button, and a line saying what's wrong
+    // Above the list: a field for a friend's room code, a JOIN button, and a line saying what's wrong
     // with a code that isn't one
     private void BuildJoinCode(Transform anchor, int index)
     {
@@ -407,13 +407,16 @@ public partial class Launcher
     // the scene are kept, hidden, as the pickers' labels (mapValue / modeValue).
     private const float CreateWidth = 620f;
     private const float ModeCardHeight = 70f;
-    private const float MapCardHeight = 88f;
+    private const float MapCardHeight = 168f;
+    private const float CreatePadding = 16f;
     private static readonly string[] modeBlurbs =
     {
         "Every drone for itself", "Two teams, most kills", "Shoot off caps, grab them", "Climb the gun ladder", "Teams race for caps",
     };
     private Button mapCard;
     private Button[] modeCards;
+    private RectTransform createScroll;
+    private readonly Vector3[] createCorners = new Vector3[4];
 
     private void BuildCreateTab()
     {
@@ -465,11 +468,29 @@ public partial class Launcher
         }
 
         WideCaption(anchor, index++, "ARENA");
-        Sprite thumb = UITheme.MapThumbnail(maps[currentmap].scene);
         mapCard = UITheme.NewCard(anchor, maps[currentmap].name, "CHANGE ARENA", UITheme.ButtonStyle.Secondary, ChangeMap, MapCardHeight,
-            thumb != null ? thumb : UITheme.Gradient(Vector2.left));
+            null, false);
         mapCard.transform.SetSiblingIndex(index++);
         ((RectTransform)mapCard.transform).sizeDelta = new Vector2(CreateWidth, MapCardHeight);
+        Image artFrame = UITheme.NewImage("Art", mapCard.transform, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Stretch(artFrame.rectTransform);
+        artFrame.rectTransform.offsetMin = new Vector2(6f, 6f);
+        artFrame.rectTransform.offsetMax = new Vector2(-6f, -6f);
+        artFrame.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+        artFrame.transform.SetAsFirstSibling();
+        Image art = UITheme.NewImage("Thumbnail", artFrame.transform, Color.white, 0f);
+        UITheme.Stretch(art.rectTransform);
+        art.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        Image shade = UITheme.NewImage("Caption Background", artFrame.transform, new Color(0.063f, 0.098f, 0.145f, 0.9f), 0f);
+        UITheme.Row(shade.rectTransform, MapCardHeight - 52f, 46f);
+        Text mapTitle = mapCard.transform.Find("Title").GetComponent<Text>();
+        UITheme.Row(mapTitle.rectTransform, MapCardHeight - 48f, 38f, 0f, 0.7f);
+        mapTitle.rectTransform.offsetMin = new Vector2(20f, mapTitle.rectTransform.offsetMin.y);
+        Text mapChange = mapCard.transform.Find("Description").GetComponent<Text>();
+        UITheme.Row(mapChange.rectTransform, MapCardHeight - 48f, 38f, 0.7f, 1f);
+        mapChange.rectTransform.offsetMax = new Vector2(-22f, mapChange.rectTransform.offsetMax.y);
+        mapChange.alignment = TextAnchor.MiddleRight;
+        mapChange.color = UITheme.AccentText;
 
         // Rules and bots, side by side, each with a note on how the picked mode plays
         const float gap = 20f;
@@ -511,6 +532,22 @@ public partial class Launcher
         GapBeforeBack(tabCreate);
         Transform back = anchor.Find("Back");
         if (back != null) ((RectTransform)back).sizeDelta = new Vector2(CreateWidth, 48f);
+
+        // Keep the larger arena art and all match options reachable on shorter windows.
+        var children = new System.Collections.Generic.List<Transform>();
+        foreach (Transform child in anchor) children.Add(child);
+        ScrollRect scroll = UITheme.NewScroll(anchor, out RectTransform content, UITheme.Space2);
+        createScroll = (RectTransform)scroll.transform;
+        createScroll.pivot = new Vector2(0f, 1f);
+        UITheme.Size(scroll, 700f, CreateWidth + CreatePadding * 2f);
+        Image scrollBackground = scroll.GetComponent<Image>();
+        UITheme.Round(scrollBackground, UITheme.PanelRadius);
+        scrollBackground.color = UITheme.Panel;
+        VerticalLayoutGroup stack = content.GetComponent<VerticalLayoutGroup>();
+        stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
+        stack.childControlWidth = stack.childControlHeight = false;
+        stack.childForceExpandWidth = stack.childForceExpandHeight = false;
+        foreach (Transform child in children) child.SetParent(content, false);
 
         RefreshModeCards();
         RefreshMapCard();
@@ -614,11 +651,15 @@ public partial class Launcher
     {
         if (mapCard == null || maps == null || currentmap >= maps.Length) return;
         UITheme.SetCardText(mapCard, maps[currentmap].name);
-        Image art = mapCard.transform.Find("Art")?.GetComponent<Image>();
+        Image art = mapCard.transform.Find("Art/Thumbnail")?.GetComponent<Image>();
         if (art == null) return;
         Sprite thumb = UITheme.MapThumbnail(maps[currentmap].scene);
         art.sprite = thumb != null ? thumb : UITheme.Gradient(Vector2.left);
         art.color = thumb != null ? Color.white : UITheme.Surface;
+        AspectRatioFitter fit = art.GetComponent<AspectRatioFitter>();
+        fit.enabled = thumb != null;
+        if (thumb != null) fit.aspectRatio = thumb.rect.width / thumb.rect.height;
+        else UITheme.Stretch(art.rectTransform);
     }
 
     private static Transform RowOf(Text label) => label != null ? label.transform.parent : null;

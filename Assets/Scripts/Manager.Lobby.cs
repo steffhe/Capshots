@@ -110,9 +110,6 @@ public partial class Manager
 
     private const float LobbyWidth = 420f, LobbyPadding = 18f;
     private const float LobbyRowHeight = 34f, LobbyRowGap = 4f, LobbyPillWidth = 104f;
-    // Rows for the people, from under the ready bar
-    private const float LobbyListTop = 96f;
-
     private static readonly Color LobbyRowColor = new Color(1f, 1f, 1f, 0.06f);
     private static readonly Color LobbyMyRowColor = new Color(0.45f, 0.78f, 1f, 0.14f);
 
@@ -135,26 +132,25 @@ public partial class Manager
         Image accent = UITheme.NewImage("Accent", lobbyPanel, UITheme.Accent, 1.5f);
         LobbyPlace(accent.rectTransform, 0f, 3f, 12f, 12f);
 
-        // Header: LOBBY on the left, the room code on a chip on the right
+        // Header and a separate room-code card above the ready list
         lobbyTitle = UITheme.NewText("Title", lobbyPanel, 24, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(lobbyTitle, UITheme.FontRole.Display);
         LobbyPlace(lobbyTitle.rectTransform, 14f, 34f, LobbyPadding, LobbyPadding);
-        lobbyTitle.text = "LOBBY";
+        lobbyTitle.text = "MATCH LOBBY";
         UITheme.AddShadow(lobbyTitle);
 
-        Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Surface, 8f);
+        Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Backdrop, UITheme.ControlRadius);
         lobbyCodeChip = codeChip.rectTransform;
-        UITheme.Place(lobbyCodeChip, new Vector2(1f, 1f), new Vector2(-LobbyPadding, -13f), new Vector2(140f, 36f));
-        lobbyCode = UITheme.NewText("Text", lobbyCodeChip, 22, UITheme.AccentText, TextAnchor.MiddleCenter);
-        lobbyCode.supportRichText = true;
+        LobbyPlace(lobbyCodeChip, 54f, 54f, LobbyPadding, LobbyPadding);
+        UITheme.TextBand(lobbyCodeChip, "Caption", "ROOM CODE", 13, UITheme.MutedText, 12f, 12f, 4f, 18f);
+        lobbyCode = UITheme.TextBand(lobbyCodeChip, "Text", "", 24, UITheme.AccentText, 12f, 12f, 20f, 30f);
+        UITheme.SetFont(lobbyCode, UITheme.FontRole.Data);
 
         // How many are ready, and a bar filling up as they do
         lobbyCount = UITheme.NewText("Count", lobbyPanel, 15, UITheme.MutedText, TextAnchor.MiddleLeft);
         lobbyCount.supportRichText = true;
-        LobbyPlace(lobbyCount.rectTransform, 56f, 20f, LobbyPadding, LobbyPadding);
         Image track = UITheme.NewImage("Ready Bar", lobbyPanel, UITheme.Track, 2f);
         lobbyProgress = track.rectTransform;
-        LobbyPlace(lobbyProgress, 80f, 4f, LobbyPadding, LobbyPadding);
         Image fill = UITheme.NewImage("Fill", lobbyProgress, UITheme.Success, 2f);
         lobbyProgressFill = fill.rectTransform;
         lobbyProgressFill.pivot = new Vector2(0f, 0.5f);
@@ -193,18 +189,16 @@ public partial class Manager
     {
         if (lobbyPanel == null) return;
 
-        string muted = UITheme.Hex(UITheme.MutedText);
         string code = NetworkSession.RoomCode;
         lobbyCodeChip.gameObject.SetActive(code != null);
-        if (code != null)
-        {
-            lobbyCode.text = $"<size=13><color={muted}>CODE</color></size>  <b>{code}</b>";
-            lobbyCodeChip.sizeDelta = new Vector2(lobbyCode.preferredWidth + 28f, 36f);
-        }
+        if (code != null) lobbyCode.text = code;
+        float countTop = code != null ? 116f : 56f;
+        LobbyPlace(lobbyCount.rectTransform, countTop, 20f, LobbyPadding, LobbyPadding);
+        LobbyPlace(lobbyProgress, countTop + 24f, 4f, LobbyPadding, LobbyPadding);
 
         int hostActor = Object != null && Object.IsValid && HostPlayer.IsRealPlayer ? HostPlayer.PlayerId : -1;
         int people = 0, ready = 0, botCount = 0;
-        float y = LobbyListTop;
+        float y = countTop + 40f;
         foreach (PlayerInfo p in playerInfo)
         {
             if (IsBotActor(p.actor))
@@ -314,7 +308,7 @@ public partial class Manager
         row.root = (RectTransform)go.transform;
         row.root.SetParent(lobbyPanel, false);
 
-        row.plate = UITheme.NewImage("Plate", row.root, LobbyRowColor, 6f);
+        row.plate = UITheme.NewImage("Plate", row.root, LobbyRowColor, UITheme.ControlRadius);
         UITheme.Stretch(row.plate.rectTransform);
         row.stripe = UITheme.NewImage("Stripe", row.root, UITheme.AccentText, 1.5f);
         RectTransform stripe = row.stripe.rectTransform;
@@ -344,7 +338,7 @@ public partial class Manager
         Sprite star = UITheme.RewardStar;
         if (star != null)
         {
-            Image icon = UITheme.NewImage("Star", host, Color.white, 0f);
+            Image icon = UITheme.NewImage("Star", host, UITheme.Reward, 0f);
             icon.sprite = star;
             icon.type = Image.Type.Simple;
             icon.preserveAspect = true;

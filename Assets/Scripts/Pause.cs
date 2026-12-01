@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // The in-match menu (the Pause prefab in each map scene). It doesn't pause the match, which carries
-// on behind it, lightly dimmed: a button column on the left (BACK TO MATCH, Settings and Customize
+// on behind it, lightly dimmed: a button column on the left (RESUME, Settings and Customize
 // (SettingsMenu adds them), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
 // the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Leaving
 // asks first (MenuDialog). Styled by UITheme.StylePause; opened with Esc / Start by Player while alive
@@ -345,12 +345,12 @@ public class Pause : MonoBehaviour
 
         float y = art + 24f;
         UITheme.SectionHeader(UITheme.TextBand(card.transform, "Heading", "CURRENT MATCH", UITheme.MenuCaptionSize, UITheme.AccentText, inset, inset, y, 20f));
-        summaryMode = UITheme.TextBand(card.transform, "Mode", "", UITheme.MenuLabelSize, UITheme.MutedText, inset, inset, y + 30f, 22f);
-        summaryMap = UITheme.TextBand(card.transform, "Map", "", UITheme.MenuTitleSize, UITheme.TextColor, inset, inset, y + 52f, 44f);
-        UITheme.SetFont(summaryMap, UITheme.FontRole.Display);
-        summaryMap.resizeTextForBestFit = true;
-        summaryMap.resizeTextMinSize = 20;
-        summaryMap.resizeTextMaxSize = UITheme.MenuTitleSize;
+        summaryMode = UITheme.TextBand(card.transform, "Mode", "", UITheme.MenuTitleSize, UITheme.TextColor, inset, inset, y + 30f, 42f);
+        UITheme.SetFont(summaryMode, UITheme.FontRole.Display);
+        summaryMode.resizeTextForBestFit = true;
+        summaryMode.resizeTextMinSize = 20;
+        summaryMode.resizeTextMaxSize = UITheme.MenuTitleSize;
+        summaryMap = UITheme.TextBand(card.transform, "Map", "", UITheme.MenuLabelSize, UITheme.MutedText, inset, inset, y + 76f, 24f);
 
         y += 118f;
         clockRow = SummaryRow(card.transform, "TIME", y, out summaryClock);

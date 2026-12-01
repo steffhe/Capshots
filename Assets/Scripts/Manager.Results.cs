@@ -27,14 +27,32 @@ public partial class Manager
 
         resultsRoot = NewLayer("Results", new Vector2(0.5f, 0.5f), new Vector2(1440f, 864f), dim.transform);
         ResizeResults();
+        Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Surface, UITheme.PanelRadius);
+        UITheme.Stretch(frame.rectTransform);
+        frame.rectTransform.offsetMin = new Vector2(-16f, -16f);
+        frame.rectTransform.offsetMax = new Vector2(16f, 16f);
+        frame.transform.SetAsFirstSibling();
 
         RectTransform header = ResultsPanel("Outcome", 0f, 0f, 1440f, 150f);
-        ResultText(header, "Context", $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 24, UITheme.AccentText, 14f, 32f, TextAnchor.MiddleCenter);
+        ResultText(header, "Context", $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, 14f, 32f, TextAnchor.MiddleCenter);
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         string winner = ResultWinner(sorted);
-        Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.Capshot : color, 44f, 60f, TextAnchor.MiddleCenter);
+        Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.Capshot : color, 44f, 60f,
+            TextAnchor.MiddleCenter, IsTeamMode ? 0.3f : 0f, IsTeamMode ? 0.7f : 1f);
         UITheme.SetFont(outcome, UITheme.FontRole.Display);
-        string localOutcome = IsTeamMode && winner != null ? $"{title}  ·  {subtitle}" : subtitle;
+        if (IsTeamMode)
+        {
+            for (int team = 0; team < 2; team++)
+            {
+                float left = team == 0 ? 0.12f : 0.7f;
+                Text score = ResultText(header, TeamNames[team] + " Score", TeamKills(team).ToString(), 42, TeamColors[team],
+                    44f, 54f, TextAnchor.MiddleCenter, left, left + 0.18f);
+                UITheme.SetFont(score, UITheme.FontRole.Data);
+                ResultText(header, TeamNames[team] + " Label", TeamNames[team], 16, TeamColors[team],
+                    99f, 24f, TextAnchor.MiddleCenter, left, left + 0.18f);
+            }
+        }
+        string localOutcome = IsTeamMode ? title : subtitle;
         ResultText(header, "Local Outcome", localOutcome, 24, UITheme.TextColor, 106f, 32f, TextAnchor.MiddleCenter);
         CanvasGroup outcomeReveal = outcome.gameObject.AddComponent<CanvasGroup>();
         outcomeReveal.alpha = 0f;
@@ -47,7 +65,8 @@ public partial class Manager
             foreach (PlayerInfo player in sorted)
                 if (player.kills > local.kills) place++;
         RectTransform performance = ResultsPanel("Personal Performance", 0f, 166f, 1440f, 142f);
-        AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—");
+        AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—",
+            IsTeamMode && title == "VICTORY" ? UITheme.Success : IsTeamMode && title == "DEFEAT" ? UITheme.DangerText : UITheme.TextColor);
         int eliminations = !IsCapGrab && !IsGunGame ? local?.kills ?? 0 : Summary.kills;
         AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
         AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
@@ -70,6 +89,7 @@ public partial class Manager
         {
             Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, () => ConfirmEndLobby(footer));
             UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
+            end.GetComponentInChildren<Text>().color = UITheme.DangerText;
             MenuNavigation.Focus(end);
         }
         else
@@ -110,7 +130,7 @@ public partial class Manager
     private void ResizeResults()
     {
         Rect view = ((RectTransform)resultsRoot.parent).rect;
-        float scale = Mathf.Max(0.01f, Mathf.Min((view.width - 32f) / 1440f, (view.height - 32f) / 864f));
+        float scale = Mathf.Max(0.01f, Mathf.Min((view.width - 32f) / 1472f, (view.height - 32f) / 896f));
         if (resultsRoot.localScale.x != scale) resultsRoot.localScale = Vector3.one * scale;
     }
 
@@ -118,7 +138,7 @@ public partial class Manager
     {
         Image panel = UITheme.NewImage(name, resultsRoot, UITheme.Panel, UITheme.PanelRadius);
         UITheme.Place(panel.rectTransform, new Vector2(0f, 1f), new Vector2(x, -y), new Vector2(width, height));
-        UITheme.PanelChrome(panel);
+        UITheme.PanelChrome(panel, false);
         return panel.rectTransform;
     }
 
@@ -139,12 +159,17 @@ public partial class Manager
         return text;
     }
 
-    private static void AddResultMetric(RectTransform parent, int index, string label, string value)
+    private static void AddResultMetric(RectTransform parent, int index, string label, string value, Color? valueColor = null)
     {
         float left = index * 0.25f;
         ResultText(parent, label, label, 18, UITheme.MutedText, 12f, 25f, TextAnchor.MiddleCenter, left, left + 0.25f);
-        UITheme.SetFont(ResultText(parent, label + " Value", value, 41, index == 3 ? UITheme.Capshot : UITheme.TextColor,
+        UITheme.SetFont(ResultText(parent, label + " Value", value, 41, valueColor ?? (index == 3 ? UITheme.Capshot : UITheme.TextColor),
             40f, 55f, TextAnchor.MiddleCenter, left, left + 0.25f), UITheme.FontRole.Data);
+        if (index > 0)
+        {
+            Image divider = UITheme.NewImage("Metric Divider", parent, UITheme.Hairline, 0f);
+            UITheme.Place(divider.rectTransform, new Vector2(left, 1f), new Vector2(0f, -16f), new Vector2(1f, 72f));
+        }
     }
 
     private void BuildResultsBoard(RectTransform panel, List<PlayerInfo> sorted, int me)
@@ -219,10 +244,10 @@ public partial class Manager
         UITheme.AddShadow(gained);
         Text level = ResultText(panel, "Level", "", 24, UITheme.TextColor, 7f, 40f, TextAnchor.MiddleRight, 0.27f, 1f);
         UITheme.SetFont(level, UITheme.FontRole.Data);
-        if (FeedbackUI.CapshotIcon != null)
+        if (UITheme.Sparkle != null)
         {
             Image star = UITheme.NewImage("Level Up Star", level.transform, UITheme.Capshot, 0f);
-            star.sprite = FeedbackUI.CapshotIcon;
+            star.sprite = UITheme.Sparkle;
             UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(22f, 22f));
             levelUpStar = star.gameObject;
             levelUpStar.SetActive(false);
@@ -268,6 +293,8 @@ public partial class Manager
             else GameSettings.Face = faces[rewardIndex - hats.Count];
             UpdateEquipButton();
         }, 72f);
+        UITheme.StyleButtonBackground(equip, UITheme.ButtonStyle.Primary);
+        equip.GetComponentInChildren<Text>().color = UITheme.AccentInk;
         equip.gameObject.SetActive(false);
 
         void UpdateEquipButton()
@@ -344,6 +371,7 @@ public partial class Manager
         });
         Button end = ResultsAction(confirm, "END LOBBY FOR EVERYONE", 1054f, 362f, EndResultsLobby);
         UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
+        end.GetComponentInChildren<Text>().color = UITheme.DangerText;
         MenuNavigation.Focus(cancel);
     }
 

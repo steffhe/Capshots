@@ -264,30 +264,32 @@ public class SettingsMenu : MenuPanel
         // Fades in each time it opens
         UITheme.Reveal(panel);
 
-        // The categories down the left, under the title, on a slightly darker strip
-        Image side = UITheme.NewImage("Sidebar", panelRect, new Color(UITheme.Backdrop.r, UITheme.Backdrop.g, UITheme.Backdrop.b, 0.45f), UITheme.PanelRadius);
-        RectTransform s = side.rectTransform;
+        Text title = UITheme.TextBand(panelRect, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space5, 24f, 48f);
+        UITheme.SetFont(title, UITheme.FontRole.Display);
+        Button close = UITheme.NewButton(panelRect, "CLOSE", UITheme.ButtonStyle.Ghost, CloseSettings, UITheme.MenuLabelSize, 44f);
+        UITheme.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(-UITheme.Space5, -26f), new Vector2(110f, 44f));
+
+        // Categories are cards under the shared header, alongside the scrolling page.
+        RectTransform s = UITheme.NewRect("Sidebar", panelRect);
         s.anchorMin = new Vector2(0f, 0f);
         s.anchorMax = new Vector2(0f, 1f);
         s.pivot = new Vector2(0f, 0.5f);
-        s.offsetMin = new Vector2(0f, 0f);
-        s.offsetMax = new Vector2(SideWidth, 0f);
-        Text title = UITheme.TextBand(s, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space3, 36f, 48f);
-        UITheme.SetFont(title, UITheme.FontRole.Display);
+        s.offsetMin = new Vector2(UITheme.Space3, 104f);
+        s.offsetMax = new Vector2(SideWidth, -96f);
         tabs = UITheme.NewTabs(s, TabNames, ShowTab, true);
         RectTransform t = tabs.Root;
         t.anchorMin = new Vector2(0f, 1f);
         t.anchorMax = new Vector2(1f, 1f);
         t.pivot = new Vector2(0.5f, 1f);
         float tabsHeight = TabNames.Length * 48f + (TabNames.Length - 1) * UITheme.Space1;
-        t.offsetMin = new Vector2(UITheme.Space3, -112f - tabsHeight);
-        t.offsetMax = new Vector2(-UITheme.Space3, -112f);
+        t.offsetMin = new Vector2(UITheme.Space3, -tabsHeight);
+        t.offsetMax = new Vector2(-UITheme.Space3, 0f);
 
         // The open category: its name, then its rows scrolling under it
         RectTransform body = UITheme.NewRect("Body", panelRect);
         UITheme.Stretch(body);
         body.offsetMin = new Vector2(SideWidth + 40f, 104f);
-        body.offsetMax = new Vector2(-40f, -32f);
+        body.offsetMax = new Vector2(-40f, -96f);
         pageTitle = UITheme.TextBand(body, "Category", "", UITheme.MenuHeadingSize, UITheme.TextColor, 0f, 0f, 4f, 48f);
         UITheme.SetFont(pageTitle, UITheme.FontRole.Display);
         RectTransform pages = UITheme.NewRect("Pages", body);

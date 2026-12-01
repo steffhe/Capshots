@@ -73,7 +73,7 @@ public partial class Manager
         UITheme.SetFont(ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f), UITheme.FontRole.Display);
         Text[] labels = CreateBoardCells(panel, 49f, 30f, UITheme.MutedText);
         SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", ScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
-        Sprite capshot = FeedbackUI.CapshotIcon;
+        Sprite capshot = UITheme.Sparkle;
         if (capshot != null)
         {
             Image icon = UITheme.NewImage("Capshot Icon", panel, UITheme.Capshot, 0f);
@@ -85,7 +85,7 @@ public partial class Manager
 
     private static ScoreboardRow CreateBoardRow(RectTransform parent, int index, float top = 0f)
     {
-        Image plate = UITheme.NewImage("Player", parent, UITheme.Surface, 0f);
+        Image plate = UITheme.NewImage("Player", parent, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Row(plate.rectTransform, top + index * ScoreboardRowHeight, ScoreboardRowHeight - 2f);
         Image marker = UITheme.NewImage("Local Player", plate.transform, UITheme.AccentText, 0f);
         UITheme.Place(marker.rectTransform, new Vector2(0f, 0.5f), new Vector2(10f, 0f),

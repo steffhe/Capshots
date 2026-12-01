@@ -90,7 +90,7 @@ public class OptionPicker : MonoBehaviour
             rowRect.sizeDelta = new Vector2(-Padding * 2f, rowHeight - 2f);
 
             Button button = row.GetComponent<Button>();
-            UITheme.StyleButtonBackground(button, i == selected ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 6f);
+            UITheme.StyleButtonBackground(button, i == selected ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.ControlRadius);
             button.onClick.AddListener(() => picker.Pick(index));
             if (onPreview != null)
                 PointerHover.Add(row, () => picker.Preview(index), () => picker.Preview(-1));

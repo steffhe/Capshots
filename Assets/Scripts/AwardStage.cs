@@ -11,8 +11,8 @@ using UnityEngine.UI;
 // another, each drone popping in over its card.
 //
 // The drones stand on a little stage of their own, in front of a dark backdrop with neon strips and a
-// glowing ring behind each winner, lit by a spotlight each, with confetti in the
-// winners' colours drifting down, built far above the map and filmed by a camera
+// glowing ring behind each winner, lit by a spotlight each, with cyan, white and gold confetti
+// drifting down, built far above the map and filmed by a camera
 // of its own drawn over the map view, so nothing in the map gets in the way. Purely local
 // presentation: Manager builds it from the awards the host sent (Manager.Awards.cs).
 public class AwardStage : MonoBehaviour
@@ -146,12 +146,12 @@ public class AwardStage : MonoBehaviour
         }
         Floor(floor.y);
         Backdrop(entries, floor.y);
-        Confetti(entries, floor.y);
+        Confetti(floor.y);
     }
 
     // How far behind the drones the backdrop stands
     private const float BackdropDistance = 4.5f;
-    private static readonly Color BackdropColor = new Color(0.035f, 0.04f, 0.07f);
+    private static readonly Color BackdropColor = new Color(0.055f, 0.085f, 0.125f);
 
     // Behind the stage: a dark wall, neon strips running along it in the winners' colours, and a
     // big soft disc of light on it behind each drone, in that drone's colour
@@ -172,7 +172,7 @@ public class AwardStage : MonoBehaviour
             Transform strip = Primitive(PrimitiveType.Cube, "Neon", transform);
             strip.position = new Vector3(transform.position.x, floorY + heights[i], wallZ - 0.02f);
             strip.localScale = new Vector3(40f, thickness[i], 0.03f);
-            Paint(strip, DroneBody.GlowMaterial, Color.Lerp(BackdropColor, color, 0.38f), color * 0.45f);
+            Paint(strip, DroneBody.GlowMaterial, Color.Lerp(BackdropColor, color, 0.25f), color * 0.25f);
         }
 
         // A soft glowing disc behind each drone, and a brighter ring round it. Each is sized to the
@@ -206,7 +206,7 @@ public class AwardStage : MonoBehaviour
     // A spotlight from above and in front, making a pool of light round each drone
     private void Spotlight(Vector3 feet, Color color)
     {
-        Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 12f);
+        Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 9f);
         spot.transform.position = feet + new Vector3(0f, 5f, -2.5f);
         spot.transform.rotation = Quaternion.LookRotation(feet + Vector3.up * 0.6f - spot.transform.position);
         spot.range = 12f;
@@ -226,8 +226,7 @@ public class AwardStage : MonoBehaviour
         r.SetPropertyBlock(block);
     }
 
-    // Confetti drifting down over the stage, in the winners' colours and white, spinning as it
-    // falls and starting again at the top
+    // Confetti drifting down over the stage, spinning as it falls and starting again at the top
     private class Piece
     {
         public Transform transform;
@@ -239,12 +238,11 @@ public class AwardStage : MonoBehaviour
     private const int ConfettiCount = 48;
     private Mesh starShape;
 
-    private void Confetti(List<Entry> entries, float floorY)
+    private void Confetti(float floorY)
     {
         confettiBottom = floorY - 0.2f;
         confettiTop = floorY + 5.5f;
         Vector3 centre = transform.position;
-        bool hasGold = entries.Exists(entry => entry.titles.Contains("CAPSHOT KING") || entry.titles.Contains("UNTOUCHABLE"));
         starShape = BuildStar();
         for (int i = 0; i < ConfettiCount; i++)
         {
@@ -257,7 +255,7 @@ public class AwardStage : MonoBehaviour
             Renderer r = piece.GetComponent<Renderer>();
             r.sharedMaterial = DroneBody.GlowMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Color color = hasGold && star && i % 2 == 0 ? UITheme.Capshot : i % 4 == 3 ? Color.white : UITheme.AccentText;
+            Color color = star && i % 2 == 0 ? UITheme.Capshot : i % 4 == 3 ? Color.white : UITheme.AccentText;
             MaterialPropertyBlock block = new MaterialPropertyBlock();
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
@@ -351,7 +349,7 @@ public class AwardStage : MonoBehaviour
         cam.nearClipPlane = 0.1f;
         cam.farClipPlane = 40f;
         cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.02f, 0.03f, 0.055f);
+        cam.backgroundColor = BackdropColor;
         cam.useOcclusionCulling = false;
         // Drawn after (over) the map camera, which keeps running underneath with the audio listener
         cam.depth = (template != null ? template.depth : 0f) + 10f;
@@ -454,8 +452,8 @@ public class AwardStage : MonoBehaviour
         // can be left out of a build, and then draws pink)
         r.sharedMaterial = DroneBody.ShellMaterial;
         MaterialPropertyBlock block = new MaterialPropertyBlock();
-        block.SetColor("_BaseColor", new Color(0.022f, 0.03f, 0.05f));
-        block.SetColor("_Color", new Color(0.022f, 0.03f, 0.05f));
+        block.SetColor("_BaseColor", new Color(0.075f, 0.11f, 0.16f));
+        block.SetColor("_Color", new Color(0.075f, 0.11f, 0.16f));
         r.SetPropertyBlock(block);
     }
 
@@ -474,7 +472,7 @@ public class AwardStage : MonoBehaviour
         block.SetColor("_EmissionColor", color * 1.6f);
         r.SetPropertyBlock(block);
 
-        Light glow = NewLight("Glow", LightType.Point, color, 2.2f);
+        Light glow = NewLight("Glow", LightType.Point, color, 1.6f);
         glow.transform.position = feet + new Vector3(0f, 0.35f, -0.5f);
         glow.range = 2.5f;
     }
@@ -505,7 +503,7 @@ public class AwardStage : MonoBehaviour
         UITheme.Stretch(screen);
         screen.SetAsLastSibling();
 
-        // The title, along the top
+        // A compact title band, leaving the stage open beneath it.
         RectTransform title = new GameObject("Title", typeof(RectTransform)).GetComponent<RectTransform>();
         title.SetParent(screen, false);
         title.anchorMin = title.anchorMax = new Vector2(0.5f, 1f);
@@ -517,15 +515,26 @@ public class AwardStage : MonoBehaviour
         titleGroup = title.gameObject.AddComponent<CanvasGroup>();
         titleGroup.alpha = 0f;
 
-        Text heading = UITheme.NewText("Heading", title, 64, UITheme.TextColor, TextAnchor.MiddleCenter);
+        Image titlePlate = UITheme.NewImage("Title Plate", title, UITheme.Panel, UITheme.PanelRadius);
+        UITheme.Stretch(titlePlate.rectTransform);
+        Text kicker = UITheme.NewText("Kicker", title, 15, UITheme.MutedText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(kicker, UITheme.FontRole.Data);
+        UITheme.Row(kicker.rectTransform, 5f, 22f);
+        kicker.text = "MATCH COMPLETE";
+        Text heading = UITheme.NewText("Heading", title, 48, UITheme.TextColor, TextAnchor.MiddleCenter);
         UITheme.SetFont(heading, UITheme.FontRole.Display);
-        UITheme.Row(heading.rectTransform, 0f, 76f);
+        UITheme.Row(heading.rectTransform, 27f, 58f);
         heading.resizeTextForBestFit = true;
         heading.resizeTextMinSize = 28;
-        heading.resizeTextMaxSize = 60;
+        heading.resizeTextMaxSize = 48;
         heading.horizontalOverflow = HorizontalWrapMode.Wrap;
         heading.text = "MATCH AWARDS";
         UITheme.AddShadow(heading, 0.8f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Image line = UITheme.NewImage("Title Accent", title, UITheme.Accent, 1f);
+            UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(side * 230f, -8f), new Vector2(62f, 2f));
+        }
 
         // The cards in a row, their tops at CardTop of the screen's height
         Canvas.ForceUpdateCanvases();
@@ -534,10 +543,7 @@ public class AwardStage : MonoBehaviour
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
-            // The menus' panel, with its corner brackets (the winner's colour runs along the top instead
-            // of the accent tab); your own card in a deep accent blue, which means "you" everywhere
             Image card = UITheme.NewImage("Award", screen, UITheme.Panel, UITheme.PanelRadius);
-            UITheme.PanelChrome(card, false);
             card.color = entry.mine ? new Color(0.03f, 0.2f, 0.34f, 0.94f) : UITheme.Panel;
             RectTransform rect = card.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, CardTop);
@@ -546,11 +552,19 @@ public class AwardStage : MonoBehaviour
             int column = entries.Count == 3 && i < 2 ? 1 - i : i;
             rect.localScale = Vector3.one * scale;
             rect.anchoredPosition = new Vector2((-width / 2f + CardWidth / 2f + column * (CardWidth + CardGap)) * scale, 0f);
-            Image accent = UITheme.NewImage("Accent", rect, entry.color, 0f);
+            if (entry.mine)
+            {
+                Image outline = UITheme.NewImage("Local Outline", rect, UITheme.Accent, 0f);
+                outline.sprite = UITheme.Outline;
+                outline.type = Image.Type.Sliced;
+                UITheme.Stretch(outline.rectTransform);
+            }
+            Image accent = UITheme.NewImage("Accent", rect, entry.mine ? UITheme.Accent : entry.color, 0f);
             UITheme.Row(accent.rectTransform, 0f, 3f);
 
-            Text name = UITheme.NewText("Name", rect, 32, Color.white, TextAnchor.MiddleCenter);
-            UITheme.Row(name.rectTransform, 14f, 40f);
+            Text name = UITheme.NewText("Name", rect, 28, Color.white, TextAnchor.MiddleCenter);
+            UITheme.SetFont(name, UITheme.FontRole.Display);
+            UITheme.Row(name.rectTransform, 6f, 40f);
             name.text = TextRules.Escape(entry.name) + (entry.mine ? $"  <size=17><color={UITheme.Hex(UITheme.AccentText)}>YOU</color></size>" : "");
             name.horizontalOverflow = HorizontalWrapMode.Wrap;
             name.verticalOverflow = VerticalWrapMode.Truncate;
@@ -558,27 +572,45 @@ public class AwardStage : MonoBehaviour
             name.resizeTextMinSize = 16;
             name.resizeTextMaxSize = 30;
 
-            // Each award under the name: its title, and why
+            // Stacked inset rows keep each award's icon, title and reason together.
             for (int a = 0; a < entry.titles.Count; a++)
             {
                 float top = CardNameHeight + a * CardAwardHeight;
                 string label = entry.titles[a];
                 Color tint = label == "PUNCHING BAG" ? UITheme.MutedText
                     : label == "CAPSHOT KING" || label == "UNTOUCHABLE" ? UITheme.Capshot : UITheme.AccentText;
-                Text awardTitle = UITheme.NewText("Title", rect, 24, tint, TextAnchor.MiddleCenter);
+                Image row = UITheme.NewImage("Award Row", rect, UITheme.Surface, UITheme.ControlRadius);
+                UITheme.Place(row.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -top),
+                    new Vector2(CardWidth - 16f, CardAwardHeight - 5f));
+                Text awardTitle = UITheme.NewText("Title", row.transform, 23, tint, TextAnchor.MiddleLeft);
                 UITheme.SetFont(awardTitle, UITheme.FontRole.Display);
-                UITheme.Row(awardTitle.rectTransform, top, 27f);
+                UITheme.Row(awardTitle.rectTransform, 3f, 27f);
+                awardTitle.rectTransform.offsetMin = new Vector2(48f, awardTitle.rectTransform.offsetMin.y);
+                awardTitle.rectTransform.offsetMax = new Vector2(-8f, awardTitle.rectTransform.offsetMax.y);
+                awardTitle.resizeTextForBestFit = true;
+                awardTitle.resizeTextMinSize = 14;
+                awardTitle.resizeTextMaxSize = 23;
+                awardTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+                awardTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 awardTitle.text = label;
-                Sprite icon = FeedbackUI.CapshotIcon;
+                Sprite icon = UITheme.Sparkle;
                 if (icon != null)
                 {
-                    Image star = UITheme.NewImage("Award Icon", rect, tint, 0f);
+                    Image star = UITheme.NewImage("Award Icon", row.transform, tint, 0f);
                     star.sprite = icon;
-                    UITheme.Place(star.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -top - 4f), new Vector2(16f, 16f));
+                    star.preserveAspect = true;
+                    UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(24f, 24f));
                 }
-                Text detail = UITheme.NewText("Detail", rect, 22, UITheme.TextColor, TextAnchor.MiddleCenter);
+                Text detail = UITheme.NewText("Detail", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
                 UITheme.SetFont(detail, UITheme.FontRole.Body);
-                UITheme.Row(detail.rectTransform, top + 27f, 26f);
+                UITheme.Row(detail.rectTransform, 30f, 22f);
+                detail.rectTransform.offsetMin = new Vector2(48f, detail.rectTransform.offsetMin.y);
+                detail.rectTransform.offsetMax = new Vector2(-8f, detail.rectTransform.offsetMax.y);
+                detail.resizeTextForBestFit = true;
+                detail.resizeTextMinSize = 12;
+                detail.resizeTextMaxSize = 18;
+                detail.horizontalOverflow = HorizontalWrapMode.Wrap;
+                detail.verticalOverflow = VerticalWrapMode.Truncate;
                 detail.text = entry.details[a];
             }
 

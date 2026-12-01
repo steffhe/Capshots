@@ -7,7 +7,7 @@ using UnityEngine.UI;
 // A full-screen overlay for the moments between scenes: finding or joining a match, loading the
 // map, and going back to the menu. It lives across scene loads, fades in and out, and shows the
 // map's thumbnail (when the map is known) behind the mode and map name bottom left, a spinner with
-// the status line, a tip card bottom right and an indeterminate bar. When joining or starting fails it
+// the status line, a tip and an indeterminate bar in a lower information band. When joining or starting fails it
 // stays up with the reason in red and "PRESS ANY KEY TO CONTINUE", until a key, click, tap or
 // controller button (or 8 seconds), so the reason can't be missed.
 public class LoadingScreen : MonoBehaviour
@@ -62,7 +62,7 @@ public class LoadingScreen : MonoBehaviour
         screen.SetMatchText(map, mode);
         screen.statusText = status ?? "";
         screen.SetFailed(false);
-        screen.tip.text = Tips[Random.Range(0, Tips.Length)];
+        screen.tip.text = "TIP: " + Tips[Random.Range(0, Tips.Length)];
         screen.shownAt = Time.unscaledTime;
         screen.FadeTo(1f, FadeInTime);
     }
@@ -279,6 +279,13 @@ public class LoadingScreen : MonoBehaviour
         side.a = 0.8f;
         UITheme.NewGradient(t, Vector2.left, side, 1100f);
 
+        Image band = UITheme.NewImage("Information Band", t, new Color(UITheme.Backdrop.r, UITheme.Backdrop.g, UITheme.Backdrop.b, 0.94f), 0f);
+        band.rectTransform.anchorMin = Vector2.zero;
+        band.rectTransform.anchorMax = new Vector2(1f, 0f);
+        band.rectTransform.pivot = new Vector2(0.5f, 0f);
+        band.rectTransform.sizeDelta = new Vector2(0f, 340f);
+        band.rectTransform.anchoredPosition = Vector2.zero;
+
         // Everything else inside the screen's safe area
         RectTransform ui = UITheme.NewSafeArea(t);
 
@@ -296,12 +303,22 @@ public class LoadingScreen : MonoBehaviour
         // Bottom left: the mode, the map, and the spinner with the status
         screen.subtitle = UITheme.NewText("Mode", ui, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         UITheme.SetFont(screen.subtitle, UITheme.FontRole.Display);
-        UITheme.Place(screen.subtitle.rectTransform, Vector2.zero, new Vector2(Margin, 256f), new Vector2(1100f, 30f));
+        BottomLine(screen.subtitle.rectTransform, Margin, 248f, 30f);
 
         screen.title = UITheme.NewText("Map", ui, 72, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(screen.title, UITheme.FontRole.Display);
-        UITheme.Place(screen.title.rectTransform, Vector2.zero, new Vector2(Margin, 170f), new Vector2(1100f, 86f));
+        BottomLine(screen.title.rectTransform, Margin, 166f, 80f);
+        screen.title.resizeTextForBestFit = true;
+        screen.title.resizeTextMinSize = 32;
+        screen.title.resizeTextMaxSize = 72;
+        screen.title.horizontalOverflow = HorizontalWrapMode.Wrap;
+        screen.title.verticalOverflow = VerticalWrapMode.Truncate;
         UITheme.AddShadow(screen.title);
+
+        screen.tip = UITheme.NewText("Tip", ui, UITheme.MenuLabelSize + 1, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.SetFont(screen.tip, UITheme.FontRole.Body);
+        BottomLine(screen.tip.rectTransform, Margin, 120f, 36f);
+        screen.tip.horizontalOverflow = HorizontalWrapMode.Wrap;
 
         Image ring = UITheme.NewImage("Spinner", ui, UITheme.AccentText, 0f);
         ring.sprite = Ring;
@@ -309,34 +326,25 @@ public class LoadingScreen : MonoBehaviour
         screen.spinner = ring.rectTransform;
         UITheme.Place(screen.spinner, Vector2.zero, Vector2.zero, new Vector2(30f, 30f));
         screen.spinner.pivot = new Vector2(0.5f, 0.5f);
-        screen.spinner.anchoredPosition = new Vector2(Margin + 15f, 131f);
+        screen.spinner.anchoredPosition = new Vector2(Margin + 15f, 82f);
 
         screen.status = UITheme.NewText("Status", ui, UITheme.MenuBodySize + 2, UITheme.TextColor, TextAnchor.MiddleLeft);
-        UITheme.Place(screen.status.rectTransform, Vector2.zero, new Vector2(Margin + 46f, 114f), new Vector2(660f, 34f));
+        BottomLine(screen.status.rectTransform, Margin + 46f, 65f, 34f);
         // Under a failure's reason: how to go on
         screen.failHint = UITheme.NewText("Continue", ui, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        UITheme.Place(screen.failHint.rectTransform, Vector2.zero, new Vector2(Margin, 76f), new Vector2(1100f, 24f));
+        BottomLine(screen.failHint.rectTransform, Margin, 32f, 24f);
         screen.failHint.text = "PRESS ANY KEY TO CONTINUE";
         screen.failHint.gameObject.SetActive(false);
 
-        // Bottom right: a tip on a card
-        Image tipCard = UITheme.NewImage("Tip Card", ui, UITheme.Panel, UITheme.PanelRadius);
-        UITheme.PanelChrome(tipCard);
-        UITheme.Place(tipCard.rectTransform, new Vector2(1f, 0f), new Vector2(-Margin, 76f), new Vector2(560f, 104f));
-        UITheme.SectionHeader(UITheme.TextBand(tipCard.transform, "Heading", "TIP", UITheme.MenuCaptionSize, UITheme.AccentText, 24f, 24f, 18f, 18f));
-        screen.tip = UITheme.TextBand(tipCard.transform, "Tip", "", UITheme.MenuLabelSize + 1, UITheme.TextColor, 24f, 24f, 42f, 46f, TextAnchor.UpperLeft);
-        UITheme.SetFont(screen.tip, UITheme.FontRole.Body);
-        screen.tip.horizontalOverflow = HorizontalWrapMode.Wrap;
-
-        Image track = UITheme.NewImage("Progress", t, new Color(1f, 1f, 1f, 0.06f), 0f);
-        UITheme.Row(track.rectTransform, 0f, 4f);
+        Image track = UITheme.NewImage("Progress", ui, UITheme.Track, 3f);
         track.rectTransform.anchorMin = Vector2.zero;
         track.rectTransform.anchorMax = new Vector2(1f, 0f);
         track.rectTransform.pivot = new Vector2(0.5f, 0f);
-        track.rectTransform.anchoredPosition = Vector2.zero;
+        track.rectTransform.offsetMin = new Vector2(Margin, 12f);
+        track.rectTransform.offsetMax = new Vector2(-Margin, 18f);
         RectMask2D mask = track.gameObject.AddComponent<RectMask2D>();
         mask.enabled = true;
-        Image bar = UITheme.NewImage("Sweep", track.transform, UITheme.AccentText, 0f);
+        Image bar = UITheme.NewImage("Sweep", track.transform, UITheme.AccentText, 3f);
         screen.sweep = bar.rectTransform;
         UITheme.Stretch(screen.sweep);
 
@@ -344,9 +352,18 @@ public class LoadingScreen : MonoBehaviour
         return screen;
     }
 
+    private static void BottomLine(RectTransform rect, float left, float bottom, float height)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = new Vector2(1f, 0f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.offsetMin = new Vector2(left, bottom);
+        rect.offsetMax = new Vector2(-Margin, bottom + height);
+    }
+
     private static readonly Color BackgroundColor = new Color(0.015f, 0.02f, 0.035f, 1f);
     private const float GlowStrength = 0.22f;
-    // From the screen's sides to the text and the tip card
+    // From the screen's sides to the text and progress bar
     private const float Margin = 80f;
 
     private static Sprite ring;

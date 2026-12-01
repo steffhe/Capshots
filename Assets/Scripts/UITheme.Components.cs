@@ -76,7 +76,7 @@ public static partial class UITheme
     }
 
     // The gold four-point Capshot star, kept for rewards, unlocks and Capshots
-    public static Sprite RewardStar => FeedbackUI.CapshotIcon;
+    public static Sprite RewardStar => Sparkle;
 
     // A map's thumbnail (Resources/MapThumbnails/<build index>), loaded once; null if it has none
     public static Sprite MapThumbnail(int buildIndex)
@@ -241,7 +241,7 @@ public static partial class UITheme
     // A small rounded tag ("NEW", "EQUIPPED", "LVL 12"), anchored at a corner of its parent
     public static Image NewTag(Transform parent, string label, Color fill, Color ink, Vector2 corner, Vector2 offset)
     {
-        Image tag = NewImage("Tag", parent, fill, 4f);
+        Image tag = NewImage("Tag", parent, fill, ControlRadius);
         Text text = NewText("Text", tag.transform, MenuCaptionSize - 1, ink, TextAnchor.MiddleCenter);
         text.text = label;
         SetFont(text, FontRole.Data);
@@ -396,7 +396,7 @@ public static partial class UITheme
                 bool on = i == index;
                 Button b = Buttons[i];
                 Text label = b.transform.Find("Text")?.GetComponent<Text>();
-                if (label != null) label.color = on ? TextColor : MutedText;
+                if (label != null) label.color = on ? (vertical ? AccentText : TextColor) : MutedText;
                 Transform mark = b.transform.Find("Active");
                 if (mark != null) mark.gameObject.SetActive(on);
             }
@@ -422,6 +422,10 @@ public static partial class UITheme
             Text text = b.transform.Find("Text").GetComponent<Text>();
             if (vertical)
             {
+                colors.normalColor = colors.selectedColor = Panel;
+                colors.highlightedColor = SurfaceHover;
+                colors.pressedColor = Surface;
+                b.colors = colors;
                 text.alignment = TextAnchor.MiddleLeft;
                 Inset(text.rectTransform, Space4, Space2);
                 Image wash = NewImage("Active", b.transform, AccentTint, ControlRadius);
@@ -481,7 +485,7 @@ public static partial class UITheme
     // the right (returned). Sized for a Stack.
     public static RectTransform NewSettingRow(Transform parent, string label, string caption = null, float height = SettingRowHeight, float controlWidth = 380f)
     {
-        Image row = NewImage(label, parent, new Color(Surface.r, Surface.g, Surface.b, 0.55f), ControlRadius);
+        Image row = NewImage(label, parent, new Color(Surface.r, Surface.g, Surface.b, 0.22f), ControlRadius);
         Size(row, height);
         bool two = !string.IsNullOrEmpty(caption);
         float top = two ? (height - 44f) * 0.5f : (height - 26f) * 0.5f;
