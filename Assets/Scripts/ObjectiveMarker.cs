@@ -1,8 +1,8 @@
 using UnityEngine;
 
-// A capture point a map has room for (the Test Site 07 map has A, B and C). There's no objective game
-// mode yet: this only marks where the points go and how big they are, so a mode added later can find
-// them with FindObjectsByType<ObjectiveMarker>. Nothing here runs in a match.
+// A capture point (the Test Site 07 map has A, B and C): where it goes and how big it is. Domination
+// (Manager.Domination.cs) finds them with FindObjectsByType<ObjectiveMarker>, sorted by label, and
+// draws them itself; nothing here runs in a match.
 public class ObjectiveMarker : MonoBehaviour
 {
     [Tooltip("The point's letter, as shown to players")]

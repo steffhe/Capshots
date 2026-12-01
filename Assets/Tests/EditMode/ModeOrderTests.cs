@@ -4,12 +4,12 @@ using NUnit.Framework;
 public class ModeOrderTests
 {
     // MatchMode values (MatchTypes.cs, outside the Core assembly the tests can see)
-    private const int FreeForAll = 0, TeamDeathmatch = 1, CapGrab = 2, GunGame = 3, TeamCapGrab = 4;
+    private const int FreeForAll = 0, TeamDeathmatch = 1, CapGrab = 2, GunGame = 3, TeamCapGrab = 4, Domination = 5;
 
     [Test]
     public void ListsEveryModeOnce()
     {
-        CollectionAssert.AreEquivalent(new[] { FreeForAll, TeamDeathmatch, CapGrab, GunGame, TeamCapGrab }, ModeOrder.Menu);
+        CollectionAssert.AreEquivalent(new[] { FreeForAll, TeamDeathmatch, CapGrab, GunGame, TeamCapGrab, Domination }, ModeOrder.Menu);
     }
 
     [Test]
@@ -17,6 +17,13 @@ public class ModeOrderTests
     {
         int capGrab = System.Array.IndexOf(ModeOrder.Menu, CapGrab);
         Assert.AreEqual(TeamCapGrab, ModeOrder.Menu[capGrab + 1]);
+    }
+
+    [Test]
+    public void Domination_ComesAfterTheTeamModes()
+    {
+        int teamCapGrab = System.Array.IndexOf(ModeOrder.Menu, TeamCapGrab);
+        Assert.AreEqual(Domination, ModeOrder.Menu[teamCapGrab + 1]);
     }
 
     [Test]

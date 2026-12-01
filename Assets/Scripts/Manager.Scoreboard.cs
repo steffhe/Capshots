@@ -72,7 +72,7 @@ public partial class Manager
     {
         UITheme.SetFont(ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f), UITheme.FontRole.Display);
         Text[] labels = CreateBoardCells(panel, 49f, 30f, UITheme.MutedText);
-        SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", ScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
+        SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", PlayerScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
         Sprite capshot = UITheme.Sparkle;
         if (capshot != null)
         {

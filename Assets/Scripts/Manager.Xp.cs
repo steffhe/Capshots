@@ -32,15 +32,17 @@ public partial class Manager
         return $"{profile.username}  LVL {profile.level}";
     }
 
-    private void AwardMatchXp()
+    // Returns whether the local player (or their team) won
+    private bool AwardMatchXp()
     {
         if (IsTeamMode)
         {
             int myTeam = GetTeam(LocalActor);
             int winner = WinningTeam();
-            if (myTeam >= 0 && myTeam == winner) AwardXp(xpMatchComplete + xpWin, "VICTORY");
+            bool teamWon = myTeam >= 0 && myTeam == winner;
+            if (teamWon) AwardXp(xpMatchComplete + xpWin, "VICTORY");
             else AwardXp(xpMatchComplete, winner < 0 ? "DRAW" : "MATCH COMPLETE");
-            return;
+            return teamWon;
         }
 
         short myKills = (myind >= 0 && playerInfo.Count > myind) ? playerInfo[myind].kills : (short)0;
@@ -53,6 +55,7 @@ public partial class Manager
         bool won = topKills > 0 && myKills == topKills;
         if (won) AwardXp(xpMatchComplete + xpWin, "VICTORY");
         else AwardXp(xpMatchComplete, "MATCH COMPLETE");
+        return won;
     }
 
     // Kill XP is already shown on the elimination line. Level ups still show in the popup.

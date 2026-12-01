@@ -21,6 +21,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 - Bot shots use `Weapon.BotRaycast` (no lag-compensation rewind needed on the host).
 - Bots briefly crouch during fights and slide while sprinting between fights or closing on an enemy along a clear stretch of NavMesh. Harder bots use both moves more often. The Shooting Range dummy uses its scripted movement.
 - Bots go for nearby caps in Cap Grab modes and throw grenades at mid range.
+- In Domination, three times in four when they pick a goal, bots head for the nearest point their team doesn't hold (or one to guard when it holds all), to a spot inside its ring (`Manager.DominationGoal`).
 
 ## Modifying safely
 

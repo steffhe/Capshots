@@ -36,6 +36,7 @@ FRAME_INSET = 0.003  # keeps glass wall frames off the faces of the walls they m
 EXT_T = 0.3        # outside wall thickness
 DOOR_W = 1.5
 DOOR_H = 2.5
+DOOR_DEPTH = 10   # plan px (80 cm) of corridor a door needs in front of it
 GARDEN_Y = 0.0     # the courtyard garden is on the same level as the floor
 FLOOR_H = 3.75     # storey height of the floors above, round the courtyard
 FLOORS_ABOVE = 2
@@ -368,11 +369,14 @@ def room_wall(room):
 
 
 def choose_doors(room, hall_runs):
-    """Door positions: on the longest corridor-facing run (two on long ones)."""
+    """Door positions: on the longest corridor-facing run (two on long ones). Runs whose corridor is
+    too shallow to walk through (under DOOR_DEPTH plan px beyond the wall, like the 24 cm gaps
+    beside 44a and 58) only get the door when there's no other."""
     usable = [r for r in hall_runs if r[3] - r[2] >= DOOR_W + 0.15]
     if not usable:
         return []
-    axis, line, t0, t1, outsign = max(usable, key=lambda r: (round(r[3] - r[2], 1), r[5]))[:5]
+    deep = [r for r in usable if r[5] >= DOOR_DEPTH]
+    axis, line, t0, t1, outsign = max(deep or usable, key=lambda r: (round(r[3] - r[2], 1), r[5]))[:5]
     length = t1 - t0
     if length > 13:
         ts = [t0 + length * 0.25, t0 + length * 0.75]

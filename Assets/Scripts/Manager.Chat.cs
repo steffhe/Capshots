@@ -64,6 +64,7 @@ public partial class Manager
                 string reason = callout ?? "KILL";
                 if (headshot) reason = callout == null ? "CAPSHOT" : "CAPSHOT + " + callout;
                 AwardXp(killXp, reason, showAwardPopup: false);
+                TrackKill(weapon, headshot, multiKill, streak);
             }
 
             // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
@@ -72,7 +73,11 @@ public partial class Manager
 
         if (victim == me)
         {
-            if (counts) Summary.Died();
+            if (counts)
+            {
+                Summary.Died();
+                TrackDeath();
+            }
             FeedbackUI.Died();
             // Killed by someone else: their name. A fall or your own grenade says so instead of
             // naming you as your own killer (byOther, above).

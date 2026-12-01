@@ -12,6 +12,9 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | `Manager.Teams.cs` | Teams, balancing, team score and colours |
 | `Manager.CapGrab.cs`, `Manager.CapArrows.cs`, `CapPickup.cs`, `Core/CapFlight` | Cap Grab and Team Cap Grab |
 | `Manager.GunGame.cs` + `Core/GunGameRules` | Gun Game ladder |
+| `Manager.Domination.cs` + `Core/DominationRules`, `DominationPoint.cs` | Domination capture points, team score, A/B/C chips |
+| `Manager.Challenges.cs` + `Core/Challenges` | Daily/weekly challenges and lifetime stats (local) |
+| `Manager.Rejoin.cs` | Keeping a departed player's score for a rejoin; player key |
 | `Manager.ScoreStrip.cs` | Score plates either side of the match clock and the goal line under it (all modes; see [ui-audio-visuals.md](ui-audio-visuals.md#combat-hud)) |
 | `Manager.Bots.cs` | Filling the room with bots (see [bots.md](bots.md)) |
 | `Manager.Grenades.cs` | Plasma grenades (see [weapons.md](weapons.md)) |
@@ -53,6 +56,13 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 | 2 | Cap Grab | Only a lethal capshot drops the victim's cap. Collecting an enemy cap scores a point. Other kills award kill XP and leave the hat on the body. Caps vanish after 15 s (`CapLifetime`) |
 | 3 | Gun Game | Ladder of forms, `KillsPerStep` 2 per form; grenade kills don't count |
 | 4 | Team Cap Grab | Cap Grab in teams; picking up a teammate's cap denies it |
+| 5 | Domination | Teams hold capture points A, B and C. See below |
+
+### Domination
+
+Two teams (auto-balanced, no friendly fire, like Team Deathmatch). The points are the map's `ObjectiveMarker`s sorted by label (Test Site 07: A, B, C, 4 m radius), or, on other maps, three spawn points (`DominationRules.PickFromSpawns`: the farthest pair and the one nearest their middle) with a 4 m radius. Once a second while the match is played, the host counts living drones of each team on each point (`DominationRules.Step`): one team alone moves the point's progress 20 a second towards it (30 with two drones, 40 with three or more), both or neither hold it. 100 captures (5 s from neutral); an owned point goes neutral once pushed back to 0, so flipping takes 10 s. Each owned point then earns its team 1 point a second. Won at 200 (`DominationRules.ScoreToWin`, fixed: the create tab shows SCORE (200 POINTS) and hides the slider, like Gun Game's ladder) or by the higher score when time runs out. Kills still count on the scoreboard (column KILLS) and give kill XP, but don't score. Capturing a point you stand on gives 75 XP (`xpPerPointCapture`).
+
+Networked on `Manager`: `PointOwners` (owner + 1), `PointProgress` and `TeamScores`; capture and neutralise notes go through `RPC_PointChanged`. Every client draws the rings, beacons and letters (`DominationPoint`, local) and the A/B/C chips under the score strip. Host migration carries the three arrays (`MigrationCarry.domination`).
 
 Values are sent in room properties and read by older builds: **never renumber**. Display order in the create tab comes from `Core/ModeOrder`. Adding a mode means a new enum value at the end, `ModeOrder`, `LoadingScreen.ModeName`, scoring/win rules in the relevant `Manager` partials, bot behaviour, and tests.
 
@@ -74,4 +84,6 @@ Pause to keep shooting or start an Easy Cap Grab match, first to ten collected c
 - Kill streaks (`Core/KillStreaks`): multi-kills within 4 s (DOUBLE … MULTI KILL); streaks every 5 kills (KILLING SPREE, RAMPAGE, UNSTOPPABLE, LEGENDARY); ending a streak of 5+ is a SHUTDOWN (100 XP).
 - Awards (`Core/MatchAwards`): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG; the host counts the inputs in `Manager.Awards`.
 - Cap shot: a kill where the head took at least half the shot's damage (`ShotRules.IsCapshot`). The host counts each player's cap shot kills while the match is played (`PlayerStats.Capshots`, reset with kills and deaths when it starts, carried through host migration) for the scoreboard; they count in every mode, whether or not the mode scores the kill.
+- Challenges (`Core/Challenges`, `Manager.Challenges`): three daily challenges and one weekly, picked from a seed of the UTC day/week so everyone gets the same ones (weeks start on Monday). Each pays XP once on completion (200–300 daily, 1200–1500 weekly). Counted locally from the player's own events in any match but the range (practice included): eliminations, capshot kills, enemy caps grabbed, points captured, finished matches, wins, grenade kills and multi kills. Pool indices are saved: append only.
+- Lifetime stats (`LifetimeStats`, saved in the profile): matches, wins, kills, deaths, capshots, caps grabbed, points captured, best streak, time played (from FIGHT to the end or leaving) and challenges completed. They're local to the device or browser; there is no server-side analytics.
 - End banner in free for all: a tie for the top score reads TIED FOR 1ST (for those sharing it) or TIE AT THE TOP, rather than naming one winner. XP is unchanged: everyone on the top score gets the win bonus, as before.

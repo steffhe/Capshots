@@ -1,4 +1,4 @@
-// A player's saved profile: name, level, XP and mouse sensitivity. Saved by Data.SaveProfile.
+// A player's saved profile: name, level, XP, mouse sensitivity, challenges and lifetime stats. Saved by Data.SaveProfile.
 [System.Serializable]
 public class ProfileData
 {
@@ -14,6 +14,9 @@ public class ProfileData
     // The face picked for the drone's screen (see Faces). Shown only while unlocked, otherwise the classic.
     public int face;
     public bool completedRangeDrill;
+    // Daily and weekly challenges, and lifetime totals (Challenges.cs)
+    public ChallengeProgress challenges = new ChallengeProgress();
+    public LifetimeStats stats = new LifetimeStats();
 
     public ProfileData()
     {
@@ -24,6 +27,15 @@ public class ProfileData
         // aim precisely, quick enough to turn round. Existing profiles keep their saved values.
         this.xsens = 60f;
         this.ysens = 60f;
+    }
+
+    // Makes sure the challenge and statistics records exist (older saves have none) and that the
+    // challenges are today's and this week's
+    public void PrepareChallenges(System.DateTime utcNow)
+    {
+        if (challenges == null) challenges = new ChallengeProgress();
+        if (stats == null) stats = new LifetimeStats();
+        challenges.Refresh(ChallengeRules.DayNumber(utcNow));
     }
 
     // XP needed to go from this level to the next one

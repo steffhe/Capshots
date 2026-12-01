@@ -14,7 +14,7 @@
 | 5 | `Assets/Scenes/Test Site 07.unity` | Test Site 07 |
 | 6 | `Assets/Scenes/Shooting Range.unity` | (offline range) |
 
-`Map.unity` and `Map 1.unity` are listed but **disabled**. The `Launcher.maps` array in `Menu.unity` (name, scene index, enabled) is what the create tab and room list use; it stores **build indices**, so enabling, adding or reordering scenes requires updating it.
+The old disabled `Map.unity` and `Map 1.unity` were removed (they had no build index, so nothing moved); `Assets/Scenes/Map/` stays because `Map 2.unity` uses its lighting data. The `Launcher.maps` array in `Menu.unity` (name, scene index, enabled) is what the create tab and room list use; it stores **build indices**, so enabling, adding or reordering scenes requires updating it.
 
 The Shooting Range is loaded by scene path and stays outside `Launcher.maps`. `Manager.Range` builds the lane and its two spawn points in that scene. Replay reloads the range. Bot practice loads the map selected in the main menu.
 
@@ -64,5 +64,5 @@ Where each map gets it:
 - Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks.
 - `BoundaryField`: renders boundary colliders as force fields (per-map setup described in its header comment).
 - `SpawnSide`: optional per-spawn-point team side.
-- `ObjectiveMarker`: capture point markers on Test Site 07; **no objective mode uses them yet**.
+- `ObjectiveMarker`: capture point markers on Test Site 07, used by Domination (`Manager.Domination`). Maps without markers get three points picked from their spawn points (`DominationRules.PickFromSpawns`).
 - Bots need no baked NavMesh (`BotNavigation` builds it at runtime).

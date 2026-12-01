@@ -129,7 +129,7 @@ public class LoadingScreen : MonoBehaviour
         return touch != null && touch.primaryTouch.press.wasPressedThisFrame;
     }
 
-    private static readonly string[] ModeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "CAP GRAB", "GUN GAME", "TEAM CAP GRAB" };
+    private static readonly string[] ModeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "CAP GRAB", "GUN GAME", "TEAM CAP GRAB", "DOMINATION" };
     public static string ModeName(int mode) => mode >= 0 && mode < ModeNames.Length ? ModeNames[mode] : ModeNames[0];
 
     private static LoadingScreen Instance

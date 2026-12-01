@@ -23,7 +23,7 @@ Read this before changing anything in `Player`, `Weapon`, `Manager*`, `NetworkSe
 - One static, `DontDestroyOnLoad` `NetworkSession` owns at most one `NetworkRunner`; `CreateRunner()` shuts down any previous one.
 - `JoinLobby()` → `JoinSessionLobby(SessionLobby.ClientServer)` for the room list (`SessionListUpdated` event).
 - `Host(...)` → `GameMode.Host` with a new 4-letter room code (`Core/RoomCodes`) as the session name; retries on `GameIdAlreadyExists`.
-- `JoinRandomOrHost(...)` (quick play) → join any open session, else host one.
+- `JoinRandomOrHost(...)` (quick play) → tries up to two rooms from the lobby's last session list, best first (`Core/QuickPlayRules`: Windows hosts before browser hosts, running matches before ready-up lobbies, then the fullest), then Fusion's random join, else hosts one. Every host sets the session property `web` (1 for a browser host, which always uses the relay); a new host after a migration updates it.
 - `JoinByCode` / `Join` → `GameMode.Client` with a session name.
 - `Practice(...)` → Fusion single-player mode, no Photon connection.
 - The scene to load is passed as a build index (`SceneRef.FromIndex`). Map voting loads the next map with `Runner.LoadScene` (`Manager.Voting`).
@@ -66,7 +66,7 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 | --- | --- |
 | `Player` | `Health`, `Crouched`, `Sliding`, `SlideTimer`, `SlideDirection`, `Velocity`, `Grounded`, `Pitch`, `ProtectionTimer`, regen timers, `PreviousButtons`, `Dead`, `DeathTick`, `BotId` (transform via `NetworkTransform`) |
 | `Weapon` | `Equipped` (with `OnChangedRender`), `Energy`, regen/morph/fire/reload/burst timers, `Aiming`, `ShotCount`, minimap reveal timer, starting-form window, grenade count/recharge/throw/cook timers |
-| `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards` |
+| `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards`, Domination's `PointOwners` / `PointProgress` / `TeamScores` |
 
 `PlayerStats` (in `MatchTypes.cs`) is the synced scoreboard row (name, level, kills, deaths, team, ping, hat, face, ready, cap shots; new fields go at the end); `PlayerInfo` is the local copy rebuilt when `Stats` changes. The host cleans every name it's sent (`Core/TextRules`) before it goes into `Stats`.
 
@@ -82,6 +82,13 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 ## Host migration (`Manager.HostMigration`, `NetworkSession.OnHostMigration`)
 
 Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead.
+
+## Rejoining after a dropped connection (`Manager.Rejoin`, `NetworkSession.PendingRejoin`)
+
+- Every install has a random player key (`PlayerPrefs` `player.key`), sent in `RPC_Register`.
+- When a session ends mid-match because the connection dropped (`Manager.IsConnectionLoss`: connection, cloud or operation timeout, or error), `NetworkSession` keeps the room code for 5 minutes and the menu shows REJOIN MATCH, which joins it by code.
+- The host keeps the kills, deaths, cap shots and team of a player who leaves while the match is played, by key, until the next match starts. A player registering with that key gets them back (kill feed: NAME REJOINED). If the old connection is still there (the host hadn't timed it out yet), the host disconnects it and moves its score over; a second tab of the same browser replaces the first in the same way.
+- Not carried through host migration (only the old host had it): a player who rejoins after one starts on 0.
 
 ## Common pitfalls
 

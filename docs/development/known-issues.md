@@ -4,14 +4,12 @@ Only verified items. Remove an entry when it's fixed.
 
 ## Verified
 
-- **Unreachable Office rooms:** the Office generator reports rooms 44a and 58 can't be entered (their doors open onto a 24 cm gap). See [Tools/OfficeMap](../../Tools/OfficeMap/README.md).
-- **Capture points without a mode:** `ObjectiveMarker` places A/B/C points on Test Site 07, but no game mode uses them.
-- **Disabled build scenes:** `Assets/Scenes/Map.unity` and `Map 1.unity` are in Build Settings but disabled. Whether they are still needed is unverified.
-- **No automated network or PlayMode tests:** networking, prediction and host migration are only checked by play-testing.
-- **Browser hosting:** a browser host always uses Photon's relay (no direct connection), so it may add latency for distant players.
+- **No automated network or PlayMode tests:** networking, prediction and host migration are only checked by play-testing (see the network checklist in [testing](../technical/testing.md#network-checklist)).
+- **Browser hosting:** a browser host always uses Photon's relay (no direct connection), so it may add latency for distant players. Quick play prefers Windows hosts, but a browser player who finds no room still hosts one.
+- **Rejoin after host migration:** a departed player's score is kept only by the host they left; after a migration a rejoining player starts on 0.
+- **Friends and parties:** there is no friends list or presence; playing together still goes through room codes, invite links and staying in the room between maps.
+- **Statistics are local:** challenges and lifetime stats live in the profile on each device or browser; there is no server-side analytics or account sync.
 
 ## Unverified / worth checking
 
 - `Assets/AngeloMaN87/Prototype Map` is credited as no longer used by the Prototype map; whether any scene still references it hasn't been checked.
-- `Assets/Readme.asset` and `Assets/TutorialInfo/` look like Unity template leftovers.
-- `Logs/ApiUpdaterCheck.txt` is tracked although `/Logs/` is in `.gitignore`.

@@ -65,9 +65,9 @@ Walking distance from each team's spawns: A 54 / 60 m, B 50 / 45 m, C 58 / 55 m.
 - **Spawning:** the game's own spawn picker (farthest from enemies, out of their sight). Spawn points
   carry a new `SpawnSide`: in team modes a team prefers its own side (`Manager.ownSideSpawnBonus`,
   25 m), and the six lane spawns are free for all only. Maps without `SpawnSide` aren't affected.
-- **Objectives:** there's no Domination mode yet, so A (27, 43, inside the diner), B (60, 45, under
-  the tower) and C (93, 47, inside the workshop) are `ObjectiveMarker` transforms (label and 4 m
-  radius) for a mode to find later. Nothing networked was added.
+- **Objectives:** A (27, 43, inside the diner), B (60, 45, under the tower) and C (93, 47, inside
+  the workshop) are `ObjectiveMarker` transforms (label and 4 m radius), the capture points of
+  Domination (see [match-and-modes](../gameplay/match-and-modes.md)).
 - **Boundary:** four invisible walls shown as force fields (`BoundaryField`), like the other outdoor maps.
 - **Bots:** they build their navigation from the colliders when a match starts, as on every map.
 

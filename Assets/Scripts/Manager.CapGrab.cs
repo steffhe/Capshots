@@ -16,7 +16,9 @@ public partial class Manager
 
     public bool IsCapGrab => mode == MatchMode.CapGrab || mode == MatchMode.TeamCapGrab;
     // What the score counts, for the HUD, scoreboard and results
-    public string ScoreWord => IsCapGrab ? "CAPS" : "KILLS";
+    public string ScoreWord => IsCapGrab ? "CAPS" : IsDomination ? "POINTS" : "KILLS";
+    // What a player's own score counts (Domination scores teams; players still count kills)
+    public string PlayerScoreWord => IsDomination ? "KILLS" : ScoreWord;
 
     private readonly Dictionary<int, CapPickup> caps = new Dictionary<int, CapPickup>();
     // Host only: when each cap vanishes
@@ -139,6 +141,7 @@ public partial class Manager
             {
                 AwardXp(xpPerCap, "CAP GRABBED", showAwardPopup: false);
                 FeedbackUI.Objective("CAP COLLECTED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+                TrackChallenge(ChallengeStat.CapsGrabbed);
             }
         }
         else if (ownerActor == me && !denied && counts)
