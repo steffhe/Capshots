@@ -640,6 +640,26 @@ jobs:
       - name: Deploy stable browser version
         id: deployment
         if: env.PRERELEASE != 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      # The Pages artifact listing can lag behind a successful upload.
+      - name: Wait before retrying Pages deployment
+        if: env.PRERELEASE != 'true' && steps.deployment.outcome == 'failure'
+        run: sleep 15
+      - name: Retry Pages deployment
+        id: deployment_retry
+        if: env.PRERELEASE != 'true' && steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before final Pages deployment attempt
+        if: env.PRERELEASE != 'true' && steps.deployment_retry.outcome == 'failure'
+        run: sleep 60
+      - name: Final Pages deployment attempt
+        if: env.PRERELEASE != 'true' && steps.deployment_retry.outcome == 'failure'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
