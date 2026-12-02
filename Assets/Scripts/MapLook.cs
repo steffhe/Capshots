@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
 // round, a huge Earth below the horizon on the side away from the sun, earthshine from below, and the
 // platform's structure built round the arena (OrbitalPlatform). Test Site 07 keeps the day, with a
-// rocket launch complex out on its eastern flats, and Downtown a distant rocket east of town (LaunchSite). Overrides each scene's own Lighting settings, so
+// rocket launch complex out on its eastern flats, and Downtown a distant rocket east of town (LaunchSite)
+// and outskirts round the town (TownOutskirts). Overrides each scene's own Lighting settings, so
 // they don't need editing. The main menu's lunar station backdrop (MenuStation) borrows the Moon look
 // through ApplyMenuMoon. Local and cosmetic, on every peer; nothing here is networked.
 public static class MapLook
@@ -190,7 +191,9 @@ public static class MapLook
         // Test Site 07: on its own flats, as it is. Downtown: out of town to the east, turned so the
         // gantry stands beside the rocket rather than in front of it
         if (p.launchSite) LaunchSite.Build(scene, LaunchSite.TestSitePad, 0f, true, false);
-        if (p.distantRocket) LaunchSite.Build(scene, LaunchSite.DowntownPad, 90f, false, true);
+        // (on the outskirts' ground, not a patch of its own)
+        if (p.distantRocket) LaunchSite.Build(scene, LaunchSite.DowntownPad, 90f, false, false);
+        if (p.distantRocket) TownOutskirts.Build(scene);
     }
 
     private static Light FindSun(Scene scene)
