@@ -12,7 +12,10 @@ using UnityEngine.UI;
 //    (FeedbackUI.CalloutTop), then the XP / level popup (Manager.Xp, from FeedbackUI.CalloutBottom);
 //  - just above the crosshair: the Capshot stamp (HudFeedback);
 //  - just below the crosshair: the elimination card or the Capshot details (AnnounceBelowCrosshair),
-//    then objective feedback such as a cap collected (AnnounceStatusY).
+//    then a second row (AnnounceSecondRow): Domination's capture status, with objective feedback such
+//    as a cap collected under it while that shows (FeedbackUI.ObjectiveTop), in its place otherwise;
+//  - mode HUD under the score strip (Domination's A/B/C chips) pushes the top column down by its
+//    height (FeedbackUI.TopClearance).
 // The map intro, death card, kill cam and match end are separate presentation states, not regions.
 public static partial class UITheme
 {
@@ -26,7 +29,9 @@ public static partial class UITheme
     public static readonly Vector2 AnnounceAccentSize = new Vector2(56f, 3f);
     // From the crosshair (the screen's centre), in canvas units
     public const float AnnounceBelowCrosshair = 64f;
-    public const float AnnounceStatusY = -190f;
+    // The top of the second row under the crosshair: clear of the elimination card's 92 units, and a gap
+    public const float AnnounceSecondRow = 168f;
+    public const float AnnounceRowGap = 10f;
 
     #endregion
 

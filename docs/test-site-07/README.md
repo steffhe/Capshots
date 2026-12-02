@@ -69,6 +69,7 @@ Walking distance from each team's spawns: A 54 / 60 m, B 50 / 45 m, C 58 / 55 m.
   the workshop) are `ObjectiveMarker` transforms (label and 4 m radius), the capture points of
   Domination (see [match-and-modes](../gameplay/match-and-modes.md)).
 - **Boundary:** four invisible walls shown as force fields (`BoundaryField`), like the other outdoor maps.
+- **Launch complex:** a rocket, gantry and pad on the eastern flats, built at load by `LaunchSite` (not by the kit, so **Build Everything** leaves it alone). See [map style](../gameplay/maps.md#map-style).
 - **Bots:** they build their navigation from the colliders when a match starts, as on every map.
 
 ## Art and performance

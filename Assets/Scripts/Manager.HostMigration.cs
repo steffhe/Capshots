@@ -136,6 +136,10 @@ public partial class Manager
             Kills = p.kills,
             Deaths = p.deaths,
             Capshots = p.capshots,
+            Snatches = p.snatches,
+            Denies = p.denies,
+            Captures = p.captures,
+            ZoneSeconds = p.zoneSeconds,
             Team = p.team,
             Ping = 0,
             Hat = (byte)p.hat,
@@ -156,6 +160,10 @@ public partial class Manager
         stats.Kills = p.kills;
         stats.Deaths = p.deaths;
         stats.Capshots = p.capshots;
+        stats.Snatches = p.snatches;
+        stats.Denies = p.denies;
+        stats.Captures = p.captures;
+        stats.ZoneSeconds = p.zoneSeconds;
         if (IsTeamMode) stats.Team = p.team;
         // Still ready in a lobby that starts over on the new host
         stats.Ready = p.ready;

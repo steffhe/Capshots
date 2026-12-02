@@ -113,6 +113,13 @@ public static class HudRules
         return mine > bestOfOthers ? "2ND" : "LEADER";
     }
 
+    // Seconds as M:SS (scoreboard time on Domination points); negative counts as 0
+    public static string ClockText(int seconds)
+    {
+        if (seconds < 0) seconds = 0;
+        return $"{seconds / 60}:{seconds % 60:00}";
+    }
+
     // Gun Game: the step a player is on, counted from 1, for "2/5" (the last step is the unarmed snatch)
     public static int GunGameForm(int kills)
     {

@@ -500,7 +500,7 @@ public class Weapon : NetworkBehaviour
     {
         if (Object == null || !Object.IsValid) return;
         // A grenade blast lands hard
-        RPC_HitConfirm(false, killed, 200);
+        RPC_HitConfirm(false, killed, 200, false);
     }
 
     // Every frame for the local player: the shots left, the energy meter and what the gun is busy with
@@ -771,7 +771,7 @@ public class Weapon : NetworkBehaviour
             if (player.IsBot) continue;
             if (wasProtected) RPC_ShieldHit();
             // How hard the hit landed (its share of the target's health), for the marker and sound
-            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, h.target.maxHealth));
+            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, h.target.maxHealth), false);
         }
         pelletHits.Clear();
 
@@ -847,7 +847,7 @@ public class Weapon : NetworkBehaviour
 
         if (player.IsBot) return;
         if (wasProtected) RPC_ShieldHit();
-        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(damage, SnatchRules.ShoveDamage), best.maxHealth));
+        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(damage, SnatchRules.ShoveDamage), best.maxHealth), behind && killed);
     }
 
     // A grab's looks and sound, on every client: the swing (restarted unless this is the grabber's own,
@@ -1047,16 +1047,16 @@ public class Weapon : NetworkBehaviour
     // host's forward ticks, so never repeated). The marker and sound are FeedbackUI's, which merges
     // hits confirmed in the same frame into one.
     [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
-    private void RPC_HitConfirm(NetworkBool headshot, NetworkBool killed, byte weight)
+    private void RPC_HitConfirm(NetworkBool headshot, NetworkBool killed, byte weight, NetworkBool snatch)
     {
         float strength = weight / 255f;
-        FeedbackUI.ConfirmHit(headshot, killed, strength);
+        FeedbackUI.ConfirmHit(headshot, killed, strength, snatch);
         if (Manager.Instance != null && Manager.Instance.CountsForSummary) Manager.Summary.Hit();
         // A kill shakes the view a little, a cap shot more; once a frame, however many it was
         if (killed && look != null && punchFrame != Time.frameCount)
         {
             punchFrame = Time.frameCount;
-            look.Punch(headshot ? 2.2f : 1.3f);
+            look.Punch(headshot || snatch ? 2.2f : 1.3f);
         }
     }
     private int punchFrame = -1;

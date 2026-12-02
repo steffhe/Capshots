@@ -8,7 +8,7 @@ using UnityEngine;
 // hand pulls the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
 // And the grab (Weapon.Snatch, Grab): the free hand lunges out and back, punches forward for a shove,
-// or comes back holding the snatched cap for a moment.
+// or pulls the snatched cap back to the left of the gun and flips it.
 // Drawn on the gun's layer, so other players see them with the gun, and you see your own in first person.
 // Added by Player at runtime; purely cosmetic, so it needs no network traffic. The main menu's
 // player model gets them too (AttachToDisplay), holding the gun it shows.
@@ -450,7 +450,7 @@ public class DroneHands : MonoBehaviour
         float time = ReplayClock != null ? ReplayClock.Time : Time.time;
         float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
         Transform root = player != null ? player.transform : owner;
-        float grab = ReplayClock == null && Time.time - grabStart < GrabTime ? (Time.time - grabStart) / GrabTime : -1f;
+        float grab = ReplayClock == null ? GrabProgress() : -1f;
         UpdateHeldCap();
 
         for (int i = 0; i < 2; i++)
@@ -548,28 +548,36 @@ public class DroneHands : MonoBehaviour
     #region Grab animation
 
     public enum GrabKind { Miss = 0, Shove = 1, Snatch = 2 }
+    // A swing that finds nothing, or a shove
     public const float GrabTime = 0.45f;
-    // How long the snatched cap stays in the hand
-    private const float HeldCapTime = 1.1f;
+    // A snatch: out, back to the left of the gun with the cap, a flip of the cap, then back to the gun
+    public const float SnatchTime = 1.35f;
     private float grabStart = -10f;
     private GrabKind grabKind;
     private Transform heldCap;
-    private float heldCapAt = -10f;
+
+    private float GrabDuration => grabKind == GrabKind.Snatch ? SnatchTime : GrabTime;
+
+    // How far through the grab under way the hand is (0 to 1), or -1
+    private float GrabProgress()
+    {
+        float t = Time.time - grabStart;
+        return t < GrabDuration ? t / GrabDuration : -1f;
+    }
 
     // A grab (Weapon.Snatch). restart starts the swing again; otherwise a swing already under way (the
     // grabber's own, predicted) just takes on the outcome the host decided. A snatch puts the taken
     // cap (hat, in its owner's colour) in the hand.
     public void Grab(GrabKind kind, bool restart, int hat, Color capColor)
     {
-        if (restart || Time.time - grabStart >= GrabTime) grabStart = Time.time;
+        if (restart || GrabProgress() < 0f) grabStart = Time.time;
         grabKind = kind;
         if (kind != GrabKind.Snatch || hands == null) return;
 
         if (heldCap != null) Destroy(heldCap.gameObject);
         heldCap = new GameObject("Snatched Cap").transform;
         heldCap.SetParent(hands[1], false);
-        heldCap.localPosition = new Vector3(0f, Size * 0.55f, Size * 0.2f);
-        heldCap.localScale = Vector3.one * 0.55f;
+        heldCap.localScale = Vector3.zero;
         PlayerCap.Attach(heldCap, capColor, false, hat);
         int layer = shells[1].gameObject.layer;
         foreach (Transform t in heldCap.GetComponentsInChildren<Transform>(true))
@@ -580,29 +588,37 @@ public class DroneHands : MonoBehaviour
             Renderer r = t.GetComponent<Renderer>();
             if (r != null) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        heldCapAt = Time.time;
     }
 
-    // The snatched cap: pops into the hand, held up a moment, then shrinks away
+    // Snatch timeline, as fractions of SnatchTime
+    private const float SnatchOut = 0.12f, SnatchHold = 0.3f, FlipStart = 0.38f, FlipEnd = 0.68f, SnatchBack = 0.8f;
+
+    // The snatched cap, held over the hand: pops in, is tossed up and flipped over once, then shrinks
+    // away as the hand goes back to the gun
     private void UpdateHeldCap()
     {
         if (heldCap == null) return;
-        float age = Time.time - heldCapAt;
-        if (age >= HeldCapTime || (player != null && player.IsDead))
+        float p = Time.time - grabStart;
+        p = grabKind == GrabKind.Snatch ? p / SnatchTime : 1f;
+        if (p >= 1f || (player != null && player.IsDead))
         {
             Destroy(heldCap.gameObject);
             heldCap = null;
             return;
         }
-        float grow = Mathf.SmoothStep(0f, 1f, age / 0.1f);
-        float shrink = 1f - Mathf.SmoothStep(0f, 1f, (age - (HeldCapTime - 0.25f)) / 0.25f);
+        float grow = Mathf.SmoothStep(0f, 1f, p / 0.08f);
+        float shrink = 1f - Ease(SnatchBack, 0.97f, p);
         heldCap.localScale = Vector3.one * (0.55f * grow * shrink);
-        heldCap.localRotation = Quaternion.Euler(-15f, Mathf.Sin(age * 9f) * 12f, 0f);
+        float flip = Ease(FlipStart, FlipEnd, p);
+        float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - FlipStart) / (FlipEnd - FlipStart)));
+        heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * 0.16f, 0f);
+        // A full flip end over end, and a quarter turn on the way so the peak faces the camera after
+        heldCap.localRotation = Quaternion.Euler(-360f * flip, -30f + 90f * flip + Mathf.Sin(p * 20f) * 6f * (1f - flip), 0f);
     }
 
-    // Where the free hand is during a grab, in the gun's space: out past the barrel and back. A shove
-    // punches straight ahead and snaps back; a snatch reaches up and over to the head and pulls back
-    // high, showing off the cap; a miss closes on air.
+    // Where the free hand is during a grab, in the gun's space. A shove punches straight ahead and snaps
+    // back; a miss reaches out and closes on air; a snatch reaches out, pulls the cap back to the left of
+    // the gun (well clear of it, on the left of the screen), holds it there for the flip, then returns.
     private Vector3 GrabHand(float p)
     {
         Vector3 rest = localGrips[1];
@@ -613,10 +629,16 @@ public class DroneHands : MonoBehaviour
             return Vector3.Lerp(punch, rest, Ease(0.3f, 1f, p));
         }
         Vector3 reach = rest + new Vector3(-0.14f, 0.2f, 0.65f);
-        Vector3 back = grabKind == GrabKind.Snatch ? rest + new Vector3(-0.12f, 0.16f, 0.08f) : rest;
-        if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
-        if (p < 0.7f) return Vector3.Lerp(reach, back, Ease(0.3f, 0.7f, p));
-        return Vector3.Lerp(back, rest, Ease(0.7f, 1f, p));
+        if (grabKind != GrabKind.Snatch)
+        {
+            if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
+            return Vector3.Lerp(reach, rest, Ease(0.4f, 1f, p));
+        }
+        Vector3 show = rest + new Vector3(-0.5f, 0.12f, 0.2f);
+        if (p < SnatchOut) return Vector3.Lerp(rest, reach, Ease(0f, SnatchOut, p));
+        if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
+        if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
+        return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
     }
 
     #endregion

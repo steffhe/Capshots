@@ -1499,7 +1499,10 @@ public class Player : NetworkBehaviour
     private Vector3 GroundPosition()
     {
         RaycastHit hit;
-        if (Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out hit, 50f, ground, QueryTriggerInteraction.Ignore))
+        Vector3 from = transform.position + Vector3.up * 0.5f;
+        // Then any scenery: floors built at runtime (the range's deck) aren't on the ground layers
+        if (Physics.Raycast(from, Vector3.down, out hit, 50f, ground, QueryTriggerInteraction.Ignore)
+            || Physics.Raycast(from, Vector3.down, out hit, 50f, WorldMask, QueryTriggerInteraction.Ignore))
         {
             return hit.point + Vector3.up * 0.4f;
         }

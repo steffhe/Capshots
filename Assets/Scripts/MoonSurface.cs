@@ -21,7 +21,10 @@ public static class MoonSurface
         public float radius, depth, rim;
     }
 
-    public static void Build(Scene scene)
+    public static void Build(Scene scene) => Build(scene, Vector3.zero);
+
+    // Centred on position instead of the station's origin (the main menu's backdrop, MenuStation)
+    public static GameObject Build(Scene scene, Vector3 position)
     {
         Crater[] craters = MakeCraters();
 
@@ -65,6 +68,8 @@ public static class MoonSurface
         MeshRenderer renderer = go.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = RegolithMaterial();
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        go.transform.position = position;
+        return go;
     }
 
     private static float Height(float x, float z, Crater[] craters)

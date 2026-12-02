@@ -10,7 +10,7 @@ using UnityEngine.UI;
 public partial class Manager
 {
     internal const string RangeMapName = "Shooting Range";
-    internal const string RangeScenePath = "Assets/Scenes/Shooting Range.unity";
+    public const string RangeScenePath = "Assets/Scenes/Shooting Range.unity";
 
     private Transform lane, shooterSpawn, targetSpawn;
     private Text rangeTitle, rangeHint, backstopSign;

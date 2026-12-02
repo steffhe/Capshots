@@ -152,6 +152,8 @@ public class HudFeedback : MonoBehaviour
     // The sparkles and CAPSHOT! above the crosshair (popping in), and the details below it
     private CanvasGroup stampHead;
     private RectTransform stampStar, stampTitle;
+    // CAPSHOT!, or CAP SNATCHED! for a cap snatched from behind (Weapon.Snatch), which gets the same stamp
+    private Text stampTitleText;
     private RectTransform[] stampSmallStars;
     private CanvasGroup stampDetails;
     private Text stampVictim, stampXp;
@@ -440,6 +442,7 @@ public class HudFeedback : MonoBehaviour
         title.text = "CAPSHOT!";
         UITheme.AddShadow(title, 0.8f);
         stampTitle = title.rectTransform;
+        stampTitleText = title;
 
         // Below the crosshair: ELIMINATED and the victim, then the XP in gold, once the kill feed names them
         GameObject details = new GameObject("Details", typeof(RectTransform), typeof(CanvasGroup));
@@ -605,7 +608,7 @@ public class HudFeedback : MonoBehaviour
     // A kill adds the ring, a cap shot kill the sparkle flash and the Capshot stamp as well (from
     // FeedbackUI, with the marker). A stamp already showing isn't restarted: it holds on, keeping the
     // details it has (the kill feed can name the victim before the confirmation's frame).
-    public static void Confirmed(bool headshot, bool killed)
+    public static void Confirmed(bool headshot, bool killed, bool snatch = false)
     {
         if (Instance == null || !killed || !Instance.isActiveAndEnabled) return;
         HudFeedback hud = Instance;
@@ -619,17 +622,17 @@ public class HudFeedback : MonoBehaviour
         if (headshot && hud.stamp != null)
         {
             hud.flashTime = 0f;
-            hud.ShowStamp();
+            hud.ShowStamp(snatch);
         }
     }
 
     // The kill feed named the victim of the local player's cap shot: ELIMINATED name and the XP under
     // the crosshair. Starts the stamp if the confirmation couldn't arrive (or hasn't yet). False when
     // there's no HUD to show it on (dead).
-    public static bool CapshotNamed(string victimName, int xp)
+    public static bool CapshotNamed(string victimName, int xp, bool snatch = false)
     {
         if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return false;
-        Instance.ShowStamp();
+        Instance.ShowStamp(snatch);
         Instance.AddStampKill(victimName, xp);
         return true;
     }
@@ -655,8 +658,10 @@ public class HudFeedback : MonoBehaviour
     public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.StampShowing;
 
     // Starts the stamp, or keeps one already showing up for the full hold (without popping it in again)
-    private void ShowStamp()
+    private void ShowStamp(bool snatch = false)
     {
+        // A snatch titles the stamp it starts or joins; a capshot only one it starts
+        if (stampTitleText != null && (snatch || !StampShowing)) stampTitleText.text = snatch ? "CAP SNATCHED!" : "CAPSHOT!";
         if (StampShowing)
         {
             stampTime = Mathf.Min(stampTime, StampEnter);

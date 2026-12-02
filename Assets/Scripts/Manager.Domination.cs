@@ -179,8 +179,10 @@ public partial class Manager
             PointProgress.Set(i, progress);
             if (owner == previous) continue;
             PointOwners.Set(i, owner + 1);
+            if (owner >= 0 && State == GameState.Playing) CountCapture(i, owner);
             RPC_PointChanged(i, owner, previous);
         }
+        if (State == GameState.Playing) CountZoneTime();
     }
 
     // Host only, once a second while the match is played: each owned point scores for its team
@@ -255,6 +257,10 @@ public partial class Manager
             FeedbackUI.Objective($"POINT {letter} LOST", letter, owner >= 0 ? $"CAPTURED BY {TeamNames[enemy]}" : $"NEUTRALISED BY {TeamNames[enemy]}", TeamColors[enemy]);
         }
     }
+
+    // Room the chips take under the score strip: FeedbackUI hangs the callouts, the countdown and the
+    // XP popup below them instead of over them
+    public static float TopHudClearance => Instance != null && Instance.pointChips != null ? Instance.pointChips.sizeDelta.y + 12f : 0f;
 
     // The A/B/C chips under the goal line
     private void CreatePointChips()

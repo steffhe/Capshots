@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Both scoreboards use the same columns, colors and local-player marker. The live board
+// Both scoreboards use the same columns (per mode: Manager.ModeStats.cs), colors and local-player marker. The live board
 // reuses its rows as scores and pings change. The results board reveals the final rows in order.
 public partial class Manager
 {
@@ -72,9 +72,10 @@ public partial class Manager
     {
         UITheme.SetFont(ResultText(panel, "Heading", heading, 24, UITheme.AccentText, 10f, 38f), UITheme.FontRole.Display);
         Text[] labels = CreateBoardCells(panel, 49f, 30f, UITheme.MutedText);
-        SetBoardCells(labels, "#", "PLAYER", "CAPSHOTS", PlayerScoreWord, "DEATHS", IsCapGrab || IsGunGame ? "" : "K/D");
+        string[] headings = BoardHeadings();
+        SetBoardCells(labels, "#", "PLAYER", headings[0], headings[1], headings[2], headings[3]);
         Sprite capshot = UITheme.Sparkle;
-        if (capshot != null)
+        if (capshot != null && BoardShowsCapshots)
         {
             Image icon = UITheme.NewImage("Capshot Icon", panel, UITheme.Capshot, 0f);
             icon.sprite = capshot;
@@ -105,9 +106,8 @@ public partial class Manager
         string team = IsTeamMode ? $"<color={TeamHex(player.team)}>{TeamNames[player.team]}</color>  " : "";
         string you = mine ? $"<color={UITheme.Hex(UITheme.AccentText)}>YOU</color>  " : "";
         string name = $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
-        SetBoardCells(row.Cells, (index + 1).ToString(), name,
-            $"<color={UITheme.Hex(UITheme.Capshot)}>{player.capshots}</color>", player.kills.ToString(),
-            player.deaths.ToString(), IsCapGrab || IsGunGame ? "" : MatchResults.KillDeathRatio(player.kills, player.deaths));
+        string[] values = BoardValues(player);
+        SetBoardCells(row.Cells, (index + 1).ToString(), name, values[0], values[1], values[2], values[3]);
     }
 
     private static readonly float[] BoardColumns = { 0f, 0.085f, 0.49f, 0.65f, 0.76f, 0.88f, 1f };
@@ -134,9 +134,12 @@ public partial class Manager
         List<PlayerInfo> sorted = new List<PlayerInfo>(info);
         // Team mode: blue team first, then red, each by score. Free for all: by score. Ties go to
         // more cap shots, then fewer deaths, then join order, so every machine shows the same order.
+        // Domination ranks each team by points captured, then time on points, before kills.
         sorted.Sort((x, y) =>
         {
             if (IsTeamMode && x.team != y.team) return x.team.CompareTo(y.team);
+            if (IsDomination && x.captures != y.captures) return y.captures.CompareTo(x.captures);
+            if (IsDomination && x.zoneSeconds != y.zoneSeconds) return y.zoneSeconds.CompareTo(x.zoneSeconds);
             if (x.kills != y.kills) return y.kills.CompareTo(x.kills);
             if (x.capshots != y.capshots) return y.capshots.CompareTo(x.capshots);
             if (x.deaths != y.deaths) return x.deaths.CompareTo(y.deaths);

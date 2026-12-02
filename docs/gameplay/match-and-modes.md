@@ -20,7 +20,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | `Manager.Grenades.cs` | Plasma grenades (see [weapons.md](weapons.md)) |
 | `Manager.Glass.cs` | Office glass pane state |
 | `Manager.Chat.cs` | Kill feed, chat, ping |
-| `Manager.Scoreboard.cs` | Scoreboard UI |
+| `Manager.Scoreboard.cs`, `Manager.ModeStats.cs` | Scoreboard UI; per-mode columns and the host counts behind them |
 | `Manager.Xp.cs` + `Core/ProfileData`, `Core/KillStreaks` | XP, levels, streak callouts |
 | `Manager.Awards.cs` + `Core/MatchAwards`, `AwardStage.cs` | End-of-match awards |
 | `Manager.Voting.cs` | Next-map vote (3 options, 15 s) and `Runner.LoadScene` |
@@ -43,7 +43,7 @@ Exercise a kill-limit finish, a timed finish without a replay, a team draw and a
 
 Review 1280 × 720, 1920 × 1080, 2560 × 1440, 3440 × 1440 and smaller WebGL viewports. Check scrolling with 16 rows and controller navigation through rewards, voting and the footer.
 
-The Prototype and Office cards use their map overviews. Test Site 07 uses its rendered hero view. To capture Proving Ground or Downtown, open that map in Play Mode, wait for its spectator camera to frame a clear view and choose **Capshots → Capture map voting thumbnail**. The command writes the map image to `Assets/Resources/MapThumbnails` using the build index. Cards display names and vote states when art is unavailable.
+Each map's image is `Assets/Resources/MapThumbnails/<build index>.png` (1280×720), shown on the create tab's map card, the voting cards, the pause menu and the loading screen. **Capshots → Capture all map overviews** (`Editor/CaptureMapOverviews`) opens every map in the build in Play Mode in turn (not the menu or the Shooting Range), waits for it to build and for the map camera to scout, and renders the vantage point that shows the most of the map (`MapCamera.BestOverview`: the scouted view seeing the most spawn and interest points, or the scene's own camera view if that scores higher), without players or UI. **Capshots → Capture map voting thumbnail** saves the map camera's current view of the map open in Play Mode instead, to hand-pick one. Proving Ground and Downtown have no image until one of these is run (as of this change; unverified which images are committed later). Cards display names and vote states when art is unavailable.
 
 Win conditions come from room properties set in `Launcher`: kills (up to 50, default 20, clock counts up) or time (1–20 minutes, default 5, most kills wins). `Manager.killcount` / `matchlength` hold them; 0 means no limit of that kind.
 
@@ -84,6 +84,7 @@ Pause to keep shooting or start an Easy Cap Grab match, first to ten collected c
 - Kill streaks (`Core/KillStreaks`): multi-kills within 4 s (DOUBLE … MULTI KILL); streaks every 5 kills (KILLING SPREE, RAMPAGE, UNSTOPPABLE, LEGENDARY); ending a streak of 5+ is a SHUTDOWN (100 XP).
 - Awards (`Core/MatchAwards`): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG; the host counts the inputs in `Manager.Awards`.
 - Cap shot: a kill where the head took at least half the shot's damage (`ShotRules.IsCapshot`). The host counts each player's cap shot kills while the match is played (`PlayerStats.Capshots`, reset with kills and deaths when it starts, carried through host migration) for the scoreboard; they count in every mode, whether or not the mode scores the kill.
+- Per-mode scoreboard columns (`Manager.ModeStats`, after # and PLAYER): free for all / TDM: CAPSHOTS, KILLS, DEATHS, K/D. Cap Grab: CAPSHOTS, CAPS, SNATCHES, DENIES. Gun Game: CAPSHOTS, STEP (n/5, SNATCH when unarmed), KILLS, DEATHS. Domination: CAPTURES, ZONE TIME (M:SS), KILLS, DEATHS, each team ranked by captures, then zone time. The host counts, while the match is played: snatches (`PlayerStats.Snatches`, every mode), caps taken back (`Denies`), a capture for every living drone of the capturing team on the point (`Captures`), and whole seconds alive on any point (`ZoneSeconds`, from the capture steps). Reset at match start; carried through rejoining and host migration like kills.
 - Challenges (`Core/Challenges`, `Manager.Challenges`): three daily challenges and one weekly, picked from a seed of the UTC day/week so everyone gets the same ones (weeks start on Monday). Each pays XP once on completion (200–300 daily, 1200–1500 weekly). Counted locally from the player's own events in any match but the range (practice included): eliminations, capshot kills, enemy caps grabbed, points captured, finished matches, wins, grenade kills and multi kills. Pool indices are saved: append only.
 - Lifetime stats (`LifetimeStats`, saved in the profile): matches, wins, kills, deaths, capshots, caps grabbed, points captured, best streak, time played (from FIGHT to the end or leaving) and challenges completed. They're local to the device or browser; there is no server-side analytics.
 - End banner in free for all: a tie for the top score reads TIED FOR 1ST (for those sharing it) or TIE AT THE TOP, rather than naming one winner. XP is unchanged: everyone on the top score gets the win bonus, as before.

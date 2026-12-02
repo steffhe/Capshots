@@ -52,9 +52,21 @@ Where each map gets it:
 
 ### Lighting, fog and sky (`MapLook`)
 
-`MapLook` overrides each match scene's own Lighting settings when it loads (by scene name; the menu keeps `MenuScenery`'s look). Local and cosmetic.
+`MapLook` overrides each match scene's own Lighting settings when it loads (by scene name). The main menu borrows the Moon preset through `MapLook.ApplyMenuMoon` for its lunar station backdrop (`MenuStation`), with the sun and the Earth placed for the menu camera. Local and cosmetic.
 
-- **Earth maps** (Proving Ground, Downtown, Test Site 07, Office, Shooting Range) share one clear day: warm-neutral sun (intensity 1.25), cool trilight ambient, exponential-squared fog in the Haze horizon colour (density 0.0045), and the procedural sky `Resources/Sky.shader` (muted blue top, Haze horizon, Slate below, a sun disc). The Office and the range get 1.2× ambient and +0.3 exposure for their interiors.
+- **Earth maps** (Downtown, Test Site 07, Office, Shooting Range) share one clear day: warm-neutral sun (intensity 1.25), cool trilight ambient, exponential-squared fog in the Haze horizon colour (density 0.0045), and the procedural sky `Resources/Sky.shader` (muted blue top, Haze horizon, Slate below, a sun disc). The Office and the range get 1.2× ambient and +0.3 exposure for their interiors.
+- **Test Site 07 keeps the day**, with a rocket launch complex out on its eastern flats (`LaunchSite`, built at load by `MapLook`).
+  - The pad is centred at (190, 66), in the gap between the backdrop's eastern mesas and about 140 m from the arena, so both teams see it side-on through the haze.
+  - On the pad: a two-stage rocket with two boosters (about 65 m), a 74 m service gantry with swing arms and a beacon, two 84 m lightning masts with beacons, and a flame trench.
+  - On the arena side: propellant spheres, a blockhouse and a radar dish aimed at the rocket.
+  - Code-built in the map palette, with no colliders and no shadows. The rest of the backdrop is the kit's (`Editor/TestSite07/Layout.cs`).
+- **Downtown keeps the day**, with a distant rocket out of town: `LaunchSite`'s pad, rocket, gantry and lightning masts (not the support buildings), about 190 m east at (190, 25). It's turned so the gantry stands beside the rocket as seen from the town, and sits on its own patch of ground, which ends up hidden if the town's ground reaches that far.
+- **Proving Ground is a platform in orbit** (`MapLook.Orbit`, `OrbitalPlatform`). The sky is space with stars and a huge Earth below the horizon, placed opposite the sun so its day side faces the arena. There is no fog, the sun is white, and the ambient light has a blue earthshine from below.
+  - The arena is the rectangle of the see-through boundary walls (`BoundaryField` on `Design`). The huge StarterAssets ground plane is cropped to that rectangle plus 5 m. Its UVs and lightmap UVs are carried over by a planar fit, so the grid and bake line up. Its collider stays whole, so movement and bot navigation are unchanged.
+  - Every other renderer wholly outside the walls is switched off: the grass tile and the props round the old field.
+  - Around the deck, all code-built with no colliders: the hull underneath with a hanging core, rim and side lights with amber chasers, truss arms to solar wings on both sides, radiator panels, a docking arm with a shuttle, and two antenna masts with blinking beacons.
+  - The crop needs the ground mesh readable and unbatched: `Ground_Mesh.fbx` has Read/Write on, and its instance in `Environment_Prefab` is no longer batching-static. Otherwise the ground is hidden and a plain deck slab is drawn instead (no baked floor shadows), with a warning.
+  - Its baked lighting was made under the old day sky. The sun keeps its angle, but the bake's bounce light and reflections need a rebake to match space (not done).
 - **Prototype is a station on the Moon:** black sky with stars, a faint galaxy band and the lit Earth; no fog; a hard white sun at a low angle (32°); dim sky ambient with more bounce from the ground. `MoonSurface` builds the lunar surface round it: a ring mesh out to 900 m, a levelled pad under the station, rolling ground, 70 seeded craters and ridges at the horizon, in grey regolith. It has no collider, so bots and shots ignore it.
 - A global volume per map applies neutral tone mapping and the map's exposure (priority -10, under the end-of-match and menu looks). This replaces the Office's own ACES volume.
 - Sun angles are left as they are on maps with baked lighting (Proving Ground, Office, Shooting Range), so their bakes still match; only colour and intensity change. Rebaking those scenes brings their baked bounce light and reflections in line with the new sky (unverified how far they differ now).

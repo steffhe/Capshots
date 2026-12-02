@@ -4,9 +4,16 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
+// Editor only: map images (Resources/MapThumbnails/<build index>.png), shown on the create tab's map
+// card, the voting cards, the pause menu and the loading screen. "Capture map voting thumbnail" saves
+// the map camera's current view of the map open in Play Mode; "Capture all map overviews"
+// (CaptureMapOverviews) does every map with its best vantage point. Both render through Render.
 internal static class CaptureMapThumbnail
 {
     private const string MenuPath = "Capshots/Capture map voting thumbnail";
+    // Sharp enough to cover the loading screen
+    internal const int Width = 1280, Height = 720;
+    internal const string Directory = "Assets/Resources/MapThumbnails";
 
     [MenuItem(MenuPath, true)]
     private static bool CanCapture() => Application.isPlaying && Manager.Instance != null &&
@@ -19,8 +26,14 @@ internal static class CaptureMapThumbnail
         Manager manager = Manager.Instance;
         Camera source = manager.mapcam.GetComponentInChildren<Camera>(true);
         if (source == null) return;
+        Render(source, source.transform.position, source.transform.rotation, manager.gameObject.scene.buildIndex);
+    }
 
-        RenderTexture target = RenderTexture.GetTemporary(384, 216, 24, RenderTextureFormat.ARGB32);
+    // Renders the map from this position with the source camera's settings (no players, guns, ragdolls
+    // or overlay UI) and saves it as the map's image. False if the render pipeline can't do it.
+    internal static bool Render(Camera source, Vector3 position, Quaternion rotation, int buildIndex)
+    {
+        RenderTexture target = RenderTexture.GetTemporary(Width, Height, 24, RenderTextureFormat.ARGB32);
         RenderTexture previous = RenderTexture.active;
         GameObject rig = new GameObject("Map Thumbnail Camera");
         Texture2D pixels = null;
@@ -31,30 +44,31 @@ internal static class CaptureMapThumbnail
             camera.CopyFrom(source);
             camera.enabled = false;
             camera.targetTexture = null;
-            camera.aspect = 384f / 216f;
-            camera.cullingMask &= ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) |
+            camera.aspect = (float)Width / Height;
+            camera.cullingMask &= ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Hitbox) |
                 (1 << Layers.LocalGun) | (1 << Layers.Gun) | (1 << Layers.Ragdoll) | (1 << Layers.ReplayGun));
-            camera.transform.SetPositionAndRotation(source.transform.position, source.transform.rotation);
+            camera.transform.SetPositionAndRotation(position, rotation);
             camera.GetUniversalAdditionalCameraData().renderPostProcessing =
                 source.GetUniversalAdditionalCameraData().renderPostProcessing;
 
             var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
-            if (!RenderPipeline.SupportsRenderRequest(camera, request)) return;
+            if (!RenderPipeline.SupportsRenderRequest(camera, request)) return false;
             RenderPipeline.SubmitRenderRequest(camera, request);
             RenderTexture.active = target;
             pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
             pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
 
-            const string directory = "Assets/Resources/MapThumbnails";
-            Directory.CreateDirectory(directory);
-            string path = $"{directory}/{manager.gameObject.scene.buildIndex}.png";
+            System.IO.Directory.CreateDirectory(Directory);
+            string path = $"{Directory}/{buildIndex}.png";
             File.WriteAllBytes(path, pixels.EncodeToPNG());
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
             importer.textureType = TextureImporterType.Sprite;
             importer.mipmapEnabled = false;
+            importer.maxTextureSize = 2048;
             importer.SaveAndReimport();
-            Debug.Log($"Saved map voting thumbnail at {path}");
+            Debug.Log($"Saved map image at {path}");
+            return true;
         }
         finally
         {
