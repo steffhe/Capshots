@@ -552,6 +552,8 @@ public class DroneHands : MonoBehaviour
     public const float GrabTime = 0.45f;
     // A snatch: out, back to the left of the gun with the cap, a flip of the cap, then back to the gun
     public const float SnatchTime = 1.35f;
+    // The snatched cap's "head" size in the hand (a player's head is 1)
+    private const float HeldCapScale = 0.55f;
     private float grabStart = -10f;
     private GrabKind grabKind;
     private Transform heldCap;
@@ -577,8 +579,11 @@ public class DroneHands : MonoBehaviour
         if (heldCap != null) Destroy(heldCap.gameObject);
         heldCap = new GameObject("Snatched Cap").transform;
         heldCap.SetParent(hands[1], false);
-        heldCap.localScale = Vector3.zero;
+        // Built at its held size: Attach sizes the hat to its head and cancels the head's scale (by
+        // dividing by it), so it must not be built at 0. It pops in from 0 afterwards (UpdateHeldCap).
+        heldCap.localScale = Vector3.one * HeldCapScale;
         PlayerCap.Attach(heldCap, capColor, false, hat);
+        heldCap.localScale = Vector3.zero;
         int layer = shells[1].gameObject.layer;
         foreach (Transform t in heldCap.GetComponentsInChildren<Transform>(true))
         {
@@ -608,7 +613,7 @@ public class DroneHands : MonoBehaviour
         }
         float grow = Mathf.SmoothStep(0f, 1f, p / 0.08f);
         float shrink = 1f - Ease(SnatchBack, 0.97f, p);
-        heldCap.localScale = Vector3.one * (0.55f * grow * shrink);
+        heldCap.localScale = Vector3.one * (HeldCapScale * grow * shrink);
         float flip = Ease(FlipStart, FlipEnd, p);
         float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - FlipStart) / (FlipEnd - FlipStart)));
         heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * 0.16f, 0f);
