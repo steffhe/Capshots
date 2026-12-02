@@ -183,6 +183,13 @@ public class BotBrain : MonoBehaviour
             hasGoal = false;
             sprint = moveDirection != Vector3.zero && !fighting;
         }
+        else if (fighting && weapon != null && weapon.Unarmed)
+        {
+            // Gun Game's last step: no gun, so close in and get round behind the target to snatch its cap
+            moveDirection = FlankMovement(target);
+            sprint = true;
+            hasGoal = false;
+        }
         else if (fighting)
         {
             moveDirection = CombatMovement(now, targetDistance, gun);
@@ -235,7 +242,8 @@ public class BotBrain : MonoBehaviour
         bool aim = false;
         // Never from inside a wall: the shot would start inside it and go straight through
         bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
-        if (fighting && gun != null && now >= fireAllowedAt && !eyeInWall)
+        bool unarmed = weapon != null && weapon.Unarmed;
+        if (fighting && !unarmed && gun != null && now >= fireAllowedAt && !eyeInWall)
         {
             Vector2 exact = BotLogic.LookAngles(eye, AimPoint(target));
             float yawError = Mathf.DeltaAngle(yaw, exact.x);
@@ -252,7 +260,7 @@ public class BotBrain : MonoBehaviour
         }
         // Now and then a plasma grenade at an enemy in the middle distance, where the arc still reaches
         // them, while looking right at them
-        if (fighting && !eyeInWall && weapon != null && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
+        if (fighting && !unarmed && !eyeInWall && weapon != null && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
             && targetDistance >= style.grenadeMinRange && targetDistance <= style.grenadeMaxRange)
         {
             Vector2 exact = BotLogic.LookAngles(eye, AimPoint(target));
@@ -403,6 +411,20 @@ public class BotBrain : MonoBehaviour
             lastSeenPosition = best.transform.position;
             lastSeenAt = now;
         }
+    }
+
+    // Towards a spot just behind the target (flat), swinging wide round its side when in front of it
+    private Vector3 FlankMovement(Player p)
+    {
+        Vector3 back = -p.transform.forward;
+        back.y = 0f;
+        Vector3 behind = p.transform.position + back.normalized * (SnatchRules.Reach * 0.6f);
+        Vector3 toBehind = behind - player.transform.position;
+        toBehind.y = 0f;
+        // In front of it: go round the side rather than straight through its line of sight
+        if (Vector3.Dot(player.transform.position - p.transform.position, p.transform.forward) > 0f)
+            toBehind += Vector3.Cross(Vector3.up, back) * 2f;
+        return toBehind.sqrMagnitude > 0.01f ? toBehind.normalized : Vector3.zero;
     }
 
     // The nearest enemy a grab would reach, looking viewYaw degrees

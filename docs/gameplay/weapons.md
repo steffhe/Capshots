@@ -59,7 +59,7 @@ The Snatch button (V, D-pad right, touch GRAB; rebindable) grabs with the free h
 
 - **From behind** (grabber within 60° of the target's back, using the target's rewound yaw): the cap is taken and the target dies (`Manager.SnatchWeaponName` "SNATCH"). Not a capshot. The ragdoll falls hatless; no cap drops. In Cap Grab and Team Cap Grab it scores 1 for the snatcher at once, with cap XP and the caps-grabbed challenge.
 - **Otherwise: a shove.** 120 damage (`ShoveDamage`) and, if it doesn't kill, a push away of 9 m/s plus 4 m/s up (`Player.Push`, host-only; the victim's prediction is corrected). A lethal shove is a plain kill named "SHOVE" (no cap, no Cap Grab score).
-- Gun Game: a snatch moves you up only on the last form, so it can be the winning kill; a shove never counts. Grab kills record no kill replay.
+- Gun Game: after the last form you have no gun and a snatch is the only way to win; earlier snatches and all shoves don't count ([modes](match-and-modes.md)). Grab kills record no kill replay.
 - In the range the drill target takes no shove damage (it's only pushed); a snatch takes its cap. The drill's last two steps teach both (`Manager.RangeGrab`).
 - Looks (`RPC_Grab`, cosmetic, to everyone; the grabber's own swing starts at once): the free hand orb lunges and returns (`DroneHands.Grab`), punches and swells for a shove, or comes back holding the snatched cap for about a second. Synthesized whoosh, shove thump and snatch pop (`PlayerSounds.PlaySwipe` / `PlayGrabImpact`); sparks at the contact for a shove, the capshot burst for a snatch; the grabbed player's view jolts. Kill feed icons: `UITheme.SnatchIcon` and `ShoveIcon`.
 

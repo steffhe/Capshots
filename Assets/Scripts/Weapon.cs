@@ -320,6 +320,17 @@ public class Weapon : NetworkBehaviour
             Snatch(input);
         }
 
+        // Gun Game's last step: no gun, only the free hand (the gun is hidden in Update)
+        if (Unarmed)
+        {
+            Aiming = false;
+            AimStartTick = 0;
+            BurstLeft = 0;
+            FireQueue = TickTimer.None;
+            ReloadQueued = false;
+            return;
+        }
+
         if (BurstLeft > 0)
         {
             // The rest of a burst fires on its own, one shot every fireRate seconds
@@ -407,11 +418,13 @@ public class Weapon : NetworkBehaviour
 
         // Reloading is animated by DroneHands: the gun stays out and its energy cell is swapped
 
+        bool unarmed = Unarmed;
+        ShowUnarmed(unarmed);
         if (HasInputAuthority && !Pause.paused) Aim(isAiming);
         if (HasInputAuthority)
         {
-            // Gone while aiming (the sights take over), faint while changing form (it can't fire)
-            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f ? LockedCrosshairAlpha : 1f;
+            // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
+            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f || unarmed ? LockedCrosshairAlpha : 1f;
             SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, Time.deltaTime * 6f));
             // The spread ticks round the dot follow the gun's current spread
             HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
@@ -419,6 +432,19 @@ public class Weapon : NetworkBehaviour
 
         //weapon position elasticity
         currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, Time.deltaTime * 4f);
+    }
+    // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
+    // free to grab. Checked again whenever the gun model is rebuilt.
+    private GameObject unarmedGun;
+    private bool shownUnarmed;
+    void ShowUnarmed(bool unarmed)
+    {
+        if (unarmed == shownUnarmed && (!unarmed || unarmedGun == currentWeapon)) return;
+        shownUnarmed = unarmed;
+        unarmedGun = currentWeapon;
+        foreach (Renderer r in currentWeapon.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
+        GunSatellites pieces = GetComponentInChildren<GunSatellites>(true);
+        if (pieces != null) foreach (Renderer r in pieces.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
     }
     #endregion
 
@@ -455,6 +481,9 @@ public class Weapon : NetworkBehaviour
 
     // Plasma grenades carried
     public int GrenadeCount => Object != null && Object.IsValid ? Grenades : 0;
+    // Gun Game: past the last form, the player has no gun and can only snatch (GunGameRules.Unarmed)
+    public bool Unarmed => player != null && Manager.Instance != null && Manager.Instance.GunGameUnarmed(player.ActorId);
+
     // A snatch or shove can be tried now (bots)
     public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 
