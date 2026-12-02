@@ -3,18 +3,24 @@ using UnityEngine;
 
 // Turns a player's capsule body and sphere head into a cute, round hover drone, built from primitives so
 // no art is needed:
-//  - Body: a slim white capsule (crouching makes it shorter, not thinner) with a coloured belt, a glowing
+//  - Body: a slim white capsule (crouching makes it shorter, not thinner) with a wide band of the
+//    player's colour round its lower part (the "skirt", so who's who reads from a distance), a glowing
 //    chest light, a glowing collar under the head and a thruster underneath, over HoverVisuals' glow disc.
+//  - Jets: the thruster's flame grows when the drone lifts off, and two jets on its lower back flare
+//    when it goes faster than walking (sprinting, sliding), from SetThrust (HoverVisuals).
+//  - Damage: soot scorches appear on the shell as health drops (more the lower it is, the last two
+//    with a glowing crack) and go again as it heals, from SetHealth.
 //  - Head: the same white shell, a dark glossy face screen with two big glowing eyes that blink now and
 //    then, a little blush, and round "ear" pods on the sides. The cap still sits on top.
 // Accents are the player's colour (the team colour in Team Deathmatch, which also tints the shell a bit).
 // Only looks change: the capsule and sphere keep their colliders and hitboxes, their renderers are just
-// swapped for the drone's parts. None of the parts have colliders.
+// swapped for the drone's parts. None of the parts have colliders. Parts that share a material and a
+// colour and never move on their own are merged into one mesh each (Merge), to keep the draw calls down.
 public class DroneBody : MonoBehaviour
 {
     // Off-white shell, and how far it's tinted towards the team colour in Team Deathmatch
     private static readonly Color ShellColor = new Color(0.93f, 0.94f, 0.96f);
-    private const float TeamShellTint = 0.3f;
+    private const float TeamShellTint = 0.45f;
     private static readonly Color VisorColor = new Color(0.04f, 0.05f, 0.08f);
     private static readonly Color TrimColor = new Color(0.22f, 0.24f, 0.28f);
     private static readonly Color BlushColor = new Color(1f, 0.45f, 0.6f);
@@ -133,8 +139,7 @@ public class DroneBody : MonoBehaviour
         Color eye = Color.Lerp(color, Color.white, 0.65f);
         eyeColor = eye;
         // A ragdoll's X-eyes glow just like living eyes
-        Paint(eyes, eye, eye * EyeGlow);
-        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+        PaintFaceInk();
     }
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -176,6 +181,8 @@ public class DroneBody : MonoBehaviour
         if (dead) return;
         float time = Time.time;
         UpdateDamage(time);
+        UpdateScorches();
+        UpdateJets(time, Time.deltaTime);
 
         UpdateFace(time);
 
@@ -190,9 +197,31 @@ public class DroneBody : MonoBehaviour
 
     private float damageFlicker = 1f;
 
+    // A locked face being looked at in Customize (SetFace): shown as a dim grey hologram of itself that
+    // pulses slowly, like a locked hat's grey ghost, so it never looks equipped
+    private bool lockedPreview;
+    private static readonly Color PreviewInk = new Color(0.62f, 0.64f, 0.68f);
+    private const float PreviewGlow = 0.35f;
+
+    // The face's glowing ink (eyes and other lit shapes) and blush, at strength (a damage flicker)
+    private void PaintFaceInk(float strength = 1f)
+    {
+        if (block == null) return;
+        if (lockedPreview)
+        {
+            float pulse = GameSettings.ReducedMotion ? 1f : 0.75f + 0.25f * Mathf.Sin(Time.time * 2.4f);
+            Paint(eyes, PreviewInk, PreviewInk * (EyeGlow * PreviewGlow * pulse));
+            Paint(blush, PreviewInk * 0.7f, Color.black);
+            return;
+        }
+        Paint(eyes, eyeColor, eyeColor * (EyeGlow * strength));
+        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+    }
+
     private void UpdateDamage(float time)
     {
         if (block == null) return;
+        if (lockedPreview) PaintFaceInk();
 
         if (hitFlash > 0f)
         {
@@ -208,7 +237,7 @@ public class DroneBody : MonoBehaviour
             // Lights mostly on, cutting out for a frame or two more often the worse it gets
             damageFlicker = Random.value < 0.05f + 0.2f * hurt ? Random.Range(0.05f, 0.3f) : 1f;
             Paint(lights, accent, accent * (LightGlow * damageFlicker));
-            Paint(eyes, eyeColor, eyeColor * (EyeGlow * Mathf.Max(0.25f, damageFlicker)));
+            PaintFaceInk(Mathf.Max(0.25f, damageFlicker));
             flickering = true;
 
             if (showSparks && collar != null && collar.gameObject.activeInHierarchy && time >= nextDamageSpark)
@@ -223,7 +252,7 @@ public class DroneBody : MonoBehaviour
             flickering = false;
             damageFlicker = 1f;
             Paint(lights, accent, accent * LightGlow);
-            Paint(eyes, eyeColor, eyeColor * EyeGlow);
+            PaintFaceInk();
         }
     }
 
@@ -264,40 +293,230 @@ public class DroneBody : MonoBehaviour
         Renderer egg = Part(root, "Shell", PrimitiveType.Capsule, ShellMaterial, new Vector3(0f, shellBottom + height * 0.5f, 0f), Vector3.one);
         egg.GetComponent<MeshFilter>().sharedMesh = CapsuleMesh(R, height);
 
-        // Belt: a band round the bottom of the straight part
-        float beltY = shellBottom + R + Mathf.Min(0.1f, (height - 2f * R) * 0.3f);
+        // Skirt: a wide band of the player's colour round the lower straight part, with a dark edge
+        // along its top, so a drone's colour reads from across the map, not just its small lights
+        float straight = Mathf.Max(0f, height - 2f * R);
+        float skirtBottom = shellBottom + R;
+        float skirtHeight = Mathf.Clamp(straight * 0.45f, 0.06f, 0.22f);
+        float beltY = skirtBottom + skirtHeight;
         float beltWidth = 2f * R + 0.02f;
-        Renderer belt = Part(root, "Belt", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, beltY, 0f), new Vector3(beltWidth, 0.025f, beltWidth));
+        Renderer skirt = Part(root, "Skirt", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, skirtBottom + skirtHeight * 0.5f, 0f), new Vector3(beltWidth, skirtHeight * 0.5f, beltWidth));
+        Renderer skirtEdge = Part(root, "Skirt Edge", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, beltY, 0f), new Vector3(beltWidth + 0.008f, 0.008f, beltWidth + 0.008f));
 
-        // Chest light: a flat round lamp on the front, between the belt and the head
+        // Chest light: a flat round lamp on the front, between the skirt and the head
         float chestY = beltY + Mathf.Min(0.16f, (headBottom - beltY) * 0.5f);
         float chestZ = BodyRadiusAt(chestY, R, cylinderTop, shellBottom + R);
         Renderer chest = Part(root, "Chest Light", PrimitiveType.Sphere, GlowMaterial, new Vector3(0f, chestY, chestZ - 0.01f), new Vector3(0.12f, 0.12f, 0.05f), false);
 
-        // Thruster: a dark cap under the shell with a glowing nozzle
+        // Thruster: a dark cap under the shell with a glowing nozzle and the flame below it
         Renderer housing = Part(root, "Thruster", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, shellBottom + 0.03f, 0f), new Vector3(0.3f, 0.035f, 0.3f));
         thruster = Part(root, "Nozzle", PrimitiveType.Cylinder, GlowMaterial, new Vector3(0f, shellBottom - 0.005f, 0f), new Vector3(0.2f, 0.012f, 0.2f), false);
 
-        // A glowing collar where the body meets the head
+        // A glowing collar where the body meets the head (an empty marker keeps its place for sparks
+        // once its mesh is merged with the chest light)
         float collarY = headBottom + 0.02f;
         float collarWidth = 2f * BodyRadiusAt(collarY, R, cylinderTop, shellBottom + R) + 0.03f;
         Renderer neck = Part(root, "Collar", PrimitiveType.Cylinder, GlowMaterial, new Vector3(0f, collarY, 0f), new Vector3(collarWidth, 0.01f, collarWidth), false);
-        collar = neck.transform;
+        collar = new GameObject("Collar Point").transform;
+        collar.SetParent(root, false);
+        collar.localPosition = new Vector3(0f, collarY, 0f);
 
         var shellList = new List<Renderer> { egg };
-        var accentList = new List<Renderer> { belt };
-        var lightList = new List<Renderer> { chest, thruster, neck };
-        var trim = new List<Renderer> { housing };
+        var accentList = new List<Renderer> { skirt };
+        var lightList = new List<Renderer>();
+        var trim = new List<Renderer> { housing, skirtEdge };
 
+        if (!dead)
+        {
+            // Jets: the flame under the nozzle, and two small jets low on the back with theirs
+            downFlame = Flame(root, "Lift Flame", new Vector3(0f, shellBottom - 0.01f, 0f), Vector3.down, 0.11f);
+            float podY = shellBottom + R * 0.8f;
+            float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
+            foreach (float x in new[] { -0.11f, 0.11f })
+                trim.Add(Part(root, "Jet Pod", PrimitiveType.Cylinder, TrimMaterial, new Vector3(x, podY, podZ), new Vector3(0.075f, 0.03f, 0.075f), true, new Vector3(90f, 0f, 0f)));
+            backFlame = Flame(root, "Push Flames", new Vector3(0f, podY, podZ - 0.03f), Vector3.back, 0.05f, 0.11f);
+            BuildScorches(root, R, skirtBottom + skirtHeight + 0.03f, cylinderTop, head);
+        }
+
+        lightList.Add(Merge(root, "Body Lights", GlowMaterial, new List<Renderer> { chest, neck }, false));
+        lightList.Add(thruster);
         if (head != null) BuildHead(head, shellList, accentList, lightList);
 
         shell = shellList.ToArray();
         accents = accentList.ToArray();
         lights = lightList.ToArray();
-        foreach (Renderer r in trim) Paint(r, TrimColor, Color.black);
+        Renderer trimMerged = Merge(root, "Trim", TrimMaterial, trim, true);
+        Paint(trimMerged, TrimColor, Color.black);
         // The thruster is painted every frame by Update; a ragdoll's is simply off
         if (dead) thruster = null;
     }
+
+    #region Jets
+
+    // The jets' flames: a lift flame under the nozzle and the push flames out of the back pods. Each is
+    // a glowing capsule of length 1 from its object's origin along its direction, so scaling the object
+    // along that direction sets the flame's length (two flames side by side share one mesh).
+    private Transform downFlame, backFlame;
+    private Renderer downFlameRenderer, backFlameRenderer;
+    private float liftWanted, pushWanted, liftNow, pushNow;
+    private const float IdleLift = 0.05f, MaxLiftFlame = 0.32f, MaxPushFlame = 0.34f;
+
+    private Transform Flame(Transform root, string name, Vector3 at, Vector3 direction, float width, float spread = 0f)
+    {
+        Transform holder = new GameObject(name).transform;
+        holder.gameObject.layer = root.gameObject.layer;
+        holder.SetParent(root, false);
+        holder.localPosition = at;
+        holder.localRotation = Quaternion.FromToRotation(Vector3.down, direction);
+        var flames = new List<Renderer>();
+        foreach (float x in spread > 0f ? new[] { -spread, spread } : new[] { 0f })
+            flames.Add(Part(holder, "Flame", PrimitiveType.Capsule, GlowMaterial, new Vector3(x, -0.5f, 0f), new Vector3(width, 0.5f, width), false));
+        Renderer merged = Merge(holder, name, GlowMaterial, flames, false);
+        if (direction == Vector3.down) downFlameRenderer = merged;
+        else backFlameRenderer = merged;
+        holder.localScale = new Vector3(1f, 0.001f, 1f);
+        return holder;
+    }
+
+    // How hard the jets work (0 to 1), from how this drone moves (HoverVisuals): lift for leaving the
+    // ground or rising, push for going faster than walking
+    public void SetThrust(float lift, float push)
+    {
+        liftWanted = Mathf.Clamp01(lift);
+        pushWanted = Mathf.Clamp01(push);
+    }
+
+    private void UpdateJets(float time, float dt)
+    {
+        if (downFlame == null) return;
+        liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 10f : 3f));
+        pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 8f : 3f));
+        float flicker = 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
+        if (flickering) flicker *= damageFlicker;
+        Color hot = Color.Lerp(accent, Color.white, 0.4f);
+
+        float lift = Mathf.Max(IdleLift, liftNow);
+        downFlame.localScale = new Vector3(1f, MaxLiftFlame * lift * flicker, 1f);
+        Paint(downFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * lift) * flicker));
+
+        bool pushing = pushNow > 0.02f;
+        if (backFlameRenderer.enabled != pushing) backFlameRenderer.enabled = pushing;
+        if (!pushing) return;
+        backFlame.localScale = new Vector3(1f, MaxPushFlame * pushNow * flicker, 1f);
+        Paint(backFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * pushNow) * flicker));
+    }
+
+    #endregion
+
+    #region Damage scorches
+
+    // Soot marks on the shell, shown one by one as health drops past each threshold (the last two with
+    // a glowing crack in them) and hidden again as it heals. Placed at random on each drone: round the
+    // body above the skirt, and on the sides and back of the head (never over the face screen).
+    private const int ScorchCount = 7;
+    private static readonly Color Soot = new Color(0.1f, 0.095f, 0.09f);
+    private static readonly Color Ember = new Color(1f, 0.45f, 0.15f);
+    private readonly List<GameObject> scorches = new List<GameObject>();
+    private int scorchesShown = -1;
+
+    private static float ScorchThreshold(int i) => 0.85f - i * 0.1f;
+
+    private void BuildScorches(Transform root, float radius, float lowY, float highY, Transform head)
+    {
+        System.Random random = new System.Random(Mathf.FloorToInt(flickerSeed * 1000f));
+        float Next(float a, float b) => a + (float)random.NextDouble() * (b - a);
+        Transform headRoot = head != null ? Root("Drone Scorches", head) : null;
+        float headRadius = head != null ? 0.5f * Mathf.Max(head.lossyScale.x, head.lossyScale.z) : 0f;
+        for (int i = 0; i < ScorchCount; i++)
+        {
+            bool onHead = headRoot != null && (i == 2 || i == 5);
+            Transform parent = onHead ? headRoot : root;
+            Vector3 normal, at;
+            if (onHead)
+            {
+                // The sides and back (the face screen is on the front, the cap on top)
+                float yaw = Next(100f, 260f) * Mathf.Deg2Rad, pitch = Next(-25f, 20f) * Mathf.Deg2Rad;
+                normal = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+                at = normal * (headRadius + 0.003f);
+            }
+            else
+            {
+                float around = Next(0f, Mathf.PI * 2f);
+                normal = new Vector3(Mathf.Sin(around), 0f, Mathf.Cos(around));
+                at = normal * (radius + 0.003f) + Vector3.up * Next(lowY, Mathf.Max(lowY, highY - 0.02f));
+            }
+            GameObject mark = new GameObject("Scorch");
+            mark.layer = parent.gameObject.layer;
+            mark.transform.SetParent(parent, false);
+            mark.transform.localPosition = at;
+            mark.transform.localRotation = Quaternion.LookRotation(normal) * Quaternion.Euler(0f, 0f, Next(0f, 180f));
+            float size = Next(0.07f, 0.11f);
+            Renderer soot = Part(mark.transform, "Soot", PrimitiveType.Sphere, ShellMaterial, Vector3.zero, new Vector3(size, size * Next(0.55f, 0.8f), 0.01f), false);
+            Paint(soot, Soot, Color.black);
+            if (i >= ScorchCount - 2)
+            {
+                Renderer crack = Part(mark.transform, "Crack", PrimitiveType.Cube, GlowMaterial, new Vector3(0f, 0f, 0.004f), new Vector3(size * 0.8f, 0.006f, 0.004f), false, new Vector3(0f, 0f, Next(-30f, 30f)));
+                Paint(crack, Ember, Ember * 1.6f);
+            }
+            mark.SetActive(false);
+            scorches.Add(mark);
+        }
+    }
+
+    // As many scorches as thresholds the health is below
+    private void UpdateScorches()
+    {
+        if (scorches.Count == 0) return;
+        int count = 0;
+        for (int i = 0; i < scorches.Count; i++) if (health < ScorchThreshold(i)) count = i + 1;
+        if (count == scorchesShown) return;
+        scorchesShown = count;
+        for (int i = 0; i < scorches.Count; i++) if (scorches[i] != null) scorches[i].SetActive(i < count);
+    }
+
+    #endregion
+
+    #region Merging
+
+    // Merged meshes, shared by every drone with the same parts in the same places
+    private static readonly Dictionary<string, Mesh> mergedMeshes = new Dictionary<string, Mesh>();
+
+    // Puts parts that share a material and a colour (and never move on their own) into one mesh under
+    // parent, in place of the parts: one draw call instead of several. The parts must be parent's
+    // direct children, built from readable meshes.
+    private static Renderer Merge(Transform parent, string name, Material material, List<Renderer> parts, bool shadows)
+    {
+        if (parts.Count == 1) return parts[0];
+        var key = new System.Text.StringBuilder(name);
+        var combine = new CombineInstance[parts.Count];
+        for (int i = 0; i < parts.Count; i++)
+        {
+            Transform t = parts[i].transform;
+            Mesh mesh = parts[i].GetComponent<MeshFilter>().sharedMesh;
+            combine[i] = new CombineInstance { mesh = mesh, transform = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) };
+            key.Append('|').Append(mesh.name).Append(t.localPosition.ToString("F4")).Append(t.localRotation.ToString("F4")).Append(t.localScale.ToString("F4"));
+        }
+        string id = key.ToString();
+        if (!mergedMeshes.TryGetValue(id, out Mesh merged) || merged == null)
+        {
+            merged = new Mesh { name = name };
+            merged.CombineMeshes(combine, true, true);
+            merged.RecalculateBounds();
+            mergedMeshes[id] = merged;
+        }
+        foreach (Renderer part in parts) DestroyImmediate(part.gameObject);
+
+        GameObject go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        go.GetComponent<MeshFilter>().sharedMesh = merged;
+        MeshRenderer renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        if (!shadows) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return renderer;
+    }
+
+    #endregion
 
     private void BuildHead(Transform head, List<Renderer> shellList,
         List<Renderer> accentList, List<Renderer> lightList)
@@ -327,14 +546,18 @@ public class DroneBody : MonoBehaviour
         faceSize = r;
         BuildFace(Faces.Classic);
 
+        var ears = new List<Renderer>();
+        var earLights = new List<Renderer>();
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
             // Ear pods: round discs on the sides of the head, with a glowing dot in the middle
             Vector3 earPosition = new Vector3(side * 0.97f * r, -0.02f * r, 0f);
-            accentList.Add(Part(root, "Ear", PrimitiveType.Cylinder, TrimMaterial, earPosition, new Vector3(0.45f * r, 0.1f * r, 0.45f * r), true, new Vector3(0f, 0f, 90f)));
-            lightList.Add(Part(root, "Ear Light", PrimitiveType.Cylinder, GlowMaterial, earPosition, new Vector3(0.2f * r, 0.11f * r, 0.2f * r), false, new Vector3(0f, 0f, 90f)));
+            ears.Add(Part(root, "Ear", PrimitiveType.Cylinder, TrimMaterial, earPosition, new Vector3(0.45f * r, 0.1f * r, 0.45f * r), true, new Vector3(0f, 0f, 90f)));
+            earLights.Add(Part(root, "Ear Light", PrimitiveType.Cylinder, GlowMaterial, earPosition, new Vector3(0.2f * r, 0.11f * r, 0.2f * r), false, new Vector3(0f, 0f, 90f)));
         }
+        accentList.Add(Merge(root, "Ears", TrimMaterial, ears, true));
+        lightList.Add(Merge(root, "Ear Lights", GlowMaterial, earLights, false));
     }
 
     #region Face
@@ -408,12 +631,16 @@ public class DroneBody : MonoBehaviour
 
     private void OnDisable() => living.Remove(this);
 
-    // Shows a different face (see Faces). A dead drone keeps its X-es.
-    public void SetFace(int face)
+    // Shows a different face (see Faces). A dead drone keeps its X-es. lockedPreview: a locked face
+    // being looked at in Customize, drawn as a dim grey hologram (PaintFaceInk).
+    public void SetFace(int face, bool lockedPreview = false)
     {
         if (!Faces.IsValid(face)) face = Faces.Classic;
-        if (face == currentFace || faceRoot == null) return;
-        BuildFace(face);
+        bool lockChanged = lockedPreview != this.lockedPreview;
+        this.lockedPreview = lockedPreview;
+        if (faceRoot == null) return;
+        if (face != currentFace) BuildFace(face);
+        else if (lockChanged) PaintFaceInk();
     }
 
     // A wince, after a hit
@@ -504,9 +731,8 @@ public class DroneBody : MonoBehaviour
         darkParts = darkList.ToArray();
         blush = blushList.ToArray();
         if (block == null) block = new MaterialPropertyBlock();
-        Paint(eyes, eyeColor, eyeColor * EyeGlow);
         Paint(darkParts, VisorColor, Color.black);
-        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+        PaintFaceInk();
         return parts;
     }
 

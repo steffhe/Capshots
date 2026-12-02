@@ -528,10 +528,7 @@ public static partial class UITheme
         handleArea.offsetMax = new Vector2(-9f, 0f);
         Image handle = NewImage("Handle", handleArea, Color.white, 9f);
         handle.raycastTarget = true;
-        handle.rectTransform.sizeDelta = new Vector2(18f, 0f);
-        handle.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-        handle.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-        handle.rectTransform.sizeDelta = new Vector2(18f, 18f);
+        // Sized and placed by StyleSlider, below
 
         // The whole row's height takes clicks and drags, not just the thin track
         Image hit = root.gameObject.AddComponent<Image>();

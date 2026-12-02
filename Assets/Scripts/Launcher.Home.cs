@@ -484,26 +484,8 @@ public partial class Launcher
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
 
-        if (createPanel != null && tabCreate.activeInHierarchy)
-        {
-            Canvas canvas = createPanel.GetComponentInParent<Canvas>();
-            if (canvas != null)
-            {
-                Canvas root = canvas.rootCanvas;
-                Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
-                createPanel.GetWorldCorners(createCorners);
-                Vector2 topLeft = RectTransformUtility.WorldToScreenPoint(camera, createCorners[1]);
-                float parentScale = createPanel.parent.lossyScale.y;
-                if (parentScale > 0f)
-                {
-                    float width = Mathf.Max(0f, Screen.safeArea.xMax - topLeft.x - 24f * parentScale);
-                    float height = Mathf.Max(0f, topLeft.y - Screen.safeArea.yMin - 72f * parentScale);
-                    float fit = Mathf.Clamp(Mathf.Min(width / (createPanel.rect.width * parentScale),
-                        height / (createPanel.rect.height * parentScale)), 0.01f, 1f);
-                    createPanel.localScale = new Vector3(fit, fit, 1f);
-                }
-            }
-        }
+        if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
+        if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
 
         // The rejoin offer runs out while the menu is open
         if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);

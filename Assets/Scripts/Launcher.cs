@@ -188,16 +188,16 @@ public partial class Launcher : MonoBehaviour
     // Shows the face picked in Customize on the menu's player model (see PreviewFace)
     private void DressMenuFace() => PreviewFace(GameSettings.Face);
 
-    // Shows a face on the menu's player model: the one picked, or one being looked at in Customize.
-    // The model is the drone with a Head-tagged sphere for a head (the background bots' heads, built
-    // by MenuBattle, aren't tagged).
-    public static void PreviewFace(int face)
+    // Shows a face on the menu's player model: the one picked, or one being looked at in Customize
+    // (locked: a locked face, drawn as a dim grey hologram). The model is the drone with a Head-tagged
+    // sphere for a head (the background bots' heads, built by MenuBattle, aren't tagged).
+    public static void PreviewFace(int face, bool locked = false)
     {
         foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null || t.parent == null) continue;
             DroneBody drone = t.parent.GetComponent<DroneBody>();
-            if (drone != null) drone.SetFace(face);
+            if (drone != null) drone.SetFace(face, locked);
         }
     }
 
