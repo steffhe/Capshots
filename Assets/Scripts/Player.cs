@@ -1210,7 +1210,9 @@ public class Player : NetworkBehaviour
         };
         var history = grenade?.shooterHistory ?? attackerPlayer?.ReplayHistory;
         int shooterActor = grenade != null ? grenade.ownerActor : attackerPlayer != null ? attackerPlayer.ActorId : -1;
-        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId)
+        // Grabs have no shot to replay
+        bool grabbed = weaponName == Manager.SnatchWeaponName || weaponName == Manager.ShoveWeaponName;
+        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId && !grabbed)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
             death.attackerHistory = history;
@@ -1256,7 +1258,9 @@ public class Player : NetworkBehaviour
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
             int launchSeed = unchecked(DeathTick * 397 ^ ActorId) & 0xffff;
             death.replay?.SetLaunchPose(transform.position, transform.eulerAngles.y, launchSeed);
-            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops);
+            // A snatched cap is in the snatcher's hand: the body falls without it
+            bool snatched = death.weaponName == Manager.SnatchWeaponName;
+            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops || snatched);
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);
@@ -1286,6 +1290,13 @@ public class Player : NetworkBehaviour
         int amount = (int)buffer;
         RegenBuffer = buffer - amount;
         if (amount > 0) Health = Mathf.Min(maxHealth, Health + amount);
+    }
+
+    // Host only: a shove (SnatchRules) knocks the body away; its owner's prediction is corrected to it
+    public void Push(Vector3 velocity)
+    {
+        if (!HasStateAuthority || Object == null || !Object.IsValid || Dead) return;
+        Velocity += velocity;
     }
 
     public void EndSpawnProtection()

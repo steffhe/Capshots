@@ -18,6 +18,7 @@ using Fusion;
 // shooter's screen) and the shooter's own game predicts the rest, so shooting feels instant. Laser
 // beams, sounds and the gun model are local presentation. Host-confirmed shots reveal the shooter
 // on opponents' minimaps for three seconds through replicated state, not the cosmetic shot RPC.
+// The free hand grabs too (Snatch): an enemy's cap from behind, a shove from the front.
 public class Weapon : NetworkBehaviour
 {
     #region Variables
@@ -144,6 +145,8 @@ public class Weapon : NetworkBehaviour
     [Networked] private TickTimer ThrowTimer { get; set; }
     // Running while a grenade is held with the button down ("cooking"): its fuse is already burning
     [Networked] private TickTimer CookTimer { get; set; }
+    // Time until the next cap snatch or shove (SnatchRules.Cooldown)
+    [Networked] private TickTimer SnatchCooldown { get; set; }
 
     #endregion
 
@@ -310,6 +313,13 @@ public class Weapon : NetworkBehaviour
             return;
         }
 
+        // A grab with the free hand, whatever the gun is doing (Snatch)
+        if (pressed.IsSet(InputButton.Snatch) && SnatchCooldown.ExpiredOrNotRunning(Runner))
+        {
+            SnatchCooldown = TickTimer.CreateFromSeconds(Runner, SnatchRules.Cooldown);
+            Snatch(input);
+        }
+
         if (BurstLeft > 0)
         {
             // The rest of a burst fires on its own, one shot every fireRate seconds
@@ -445,6 +455,8 @@ public class Weapon : NetworkBehaviour
 
     // Plasma grenades carried
     public int GrenadeCount => Object != null && Object.IsValid ? Grenades : 0;
+    // A snatch or shove can be tried now (bots)
+    public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 
     // How far the next grenade has recharged, 0 to 1 (1 when there's nothing recharging)
     public float GrenadeRechargeProgress => Object != null && Object.IsValid && GrenadeRecharge.IsRunning
@@ -737,6 +749,64 @@ public class Weapon : NetworkBehaviour
         // The shooter's own view: recoil, shake and punch
         if (Runner.IsForward && HasInputAuthority && look != null) KickView(gun);
     }
+
+    // A grab at the nearest enemy within reach in front (SnatchRules), decided by the host with the
+    // targets rewound to where the grabber saw them, like shots. From behind it takes their cap, which
+    // kills them (Manager.SnatchWeaponName: scores directly in Cap Grab); from anywhere else it's a
+    // shove: a little damage and a push away. Not in the range.
+    void Snatch(PlayerInputData input)
+    {
+        // Grabbing gives up spawn protection, like shooting
+        player.EndSpawnProtection();
+        Manager manager = Manager.Instance;
+        if (!Runner.IsForward || !HasStateAuthority || manager == null || manager.InRange) return;
+
+        Vector3 eye = player.EyePosition;
+        snatchHits.Clear();
+        int mask = 1 << Layers.Hitbox;
+        // Bots live on the host and need no rewinding; their own hitboxes are skipped below
+        if (player.IsBot) Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, PlayerRef.None, snatchHits, mask, HitOptions.None, true, QueryTriggerInteraction.Ignore);
+        else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.IgnoreInputAuthority, true, QueryTriggerInteraction.Ignore);
+
+        HitboxRoot own = GetComponent<HitboxRoot>();
+        Player best = null;
+        KillReplayClip.Pose bestPose = default;
+        float bestDistance = float.MaxValue;
+        foreach (LagCompensatedHit hit in snatchHits)
+        {
+            if (hit.Hitbox == null || hit.Hitbox.Root == own) continue;
+            Player target = hit.Hitbox.Root.GetComponent<Player>();
+            if (target == null || target == player || target == best || target.IsDead || !manager.AreEnemies(player.ActorId, target.ActorId)) continue;
+            KillReplayClip.Pose pose = target.ReplayPoseAtHit(hit);
+            if (!SnatchRules.InReach(transform.position, input.Yaw, pose.Position)) continue;
+            // Not through a wall or a window frame
+            Vector3 targetEye = pose.Position + (target.EyePosition - target.transform.position);
+            if (Physics.Linecast(eye, targetEye, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            Vector3 flat = pose.Position - transform.position;
+            flat.y = 0f;
+            if (flat.sqrMagnitude >= bestDistance) continue;
+            bestDistance = flat.sqrMagnitude;
+            best = target;
+            bestPose = pose;
+        }
+        snatchHits.Clear();
+        if (best == null) return;
+
+        Vector3 direction = bestPose.Position - transform.position;
+        direction.y = 0f;
+        direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
+        bool wasProtected = best.IsProtected;
+        bool behind = SnatchRules.FromBehind(transform.position, bestPose.Position, bestPose.Yaw);
+        int damage = behind ? best.maxHealth : SnatchRules.ShoveDamage;
+        bool killed = best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
+            direction, Vector3.up * (behind ? 0.75f : 0.3f));
+        if (!behind && !killed && !wasProtected) best.Push(SnatchRules.ShoveVelocity(transform.position, best.transform.position));
+
+        if (player.IsBot) return;
+        if (wasProtected) RPC_ShieldHit();
+        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, best.maxHealth));
+    }
+    static readonly List<LagCompensatedHit> snatchHits = new List<LagCompensatedHit>();
 
     // Shots fired close together, for the machine gun's recoil pattern (the shooter's own game only)
     private int recoilStreak;

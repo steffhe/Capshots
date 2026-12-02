@@ -28,6 +28,7 @@ public partial class Manager
         string killerColor = IsTeamMode ? TeamHex(GetTeam(killer)) : killer == me ? you : null;
         string victimColor = IsTeamMode ? TeamHex(GetTeam(victim)) : victim == me ? you : null;
         FeedbackUI.AddKillFeed(killerName, GetPlayerName(victim), weapon, headshot, killer == me || victim == me, killerColor, victimColor);
+        if (weapon == SnatchWeaponName && byOther) CapSnatched(killer, victim, counts);
 
         // Streaks: a milestone, or a long one ended, goes in everyone's kill feed
         string streakName = KillStreaks.StreakName(streak);

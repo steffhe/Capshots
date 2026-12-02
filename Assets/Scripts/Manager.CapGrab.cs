@@ -2,7 +2,8 @@ using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
-// A lethal capshot knocks the victim's hat into the lane as a pickup. Whoever reaches it first
+// A lethal capshot knocks the victim's hat into the lane as a pickup; a cap snatched from behind
+// (Weapon.Snatch) goes straight to the snatcher and scores at once (PlayerKilled, RPC_KillFeed). Whoever reaches it first
 // takes it: an enemy cap scores a point, your
 // own cap back denies it to them. Caps vanish after a while. The score is kept in the scoreboard's
 // kills (shown as CAPS), so the win checks, sorting and awards work unchanged.
@@ -13,6 +14,9 @@ public partial class Manager
     public const float CapLifetime = 15f;
     public int xpPerCap = 50;
     public int xpPerDeny = 25;
+    // Kill feed weapon names of the grabs (Weapon.Snatch): a cap taken from behind, and a shove that killed
+    public const string SnatchWeaponName = "SNATCH";
+    public const string ShoveWeaponName = "SHOVE";
 
     public bool IsCapGrab => mode == MatchMode.CapGrab || mode == MatchMode.TeamCapGrab;
     // What the score counts, for the HUD, scoreboard and results
@@ -152,6 +156,25 @@ public partial class Manager
         else if (denied && counts && takerActor != ownerActor && ownerActor == me)
         {
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(takerActor))} SAVED YOUR CAP");
+        }
+    }
+
+    // Everyone's own game, from the kill feed: a cap snatched from behind (scores at once in Cap Grab)
+    private void CapSnatched(int killer, int victim, bool counts)
+    {
+        int me = LocalActor;
+        bool scores = counts && IsCapGrab;
+        if (killer == me)
+        {
+            FeedbackUI.Pickup();
+            if (!scores) return;
+            AwardXp(xpPerCap, "CAP SNATCHED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP SNATCHED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+            TrackChallenge(ChallengeStat.CapsGrabbed);
+        }
+        else if (victim == me && scores)
+        {
+            FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} SNATCHED YOUR CAP");
         }
     }
 

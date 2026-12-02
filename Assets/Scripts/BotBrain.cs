@@ -8,7 +8,8 @@ using UnityEngine.AI;
 // What it does: heads for the nearest enemy along the map's walkable paths (BotNavigation), and once
 // it can see one, turns to aim (with a reaction delay and some aim error that settles the longer it
 // tracks), sidesteps, keeps a sensible distance for its gun form and fires when on target, with the odd
-// plasma grenade at mid range. It briefly ducks during fights and slides along clear approaches.
+// plasma grenade at mid range, and grabs at enemies within reach (a cap from behind). It briefly
+// ducks during fights and slides along clear approaches.
 // On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt.
 // With the scoped form it holds its ground.
 [DisallowMultipleComponent]
@@ -83,6 +84,8 @@ public class BotBrain : MonoBehaviour
     private bool reloadNextTick;
     // Plasma grenades: not before this time (Time.time)
     private float nextGrenadeAt;
+    // When the bot next considers grabbing an enemy within reach (Weapon.Snatch)
+    private float nextSnatchAt;
     // Holding the grenade button (cooking) until this time (Time.time)
     private float grenadeHeldUntil;
 
@@ -272,6 +275,16 @@ public class BotBrain : MonoBehaviour
             trigger = false;
         }
 
+        // An enemy within reach in front: always a grab from behind (it takes their cap), now and then
+        // a shove from the front. Considered a few times a second, so it isn't instant.
+        if (weapon != null && weapon.SnatchReady && now >= nextSnatchAt && now >= grenadeHeldUntil)
+        {
+            nextSnatchAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
+            Player grab = SnatchTarget(data.Yaw);
+            if (grab != null && (SnatchRules.FromBehind(player.transform.position, grab.transform.position, grab.transform.eulerAngles.y) || Random.value < 0.25f))
+                data.Buttons.Set(InputButton.Snatch, true);
+        }
+
         triggerWasDown = trigger;
         data.Buttons.Set(InputButton.Fire, trigger);
         data.Buttons.Set(InputButton.Aim, aim);
@@ -392,7 +405,24 @@ public class BotBrain : MonoBehaviour
         }
     }
 
-    private bool IsEnemy(Player p)
+    // The nearest enemy a grab would reach, looking viewYaw degrees
+    private Player SnatchTarget(float viewYaw)
+    {
+        Player best = null;
+        float bestDistance = float.MaxValue;
+        foreach (Player p in Player.All)
+        {
+            if (!IsEnemy(p) || p.IsProtected) continue;
+            if (!SnatchRules.InReach(player.transform.position, viewYaw, p.transform.position)) continue;
+            float d = (p.transform.position - player.transform.position).sqrMagnitude;
+            if (d >= bestDistance) continue;
+            bestDistance = d;
+            best = p;
+        }
+        return best;
+    }
+
+        private bool IsEnemy(Player p)
     {
         if (p == null || p == player || p.Object == null || !p.Object.IsValid || p.IsDead) return false;
         return manager.AreEnemies(player.ActorId, p.ActorId);
