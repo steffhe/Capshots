@@ -68,6 +68,12 @@ Measured in `LateUpdate` from how the body moved on this machine (after Fusion p
 
 `DroneBody` (body, face screen, `Core/Faces`, `Core/FaceDesigns`), `DroneHands`, `PlayerCap` (hats from `Core/Hats`, unlocked by level), `HatMotion`/`HatDangle`/`HatSpinner`/`HatArcs`, `NeckSparks`, `KillSpark`, `CapshotBurst`. Colours come from `PlayerCap.ColorFor(actor)` or the team colour (`Manager.Teams`). Hats never change hitboxes.
 
+The drone, all cosmetic and local (hitboxes unchanged):
+- **Colour:** a wide band of the player's colour (the skirt) round the lower body, so players read apart at range. In team modes the shell takes 45% of the team colour.
+- **Jets:** the lift flame under the thruster grows on take-off and a little while airborne. Two back jets flare above walking speed (sprint, slide). Both are driven by `HoverVisuals` through `DroneBody.SetThrust`.
+- **Damage:** up to seven soot scorches appear as health drops below 85%, 75% and so on down to 25%, the last two with a glowing crack. They are placed at random per drone on the body and the sides and back of the head, and go again as it heals (`DroneBody.SetHealth`).
+- **Draw calls:** parts that share a material and a colour and never move on their own are merged into one mesh each (`DroneBody.Merge`: trim, body lights, ears, ear lights, the two back flames). The merged meshes are cached and shared between drones.
+
 ## Modifying safely
 
 - Keep simulation in `FixedUpdateNetwork` and networked properties; keep visuals in `Render`/`Update` and gated by `IsLocal` where personal.
