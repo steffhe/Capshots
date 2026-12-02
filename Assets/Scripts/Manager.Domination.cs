@@ -179,8 +179,10 @@ public partial class Manager
             PointProgress.Set(i, progress);
             if (owner == previous) continue;
             PointOwners.Set(i, owner + 1);
+            if (owner >= 0 && State == GameState.Playing) CountCapture(i, owner);
             RPC_PointChanged(i, owner, previous);
         }
+        if (State == GameState.Playing) CountZoneTime();
     }
 
     // Host only, once a second while the match is played: each owned point scores for its team

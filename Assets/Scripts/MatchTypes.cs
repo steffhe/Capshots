@@ -22,6 +22,8 @@ public class PlayerInfo
     public bool ready;
     // Cap shot kills this match (PlayerStats.Capshots)
     public short capshots;
+    // The per-mode scoreboard counts (PlayerStats.Snatches and on)
+    public short snatches, denies, captures, zoneSeconds;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {
@@ -49,6 +51,12 @@ public struct PlayerStats : INetworkStruct
     public NetworkBool Ready;
     // Cap shot kills this match, counted by the host (Manager.PlayerKilled), for the scoreboard
     public short Capshots;
+    // Per-mode scoreboard counts this match, by the host (Manager.ModeStats.cs): caps snatched from
+    // behind, caps denied (taken back), Domination points captured and whole seconds spent on a point
+    public short Snatches;
+    public short Denies;
+    public short Captures;
+    public short ZoneSeconds;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

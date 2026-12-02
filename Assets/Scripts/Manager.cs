@@ -430,6 +430,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.face = s.Face;
             p.ready = s.Ready;
             p.capshots = s.Capshots;
+            p.snatches = s.Snatches;
+            p.denies = s.Denies;
+            p.captures = s.Captures;
+            p.zoneSeconds = s.ZoneSeconds;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));
@@ -647,8 +651,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         stats.Kills = 0;
                         stats.Deaths = 0;
                         stats.Capshots = 0;
+                        stats.Snatches = stats.Denies = stats.Captures = stats.ZoneSeconds = 0;
                         Stats.Set(player, stats);
                     }
+                    zoneSteps.Clear();
                     MatchTime = IsLobby ? DeploymentSeconds : matchlength;
                     State = IsLobby ? GameState.Deploying : GameState.Playing;
                     forceStart = false;
@@ -736,6 +742,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && scores) ChangeStats(killer, 1, 0);
             // Every cap shot kill counts on the scoreboard, whether or not the mode scores it
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
+            if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
             CountForAwards(killer, victim, weaponName, headshot, streak);
             if (replay != null) lastKillReplay = replay;

@@ -41,7 +41,7 @@ Every menu (main menu and its tabs, settings, customize, option lists, pause men
 - **Transitions** (`MenuReveal`, added with `UITheme.Reveal`): screens fade in over 0.18 s as they open (the main menu's tabs also settle from 98.5% scale), in unscaled time. Only alpha and scale change, so input works throughout. **Reduced motion** (`GameSettings.ReducedMotion`, in Settings) shortens the fade to 0.1 s with no scale and stills the menu camera's drift.
 - Removed for restraint: the Quick Play glow outline and pulse, and the NEW badge's pulse.
 
-- The gameplay and final scoreboards share columns and a cyan-tinted local-player row. The gameplay board also shows pings and the room code when available.
+- The gameplay and final scoreboards share columns (per mode, see [match and modes](match-and-modes.md)) and a cyan-tinted local-player row. The gameplay board also shows pings and the room code when available.
 
 ### Results and awards
 

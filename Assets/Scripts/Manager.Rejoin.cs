@@ -70,6 +70,10 @@ public partial class Manager
         stats.Kills = old.Kills;
         stats.Deaths = old.Deaths;
         stats.Capshots = old.Capshots;
+        stats.Snatches = old.Snatches;
+        stats.Denies = old.Denies;
+        stats.Captures = old.Captures;
+        stats.ZoneSeconds = old.ZoneSeconds;
         if (IsTeamMode) stats.Team = old.Team;
         RPC_Rejoined(stats.Username.ToString());
     }

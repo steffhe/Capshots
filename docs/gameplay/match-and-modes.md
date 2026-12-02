@@ -20,7 +20,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | `Manager.Grenades.cs` | Plasma grenades (see [weapons.md](weapons.md)) |
 | `Manager.Glass.cs` | Office glass pane state |
 | `Manager.Chat.cs` | Kill feed, chat, ping |
-| `Manager.Scoreboard.cs` | Scoreboard UI |
+| `Manager.Scoreboard.cs`, `Manager.ModeStats.cs` | Scoreboard UI; per-mode columns and the host counts behind them |
 | `Manager.Xp.cs` + `Core/ProfileData`, `Core/KillStreaks` | XP, levels, streak callouts |
 | `Manager.Awards.cs` + `Core/MatchAwards`, `AwardStage.cs` | End-of-match awards |
 | `Manager.Voting.cs` | Next-map vote (3 options, 15 s) and `Runner.LoadScene` |
@@ -84,6 +84,7 @@ Pause to keep shooting or start an Easy Cap Grab match, first to ten collected c
 - Kill streaks (`Core/KillStreaks`): multi-kills within 4 s (DOUBLE … MULTI KILL); streaks every 5 kills (KILLING SPREE, RAMPAGE, UNSTOPPABLE, LEGENDARY); ending a streak of 5+ is a SHUTDOWN (100 XP).
 - Awards (`Core/MatchAwards`): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG; the host counts the inputs in `Manager.Awards`.
 - Cap shot: a kill where the head took at least half the shot's damage (`ShotRules.IsCapshot`). The host counts each player's cap shot kills while the match is played (`PlayerStats.Capshots`, reset with kills and deaths when it starts, carried through host migration) for the scoreboard; they count in every mode, whether or not the mode scores the kill.
+- Per-mode scoreboard columns (`Manager.ModeStats`, after # and PLAYER): free for all / TDM: CAPSHOTS, KILLS, DEATHS, K/D. Cap Grab: CAPSHOTS, CAPS, SNATCHES, DENIES. Gun Game: CAPSHOTS, STEP (n/5, SNATCH when unarmed), KILLS, DEATHS. Domination: CAPTURES, ZONE TIME (M:SS), KILLS, DEATHS, each team ranked by captures, then zone time. The host counts, while the match is played: snatches (`PlayerStats.Snatches`, every mode), caps taken back (`Denies`), a capture for every living drone of the capturing team on the point (`Captures`), and whole seconds alive on any point (`ZoneSeconds`, from the capture steps). Reset at match start; carried through rejoining and host migration like kills.
 - Challenges (`Core/Challenges`, `Manager.Challenges`): three daily challenges and one weekly, picked from a seed of the UTC day/week so everyone gets the same ones (weeks start on Monday). Each pays XP once on completion (200–300 daily, 1200–1500 weekly). Counted locally from the player's own events in any match but the range (practice included): eliminations, capshot kills, enemy caps grabbed, points captured, finished matches, wins, grenade kills and multi kills. Pool indices are saved: append only.
 - Lifetime stats (`LifetimeStats`, saved in the profile): matches, wins, kills, deaths, capshots, caps grabbed, points captured, best streak, time played (from FIGHT to the end or leaving) and challenges completed. They're local to the device or browser; there is no server-side analytics.
 - End banner in free for all: a tie for the top score reads TIED FOR 1ST (for those sharing it) or TIE AT THE TOP, rather than naming one winner. XP is unchanged: everyone on the top score gets the win bonus, as before.

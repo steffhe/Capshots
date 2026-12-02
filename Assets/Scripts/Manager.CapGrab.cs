@@ -114,6 +114,7 @@ public partial class Manager
                     ChangeStats(p.Owner, 1, 0);
                     ScoreCheck();
                 }
+                if (denied && State == GameState.Playing) CountModeStat(p.Owner, ModeStat.Denies);
                 if (done == null) done = new List<int>();
                 done.Add(id);
                 RPC_CapTaken(id, p.ActorId, cap.OwnerActor, denied);
