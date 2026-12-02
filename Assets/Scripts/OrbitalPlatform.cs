@@ -112,27 +112,29 @@ public class OrbitalPlatform : SetDressing
         Mesh source = filter != null ? filter.sharedMesh : null;
         if (source == null || !source.isReadable || renderer.isPartOfStaticBatch) return false;
 
+        // Worked out in world space: the mesh's own axes may be rotated (a Z-up FBX)
+        Transform t = renderer.transform;
         Vector3[] vertices = source.vertices;
         if (vertices.Length < 3) return false;
+        Vector3[] world = new Vector3[vertices.Length];
+        float y = 0f;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            world[i] = t.TransformPoint(vertices[i]);
+            y += world[i].y;
+        }
+        y /= vertices.Length;
         List<Vector2> uv0 = new List<Vector2>(), uv1 = new List<Vector2>();
         source.GetUVs(0, uv0);
         source.GetUVs(1, uv1);
         bool hasUv0 = uv0.Count == vertices.Length, hasUv1 = uv1.Count == vertices.Length;
-        if (!PlanarFit(vertices, uv0, hasUv0, out Vector3 u0, out Vector3 v0) | !PlanarFit(vertices, uv1, hasUv1, out Vector3 u1, out Vector3 v1))
+        if (!PlanarFit(world, uv0, hasUv0, out Vector3 u0, out Vector3 v0) | !PlanarFit(world, uv1, hasUv1, out Vector3 u1, out Vector3 v1))
             if (hasUv0 || hasUv1) return false;
-        float y = 0f;
-        foreach (Vector3 v in vertices) y += v.y;
-        y /= vertices.Length;
 
-        // The platform's corners in the mesh's own space
-        Transform t = renderer.transform;
-        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
-        foreach (Vector2 c in new[] { platform.min, platform.max, new Vector2(platform.xMin, platform.yMax), new Vector2(platform.xMax, platform.yMin) })
-        {
-            Vector3 local = t.InverseTransformPoint(new Vector3(c.x, renderer.bounds.max.y, c.y));
-            minX = Mathf.Min(minX, local.x); maxX = Mathf.Max(maxX, local.x);
-            minZ = Mathf.Min(minZ, local.z); maxZ = Mathf.Max(maxZ, local.z);
-        }
+        // The source's own (local) normal, so the deck is lit and reflects as the ground was
+        Vector3 normal = Vector3.zero;
+        foreach (Vector3 sourceNormal in source.normals) normal += sourceNormal;
+        normal = normal.sqrMagnitude > 1e-6f ? normal.normalized : t.InverseTransformDirection(Vector3.up).normalized;
 
         const int cells = 16;
         int columns = cells + 1;
@@ -144,9 +146,9 @@ public class OrbitalPlatform : SetDressing
             for (int i = 0; i <= cells; i++)
             {
                 int k = j * columns + i;
-                float x = Mathf.Lerp(minX, maxX, i / (float)cells), z = Mathf.Lerp(minZ, maxZ, j / (float)cells);
-                points[k] = new Vector3(x, y, z);
-                normals[k] = Vector3.up;
+                float x = Mathf.Lerp(platform.xMin, platform.xMax, i / (float)cells), z = Mathf.Lerp(platform.yMin, platform.yMax, j / (float)cells);
+                points[k] = t.InverseTransformPoint(new Vector3(x, y, z));
+                normals[k] = normal;
                 if (hasUv0) uvA[k] = new Vector2(u0.x * x + u0.y * z + u0.z, v0.x * x + v0.y * z + v0.z);
                 if (hasUv1) uvB[k] = new Vector2(u1.x * x + u1.y * z + u1.z, v1.x * x + v1.y * z + v1.z);
             }
@@ -172,7 +174,7 @@ public class OrbitalPlatform : SetDressing
         return true;
     }
 
-    // Least-squares fit of a planar mapping uv = (a x + b z + c) from the mesh's vertices
+    // Least-squares fit of a planar mapping uv = (a x + b z + c) from the vertices' world positions
     private static bool PlanarFit(Vector3[] vertices, List<Vector2> uvs, bool has, out Vector3 u, out Vector3 v)
     {
         u = v = Vector3.zero;

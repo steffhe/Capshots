@@ -623,7 +623,7 @@ public class DroneHands : MonoBehaviour
 
     // Where the free hand is during a grab, in the gun's space. A shove punches straight ahead and snaps
     // back; a miss reaches out and closes on air; a snatch reaches out, pulls the cap back to the left of
-    // the gun (well clear of it, on the left of the screen), holds it there for the flip, then returns.
+    // the gun (well clear of it, low on the left of the screen), holds it there for the flip, then returns.
     private Vector3 GrabHand(float p)
     {
         Vector3 rest = localGrips[1];

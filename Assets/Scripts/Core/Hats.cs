@@ -11,7 +11,8 @@ public static class Hats
         Toadstool = 5, BucketHat = 6, Antenna = 7, GraduationCap = 8, HardHat = 9, Plunger = 10,
         MilitaryBeret = 11, PropellerBeanie = 12, BirthdayCake = 13, CowboyHat = 14, Siren = 15, TopHat = 16,
         RadarDish = 17, Sombrero = 18, JesterHat = 19, VikingHelmet = 20, PirateHat = 21,
-        PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29;
+        PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
+        AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36;
 
     private static readonly string[] names =
     {
@@ -20,16 +21,18 @@ public static class Hats
         "MILITARY BERET", "PROPELLER BEANIE", "BIRTHDAY CAKE", "COWBOY HAT", "SIREN", "TOP HAT",
         "RADAR DISH", "SOMBRERO", "JESTER HAT", "VIKING HELMET", "PIRATE HAT",
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
+        "ASTRONAUT HELMET", "CHEF HAT", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
     };
 
-    // Early hats come within the first few matches; later ones are long-term goals
+    // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
     private static readonly int[] unlockLevels =
     {
         0, 1, 2, 3, 4,
         5, 6, 7, 8, 9, 10,
         11, 12, 13, 14, 15, 16,
-        17, 18, 19, 20, 22,
-        23, 24, 25, 26, 27, 28, 29, 30,
+        17, 18, 19, 20, 21,
+        22, 23, 24, 25, 26, 27, 28, 29,
+        30, 31, 32, 33, 34, 35, 40,
     };
 
     // Bots wear one of the hats unlocked by level 9, so they look like players who've played a little

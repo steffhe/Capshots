@@ -79,7 +79,7 @@ Pause to keep shooting or start an Easy Cap Grab match, first to ten collected c
 
 ## XP and progression
 
-`Manager.Xp` awards XP on the player's own game (amounts are `xp*` fields on `Manager`: kill, cap shot bonus, cap grab, deny, match complete, win); `ProfileData` stores level/XP and is saved by `Data`. Hats (`Core/Hats`, 30) and faces (`Core/Faces`, 12) unlock by level and are identified by list index, which is saved and sent over the network, so new entries go at the end.
+`Manager.Xp` awards XP on the player's own game (amounts are `xp*` fields on `Manager`: kill, cap shot bonus, cap grab, deny, match complete, win); `ProfileData` stores level/XP and is saved by `Data`. Hats (`Core/Hats`, 37, the last at level 40) and faces (`Core/Faces`, 19, the last at level 40) unlock by level and are identified by list index, which is saved and sent over the network, so new entries go at the end.
 
 - Kill streaks (`Core/KillStreaks`): multi-kills within 4 s (DOUBLE … MULTI KILL); streaks every 5 kills (KILLING SPREE, RAMPAGE, UNSTOPPABLE, LEGENDARY); ending a streak of 5+ is a SHUTDOWN (100 XP).
 - Awards (`Core/MatchAwards`): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG; the host counts the inputs in `Manager.Awards`.

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 // step through them) and the open category's settings in a scrolling list of rows on its right:
 //  - GAME: look sensitivity, stick sensitivity, aim sensitivity, field of view; sprint mode, invert Y
 //    and camera effects (screen shake and speed FOV).
-//  - AUDIO & VIDEO: master, effects and music volume; graphics quality and the FPS counter; colours
+//  - AUDIO & VIDEO: master, effects and music volume; graphics quality, frame rate (phones) and the FPS counter; colours
 //    and reduced motion.
 //  - HUD: the crosshair's size, colour, centre dot, spread ticks (dynamic or fixed, gap, thickness)
 //    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
@@ -32,7 +32,7 @@ public class SettingsMenu : MenuPanel
     private Slider xSensSlider, ySensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
     private Text xSensCaption, stickCaption;
-    private Button sprintButton, qualityButton, coloursButton, crosshairColourButton;
+    private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -410,7 +410,7 @@ public class SettingsMenu : MenuPanel
         shakeButton = SwitchSetting(page, "CAMERA EFFECTS", "Screen shake and the view widening with speed", GameSettings.ScreenShake, v => GameSettings.ScreenShake = v);
     }
 
-    // The three volumes; graphics quality and the FPS counter; colours and reduced motion
+    // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion
     private void BuildAudioVideoTab(RectTransform page)
     {
         Section(page, "AUDIO");
@@ -432,6 +432,20 @@ public class SettingsMenu : MenuPanel
                 Changed();
             });
         }, false);
+        if (GameSettings.HasFrameRate)
+        {
+            frameRateButton = SelectorSetting(page, "FRAME RATE", "Higher is smoother but uses more battery and heat", () =>
+            {
+                int[] rates = GameSettings.FrameRates;
+                string[] options = new string[rates.Length];
+                for (int i = 0; i < rates.Length; i++) options[i] = rates[i] + " FPS";
+                OptionPicker.Open(frameRateButton, options, Array.IndexOf(rates, GameSettings.FrameRate), i =>
+                {
+                    GameSettings.FrameRate = rates[i];
+                    Changed();
+                });
+            }, false);
+        }
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
 
@@ -622,6 +636,7 @@ public class SettingsMenu : MenuPanel
         if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";
         UITheme.SetLabel(sprintButton, GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
         UITheme.SetLabel(qualityButton, GameSettings.QualityName.ToUpperInvariant());
+        if (frameRateButton != null) UITheme.SetLabel(frameRateButton, GameSettings.FrameRate + " FPS");
         UITheme.SetLabel(coloursButton, GameSettings.Colourblind ? "COLOUR BLIND" : "STANDARD");
         UITheme.SetLabel(crosshairColourButton, GameSettings.CrosshairColourNames[GameSettings.CrosshairColourIndex]);
         if (crosshairSwatch != null) crosshairSwatch.color = GameSettings.CrosshairColour;

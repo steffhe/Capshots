@@ -4,12 +4,14 @@
 public static class Faces
 {
     public const int Classic = 0, Blushing = 1, Happy = 2, Wink = 3, Sleepy = 4, Visor = 5,
-        Angry = 6, Hearts = 7, Stars = 8, Cyclops = 9, Dots = 10, Sparkle = 11;
+        Angry = 6, Hearts = 7, Stars = 8, Cyclops = 9, Dots = 10, Sparkle = 11,
+        Shades = 12, Scanner = 13, Dizzy = 14, Smirk = 15, Pixel = 16, Glitch = 17, Monocle = 18;
 
     private static readonly string[] names =
     {
         "CLASSIC", "BLUSHING", "HAPPY", "WINK", "SLEEPY", "VISOR",
         "ANGRY", "HEART EYES", "STAR EYES", "CYCLOPS", "DOT EYES", "SPARKLE EYES",
+        "SHADES", "SCANNER", "DIZZY", "SMIRK", "PIXEL EYES", "GLITCH", "MONOCLE",
     };
 
     // The first unlock comes straight away; the rest are spread out between the hats
@@ -17,6 +19,7 @@ public static class Faces
     {
         0, 1, 3, 5, 7, 9,
         11, 14, 17, 20, 23, 26,
+        28, 30, 32, 34, 36, 38, 40,
     };
 
     // Bots show one of the faces unlocked by level 9, like the hats they wear

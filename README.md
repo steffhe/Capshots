@@ -30,7 +30,7 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 - **Movement:** sprint, jump, crouch and slide.
 - **Fair play touches:** smart spawns away from enemies, 3 s spawn protection, health regeneration, simultaneous kills trade.
 - **Maps:** Proving Ground, Downtown, Prototype, Office (breakable glass walls around a courtyard garden) and Test Site 07 (a 1950s desert test town). Vote for the next map after each match.
-- **Progression:** XP and levels saved to your profile, three daily challenges and a weekly one, lifetime stats, kill streaks and multi-kills, match awards and a results screen. 30 hats and 12 drone faces unlock as you level up (**Customize**).
+- **Progression:** XP and levels saved to your profile, three daily challenges and a weekly one, lifetime stats, kill streaks and multi-kills, match awards and a results screen. 37 hats and 19 drone faces unlock as you level up (**Customize**).
 - **Feedback and presentation:** hit markers, cap shot bursts, kill feed, damage direction, death cam and killer spectating, a directed map camera, ragdolls, and sounds and music generated in code.
 - **Settings:** field of view, mouse and stick sensitivity, volumes, graphics quality, key rebinding, invert Y, hold or toggle sprint, camera effects (screen shake and speed FOV), FPS counter and a colour-blind palette.
 - **Input:** keyboard and mouse, gamepads (with light aim assist), and touch controls on phones and tablets. Text chat.

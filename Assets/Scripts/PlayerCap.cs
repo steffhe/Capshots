@@ -8,11 +8,14 @@ using UnityEngine;
 // head, so on a dead player's ragdoll it flies off together with the head (or on its own, on a
 // headshot). Every hat is drawn in shades of one colour: the team colour in Team Deathmatch,
 // otherwise a colour picked from the player's actor number, so every client shows the same colour
-// for the same player without sending anything.
+// for the same player without sending anything. A few parts are fixed gold or white instead.
 public class PlayerCap : MonoBehaviour
 {
-    // Which shade of the hat's colour a part is drawn in
-    private enum Shade { Main, Dark, Light }
+    // Which shade of the hat's colour a part is drawn in; Gold and White are fixed colours (the golden
+    // cap, the astronaut's visor and shell), the same for every player
+    private enum Shade { Main, Dark, Light, Gold, White }
+    private static readonly Color Gold = new Color(1f, 0.76f, 0.24f);
+    private static readonly Color White = new Color(0.93f, 0.94f, 0.96f);
 
     // What a part is made of: a material in Resources/Hats ("Hat" + the name), or the glow
     private enum Surface { Twill, Knit, Felt, Satin, Plastic, Metal, Hammered, Glass, Glow }
@@ -98,6 +101,8 @@ public class PlayerCap : MonoBehaviour
         {
             if (renderers[i] == null) continue;
             Color c = shades[i] == Shade.Dark ? dark : shades[i] == Shade.Light ? light : color;
+            if (!locked && shades[i] == Shade.Gold) c = Gold;
+            else if (!locked && shades[i] == Shade.White) c = White;
             Surface kind = surfaces != null ? surfaces[i] : Surface.Twill;
             if (locked) c.a = LockedAlpha;
             else if (kind == Surface.Glass) c.a = GlassAlpha;
@@ -178,7 +183,241 @@ public class PlayerCap : MonoBehaviour
             case Hats.PlasmaGlobe: BuildPlasmaGlobe(r); break;
             case Hats.Ufo: BuildUfo(r); break;
             case Hats.Atom: BuildAtom(r); break;
+            case Hats.AstronautHelmet: BuildAstronautHelmet(r); break;
+            case Hats.ChefHat: BuildChefHat(r); break;
+            case Hats.PartyHat: BuildPartyHat(r); break;
+            case Hats.KnightHelm: BuildKnightHelm(r); break;
+            case Hats.Satellite: BuildSatellite(r); break;
+            case Hats.RingedPlanet: BuildRingedPlanet(r); break;
+            case Hats.GoldenCap: BuildGoldenCap(r); break;
             default: BuildCap(r, 1f); break;
+        }
+    }
+
+    // An astronaut's helmet: a white shell over the head with a band in the player's colour round
+    // its rim, a gold sun visor raised up over the forehead, a metal ring round the neck, a round
+    // ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
+    private void BuildAstronautHelmet(float r)
+    {
+        surface = Surface.Plastic;
+        Crown(new Vector3(1.16f * r, 1.2f * r, 1.16f * r), Shade.White);
+        Generated("Rim Band", Torus(0.08f), Shade.Main, new Vector3(0f, 0.24f * r, 0f), Vector3.one * (1.14f * r), Vector3.zero, false);
+        // The visor: the front of a slightly bigger dome, hinged back so its edge sits over the face
+        surface = Surface.Metal;
+        Transform hinge = Pivot("Visor Hinge", Vector3.zero, new Vector3(-30f, 0f, 0f));
+        Generated("Visor", DomeSlice(150f), Shade.Gold, Vector3.zero, new Vector3(1.22f * r, 1.26f * r, 1.22f * r), new Vector3(0f, -15f, 0f), false, hinge);
+        Generated("Neck Ring", Torus(0.2f), Shade.Dark, new Vector3(0f, -0.78f * r, 0f), Vector3.one * (0.8f * r), Vector3.zero, false);
+        Generated("Neck Trim", Torus(0.08f), Shade.Main, new Vector3(0f, -0.68f * r, 0f), Vector3.one * (0.86f * r), Vector3.zero, false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            surface = Surface.Plastic;
+            Primitive("Ear Piece", PrimitiveType.Cylinder, Shade.White, new Vector3(1.1f * side * r, 0.05f * r, 0f), new Vector3(0.44f * r, 0.08f * r, 0.44f * r), new Vector3(0f, 0f, 90f), true);
+            Primitive("Ear Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(1.15f * side * r, 0.05f * r, 0f), new Vector3(0.3f * r, 0.04f * r, 0.3f * r), new Vector3(0f, 0f, 90f), false);
+        }
+        surface = Surface.Metal;
+        Primitive("Lamp", PrimitiveType.Cylinder, Shade.Dark, new Vector3(1.12f * r, 0.32f * r, 0.12f * r), new Vector3(0.14f * r, 0.08f * r, 0.14f * r), new Vector3(90f, 0f, 0f), false);
+        surface = Surface.Glow;
+        Renderer lens = Primitive("Lamp Lens", PrimitiveType.Sphere, Shade.Light, new Vector3(1.12f * r, 0.32f * r, 0.2f * r), new Vector3(0.11f * r, 0.11f * r, 0.04f * r), Vector3.zero, false);
+        HatMotion.Add(lens.gameObject, HatMotion.Kind.Flicker, Vector3.up, 3f, 0.04f);
+        surface = Surface.Metal;
+        Primitive("Antenna", PrimitiveType.Cylinder, Shade.Dark, new Vector3(-1.14f * r, 0.5f * r, -0.05f * r), new Vector3(0.025f * r, 0.32f * r, 0.025f * r), new Vector3(0f, 0f, 12f), false);
+        surface = Surface.Glow;
+        Renderer tip = Primitive("Antenna Tip", PrimitiveType.Sphere, Shade.Light, new Vector3(-1.27f * r, 0.81f * r, -0.05f * r), Vector3.one * (0.07f * r), Vector3.zero, false);
+        HatMotion.Add(tip.gameObject, HatMotion.Kind.Blink, Vector3.up, 0.9f, 0.25f);
+    }
+
+    // A chef's toque: a tall pleated white band round the head and a big puffed top billowing out
+    // past it in soft lobes, swaying a little as the player moves; the pleats in the player's colour
+    private void BuildChefHat(float r)
+    {
+        const float sit = 0.25f, band = 0.55f, radius = 1.04f, flare = 1.05f;
+        surface = Surface.Twill;
+        Line(Generated("Band", Frustum(flare, false), Shade.White, new Vector3(0f, sit * r, 0f), new Vector3(radius * r, band * r, radius * r), Vector3.zero, true), Frustum(flare, false, true));
+        Ribs("Pleat", Shade.Main, sit * r, radius * r, flare, band * r, 18, 0.045f * r, null, true);
+        // A ragdoll's puff stays put: its colliders can't move inside the falling hat
+        Transform puff = transform;
+        Vector3 at = new Vector3(0f, (sit + band) * r, 0f);
+        if (!solid)
+        {
+            puff = Pivot("Puff", at);
+            HatDangle.Add(puff.gameObject, Vector3.up, 0.9f * r, 1100f, 0f, 8f);
+            at = Vector3.zero;
+        }
+        Primitive("Puff", PrimitiveType.Sphere, Shade.White, at + Vector3.up * (0.42f * r), new Vector3(2.3f * r, 1.05f * r, 2.3f * r), Vector3.zero, true, puff);
+        for (int i = 0; i < 7; i++)
+        {
+            float a = 2f * Mathf.PI * i / 7f;
+            Primitive("Puff Lobe", PrimitiveType.Sphere, Shade.White, at + new Vector3(Mathf.Cos(a) * 0.68f * r, 0.5f * r, Mathf.Sin(a) * 0.68f * r), new Vector3(0.95f * r, 0.85f * r, 0.95f * r), Vector3.zero, false, puff);
+        }
+        Primitive("Puff Top", PrimitiveType.Sphere, Shade.White, at + Vector3.up * (0.82f * r), new Vector3(1.25f * r, 0.7f * r, 1.25f * r), Vector3.zero, false, puff);
+    }
+
+    // A party hat: a striped cone worn at a jaunty angle, with confetti dots that twinkle and a
+    // fluffy pom-pom on its point that bounces as the player moves
+    private void BuildPartyHat(float r)
+    {
+        const float radius = 0.56f, height = 1.3f;
+        Transform hat = Pivot("Tilt", new Vector3(0.16f * r, 0.74f * r, 0f), new Vector3(0f, 0f, -14f));
+        surface = Surface.Plastic;
+        Generated("Cone", Frustum(0.04f, true), Shade.Main, Vector3.zero, new Vector3(radius * r, height * r, radius * r), Vector3.zero, true, hat);
+        for (int i = 0; i < 3; i++)
+        {
+            float from = (0.08f + 0.27f * i) * height * r;
+            Stripe("Stripe", Shade.Light, 0f, radius * r, 0.04f, height * r, from, from + 0.09f * height * r, 1f, hat);
+        }
+        Generated("Edge", Torus(0.08f), Shade.Dark, new Vector3(0f, 0.01f * r, 0f), Vector3.one * (radius * 1.02f * r), Vector3.zero, false, hat);
+        // Confetti between the stripes, round the cone
+        surface = Surface.Glow;
+        for (int i = 0; i < 9; i++)
+        {
+            float h = (0.2f + 0.27f * (i % 3)) * height;
+            float a = (i * 137f + 20f) * Mathf.Deg2Rad;
+            float at = radius * (1f - 0.96f * h / height) * 1.03f;
+            Renderer dot = Primitive("Confetti", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Dark, new Vector3(Mathf.Cos(a) * at * r, h * r, Mathf.Sin(a) * at * r), new Vector3(0.07f * r, 0.07f * r, 0.03f * r), new Vector3(0f, -a * Mathf.Rad2Deg + 90f, 0f), false, hat);
+            HatMotion.Add(dot.gameObject, HatMotion.Kind.Twinkle, Vector3.up, 0.7f + 0.13f * i, 0.5f);
+        }
+        surface = Surface.Knit;
+        Transform pom = Pivot("Pom-pom", new Vector3(0f, height * r, 0f), Vector3.zero, hat);
+        HatDangle.Add(pom.gameObject, Vector3.up, 0.15f * r, 600f, 0.15f, 6f);
+        Primitive("Pom", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.12f * r, 0f), Vector3.one * (0.3f * r), Vector3.zero, false, pom);
+        for (int i = 0; i < 8; i++)
+        {
+            Primitive("Tuft", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.12f * r, 0f) + Fibonacci(i, 8) * (0.12f * r), Vector3.one * (0.14f * r), Vector3.zero, false, pom);
+        }
+        StillBox(new Vector3(0.3f * r, 1.5f * r, 0f), new Vector3(0.4f * r, 0.4f * r, 0.4f * r));
+    }
+
+    // A knight's open-faced helm: a tall hammered dome with a crest ridge, a riveted rim, a short
+    // nose guard, cheek guards down each side, and a feather plume on top that sways
+    private void BuildKnightHelm(float r)
+    {
+        surface = Surface.Hammered;
+        Crown(new Vector3(1.1f * r, 1.32f * r, 1.1f * r));
+        Seams(r, 1.1f, 1, Shade.Light, 1.32f / 1.1f);
+        surface = Surface.Metal;
+        Generated("Rim", Torus(0.09f), Shade.Light, new Vector3(0f, 0.26f * r, 0f), Vector3.one * (1.08f * r), Vector3.zero, false);
+        for (int i = 0; i < 14; i++)
+        {
+            float a = 2f * Mathf.PI * i / 14f;
+            Primitive("Rivet", PrimitiveType.Sphere, Shade.Dark, new Vector3(Mathf.Cos(a) * 1.13f * r, 0.26f * r, Mathf.Sin(a) * 1.13f * r), Vector3.one * (0.06f * r), Vector3.zero, false);
+        }
+        // The nose guard, stopping above the eyes' middle, and the cheek guards
+        surface = Surface.Hammered;
+        Primitive("Nose Guard", PrimitiveType.Cube, Shade.Main, new Vector3(0f, 0.2f * r, 1.1f * r), new Vector3(0.1f * r, 0.36f * r, 0.05f * r), new Vector3(-12f, 0f, 0f), false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Primitive("Cheek Guard", PrimitiveType.Cube, Shade.Main, new Vector3(0.96f * side * r, -0.12f * r, 0.32f * r), new Vector3(0.06f * r, 0.62f * r, 0.5f * r), new Vector3(6f, -24f * side, 0f), true);
+            Primitive("Cheek Rivet", PrimitiveType.Sphere, Shade.Light, new Vector3(1.0f * side * r, -0.12f * r, 0.36f * r), Vector3.one * (0.06f * r), Vector3.zero, false);
+        }
+        // The plume, rising from a socket on top and curving back
+        surface = Surface.Metal;
+        Primitive("Plume Socket", PrimitiveType.Cylinder, Shade.Light, new Vector3(0f, 1.32f * r, -0.08f * r), new Vector3(0.12f * r, 0.06f * r, 0.12f * r), Vector3.zero, false);
+        Transform plume = Pivot("Plume", new Vector3(0f, 1.36f * r, -0.08f * r));
+        HatDangle.Add(plume.gameObject, Vector3.up, 0.6f * r, 700f, 0.1f, 6f);
+        surface = Surface.Felt;
+        for (int i = 0; i < 6; i++)
+        {
+            float t = i / 5f;
+            Vector3 at = new Vector3(0f, (0.12f + 0.42f * t - 0.12f * t * t) * r, -(0.05f + 0.5f * t * t) * r);
+            Primitive("Feather", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Main : Shade.Light, at, new Vector3(0.14f * r, 0.36f * r, 0.18f * r), new Vector3(-20f - 60f * t, 0f, 0f), false, plume);
+        }
+        StillBox(new Vector3(0f, 1.7f * r, -0.3f * r), new Vector3(0.2f * r, 0.6f * r, 0.7f * r));
+    }
+
+    // A little satellite floating over the head: a gold foil body, two solar panel wings on booms
+    // that tilt slowly back and forth, a dish on the front and a blinking beacon on top; the whole
+    // satellite bobs and slowly turns
+    private void BuildSatellite(float r)
+    {
+        const float height = 1.6f;
+        Transform sat = Pivot("Satellite", new Vector3(0f, height * r, 0f));
+        HatMotion.Add(sat.gameObject, HatMotion.Kind.Bob, Vector3.up, 0.5f, 0.05f * r);
+        Transform turn = Pivot("Turn", Vector3.zero, Vector3.zero, sat);
+        HatMotion.Add(turn.gameObject, HatMotion.Kind.Spin, Vector3.up, 18f);
+        surface = Surface.Hammered;
+        Primitive("Body", PrimitiveType.Cube, Shade.Gold, Vector3.zero, new Vector3(0.36f * r, 0.36f * r, 0.42f * r), Vector3.zero, false, turn);
+        surface = Surface.Metal;
+        for (int end = -1; end <= 1; end += 2)
+        {
+            Primitive("Frame", PrimitiveType.Cube, Shade.Dark, new Vector3(0f, 0.19f * end * r, 0f), new Vector3(0.4f * r, 0.03f * r, 0.46f * r), Vector3.zero, false, turn);
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Primitive("Boom", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0.28f * side * r, 0f, 0f), new Vector3(0.035f * r, 0.1f * r, 0.035f * r), new Vector3(0f, 0f, 90f), false, turn);
+            Transform wing = Pivot("Wing", new Vector3(0.38f * side * r, 0f, 0f), Vector3.zero, turn);
+            HatMotion.Add(wing.gameObject, HatMotion.Kind.Sweep, Vector3.right, 0.25f, 25f);
+            surface = Surface.Plastic;
+            Primitive("Panel", PrimitiveType.Cube, Shade.Main, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.02f * r, 0.34f * r), Vector3.zero, false, wing);
+            for (int k = 1; k <= 3; k++)
+            {
+                Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3((0.02f + 0.16f * k) * side * r, 0f, 0f), new Vector3(0.015f * r, 0.026f * r, 0.34f * r), Vector3.zero, false, wing);
+            }
+            Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.026f * r, 0.015f * r), Vector3.zero, false, wing);
+            surface = Surface.Metal;
+        }
+        // The dish, open to the front, with its feed on a short stalk
+        Generated("Dish", Dome(), Shade.Light, new Vector3(0f, 0f, 0.36f * r), new Vector3(0.24f * r, 0.09f * r, 0.24f * r), new Vector3(-90f, 0f, 0f), false, turn);
+        Primitive("Feed", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, 0f, 0.36f * r), new Vector3(0.02f * r, 0.07f * r, 0.02f * r), new Vector3(90f, 0f, 0f), false, turn);
+        Primitive("Beacon Stalk", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, 0.26f * r, -0.1f * r), new Vector3(0.02f * r, 0.06f * r, 0.02f * r), Vector3.zero, false, turn);
+        surface = Surface.Glow;
+        Renderer beacon = Primitive("Beacon", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.34f * r, -0.1f * r), Vector3.one * (0.07f * r), Vector3.zero, false, turn);
+        HatMotion.Add(beacon.gameObject, HatMotion.Kind.Blink, Vector3.up, 1.1f, 0.2f);
+        StillBox(new Vector3(0f, height * r, 0f), new Vector3(1.6f * r, 0.5f * r, 0.9f * r));
+    }
+
+    // A small ringed planet floating over the head, tilted, turning, with cloud bands and a storm,
+    // two flat rings round it and a little moon going round
+    private void BuildRingedPlanet(float r)
+    {
+        const float height = 1.65f, size = 0.42f;
+        Transform planet = Pivot("Planet", new Vector3(0f, height * r, 0f), new Vector3(0f, 0f, 18f));
+        HatMotion.Add(planet.gameObject, HatMotion.Kind.Bob, Vector3.up, 0.45f, 0.04f * r);
+        Transform spin = Pivot("Spin", Vector3.zero, Vector3.zero, planet);
+        HatMotion.Add(spin.gameObject, HatMotion.Kind.Spin, Vector3.up, 25f);
+        surface = Surface.Plastic;
+        Primitive("Globe", PrimitiveType.Sphere, Shade.Main, Vector3.zero, Vector3.one * (2f * size * r), Vector3.zero, false, spin);
+        float[] bands = { -0.55f, -0.2f, 0.25f, 0.6f };
+        for (int i = 0; i < bands.Length; i++)
+        {
+            float y = bands[i] * size;
+            Generated("Band", Torus(0.12f), i % 2 == 0 ? Shade.Light : Shade.Dark, new Vector3(0f, y * r, 0f), Vector3.one * (Mathf.Sqrt(size * size - y * y) * r), Vector3.zero, false, spin);
+        }
+        Vector3 storm = new Vector3(0.6f, -0.35f, 0.72f).normalized * (size * 0.97f * r);
+        Primitive("Storm", PrimitiveType.Sphere, Shade.Light, storm, new Vector3(0.16f * r, 0.08f * r, 0.16f * r), Quaternion.FromToRotation(Vector3.up, storm).eulerAngles, false, spin);
+        // The rings: flattened tori, tipped a little further than the planet
+        Transform rings = Pivot("Rings", Vector3.zero, new Vector3(12f, 0f, 0f), planet);
+        Generated("Ring", Torus(0.22f), Shade.Light, Vector3.zero, new Vector3(0.82f * r, 0.06f * r, 0.82f * r), Vector3.zero, false, rings);
+        Generated("Ring", Torus(0.12f), Shade.Dark, Vector3.zero, new Vector3(0.64f * r, 0.05f * r, 0.64f * r), Vector3.zero, false, rings);
+        // The moon, on a tilted orbit
+        Transform orbit = Pivot("Moon Orbit", Vector3.zero, new Vector3(-25f, 0f, 0f), planet);
+        orbit.gameObject.AddComponent<HatSpinner>().SetSteady(70f);
+        surface = Surface.Hammered;
+        Primitive("Moon", PrimitiveType.Sphere, Shade.Light, new Vector3(1.0f * r, 0f, 0f), Vector3.one * (0.13f * r), Vector3.zero, false, orbit);
+        StillBox(new Vector3(0f, height * r, 0f), Vector3.one * (1.8f * r));
+    }
+
+    // The golden cap, the last hat: the starting cap in polished gold, its seams, stitching, button
+    // and a star badge in the player's colour, with glints running over it
+    private void BuildGoldenCap(float r)
+    {
+        surface = Surface.Metal;
+        Crown(Vector3.one * (1.07f * r), Shade.Gold);
+        Seams(r, 1.07f, 3, Shade.Main);
+        Primitive("Brim", PrimitiveType.Cylinder, Shade.Gold, new Vector3(0f, 0.25f * r, 1.05f * r), new Vector3(1.4f * r, 0.035f * r, 1.4f * r), new Vector3(8f, 0f, 0f), true);
+        Generated("Stitching", Torus(0.025f), Shade.Main, new Vector3(0f, 0.25f * r, 1.05f * r) + Quaternion.Euler(8f, 0f, 0f) * new Vector3(0f, 0.04f * r, 0f), new Vector3(0.58f * r, 0.58f * r, 0.58f * r), new Vector3(8f, 0f, 0f), false);
+        Primitive("Button", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, 1.08f * r, 0f), new Vector3(0.2f * r, 0.12f * r, 0.2f * r), Vector3.zero, false);
+        SurfacePrint.Map panel = OnEllipsoid(Vector3.zero, Vector3.one * (1.07f * r), Quaternion.Euler(48f, 0f, 0f) * Vector3.up);
+        Print("Badge", Shade.Main, panel, SurfacePrint.Ellipse(0.38f, 0.38f));
+        Print("Badge Star", Shade.Gold, panel, SurfacePrint.Star(5, 0.15f, 0.065f), 1);
+        Vector3 back = new Vector3(0f, 0f, -1f);
+        Primitive("Gap", PrimitiveType.Sphere, Shade.Dark, new Vector3(0f, 0.23f * r, 0f) + back * (1.02f * r), new Vector3(0.44f * r, 0.3f * r, 0.08f * r), Vector3.zero, false);
+        Primitive("Strap", PrimitiveType.Cube, Shade.Gold, new Vector3(0f, 0.27f * r, 0f) + back * (1.04f * r), new Vector3(0.5f * r, 0.06f * r, 0.03f * r), Vector3.zero, false);
+        surface = Surface.Glow;
+        Vector3[] glints = { new Vector3(0.5f, 0.75f, 0.35f), new Vector3(-0.6f, 0.6f, -0.3f), new Vector3(0.1f, 0.85f, -0.5f), new Vector3(-0.3f, 0.7f, 0.6f) };
+        for (int i = 0; i < glints.Length; i++)
+        {
+            Renderer glint = Primitive("Glint", PrimitiveType.Sphere, Shade.Gold, glints[i].normalized * (1.09f * r), Vector3.one * (0.05f * r), Vector3.zero, false);
+            HatMotion.Add(glint.gameObject, HatMotion.Kind.Twinkle, Vector3.up, 0.9f + 0.2f * i, 0.7f);
         }
     }
 
@@ -1376,9 +1615,9 @@ public class PlayerCap : MonoBehaviour
 
     // The dome most hats are built on, hugging the top of the head. On a ragdoll its collider is a
     // coarser convex copy: a convex collider's hull must stay small, and nobody sees it.
-    private void Crown(Vector3 scale)
+    private void Crown(Vector3 scale, Shade shade = Shade.Main)
     {
-        Renderer crown = Generated("Crown", Dome(), Shade.Main, Vector3.zero, scale, Vector3.zero, false);
+        Renderer crown = Generated("Crown", Dome(), shade, Vector3.zero, scale, Vector3.zero, false);
         Line(crown, LiningDome());
         if (solid)
         {
