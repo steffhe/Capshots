@@ -17,7 +17,7 @@ public partial class Launcher
     private Text lifetimeLine;
     private Button rejoinButton;
 
-    private const float ChallengeRowHeight = 46f, ChallengeHeaderHeight = 46f;
+    private const float ChallengeRowHeight = 48f, ChallengeHeaderHeight = 46f;
 
     private void BuildChallengesCard()
     {
@@ -48,14 +48,14 @@ public partial class Launcher
         for (int i = 0; i < rows; i++)
         {
             float top = ChallengeHeaderHeight + i * ChallengeRowHeight;
-            Text title = UITheme.NewText("Title", challengesCard, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+            Text title = UITheme.NewText("Title", challengesCard, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
             title.supportRichText = true;
-            RowInset(title.rectTransform, top, 20f, 18f, 125f);
-            Text count = UITheme.NewText("Count", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
+            RowInset(title.rectTransform, top, 22f, 18f, 150f);
+            Text count = UITheme.NewText("Count", challengesCard, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleRight);
             count.supportRichText = true;
-            RowInset(count.rectTransform, top, 20f, 18f, 16f);
+            RowInset(count.rectTransform, top, 22f, 18f, 16f);
             Image track = UITheme.NewImage("Track", challengesCard, UITheme.Track, 4f);
-            RowInset(track.rectTransform, top + 25f, 8f, 18f, 16f);
+            RowInset(track.rectTransform, top + 27f, 8f, 18f, 16f);
             Image fill = UITheme.NewImage("Fill", track.transform, i < ChallengeRules.DailyCount ? UITheme.Accent : UITheme.Reward, 3f);
             UITheme.Stretch(fill.rectTransform);
             challengeTitles[i] = title;
