@@ -55,7 +55,7 @@ A persistent top bar (wordmark, PLAY / CUSTOMIZE / SETTINGS tabs, profile with l
 
 ### Customize (`CustomizeMenu`)
 
-Tabs HATS / FACES / WEAPON (LB / RB), each a scrolling grid of cards; hats and faces use three columns. Card states: available, hovered (previews on the live drone), selected (keyboard / controller focus), EQUIPPED (cyan), PREVIEW (a locked item pinned on the drone), LVL n (locked, dimmed; preview only, `MenuRules.CanEquip` blocks equipping), NEW (gold, unlocked since last opened). Weapon cards show the gun's own image and a stats line. Hat and face cards rely on the labelled live 3D drone rather than rendered thumbnails (those are built in 3D by `PlayerCap` / `DroneBody`).
+Tabs HATS / FACES / WEAPON (LB / RB), each a scrolling grid of cards; hats and faces use three columns. Card states: available, hovered (previews on the live drone), selected (keyboard / controller focus), EQUIPPED (cyan), PREVIEW (a locked item pinned on the drone), LVL n (locked, dimmed; preview only, `MenuRules.CanEquip` blocks equipping), NEW (gold, unlocked since last opened). On the menu's drone, a locked hat previews as a see-through grey ghost, and a locked face as a dim grey hologram on the screen that pulses slowly (`DroneBody.SetFace(face, lockedPreview)`). The label under the model reads LOCKED PREVIEW · LVL n, dimmed, instead of PREVIEW. Weapon cards show the gun's own image and a stats line. Hat and face cards rely on the labelled live 3D drone rather than rendered thumbnails (those are built in 3D by `PlayerCap` / `DroneBody`).
 
 ### Pause menu (`Pause`, `UITheme.StylePause`)
 

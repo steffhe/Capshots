@@ -395,6 +395,14 @@ public class CustomizeMenu : MenuPanel
 
     private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level);
 
+    // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
+    private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
+    {
+        if (equipped) return "  ·  EQUIPPED";
+        if (unlocked) return "  ·  PREVIEW";
+        return $"  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED PREVIEW  ·  LVL {unlockLevel}</color>";
+    }
+
     // An unlocked hat is put on; a locked one is previewed (in the main menu), and stays previewed
     private void ClickHat(int hat)
     {
@@ -440,7 +448,7 @@ public class CustomizeMenu : MenuPanel
     {
         int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
         previewedFace = index >= 0 ? index : fallback;
-        Launcher.PreviewFace(previewedFace);
+        Launcher.PreviewFace(previewedFace, !Faces.IsUnlocked(previewedFace, Launcher.myProfile.level));
         Refresh();
     }
 
@@ -518,12 +526,12 @@ public class CustomizeMenu : MenuPanel
             if (currentTab == HatsTab)
             {
                 int shown = previewing >= 0 ? previewing : worn;
-                previewLabel.text = Hats.Name(shown) + (shown == worn ? "  ·  EQUIPPED" : "  ·  PREVIEW");
+                previewLabel.text = Hats.Name(shown) + PreviewState(shown == worn, IsUnlocked(shown), Hats.UnlockLevel(shown));
             }
             else if (currentTab == FacesTab)
             {
                 int shown = previewedFace >= 0 ? previewedFace : face;
-                previewLabel.text = Faces.Name(shown) + (shown == face ? "  ·  EQUIPPED" : "  ·  PREVIEW");
+                previewLabel.text = Faces.Name(shown) + PreviewState(shown == face, Faces.IsUnlocked(shown, level), Faces.UnlockLevel(shown));
             }
             else previewLabel.text = slot >= 0 && weapon != null && slot < weapon.loadout.Length
                 ? weapon.loadout[slot].gunName.ToUpperInvariant() + "  ·  EQUIPPED" : "PLAYER PREVIEW";

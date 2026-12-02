@@ -133,8 +133,7 @@ public class DroneBody : MonoBehaviour
         Color eye = Color.Lerp(color, Color.white, 0.65f);
         eyeColor = eye;
         // A ragdoll's X-eyes glow just like living eyes
-        Paint(eyes, eye, eye * EyeGlow);
-        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+        PaintFaceInk();
     }
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -190,9 +189,31 @@ public class DroneBody : MonoBehaviour
 
     private float damageFlicker = 1f;
 
+    // A locked face being looked at in Customize (SetFace): shown as a dim grey hologram of itself that
+    // pulses slowly, like a locked hat's grey ghost, so it never looks equipped
+    private bool lockedPreview;
+    private static readonly Color PreviewInk = new Color(0.62f, 0.64f, 0.68f);
+    private const float PreviewGlow = 0.35f;
+
+    // The face's glowing ink (eyes and other lit shapes) and blush, at strength (a damage flicker)
+    private void PaintFaceInk(float strength = 1f)
+    {
+        if (block == null) return;
+        if (lockedPreview)
+        {
+            float pulse = GameSettings.ReducedMotion ? 1f : 0.75f + 0.25f * Mathf.Sin(Time.time * 2.4f);
+            Paint(eyes, PreviewInk, PreviewInk * (EyeGlow * PreviewGlow * pulse));
+            Paint(blush, PreviewInk * 0.7f, Color.black);
+            return;
+        }
+        Paint(eyes, eyeColor, eyeColor * (EyeGlow * strength));
+        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+    }
+
     private void UpdateDamage(float time)
     {
         if (block == null) return;
+        if (lockedPreview) PaintFaceInk();
 
         if (hitFlash > 0f)
         {
@@ -208,7 +229,7 @@ public class DroneBody : MonoBehaviour
             // Lights mostly on, cutting out for a frame or two more often the worse it gets
             damageFlicker = Random.value < 0.05f + 0.2f * hurt ? Random.Range(0.05f, 0.3f) : 1f;
             Paint(lights, accent, accent * (LightGlow * damageFlicker));
-            Paint(eyes, eyeColor, eyeColor * (EyeGlow * Mathf.Max(0.25f, damageFlicker)));
+            PaintFaceInk(Mathf.Max(0.25f, damageFlicker));
             flickering = true;
 
             if (showSparks && collar != null && collar.gameObject.activeInHierarchy && time >= nextDamageSpark)
@@ -223,7 +244,7 @@ public class DroneBody : MonoBehaviour
             flickering = false;
             damageFlicker = 1f;
             Paint(lights, accent, accent * LightGlow);
-            Paint(eyes, eyeColor, eyeColor * EyeGlow);
+            PaintFaceInk();
         }
     }
 
@@ -408,12 +429,16 @@ public class DroneBody : MonoBehaviour
 
     private void OnDisable() => living.Remove(this);
 
-    // Shows a different face (see Faces). A dead drone keeps its X-es.
-    public void SetFace(int face)
+    // Shows a different face (see Faces). A dead drone keeps its X-es. lockedPreview: a locked face
+    // being looked at in Customize, drawn as a dim grey hologram (PaintFaceInk).
+    public void SetFace(int face, bool lockedPreview = false)
     {
         if (!Faces.IsValid(face)) face = Faces.Classic;
-        if (face == currentFace || faceRoot == null) return;
-        BuildFace(face);
+        bool lockChanged = lockedPreview != this.lockedPreview;
+        this.lockedPreview = lockedPreview;
+        if (faceRoot == null) return;
+        if (face != currentFace) BuildFace(face);
+        else if (lockChanged) PaintFaceInk();
     }
 
     // A wince, after a hit
@@ -504,9 +529,8 @@ public class DroneBody : MonoBehaviour
         darkParts = darkList.ToArray();
         blush = blushList.ToArray();
         if (block == null) block = new MaterialPropertyBlock();
-        Paint(eyes, eyeColor, eyeColor * EyeGlow);
         Paint(darkParts, VisorColor, Color.black);
-        Paint(blush, BlushColor, dead ? Color.black : BlushColor * 0.6f);
+        PaintFaceInk();
         return parts;
     }
 
