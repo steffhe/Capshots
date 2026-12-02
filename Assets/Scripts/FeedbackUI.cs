@@ -71,7 +71,7 @@ public class FeedbackUI : MonoBehaviour
     private const float DamageIndicatorMerge = 35f;
 
     // This frame's confirmed hits, merged and shown once in LateUpdate
-    private bool pendingHit, pendingHead, pendingKill, pendingCapshotKill, pendingShield;
+    private bool pendingHit, pendingHead, pendingKill, pendingCapshotKill, pendingShield, pendingSnatch;
     private float pendingStrength;
     // When the last kill sound played (unscaled), so the kill feed's fallback never doubles it
     private float lastKillSoundAt = -10f;
@@ -346,8 +346,11 @@ public class FeedbackUI : MonoBehaviour
     // The host confirmed the local player hurt someone (Weapon.RPC_HitConfirm): headshot means a cap
     // shot (ShotRules.IsCapshot), strength is the hit's share of the target's health, 0 to 1. Shown
     // in LateUpdate, merged with any other hit confirmed this frame.
-    public static void ConfirmHit(bool headshot, bool killed, float strength)
+    // snatch: the hit was a cap snatched from behind (Weapon.Snatch), a kill shown like a cap shot kill
+    // with its own stamp title
+    public static void ConfirmHit(bool headshot, bool killed, float strength, bool snatch = false)
     {
+        headshot |= snatch;
         CombatEvents++;
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -355,6 +358,7 @@ public class FeedbackUI : MonoBehaviour
         ui.pendingHead |= headshot;
         ui.pendingKill |= killed;
         ui.pendingCapshotKill |= killed && headshot;
+        ui.pendingSnatch |= killed && snatch;
         ui.pendingStrength = Mathf.Max(ui.pendingStrength, Mathf.Clamp01(strength));
     }
 
@@ -372,7 +376,7 @@ public class FeedbackUI : MonoBehaviour
         // One marker and one sound for everything confirmed this frame, the strongest winning
         HudRules.HitTier tier = HudRules.TierFor(pendingHit, pendingHead, pendingKill, pendingCapshotKill);
         HudFeedback.HitMarker(tier, pendingStrength);
-        if (pendingKill) HudFeedback.Confirmed(pendingCapshotKill, true);
+        if (pendingKill) HudFeedback.Confirmed(pendingCapshotKill, true, pendingSnatch);
 
         if (pendingKill) PlayKillSound(pendingCapshotKill);
         else if (pendingHit)
@@ -384,7 +388,7 @@ public class FeedbackUI : MonoBehaviour
         }
         else Play(shieldClip, 0.14f);
 
-        pendingHit = pendingHead = pendingKill = pendingCapshotKill = pendingShield = false;
+        pendingHit = pendingHead = pendingKill = pendingCapshotKill = pendingShield = pendingSnatch = false;
         pendingStrength = 0f;
     }
 
@@ -400,12 +404,14 @@ public class FeedbackUI : MonoBehaviour
     // the crosshair (nearby kills list their names and total XP together). The kill sound came with the
     // hit confirmation; it plays here only if that couldn't arrive because the local player's body is
     // gone (died in the same moment, or a grenade thrown before dying), and not twice in a row.
-    public static void KillAnnounced(string victimName, bool capshot, int xp)
+    public static void KillAnnounced(string victimName, bool capshot, int xp, bool snatch = false)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
+        // A snatched cap gets the Capshot treatment (stamp, gold, sound) under its own title
+        capshot |= snatch;
         if (HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
-        if (capshot ? HudFeedback.CapshotNamed(victimName, xp) : HudFeedback.JoinCapshot(victimName, xp))
+        if (capshot ? HudFeedback.CapshotNamed(victimName, xp, snatch) : HudFeedback.JoinCapshot(victimName, xp))
         {
             ui.HideEliminated();
             return;

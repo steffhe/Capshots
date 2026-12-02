@@ -15,8 +15,8 @@ public static class SnatchRules
     public const float Cooldown = 1.2f;
     public const int ShoveDamage = 120;
     // The shoved body's push away from the attacker, and up off the ground so it carries (m/s)
-    public const float ShoveSpeed = 9f;
-    public const float ShoveLift = 4f;
+    public const float ShoveSpeed = 16f;
+    public const float ShoveLift = 5.5f;
 
     // The target's body is within reach and in the view of an attacker looking attackerYaw degrees
     public static bool InReach(Vector3 attackerPosition, float attackerYaw, Vector3 targetPosition)

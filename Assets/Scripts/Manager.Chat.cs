@@ -69,7 +69,7 @@ public partial class Manager
             }
 
             // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
-            FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp);
+            FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp, weapon == SnatchWeaponName);
         }
 
         if (victim == me)
