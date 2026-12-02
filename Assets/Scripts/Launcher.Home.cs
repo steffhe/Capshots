@@ -11,7 +11,8 @@ using UnityEngine.UI;
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
 //    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
 //    a browser by MainMenu).
-//  - A controller starts on Quick Play (MenuNavigation), and B goes back from the other tabs.
+//  - A controller starts on Quick Play (MenuNavigation), B goes back from the other tabs, and LT / RT
+//    switch between PLAY, CUSTOMIZE and SETTINGS.
 // The scene's own column buttons (Room List, Create, the copies made by CreateColumnButton) are
 // kept, inactive, under "Templates": the Settings and Customize panels are built from copies of them.
 public partial class Launcher
@@ -261,9 +262,10 @@ public partial class Launcher
         if (menuHints == null) return;
         var select = new MenuInputHints.Hint("ENTER", "A", "SELECT");
         var back = new MenuInputHints.Hint("ESC", "B", "BACK");
-        if (home) menuHints.Set(select);
-        else if (screen == 2) menuHints.Set(select, new MenuInputHints.Hint("", "LB / RB", "TABS"), back);
-        else menuHints.Set(select, back);
+        var pages = new MenuInputHints.Hint("", "LT / RT", "MENU");
+        if (home) menuHints.Set(select, pages);
+        else if (screen == 1 || screen == 2) menuHints.Set(select, new MenuInputHints.Hint("", "LB / RB", "TABS"), pages, back);
+        else menuHints.Set(select, pages, back);
     }
 
     #endregion
@@ -284,6 +286,7 @@ public partial class Launcher
 
         InputField nameInput = null;
         Text error = null;
+        Button randomName = null;
         if (needsName)
         {
             Image field = UITheme.NewImage("Username", content, UITheme.Field, 8f);
@@ -299,6 +302,9 @@ public partial class Launcher
 
             error = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft, 22f);
             nameInput.onValueChanged.AddListener(_ => error.text = "");
+            // A made-up name, so the dialog can be finished with only a controller
+            InputField input = nameInput;
+            randomName = UITheme.NewButton(content, "RANDOM NAME", UITheme.ButtonStyle.Ghost, () => input.text = RandomUsername(), UITheme.MenuLabelSize, 40f);
         }
 
         void Complete(bool startRange)
@@ -349,11 +355,14 @@ public partial class Launcher
 
         // Navigation stays inside the dialog (MenuNavigation's modal scope); top to bottom
         Selectable first = nameInput != null ? nameInput : (Selectable)range;
+        Selectable belowName = randomName != null ? randomName : range != null ? range : (Selectable)play;
         if (nameInput != null)
-            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = range != null ? range : play };
+            nameInput.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = belowName };
+        if (randomName != null)
+            randomName.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnDown = range != null ? range : play };
         if (range != null)
-            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = nameInput, selectOnDown = play };
-        play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = range != null ? range : (Selectable)nameInput };
+            range.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = randomName != null ? randomName : (Selectable)nameInput, selectOnDown = play };
+        play.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = range != null ? range : randomName != null ? randomName : (Selectable)nameInput };
 
         TabCloseAll();
         MenuNavigation.Focus(range != null ? range : first != null ? first : play);
@@ -514,6 +523,15 @@ public partial class Launcher
             if (newCosmeticsTag.gameObject.activeSelf != fresh) newCosmeticsTag.gameObject.SetActive(fresh);
         }
 
+        // LT / RT step through the top bar's PLAY / CUSTOMIZE / SETTINGS (the room list and create tab
+        // count as PLAY), unless a dialog or option list is open
+        if (screen >= 0 && topNav != null && !OptionPicker.Showing && !MenuDialog.IsOpen && MenuNavigation.Modal == null)
+        {
+            UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
+            int step = pad == null ? 0 : pad.leftTrigger.wasPressedThisFrame ? -1 : pad.rightTrigger.wasPressedThisFrame ? 1 : 0;
+            if (step != 0) OnTopNav(MenuRules.StepTab(screen == 3 ? 0 : screen, step, topNav.Buttons.Count));
+        }
+
         // Back to the front page from the room list or the create tab: Esc, or a controller's B
         if (screen == 3 && !OptionPicker.Showing && !MenuDialog.IsOpen)
         {
@@ -522,6 +540,10 @@ public partial class Launcher
             if (escape || MenuNavigation.TakeBack()) TabOpenMain();
         }
     }
+
+    // A made-up username for the welcome dialog's RANDOM NAME: a word and a number
+    private static readonly string[] nameWords = { "Hover", "Volt", "Rotor", "Pixel", "Comet", "Nova", "Orbit", "Bolt", "Cosmo", "Turbo", "Echo", "Zap" };
+    private static string RandomUsername() => nameWords[Random.Range(0, nameWords.Length)] + Random.Range(10, 1000);
 
     private bool AnyFieldFocused()
     {
