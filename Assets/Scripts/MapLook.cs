@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
 // round, a huge Earth below the horizon on the side away from the sun, earthshine from below, and the
 // platform's structure built round the arena (OrbitalPlatform). Test Site 07 keeps the day, with a
-// rocket launch complex out on its eastern flats (LaunchSite). Overrides each scene's own Lighting settings, so
+// rocket launch complex out on its eastern flats, and Downtown a distant rocket east of town (LaunchSite). Overrides each scene's own Lighting settings, so
 // they don't need editing. The main menu's lunar station backdrop (MenuStation) borrows the Moon look
 // through ApplyMenuMoon. Local and cosmetic, on every peer; nothing here is networked.
 public static class MapLook
@@ -32,8 +32,8 @@ public static class MapLook
         public float exposure;
         public bool moon;
         public bool orbit;
-        // Test Site 07's launch complex on the flats (LaunchSite)
-        public bool launchSite;
+        // A rocket launch complex in the backdrop (LaunchSite): the full one, or a distant rocket
+        public bool launchSite, distantRocket;
     }
 
     // The shared day: palette sky (Haze horizon, muted blue top, Slate below), a warm-neutral sun
@@ -107,6 +107,7 @@ public static class MapLook
                 return true;
             case "Downtown":
                 preset = Day();
+                preset.distantRocket = true;
                 return true;
             case "Test Site 07":
                 preset = Day();
@@ -186,7 +187,10 @@ public static class MapLook
         CreateVolume(scene, p.exposure);
         if (buildSurface) MoonSurface.Build(scene);
         if (p.orbit) OrbitalPlatform.Build(scene);
-        if (p.launchSite) LaunchSite.Build(scene);
+        // Test Site 07: on its own flats, as it is. Downtown: out of town to the east, turned so the
+        // gantry stands beside the rocket rather than in front of it
+        if (p.launchSite) LaunchSite.Build(scene, LaunchSite.TestSitePad, 0f, true, false);
+        if (p.distantRocket) LaunchSite.Build(scene, LaunchSite.DowntownPad, 90f, false, true);
     }
 
     private static Light FindSun(Scene scene)

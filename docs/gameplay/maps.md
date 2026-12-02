@@ -60,6 +60,7 @@ Where each map gets it:
   - On the pad: a two-stage rocket with two boosters (about 65 m), a 74 m service gantry with swing arms and a beacon, two 84 m lightning masts with beacons, and a flame trench.
   - On the arena side: propellant spheres, a blockhouse and a radar dish aimed at the rocket.
   - Code-built in the map palette, with no colliders and no shadows. The rest of the backdrop is the kit's (`Editor/TestSite07/Layout.cs`).
+- **Downtown keeps the day**, with a distant rocket out of town: `LaunchSite`'s pad, rocket, gantry and lightning masts (not the support buildings), about 190 m east at (190, 25). It's turned so the gantry stands beside the rocket as seen from the town, and sits on its own patch of ground, which ends up hidden if the town's ground reaches that far.
 - **Proving Ground is a platform in orbit** (`MapLook.Orbit`, `OrbitalPlatform`). The sky is space with stars and a huge Earth below the horizon, placed opposite the sun so its day side faces the arena. There is no fog, the sun is white, and the ambient light has a blue earthshine from below.
   - The arena is the rectangle of the see-through boundary walls (`BoundaryField` on `Design`). The huge StarterAssets ground plane is cropped to that rectangle plus 5 m. Its UVs and lightmap UVs are carried over by a planar fit, so the grid and bake line up. Its collider stays whole, so movement and bot navigation are unchanged.
   - Every other renderer wholly outside the walls is switched off: the grass tile and the props round the old field.
