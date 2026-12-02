@@ -5,8 +5,8 @@ using UnityEngine.UI;
 // letter in the owner's colour and the distance to it in metres, held at the edge of the screen with
 // an arrow pointing the way when the point is out of view, and pulsing while your team's point is
 // being taken. Standing on a point swaps its marker for the capture status under the crosshair
-// (CAPTURING / NEUTRALISING / CONTESTED / HOLDING, with a bar). Part of the HUD, so it goes away with
-// it while dead and at the end of the match.
+// (CAPTURING / NEUTRALISING / CONTESTED / HOLDING, with a bar) on a combat panel like the rest of the
+// HUD. Part of the HUD, so it goes away with it while dead and at the end of the match.
 public partial class Manager
 {
     private const float PointMarkerMargin = 60f;
@@ -28,7 +28,10 @@ public partial class Manager
     private PointMarker[] pointMarkers;
     private RectTransform captureStatus;
     private Text captureLabel, captureNote;
-    private Image captureFill;
+    private Image captureFill, captureAccent;
+    private const float CaptureCardWidth = 240f;
+    private const float CaptureCardHeight = 60f;
+    private const float CaptureCardWarmupHeight = 78f;
 
     private void UpdateDominationHud()
     {
@@ -149,10 +152,15 @@ public partial class Manager
         if (captureLabel.text != text) captureLabel.text = text;
         captureLabel.color = presence == 2 ? Color.Lerp(UITheme.HudText, enemyColor, 0.5f + 0.5f * Mathf.Sin(Time.time * 10f)) : UITheme.HudText;
         captureFill.color = color;
+        captureAccent.color = color;
         captureFill.rectTransform.localScale = new Vector3(Mathf.Clamp01(fill), 1f, 1f);
 
         bool warmup = state == GameState.Waiting || state == GameState.Starting;
-        if (captureNote.gameObject.activeSelf != warmup) captureNote.gameObject.SetActive(warmup);
+        if (captureNote.gameObject.activeSelf != warmup)
+        {
+            captureNote.gameObject.SetActive(warmup);
+            captureStatus.sizeDelta = new Vector2(CaptureCardWidth, warmup ? CaptureCardWarmupHeight : CaptureCardHeight);
+        }
     }
 
     private void BuildDominationHud()
@@ -191,16 +199,18 @@ public partial class Manager
             pointMarkers[i] = marker;
         }
 
-        // The capture status, under the crosshair
-        captureStatus = UITheme.NewRect("Capture Status", pointMarkerLayer);
-        UITheme.Place(captureStatus, new Vector2(0.5f, 0.5f), new Vector2(0f, -120f), new Vector2(240f, 44f));
-        captureLabel = UITheme.CreateHudLabel(captureStatus, "Label", "", UITheme.HudCaptionSize + 4, UITheme.HudText, TextAnchor.MiddleCenter);
+        // The capture status, under the crosshair: a combat panel like the rest of the HUD, its accent
+        // bar in the colour of the side the point is going to
+        Image card = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Capture Status", pointMarkerLayer, UITheme.HudAccent));
+        captureStatus = card.rectTransform;
+        captureAccent = captureStatus.Find("Accent").GetComponent<Image>();
+        UITheme.Place(captureStatus, new Vector2(0.5f, 0.5f), new Vector2(0f, -130f), new Vector2(CaptureCardWidth, CaptureCardHeight));
+        captureLabel = UITheme.CreateHudLabel(captureStatus, "Label", "", UITheme.HudCaptionSize + 2, UITheme.HudText, TextAnchor.MiddleCenter);
         UITheme.SetFont(captureLabel, UITheme.FontRole.Data);
-        UITheme.Place(captureLabel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(240f, 22f));
-        UITheme.AddCombatOutline(captureLabel);
+        UITheme.Row(captureLabel.rectTransform, 12f, 22f);
 
         Image track = UITheme.NewImage("Track", captureStatus, UITheme.HudTrack, 3f);
-        UITheme.Place(track.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(200f, 6f));
+        UITheme.Place(track.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(CaptureCardWidth - UITheme.HudPadding * 2f, UITheme.HudBarHeight));
         captureFill = UITheme.NewImage("Fill", track.transform, Color.white, 3f);
         RectTransform f = captureFill.rectTransform;
         f.anchorMin = Vector2.zero;
@@ -210,8 +220,9 @@ public partial class Manager
         f.localScale = new Vector3(0f, 1f, 1f);
 
         captureNote = UITheme.CreateHudLabel(captureStatus, "Note", "WARMUP · NOT SCORED", UITheme.HudCaptionSize - 2, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.Place(captureNote.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(240f, 18f));
-        UITheme.AddCombatOutline(captureNote);
+        UITheme.SetFont(captureNote, UITheme.FontRole.Data);
+        UITheme.Row(captureNote.rectTransform, 54f, 18f);
+        captureNote.gameObject.SetActive(false);
         captureStatus.gameObject.SetActive(false);
     }
 
