@@ -46,7 +46,7 @@ public class AndroidAppIcons : IPreprocessBuildWithReport
         }
 
         NamedBuildTarget android = NamedBuildTarget.Android;
-        PlatformIconKind[] kinds = PlayerSettings.GetSupportedIconKindsForPlatform(android);
+        PlatformIconKind[] kinds = PlayerSettings.GetSupportedIconKindsForPlatform(BuildTargetGroup.Android);
         if (kinds == null || kinds.Length == 0) return; // no Android module
         foreach (PlatformIconKind kind in kinds)
         {
