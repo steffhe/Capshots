@@ -66,10 +66,10 @@ Where each map gets it:
   - Every other renderer wholly outside the walls is switched off: the grass tile and the props round the old field.
   - Inside, the arena is restyled as a satellite (`OrbitalPlatform.RestyleArena`), per scene, because these materials are shared with Test Site 07 and the menu:
     - Renderers move onto copies of their own materials, so textures and lightmaps stay.
-    - `GridWhite` (the floor) becomes a darker steel deck, its grid kept as panel seams.
+    - The floor (the cropped ground, which uses `GridBlue`) and `GridWhite` become a darker steel deck, the grid kept as panel seams.
     - `Concrete` (walls, blocks) becomes white hull panelling.
     - `GridOrange` (crates, tunnel) becomes white modules, every third one gold foil, each crate standing square to the world with a band of cyan lights near its top (merged into one mesh).
-    - The `Blue`, `GridBlue` and `GreyBlue` floor borders become glowing cyan lane lines.
+    - The other `Blue`, `GridBlue` and `GreyBlue` parts (the floor borders) become glowing cyan lane lines.
   - Around the deck, all code-built with no colliders: the hull underneath (its lower stage and four boxes under it in gold foil, like a satellite's bus) with a hanging core, a big parabolic antenna on a boom off the near side, rim and side lights with amber chasers, truss arms to solar wings on both sides, radiator panels, a docking arm with a shuttle, and two antenna masts with blinking beacons.
   - The crop needs the ground mesh readable and unbatched: `Ground_Mesh.fbx` has Read/Write on, and its instance in `Environment_Prefab` is no longer batching-static. Otherwise the ground is hidden and a plain deck slab is drawn instead (no baked floor shadows), with a warning.
   - Its baked lighting was made under the old day sky. The sun keeps its angle, but the bake's bounce light and reflections need a rebake to match space (not done).
