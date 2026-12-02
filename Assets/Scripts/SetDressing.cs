@@ -35,6 +35,42 @@ public class SetDressing : MonoBehaviour
         return part.transform;
     }
 
+    private static readonly Dictionary<PrimitiveType, Mesh> primitiveMeshes = new Dictionary<PrimitiveType, Mesh>();
+    private static Material defaultMaterial;
+
+    // Unity's mesh for a primitive (and its default material, which the palette material is made from)
+    private static Mesh PrimitiveMesh(PrimitiveType type)
+    {
+        if (primitiveMeshes.TryGetValue(type, out Mesh mesh) && mesh != null) return mesh;
+        GameObject probe = GameObject.CreatePrimitive(type);
+        mesh = probe.GetComponent<MeshFilter>().sharedMesh;
+        if (defaultMaterial == null) defaultMaterial = probe.GetComponent<Renderer>().sharedMaterial;
+        DestroyImmediate(probe);
+        primitiveMeshes[type] = mesh;
+        return mesh;
+    }
+
+    // Many copies of a primitive, placed by world matrices, as one mesh: one draw call for the lot
+    public Renderer Merged(string name, PrimitiveType type, List<Matrix4x4> placements, Color color, bool lit)
+    {
+        Mesh mesh = PrimitiveMesh(type);
+        var combine = new CombineInstance[placements.Count];
+        Matrix4x4 toLocal = transform.worldToLocalMatrix;
+        for (int i = 0; i < placements.Count; i++) combine[i] = new CombineInstance { mesh = mesh, transform = toLocal * placements[i] };
+        Mesh merged = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        merged.CombineMeshes(combine, true, true);
+        merged.RecalculateBounds();
+
+        GameObject go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.transform.SetParent(transform, false);
+        go.GetComponent<MeshFilter>().sharedMesh = merged;
+        Renderer renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(defaultMaterial);
+        if (lit) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Paint(renderer, color, lit ? 1.4f : 0f);
+        return renderer;
+    }
+
     public void Paint(Renderer renderer, Color color, float glow)
     {
         renderer.GetPropertyBlock(Block);
