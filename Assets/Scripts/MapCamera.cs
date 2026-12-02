@@ -341,6 +341,22 @@ public class MapCamera : MonoBehaviour
         shots.Add(authored);
     }
 
+    // The vantage point that shows the most of the map (the hand-picked scene view included, if it
+    // scores best), for the map's overview image (Editor: CaptureMapOverviews). False until scouted.
+    public bool BestOverview(out Vector3 position, out Quaternion rotation)
+    {
+        position = transform.position;
+        rotation = transform.rotation;
+        if (!planned || shots.Count == 0) return false;
+        Shot best = shots[0];
+        foreach (Shot shot in shots) if (shot.quality > best.quality) best = shot;
+        Vector3 forward = best.look - best.position;
+        if (forward.sqrMagnitude < 0.001f) forward = best.authored ? authoredRotation * Vector3.forward : transform.forward;
+        position = best.position;
+        rotation = best.authored ? authoredRotation : Quaternion.LookRotation(forward.normalized, Vector3.up);
+        return true;
+    }
+
     // Spawn points, and floor points halfway between spawn points near each other
     private void FindInterestPoints()
     {
