@@ -639,9 +639,9 @@ public class DroneHands : MonoBehaviour
             if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
             return Vector3.Lerp(reach, rest, Ease(0.4f, 1f, p));
         }
-        // About a third of the way across the screen from the left (1 m in the gun's space is about a
-        // fifth of a 16:9 screen's width at the gun's depth), a little below the crosshair
-        Vector3 show = rest + new Vector3(-0.9f, 0.05f, 0.25f);
+        // Lower left of the crosshair, about 36% across the screen and 68% down (placed from a
+        // screenshot: 1 m to the side at the hand's depth is about a quarter of the screen's width)
+        Vector3 show = rest + new Vector3(-0.95f, -0.08f, 0f);
         if (p < SnatchOut) return Vector3.Lerp(rest, reach, Ease(0f, SnatchOut, p));
         if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
