@@ -166,6 +166,20 @@ public class HoverVisuals : MonoBehaviour
     }
 
     // A see-through copy of the guns' beam material, which is in every build
+    // The glow material for a faint round pool of light on the floor (cap pickups, Domination points):
+    // see-through both ways and without the emission keyword, which would light the whole quad, not
+    // just the round falloff in its texture (GlowTexture)
+    private static Material poolMaterial;
+    internal static Material PoolMaterial()
+    {
+        if (poolMaterial != null || GlowMaterial() == null) return poolMaterial;
+        poolMaterial = new Material(GlowMaterial()) { name = "Floor pool light" };
+        poolMaterial.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+        poolMaterial.DisableKeyword("_EMISSION");
+        poolMaterial.SetColor("_EmissionColor", Color.black);
+        return poolMaterial;
+    }
+
     internal static Material GlowMaterial()
     {
         if (glowMaterialLooked) return glowMaterial;

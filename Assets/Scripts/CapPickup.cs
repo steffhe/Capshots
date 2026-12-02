@@ -147,15 +147,15 @@ public class CapPickup : MonoBehaviour
         disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         disc.transform.localScale = new Vector3(RingRadius * 2.2f, RingRadius * 2.2f, 1f);
         Renderer r = disc.GetComponent<Renderer>();
-        r.sharedMaterial = markerMaterial;
+        r.sharedMaterial = HoverVisuals.PoolMaterial();
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
-        Color soft = new Color(tint.r, tint.g, tint.b, 0.45f);
+        Color soft = new Color(tint.r, tint.g, tint.b, 0.35f);
         block.SetTexture("_BaseMap", HoverVisuals.GlowTexture());
         block.SetTexture("_MainTex", HoverVisuals.GlowTexture());
         block.SetColor("_BaseColor", soft);
         block.SetColor("_Color", soft);
-        block.SetColor("_EmissionColor", tint * 0.8f);
+        block.SetColor("_EmissionColor", Color.black);
         r.SetPropertyBlock(block);
         return r;
     }

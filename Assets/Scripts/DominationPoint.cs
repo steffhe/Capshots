@@ -125,7 +125,7 @@ public class DominationPoint : MonoBehaviour
         disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         disc.transform.localScale = new Vector3(radius * 2.3f, radius * 2.3f, 1f);
         Renderer r = disc.GetComponent<Renderer>();
-        r.sharedMaterial = SharedMaterial();
+        r.sharedMaterial = HoverVisuals.PoolMaterial();
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         block.SetTexture("_BaseMap", HoverVisuals.GlowTexture());
