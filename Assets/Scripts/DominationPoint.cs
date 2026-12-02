@@ -72,12 +72,15 @@ public class DominationPoint : MonoBehaviour
         letter.alignment = TextAlignment.Center;
         letter.fontStyle = FontStyle.Bold;
 
-        glow = gameObject.AddComponent<Light>();
+        // On a child: moving the light's own transform would carry the whole point away from its spot
+        GameObject lightObject = new GameObject("Light");
+        lightObject.transform.SetParent(transform, false);
+        lightObject.transform.localPosition = Vector3.up * 1f;
+        glow = lightObject.AddComponent<Light>();
         glow.type = LightType.Point;
         glow.range = radius + 2f;
         glow.intensity = 1.2f;
         glow.shadows = LightShadows.None;
-        glow.transform.localPosition = Vector3.up * 1f;
 
         Show(DominationRules.Neutral, 0, DominationRules.Neutral, 0f);
     }
@@ -157,7 +160,8 @@ public class DominationPoint : MonoBehaviour
 
         Color poolColor = settled ? ownerColor : Color.Lerp(ownerColor, leaning, share * 0.6f);
         poolColor.a = 0.16f + (presence >= 0 ? 0.08f : 0f);
-        Paint(pool, poolColor, 0.5f);
+        // No emission: it isn't faded by the round falloff, so it would light up the whole square quad
+        Paint(pool, poolColor, 0f);
 
         // The column: the owner's colour, stronger while someone stands in it
         pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), presence >= 0 ? 1.3f : 1f);

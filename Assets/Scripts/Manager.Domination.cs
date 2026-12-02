@@ -247,6 +247,13 @@ public partial class Manager
             int enemy = 1 - previous;
             FeedbackUI.AddKillFeedNote($"<color={TeamHex(enemy)}>{TeamNames[enemy]}</color> NEUTRALISED {letter}");
         }
+
+        // My team lost one of its points: neutralised or taken straight over
+        if (previous >= 0 && previous != owner && previous == GetTeam(LocalActor))
+        {
+            int enemy = 1 - previous;
+            FeedbackUI.Objective($"POINT {letter} LOST", letter, owner >= 0 ? $"CAPTURED BY {TeamNames[enemy]}" : $"NEUTRALISED BY {TeamNames[enemy]}", TeamColors[enemy]);
+        }
     }
 
     // The A/B/C chips under the goal line
