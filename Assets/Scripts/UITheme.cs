@@ -421,6 +421,9 @@ public static partial class UITheme
         input.selectionColor = new Color(Accent.r, Accent.g, Accent.b, 0.6f);
     }
 
+    // The slider handle's diameter, and how far its centre stops short of the track's ends
+    private const float SliderHandle = 20f, SliderInset = SliderHandle * 0.5f;
+
     // Thin track, accent fill and a round white handle
     public static void StyleSlider(Slider slider)
     {
@@ -441,12 +444,15 @@ public static partial class UITheme
             if (fill != null) fill.color = AccentText;
             slider.fillRect.anchorMin = new Vector2(slider.fillRect.anchorMin.x, 0f);
             slider.fillRect.anchorMax = new Vector2(slider.fillRect.anchorMax.x, 1f);
-            slider.fillRect.offsetMin = slider.fillRect.offsetMax = Vector2.zero;
+            // The fill area is inset like the handle's, so the fill ends under the handle's centre;
+            // the fill reaches back over the inset so it starts where the track does
+            slider.fillRect.offsetMin = new Vector2(-SliderInset, 0f);
+            slider.fillRect.offsetMax = Vector2.zero;
             if (slider.fillRect.parent is RectTransform fillArea)
             {
                 ThinTrack(fillArea);
-                fillArea.offsetMin = new Vector2(9f, -3f);
-                fillArea.offsetMax = new Vector2(-9f, 3f);
+                fillArea.offsetMin = new Vector2(SliderInset, -3f);
+                fillArea.offsetMax = new Vector2(-SliderInset, 3f);
             }
         }
         if (slider.handleRect != null)
@@ -454,20 +460,26 @@ public static partial class UITheme
             Image handle = slider.handleRect.GetComponent<Image>();
             if (handle != null)
             {
-                Round(handle, 9f);
+                Round(handle, SliderHandle * 0.5f);
                 handle.color = Color.white;
                 slider.targetGraphic = handle;
             }
+            // Slider stretches the handle over its slide area's whole height (it drives the anchors
+            // to 0..1 across the bar), so the area is a line through the middle with no height: the
+            // handle is then exactly its own size, a round dot, however tall the row is
             if (slider.handleRect.parent is RectTransform handleArea)
             {
-                Stretch(handleArea);
-                handleArea.offsetMin = new Vector2(9f, 0f);
-                handleArea.offsetMax = new Vector2(-9f, 0f);
+                handleArea.anchorMin = new Vector2(0f, 0.5f);
+                handleArea.anchorMax = new Vector2(1f, 0.5f);
+                handleArea.pivot = new Vector2(0.5f, 0.5f);
+                handleArea.offsetMin = new Vector2(SliderInset, 0f);
+                handleArea.offsetMax = new Vector2(-SliderInset, 0f);
             }
-            slider.handleRect.anchorMin = slider.handleRect.anchorMax = new Vector2(slider.normalizedValue, 0.5f);
+            slider.handleRect.anchorMin = new Vector2(slider.normalizedValue, 0f);
+            slider.handleRect.anchorMax = new Vector2(slider.normalizedValue, 1f);
             slider.handleRect.pivot = new Vector2(0.5f, 0.5f);
             slider.handleRect.anchoredPosition = Vector2.zero;
-            slider.handleRect.sizeDelta = new Vector2(18f, 18f);
+            slider.handleRect.sizeDelta = new Vector2(SliderHandle, SliderHandle);
         }
 
         ColorBlock colors = slider.colors;
