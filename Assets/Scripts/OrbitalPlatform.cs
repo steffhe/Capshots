@@ -330,7 +330,7 @@ public class OrbitalPlatform : SetDressing
                     {
                         materials[i] = DroneBody.GlowMaterial;
                         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                        Paint(r, Cyan, Cyan * 1.2f);
+                        Paint(r, Cyan, 1.2f);
                     }
                     else continue;
                     changed = true;
