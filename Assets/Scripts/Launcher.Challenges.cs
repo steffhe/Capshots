@@ -1,8 +1,9 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// The front page's challenges card (under the profile card, top right): today's three daily
-// challenges and this week's one with their progress, when they reset, and a line of lifetime stats.
+// The front page's challenges card (under the profile card, top right, with an accent stripe): how
+// many are done, today's three daily challenges and this week's one with their progress and XP,
+// when they reset, and a line of lifetime stats.
 // Also the REJOIN card at the top of the column after a dropped connection (NetworkSession.PendingRejoin).
 // Menu only; the progress is counted in a match by Manager.Challenges.cs.
 public partial class Launcher
@@ -12,40 +13,49 @@ public partial class Launcher
     private Text[] challengeCounts;
     private RectTransform[] challengeFills;
     private Text challengeReset;
+    private Text challengeHeading;
     private Text lifetimeLine;
     private Button rejoinButton;
 
-    private const float ChallengeRowHeight = 40f;
+    private const float ChallengeRowHeight = 46f, ChallengeHeaderHeight = 46f;
 
     private void BuildChallengesCard()
     {
         RectTransform chrome = MenuChrome();
         int rows = ChallengeRules.DailyCount + 1;
-        float height = 34f + rows * ChallengeRowHeight + 16f + 30f;
+        float height = ChallengeHeaderHeight + rows * ChallengeRowHeight + 12f + 30f;
         Image card = UITheme.NewImage("Challenges Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card, false);
         challengesCard = card.rectTransform;
         UITheme.Place(challengesCard, new Vector2(1f, 1f), new Vector2(-32f, -170f), new Vector2(400f, height));
 
-        Text heading = UITheme.NewText("Heading", challengesCard, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
-        heading.text = "CHALLENGES";
-        RowInset(heading.rectTransform, 10f, 18f, 16f, 16f);
+        // An accent stripe down the left edge, so the card stands out from the menu
+        Image stripe = UITheme.NewImage("Accent Stripe", challengesCard, UITheme.Accent, 2f);
+        stripe.rectTransform.anchorMin = new Vector2(0f, 0f);
+        stripe.rectTransform.anchorMax = new Vector2(0f, 1f);
+        stripe.rectTransform.offsetMin = new Vector2(0f, 10f);
+        stripe.rectTransform.offsetMax = new Vector2(4f, -10f);
+
+        challengeHeading = UITheme.NewText("Heading", challengesCard, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+        challengeHeading.supportRichText = true;
+        RowInset(challengeHeading.rectTransform, 12f, 26f, 18f, 16f);
         challengeReset = UITheme.NewText("Resets", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
-        RowInset(challengeReset.rectTransform, 10f, 18f, 16f, 16f);
+        RowInset(challengeReset.rectTransform, 12f, 26f, 18f, 16f);
 
         challengeTitles = new Text[rows];
         challengeCounts = new Text[rows];
         challengeFills = new RectTransform[rows];
         for (int i = 0; i < rows; i++)
         {
-            float top = 34f + i * ChallengeRowHeight;
-            Text title = UITheme.NewText("Title", challengesCard, UITheme.MenuCaptionSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+            float top = ChallengeHeaderHeight + i * ChallengeRowHeight;
+            Text title = UITheme.NewText("Title", challengesCard, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleLeft);
             title.supportRichText = true;
-            RowInset(title.rectTransform, top, 18f, 16f, 125f);
+            RowInset(title.rectTransform, top, 20f, 18f, 125f);
             Text count = UITheme.NewText("Count", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
-            RowInset(count.rectTransform, top, 18f, 16f, 16f);
-            Image track = UITheme.NewImage("Track", challengesCard, UITheme.Track, 3f);
-            RowInset(track.rectTransform, top + 22f, 6f, 16f, 16f);
+            count.supportRichText = true;
+            RowInset(count.rectTransform, top, 20f, 18f, 16f);
+            Image track = UITheme.NewImage("Track", challengesCard, UITheme.Track, 4f);
+            RowInset(track.rectTransform, top + 25f, 8f, 18f, 16f);
             Image fill = UITheme.NewImage("Fill", track.transform, i < ChallengeRules.DailyCount ? UITheme.Accent : UITheme.Reward, 3f);
             UITheme.Stretch(fill.rectTransform);
             challengeTitles[i] = title;
@@ -78,18 +88,22 @@ public partial class Launcher
             Data.SaveProfile(myProfile);
         }
         ChallengeProgress progress = myProfile.challenges;
+        int completed = 0;
         for (int i = 0; i < challengeTitles.Length; i++)
         {
             bool weekly = i >= ChallengeRules.DailyCount;
             ChallengeDefinition c = weekly ? progress.Weekly : progress.Daily(i);
             int done = weekly ? progress.weeklyProgress : progress.dailyProgress[i];
             bool complete = done >= c.Target;
+            if (complete) completed++;
             string tag = weekly ? $"<color={UITheme.Hex(UITheme.Reward)}>WEEKLY</color>  " : "";
             challengeTitles[i].text = tag + c.Title;
             challengeTitles[i].color = complete ? UITheme.Success : UITheme.TextColor;
-            challengeCounts[i].text = complete ? "DONE" : $"{done}/{c.Target}  ·  {c.Xp} XP";
+            challengeCounts[i].text = complete ? "DONE" : $"{done}/{c.Target}  ·  <color={UITheme.Hex(UITheme.Reward)}>+{c.Xp} XP</color>";
             challengeFills[i].anchorMax = new Vector2(Mathf.Clamp01(done / (float)c.Target), 1f);
         }
+
+        challengeHeading.text = $"CHALLENGES  <color={UITheme.Hex(completed == challengeTitles.Length ? UITheme.Success : UITheme.MutedText)}>{completed}/{challengeTitles.Length}</color>";
 
         int hours = Mathf.Max(0, Mathf.CeilToInt((float)(now.Date.AddDays(1) - now).TotalHours));
         challengeReset.text = $"NEW IN {hours}H";
