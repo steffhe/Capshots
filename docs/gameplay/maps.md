@@ -52,7 +52,7 @@ Where each map gets it:
 
 ### Lighting, fog and sky (`MapLook`)
 
-`MapLook` overrides each match scene's own Lighting settings when it loads (by scene name; the menu keeps `MenuScenery`'s look). Local and cosmetic.
+`MapLook` overrides each match scene's own Lighting settings when it loads (by scene name). The main menu borrows the Moon preset through `MapLook.ApplyMenuMoon` for its lunar station backdrop (`MenuStation`), with the sun and the Earth placed for the menu camera. Local and cosmetic.
 
 - **Earth maps** (Proving Ground, Downtown, Test Site 07, Office, Shooting Range) share one clear day: warm-neutral sun (intensity 1.25), cool trilight ambient, exponential-squared fog in the Haze horizon colour (density 0.0045), and the procedural sky `Resources/Sky.shader` (muted blue top, Haze horizon, Slate below, a sun disc). The Office and the range get 1.2× ambient and +0.3 exposure for their interiors.
 - **Prototype is a station on the Moon:** black sky with stars, a faint galaxy band and the lit Earth; no fog; a hard white sun at a low angle (32°); dim sky ambient with more bounce from the ground. `MoonSurface` builds the lunar surface round it: a ring mesh out to 900 m, a levelled pad under the station, rolling ground, 70 seeded craters and ridges at the horizon, in grey regolith. It has no collider, so bots and shots ignore it.

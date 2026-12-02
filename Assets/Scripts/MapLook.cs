@@ -9,8 +9,8 @@ using UnityEngine.SceneManagement;
 // clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
 // Prototype is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
 // a generated lunar surface round it (MoonSurface). Overrides each scene's own Lighting settings, so
-// they don't need editing; the menu keeps its own look (MenuScenery). Local and cosmetic, on every
-// peer; nothing here is networked.
+// they don't need editing. The main menu's lunar station backdrop (MenuStation) borrows the Moon look
+// through ApplyMenuMoon. Local and cosmetic, on every peer; nothing here is networked.
 public static class MapLook
 {
     private struct Preset
@@ -108,7 +108,22 @@ public static class MapLook
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (!TryGetPreset(scene.name, out Preset p)) return;
+        Apply(scene, p, p.moon);
+    }
 
+    // The Moon's sky, light and tone for the main menu (MenuStation), with the sun shining along
+    // sunTravel and the Earth hung in earthDirection so it's in the menu camera's view. The menu builds
+    // its own surface where it wants it.
+    public static void ApplyMenuMoon(Scene scene, Vector3 sunTravel, Vector3 earthDirection)
+    {
+        Preset p = Moon();
+        p.sunAngles = Quaternion.LookRotation(sunTravel.normalized, Vector3.up).eulerAngles;
+        p.planetDirection = earthDirection;
+        Apply(scene, p, false);
+    }
+
+    private static void Apply(Scene scene, Preset p, bool buildSurface)
+    {
         Light sun = FindSun(scene);
         if (sun != null)
         {
@@ -129,7 +144,7 @@ public static class MapLook
 
         ApplySky(p, sun);
         CreateVolume(scene, p.exposure);
-        if (p.moon) MoonSurface.Build(scene);
+        if (buildSurface) MoonSurface.Build(scene);
     }
 
     private static Light FindSun(Scene scene)

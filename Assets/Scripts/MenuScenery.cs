@@ -3,8 +3,9 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-// Makes the main menu's 3D backdrop feel alive: a dusk mood (fog in the sky's colour, a warm rim
-// light on the player, a soft-focus background), a camera that drifts slowly and leans with the
+// Makes the main menu's 3D backdrop feel alive: a lunar station round the player model (MenuStation:
+// the Moon's black sky, the Earth and a low sun, replacing the scene's town), an earthlight rim on
+// the player, a soft-focus background, a camera that drifts slowly and leans with the
 // mouse, and a player model that breathes and glances towards the cursor (held still with
 // GameSettings.ReducedMotion). Built at runtime by
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
@@ -87,7 +88,8 @@ public class MenuScenery : MonoBehaviour
         HoldStartingGun();
         GameSettings.StartingGunChanged += HoldStartingGun;
 
-        SetMood();
+        // The lunar station backdrop; the old dusk fog only if it couldn't be built
+        if (!MenuStation.Create(main, model)) SetMood();
         AddRimLight();
         volume = CreateVolume(main);
 
@@ -150,7 +152,7 @@ public class MenuScenery : MonoBehaviour
         GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
     }
 
-    // Fog the colour of the sunset sky's horizon, so the far end of the floor melts into it
+    // Fallback mood without the station: fog the colour of a sunset horizon, so the floor melts into it
     private static void SetMood()
     {
         RenderSettings.fog = true;
@@ -159,7 +161,7 @@ public class MenuScenery : MonoBehaviour
         RenderSettings.fogDensity = 0.011f;
     }
 
-    // A warm light from behind and to the side, so the player stands out from the background
+    // A cool earthlight from behind and to the side, so the player stands out from the dark sky
     private void AddRimLight()
     {
         if (model == null || cam == null) return;
@@ -171,7 +173,7 @@ public class MenuScenery : MonoBehaviour
         Light rim = new GameObject("Rim Light").AddComponent<Light>();
         rim.transform.SetParent(transform, false);
         rim.type = LightType.Point;
-        rim.color = new Color(1f, 0.62f, 0.38f);
+        rim.color = new Color(0.62f, 0.78f, 1f);
         rim.intensity = 6f;
         rim.range = 6f;
         rim.shadows = LightShadows.None;
@@ -199,9 +201,10 @@ public class MenuScenery : MonoBehaviour
         VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
         DepthOfField dof = profile.Add<DepthOfField>(true);
         dof.mode.Override(DepthOfFieldMode.Gaussian);
-        dof.gaussianStart.Override(9f);
-        dof.gaussianEnd.Override(45f);
-        dof.gaussianMaxRadius.Override(1f);
+        // Gentle and far off, so the station softens but the Earth and the stars stay crisp-ish
+        dof.gaussianStart.Override(16f);
+        dof.gaussianEnd.Override(120f);
+        dof.gaussianMaxRadius.Override(0.7f);
         dof.highQualitySampling.Override(false);
 
         Vignette vignette = profile.Add<Vignette>(true);
