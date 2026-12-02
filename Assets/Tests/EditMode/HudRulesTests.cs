@@ -118,7 +118,9 @@ public class HudRulesTests
         Assert.AreEqual(1, HudRules.GunGameForm(0));
         Assert.AreEqual(1, HudRules.GunGameForm(GunGameRules.KillsPerStep - 1));
         Assert.AreEqual(2, HudRules.GunGameForm(GunGameRules.KillsPerStep));
-        Assert.AreEqual(GunGameRules.Ladder.Length, HudRules.GunGameForm(GunGameRules.KillsToWin + 5));
+        Assert.AreEqual(GunGameRules.Ladder.Length, HudRules.GunGameForm(GunGameRules.GunKills - 1));
+        Assert.AreEqual(GunGameRules.Steps, HudRules.GunGameForm(GunGameRules.GunKills));
+        Assert.AreEqual(GunGameRules.Steps, HudRules.GunGameForm(GunGameRules.KillsToWin + 5));
     }
 
     [TestCase(4.2f, 5)]

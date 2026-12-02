@@ -425,7 +425,7 @@ public partial class Launcher : MonoBehaviour
     // match length. Gun Game is always won at the top of its ladder, so there's no number to pick.
     private void RefreshWinBy()
     {
-        string winBy = currentWinBy == WinByTime ? "TIME" : GunGamePicked ? $"LADDER ({GunGameRules.KillsToWin} KILLS)" : DominationPicked ? $"SCORE ({DominationRules.ScoreToWin} POINTS)" : ScoreWord;
+        string winBy = currentWinBy == WinByTime ? "TIME" : GunGamePicked ? $"LADDER ({GunGameRules.GunKills} KILLS + SNATCH)" : DominationPicked ? $"SCORE ({DominationRules.ScoreToWin} POINTS)" : ScoreWord;
         if (winByValue != null) winByValue.text = UITheme.Option("WIN BY", winBy);
         if (killsToWinSlider == null) return;
 

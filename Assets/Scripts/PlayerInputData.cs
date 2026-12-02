@@ -15,6 +15,8 @@ public enum InputButton
     // WeaponSlot is the automatic starting form for a new body, not the player's own choice: the host
     // may take it instantly (GunTransform.Decide)
     StartingForm = 8,
+    // Grab at an enemy in reach: their cap from behind, a shove from the front (SnatchRules)
+    Snatch = 9,
 }
 
 // Everything a player sends the host each tick. The host runs the player's movement and weapon
@@ -35,7 +37,7 @@ public struct PlayerInputData : INetworkInput
 // two ticks is remembered until the next one, so quick presses are never lost.
 public class InputCollector
 {
-    private bool jump, crouch, slide, fire, reload, grenade;
+    private bool jump, crouch, slide, fire, reload, grenade, snatch;
     // The gun form asked for, kept between inputs (GunFormRequest)
     private readonly GunFormRequest form = new GunFormRequest();
     // The body the request is for: a new one starts by asking for the starting form
@@ -68,6 +70,7 @@ public class InputCollector
         if (GameInput.Pressed(GameInput.Fire)) fire = true;
         if (GameInput.Pressed(GameInput.Reload)) reload = true;
         if (GameInput.Pressed(GameInput.Grenade)) grenade = true;
+        if (GameInput.Pressed(GameInput.Snatch)) snatch = true;
 
         if (weapon == null) return;
 
@@ -97,6 +100,7 @@ public class InputCollector
         data.Buttons.Set(InputButton.Aim, GameInput.Held(GameInput.Aim));
         data.Buttons.Set(InputButton.Reload, reload);
         data.Buttons.Set(InputButton.Grenade, grenade || GameInput.Held(GameInput.Grenade));
+        data.Buttons.Set(InputButton.Snatch, snatch);
         data.WeaponSlot = form.Slot;
         data.Buttons.Set(InputButton.StartingForm, form.IsStartingPick);
 
@@ -116,6 +120,6 @@ public class InputCollector
     private void Clear()
     {
         // The form asked for stays: it's sent with every input
-        jump = crouch = slide = fire = reload = grenade = false;
+        jump = crouch = slide = fire = reload = grenade = snatch = false;
     }
 }

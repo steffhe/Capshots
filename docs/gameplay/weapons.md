@@ -53,6 +53,16 @@ Players have 1000 health. `burst`: 0 semi, 1 auto, 2 burst. The sniper rifle has
 
 Carry `MaxCarried` 1; recharge `RechargeTime` 15 s. Fuse 3 s from button press (cooking); thrown on release. Sticks only to enemies; stuck fuse 1.5 s and a stuck grenade always kills (`StuckDamage`). Blast radius 6.5 m (1000 at centre down to 150 at edge, walls shield, teammates excluded, thrower included). Flight is simulated by the host in `Manager.Grenades`; `PlasmaGrenade` is a local visual corrected by host RPCs.
 
+## Cap snatch and shove (`Weapon.Snatch`, `Core/SnatchRules`)
+
+The Snatch button (V, D-pad right, touch GRAB; rebindable) grabs with the free hand, whatever the gun is doing (not while cooking a grenade). Each press starts a 1.2 s cooldown (`SnatchCooldown`, networked) and ends spawn protection. The host picks the nearest living enemy whose body is within 2.2 m (flat) and 50° of the grabber's view, with clear line of sight, using a lag-compensated `OverlapSphere` so targets are where the grabber saw them (bots: no rewind, own hitboxes skipped).
+
+- **From behind** (grabber within 60° of the target's back, using the target's rewound yaw): the cap is taken and the target dies (`Manager.SnatchWeaponName` "SNATCH"). Not a capshot. The ragdoll falls hatless; no cap drops. In Cap Grab and Team Cap Grab it scores 1 for the snatcher at once, with cap XP and the caps-grabbed challenge.
+- **Otherwise: a shove.** 120 damage (`ShoveDamage`) and, if it doesn't kill, a push away of 9 m/s plus 4 m/s up (`Player.Push`, host-only; the victim's prediction is corrected). A lethal shove is a plain kill named "SHOVE" (no cap, no Cap Grab score).
+- Gun Game: after the last form you have no gun and a snatch is the only way to win; earlier snatches and all shoves don't count ([modes](match-and-modes.md)). Grab kills record no kill replay.
+- In the range the drill target takes no shove damage (it's only pushed); a snatch takes its cap. The drill's last two steps teach both (`Manager.RangeGrab`).
+- Looks (`RPC_Grab`, cosmetic, to everyone; the grabber's own swing starts at once): the free hand orb lunges and returns (`DroneHands.Grab`), punches and swells for a shove, or comes back holding the snatched cap for about a second. Synthesized whoosh, shove thump and snatch pop (`PlayerSounds.PlaySwipe` / `PlayGrabImpact`); sparks at the contact for a shove, the capshot burst for a snatch; the grabbed player's view jolts. Kill feed icons: `UITheme.SnatchIcon` and `ShoveIcon`.
+
 ## Extending safely
 
 - New stats belong on `Gun`; logic that can be pure belongs in `Core/` with a test.

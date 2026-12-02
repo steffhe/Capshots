@@ -3,10 +3,11 @@ using NUnit.Framework;
 public class GunGameRulesTests
 {
     [Test]
-    public void KillsToWin_IsTwoPerForm()
+    public void KillsToWin_IsTwoPerForm_ThenASnatch()
     {
-        Assert.AreEqual(GunGameRules.Ladder.Length * GunGameRules.KillsPerStep, GunGameRules.KillsToWin);
-        Assert.AreEqual(8, GunGameRules.KillsToWin);
+        Assert.AreEqual(GunGameRules.Ladder.Length * GunGameRules.KillsPerStep, GunGameRules.GunKills);
+        Assert.AreEqual(8, GunGameRules.GunKills);
+        Assert.AreEqual(9, GunGameRules.KillsToWin);
     }
 
     [TestCase(0, 0)]
@@ -26,7 +27,8 @@ public class GunGameRulesTests
     [TestCase(1, 1)]
     [TestCase(6, 2)]
     [TestCase(7, 1)]
-    [TestCase(8, 0)]
+    [TestCase(8, 1)]
+    [TestCase(9, 0)]
     public void KillsLeftOnStep(int kills, int left)
     {
         Assert.AreEqual(left, GunGameRules.KillsLeftOnStep(kills));

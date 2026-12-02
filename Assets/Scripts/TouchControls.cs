@@ -230,6 +230,8 @@ public class TouchControls : MonoBehaviour
         AddButton("RELOAD", new[] { GameInput.Reload }, new Vector2(1f, 0f), new Vector2(-120f, 510f), 55f);
         AddButton("SWAP", new[] { GameInput.WeaponNext }, new Vector2(1f, 0f), new Vector2(-440f, 480f), 55f);
         grenadeButton = AddButton("NADE", new[] { GameInput.Grenade }, new Vector2(1f, 0f), new Vector2(-280f, 560f), 50f);
+        // Snatches a cap from behind, shoves from the front (SnatchRules)
+        AddButton("GRAB", new[] { GameInput.Snatch }, new Vector2(1f, 0f), new Vector2(-470f, 135f), 50f);
 
         // Top middle, either side of the score strip (HudRules.TopButtonOffset), clear of the kill feed
         // (top right) and the player card (top left)

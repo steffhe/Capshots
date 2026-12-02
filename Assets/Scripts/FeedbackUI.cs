@@ -682,7 +682,8 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // The kill feed's weapon icons, by the name the host sends: the gun forms' images, a ring for the
-    // plasma grenade, none for anything else (a fall). Looked up once and cached.
+    // plasma grenade, a hand holding up a cap for a snatch, a punching hand for a shove, none for
+    // anything else (a fall). Looked up once and cached.
     private static Dictionary<string, Sprite> weaponIcons;
 
     private static Sprite WeaponIcon(string weapon)
@@ -702,6 +703,8 @@ public class FeedbackUI : MonoBehaviour
                 }
             }
             weaponIcons[Manager.PlasmaWeaponName] = UITheme.Ring;
+            weaponIcons[Manager.SnatchWeaponName] = UITheme.SnatchIcon;
+            weaponIcons[Manager.ShoveWeaponName] = UITheme.ShoveIcon;
         }
         return weaponIcons.TryGetValue(weapon, out Sprite icon) ? icon : null;
     }

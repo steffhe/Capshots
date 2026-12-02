@@ -113,10 +113,10 @@ public static class HudRules
         return mine > bestOfOthers ? "2ND" : "LEADER";
     }
 
-    // Gun Game: the form a player is on, counted from 1, for "2/4"
+    // Gun Game: the step a player is on, counted from 1, for "2/5" (the last step is the unarmed snatch)
     public static int GunGameForm(int kills)
     {
-        return GunGameRules.StepFor(kills) + 1;
+        return GunGameRules.Unarmed(kills) ? GunGameRules.Steps : GunGameRules.StepFor(kills) + 1;
     }
 
     // Seconds to show on a countdown: rounded up, so it reads 1 until it's over, never below 0

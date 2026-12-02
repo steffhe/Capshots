@@ -32,7 +32,7 @@ public static partial class UITheme
 
     #region Sprites
 
-    private static Sprite sparkle, sparkleTrio, shieldIcon, radialShade, cinemaBand;
+    private static Sprite sparkle, sparkleTrio, shieldIcon, radialShade, cinemaBand, snatchIcon, shoveIcon;
 
     // The Capshot logo's four-point sparkle
     public static Sprite Sparkle => sparkle != null ? sparkle : (sparkle =
@@ -41,6 +41,59 @@ public static partial class UITheme
 
     // A shield: flat top, straight sides curving to a point
     public static Sprite ShieldIcon => shieldIcon != null ? shieldIcon : (shieldIcon = RasterShape("UITheme Shield", 64, ShieldOutline()));
+
+    // Kill feed icons for the grabs (Weapon.Snatch): a drone's hand orb lifting a cap away, and a hand orb
+    // punching forward with speed lines behind it and impact waves in front
+    public static Sprite SnatchIcon => snatchIcon != null ? snatchIcon : (snatchIcon = RasterShapes("UITheme Snatch", 96,
+        HalfEllipse(new Vector2(-0.06f, 0.16f), 0.26f, 0.24f, 14),
+        Box(-0.32f, 0.1f, 0.42f, 0.16f),
+        Circle(new Vector2(-0.06f, -0.1f), 0.15f, 20),
+        Box(-0.26f, -0.47f, -0.21f, -0.3f), Box(-0.085f, -0.48f, -0.035f, -0.3f), Box(0.09f, -0.47f, 0.14f, -0.3f)));
+    public static Sprite ShoveIcon => shoveIcon != null ? shoveIcon : (shoveIcon = RasterShapes("UITheme Shove", 96,
+        Circle(new Vector2(-0.04f, 0f), 0.2f, 20),
+        Box(-0.48f, 0.1f, -0.28f, 0.15f), Box(-0.48f, -0.025f, -0.3f, 0.025f), Box(-0.48f, -0.15f, -0.28f, -0.1f),
+        Arc(new Vector2(-0.04f, 0f), 0.27f, 0.32f, -50f, 50f, 12),
+        Arc(new Vector2(-0.04f, 0f), 0.38f, 0.43f, -40f, 40f, 12)));
+
+    private static Vector2[] Circle(Vector2 centre, float radius, int points)
+    {
+        Vector2[] outline = new Vector2[points];
+        for (int i = 0; i < points; i++)
+        {
+            float a = i * Mathf.PI * 2f / points;
+            outline[i] = centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius;
+        }
+        return outline;
+    }
+
+    // The top half of an ellipse, flat side down
+    private static Vector2[] HalfEllipse(Vector2 centre, float width, float height, int points)
+    {
+        Vector2[] outline = new Vector2[points + 1];
+        for (int i = 0; i <= points; i++)
+        {
+            float a = i * Mathf.PI / points;
+            outline[i] = centre + new Vector2(Mathf.Cos(a) * width, Mathf.Sin(a) * height);
+        }
+        return outline;
+    }
+
+    private static Vector2[] Box(float x0, float y0, float x1, float y1) =>
+        new[] { new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x1, y1), new Vector2(x0, y1) };
+
+    // A curved band between two radii, from one angle to another (degrees, 0 = right)
+    private static Vector2[] Arc(Vector2 centre, float inner, float outer, float from, float to, int points)
+    {
+        Vector2[] outline = new Vector2[(points + 1) * 2];
+        for (int i = 0; i <= points; i++)
+        {
+            float a = Mathf.Lerp(from, to, (float)i / points) * Mathf.Deg2Rad;
+            Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            outline[i] = centre + dir * outer;
+            outline[outline.Length - 1 - i] = centre + dir * inner;
+        }
+        return outline;
+    }
 
     // White in the middle, fading smoothly to clear at the edge of the circle: a soft radial shadow
     // when tinted dark
@@ -117,7 +170,10 @@ public static partial class UITheme
     }
 
     // A filled outline (in -0.5 to 0.5 units) drawn into a white sprite, smoothed by supersampling
-    private static Sprite RasterShape(string name, int size, Vector2[] outline)
+    private static Sprite RasterShape(string name, int size, Vector2[] outline) => RasterShapes(name, size, outline);
+
+    // Several filled outlines drawn together: a point is inside if it's inside any of them
+    private static Sprite RasterShapes(string name, int size, params Vector2[][] outlines)
     {
         const int samples = 3;
         Texture2D tex = NewTexture(name, size, size);
@@ -132,7 +188,12 @@ public static partial class UITheme
                     for (int sx = 0; sx < samples; sx++)
                     {
                         Vector2 p = new Vector2((x + (sx + 0.5f) / samples) / size - 0.5f, (y + (sy + 0.5f) / samples) / size - 0.5f);
-                        if (InsideShape(outline, p)) inside++;
+                        foreach (Vector2[] outline in outlines)
+                        {
+                            if (!InsideShape(outline, p)) continue;
+                            inside++;
+                            break;
+                        }
                     }
                 }
                 pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * inside / (samples * samples)));

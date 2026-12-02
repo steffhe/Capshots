@@ -18,6 +18,7 @@ using Fusion;
 // shooter's screen) and the shooter's own game predicts the rest, so shooting feels instant. Laser
 // beams, sounds and the gun model are local presentation. Host-confirmed shots reveal the shooter
 // on opponents' minimaps for three seconds through replicated state, not the cosmetic shot RPC.
+// The free hand grabs too (Snatch): an enemy's cap from behind, a shove from the front.
 public class Weapon : NetworkBehaviour
 {
     #region Variables
@@ -144,6 +145,8 @@ public class Weapon : NetworkBehaviour
     [Networked] private TickTimer ThrowTimer { get; set; }
     // Running while a grenade is held with the button down ("cooking"): its fuse is already burning
     [Networked] private TickTimer CookTimer { get; set; }
+    // Time until the next cap snatch or shove (SnatchRules.Cooldown)
+    [Networked] private TickTimer SnatchCooldown { get; set; }
 
     #endregion
 
@@ -310,6 +313,24 @@ public class Weapon : NetworkBehaviour
             return;
         }
 
+        // A grab with the free hand, whatever the gun is doing (Snatch)
+        if (pressed.IsSet(InputButton.Snatch) && SnatchCooldown.ExpiredOrNotRunning(Runner))
+        {
+            SnatchCooldown = TickTimer.CreateFromSeconds(Runner, SnatchRules.Cooldown);
+            Snatch(input);
+        }
+
+        // Gun Game's last step: no gun, only the free hand (the gun is hidden in Update)
+        if (Unarmed)
+        {
+            Aiming = false;
+            AimStartTick = 0;
+            BurstLeft = 0;
+            FireQueue = TickTimer.None;
+            ReloadQueued = false;
+            return;
+        }
+
         if (BurstLeft > 0)
         {
             // The rest of a burst fires on its own, one shot every fireRate seconds
@@ -397,11 +418,13 @@ public class Weapon : NetworkBehaviour
 
         // Reloading is animated by DroneHands: the gun stays out and its energy cell is swapped
 
+        bool unarmed = Unarmed;
+        ShowUnarmed(unarmed);
         if (HasInputAuthority && !Pause.paused) Aim(isAiming);
         if (HasInputAuthority)
         {
-            // Gone while aiming (the sights take over), faint while changing form (it can't fire)
-            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f ? LockedCrosshairAlpha : 1f;
+            // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
+            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f || unarmed ? LockedCrosshairAlpha : 1f;
             SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, Time.deltaTime * 6f));
             // The spread ticks round the dot follow the gun's current spread
             HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
@@ -409,6 +432,19 @@ public class Weapon : NetworkBehaviour
 
         //weapon position elasticity
         currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, Time.deltaTime * 4f);
+    }
+    // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
+    // free to grab. Checked again whenever the gun model is rebuilt.
+    private GameObject unarmedGun;
+    private bool shownUnarmed;
+    void ShowUnarmed(bool unarmed)
+    {
+        if (unarmed == shownUnarmed && (!unarmed || unarmedGun == currentWeapon)) return;
+        shownUnarmed = unarmed;
+        unarmedGun = currentWeapon;
+        foreach (Renderer r in currentWeapon.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
+        GunSatellites pieces = GetComponentInChildren<GunSatellites>(true);
+        if (pieces != null) foreach (Renderer r in pieces.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
     }
     #endregion
 
@@ -445,6 +481,11 @@ public class Weapon : NetworkBehaviour
 
     // Plasma grenades carried
     public int GrenadeCount => Object != null && Object.IsValid ? Grenades : 0;
+    // Gun Game: past the last form, the player has no gun and can only snatch (GunGameRules.Unarmed)
+    public bool Unarmed => player != null && Manager.Instance != null && Manager.Instance.GunGameUnarmed(player.ActorId);
+
+    // A snatch or shove can be tried now (bots)
+    public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 
     // How far the next grenade has recharged, 0 to 1 (1 when there's nothing recharging)
     public float GrenadeRechargeProgress => Object != null && Object.IsValid && GrenadeRecharge.IsRunning
@@ -737,6 +778,111 @@ public class Weapon : NetworkBehaviour
         // The shooter's own view: recoil, shake and punch
         if (Runner.IsForward && HasInputAuthority && look != null) KickView(gun);
     }
+
+    // A grab at the nearest enemy within reach in front (SnatchRules), decided by the host with the
+    // targets rewound to where the grabber saw them, like shots. From behind it takes their cap, which
+    // kills them (Manager.SnatchWeaponName: scores directly in Cap Grab); from anywhere else it's a
+    // shove: a little damage and a push away. In the range the target is the drill's (Manager.RangeGrab).
+    // The grabber's own game swings at once; RPC_Grab shows everyone the swing and what it found.
+    void Snatch(PlayerInputData input)
+    {
+        // Grabbing gives up spawn protection, like shooting
+        player.EndSpawnProtection();
+        if (!Runner.IsForward) return;
+        if (HasInputAuthority) PlayGrab(DroneHands.GrabKind.Miss, true, Hats.Cap, Color.white);
+        Manager manager = Manager.Instance;
+        if (!HasStateAuthority || manager == null) return;
+
+        Vector3 eye = player.EyePosition;
+        snatchHits.Clear();
+        int mask = 1 << Layers.Hitbox;
+        // Bots live on the host and need no rewinding; their own hitboxes are skipped below
+        if (player.IsBot) Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, PlayerRef.None, snatchHits, mask, HitOptions.None, true, QueryTriggerInteraction.Ignore);
+        else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.IgnoreInputAuthority, true, QueryTriggerInteraction.Ignore);
+
+        HitboxRoot own = GetComponent<HitboxRoot>();
+        Player best = null;
+        KillReplayClip.Pose bestPose = default;
+        float bestDistance = float.MaxValue;
+        foreach (LagCompensatedHit hit in snatchHits)
+        {
+            if (hit.Hitbox == null || hit.Hitbox.Root == own) continue;
+            Player target = hit.Hitbox.Root.GetComponent<Player>();
+            if (target == null || target == player || target == best || target.IsDead || !manager.AreEnemies(player.ActorId, target.ActorId)) continue;
+            KillReplayClip.Pose pose = target.ReplayPoseAtHit(hit);
+            if (!SnatchRules.InReach(transform.position, input.Yaw, pose.Position)) continue;
+            // Not through a wall or a window frame
+            Vector3 targetEye = pose.Position + (target.EyePosition - target.transform.position);
+            if (Physics.Linecast(eye, targetEye, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            Vector3 flat = pose.Position - transform.position;
+            flat.y = 0f;
+            if (flat.sqrMagnitude >= bestDistance) continue;
+            bestDistance = flat.sqrMagnitude;
+            best = target;
+            bestPose = pose;
+        }
+        snatchHits.Clear();
+        if (best == null)
+        {
+            RPC_Grab((byte)DroneHands.GrabKind.Miss, -1, 0, eye);
+            return;
+        }
+
+        Vector3 direction = bestPose.Position - transform.position;
+        direction.y = 0f;
+        direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
+        bool behind = SnatchRules.FromBehind(transform.position, bestPose.Position, bestPose.Yaw);
+        int victim = best.ActorId;
+        Vector3 contact = bestPose.Position + (best.EyePosition - best.transform.position) + (behind ? Vector3.up * 0.25f : -direction * 0.3f);
+        RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, (byte)manager.GetPlayerHat(victim), contact);
+
+        // The range's drill target: a shove only pushes it; a snatch takes its cap like anywhere else
+        bool drill = manager.IsRangeTarget(victim);
+        if (drill) manager.RangeGrab(behind);
+        bool wasProtected = best.IsProtected;
+        int damage = behind ? best.maxHealth : drill ? 0 : SnatchRules.ShoveDamage;
+        bool killed = damage > 0 && best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
+            direction, Vector3.up * (behind ? 0.75f : 0.3f));
+        if (!behind && !killed && !wasProtected) best.Push(SnatchRules.ShoveVelocity(transform.position, best.transform.position));
+
+        if (player.IsBot) return;
+        if (wasProtected) RPC_ShieldHit();
+        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(damage, SnatchRules.ShoveDamage), best.maxHealth));
+    }
+
+    // A grab's looks and sound, on every client: the swing (restarted unless this is the grabber's own,
+    // already swinging), the snatched cap in the hand, and on the one grabbed a spark and a jolt of the view
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Grab(byte kind, int victimActor, byte hat, Vector3 contact)
+    {
+        DroneHands.GrabKind grab = (DroneHands.GrabKind)kind;
+        Color capColor = victimActor >= 0 ? PlayerCap.ColorFor(victimActor) : Color.white;
+        PlayGrab(grab, !HasInputAuthority, hat, capColor);
+        if (grab == DroneHands.GrabKind.Miss) return;
+
+        Vector3 push = contact - player.EyePosition;
+        push.y = 0f;
+        if (grab == DroneHands.GrabKind.Snatch) CapshotBurst.Spawn(contact, push.normalized * 2f, capColor);
+        else KillSpark.SpawnSmall(contact, push.normalized * 3f, capColor, 8);
+
+        Player local = Player.Local;
+        if (local != null && local.ActorId == victimActor)
+        {
+            Look victimLook = local.GetComponent<Look>();
+            if (victimLook != null) victimLook.FireKick(grab == DroneHands.GrabKind.Shove ? 3f : 5f, grab == DroneHands.GrabKind.Shove ? 4f : 6f);
+        }
+    }
+
+    void PlayGrab(DroneHands.GrabKind kind, bool swing, int hat, Color capColor)
+    {
+        DroneHands hands = player != null ? player.Hands : null;
+        if (hands != null) hands.Grab(kind, swing, hat, capColor);
+        PlayerSounds sounds = Sounds;
+        if (sounds == null) return;
+        if (swing) sounds.PlaySwipe();
+        sounds.PlayGrabImpact((int)kind);
+    }
+    static readonly List<LagCompensatedHit> snatchHits = new List<LagCompensatedHit>();
 
     // Shots fired close together, for the machine gun's recoil pattern (the shooter's own game only)
     private int recoilStreak;

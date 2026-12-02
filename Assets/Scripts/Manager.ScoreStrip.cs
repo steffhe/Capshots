@@ -116,12 +116,13 @@ public partial class Manager
 
             if (IsGunGame)
             {
-                string of = $"<size=18><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Ladder.Length}</color></size>";
+                string of = $"<size=18><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Steps}</color></size>";
                 FillSide(leftSide, "YOU", HudRules.GunGameForm(mine) + of, UITheme.HudAccent, mine, GunGameRules.KillsToWin);
                 FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
-                goalLine = $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "WIN" : "NEXT FORM")}";
+                goalLine = GunGameRules.Unarmed(mine) ? "SNATCH A CAP FROM BEHIND TO WIN"
+                    : $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "THE SNATCH" : "NEXT FORM")}";
             }
             else
             {
