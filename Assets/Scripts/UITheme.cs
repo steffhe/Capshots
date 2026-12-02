@@ -11,10 +11,13 @@ public static partial class UITheme
     #region Phone scale
 
     // Phones (the Android or iOS build, or a phone's browser) draw the menus and HUD larger: every
-    // screen-scaled canvas gets a smaller reference resolution, up to 20% larger. Only as much as the
-    // screen is wider than 16:9, so a canvas never ends up narrower than the 1920 it's laid out for;
-    // tablets at 16:9 or squarer stay as they are. The touch controls keep their own layout.
-    public const float MaxPhoneScale = 1.2f;
+    // screen-scaled canvas gets a smaller reference resolution. By the screen's physical height:
+    // MaxPhoneScale (1.5) on a phone (3.2 inches tall or less in landscape), easing down to 1.15 on a
+    // 5-inch-tall tablet. Without a known dpi, a phone-shaped screen (wider than 1.9:1) counts as a
+    // phone. The panels that could get too big for the canvas (Settings, Customize, the pause menu,
+    // the create and join panels) already shrink themselves to fit. The touch controls keep their
+    // own layout.
+    public const float MaxPhoneScale = 1.5f, TabletScale = 1.15f;
 
     public static bool IsPhone
     {
@@ -33,8 +36,10 @@ public static partial class UITheme
         get
         {
             if (!IsPhone || Screen.height <= 0) return 1f;
-            float aspect = Mathf.Max(Screen.width, Screen.height) / (float)Mathf.Min(Screen.width, Screen.height);
-            return Mathf.Clamp(aspect / (16f / 9f), 1f, MaxPhoneScale);
+            float shortSide = Mathf.Min(Screen.width, Screen.height), longSide = Mathf.Max(Screen.width, Screen.height);
+            if (Screen.dpi > 0f)
+                return Mathf.Lerp(MaxPhoneScale, TabletScale, Mathf.InverseLerp(3.2f, 5f, shortSide / Screen.dpi));
+            return longSide / shortSide > 1.9f ? MaxPhoneScale : TabletScale;
         }
     }
 

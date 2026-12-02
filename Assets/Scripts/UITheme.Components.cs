@@ -320,9 +320,11 @@ public static partial class UITheme
         float right = chevron ? 48f : Space4;
         bool twoLines = !string.IsNullOrEmpty(description);
         float titleHeight = titleSize + 8f;
-        float top = twoLines ? (height - titleHeight - MenuLabelSize - 6f) * 0.5f : (height - titleHeight) * 0.5f;
+        // On a phone a description is a size up (it's read at arm's length on a small screen), if the card has room
+        int descriptionSize = IsPhone && height - titleHeight - MenuBodySize - 6f >= Space2 * 2f ? MenuBodySize - 1 : MenuLabelSize;
+        float top = twoLines ? (height - titleHeight - descriptionSize - 6f) * 0.5f : (height - titleHeight) * 0.5f;
         TextBand(go.transform, "Title", title.ToUpperInvariant(), titleSize, ink, left, right, top, titleHeight);
-        if (twoLines) SetFont(TextBand(go.transform, "Description", description, MenuLabelSize, muted, left, right, top + titleHeight, MenuLabelSize + 6f), FontRole.Body);
+        if (twoLines) SetFont(TextBand(go.transform, "Description", description, descriptionSize, muted, left, right, top + titleHeight, descriptionSize + 6f), FontRole.Body);
         if (chevron)
         {
             Text mark = NewText("Chevron", go.transform, 34, style == ButtonStyle.Primary ? AccentInk : MutedText, TextAnchor.MiddleCenter);
@@ -487,7 +489,8 @@ public static partial class UITheme
     {
         Image row = NewImage(label, parent, new Color(Surface.r, Surface.g, Surface.b, 0.22f), ControlRadius);
         Size(row, height);
-        bool two = !string.IsNullOrEmpty(caption);
+        // Captions explain; on a phone the row keeps just its name, so the screen isn't full of small print
+        bool two = !string.IsNullOrEmpty(caption) && !IsPhone;
         float top = two ? (height - 44f) * 0.5f : (height - 26f) * 0.5f;
         TextBand(row.transform, "Name", label.ToUpperInvariant(), MenuBodySize, TextColor, Space5, controlWidth + Space5, top, 26f);
         if (two) SetFont(TextBand(row.transform, "Caption", caption, MenuCaptionSize, MutedText, Space5, controlWidth + Space5, top + 26f, 18f), FontRole.Body);
@@ -739,8 +742,9 @@ public class MenuInputHints : MonoBehaviour
     private void Refresh()
     {
         if (text == null) return;
-        bool touchOnly = Touchscreen.current != null && Mouse.current == null && Keyboard.current == null;
         bool pad = MenuNavigation.UsingGamepad;
+        // Phones (which can report a virtual keyboard) show them only for a controller
+        bool touchOnly = (Touchscreen.current != null && Mouse.current == null && Keyboard.current == null) || (UITheme.IsPhone && !pad);
         System.Text.StringBuilder s = new System.Text.StringBuilder();
         string keyColor = UITheme.Hex(UITheme.TextColor);
         foreach (Hint h in hints)

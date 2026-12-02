@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
 // Prototype is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
-// round, a huge Earth below the horizon on the side away from the sun, earthshine from below, and the
+// round, a huge Earth high in the sky on the side away from the sun, earthshine from below, and the
 // platform's structure built round the arena (OrbitalPlatform). Test Site 07 keeps the day, with a
 // rocket launch complex out on its eastern flats, and Downtown a distant rocket east of town (LaunchSite)
 // and outskirts round the town (TownOutskirts). Overrides each scene's own Lighting settings, so
@@ -93,8 +93,8 @@ public static class MapLook
         sunGlow = 0.12f,
         stars = 1f,
         planetSize = 0.55f,
-        // Set from the sun when applied (OnSceneLoaded): below the horizon, on the side away from it
-        planetDirection = new Vector3(0.45f, -0.45f, 0.77f),
+        // Set from the sun when applied (OnSceneLoaded): high in the sky, on the side away from it
+        planetDirection = new Vector3(0.45f, 0.55f, 0.7f),
         exposure = 0.1f,
         orbit = true,
     };
@@ -177,12 +177,13 @@ public static class MapLook
         RenderSettings.fogColor = p.fogColor;
         RenderSettings.fogDensity = p.fogDensity;
 
-        // In orbit the Earth hangs below the horizon opposite the sun, so its day side faces the platform
+        // In orbit the Earth hangs high in the sky opposite the sun (about 36 degrees up, its lower edge
+        // just above the horizon), so its day side faces the platform
         if (p.orbit && sun != null)
         {
             Vector3 away = sun.transform.forward;
             away.y = 0f;
-            if (away.sqrMagnitude > 0.001f) p.planetDirection = away.normalized * 0.85f + Vector3.down * 0.5f;
+            if (away.sqrMagnitude > 0.001f) p.planetDirection = away.normalized * 0.75f + Vector3.up * 0.55f;
         }
         ApplySky(p, sun);
         CreateVolume(scene, p.exposure);
