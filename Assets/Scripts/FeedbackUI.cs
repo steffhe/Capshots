@@ -236,7 +236,8 @@ public class FeedbackUI : MonoBehaviour
         // Objective feedback under the elimination card: "CAP COLLECTED", "+1", "TEAM SCORE"
         Image objectivePanel = UITheme.NewAnnounceCard("Objective", root, UITheme.HudAccent);
         objectiveCard = objectivePanel.rectTransform;
-        UITheme.Place(objectiveCard, new Vector2(0.5f, 0.5f), new Vector2(0f, UITheme.AnnounceStatusY), new Vector2(220f, 86f));
+        UITheme.Place(objectiveCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceSecondRow), new Vector2(220f, 86f));
+        objectiveCard.pivot = new Vector2(0.5f, 1f);
         objectiveAccent = objectiveCard.Find("Accent").GetComponent<Image>();
         objectiveGroup = objectiveCard.gameObject.AddComponent<CanvasGroup>();
         objectiveGroup.interactable = objectiveGroup.blocksRaycasts = false;
@@ -521,6 +522,7 @@ public class FeedbackUI : MonoBehaviour
         float width = Mathf.Max(ui.objectiveTitle.preferredWidth, ui.objectiveValue.preferredWidth, ui.objectiveDetail.preferredWidth) + 48f;
         ui.objectiveCard.sizeDelta = new Vector2(Mathf.Max(200f, width), 86f);
         ui.objectiveTime = 0f;
+        ui.objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
         ui.objectiveGroup.alpha = 0f;
         ui.objectiveCard.gameObject.SetActive(true);
     }
@@ -663,7 +665,25 @@ public class FeedbackUI : MonoBehaviour
     // buttons beside it). CalloutBottom is where the XP popup's space starts.
     private const float CalloutTop = 128f;
     private const float CalloutHeight = 90f;
-    public const float CalloutBottom = CalloutTop + CalloutHeight;
+    // Where the XP popup's space starts, below any mode HUD under the score strip (TopClearance)
+    public static float CalloutBottom => CalloutTop + TopClearance + CalloutHeight;
+
+    // Room taken under the score strip by the mode's own HUD (Domination's A/B/C chips): the callouts,
+    // countdown and XP popup move down by it (Manager.TopHudClearance, followed in Update)
+    public static float TopClearance => Manager.TopHudClearance;
+    private float placedClearance = -1f;
+
+    private void PlaceTopCards()
+    {
+        placedClearance = TopClearance;
+        if (callout != null) callout.anchoredPosition = new Vector2(0f, -CalloutTop - placedClearance - TopInset);
+        if (countdownCard != null) countdownCard.anchoredPosition = new Vector2(0f, -CalloutTop - placedClearance - TopInset);
+    }
+
+    // Below the crosshair, the objective card's top: the second row, or under the capture status while
+    // that shows (Manager.CaptureStatusHeight)
+    private static float ObjectiveTop => UITheme.AnnounceSecondRow
+        + (Manager.CaptureStatusHeight > 0f ? Manager.CaptureStatusHeight + UITheme.AnnounceRowGap : 0f);
 
     private const float CapshotIconSize = 16f;
     private const float IconGap = 6f;
@@ -986,13 +1006,12 @@ public class FeedbackUI : MonoBehaviour
                 foreach (FeedRow row in feedRows) LayoutFeedEntry(row);
             }
             Vector2 inset = new Vector2(right, top);
-            if (inset != killFeedInset)
+            if (inset != killFeedInset || !Mathf.Approximately(placedClearance, TopClearance))
             {
                 killFeedInset = inset;
                 killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
                 TopInset = top;
-                callout.anchoredPosition = new Vector2(0f, -CalloutTop - top);
-                countdownCard.anchoredPosition = new Vector2(0f, -CalloutTop - top);
+                PlaceTopCards();
             }
         }
 
@@ -1148,6 +1167,8 @@ public class FeedbackUI : MonoBehaviour
         if (objectiveTime >= 0f)
         {
             objectiveTime += Time.unscaledDeltaTime;
+            // Under the capture status while it shows (it can come and go while the card is up)
+            objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
             float k = Mathf.Clamp01(objectiveTime / 0.15f);
             objectiveCard.localScale = Vector3.one * (motion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
             objectiveGroup.alpha = objectiveTime < ObjectiveHold ? k : 1f - (objectiveTime - ObjectiveHold) / 0.3f;

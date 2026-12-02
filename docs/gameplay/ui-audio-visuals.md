@@ -117,11 +117,11 @@ Gameplay announcements share one style: the Barlow type family, dark navy surfac
 | Region | Announcement | Built by |
 | --- | --- | --- |
 | Upper band (66% height) | Map intro, MATCH COMPLETE | `Manager.BuildMapIntro`, `Manager.BuildMatchComplete` |
-| Below the score strip (`CalloutTop`, plus the top safe inset) | Streak/multi-kill callouts and Gun Game forms; the start countdown (GET READY / DEPLOYING) | `FeedbackUI.Callout`, `FeedbackUI.Countdown` |
+| Below the score strip (`CalloutTop`, plus the top safe inset, plus `FeedbackUI.TopClearance`: Domination's A/B/C chips) | Streak/multi-kill callouts and Gun Game forms; the start countdown (GET READY / DEPLOYING) | `FeedbackUI.Callout`, `FeedbackUI.Countdown` |
 | Under the callouts (`CalloutBottom`) | Message popup on a plate sized to its text (gold accent for LEVEL UP) | `Manager.ShowMessage` |
 | Above the crosshair | Capshot stamp: one large sparkle with two small ones, CAPSHOT! | `HudFeedback` |
 | Below the crosshair (`AnnounceBelowCrosshair`) | Capshot victim and XP, or the elimination card | `HudFeedback.CapshotNamed`, `FeedbackUI.KillAnnounced` |
-| Lower centre (`AnnounceStatusY`) | Objective card (CAP COLLECTED / CAP DENIED) | `FeedbackUI.Objective` |
+| Second row below the crosshair (`AnnounceSecondRow`, 168 down, clear of the elimination card) | Domination's capture status; the objective card (CAP COLLECTED / CAP DENIED / POINT CAPTURED / POINT LOST) in the same row, or stacked under the capture status while it shows (`Manager.CaptureStatusHeight`) | `Manager.DominationHud`, `FeedbackUI.Objective` |
 | Centre | Death card (while dead) | `FeedbackUI.ShowDeath` |
 
 - **Priorities:** a Capshot takes priority over the elimination card. Ordinary kills while its stamp shows join the stamp, and a card already up is hidden. The kill cam's overlay replaces the death card (`KillReplayView.Showing`). The death card clears the elimination and objective cards. `FeedbackUI.ClearCombat` clears the combat notifications, kill feed, markers and damage effects when the match ends, and suppresses late combat feedback for the rest of the match. The HUD re-enabling on a new life clears the stamp and markers.

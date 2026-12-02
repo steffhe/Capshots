@@ -106,6 +106,11 @@ public partial class Manager
     }
 
     // Under the crosshair while standing on a point: what is happening to it, and how far it has gone
+    // The capture status's height while it shows under the crosshair, else 0 (FeedbackUI stacks the
+    // objective card under it)
+    public static float CaptureStatusHeight => Instance != null && Instance.captureStatus != null && Instance.captureStatus.gameObject.activeInHierarchy
+        ? Instance.captureStatus.sizeDelta.y : 0f;
+
     private void UpdateCaptureStatus(int point, int myTeam)
     {
         bool show = point >= 0 && myTeam >= 0;
@@ -204,7 +209,9 @@ public partial class Manager
         Image card = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Capture Status", pointMarkerLayer, UITheme.HudAccent));
         captureStatus = card.rectTransform;
         captureAccent = captureStatus.Find("Accent").GetComponent<Image>();
-        UITheme.Place(captureStatus, new Vector2(0.5f, 0.5f), new Vector2(0f, -130f), new Vector2(CaptureCardWidth, CaptureCardHeight));
+        // The second row under the crosshair, below the elimination card (objective cards go under it)
+        UITheme.Place(captureStatus, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceSecondRow), new Vector2(CaptureCardWidth, CaptureCardHeight));
+        captureStatus.pivot = new Vector2(0.5f, 1f);
         captureLabel = UITheme.CreateHudLabel(captureStatus, "Label", "", UITheme.HudCaptionSize + 2, UITheme.HudText, TextAnchor.MiddleCenter);
         UITheme.SetFont(captureLabel, UITheme.FontRole.Data);
         UITheme.Row(captureLabel.rectTransform, 12f, 22f);

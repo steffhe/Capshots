@@ -258,6 +258,10 @@ public partial class Manager
         }
     }
 
+    // Room the chips take under the score strip: FeedbackUI hangs the callouts, the countdown and the
+    // XP popup below them instead of over them
+    public static float TopHudClearance => Instance != null && Instance.pointChips != null ? Instance.pointChips.sizeDelta.y + 12f : 0f;
+
     // The A/B/C chips under the goal line
     private void CreatePointChips()
     {
