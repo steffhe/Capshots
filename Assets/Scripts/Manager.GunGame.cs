@@ -1,7 +1,8 @@
+using Fusion;
 using UnityEngine;
 
 // Gun Game (GunGameRules): everyone's gun form follows their place on the ladder, two kills on each
-// form, and the last kill with the last form wins. The ladder kills are the scoreboard's kills, so
+// form, and the last kill with the last form (or a cap snatched on it) wins. The ladder kills are the scoreboard's kills, so
 // the win check and sorting work unchanged; Weapon asks GunGameSlot which form a player holds.
 public partial class Manager
 {
@@ -16,6 +17,15 @@ public partial class Manager
         int index = FindPlayerIndex(actor);
         int kills = index >= 0 ? playerInfo[index].kills : 0;
         return GunGameRules.SlotFor(loadout, GunGameRules.StepFor(kills), fallback);
+    }
+
+    // Host only: whether this kill moves the killer up the ladder. Gun kills do; a snatch only on the last
+    // form, where it can win; grenades, falls and shoves never.
+    private bool GunGameCounts(PlayerRef killer, string weaponName)
+    {
+        if (weaponName == ShoveWeaponName) return false;
+        if (weaponName != SnatchWeaponName) return GunGameRules.Counts(weaponName, PlasmaWeaponName);
+        return Stats.TryGet(killer, out PlayerStats stats) && GunGameRules.SnatchCounts(stats.Kills);
     }
 
     // The local player climbed the ladder: the new form in the middle of the screen

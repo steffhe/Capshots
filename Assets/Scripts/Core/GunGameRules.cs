@@ -1,5 +1,6 @@
 // Gun Game: everyone climbs the same ladder of gun forms, KillsPerStep kills on each, and the first
-// to get the last kill with the last form wins. Only gun kills count (not grenades). The match
+// to get the last kill with the last form wins. Only gun kills count (not grenades or shoves), and a
+// cap snatched from behind on the last form. The match
 // (Manager, Weapon) moves each player's gun along as they score; the rules are here so the EditMode
 // tests can check them.
 public static class GunGameRules
@@ -29,6 +30,13 @@ public static class GunGameRules
     public static bool Counts(string weaponName, string grenadeName)
     {
         return !string.IsNullOrEmpty(weaponName) && weaponName != grenadeName && weaponName != "Fell";
+    }
+
+    // Whether a snatched cap (Weapon.Snatch) moves a player with this many ladder kills up: only on the
+    // last form, so a snatch can be the winning kill but never skips a gun. Shoves never count.
+    public static bool SnatchCounts(int kills)
+    {
+        return kills >= 0 && kills < KillsToWin && StepFor(kills) == Ladder.Length - 1;
     }
 
     // The loadout index of a step's form, or fallback if the loadout hasn't got it

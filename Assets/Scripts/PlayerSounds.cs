@@ -5,7 +5,8 @@ using UnityEngine;
 // The characters float rather than walk, so moving plays a continuous UFO-like hum and woosh that rises in
 // pitch and volume with speed, instead of footsteps.
 // Runs on every client: the hover sound for remote players is worked out from how they move on this machine,
-// so they need no network traffic. Reload sounds are started by Weapon through an RPC.
+// so they need no network traffic. Reload and grab sounds are started by Weapon through an RPC (the
+// grabber's own swing straight away).
 // All sounds are synthesized once on first use, so no audio files need to be imported.
 public class PlayerSounds : MonoBehaviour
 {
@@ -16,6 +17,8 @@ public class PlayerSounds : MonoBehaviour
     public float landingVolume = 0.06f;
     // A jump's thrust. Set by ear just under the landing, not yet measured like the levels above.
     public float thrustVolume = 0.045f;
+    // Grabs (Weapon.Snatch): the swing's whoosh, a shove's thump and a snatch's pop. Set by ear, not measured.
+    public float grabVolume = 0.06f;
     public float reloadVolume = 0.027f;
     // Gunshots: this is the sniper rifle, the loudest sound in the game. The other guns are scaled from it.
     // Low, because the sustained energy zaps sound much louder than their peak level suggests.
@@ -37,7 +40,7 @@ public class PlayerSounds : MonoBehaviour
     private const float MinThrustSpeed = 5f;
 
     private Player player;
-    private AudioSource movementSource, hoverSource, reloadSource, morphSource;
+    private AudioSource movementSource, hoverSource, reloadSource, morphSource, grabSource;
 
     private Vector3 lastPosition;
     private float verticalSpeed;
@@ -56,6 +59,7 @@ public class PlayerSounds : MonoBehaviour
     // capacitor recharging until it can fire again, the pistol's slide snapping, and the machine
     // gun's rotary barrel whirring up with sustained fire (rotorClip, looped)
     private static AudioClip pumpClip, rechargeClip, snapClip, rotorClip;
+    private static AudioClip swipeClip, shoveClip, snatchClip;
     private AudioSource cycleSource, rotorSource;
     private Coroutine cycleRoutine;
     // How fast the machine gun's barrel is spinning, 0 to 1: up with each shot, winding down after
@@ -85,6 +89,7 @@ public class PlayerSounds : MonoBehaviour
             reloadSource = MakeSource();
             // Its own source, so stopping a reload's sounds (on a change of form) never cuts it short
             morphSource = MakeSource();
+            grabSource = MakeSource();
         }
         shotSource = MakeSource();
         if (player == null) shotSource.spatialBlend = 0f;
@@ -255,6 +260,20 @@ public class PlayerSounds : MonoBehaviour
         // PlayOneShot uses the source's pitch, so vary it per sound for a bit of variety
         source.pitch = Random.Range(minPitch, maxPitch);
         source.PlayOneShot(clip, volume);
+    }
+
+    // A grab's swing (whoosh), and what it found: 0 nothing, 1 a shove, 2 a snatched cap (DroneHands.GrabKind)
+    public void PlaySwipe()
+    {
+        if (grabSource == null) return;
+        Play(grabSource, swipeClip, grabVolume, 0.92f, 1.1f);
+    }
+
+    public void PlayGrabImpact(int kind)
+    {
+        if (grabSource == null || kind <= 0) return;
+        if (kind == 1) Play(grabSource, shoveClip, grabVolume * 1.4f, 0.9f, 1.05f);
+        else Play(grabSource, snatchClip, grabVolume * 1.3f, 0.97f, 1.03f);
     }
 
     // The gun's parts locking into place at the end of a change of form (GunModel), on every client
@@ -477,6 +496,50 @@ public class PlayerSounds : MonoBehaviour
             shotgunShots[i] = MakeLaser("Shotgun Shot " + i, 500 + i, 0.6f, 2000f, 180f, 22f, 8f, 0.7f, 70f, 10f, 40f, 0.7f, 6f, 3, 0.03f, 1f + i * 0.05f);
 
         BuildMechanismClips();
+        BuildGrabClips();
+    }
+
+    // Grabs: a quick airy whoosh for the swing; a shove is a dull body thump with an electric crackle off
+    // the shell; a snatch is a bright pop as the cap comes away and a little rising chirp
+    private static void BuildGrabClips()
+    {
+        {
+            System.Random rng = new System.Random(31);
+            float lowpass = 0f, band = 0f;
+            swipeClip = MakeClip("Swipe", 0.22f, t =>
+            {
+                float noise = (float)rng.NextDouble() * 2f - 1f;
+                // The filter opens and closes as the hand passes
+                float sweep = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.2f));
+                lowpass += (noise - lowpass) * (0.05f + 0.25f * sweep);
+                band += (lowpass - band) * 0.3f;
+                return (lowpass - band) * 5f * sweep * sweep;
+            });
+        }
+        {
+            System.Random rng = new System.Random(37);
+            float lowpass = 0f;
+            shoveClip = MakeClip("Shove", 0.3f, t =>
+            {
+                float noise = (float)rng.NextDouble() * 2f - 1f;
+                lowpass += (noise - lowpass) * 0.15f;
+                float thump = Tone(t, 70f + 90f * Decay(t, 30f)) * Mathf.Min(1f, t / 0.003f) * Decay(t, 16f);
+                float slap = lowpass * 3f * Decay(t, 40f);
+                float crackle = noise * Decay(t, 25f) * (Mathf.Sin(t * 900f) > 0.6f ? 0.35f : 0f);
+                return (thump + slap + crackle) * 0.8f;
+            });
+        }
+        {
+            System.Random rng = new System.Random(41);
+            snatchClip = MakeClip("Snatch", 0.32f, t =>
+            {
+                float noise = (float)rng.NextDouble() * 2f - 1f;
+                float pop = (noise * 0.6f + Tone(t, 900f)) * Mathf.Min(1f, t / 0.001f) * Decay(t, 90f);
+                float body = Tone(t, 220f) * Mathf.Min(1f, t / 0.002f) * Decay(t, 30f) * 0.6f;
+                float chirp = t > 0.05f ? Tone(t, 1200f + 2600f * Mathf.Min(1f, (t - 0.05f) / 0.12f)) * Mathf.Min(1f, (t - 0.05f) / 0.01f) * Decay(t - 0.05f, 14f) * 0.35f : 0f;
+                return (pop + body + chirp) * 0.8f;
+            });
+        }
     }
 
     // An energy weapon shot: a zap sweeping down from startFreq to endFreq (buzz adds a gritty, squarer

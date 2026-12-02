@@ -753,13 +753,16 @@ public class Weapon : NetworkBehaviour
     // A grab at the nearest enemy within reach in front (SnatchRules), decided by the host with the
     // targets rewound to where the grabber saw them, like shots. From behind it takes their cap, which
     // kills them (Manager.SnatchWeaponName: scores directly in Cap Grab); from anywhere else it's a
-    // shove: a little damage and a push away. Not in the range.
+    // shove: a little damage and a push away. In the range the target is the drill's (Manager.RangeGrab).
+    // The grabber's own game swings at once; RPC_Grab shows everyone the swing and what it found.
     void Snatch(PlayerInputData input)
     {
         // Grabbing gives up spawn protection, like shooting
         player.EndSpawnProtection();
+        if (!Runner.IsForward) return;
+        if (HasInputAuthority) PlayGrab(DroneHands.GrabKind.Miss, true, Hats.Cap, Color.white);
         Manager manager = Manager.Instance;
-        if (!Runner.IsForward || !HasStateAuthority || manager == null || manager.InRange) return;
+        if (!HasStateAuthority || manager == null) return;
 
         Vector3 eye = player.EyePosition;
         snatchHits.Clear();
@@ -790,21 +793,65 @@ public class Weapon : NetworkBehaviour
             bestPose = pose;
         }
         snatchHits.Clear();
-        if (best == null) return;
+        if (best == null)
+        {
+            RPC_Grab((byte)DroneHands.GrabKind.Miss, -1, 0, eye);
+            return;
+        }
 
         Vector3 direction = bestPose.Position - transform.position;
         direction.y = 0f;
         direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
-        bool wasProtected = best.IsProtected;
         bool behind = SnatchRules.FromBehind(transform.position, bestPose.Position, bestPose.Yaw);
-        int damage = behind ? best.maxHealth : SnatchRules.ShoveDamage;
-        bool killed = best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
+        int victim = best.ActorId;
+        Vector3 contact = bestPose.Position + (best.EyePosition - best.transform.position) + (behind ? Vector3.up * 0.25f : -direction * 0.3f);
+        RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, (byte)manager.GetPlayerHat(victim), contact);
+
+        // The range's drill target: a shove only pushes it; a snatch takes its cap like anywhere else
+        bool drill = manager.IsRangeTarget(victim);
+        if (drill) manager.RangeGrab(behind);
+        bool wasProtected = best.IsProtected;
+        int damage = behind ? best.maxHealth : drill ? 0 : SnatchRules.ShoveDamage;
+        bool killed = damage > 0 && best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
             direction, Vector3.up * (behind ? 0.75f : 0.3f));
         if (!behind && !killed && !wasProtected) best.Push(SnatchRules.ShoveVelocity(transform.position, best.transform.position));
 
         if (player.IsBot) return;
         if (wasProtected) RPC_ShieldHit();
-        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, best.maxHealth));
+        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(damage, SnatchRules.ShoveDamage), best.maxHealth));
+    }
+
+    // A grab's looks and sound, on every client: the swing (restarted unless this is the grabber's own,
+    // already swinging), the snatched cap in the hand, and on the one grabbed a spark and a jolt of the view
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Grab(byte kind, int victimActor, byte hat, Vector3 contact)
+    {
+        DroneHands.GrabKind grab = (DroneHands.GrabKind)kind;
+        Color capColor = victimActor >= 0 ? PlayerCap.ColorFor(victimActor) : Color.white;
+        PlayGrab(grab, !HasInputAuthority, hat, capColor);
+        if (grab == DroneHands.GrabKind.Miss) return;
+
+        Vector3 push = contact - player.EyePosition;
+        push.y = 0f;
+        if (grab == DroneHands.GrabKind.Snatch) CapshotBurst.Spawn(contact, push.normalized * 2f, capColor);
+        else KillSpark.SpawnSmall(contact, push.normalized * 3f, capColor, 8);
+
+        Player local = Player.Local;
+        if (local != null && local.ActorId == victimActor)
+        {
+            Look victimLook = local.GetComponent<Look>();
+            if (victimLook != null) victimLook.FireKick(grab == DroneHands.GrabKind.Shove ? 3f : 5f, grab == DroneHands.GrabKind.Shove ? 4f : 6f);
+        }
+    }
+
+    void PlayGrab(DroneHands.GrabKind kind, bool swing, int hat, Color capColor)
+    {
+        DroneHands hands = player != null ? player.Hands : null;
+        if (hands != null) hands.Grab(kind, swing, hat, capColor);
+        PlayerSounds sounds = Sounds;
+        if (sounds == null) return;
+        if (swing) sounds.PlaySwipe();
+        sounds.PlayGrabImpact((int)kind);
     }
     static readonly List<LagCompensatedHit> snatchHits = new List<LagCompensatedHit>();
 

@@ -14,6 +14,9 @@ public class ProfileData
     // The face picked for the drone's screen (see Faces). Shown only while unlocked, otherwise the classic.
     public int face;
     public bool completedRangeDrill;
+    // The range drill's grab steps (shove, then snatch a cap from behind), added after the rest: a
+    // player who finished the drill before them gets just these steps next time in the range
+    public bool completedGrabDrill;
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();

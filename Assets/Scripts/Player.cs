@@ -115,6 +115,8 @@ public class Player : NetworkBehaviour
     private int wornFace = -1;
     private DroneBody[] drones = new DroneBody[0];
     private DroneHands hands;
+    // The hand orbs, for the grab animation (Weapon.Snatch)
+    internal DroneHands Hands => hands;
     private GunSatellites satellites;
     private HoverVisuals hoverVisuals;
     private float stanceProgress, slidePoseProgress;
@@ -1156,7 +1158,8 @@ public class Player : NetworkBehaviour
     {
         if (!HasStateAuthority || Dead || IsProtected) return false;
 
-        if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer)
+        // The range target takes capshots only; a snatch takes its cap like anywhere else
+        if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
         {
             if (!headshot)
             {

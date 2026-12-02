@@ -117,7 +117,7 @@ public partial class Manager
                 if (done == null) done = new List<int>();
                 done.Add(id);
                 RPC_CapTaken(id, p.ActorId, cap.OwnerActor, denied);
-                if (InRange && !freeRange && !denied && p.IsLocal) FinishRangeTutorial();
+                if (InRange && !freeRange && rangeGrabStep == 0 && !denied && p.IsLocal) StartGrabDrill();
                 break;
             }
         }

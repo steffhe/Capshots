@@ -7,6 +7,8 @@ using UnityEngine;
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand pulls the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
+// And the grab (Weapon.Snatch, Grab): the free hand lunges out and back, punches forward for a shove,
+// or comes back holding the snatched cap for a moment.
 // Drawn on the gun's layer, so other players see them with the gun, and you see your own in first person.
 // Added by Player at runtime; purely cosmetic, so it needs no network traffic. The main menu's
 // player model gets them too (AttachToDisplay), holding the gun it shows.
@@ -448,12 +450,15 @@ public class DroneHands : MonoBehaviour
         float time = ReplayClock != null ? ReplayClock.Time : Time.time;
         float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
         Transform root = player != null ? player.transform : owner;
+        float grab = ReplayClock == null && Time.time - grabStart < GrabTime ? (Time.time - grabStart) / GrabTime : -1f;
+        UpdateHeldCap();
 
         for (int i = 0; i < 2; i++)
         {
             // In the gun's space, so the hands tip over with it
             Vector3 local = localGrips[i];
-            if (i == 1 && reload >= 0f) local = ReloadHand(reload);
+            if (i == 1 && grab >= 0f) local = GrabHand(grab);
+            else if (i == 1 && reload >= 0f) local = ReloadHand(reload);
             else if (i == 1 && cooking >= 0f) local = CookHand(cooking);
             else if (i == 1 && throwing >= 0f) local = ThrowHand(throwing);
             Vector3 target = root.InverseTransformPoint(gunDesign.TransformPoint(local));
@@ -464,6 +469,9 @@ public class DroneHands : MonoBehaviour
             positions[i] = placed ? Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-dt * 30f)) : target;
             hands[i].position = root.TransformPoint(positions[i]);
             hands[i].rotation = gunDesign.rotation;
+            // A shove lands with the palm: the hand swells as it hits
+            float swell = i == 1 && grab >= 0f && grabKind == GrabKind.Shove ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((grab - 0.15f) / 0.3f)) * 0.45f : 0f;
+            hands[i].localScale = Vector3.one * (1f + swell);
         }
         placed = true;
 
@@ -536,6 +544,82 @@ public class DroneHands : MonoBehaviour
         if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
         return Vector3.Lerp(reach, rest, Ease(0.35f, 1f, p));
     }
+
+    #region Grab animation
+
+    public enum GrabKind { Miss = 0, Shove = 1, Snatch = 2 }
+    public const float GrabTime = 0.45f;
+    // How long the snatched cap stays in the hand
+    private const float HeldCapTime = 1.1f;
+    private float grabStart = -10f;
+    private GrabKind grabKind;
+    private Transform heldCap;
+    private float heldCapAt = -10f;
+
+    // A grab (Weapon.Snatch). restart starts the swing again; otherwise a swing already under way (the
+    // grabber's own, predicted) just takes on the outcome the host decided. A snatch puts the taken
+    // cap (hat, in its owner's colour) in the hand.
+    public void Grab(GrabKind kind, bool restart, int hat, Color capColor)
+    {
+        if (restart || Time.time - grabStart >= GrabTime) grabStart = Time.time;
+        grabKind = kind;
+        if (kind != GrabKind.Snatch || hands == null) return;
+
+        if (heldCap != null) Destroy(heldCap.gameObject);
+        heldCap = new GameObject("Snatched Cap").transform;
+        heldCap.SetParent(hands[1], false);
+        heldCap.localPosition = new Vector3(0f, Size * 0.55f, Size * 0.2f);
+        heldCap.localScale = Vector3.one * 0.55f;
+        PlayerCap.Attach(heldCap, capColor, false, hat);
+        int layer = shells[1].gameObject.layer;
+        foreach (Transform t in heldCap.GetComponentsInChildren<Transform>(true))
+        {
+            t.gameObject.layer = layer;
+            Collider c = t.GetComponent<Collider>();
+            if (c != null) Destroy(c);
+            Renderer r = t.GetComponent<Renderer>();
+            if (r != null) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        heldCapAt = Time.time;
+    }
+
+    // The snatched cap: pops into the hand, held up a moment, then shrinks away
+    private void UpdateHeldCap()
+    {
+        if (heldCap == null) return;
+        float age = Time.time - heldCapAt;
+        if (age >= HeldCapTime || (player != null && player.IsDead))
+        {
+            Destroy(heldCap.gameObject);
+            heldCap = null;
+            return;
+        }
+        float grow = Mathf.SmoothStep(0f, 1f, age / 0.1f);
+        float shrink = 1f - Mathf.SmoothStep(0f, 1f, (age - (HeldCapTime - 0.25f)) / 0.25f);
+        heldCap.localScale = Vector3.one * (0.55f * grow * shrink);
+        heldCap.localRotation = Quaternion.Euler(-15f, Mathf.Sin(age * 9f) * 12f, 0f);
+    }
+
+    // Where the free hand is during a grab, in the gun's space: out past the barrel and back. A shove
+    // punches straight ahead and snaps back; a snatch reaches up and over to the head and pulls back
+    // high, showing off the cap; a miss closes on air.
+    private Vector3 GrabHand(float p)
+    {
+        Vector3 rest = localGrips[1];
+        if (grabKind == GrabKind.Shove)
+        {
+            Vector3 punch = rest + new Vector3(-0.06f, 0.02f, 0.7f);
+            if (p < 0.2f) return Vector3.Lerp(rest, punch, Ease(0f, 0.2f, p));
+            return Vector3.Lerp(punch, rest, Ease(0.3f, 1f, p));
+        }
+        Vector3 reach = rest + new Vector3(-0.14f, 0.2f, 0.65f);
+        Vector3 back = grabKind == GrabKind.Snatch ? rest + new Vector3(-0.12f, 0.16f, 0.08f) : rest;
+        if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
+        if (p < 0.7f) return Vector3.Lerp(reach, back, Ease(0.3f, 0.7f, p));
+        return Vector3.Lerp(back, rest, Ease(0.7f, 1f, p));
+    }
+
+    #endregion
 
     // Where the free hand is during a reload, in the gun's space
     private Vector3 ReloadHand(float p)
