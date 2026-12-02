@@ -296,7 +296,7 @@ public class OrbitalPlatform : SetDressing
     }
 
     // What each of the arena's materials becomes (by the material's name): the floor (the cropped
-    // ground, whatever its material) and GridWhite a darker steel deck (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
+    // ground and any other wide flat renderer, whatever its material) and GridWhite a darker steel deck (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
     // white modules or gold foil in turn, and the floor's border strips glowing lane lines. Each is a
     // copy of the original, so its texture, and a renderer's lightmap, are kept. The crates also get a
     // band of cyan lights round them near the top.
@@ -315,14 +315,17 @@ public class OrbitalPlatform : SetDressing
             {
                 if (!r.enabled) continue;
                 Material[] materials = r.sharedMaterials;
+                Bounds rb = r.bounds;
+                bool floor = grounds.Contains(r) || (rb.size.y < 0.5f && rb.size.x > arena.width * 0.5f && rb.size.z > arena.height * 0.5f);
                 bool changed = false, isCrate = false;
                 for (int i = 0; i < materials.Length; i++)
                 {
                     Material m = materials[i];
                     if (m == null) continue;
                     string name = m.name;
-                    // The floor itself (the cropped ground, which is GridBlue): the steel deck, not a glowing lane line
-                    if (grounds.Contains(r) || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                    // The floor itself (the cropped ground, GridBlue, and the arena's own Ground plane, GreyBlue):
+                    // the steel deck, not a glowing lane line
+                    if (floor || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
                     else if (name.StartsWith("Concrete")) materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
                     else if (name.StartsWith("GridOrange"))
                     {
