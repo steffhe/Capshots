@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 // Owns the Fusion NetworkRunner: the session lobby, hosting and joining matches, sending the
 // local player's input and leaving. Lives across scene loads; there is at most one runner at a time.
 // Quick play prefers matches hosted on Windows (QuickPlayRules), and a match lost to a dropped
-// connection can be rejoined from the menu for a few minutes (PendingRejoin).
+// connection can be rejoined from the menu for a few minutes (PendingRejoin). Every connection after
+// the first uses the region the first one picked, so matches, the room list and room codes agree.
 public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
@@ -22,6 +23,18 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // The host left and this player is reconnecting to the new one (see OnHostMigration)
     private bool migrating;
     private bool menuQueued;
+    // The lobby runner is still connecting (an invite link waits for it before joining)
+    private bool lobbyJoining;
+    public static bool LobbyJoining => instance != null && instance.lobbyJoining;
+
+    // The Photon region of the first connection that got one. Room codes only reach matches in the
+    // same region, and with no fixed region every new runner picks its own best one, so a match
+    // hosted on a fresh runner (quick play) could land in another region than the room list's.
+    private static string region;
+    private static void RememberRegion(string r)
+    {
+        if (region == null && !string.IsNullOrEmpty(r)) region = r;
+    }
 
     public static NetworkRunner Runner => instance != null ? instance.runner : null;
     public static bool InSession => Runner != null && Runner.IsRunning && Runner.SessionInfo.IsValid;
@@ -69,6 +82,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         FusionAppSettings settings = PhotonAppSettings.Global.AppSettings.GetCopy();
         settings.AppVersion = Application.version;
+        if (region != null && string.IsNullOrEmpty(settings.FixedRegion)) settings.FixedRegion = region;
         return settings;
     }
 
@@ -95,7 +109,17 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (session.runner != null && !session.leaving) return;
 
         NetworkRunner lobbyRunner = session.CreateRunner();
-        StartGameResult result = await lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+        session.lobbyJoining = true;
+        StartGameResult result;
+        try
+        {
+            result = await lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+        }
+        finally
+        {
+            session.lobbyJoining = false;
+        }
+        if (result.Ok && lobbyRunner.LobbyInfo.IsValid) RememberRegion(lobbyRunner.LobbyInfo.Region);
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't join the session lobby: {result.ShutdownReason} {result.ErrorMessage}");
@@ -258,6 +282,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         StartGameResult result = await startRunner.StartGame(args);
+        if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid) RememberRegion(startRunner.SessionInfo.Region);
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't start the session: {result.ShutdownReason} {result.ErrorMessage}");
