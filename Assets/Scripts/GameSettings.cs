@@ -3,7 +3,7 @@ using UnityEngine;
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
 // crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
-// On phones it also lifts the default 30 FPS cap to 60 at startup.
+// On phones it also sets the frame rate target (30, 60 or 120 FPS; 60 by default).
 public static class GameSettings
 {
     #region Cached saved values
@@ -228,6 +228,36 @@ public static class GameSettings
 
     // A match recolours everyone at once (Manager)
     public static event System.Action ColoursChanged;
+
+    // Phones cap at 30 FPS unless told otherwise and ignore vSyncCount, so phone builds let you pick
+    // the target; elsewhere vsync (desktop) or the browser (WebGL) sets the pace
+#if UNITY_ANDROID || UNITY_IOS
+    public static readonly bool HasFrameRate = true;
+#else
+    public static readonly bool HasFrameRate = false;
+#endif
+    public static readonly int[] FrameRates = { 30, 60, 120 };
+    private const int DefaultFrameRate = 60;
+    private const string FrameRateKey = "settings.frameRate";
+    public static int FrameRate
+    {
+        get
+        {
+            int rate = GetInt(FrameRateKey, DefaultFrameRate);
+            return System.Array.IndexOf(FrameRates, rate) >= 0 ? rate : DefaultFrameRate;
+        }
+        set
+        {
+            SetInt(FrameRateKey, System.Array.IndexOf(FrameRates, value) >= 0 ? value : DefaultFrameRate);
+            PlayerPrefs.Save();
+            ApplyFrameRate();
+        }
+    }
+
+    private static void ApplyFrameRate()
+    {
+        if (HasFrameRate) Application.targetFrameRate = FrameRate;
+    }
 
     // A frame rate readout at the bottom of the screen (FpsCounter)
     private const string ShowFpsKey = "settings.showFps";
@@ -456,6 +486,7 @@ public static class GameSettings
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
         Colourblind = false;
         ShowFps = false;
+        if (HasFrameRate) FrameRate = DefaultFrameRate;
         ReducedMotion = false;
         PlayerPrefs.Save();
     }
@@ -490,10 +521,7 @@ public static class GameSettings
     private static void ApplySaved()
     {
         defaultQuality = QualitySettings.GetQualityLevel();
-#if UNITY_ANDROID || UNITY_IOS
-        // Phones default to 30 FPS and ignore vSyncCount
-        Application.targetFrameRate = 60;
-#endif
+        ApplyFrameRate();
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
     }

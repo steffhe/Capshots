@@ -76,7 +76,7 @@ Four category cards down the left under the title, with a scrollable settings pa
 | Tab | Contents |
 | --- | --- |
 | GAME | Look sensitivity X / Y, stick sensitivity, aim sensitivity, field of view; sprint (hold / toggle), invert Y, camera effects |
-| AUDIO & VIDEO | Master, effects and music volume; graphics quality, colours (standard / colour blind), FPS counter |
+| AUDIO & VIDEO | Master, effects and music volume; graphics quality, frame rate (30 / 60 / 120, phone builds only), colours (standard / colour blind), FPS counter |
 | HUD | Crosshair size (75-150%), colour (white, green, yellow, cyan, magenta), centre dot, spread ticks, dynamic spread (off pins the ticks at the minimum gap), extra gap (0-12 px), thickness (1-4), outline, with a preview on a mid-grey plate. Saved in `GameSettings.Crosshair*`; `HudFeedback` applies them live (`CrosshairChanged`). HUD size (75-125%, scales the health, weapon and form panels; never the crosshair), panel opacity (40-100%), HUD animations (off stops the readout pops/pulses and the cap shot stamp's motion, like reduced motion) and kill feed visibility, and an optional minimap (off by default). Saved in `GameSettings.Hud*`/`ShowKillFeed`/`ShowMinimap`; applied live (`HudChanged`) |
 | CONTROLS | Every keyboard / mouse binding in two columns (`GameInput.Rebindable`, including the form keys and chat), the controller's buttons in a third (`GameInput.GamepadRebindable`: the actions with a gamepad binding plus next / previous form), and RESET CONTROLS |
 
