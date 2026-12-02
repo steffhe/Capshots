@@ -66,7 +66,7 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 | --- | --- |
 | `Player` | `Health`, `Crouched`, `Sliding`, `SlideTimer`, `SlideDirection`, `Velocity`, `Grounded`, `Pitch`, `ProtectionTimer`, regen timers, `PreviousButtons`, `Dead`, `DeathTick`, `BotId` (transform via `NetworkTransform`) |
 | `Weapon` | `Equipped` (with `OnChangedRender`), `Energy`, regen/morph/fire/reload/burst timers, `Aiming`, `ShotCount`, minimap reveal timer, starting-form window, grenade count/recharge/throw/cook timers |
-| `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards`, Domination's `PointOwners` / `PointProgress` / `TeamScores` |
+| `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards`, Domination's `PointOwners` / `PointProgress` / `PointPresence` / `TeamScores` |
 
 `PlayerStats` (in `MatchTypes.cs`) is the synced scoreboard row (name, level, kills, deaths, team, ping, hat, face, ready, cap shots; new fields go at the end); `PlayerInfo` is the local copy rebuilt when `Stats` changes. The host cleans every name it's sent (`Core/TextRules`) before it goes into `Stats`.
 

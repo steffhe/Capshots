@@ -1,20 +1,29 @@
 using UnityEngine;
 
 // A Domination capture point as every client draws it: a ring on the floor the size of the capture
-// area, a column of light and the point's letter floating above it, in the owner's team colour (white
-// while neutral). The ring pulses towards the colour of the side capturing it. Local visuals only,
-// made by Manager.Domination.cs; nothing here is networked or has a collider.
+// area with a soft pool of light inside it, a see-through glowing column of light (BeaconPillar) and
+// the point's letter floating above it, in the owner's team colour (white while neutral). An arc just
+// inside the ring fills in the colour of the side capturing it as the capture goes (smoothed between
+// the host's once-a-second steps), and the ring flickers while both teams contest it. Local visuals
+// only, made by Manager.Domination.cs; nothing here is networked or has a collider.
 public class DominationPoint : MonoBehaviour
 {
+    private const int RingSegments = 64;
+    private const float PillarHeight = 9f;
+    private const float PillarRadius = 0.4f;
+
     private LineRenderer ring;
-    private LineRenderer beam;
+    private LineRenderer arc;
+    private Renderer pool;
+    private BeaconPillar pillar;
     private TextMesh letter;
     private MaterialPropertyBlock block;
     private Light glow;
-    private int shownOwner = int.MinValue;
-    private int shownProgress = int.MinValue;
-    private bool shownColourblind;
-    private float pulse;
+    private float radius;
+    private int arcShown = -1;
+
+    // The progress drawn, easing towards the host's (-FullCapture .. +FullCapture)
+    public float DisplayedProgress { get; private set; }
 
     private static Material material;
 
@@ -29,27 +38,26 @@ public class DominationPoint : MonoBehaviour
 
     private void Build(string label, float radius)
     {
+        this.radius = radius;
         block = new MaterialPropertyBlock();
 
-        ring = Line("Ring", Texture2D.whiteTexture);
+        ring = Line("Ring", Texture2D.whiteTexture, 0.05f);
         ring.loop = true;
-        ring.positionCount = 64;
-        ring.alignment = LineAlignment.TransformZ;
-        ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        ring.transform.localPosition = Vector3.up * 0.04f;
-        for (int i = 0; i < ring.positionCount; i++)
+        ring.positionCount = RingSegments;
+        for (int i = 0; i < RingSegments; i++)
         {
-            float angle = i * (2f * Mathf.PI / ring.positionCount);
+            float angle = i * (2f * Mathf.PI / RingSegments);
             ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius);
         }
-        ring.startWidth = ring.endWidth = 0.12f;
+        ring.startWidth = ring.endWidth = 0.14f;
 
-        beam = Line("Beacon", HoverVisuals.GlowTexture());
-        beam.positionCount = 2;
-        beam.SetPosition(0, Vector3.zero);
-        beam.SetPosition(1, Vector3.up * 7f);
-        beam.startWidth = 0.9f;
-        beam.endWidth = 0.15f;
+        arc = Line("Capture", Texture2D.whiteTexture, 0.06f);
+        arc.startWidth = arc.endWidth = 0.22f;
+        arc.positionCount = 0;
+
+        pool = FloorPool(radius);
+
+        pillar = BeaconPillar.Create(transform, Vector3.up * 0.02f, PillarHeight, PillarRadius, Color.white);
 
         GameObject text = new GameObject("Letter");
         text.transform.SetParent(transform, false);
@@ -71,22 +79,30 @@ public class DominationPoint : MonoBehaviour
         glow.shadows = LightShadows.None;
         glow.transform.localPosition = Vector3.up * 1f;
 
-        Show(DominationRules.Neutral, 0, 0f);
+        Show(DominationRules.Neutral, 0, DominationRules.Neutral, 0f);
     }
 
-    private LineRenderer Line(string name, Texture texture)
+    private static Material SharedMaterial()
     {
-        GameObject part = new GameObject(name);
-        part.transform.SetParent(transform, false);
-        LineRenderer line = part.AddComponent<LineRenderer>();
-        line.useWorldSpace = false;
         if (material == null && HoverVisuals.GlowMaterial() != null)
         {
             material = new Material(HoverVisuals.GlowMaterial()) { name = "Control point light" };
             material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
             material.EnableKeyword("_EMISSION");
         }
-        line.sharedMaterial = material;
+        return material;
+    }
+
+    private LineRenderer Line(string name, Texture texture, float height)
+    {
+        GameObject part = new GameObject(name);
+        part.transform.SetParent(transform, false);
+        part.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        part.transform.localPosition = Vector3.up * height;
+        LineRenderer line = part.AddComponent<LineRenderer>();
+        line.useWorldSpace = false;
+        line.alignment = LineAlignment.TransformZ;
+        line.sharedMaterial = SharedMaterial();
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         line.receiveShadows = false;
         block.SetTexture("_BaseMap", texture);
@@ -95,35 +111,82 @@ public class DominationPoint : MonoBehaviour
         return line;
     }
 
-    // owner: 0, 1 or neutral; progress: -FullCapture (team 1) .. +FullCapture (team 0)
-    public void Show(int owner, int progress, float deltaTime)
+    // A flat quad on the floor painted with a round falloff: a faint pool of light filling the ring
+    private Renderer FloorPool(float radius)
     {
-        bool capturing = progress != shownProgress && shownProgress != int.MinValue && Mathf.Abs(progress) < DominationRules.FullCapture;
-        if (capturing) pulse = 1f;
-        pulse = Mathf.Max(0f, pulse - deltaTime * 0.6f);
-        if (owner == shownOwner && progress == shownProgress && shownColourblind == GameSettings.Colourblind && pulse <= 0f) return;
-        shownOwner = owner;
-        shownProgress = progress;
-        shownColourblind = GameSettings.Colourblind;
-
-        Color ownerColor = owner >= 0 ? Manager.TeamColors[owner] : new Color(0.9f, 0.9f, 0.9f);
-        Color leaning = progress >= 0 ? Manager.TeamColors[0] : Manager.TeamColors[1];
-        float share = Mathf.Abs(progress) / (float)DominationRules.FullCapture;
-        Color ringColor = owner >= 0 && share >= 1f ? ownerColor : Color.Lerp(ownerColor, leaning, share * (0.5f + 0.5f * pulse));
-
-        Paint(ring, ringColor, 1.6f);
-        Paint(beam, ownerColor, 1.2f);
-        letter.color = ownerColor;
-        glow.color = ownerColor;
+        GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        disc.name = "Pool";
+        DestroyImmediate(disc.GetComponent<Collider>());
+        disc.transform.SetParent(transform, false);
+        disc.transform.localPosition = Vector3.up * 0.03f;
+        disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        disc.transform.localScale = new Vector3(radius * 2.3f, radius * 2.3f, 1f);
+        Renderer r = disc.GetComponent<Renderer>();
+        r.sharedMaterial = SharedMaterial();
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        block.SetTexture("_BaseMap", HoverVisuals.GlowTexture());
+        block.SetTexture("_MainTex", HoverVisuals.GlowTexture());
+        r.SetPropertyBlock(block);
+        return r;
     }
 
-    private void Paint(LineRenderer line, Color color, float emission)
+    // Every frame. owner: 0, 1 or neutral; progress: -FullCapture (team 1) .. +FullCapture (team 0);
+    // presence: who is on it (DominationRules.Presence: a team, Neutral for nobody, 2 contested)
+    public void Show(int owner, int progress, int presence, float deltaTime)
     {
-        line.GetPropertyBlock(block);
+        // Ease towards the host's progress over about its one-second step
+        float gap = progress - DisplayedProgress;
+        DisplayedProgress = deltaTime <= 0f ? progress : Mathf.MoveTowards(DisplayedProgress, progress, Mathf.Max(30f, Mathf.Abs(gap) * 1.6f) * deltaTime);
+
+        Color ownerColor = owner >= 0 ? Manager.TeamColors[owner] : new Color(0.92f, 0.92f, 0.92f);
+        Color leaning = DisplayedProgress >= 0f ? Manager.TeamColors[0] : Manager.TeamColors[1];
+        float share = Mathf.Clamp01(Mathf.Abs(DisplayedProgress) / DominationRules.FullCapture);
+        bool settled = owner >= 0 && share >= 0.999f;
+        float time = Time.time;
+
+        // Contested: the ring flickers between the two teams' colours
+        Color ringColor = ownerColor;
+        if (presence == 2) ringColor = Color.Lerp(Manager.TeamColors[0], Manager.TeamColors[1], 0.5f + 0.5f * Mathf.Sin(time * 10f));
+        Paint(ring, ringColor, presence >= 0 ? 2.2f : 1.5f);
+
+        // The capture arc: from the top, clockwise, as far as the capture has gone (gone once it's owned)
+        float arcShare = settled ? 0f : share;
+        DrawArc(arcShare);
+        if (arc.positionCount > 0) Paint(arc, leaning, 2.4f + 0.6f * Mathf.Sin(time * 6f));
+
+        Color poolColor = settled ? ownerColor : Color.Lerp(ownerColor, leaning, share * 0.6f);
+        poolColor.a = 0.16f + (presence >= 0 ? 0.08f : 0f);
+        Paint(pool, poolColor, 0.5f);
+
+        // The column: the owner's colour, stronger while someone stands in it
+        pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), presence >= 0 ? 1.3f : 1f);
+        letter.color = ownerColor;
+        glow.color = settled || share < 0.01f ? ownerColor : Color.Lerp(ownerColor, leaning, 0.5f);
+    }
+
+    private void DrawArc(float share)
+    {
+        int segments = Mathf.Clamp(Mathf.CeilToInt(share * RingSegments), 0, RingSegments);
+        if (segments == arcShown) return;
+        arcShown = segments;
+        float r = Mathf.Max(0.3f, radius - 0.22f);
+        arc.loop = segments >= RingSegments;
+        arc.positionCount = segments == 0 ? 0 : arc.loop ? RingSegments : segments + 1;
+        for (int i = 0; i < arc.positionCount; i++)
+        {
+            float angle = Mathf.PI / 2f - i * (2f * Mathf.PI / RingSegments);
+            arc.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * r);
+        }
+    }
+
+    private void Paint(Renderer target, Color color, float emission)
+    {
+        target.GetPropertyBlock(block);
         block.SetColor("_BaseColor", color);
         block.SetColor("_Color", color);
         block.SetColor("_EmissionColor", color * emission);
-        line.SetPropertyBlock(block);
+        target.SetPropertyBlock(block);
     }
 
     private void LateUpdate()

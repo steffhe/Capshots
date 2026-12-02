@@ -597,6 +597,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         SpawnWaitingPlayers();
         CheckCaps();
+        if (!InRange) DominationCapture();
         UpdateGrenades();
         BotNavigation.Tick();
 
@@ -675,7 +676,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
             case GameState.Playing:
                 // Domination's points score (and may end the match) once a second
-                DominationStep();
+                ScoreDominationPoints();
                 if (State != GameState.Playing) break;
                 // Won on kills only: the clock shows how long the match has been going
                 if (!HasTimeLimit)
