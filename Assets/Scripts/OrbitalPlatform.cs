@@ -295,8 +295,8 @@ public class OrbitalPlatform : SetDressing
         return part;
     }
 
-    // What each of the arena's materials becomes (by the material's name): the floor a darker steel deck
-    // (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
+    // What each of the arena's materials becomes (by the material's name): the floor (the cropped
+    // ground, whatever its material) and GridWhite a darker steel deck (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
     // white modules or gold foil in turn, and the floor's border strips glowing lane lines. Each is a
     // copy of the original, so its texture, and a renderer's lightmap, are kept. The crates also get a
     // band of cyan lights round them near the top.
@@ -321,7 +321,8 @@ public class OrbitalPlatform : SetDressing
                     Material m = materials[i];
                     if (m == null) continue;
                     string name = m.name;
-                    if (name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                    // The floor itself (the cropped ground, which is GridBlue): the steel deck, not a glowing lane line
+                    if (grounds.Contains(r) || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
                     else if (name.StartsWith("Concrete")) materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
                     else if (name.StartsWith("GridOrange"))
                     {

@@ -73,6 +73,19 @@ Shader "Capshots/Sky"
                                  lerp(Hash(i + float3(0, 1, 1)), Hash(i + float3(1, 1, 1)), f.x), f.y), f.z);
             }
 
+            // Fractal noise: five octaves of Noise, for the planet's coasts and clouds
+            float Fbm(float3 p)
+            {
+                float sum = 0.0, amp = 0.5;
+                for (int k = 0; k < 5; k++)
+                {
+                    sum += amp * Noise(p);
+                    p = p * 2.03 + 1.7;
+                    amp *= 0.5;
+                }
+                return sum / 0.96875;
+            }
+
             float Stars(float3 d)
             {
                 float3 p = d * 150.0;
@@ -119,13 +132,32 @@ Shader "Capshots/Sky"
                         if (r < 1.0)
                         {
                             float3 normal = normalize(flat - toward * sqrt(1.0 - r * r));
-                            float light = saturate(dot(normal, sun) * 1.1 + 0.05);
-                            float land = smoothstep(0.52, 0.58, Noise(normal * 3.2 + 4.0));
-                            float cloud = smoothstep(0.55, 0.75, Noise(normal * 6.5 + 11.0));
-                            float3 surface = lerp(_PlanetOcean.rgb, _PlanetLand.rgb, land);
-                            surface = lerp(surface, float3(0.92, 0.94, 0.97), cloud * 0.85);
+                            // A soft day/night line with a faint night side
+                            float sunUp = dot(normal, sun);
+                            float light = smoothstep(-0.12, 0.45, sunUp) * 1.05 + 0.03;
+                            // Continents: fractal noise, warped so coasts wind instead of blotting
+                            float3 warp = float3(Noise(normal * 2.1 + 1.3), Noise(normal * 2.1 + 7.1), Noise(normal * 2.1 + 13.7)) - 0.5;
+                            float height = Fbm(normal * 2.3 + warp * 0.9 + 4.0);
+                            float land = smoothstep(0.53, 0.55, height);
+                            float latitude = abs(normal.y);
+                            // Land: green, drying to sand away from the coasts, mottled; ice near the poles
+                            float dry = smoothstep(0.55, 0.68, Fbm(normal * 3.7 + 20.0)) * (1.0 - smoothstep(0.45, 0.75, latitude));
+                            float3 ground = lerp(_PlanetLand.rgb, float3(0.66, 0.58, 0.4), dry);
+                            ground *= 0.82 + 0.36 * Noise(normal * 22.0);
+                            float ice = smoothstep(0.8, 0.88, latitude + (height - 0.53) * 0.4);
+                            // Ocean: lighter in the shallows along the coasts
+                            float shallow = smoothstep(0.46, 0.53, height);
+                            float3 ocean = lerp(_PlanetOcean.rgb * 0.72, _PlanetOcean.rgb * 1.15 + float3(0.0, 0.06, 0.06), shallow);
+                            float3 surface = lerp(ocean, ground, land);
+                            surface = lerp(surface, float3(0.9, 0.93, 0.97), ice);
+                            // Clouds: wispy, stretched along the lines of latitude
+                            float cloud = smoothstep(0.52, 0.78, Fbm(normal * float3(3.0, 6.5, 3.0) + warp * 1.6 + 11.0));
+                            surface = lerp(surface, float3(0.94, 0.95, 0.98), cloud * 0.9);
+                            // The sun glinting off open water
+                            float3 halfway = normalize(sun - d);
+                            float glint = pow(saturate(dot(normal, halfway)), 70.0) * (1.0 - land) * (1.0 - cloud) * saturate(sunUp * 4.0);
                             float rim = pow(r, 6.0);
-                            colour = surface * light + _PlanetAtmosphere.rgb * rim * light * 0.6;
+                            colour = surface * light + glint * 0.7 + _PlanetAtmosphere.rgb * rim * light * 0.6;
                             hidden = 1.0;
                         }
                         else

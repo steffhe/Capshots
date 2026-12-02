@@ -7,9 +7,9 @@ using UnityEngine.SceneManagement;
 //    the backdrop's mesas, so both teams see it side-on; with propellant spheres, a blockhouse and a
 //    radar dish turned towards the rocket on the arena side. The rest of the backdrop (desert,
 //    highways, mesas) is the kit's (Editor/TestSite07/Layout.cs).
-//  - Downtown (Distant): just the pad, rocket, gantry and masts about 190 m east of the town, on a
-//    patch of ground of its own (under the town's ground if that reaches so far), as if the launch
-//    site were out of town.
+//  - Downtown (Distant): just the pad, rocket, gantry and masts about 190 m east of the town, at the
+//    end of the road out of town on the outskirts' ground (TownOutskirts), as if the launch site
+//    were out of town.
 // The complex is laid out in its own frame (x: from the rocket towards the flame trench, z: across),
 // turned by heading. Scenery only (no colliders, no shadows), in the map palette; local on every peer.
 public class LaunchSite : SetDressing

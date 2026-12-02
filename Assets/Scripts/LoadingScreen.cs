@@ -235,6 +235,7 @@ public class LoadingScreen : MonoBehaviour
         CanvasScaler scaler = root.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
+        UITheme.ScaleForPhone(scaler);
         scaler.matchWidthOrHeight = 1f;
 
         LoadingScreen screen = root.AddComponent<LoadingScreen>();

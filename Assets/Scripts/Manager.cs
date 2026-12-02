@@ -644,6 +644,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     streaks.Clear();
                     awardCounts.Clear();
                     departedPlayers.Clear();
+                    RPC_DepartedGone(0);
                     ResetDomination();
                     foreach (PlayerRef player in StatsKeys())
                     {

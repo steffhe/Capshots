@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// The front page's challenges card (under the profile card, top right, with an accent stripe): how
+// The front page's challenges card (under the profile card, top right, with an accent stripe and a
+// NEW badge the first time a day's set is shown): how
 // many are done, today's three daily challenges and this week's one with their progress and XP,
 // when they reset, and a line of lifetime stats.
 // Also the REJOIN card at the top of the column after a dropped connection (NetworkSession.PendingRejoin).
@@ -14,6 +15,11 @@ public partial class Launcher
     private RectTransform[] challengeFills;
     private Text challengeReset;
     private Text challengeHeading;
+    // A gold NEW badge on the card while a daily set not seen before is showing (until the home page
+    // is left), remembered by its day in PlayerPrefs
+    private Image challengesNewTag;
+    private bool challengesNew;
+    private const string ChallengesSeenKey = "challenges.seenDay";
     private Text lifetimeLine;
     private Button rejoinButton;
 
@@ -39,6 +45,8 @@ public partial class Launcher
         challengeHeading = UITheme.NewText("Heading", challengesCard, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         challengeHeading.supportRichText = true;
         RowInset(challengeHeading.rectTransform, 12f, 26f, 18f, 16f);
+        challengesNewTag = UITheme.NewTag(challengesCard, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-14f, 8f));
+        challengesNewTag.gameObject.SetActive(false);
         challengeReset = UITheme.NewText("Resets", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
         RowInset(challengeReset.rectTransform, 12f, 26f, 18f, 16f);
 
@@ -88,6 +96,13 @@ public partial class Launcher
             Data.SaveProfile(myProfile);
         }
         ChallengeProgress progress = myProfile.challenges;
+        if (PlayerPrefs.GetInt(ChallengesSeenKey, -1) != progress.day)
+        {
+            challengesNew = true;
+            PlayerPrefs.SetInt(ChallengesSeenKey, progress.day);
+            PlayerPrefs.Save();
+        }
+        if (challengesNewTag != null) challengesNewTag.gameObject.SetActive(challengesNew);
         int completed = 0;
         for (int i = 0; i < challengeTitles.Length; i++)
         {

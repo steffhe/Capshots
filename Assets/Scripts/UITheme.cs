@@ -8,6 +8,61 @@ using UnityEngine.UI;
 // (see Launcher.Style.cs and UITheme.Hud.cs), so no scene or prefab needs editing.
 public static partial class UITheme
 {
+    #region Phone scale
+
+    // Phones (the Android or iOS build, or a phone's browser) draw the menus and HUD larger: every
+    // screen-scaled canvas gets a smaller reference resolution, up to 20% larger. Only as much as the
+    // screen is wider than 16:9, so a canvas never ends up narrower than the 1920 it's laid out for;
+    // tablets at 16:9 or squarer stay as they are. The touch controls keep their own layout.
+    public const float MaxPhoneScale = 1.2f;
+
+    public static bool IsPhone
+    {
+        get
+        {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            return true;
+#else
+            return Browser.IsTouchDevice;
+#endif
+        }
+    }
+
+    public static float PhoneScale
+    {
+        get
+        {
+            if (!IsPhone || Screen.height <= 0) return 1f;
+            float aspect = Mathf.Max(Screen.width, Screen.height) / (float)Mathf.Min(Screen.width, Screen.height);
+            return Mathf.Clamp(aspect / (16f / 9f), 1f, MaxPhoneScale);
+        }
+    }
+
+    // Enlarges one canvas for a phone (call once per canvas)
+    public static void ScaleForPhone(CanvasScaler scaler)
+    {
+        if (scaler == null || scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize) return;
+        if (scaler.GetComponent<TouchControls>() != null) return;
+        float scale = PhoneScale;
+        if (scale > 1f) scaler.referenceResolution /= scale;
+    }
+
+    // The scenes' own canvases, as each scene loads
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void ScalePhoneScenes()
+    {
+        SceneManager.sceneLoaded += (scene, mode) =>
+        {
+            if (!IsPhone) return;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (CanvasScaler scaler in root.GetComponentsInChildren<CanvasScaler>(true)) ScaleForPhone(scaler);
+            }
+        };
+    }
+
+    #endregion
+
     #region Palette
 
     // Primary cyan (#70CBFF) for main actions and selected controls, with lighter / darker shades for

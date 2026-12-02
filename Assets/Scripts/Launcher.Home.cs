@@ -249,6 +249,7 @@ public partial class Launcher
         {
             challengesCard.gameObject.SetActive(home);
             if (home) RefreshChallengesCard();
+            else challengesNew = false;
         }
         if (topNav != null)
         {
@@ -504,6 +505,8 @@ public partial class Launcher
             bool fresh = GameSettings.HasNewHats;
             if (newCosmeticsTag.gameObject.activeSelf != fresh) newCosmeticsTag.gameObject.SetActive(fresh);
         }
+
+        UpdateCodePicker();
 
         // LT / RT step through the top bar's PLAY / CUSTOMIZE / SETTINGS (the room list and create tab
         // count as PLAY), unless a dialog or option list is open

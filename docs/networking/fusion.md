@@ -81,14 +81,14 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 
 ## Host migration (`Manager.HostMigration`, `NetworkSession.OnHostMigration`)
 
-Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead.
+Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP, departed players' scores) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead.
 
 ## Rejoining after a dropped connection (`Manager.Rejoin`, `NetworkSession.PendingRejoin`)
 
 - Every install has a random player key (`PlayerPrefs` `player.key`), sent in `RPC_Register`.
 - When a session ends mid-match because the connection dropped (`Manager.IsConnectionLoss`: connection, cloud or operation timeout, or error), `NetworkSession` keeps the room code for 5 minutes and the menu shows REJOIN MATCH, which joins it by code.
 - The host keeps the kills, deaths, cap shots and team of a player who leaves while the match is played, by key, until the next match starts. A player registering with that key gets them back (kill feed: NAME REJOINED). If the old connection is still there (the host hadn't timed it out yet), the host disconnects it and moves its score over; a second tab of the same browser replaces the first in the same way.
-- Not carried through host migration (only the old host had it): a player who rejoins after one starts on 0.
+- The host also sends every peer a copy (`RPC_Departed`, keyed by a salted hash of the key so peers can't claim it; removed by `RPC_DepartedGone` on return or at match start). Each peer's copy is carried in `MigrationCarry.departed`, so a player who rejoins after a host migration keeps their score. Peers who joined after the departure don't have a copy, so they can't restore it if they become host.
 
 ## Common pitfalls
 

@@ -337,7 +337,12 @@ public partial class Launcher
 
         joinCodeField.onValueChanged.AddListener(_ => ShowJoinCodeStatus(null));
 
-        Button button = UITheme.NewButton(block, "JOIN", UITheme.ButtonStyle.Primary, JoinWithCode, 20, 46f);
+        // With a controller and nothing typed, JOIN opens the code picker instead (a controller can't type)
+        Button button = UITheme.NewButton(block, "JOIN", UITheme.ButtonStyle.Primary, () =>
+        {
+            if (MenuNavigation.UsingGamepad && RoomCodes.Normalize(joinCodeField.text).Length == 0) OpenCodePicker();
+            else JoinWithCode();
+        }, 20, 46f);
         RectTransform buttonRect = (RectTransform)button.transform;
         UITheme.Row(buttonRect, 24f, 46f, 0.7f, 1f);
         buttonRect.offsetMin = new Vector2(6f, buttonRect.offsetMin.y);
@@ -348,6 +353,78 @@ public partial class Launcher
     }
 
     private Text joinCodeStatus;
+
+    // The controller's room code picker: a slot per letter; up / down changes the chosen slot's letter,
+    // left / right moves between slots (d-pad or left stick, repeating while held), A joins, B cancels
+    private MenuDialog codePicker;
+    private int[] pickedLetters;
+    private int pickedSlot;
+    private Image[] codeSlots;
+    private Text[] codeLetters;
+    private float pickerRepeatAt;
+    private Vector2Int pickerHeld;
+
+    private void OpenCodePicker()
+    {
+        pickedLetters = new int[RoomCodes.Length];
+        pickedSlot = 0;
+        codePicker = MenuDialog.Open("Enter room code", "Up / down picks a letter, left / right moves along", "JOIN", UITheme.ButtonStyle.Primary, () =>
+        {
+            codePicker = null;
+            joinCodeField.text = PickedCode();
+            JoinWithCode();
+        }, null, () => codePicker = null, 520f, true);
+        RectTransform row = UITheme.NewRect("Code Slots", codePicker.Content);
+        UITheme.Columns(row.gameObject, UITheme.Space3);
+        UITheme.Size(row, 88f);
+        codeSlots = new Image[RoomCodes.Length];
+        codeLetters = new Text[RoomCodes.Length];
+        for (int i = 0; i < RoomCodes.Length; i++)
+        {
+            codeSlots[i] = UITheme.NewImage("Slot", row, UITheme.Field, 8f);
+            codeLetters[i] = UITheme.NewText("Letter", codeSlots[i].transform, UITheme.MenuTitleSize + 10, UITheme.TextColor, TextAnchor.MiddleCenter);
+            UITheme.SetFont(codeLetters[i], UITheme.FontRole.Display);
+        }
+        pickerHeld = Vector2Int.zero;
+        RefreshCodePicker();
+    }
+
+    private string PickedCode()
+    {
+        char[] code = new char[pickedLetters.Length];
+        for (int i = 0; i < code.Length; i++) code[i] = RoomCodes.Letters[pickedLetters[i]];
+        return new string(code);
+    }
+
+    private void RefreshCodePicker()
+    {
+        for (int i = 0; i < codeSlots.Length; i++)
+        {
+            bool on = i == pickedSlot;
+            codeSlots[i].color = on ? UITheme.Accent : UITheme.Field;
+            codeLetters[i].color = on ? UITheme.AccentInk : UITheme.TextColor;
+            codeLetters[i].text = RoomCodes.Letters[pickedLetters[i]].ToString();
+        }
+    }
+
+    private void UpdateCodePicker()
+    {
+        if (codePicker == null) return;
+        UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
+        if (pad == null) return;
+        Vector2 stick = pad.leftStick.ReadValue() + pad.dpad.ReadValue();
+        Vector2Int held = Mathf.Abs(stick.x) > Mathf.Abs(stick.y)
+            ? new Vector2Int(stick.x > 0.5f ? 1 : stick.x < -0.5f ? -1 : 0, 0)
+            : new Vector2Int(0, stick.y > 0.5f ? 1 : stick.y < -0.5f ? -1 : 0);
+        bool fresh = held != pickerHeld;
+        pickerHeld = held;
+        if (held == Vector2Int.zero) return;
+        if (!fresh && Time.unscaledTime < pickerRepeatAt) return;
+        pickerRepeatAt = Time.unscaledTime + (fresh ? 0.4f : 0.12f);
+        if (held.x != 0) pickedSlot = Mathf.Clamp(pickedSlot + held.x, 0, pickedLetters.Length - 1);
+        else pickedLetters[pickedSlot] = MenuRules.StepTab(pickedLetters[pickedSlot], -held.y, RoomCodes.Letters.Length);
+        RefreshCodePicker();
+    }
 
     private void ShowJoinCodeStatus(string message)
     {
