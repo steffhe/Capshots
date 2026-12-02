@@ -1,4 +1,9 @@
-<p align="center"><img src="Assets/Resources/UI/CapshotsWordmark.png" alt="Capshots" width="560"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/10_horizontal_transparent_white.png">
+    <img src="docs/brand/11_horizontal_transparent_navy.png" alt="Capshots" width="640">
+  </picture>
+</p>
 
 # Capshots
 
