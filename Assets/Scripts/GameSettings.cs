@@ -3,6 +3,7 @@ using UnityEngine;
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
 // crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
+// On phones it also lifts the default 30 FPS cap to 60 at startup.
 public static class GameSettings
 {
     #region Cached saved values
@@ -489,6 +490,10 @@ public static class GameSettings
     private static void ApplySaved()
     {
         defaultQuality = QualitySettings.GetQualityLevel();
+#if UNITY_ANDROID || UNITY_IOS
+        // Phones default to 30 FPS and ignore vSyncCount
+        Application.targetFrameRate = 60;
+#endif
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
     }

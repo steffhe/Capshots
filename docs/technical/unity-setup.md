@@ -45,7 +45,7 @@ GameCI builds Windows (`StandaloneWindows64`) and WebGL.
 - **Pushes to `main`**: tests only (also warms the Library cache). Builds always start from a clean Library.
 - **Tags `v*`**: tests, both builds, a GitHub Release with the Windows build, and the WebGL build published to GitHub Pages. The tag without `v` becomes the game version.
 - **Manual**: Actions → Build → Run workflow (use this for a Windows test build of a branch, or pick Android for a debug-signed APK/AAB).
-- **Android**: IL2CPP, ARM64 only (64-bit-only phones such as Pixel 7+ reject ARMv7/Mono builds), min SDK 26. Manual builds are debug-signed APKs for sideloading; signed APKs join tag releases when the `ENABLE_ANDROID_RELEASE` variable is `true` and the `android-release` environment has the keystore secrets listed at the top of `build.yml`.
+- **Android**: IL2CPP, ARM64 only (64-bit-only phones such as Pixel 7+ reject ARMv7/Mono builds), min SDK 26, landscape only, 60 FPS target (`GameSettings`; phones otherwise cap at 30). Manual builds are debug-signed APKs for sideloading; signed APKs join tag releases when the `ENABLE_ANDROID_RELEASE` variable is `true` and the `android-release` environment has the keystore secrets listed at the top of `build.yml`.
 
 Release:
 
