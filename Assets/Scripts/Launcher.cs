@@ -138,8 +138,11 @@ public partial class Launcher : MonoBehaviour
     {
         inviteUsed = true;
         Browser.ClearUrlQuery();
-        // A moment for the menu (and the connection to Photon) to get going
+        // A moment for the menu to get going, then wait for the lobby connection: it picks the region
+        // the join goes to, and starting the join on its runner while it still connects fails
         yield return new WaitForSecondsRealtime(0.5f);
+        float giveUp = Time.realtimeSinceStartup + 15f;
+        while (NetworkSession.LobbyJoining && Time.realtimeSinceStartup < giveUp) yield return null;
         if (joinCodeField != null) joinCodeField.text = code;
         JoinWithCode();
     }
