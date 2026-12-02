@@ -104,4 +104,7 @@ public static class Layers
     // through them and shots, ground checks and grenades ignore them
     public const int Ragdoll = 12;
     public const int ReplayGun = 13;
+    // Off-screen renders of the Customize menu's hat icons (CosmeticIcons): nothing else is on it,
+    // and only the icon camera and its light see it. Unnamed in the Tags and Layers settings.
+    public const int IconRender = 14;
 }

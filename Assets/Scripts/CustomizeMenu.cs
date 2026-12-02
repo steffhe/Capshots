@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -11,7 +12,8 @@ using UnityEngine.UI;
 // dimmed with the level that unlocks them. A card shows whether it's equipped, NEW (unlocked since
 // Customize was last opened), locked or being previewed. In the main menu, pointing at a hat or
 // face (or clicking a locked one) shows it on the player model, a locked hat as a see-through grey
-// preview; a locked one can never be equipped (MenuRules.CanEquip). The weapon cards use the guns'
+// preview; a locked one can never be equipped (MenuRules.CanEquip). Hat and face cards carry a small
+// picture of the item (CosmeticIcons), dimmed while locked. The weapon cards use the guns'
 // own images (cached as sprites).
 // In the main menu the panel sits on the left, so the player model stays in view wearing what's
 // picked, and can be turned round by dragging it (or with a controller's right stick; see
@@ -35,6 +37,8 @@ public class CustomizeMenu : MenuPanel
         public Text title;
         public Text description;
         public Image tag;
+        // A hat's or face's picture (CosmeticIcons), filled in a frame at a time after the panel opens
+        public Image icon;
     }
     private readonly List<Card> hatCards = new List<Card>();
     private readonly List<Card> faceCards = new List<Card>();
@@ -67,7 +71,9 @@ public class CustomizeMenu : MenuPanel
     private const float PanelWidth = 680f;
     private const float PanelHeight = 860f;
     private const float Margin = 32f;
-    private const float CardHeight = 116f;
+    private const float CardHeight = 150f;
+    // The hat or face picture at the top of a card
+    private const float IconHeight = 64f;
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
     private const float MainMenuMargin = 80f;
@@ -131,6 +137,27 @@ public class CustomizeMenu : MenuPanel
         else if (AnyNewFace(level)) currentTab = FacesTab;
         ShowTab(currentTab);
         FocusEquipped();
+        if (iconFiller == null) iconFiller = StartCoroutine(FillIcons());
+    }
+
+    private Coroutine iconFiller;
+
+    // The cards' pictures, one a frame (a hat is a small off-screen render), the open tab's first
+    private IEnumerator FillIcons()
+    {
+        List<Card> first = currentTab == FacesTab ? faceCards : hatCards, second = first == faceCards ? hatCards : faceCards;
+        foreach (List<Card> cards in new[] { first, second })
+        {
+            foreach (Card card in cards)
+            {
+                if (card.icon == null || card.icon.sprite != null) continue;
+                Sprite sprite = cards == faceCards ? CosmeticIcons.Face(card.index) : CosmeticIcons.Hat(card.index);
+                card.icon.sprite = sprite;
+                card.icon.enabled = sprite != null;
+                yield return null;
+            }
+        }
+        iconFiller = null;
     }
 
     public override void Close()
@@ -140,6 +167,7 @@ public class CustomizeMenu : MenuPanel
         pinnedFace = -1;
         previewedFace = -1;
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
+        if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
         if (turnHint != null) turnHint.gameObject.SetActive(false);
@@ -323,10 +351,14 @@ public class CustomizeMenu : MenuPanel
         card.tag = UITheme.NewTag(card.button.transform, "", UITheme.Accent, UITheme.AccentInk, new Vector2(1f, 0f), new Vector2(-UITheme.Space3, UITheme.Space3));
         if (category != null)
         {
-            Text caption = UITheme.TextBand(card.button.transform, "Category", category, UITheme.MenuCaptionSize, UITheme.MutedText,
-                UITheme.Space3, UITheme.Space3, 10f, 20f, TextAnchor.MiddleCenter);
-            UITheme.SetFont(caption, UITheme.FontRole.Data);
-            UITheme.Row(card.title.rectTransform, 32f, 48f);
+            // A picture of the hat or face at the top (filled in by FillIcons), the name under it
+            card.icon = UITheme.NewImage("Icon", card.button.transform, Color.white, 0f);
+            card.icon.type = Image.Type.Simple;
+            card.icon.preserveAspect = true;
+            card.icon.enabled = false;
+            // Hung from the card's top (Place pivots on the anchor)
+            UITheme.Place(card.icon.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(IconHeight * 1.6f, IconHeight));
+            UITheme.Row(card.title.rectTransform, 18f + IconHeight, 34f);
             card.title.rectTransform.offsetMin = new Vector2(UITheme.Space2, card.title.rectTransform.offsetMin.y);
             card.title.rectTransform.offsetMax = new Vector2(-UITheme.Space2, card.title.rectTransform.offsetMax.y);
             card.title.alignment = TextAnchor.MiddleCenter;
@@ -546,6 +578,8 @@ public class CustomizeMenu : MenuPanel
         // In the main menu a locked card can still be clicked, to preview it
         card.button.interactable = unlocked || inMainMenu;
         card.title.color = state == MenuRules.CardState.Locked ? UITheme.MutedText : UITheme.TextColor;
+        // A locked one's picture is dimmed and greyed, like its grey preview on the drone
+        if (card.icon != null) card.icon.color = state == MenuRules.CardState.Locked ? new Color(0.62f, 0.64f, 0.68f, 0.45f) : Color.white;
         UITheme.SetSelected(card.button, equipped || previewingThis, UITheme.Accent);
         card.tag.transform.SetAsLastSibling();
 
