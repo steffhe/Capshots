@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -10,7 +9,7 @@ using UnityEngine.SceneManagement;
 // surface (MoonSurface). The sky, sun and Earth are the Moon's (MapLook.ApplyMenuMoon), with the Earth
 // hung above and right of the camera's view and a low sun raking across from the left. Beacons blink.
 // Made by MenuScenery; purely local presentation.
-public class MenuStation : MonoBehaviour
+public class MenuStation : SetDressing
 {
     // The menu scene's town scenery, switched off
     private static readonly string[] TownRoots = { "Town Backdrop", "Envirnoment" };
@@ -25,15 +24,6 @@ public class MenuStation : MonoBehaviour
     private static readonly Color Amber = new Color(1f, 0.67f, 0.2f);
     private static readonly Color Red = new Color(1f, 0.25f, 0.2f);
 
-    private struct Beacon
-    {
-        public Renderer renderer;
-        public Color color;
-        public float period, phase;
-    }
-
-    private readonly List<Beacon> beacons = new List<Beacon>();
-    private MaterialPropertyBlock block;
     private Vector3 origin, forward, right;
 
     // Builds the station for a menu camera looking at a model whose root is at modelRoot. False (and
@@ -59,7 +49,6 @@ public class MenuStation : MonoBehaviour
 
     private void Build(Camera cam, Vector3 feet)
     {
-        block = new MaterialPropertyBlock();
         forward = cam.transform.forward;
         forward.y = 0f;
         forward = forward.sqrMagnitude > 0.001f ? forward.normalized : Vector3.forward;
@@ -91,34 +80,9 @@ public class MenuStation : MonoBehaviour
 
     private Transform Part(string name, PrimitiveType type, Vector3 at, Vector3 scale, Vector3 euler, Color color,
         bool lit = false, bool solid = false)
-    {
-        GameObject part = GameObject.CreatePrimitive(type);
-        part.name = name;
-        part.transform.SetParent(transform, false);
-        part.transform.position = Point(at.x, at.y, at.z);
-        part.transform.localRotation = Quaternion.Euler(euler);
-        part.transform.localScale = scale;
-        if (!solid) Destroy(part.GetComponent<Collider>());
-        Renderer renderer = part.GetComponent<Renderer>();
-        renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
-        if (lit) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        Paint(renderer, color, lit ? 1.4f : 0f);
-        return part.transform;
-    }
+        => Part(name, type, Point(at.x, at.y, at.z), transform.rotation * Quaternion.Euler(euler), scale, color, lit, solid);
 
-    private void Paint(Renderer renderer, Color color, float glow)
-    {
-        renderer.GetPropertyBlock(block);
-        block.SetColor("_BaseColor", color);
-        block.SetColor("_Color", color);
-        if (glow > 0f) block.SetColor("_EmissionColor", color * glow);
-        renderer.SetPropertyBlock(block);
-    }
-
-    private void AddBeacon(Transform part, Color color, float period, float phase)
-    {
-        beacons.Add(new Beacon { renderer = part.GetComponent<Renderer>(), color = color, period = period, phase = phase });
-    }
+    private void AddBeacon(Transform part, Color color, float period, float phase) => Blink(part, color, period, phase);
 
     // The landing pad the model and the bots stand on: a slab with panel seams, a landing circle,
     // light strips along its edges and amber lights blinking in a chase along the near edge
@@ -219,21 +183,5 @@ public class MenuStation : MonoBehaviour
         Part("Tank Band", PrimitiveType.Cylinder, new Vector3(14.8f, 1.1f, 3.2f), new Vector3(1.46f, 0.08f, 1.46f), Vector3.zero, Amber, lit: true);
         Part("Crate", PrimitiveType.Cube, new Vector3(12.4f, 0.5f, 5.4f), new Vector3(1.4f, 1f, 1.4f), new Vector3(0f, 12f, 0f), HullDark);
         Part("Crate", PrimitiveType.Cube, new Vector3(12.6f, 1.35f, 5.3f), new Vector3(1f, 0.7f, 1f), new Vector3(0f, -8f, 0f), HullDark);
-    }
-
-    // Beacons blink: a quick flash each period (held lit with reduced motion)
-    private void Update()
-    {
-        float time = Time.time;
-        bool still = GameSettings.ReducedMotion;
-        foreach (Beacon b in beacons)
-        {
-            if (b.renderer == null) continue;
-            float t = Mathf.Repeat(time / b.period + b.phase, 1f);
-            float on = still ? 0.7f : Mathf.Clamp01(1f - t * 5f);
-            b.renderer.GetPropertyBlock(block);
-            block.SetColor("_EmissionColor", b.color * (0.25f + 2.5f * on));
-            b.renderer.SetPropertyBlock(block);
-        }
     }
 }

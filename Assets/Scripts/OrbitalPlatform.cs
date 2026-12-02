@@ -1,0 +1,344 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// Proving Ground's orbital platform, built by MapLook when the map loads (its "orbit" look): the arena
+// becomes a deck in space. The arena is the rectangle of the map's see-through boundary walls
+// (BoundaryField). The huge ground plane under the map is cropped to the platform (a few metres past
+// the walls), keeping its material and baked lightmap; its collider is left whole, so walking and the
+// bots' navmesh are unchanged. Every other renderer entirely outside the walls (the grass and props
+// that stood round the old field) is switched off. Round the deck: the platform's hull underneath with
+// a hanging core, rim lights, truss arms with solar wings, radiator panels, a docking arm with a parked
+// shuttle and antenna masts with blinking beacons. Scenery only (no colliders); local on every peer.
+public class OrbitalPlatform : SetDressing
+{
+    // How far the deck reaches past the boundary walls
+    private const float Margin = 5f;
+
+    private static readonly Color Hull = new Color(0.80f, 0.82f, 0.85f);
+    private static readonly Color HullDark = new Color(0.30f, 0.33f, 0.37f);
+    private static readonly Color Solar = new Color(0.08f, 0.13f, 0.26f);
+    private static readonly Color Cyan = new Color(0.12f, 0.91f, 1f);
+    private static readonly Color Violet = new Color(0.64f, 0.46f, 1f);
+    private static readonly Color Amber = new Color(1f, 0.67f, 0.2f);
+    private static readonly Color Red = new Color(1f, 0.25f, 0.2f);
+
+    // The platform: the arena's rectangle plus the margin (x and z), and the deck's height
+    private Rect deck;
+    private float floor;
+
+    public static void Build(Scene scene)
+    {
+        Physics.SyncTransforms();
+        if (!ArenaRect(scene, out Rect arena, out float wallBase))
+        {
+            Debug.LogWarning("OrbitalPlatform: no boundary walls found; only the sky changes");
+            return;
+        }
+        Rect platform = new Rect(arena.xMin - Margin, arena.yMin - Margin, arena.width + Margin * 2f, arena.height + Margin * 2f);
+
+        // The ground plane(s) reaching far past the walls: cropped to the platform
+        List<MeshRenderer> grounds = new List<MeshRenderer>();
+        float floor = wallBase;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>())
+            {
+                Bounds b = r.bounds;
+                if (b.size.x < arena.width * 1.5f || b.size.z < arena.height * 1.5f || b.size.y > 2f) continue;
+                grounds.Add(r);
+                floor = b.max.y;
+            }
+        }
+
+        OrbitalPlatform built = new GameObject("Orbital Platform").AddComponent<OrbitalPlatform>();
+        SceneManager.MoveGameObjectToScene(built.gameObject, scene);
+        built.deck = platform;
+        built.floor = floor;
+
+        foreach (MeshRenderer ground in grounds)
+        {
+            if (!CropGround(ground, platform))
+            {
+                // Can't be cropped (unreadable or batched): hidden, with a plain deck in its place
+                ground.enabled = false;
+                built.Part("Deck", PrimitiveType.Cube, new Vector3(platform.center.x, floor - 0.05f, platform.center.y), Quaternion.identity,
+                    new Vector3(platform.width, 0.1f, platform.height), new Color(0.42f, 0.45f, 0.49f));
+                Debug.LogWarning($"OrbitalPlatform: couldn't crop {ground.name}; drew a plain deck instead");
+            }
+        }
+        HideOutside(scene, arena, grounds, built.transform);
+        built.Dress();
+    }
+
+    // The boundary walls' rectangle (x, z) and the height of their foot
+    private static bool ArenaRect(Scene scene, out Rect rect, out float wallBase)
+    {
+        rect = default;
+        wallBase = 0f;
+        BoundaryField field = null;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            field = root.GetComponentInChildren<BoundaryField>(true);
+            if (field != null) break;
+        }
+        if (field == null) return false;
+        BoxCollider[] walls = field.walls != null && field.walls.Length > 0 ? field.walls : field.GetComponentsInChildren<BoxCollider>(true);
+        bool any = false;
+        Bounds all = default;
+        foreach (BoxCollider wall in walls)
+        {
+            if (wall == null || !wall.enabled || !wall.gameObject.activeInHierarchy) continue;
+            if (!any) all = wall.bounds;
+            else all.Encapsulate(wall.bounds);
+            any = true;
+        }
+        if (!any) return false;
+        rect = new Rect(all.min.x, all.min.z, all.size.x, all.size.z);
+        wallBase = all.min.y;
+        return true;
+    }
+
+    // Replaces a flat ground mesh with one covering only the platform, its UVs (and lightmap UVs)
+    // carried over by fitting the original's planar mapping, so the texture and bake line up
+    private static bool CropGround(MeshRenderer renderer, Rect platform)
+    {
+        MeshFilter filter = renderer.GetComponent<MeshFilter>();
+        Mesh source = filter != null ? filter.sharedMesh : null;
+        if (source == null || !source.isReadable || renderer.isPartOfStaticBatch) return false;
+
+        Vector3[] vertices = source.vertices;
+        if (vertices.Length < 3) return false;
+        List<Vector2> uv0 = new List<Vector2>(), uv1 = new List<Vector2>();
+        source.GetUVs(0, uv0);
+        source.GetUVs(1, uv1);
+        bool hasUv0 = uv0.Count == vertices.Length, hasUv1 = uv1.Count == vertices.Length;
+        if (!PlanarFit(vertices, uv0, hasUv0, out Vector3 u0, out Vector3 v0) | !PlanarFit(vertices, uv1, hasUv1, out Vector3 u1, out Vector3 v1))
+            if (hasUv0 || hasUv1) return false;
+        float y = 0f;
+        foreach (Vector3 v in vertices) y += v.y;
+        y /= vertices.Length;
+
+        // The platform's corners in the mesh's own space
+        Transform t = renderer.transform;
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+        foreach (Vector2 c in new[] { platform.min, platform.max, new Vector2(platform.xMin, platform.yMax), new Vector2(platform.xMax, platform.yMin) })
+        {
+            Vector3 local = t.InverseTransformPoint(new Vector3(c.x, renderer.bounds.max.y, c.y));
+            minX = Mathf.Min(minX, local.x); maxX = Mathf.Max(maxX, local.x);
+            minZ = Mathf.Min(minZ, local.z); maxZ = Mathf.Max(maxZ, local.z);
+        }
+
+        const int cells = 16;
+        int columns = cells + 1;
+        Vector3[] points = new Vector3[columns * columns];
+        Vector2[] uvA = hasUv0 ? new Vector2[points.Length] : null, uvB = hasUv1 ? new Vector2[points.Length] : null;
+        Vector3[] normals = new Vector3[points.Length];
+        for (int j = 0; j <= cells; j++)
+        {
+            for (int i = 0; i <= cells; i++)
+            {
+                int k = j * columns + i;
+                float x = Mathf.Lerp(minX, maxX, i / (float)cells), z = Mathf.Lerp(minZ, maxZ, j / (float)cells);
+                points[k] = new Vector3(x, y, z);
+                normals[k] = Vector3.up;
+                if (hasUv0) uvA[k] = new Vector2(u0.x * x + u0.y * z + u0.z, v0.x * x + v0.y * z + v0.z);
+                if (hasUv1) uvB[k] = new Vector2(u1.x * x + u1.y * z + u1.z, v1.x * x + v1.y * z + v1.z);
+            }
+        }
+        int[] triangles = new int[cells * cells * 6];
+        int n = 0;
+        for (int j = 0; j < cells; j++)
+        {
+            for (int i = 0; i < cells; i++)
+            {
+                int a = j * columns + i, b = a + 1, c = a + columns, d = c + 1;
+                triangles[n++] = a; triangles[n++] = c; triangles[n++] = b;
+                triangles[n++] = b; triangles[n++] = c; triangles[n++] = d;
+            }
+        }
+
+        Mesh cropped = new Mesh { name = source.name + " (platform)", vertices = points, normals = normals, triangles = triangles };
+        if (hasUv0) cropped.uv = uvA;
+        if (hasUv1) cropped.uv2 = uvB;
+        if (source.tangents != null && source.tangents.Length > 0) cropped.RecalculateTangents();
+        cropped.RecalculateBounds();
+        filter.sharedMesh = cropped;
+        return true;
+    }
+
+    // Least-squares fit of a planar mapping uv = (a x + b z + c) from the mesh's vertices
+    private static bool PlanarFit(Vector3[] vertices, List<Vector2> uvs, bool has, out Vector3 u, out Vector3 v)
+    {
+        u = v = Vector3.zero;
+        if (!has) return true;
+        double sxx = 0, sxz = 0, szz = 0, sx = 0, sz = 0, count = vertices.Length;
+        double sxu = 0, szu = 0, su = 0, sxv = 0, szv = 0, sv = 0;
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            double x = vertices[i].x, z = vertices[i].z;
+            sxx += x * x; sxz += x * z; szz += z * z; sx += x; sz += z;
+            sxu += x * uvs[i].x; szu += z * uvs[i].x; su += uvs[i].x;
+            sxv += x * uvs[i].y; szv += z * uvs[i].y; sv += uvs[i].y;
+        }
+        double[,] m = { { sxx, sxz, sx }, { sxz, szz, sz }, { sx, sz, count } };
+        if (!Solve(m, sxu, szu, su, out u)) return false;
+        return Solve(m, sxv, szv, sv, out v);
+    }
+
+    // Cramer's rule for the 3x3 normal equations
+    private static bool Solve(double[,] m, double r0, double r1, double r2, out Vector3 result)
+    {
+        result = Vector3.zero;
+        double det = Det(m[0, 0], m[0, 1], m[0, 2], m[1, 0], m[1, 1], m[1, 2], m[2, 0], m[2, 1], m[2, 2]);
+        if (System.Math.Abs(det) < 1e-9) return false;
+        double a = Det(r0, m[0, 1], m[0, 2], r1, m[1, 1], m[1, 2], r2, m[2, 1], m[2, 2]) / det;
+        double b = Det(m[0, 0], r0, m[0, 2], m[1, 0], r1, m[1, 2], m[2, 0], r2, m[2, 2]) / det;
+        double c = Det(m[0, 0], m[0, 1], r0, m[1, 0], m[1, 1], r1, m[2, 0], m[2, 1], r2) / det;
+        result = new Vector3((float)a, (float)b, (float)c);
+        return true;
+    }
+
+    private static double Det(double a, double b, double c, double d, double e, double f, double g, double h, double i)
+        => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+
+    // Switches off every renderer wholly outside the walls: there's only space out there now. The
+    // Manager's objects (HUD, map camera) and the platform's own pieces are left alone.
+    private static void HideOutside(Scene scene, Rect arena, List<MeshRenderer> grounds, Transform platform)
+    {
+        Rect keep = new Rect(arena.xMin - 1f, arena.yMin - 1f, arena.width + 2f, arena.height + 2f);
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.transform == platform || root.GetComponentInChildren<Manager>(true) != null) continue;
+            foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
+            {
+                if (r is MeshRenderer mesh && grounds.Contains(mesh)) continue;
+                Bounds b = r.bounds;
+                bool outside = b.max.x < keep.xMin || b.min.x > keep.xMax || b.max.z < keep.yMin || b.min.z > keep.yMax;
+                if (outside) r.enabled = false;
+            }
+        }
+    }
+
+    // In world space: x and z across the deck, y from the deck's surface
+    private Vector3 At(float x, float y, float z) => new Vector3(x, floor + y, z);
+
+    private Transform Box(string name, Vector3 at, Vector3 size, Color color, float yaw = 0f, float tilt = 0f, bool lit = false)
+        => Part(name, PrimitiveType.Cube, at, Quaternion.Euler(tilt, yaw, 0f), size, color, lit);
+
+    private void Dress()
+    {
+        BuildHull();
+        BuildRim();
+        BuildSolarWings();
+        BuildRadiators();
+        BuildDock();
+        BuildMasts();
+    }
+
+    // The deck's thickness, a narrower stage under it and a core hanging below with lit bands
+    private void BuildHull()
+    {
+        Vector2 c = deck.center;
+        Box("Hull", At(c.x, -2.05f, c.y), new Vector3(deck.width, 4f, deck.height), HullDark);
+        Box("Under Stage", At(c.x, -5.5f, c.y), new Vector3(deck.width * 0.6f, 3f, deck.height * 0.6f), Hull);
+        Part("Core", PrimitiveType.Cylinder, At(c.x, -15f, c.y), Quaternion.identity, new Vector3(16f, 8f, 16f), HullDark);
+        for (int i = 0; i < 3; i++)
+            Part("Core Band", PrimitiveType.Cylinder, At(c.x, -10f - i * 4.5f, c.y), Quaternion.identity, new Vector3(16.3f, 0.25f, 16.3f), i == 1 ? Violet : Cyan, lit: true);
+        Part("Core Spire", PrimitiveType.Cylinder, At(c.x, -27f, c.y), Quaternion.identity, new Vector3(1.2f, 5f, 1.2f), Hull);
+        Blink(Part("Core Beacon", PrimitiveType.Sphere, At(c.x, -32.3f, c.y), Quaternion.identity, Vector3.one * 0.9f, Red, lit: true), Red, 1.8f, 0.3f);
+    }
+
+    // Light strips round the deck's edge and down its side, and amber lights chasing round the rim
+    private void BuildRim()
+    {
+        float w = deck.width, h = deck.height;
+        Vector2 c = deck.center;
+        Box("Rim", At(c.x, 0.03f, deck.yMin + 0.3f), new Vector3(w, 0.06f, 0.25f), Cyan, lit: true);
+        Box("Rim", At(c.x, 0.03f, deck.yMax - 0.3f), new Vector3(w, 0.06f, 0.25f), Cyan, lit: true);
+        Box("Rim", At(deck.xMin + 0.3f, 0.03f, c.y), new Vector3(0.25f, 0.06f, h), Violet, lit: true);
+        Box("Rim", At(deck.xMax - 0.3f, 0.03f, c.y), new Vector3(0.25f, 0.06f, h), Violet, lit: true);
+        Box("Side Strip", At(c.x, -1.2f, deck.yMin - 0.02f), new Vector3(w, 0.2f, 0.06f), Cyan, lit: true);
+        Box("Side Strip", At(c.x, -1.2f, deck.yMax + 0.02f), new Vector3(w, 0.2f, 0.06f), Cyan, lit: true);
+        Box("Side Strip", At(deck.xMin - 0.02f, -1.2f, c.y), new Vector3(0.06f, 0.2f, h), Violet, lit: true);
+        Box("Side Strip", At(deck.xMax + 0.02f, -1.2f, c.y), new Vector3(0.06f, 0.2f, h), Violet, lit: true);
+        int count = 0;
+        for (float x = deck.xMin + 4f; x < deck.xMax - 2f; x += 8f, count++)
+            foreach (float z in new[] { deck.yMin - 0.1f, deck.yMax + 0.1f })
+                Blink(Box("Rim Light", At(x, -0.5f, z), new Vector3(0.4f, 0.3f, 0.3f), Amber, lit: true), Amber, 2.6f, count * 0.08f);
+    }
+
+    // Two truss arms out from each side along x, with a wing of solar panels at the end
+    private void BuildSolarWings()
+    {
+        Vector2 c = deck.center;
+        foreach (int side in new[] { -1, 1 })
+        {
+            float start = side < 0 ? deck.xMin : deck.xMax;
+            const float length = 34f;
+            float mid = start + side * length * 0.5f;
+            foreach (float dz in new[] { -5f, 5f })
+            {
+                Box("Truss", At(mid, -1.6f, c.y + dz), new Vector3(length, 0.5f, 0.5f), HullDark);
+                Box("Truss", At(mid, -3.4f, c.y + dz), new Vector3(length, 0.5f, 0.5f), HullDark);
+                for (float x = 2f; x < length; x += 4f)
+                    Box("Truss Brace", At(start + side * x, -2.5f, c.y + dz), new Vector3(0.18f, 2.3f, 0.18f), HullDark, tilt: 0f, yaw: 0f).Rotate(0f, 0f, side * 35f, Space.World);
+            }
+            float wing = start + side * (length + 9f);
+            Box("Wing Spar", At(wing, -2.5f, c.y), new Vector3(0.6f, 0.6f, 52f), HullDark);
+            for (int i = 0; i < 4; i++)
+            {
+                float z = c.y - 19.5f + i * 13f;
+                Box("Solar Panel", At(wing, -2.5f, z), new Vector3(16f, 0.12f, 12f), Solar, tilt: 0f).Rotate(0f, 0f, side * 18f, Space.World);
+                Box("Solar Frame", At(wing, -2.45f, z), new Vector3(16.2f, 0.08f, 0.15f), Hull).Rotate(0f, 0f, side * 18f, Space.World);
+            }
+            Blink(Part("Wing Light", PrimitiveType.Sphere, At(wing, -2.5f, c.y + 26.5f), Quaternion.identity, Vector3.one * 0.6f, side < 0 ? Red : Cyan, lit: true),
+                side < 0 ? Red : Cyan, 2.2f, side < 0 ? 0f : 0.5f);
+        }
+    }
+
+    // White radiator panels out from the near and far sides, edge-on to the sun's warmth
+    private void BuildRadiators()
+    {
+        Vector2 c = deck.center;
+        foreach (int side in new[] { -1, 1 })
+        {
+            float edge = side < 0 ? deck.yMin : deck.yMax;
+            for (int i = -1; i <= 1; i++)
+            {
+                float x = c.x + i * deck.width * 0.28f;
+                Box("Radiator Boom", At(x, -2f, edge + side * 5f), new Vector3(0.4f, 0.4f, 10f), HullDark);
+                Box("Radiator", At(x, -2f, edge + side * 13f), new Vector3(9f, 0.15f, 10f), Hull, tilt: side * 8f);
+                for (int k = -1; k <= 1; k++)
+                    Box("Radiator Seam", At(x + k * 3f, -1.9f, edge + side * 13f), new Vector3(0.08f, 0.05f, 10f), HullDark, tilt: side * 8f);
+            }
+        }
+    }
+
+    // A docking arm reaching out below the far corner, with a shuttle parked on it
+    private void BuildDock()
+    {
+        Vector3 root = At(deck.xMax - 8f, -3f, deck.yMax);
+        Vector3 end = root + new Vector3(10f, -8f, 16f);
+        Vector3 along = end - root;
+        Part("Dock Arm", PrimitiveType.Cylinder, (root + end) * 0.5f, Quaternion.FromToRotation(Vector3.up, along), new Vector3(1.6f, along.magnitude * 0.5f, 1.6f), HullDark);
+        Part("Dock Collar", PrimitiveType.Cylinder, end, Quaternion.FromToRotation(Vector3.up, along), new Vector3(3f, 0.8f, 3f), Hull);
+        Quaternion heading = Quaternion.LookRotation(along.normalized, Vector3.up);
+        Vector3 body = end + along.normalized * 6.5f;
+        Part("Shuttle", PrimitiveType.Capsule, body, heading * Quaternion.Euler(90f, 0f, 0f), new Vector3(4f, 5.5f, 4f), Hull);
+        Part("Shuttle Wings", PrimitiveType.Cube, body + heading * new Vector3(0f, -0.8f, 1.5f), heading, new Vector3(11f, 0.4f, 4f), Hull);
+        Part("Shuttle Windows", PrimitiveType.Cube, body + heading * new Vector3(0f, 0.9f, 4.4f), heading * Quaternion.Euler(-20f, 0f, 0f), new Vector3(2f, 0.4f, 0.1f), Cyan, lit: true);
+        Blink(Part("Shuttle Light", PrimitiveType.Sphere, body + heading * new Vector3(5.6f, -0.8f, 1.5f), Quaternion.identity, Vector3.one * 0.4f, Red, lit: true), Red, 1.5f, 0.2f);
+    }
+
+    // Antenna masts at two corners, just outside the walls, with red beacons
+    private void BuildMasts()
+    {
+        foreach (Vector2 corner in new[] { new Vector2(deck.xMin + 1.5f, deck.yMin + 1.5f), new Vector2(deck.xMax - 1.5f, deck.yMax - 1.5f) })
+        {
+            Box("Mast", At(corner.x, 11f, corner.y), new Vector3(0.35f, 22f, 0.35f), HullDark);
+            Part("Mast Dish", PrimitiveType.Sphere, At(corner.x, 18f, corner.y), Quaternion.Euler(-35f, 45f, 0f), new Vector3(3f, 3f, 0.7f), Hull);
+            Blink(Part("Mast Beacon", PrimitiveType.Sphere, At(corner.x, 22.4f, corner.y), Quaternion.identity, Vector3.one * 0.6f, Red, lit: true), Red, 1.6f, corner.x > deck.center.x ? 0.5f : 0f);
+        }
+    }
+}

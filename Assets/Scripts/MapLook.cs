@@ -8,7 +8,9 @@ using UnityEngine.SceneManagement;
 // and a global volume with neutral tone mapping and the map's exposure. The Earth maps share one
 // clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
 // Prototype is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
-// a generated lunar surface round it (MoonSurface). Overrides each scene's own Lighting settings, so
+// a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
+// round, a huge Earth below the horizon on the side away from the sun, earthshine from below, and the
+// platform's structure built round the arena (OrbitalPlatform). Overrides each scene's own Lighting settings, so
 // they don't need editing. The main menu's lunar station backdrop (MenuStation) borrows the Moon look
 // through ApplyMenuMoon. Local and cosmetic, on every peer; nothing here is networked.
 public static class MapLook
@@ -28,6 +30,7 @@ public static class MapLook
         public Vector3 planetDirection;
         public float exposure;
         public bool moon;
+        public bool orbit;
     }
 
     // The shared day: palette sky (Haze horizon, muted blue top, Slate below), a warm-neutral sun
@@ -70,11 +73,35 @@ public static class MapLook
         moon = true,
     };
 
+    private static Preset Orbit() => new Preset
+    {
+        sun = Color.white,
+        sunIntensity = 1.5f,
+        // Blue earthshine from below, a little more light all round than on the Moon so the deck reads
+        ambientSky = new Color(0.30f, 0.33f, 0.40f),
+        ambientEquator = new Color(0.36f, 0.40f, 0.48f),
+        ambientGround = new Color(0.34f, 0.44f, 0.60f),
+        fog = false,
+        skyTop = new Color(0.006f, 0.01f, 0.02f),
+        skyHorizon = new Color(0.025f, 0.035f, 0.06f),
+        skyGround = new Color(0.015f, 0.02f, 0.035f),
+        sunSize = 0.02f,
+        sunGlow = 0.12f,
+        stars = 1f,
+        planetSize = 0.55f,
+        // Set from the sun when applied (OnSceneLoaded): below the horizon, on the side away from it
+        planetDirection = new Vector3(0.45f, -0.45f, 0.77f),
+        exposure = 0.1f,
+        orbit = true,
+    };
+
     private static bool TryGetPreset(string scene, out Preset preset)
     {
         switch (scene)
         {
             case "Map 2":
+                preset = Orbit();
+                return true;
             case "Downtown":
             case "Test Site 07":
                 preset = Day();
@@ -142,9 +169,17 @@ public static class MapLook
         RenderSettings.fogColor = p.fogColor;
         RenderSettings.fogDensity = p.fogDensity;
 
+        // In orbit the Earth hangs below the horizon opposite the sun, so its day side faces the platform
+        if (p.orbit && sun != null)
+        {
+            Vector3 away = sun.transform.forward;
+            away.y = 0f;
+            if (away.sqrMagnitude > 0.001f) p.planetDirection = away.normalized * 0.85f + Vector3.down * 0.5f;
+        }
         ApplySky(p, sun);
         CreateVolume(scene, p.exposure);
         if (buildSurface) MoonSurface.Build(scene);
+        if (p.orbit) OrbitalPlatform.Build(scene);
     }
 
     private static Light FindSun(Scene scene)
