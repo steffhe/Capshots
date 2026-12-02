@@ -8,7 +8,8 @@ using UnityEngine;
 //  - Proving Ground (Map 2.unity): on "Design", with its four see-through outer wall cubes listed; their own renderers
 //    are switched off so only the field shows.
 // Shots that hit the field send a ripple across it instead of leaving a scorch mark (see Ripple),
-// and the field hums when you're close to it. Where the panels go is worked out by BoundaryLayout.
+// and the field hums when you're close to it. Away from the player the field is all but hidden
+// (farVisibility); the map's own edge along the walls shows where the boundary is (BoundaryEdge). Where the panels go is worked out by BoundaryLayout.
 public class BoundaryField : MonoBehaviour
 {
     private static readonly int PlayerPosId = Shader.PropertyToID("_CapshotsPlayerPos");
@@ -31,6 +32,8 @@ public class BoundaryField : MonoBehaviour
     public float groundHeight = 0f;
     [Tooltip("Switch off the walls' own mesh renderers, so only the force field shows")]
     public bool hideWallRenderers = true;
+    [Tooltip("How much of the field shows away from the player (0: only near it or where it's shot). The map's own edge (BoundaryEdge) shows the boundary from afar.")]
+    [Range(0f, 1f)] public float farVisibility = 0.12f;
     [Tooltip("Volume of the hum right next to the field")]
     public float humVolume = 0.035f;
 
@@ -84,6 +87,8 @@ public class BoundaryField : MonoBehaviour
     private void Start()
     {
         if (material == null) return;
+        material = new Material(material) { name = material.name + " (field)" };
+        material.SetFloat("_FarVisibility", farVisibility);
 
         BoxCollider[] candidates = walls != null && walls.Length > 0 ? walls : GetComponentsInChildren<BoxCollider>();
         var wallBounds = new List<Bounds>();
@@ -103,6 +108,7 @@ public class BoundaryField : MonoBehaviour
             AddPanel(panel, bottom);
         }
         if (panels.Count == 0) return;
+        BoundaryEdge.Build(this, panels, bottoms);
 
         ClearRipples();
         active.Add(this);

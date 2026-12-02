@@ -1,6 +1,6 @@
 // An energy barrier for the edges of a map: a faint glowing grid that's brightest at the ground,
-// fades out with height, shimmers upward, lights up around the player as they get close, and
-// ripples where it's shot.
+// fades out with height, shimmers upward, lights up around the player as they get close (and can be
+// all but hidden further away: _FarVisibility), and ripples where it's shot.
 // Drawn additively (it only adds light), from both sides. Used by BoundaryField, which builds
 // the wall meshes: UV x is metres along the wall and UV y is metres above the ground.
 Shader "Capshots/Force Field"
@@ -14,6 +14,7 @@ Shader "Capshots/Force Field"
         _FadeHeight ("Fade Height (m)", Float) = 12
         _GroundGlow ("Ground Glow Height (m)", Float) = 0.8
         _RevealRadius ("Reveal Radius (m)", Float) = 7
+        _FarVisibility ("Far Visibility", Range(0, 1)) = 1
         _ShimmerSpeed ("Shimmer Speed", Float) = 0.35
         _RippleSpeed ("Ripple Speed (m/s)", Float) = 6
         _RippleLife ("Ripple Life (s)", Float) = 0.7
@@ -45,6 +46,7 @@ Shader "Capshots/Force Field"
                 float _FadeHeight;
                 float _GroundGlow;
                 float _RevealRadius;
+                half _FarVisibility;
                 float _ShimmerSpeed;
                 float _RippleSpeed;
                 float _RippleLife;
@@ -119,8 +121,11 @@ Shader "Capshots/Force Field"
                     ripple += (ring * (0.25 + 0.75 * grid) + flash) * life * life;
                 }
 
-                float opacity = _BaseOpacity * (0.4 + 2.5 * grid + shimmer) * (0.2 + 0.8 * heightFade)
-                              + ground * 0.25
+                // Far from the player the field can be all but hidden (the map's own edge shows where it is),
+                // fading in fully within the reveal radius
+                float shown = lerp(_FarVisibility, 1.0, reveal);
+                float opacity = (_BaseOpacity * (0.4 + 2.5 * grid + shimmer) * (0.2 + 0.8 * heightFade)
+                              + ground * 0.25) * shown
                               + reveal * (0.06 + 0.7 * grid)
                               + ripple * _RippleStrength;
                 return half4(_Color.rgb, saturate(opacity) * _Color.a);

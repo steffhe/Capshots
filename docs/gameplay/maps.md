@@ -81,7 +81,7 @@ Where each map gets it:
 ## Map features
 
 - Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks.
-- `BoundaryField`: renders boundary colliders as force fields (per-map setup described in its header comment).
+- `BoundaryField`: renders boundary colliders as force fields (per-map setup described in its header comment). Away from the player the field is all but hidden (`farVisibility`, 0.12 by default; the shader's `_FarVisibility`) and fades in within its reveal radius or where it's shot; the colliders still block everyone the same, so prediction is unchanged. `BoundaryEdge` builds the map's own edge just behind the panels so the boundary reads from afar: Downtown roadworks barriers with a mesh fence, striped boards and cones; Proving Ground a deck railing with a glowing foot strip; Test Site 07 a perimeter fence with barbed wire and concrete blocks. Stretches where a building stands against the wall are skipped.
 - `SpawnSide`: optional per-spawn-point team side.
 - `ObjectiveMarker`: capture point markers on Test Site 07, used by Domination (`Manager.Domination`). Maps without markers get three points laid out between their farthest spawn points (see [Domination](match-and-modes.md#domination)).
 - Bots need no baked NavMesh (`BotNavigation` builds it at runtime).
