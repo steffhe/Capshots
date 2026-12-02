@@ -9,7 +9,11 @@ using UnityEngine.SceneManagement;
 // bots' navmesh are unchanged. Every other renderer entirely outside the walls (the grass and props
 // that stood round the old field) is switched off. Round the deck: the platform's hull underneath with
 // a hanging core, rim lights, truss arms with solar wings, radiator panels, a docking arm with a parked
-// shuttle and antenna masts with blinking beacons. Scenery only (no colliders); local on every peer.
+// shuttle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
+// wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
+// renderers are moved onto satellite versions of their own materials (so textures and lightmaps
+// stay), per scene, because the materials are shared with other maps. Scenery only (no colliders);
+// local on every peer.
 public class OrbitalPlatform : SetDressing
 {
     // How far the deck reaches past the boundary walls
@@ -68,6 +72,7 @@ public class OrbitalPlatform : SetDressing
             }
         }
         HideOutside(scene, arena, grounds, built.transform);
+        built.RestyleArena(scene, arena, grounds);
         built.Dress();
     }
 
@@ -236,14 +241,163 @@ public class OrbitalPlatform : SetDressing
         BuildRadiators();
         BuildDock();
         BuildMasts();
+        BuildDish();
     }
+
+    // A big parabolic antenna on a boom off the near side, turned up towards the sky, with its feed
+    // horn on struts
+    private void BuildDish()
+    {
+        Vector2 c = deck.center;
+        Vector3 root = At(c.x - deck.width * 0.25f, -1.5f, deck.yMin);
+        Vector3 hub = root + new Vector3(-4f, 7f, -16f);
+        Vector3 along = hub - root;
+        Part("Dish Boom", PrimitiveType.Cylinder, (root + hub) * 0.5f, Quaternion.FromToRotation(Vector3.up, along), new Vector3(0.9f, along.magnitude * 0.5f, 0.9f), HullDark);
+        Quaternion facing = Quaternion.LookRotation(new Vector3(-0.3f, 0.75f, -0.6f).normalized);
+        Part("Dish", PrimitiveType.Sphere, hub, facing, new Vector3(16f, 16f, 3.2f), Hull);
+        Part("Dish Rim", PrimitiveType.Cylinder, hub + facing * new Vector3(0f, 0f, 0.6f), facing * Quaternion.Euler(90f, 0f, 0f), new Vector3(16.3f, 0.12f, 16.3f), HullDark);
+        Vector3 feed = hub + facing * new Vector3(0f, 0f, 7f);
+        Part("Feed Horn", PrimitiveType.Cylinder, feed, facing * Quaternion.Euler(90f, 0f, 0f), new Vector3(1.2f, 0.9f, 1.2f), Hull);
+        foreach (Vector2 o in new[] { new Vector2(5f, 0f), new Vector2(-2.5f, 4.3f), new Vector2(-2.5f, -4.3f) })
+        {
+            Vector3 foot = hub + facing * new Vector3(o.x, o.y, 1.4f);
+            Vector3 strut = feed - foot;
+            Part("Feed Strut", PrimitiveType.Cylinder, (foot + feed) * 0.5f, Quaternion.FromToRotation(Vector3.up, strut), new Vector3(0.18f, strut.magnitude * 0.5f, 0.18f), HullDark);
+        }
+        Blink(Part("Feed Light", PrimitiveType.Sphere, feed + facing * new Vector3(0f, 0f, 1f), Quaternion.identity, Vector3.one * 0.5f, Red, lit: true), Red, 2f, 0.7f);
+    }
+
+    #region Gold foil and the arena's restyle
+
+    private static Material foil;
+    private static readonly Color FoilGold = new Color(0.86f, 0.64f, 0.27f);
+
+    // Satellite insulation: crinkled-looking gold metal (lit, shiny, a little rough)
+    private static Material FoilMaterial
+    {
+        get
+        {
+            if (foil != null) return foil;
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            foil = new Material(lit) { name = "Gold Foil" };
+            foil.SetColor("_BaseColor", FoilGold);
+            foil.SetFloat("_Metallic", 0.85f);
+            foil.SetFloat("_Smoothness", 0.62f);
+            return foil;
+        }
+    }
+
+    private Transform Foil(Transform part)
+    {
+        Renderer r = part.GetComponent<Renderer>();
+        r.sharedMaterial = FoilMaterial;
+        Paint(r, FoilGold, 0f);
+        return part;
+    }
+
+    // What each of the arena's materials becomes (by the material's name): the floor a darker steel deck
+    // (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
+    // white modules or gold foil in turn, and the floor's border strips glowing lane lines. Each is a
+    // copy of the original, so its texture, and a renderer's lightmap, are kept. The crates also get a
+    // band of cyan lights round them near the top.
+    private readonly Dictionary<Material, Material> restyled = new Dictionary<Material, Material>();
+    private static readonly Color DeckSteel = new Color(0.50f, 0.55f, 0.62f);
+    private static readonly Color HullPanel = new Color(0.82f, 0.85f, 0.89f);
+
+    private void RestyleArena(Scene scene, Rect arena, List<MeshRenderer> grounds)
+    {
+        int crate = 0;
+        var bands = new List<Matrix4x4>();
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.transform == transform || root.GetComponentInChildren<Manager>(true) != null) continue;
+            foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!r.enabled) continue;
+                Material[] materials = r.sharedMaterials;
+                bool changed = false, isCrate = false;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    Material m = materials[i];
+                    if (m == null) continue;
+                    string name = m.name;
+                    if (name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                    else if (name.StartsWith("Concrete")) materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
+                    else if (name.StartsWith("GridOrange"))
+                    {
+                        isCrate = true;
+                        materials[i] = crate % 3 == 1 ? Copy(m, FoilGold, 0.85f, 0.6f, "foil") : Copy(m, HullPanel, 0.15f, 0.55f);
+                    }
+                    else if (name.StartsWith("Blue_Mat") || name.StartsWith("GridBlue") || name.StartsWith("GreyBlue"))
+                    {
+                        materials[i] = DroneBody.GlowMaterial;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        Paint(r, Cyan, 1.2f);
+                    }
+                    else continue;
+                    changed = true;
+                }
+                if (!changed) continue;
+                r.sharedMaterials = materials;
+                if (isCrate)
+                {
+                    crate++;
+                    AddBand(r.bounds, r.transform.rotation, bands);
+                }
+            }
+        }
+        if (bands.Count > 0) Merged("Crate Lights", PrimitiveType.Cube, bands, Cyan, true);
+    }
+
+    private Material Copy(Material original, Color color, float metallic, float smoothness, string variant = "")
+    {
+        Material key = original;
+        if (variant.Length > 0)
+        {
+            // A second copy of the same original (the crates' foil): keyed by a marker copy
+            foreach (KeyValuePair<Material, Material> pair in restyled)
+                if (pair.Key.name == original.name + " " + variant) return pair.Value;
+            key = new Material(original) { name = original.name + " " + variant };
+        }
+        if (restyled.TryGetValue(key, out Material copy)) return copy;
+        copy = new Material(original) { name = original.name + " (satellite" + (variant.Length > 0 ? " " + variant : "") + ")" };
+        copy.SetColor("_BaseColor", color);
+        copy.SetColor("_Color", color);
+        copy.SetFloat("_Metallic", metallic);
+        copy.SetFloat("_Smoothness", smoothness);
+        restyled[key] = copy;
+        return copy;
+    }
+
+    // A thin band of lights round a crate near its top: four strips just off its faces. Only for crates
+    // standing square to the world (their bounds are their shape); others are left plain.
+    private static void AddBand(Bounds b, Quaternion rotation, List<Matrix4x4> bands)
+    {
+        float yaw = rotation.eulerAngles.y;
+        if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Round(yaw / 90f) * 90f)) > 1f || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.x, 0f)) > 1f
+            || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.z, 0f)) > 1f) return;
+        float y = b.min.y + b.size.y * 0.86f;
+        const float thick = 0.12f, out_ = 0.03f;
+        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.min.z - out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
+        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.max.z + out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
+        bands.Add(Matrix4x4.TRS(new Vector3(b.min.x - out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
+        bands.Add(Matrix4x4.TRS(new Vector3(b.max.x + out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
+    }
+
+    #endregion
 
     // The deck's thickness, a narrower stage under it and a core hanging below with lit bands
     private void BuildHull()
     {
         Vector2 c = deck.center;
         Box("Hull", At(c.x, -2.05f, c.y), new Vector3(deck.width, 4f, deck.height), HullDark);
-        Box("Under Stage", At(c.x, -5.5f, c.y), new Vector3(deck.width * 0.6f, 3f, deck.height * 0.6f), Hull);
+        Foil(Box("Under Stage", At(c.x, -5.5f, c.y), new Vector3(deck.width * 0.6f, 3f, deck.height * 0.6f), Hull));
+        // Foil-wrapped boxes on the hull's underside, like a satellite's bus
+        for (int i = 0; i < 4; i++)
+        {
+            float x = c.x + (i % 2 == 0 ? -1f : 1f) * deck.width * 0.22f, z = c.y + (i < 2 ? -1f : 1f) * deck.height * 0.22f;
+            Foil(Box("Foil Box", At(x, -8.5f, z), new Vector3(7f, 3f, 6f), Hull, i * 25f));
+        }
         Part("Core", PrimitiveType.Cylinder, At(c.x, -15f, c.y), Quaternion.identity, new Vector3(16f, 8f, 16f), HullDark);
         for (int i = 0; i < 3; i++)
             Part("Core Band", PrimitiveType.Cylinder, At(c.x, -10f - i * 4.5f, c.y), Quaternion.identity, new Vector3(16.3f, 0.25f, 16.3f), i == 1 ? Violet : Cyan, lit: true);

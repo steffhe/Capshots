@@ -8,6 +8,7 @@ using UnityEngine;
 //    back a little when it brakes, like a drone.
 //  - A hover cushion: the body sinks on landing and dips as it lifts off, then springs back
 //    (Suspension; Player also lets the local player's gun ride it).
+//  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust).
 //  - A soft glow on the ground under the body (brightest in the middle, fading to nothing at its edge, so
 //    it reads as light rather than a solid disc), with a small light that tints the ground, in the
 //    player's colour (the team colour in Team Deathmatch). It pulses with the bob and brightens while
@@ -200,6 +201,19 @@ public class HoverVisuals : MonoBehaviour
         if (glowLight != null) glowLight.color = color;
     }
 
+    // The drone's jets (DroneBody.SetThrust): the lift flame for rising (a jump) and a little while in
+    // the air, the back jets for going faster than walking (sprinting, sliding)
+    private DroneBody[] drones;
+
+    private void DriveJets(float verticalSpeed)
+    {
+        if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
+        if (drones.Length == 0) return;
+        float lift = Mathf.Max(Mathf.Clamp01((verticalSpeed - 1f) / 6f), player.IsGrounded ? 0f : 0.25f);
+        float push = Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude);
+        foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(lift, push);
+    }
+
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
     public float Suspension => cushion;
 
@@ -219,6 +233,7 @@ public class HoverVisuals : MonoBehaviour
         measured.y = 0f;
         velocity = Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
+        DriveJets(snapped ? 0f : verticalSpeed);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it

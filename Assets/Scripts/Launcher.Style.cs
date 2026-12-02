@@ -12,7 +12,8 @@ public partial class Launcher
     private const float ColumnWidth = 300f;
     private const float RowHeight = 52f;
     // The room list is as wide as the menu column, so every tab lines up on the same left edge
-    private const float RoomListWidth = ColumnWidth;
+    // The join panel's content width (the room code, the list and its rows)
+    private const float RoomListWidth = 640f;
     private const float RoomRowHeight = 58f;
     private const float RoomListMaxHeight = 340f;
     private const float CreateRowHeight = 56f;
@@ -177,25 +178,36 @@ public partial class Launcher
         Transform anchor = tabRooms.transform.Find("Anchor");
         if (scroll == null || anchor == null) return;
 
-        // The scene's own title goes: a section heading like the create tab's takes its place
+        // The scene's own title goes, and the logo (it's in the top bar already): a JOIN MATCH title
+        // like the create panel's takes their place
         Transform oldTitle = tabRooms.transform.Find("Title");
         if (oldTitle != null) oldTitle.gameObject.SetActive(false);
-        BuildJoinCode(anchor, 1);
-        Text caption = SectionCaption(tabRooms, 2, "OPEN MATCHES");
+        Transform logo = anchor.Find("Logo");
+        if (logo != null) logo.gameObject.SetActive(false);
+        RectTransform title = UITheme.NewRect("Join Title", anchor);
+        title.SetSiblingIndex(logo != null ? logo.GetSiblingIndex() + 1 : 0);
+        title.anchorMin = title.anchorMax = new Vector2(0f, 1f);
+        title.sizeDelta = new Vector2(RoomListWidth, 40f);
+        Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        UITheme.SetFont(titleText, UITheme.FontRole.Display);
+        titleText.text = "JOIN MATCH";
+        int next = title.GetSiblingIndex() + 1;
+        BuildJoinCode(anchor, next);
+        Text caption = SectionCaption(tabRooms, next + 1, "OPEN MATCHES");
 
         RectTransform view = (RectTransform)scroll.transform;
         view.SetParent(anchor, false);
-        view.SetSiblingIndex(caption != null ? 3 : 2);
+        view.SetSiblingIndex(next + (caption != null ? 2 : 1));
         // The scene stretches the list with its scale; size it properly instead
         view.localScale = Vector3.one;
         view.anchorMin = view.anchorMax = new Vector2(0f, 1f);
         view.pivot = new Vector2(0.5f, 0.5f);
         view.sizeDelta = new Vector2(RoomListWidth, RoomListMaxHeight);
         roomListView = view;
-        // A dark card, so the list (and its empty message) reads over the bright street behind
+        // A slightly lighter well in the join panel, so the list (and its empty message) reads as one
         Image viewImage = view.GetComponent<Image>();
-        UITheme.Round(viewImage, UITheme.PanelRadius);
-        if (viewImage != null) viewImage.color = UITheme.Panel;
+        UITheme.Round(viewImage, UITheme.ControlRadius);
+        if (viewImage != null) viewImage.color = UITheme.Surface;
 
         // Thin, quiet scrollbar
         const float scrollbarWidth = 6f;
@@ -262,6 +274,28 @@ public partial class Launcher
         foreach (Transform row in scroll.content) row.gameObject.SetActive(false);
 
         GapBeforeBack(tabRooms);
+        BuildJoinPanel(anchor);
+    }
+
+    // The column's contents in a panel like the create tab's, on the left (DockLeft), as tall as its
+    // contents (the list grows with the rooms)
+    private void BuildJoinPanel(Transform anchor)
+    {
+        var children = new System.Collections.Generic.List<Transform>();
+        foreach (Transform child in anchor) if (child.gameObject.activeSelf) children.Add(child);
+        Image panel = UITheme.NewImage("Join Panel", anchor, UITheme.Panel, UITheme.PanelRadius);
+        joinPanel = panel.rectTransform;
+        joinPanel.sizeDelta = new Vector2(RoomListWidth + CreatePadding * 2f, 400f);
+        MakeDockedPanel(joinPanel);
+        VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.spacing = UITheme.Space2;
+        stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
+        stack.childAlignment = TextAnchor.UpperLeft;
+        stack.childControlWidth = stack.childControlHeight = false;
+        stack.childForceExpandWidth = stack.childForceExpandHeight = false;
+        ContentSizeFitter fit = panel.gameObject.AddComponent<ContentSizeFitter>();
+        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        foreach (Transform child in children) child.SetParent(joinPanel, false);
     }
 
     // Above the list: a field for a friend's room code, a JOIN button, and a line saying what's wrong
@@ -338,6 +372,8 @@ public partial class Launcher
         foreach (Transform row in RoomListContent) if (row.gameObject.activeSelf) rows++;
         float height = empty || rows == 0 ? 96f : Mathf.Min(RoomListMaxHeight, rows * (RoomRowHeight + 8f) + 4f);
         roomListView.sizeDelta = new Vector2(RoomListWidth, height);
+        // The join panel fits its contents; a child's size changing doesn't tell it on its own
+        if (joinPanel != null) LayoutRebuilder.MarkLayoutForRebuild(joinPanel);
     }
 
     // Two lines: the match's name on top and its map, mode and goal under it, the player count on the right
@@ -416,8 +452,51 @@ public partial class Launcher
     };
     private Button mapCard;
     private Button[] modeCards;
-    private RectTransform createPanel;
-    private readonly Vector3[] createCorners = new Vector3[4];
+    private RectTransform createPanel, joinPanel;
+    private readonly Vector3[] canvasCorners = new Vector3[4];
+    // Where the create and join panels sit, like Customize: this far in from the screen's left edge
+    // (canvas units), centred top to bottom, clear of the player model on the right
+    private const float PanelLeftMargin = 80f, PanelTopClearance = 110f, PanelBottomClearance = 72f;
+
+    // Out of its column's layout, as a panel on the left (see DockLeft)
+    private static void MakeDockedPanel(RectTransform panel)
+    {
+        LayoutElement free = panel.gameObject.AddComponent<LayoutElement>();
+        free.ignoreLayout = true;
+        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+        panel.pivot = new Vector2(0f, 0.5f);
+    }
+
+    // Every frame while shown: the panel's left edge PanelLeftMargin in from the screen's left, its
+    // middle at the screen's middle, and scaled down (never up) to fit between the top bar and the
+    // bottom and within the safe area. The menu's columns are placed from the middle of the screen,
+    // so this follows the window as it's resized.
+    private void DockLeft(RectTransform panel)
+    {
+        Canvas canvas = panel.GetComponentInParent<Canvas>();
+        if (canvas == null || panel.parent == null) return;
+        Canvas root = canvas.rootCanvas;
+        RectTransform rootRect = (RectTransform)root.transform;
+        float unit = rootRect.lossyScale.x;
+        if (unit <= 0f) return;
+
+        rootRect.GetWorldCorners(canvasCorners);
+        Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+        float safeLeft = RectTransformUtility.WorldToScreenPoint(camera, canvasCorners[0]).x;
+        safeLeft = Mathf.Max(safeLeft, Screen.safeArea.xMin);
+        Vector2 screenMiddle = RectTransformUtility.WorldToScreenPoint(camera, (canvasCorners[0] + canvasCorners[2]) * 0.5f);
+        Vector2 leftMiddle = new Vector2(safeLeft + PanelLeftMargin * unit, screenMiddle.y);
+        RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)panel.parent, leftMiddle, camera, out Vector3 world);
+        panel.position = world;
+
+        float width = Mathf.Max(0f, Screen.safeArea.xMax - leftMiddle.x - 24f * unit);
+        float half = Mathf.Max(0f, Mathf.Min(Screen.safeArea.yMax - PanelTopClearance * unit - screenMiddle.y,
+            screenMiddle.y - Screen.safeArea.yMin - PanelBottomClearance * unit));
+        float scale = panel.parent.lossyScale.y;
+        if (scale <= 0f) return;
+        float fit = Mathf.Clamp(Mathf.Min(width / (panel.rect.width * scale), half * 2f / (panel.rect.height * scale)), 0.01f, 1f);
+        panel.localScale = new Vector3(fit, fit, 1f);
+    }
 
     private void BuildCreateTab()
     {
@@ -548,8 +627,8 @@ public partial class Launcher
         foreach (Transform child in anchor) children.Add(child);
         Image panel = UITheme.NewImage("Match Setup", anchor, UITheme.Panel, UITheme.PanelRadius);
         createPanel = panel.rectTransform;
-        createPanel.pivot = new Vector2(0f, 1f);
         UITheme.Size(panel, 672f, CreateWidth + CreatePadding * 2f);
+        MakeDockedPanel(createPanel);
         VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         stack.spacing = UITheme.Space2;
         stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
