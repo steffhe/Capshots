@@ -55,6 +55,11 @@ Where each map gets it:
 `MapLook` overrides each match scene's own Lighting settings when it loads (by scene name). The main menu borrows the Moon preset through `MapLook.ApplyMenuMoon` for its lunar station backdrop (`MenuStation`), with the sun and the Earth placed for the menu camera. Local and cosmetic.
 
 - **Earth maps** (Downtown, Test Site 07, Office, Shooting Range) share one clear day: warm-neutral sun (intensity 1.25), cool trilight ambient, exponential-squared fog in the Haze horizon colour (density 0.0045), and the procedural sky `Resources/Sky.shader` (muted blue top, Haze horizon, Slate below, a sun disc). The Office and the range get 1.2× ambient and +0.3 exposure for their interiors.
+- **Test Site 07 keeps the day**, with a rocket launch complex out on its eastern flats (`LaunchSite`, built at load by `MapLook`).
+  - The pad is centred at (190, 66), in the gap between the backdrop's eastern mesas and about 140 m from the arena, so both teams see it side-on through the haze.
+  - On the pad: a two-stage rocket with two boosters (about 65 m), a 74 m service gantry with swing arms and a beacon, two 84 m lightning masts with beacons, and a flame trench.
+  - On the arena side: propellant spheres, a blockhouse and a radar dish aimed at the rocket.
+  - Code-built in the map palette, with no colliders and no shadows. The rest of the backdrop is the kit's (`Editor/TestSite07/Layout.cs`).
 - **Proving Ground is a platform in orbit** (`MapLook.Orbit`, `OrbitalPlatform`). The sky is space with stars and a huge Earth below the horizon, placed opposite the sun so its day side faces the arena. There is no fog, the sun is white, and the ambient light has a blue earthshine from below.
   - The arena is the rectangle of the see-through boundary walls (`BoundaryField` on `Design`). The huge StarterAssets ground plane is cropped to that rectangle plus 5 m. Its UVs and lightmap UVs are carried over by a planar fit, so the grid and bake line up. Its collider stays whole, so movement and bot navigation are unchanged.
   - Every other renderer wholly outside the walls is switched off: the grass tile and the props round the old field.

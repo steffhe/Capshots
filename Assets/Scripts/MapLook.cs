@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 // Prototype is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
 // round, a huge Earth below the horizon on the side away from the sun, earthshine from below, and the
-// platform's structure built round the arena (OrbitalPlatform). Overrides each scene's own Lighting settings, so
+// platform's structure built round the arena (OrbitalPlatform). Test Site 07 keeps the day, with a
+// rocket launch complex out on its eastern flats (LaunchSite). Overrides each scene's own Lighting settings, so
 // they don't need editing. The main menu's lunar station backdrop (MenuStation) borrows the Moon look
 // through ApplyMenuMoon. Local and cosmetic, on every peer; nothing here is networked.
 public static class MapLook
@@ -31,6 +32,8 @@ public static class MapLook
         public float exposure;
         public bool moon;
         public bool orbit;
+        // Test Site 07's launch complex on the flats (LaunchSite)
+        public bool launchSite;
     }
 
     // The shared day: palette sky (Haze horizon, muted blue top, Slate below), a warm-neutral sun
@@ -103,8 +106,11 @@ public static class MapLook
                 preset = Orbit();
                 return true;
             case "Downtown":
+                preset = Day();
+                return true;
             case "Test Site 07":
                 preset = Day();
+                preset.launchSite = true;
                 return true;
             case "Office":
             case "Shooting Range":
@@ -180,6 +186,7 @@ public static class MapLook
         CreateVolume(scene, p.exposure);
         if (buildSurface) MoonSurface.Build(scene);
         if (p.orbit) OrbitalPlatform.Build(scene);
+        if (p.launchSite) LaunchSite.Build(scene);
     }
 
     private static Light FindSun(Scene scene)
