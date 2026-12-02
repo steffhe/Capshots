@@ -65,7 +65,7 @@ public partial class Launcher
         int index = 0;
         RectTransform heading = ColumnBlock(tabMain, "Play Heading", index++, 76f);
         heading.sizeDelta = new Vector2(HomeWidth, 76f);
-        UITheme.TextBand(heading, "Caption", "MULTIPLAYER ARENA", UITheme.MenuCaptionSize, UITheme.AccentText, 0f, 0f, 0f, 20f);
+        if (!UITheme.IsPhone) UITheme.TextBand(heading, "Caption", "MULTIPLAYER ARENA", UITheme.MenuCaptionSize, UITheme.AccentText, 0f, 0f, 0f, 20f);
         Text playTitle = UITheme.TextBand(heading, "Title", "PLAY", UITheme.MenuDisplaySize, UITheme.TextColor, 0f, 0f, 20f, 56f);
         UITheme.SetFont(playTitle, UITheme.FontRole.Display);
 
@@ -96,8 +96,10 @@ public partial class Launcher
         MenuNavigation.Focus(quickPlayButton);
     }
 
-    private Button HomeCard(Transform anchor, ref int index, string title, string description, UITheme.ButtonStyle style, UnityAction onClick, float height, int titleSize = UITheme.MenuHeadingSize)
+    private Button HomeCard(Transform anchor, ref int index, string title, string description, UITheme.ButtonStyle style, UnityAction onClick, float height, int titleSize = UITheme.MenuHeadingSize, bool essential = false)
     {
+        // On a phone the cards keep just their titles (they say what they do), unless the line matters (rejoin)
+        if (UITheme.IsPhone && !essential) description = null;
         Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
         card.transform.SetSiblingIndex(index++);
         ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);

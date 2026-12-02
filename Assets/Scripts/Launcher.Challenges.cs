@@ -29,7 +29,8 @@ public partial class Launcher
     {
         RectTransform chrome = MenuChrome();
         int rows = ChallengeRules.DailyCount + 1;
-        float height = ChallengeHeaderHeight + rows * ChallengeRowHeight + 12f + 30f;
+        // (no lifetime line on a phone: the card keeps to the challenges)
+        float height = ChallengeHeaderHeight + rows * ChallengeRowHeight + 12f + (UITheme.IsPhone ? 0f : 30f);
         Image card = UITheme.NewImage("Challenges Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card, false);
         challengesCard = card.rectTransform;
@@ -71,9 +72,12 @@ public partial class Launcher
             challengeFills[i] = fill.rectTransform;
         }
 
-        lifetimeLine = UITheme.NewText("Lifetime", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        lifetimeLine.supportRichText = true;
-        RowInset(lifetimeLine.rectTransform, height - 36f, 24f, 16f, 16f);
+        if (!UITheme.IsPhone)
+        {
+            lifetimeLine = UITheme.NewText("Lifetime", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+            lifetimeLine.supportRichText = true;
+            RowInset(lifetimeLine.rectTransform, height - 36f, 24f, 16f, 16f);
+        }
 
         RefreshChallengesCard();
     }
@@ -123,6 +127,7 @@ public partial class Launcher
         int hours = Mathf.Max(0, Mathf.CeilToInt((float)(now.Date.AddDays(1) - now).TotalHours));
         challengeReset.text = $"NEW IN {hours}H";
 
+        if (lifetimeLine == null) return;
         LifetimeStats life = myProfile.stats;
         string value(string text) => $"<color={UITheme.Hex(UITheme.TextColor)}>{text}</color>";
         lifetimeLine.text = $"MATCHES {value(life.matches.ToString())}   WINS {value(life.WinRate)}   K/D {value(life.KillDeathRatio)}   PLAYED {value(life.TimePlayed)}";
@@ -133,7 +138,7 @@ public partial class Launcher
     {
         string code = NetworkSession.PendingRejoin;
         if (code == null) return;
-        rejoinButton = HomeCard(anchor, ref index, "Rejoin Match", $"Connection lost  ·  back into {code}", UITheme.ButtonStyle.Secondary, () => Rejoin(code), HomeCardHeight);
+        rejoinButton = HomeCard(anchor, ref index, "Rejoin Match", $"Connection lost  ·  back into {code}", UITheme.ButtonStyle.Secondary, () => Rejoin(code), HomeCardHeight, UITheme.MenuHeadingSize, true);
     }
 
     private async void Rejoin(string code)
