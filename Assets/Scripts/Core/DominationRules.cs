@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Domination's rules: how a capture point's progress moves, who owns it, the score each point earns
-// and where the points go on a map that hasn't placed any. Manager.Domination.cs runs them on the
-// host once a second; they are here so the EditMode tests can check them.
+// and where to look for the points on a map that hasn't placed any. Manager.Domination.cs runs them on the
+// host (the capture ten times a second, the score once a second); they are here so the EditMode tests can check them.
 public static class DominationRules
 {
     public const int MaxPoints = 3;
@@ -20,13 +20,17 @@ public static class DominationRules
     public const float DefaultRadius = 4f;
     public const int Neutral = -1;
 
-    // Progress after one second with these many living drones of each team on the point. A point
-    // with both teams on it (contested) or nobody on it keeps its progress.
-    public static int Step(int progress, int blueOnPoint, int redOnPoint)
+    // How often a second the host moves the capture (every 4 ticks at 40 Hz): CaptureRate and its
+    // half-steps divide into it exactly, so the progress stays whole
+    public const int CaptureStepsPerSecond = 10;
+
+    // Progress after one step (1 / stepsPerSecond of a second) with these many living drones of each
+    // team on the point. A point with both teams on it (contested) or nobody on it keeps its progress.
+    public static int Step(int progress, int blueOnPoint, int redOnPoint, int stepsPerSecond = 1)
     {
         if ((blueOnPoint > 0) == (redOnPoint > 0)) return progress;
         int count = Math.Min(Math.Max(blueOnPoint, redOnPoint), MaxCapturers);
-        int rate = CaptureRate + (count - 1) * CaptureRate / 2;
+        int rate = (CaptureRate + (count - 1) * CaptureRate / 2) / Math.Max(1, stepsPerSecond);
         int next = progress + (blueOnPoint > 0 ? rate : -rate);
         return Math.Max(-FullCapture, Math.Min(FullCapture, next));
     }
@@ -61,14 +65,17 @@ public static class DominationRules
 
     public static string Letter(int point) => ((char)('A' + point)).ToString();
 
-    // Three points for a map that places none, picked from its spawn points: A and C as far apart
-    // as possible, B the one nearest the middle of the two. Returns indices into spawns (fewer when
-    // there are fewer spawns).
-    public static int[] PickFromSpawns(IReadOnlyList<Vector3> spawns)
+    // A map that places no points lays them along the line between its two spawns farthest apart:
+    // A, B and C this far along it (so they sit in the open between the sides, not on the spawns)
+    public static readonly float[] LineStops = { 0.2f, 0.5f, 0.8f };
+
+    // The two spawns farthest apart (false with fewer than two)
+    public static bool FarthestPair(IReadOnlyList<Vector3> spawns, out int a, out int c)
     {
-        if (spawns == null || spawns.Count == 0) return new int[0];
-        if (spawns.Count == 1) return new[] { 0 };
-        int a = 0, c = 1;
+        a = 0;
+        c = 0;
+        if (spawns == null || spawns.Count < 2) return false;
+        c = 1;
         float far = -1f;
         for (int i = 0; i < spawns.Count; i++)
         {
@@ -78,6 +85,32 @@ public static class DominationRules
                 if (d > far) { far = d; a = i; c = j; }
             }
         }
+        return true;
+    }
+
+    // Where to try round a spot, nearest first: the spot itself, then rings of eight, step apart
+    public static List<Vector3> SearchOffsets(float step, int rings)
+    {
+        List<Vector3> offsets = new List<Vector3> { Vector3.zero };
+        for (int ring = 1; ring <= rings; ring++)
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                float angle = (k + (ring % 2) * 0.5f) * Mathf.PI / 4f;
+                offsets.Add(new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (ring * step));
+            }
+        }
+        return offsets;
+    }
+
+    // Three spawn points, the fallback for a stop with no clear floor near it: A and C as far apart
+    // as possible, B the one nearest the middle of the two. Returns indices into spawns (fewer when
+    // there are fewer spawns).
+    public static int[] PickFromSpawns(IReadOnlyList<Vector3> spawns)
+    {
+        if (spawns == null || spawns.Count == 0) return new int[0];
+        if (spawns.Count == 1) return new[] { 0 };
+        FarthestPair(spawns, out int a, out int c);
         if (spawns.Count == 2) return new[] { a, c };
         Vector3 middle = (spawns[a] + spawns[c]) * 0.5f;
         int b = -1;

@@ -2,8 +2,8 @@ using UnityEngine;
 
 // A cap lying where a player died in Cap Grab (Manager.CapGrab.cs): their own hat, in their colour,
 // hovering low and turning slowly over a pool of light on the floor. The ring round it on the floor
-// marks where to step to take it and drains like a clock as its time runs out; a thin column of light
-// above it lets it be found from across the map. It blinks for its last few seconds, then vanishes. Every
+// marks where to step to take it and drains like a clock as its time runs out; a see-through, glowing
+// column of light (BeaconPillar) rises from it so it can be found from across the map. It blinks for its last few seconds, then vanishes. Every
 // client makes its own copy when the host says a cap dropped; the host decides who takes it.
 // On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and drifts
 // down to where it rests (the same path on every machine, Core/CapFlight). It can be taken in the
@@ -19,7 +19,8 @@ public class CapPickup : MonoBehaviour
     // The floor ring, about where a drone's body comes within PickupRadius
     private const float RingRadius = 1.2f;
     private const int RingSegments = 64;
-    private const float BeamHeight = 3.6f;
+    private const float BeamHeight = 4.5f;
+    private const float BeamRadius = 0.16f;
     private const float BlinkTime = 3f;
     private const float CollectTime = 0.3f;
     // A cap shot off a head: how long it flies, how high above the head it goes, and how long the
@@ -45,7 +46,8 @@ public class CapPickup : MonoBehaviour
 
     private Transform pivot;
     private Renderer[] renderers;
-    private LineRenderer beam, ring;
+    private LineRenderer ring;
+    private BeaconPillar beam;
     private Renderer pool;
     // How much of the ring is drawn (the time left), so it's only rebuilt when that changes
     private int ringShown = -1;
@@ -104,14 +106,8 @@ public class CapPickup : MonoBehaviour
 
         pool = FloorPool(color);
 
-        // A thin shaft rising from just above the hat keeps it findable from across the map
-        beam = MarkerLine("Pickup beacon", beamColor, HoverVisuals.GlowTexture());
-        beam.positionCount = 2;
-        beam.transform.localPosition = Vector3.up * (FloatHeight + 0.35f);
-        beam.SetPosition(0, Vector3.zero);
-        beam.SetPosition(1, Vector3.up * BeamHeight);
-        beam.startWidth = 0.35f;
-        beam.endWidth = 0.05f;
+        // A soft column of light rising from the floor through the hat keeps it findable from across the map
+        beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.6f));
 
         glow = gameObject.AddComponent<Light>();
         glow.type = LightType.Point;
@@ -178,7 +174,8 @@ public class CapPickup : MonoBehaviour
         Vector3 axis = Vector3.Cross(Vector3.up, travel);
         tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, OwnerActor * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
-        ring.enabled = beam.enabled = pool.enabled = false;
+        ring.enabled = pool.enabled = false;
+        beam.SetVisible(false);
         glow.intensity = 0f;
         Fly(launchedAt);
     }
@@ -227,7 +224,7 @@ public class CapPickup : MonoBehaviour
         if (collectedAt >= 0f) return;
         collectedAt = Time.time;
         collectFrom = pivot.localPosition;
-        if (beam != null) beam.enabled = false;
+        if (beam != null) beam.SetVisible(false);
         ring.enabled = markerSize > 0f;
         DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
@@ -264,7 +261,8 @@ public class CapPickup : MonoBehaviour
             Fly(landsAt);
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
-            ring.enabled = beam.enabled = pool.enabled = true;
+            ring.enabled = pool.enabled = true;
+            beam.SetVisible(true);
         }
         float landedFor = time - landsAt;
         // Landing: the ring springs out a little past its size and settles, with a flash of light
@@ -275,8 +273,7 @@ public class CapPickup : MonoBehaviour
         ring.transform.localScale = Vector3.one * markerSize;
         float poolSize = RingRadius * 2.2f * rise * (1f + 0.04f * pulse);
         pool.transform.localScale = new Vector3(poolSize, poolSize, 1f);
-        beam.SetPosition(1, Vector3.up * (BeamHeight * Mathf.Min(1f, rise)));
-        beam.widthMultiplier = Mathf.Min(1f, rise) * (1f + 0.1f * pulse);
+        beam.SetRise(Mathf.Min(1f, rise) * (1f + 0.06f * pulse));
         float flash = Mathf.Max(0f, 1f - landedFor / 0.5f);
         glow.intensity = glowIntensity * (1f + 0.12f * pulse + 2f * flash);
 

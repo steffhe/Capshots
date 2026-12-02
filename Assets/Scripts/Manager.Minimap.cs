@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 // An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, off by default): a small
 // square radar centred on you that turns with your view, with teammates (team modes) and dropped caps
-// (Cap Grab) as dots, pinned to the edge when they're out of its range (HudRules.RadarPoint). Enemies
+// (Cap Grab) as dots, Domination's points as lettered badges in the owner's colour, pinned to the edge when they're out of its range (HudRules.RadarPoint). Enemies
 // appear for three seconds after firing, from Weapon's host-confirmed reveal timer. No camera or
 // render texture: a few images on a canvas of their own, moved only while it's
 // shown. Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
@@ -18,6 +18,8 @@ public partial class Manager
     private RectTransform minimap;
     private RectTransform minimapField;
     private readonly List<Image> minimapDots = new List<Image>();
+    private RectTransform minimapPointLayer;
+    private Image[] minimapPoints;
 
     // Every frame, from Update
     private void UpdateMinimap()
@@ -37,6 +39,8 @@ public partial class Manager
         float yaw = view.eulerAngles.y;
         float half = MinimapSize * 0.5f - MinimapDotSize;
         int used = 0;
+
+        UpdateMinimapPoints(origin, yaw, half);
 
         int me = LocalActor;
         foreach (Player other in Player.All)
@@ -92,6 +96,34 @@ public partial class Manager
         if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
     }
 
+    // Domination: A, B and C under the dots, in the owner's colour (dark while neutral)
+    private void UpdateMinimapPoints(Vector3 origin, float yaw, float half)
+    {
+        if (!IsDomination || points.Count == 0) return;
+        if (minimapPoints == null || minimapPoints.Length != points.Count)
+        {
+            minimapPoints = new Image[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                Image badge = UITheme.NewImage("Point " + DominationRules.Letter(i), minimapPointLayer, Color.white, 9f);
+                UITheme.Place(badge.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+                Text letter = UITheme.CreateHudLabel(badge.transform, "Letter", DominationRules.Letter(i), UITheme.HudCaptionSize - 2, UITheme.HudText, TextAnchor.MiddleCenter);
+                UITheme.SetFont(letter, UITheme.FontRole.Data);
+                minimapPoints[i] = badge;
+            }
+        }
+        for (int i = 0; i < points.Count; i++)
+        {
+            Vector3 offset = points[i].position - origin;
+            Vector2 p = HudRules.RadarPoint(new Vector2(offset.x, offset.z), yaw, MinimapRange, half, out bool atEdge);
+            int owner = PointOwner(i);
+            Color color = owner >= 0 ? TeamColors[owner] : new Color(0.12f, 0.14f, 0.18f);
+            color.a = atEdge ? 0.6f : 0.95f;
+            minimapPoints[i].color = color;
+            minimapPoints[i].rectTransform.anchoredPosition = p;
+        }
+    }
+
     private void BuildMinimap()
     {
         RectTransform hud = (RectTransform)Hud.transform;
@@ -107,6 +139,9 @@ public partial class Manager
 
         minimapField = UITheme.NewRect("Field", minimap);
         UITheme.Stretch(minimapField);
+        // Domination's points, first in the field so the dots draw over them
+        minimapPointLayer = UITheme.NewRect("Points", minimapField);
+        UITheme.Stretch(minimapPointLayer);
 
         // You: an arrow in the middle pointing the way you face
         Image you = UITheme.NewImage("You", minimap, UITheme.HudText, 0f);

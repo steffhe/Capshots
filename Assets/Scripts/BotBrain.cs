@@ -668,10 +668,11 @@ public class BotBrain : MonoBehaviour
             return;
         }
 
-        // Domination: most of the time, a point its team doesn't hold (or, with all of them held, one
-        // to guard), somewhere inside the ring so it keeps moving while it captures
+        // Domination: most of the time, the point that suits it best (Manager.DominationGoal: one its
+        // team doesn't hold or must defend, spread out from its teammates), somewhere inside the ring
+        // so it keeps moving while it captures
         if (manager.IsDomination && Random.value < 0.75f &&
-            manager.DominationGoal(manager.GetTeam(player.ActorId), feet, out Vector3 point, out float radius))
+            manager.DominationGoal(manager.GetTeam(player.ActorId), player.ActorId, feet, out Vector3 point, out float radius))
         {
             Vector2 offset = Random.insideUnitCircle * (radius * 0.6f);
             goal = point + new Vector3(offset.x, 0f, offset.y);

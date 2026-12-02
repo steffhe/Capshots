@@ -64,5 +64,5 @@ Where each map gets it:
 - Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks.
 - `BoundaryField`: renders boundary colliders as force fields (per-map setup described in its header comment).
 - `SpawnSide`: optional per-spawn-point team side.
-- `ObjectiveMarker`: capture point markers on Test Site 07, used by Domination (`Manager.Domination`). Maps without markers get three points picked from their spawn points (`DominationRules.PickFromSpawns`).
+- `ObjectiveMarker`: capture point markers on Test Site 07, used by Domination (`Manager.Domination`). Maps without markers get three points laid out between their farthest spawn points (see [Domination](match-and-modes.md#domination)).
 - Bots need no baked NavMesh (`BotNavigation` builds it at runtime).
