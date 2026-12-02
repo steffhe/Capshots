@@ -44,6 +44,7 @@ public class MenuDialog : MonoBehaviour
         CanvasScaler scaler = root.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(MenuRules.ReferenceWidth, MenuRules.ReferenceHeight);
+        UITheme.ScaleForPhone(scaler);
         scaler.matchWidthOrHeight = 1f;
 
         MenuDialog dialog = root.AddComponent<MenuDialog>();

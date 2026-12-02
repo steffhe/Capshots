@@ -5,15 +5,34 @@ using UnityEngine;
 // Rejoining after a dropped connection. Every install has a random player key (PlayerPrefs) that it
 // sends when it registers. When a player leaves a match being played, the host keeps their score and
 // team under that key; if they come back to the same match (the menu's REJOIN card, NetworkSession.
-// PendingRejoin), they get them back. Host only, cleared when a new match starts. Not carried through
-// a host migration: the old host held it (a player rejoining after one starts on 0).
+// PendingRejoin), they get them back. Cleared when a new match starts. The host also sends every peer
+// a copy (under a hash of the key, so peers never learn the key itself), and the copies are carried
+// through a host migration (MigrationCarry.departed), so a player rejoining after one keeps their score.
 public partial class Manager
 {
     private const string PlayerKeyPref = "player.key";
 
-    // Host only: the key each connected player registered with, and the scores of those who left
+    // Host only: the key each connected player registered with
     private readonly Dictionary<PlayerRef, int> playerKeys = new Dictionary<PlayerRef, int>();
+    // Every peer: the scores of those who left this match, by KeyHash of their key
     private readonly Dictionary<int, PlayerStats> departedPlayers = new Dictionary<int, PlayerStats>();
+
+    // A one-way stand-in for a player key (FNV-1a with a salt), so the copies peers hold can't be
+    // used to claim someone else's score
+    private static int KeyHash(int key)
+    {
+        unchecked
+        {
+            uint h = 2166136261u;
+            uint value = (uint)key ^ 0x5CA9C0DEu;
+            for (int i = 0; i < 4; i++)
+            {
+                h ^= (value >> (i * 8)) & 0xFF;
+                h *= 16777619u;
+            }
+            return (int)(h & 0x7FFFFFFF) | 1; // never 0, which RPC_DepartedGone takes as "all"
+        }
+    }
 
     private static int PlayerKey
     {
@@ -42,7 +61,26 @@ public partial class Manager
     {
         if (!playerKeys.TryGetValue(player, out int key)) return;
         playerKeys.Remove(player);
-        if (State == GameState.Playing && Stats.TryGet(player, out PlayerStats stats)) departedPlayers[key] = stats;
+        if (State == GameState.Playing && Stats.TryGet(player, out PlayerStats stats))
+        {
+            departedPlayers[KeyHash(key)] = stats;
+            RPC_Departed(KeyHash(key), stats);
+        }
+    }
+
+    // Every peer keeps a copy of a departed player's score, in case it becomes the host
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Departed(int keyHash, PlayerStats stats)
+    {
+        departedPlayers[keyHash] = stats;
+    }
+
+    // They came back (or a new match started: keyHash 0 clears them all)
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_DepartedGone(int keyHash)
+    {
+        if (keyHash == 0) departedPlayers.Clear();
+        else departedPlayers.Remove(keyHash);
     }
 
     // Host only, as a player registers (not after a host migration, which has its own way back)
@@ -65,8 +103,10 @@ public partial class Manager
             if (Runner.IsPlayerValid(stalePlayer)) Runner.Disconnect(stalePlayer, null);
         }
         playerKeys[player] = key;
-        if (!departedPlayers.TryGetValue(key, out PlayerStats old)) return;
-        departedPlayers.Remove(key);
+        int keyHash = KeyHash(key);
+        if (!departedPlayers.TryGetValue(keyHash, out PlayerStats old)) return;
+        departedPlayers.Remove(keyHash);
+        RPC_DepartedGone(keyHash);
         stats.Kills = old.Kills;
         stats.Deaths = old.Deaths;
         stats.Capshots = old.Capshots;

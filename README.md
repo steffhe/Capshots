@@ -92,5 +92,5 @@ Run the automated tests from **Window → General → Test Runner → EditMode �
 
 - Tutorial: Welton King's YouTube series on making a multiplayer FPS in Unity
 - Networking: Photon Fusion by Exit Games
-- Assets: Robot Kyle, SimplePoly Town Pack, Unity Starter Assets and Prototype Map by AngeloMaN87 (no longer used by the Prototype map, which is now generated)
+- Assets: Robot Kyle, SimplePoly Town Pack and Unity Starter Assets
 - Fonts: Barlow by the Barlow Project Authors ([SIL Open Font License](Assets/Resources/Fonts/OFL.txt)); Jura by Daniel Johnson remains in the legacy menu scene.

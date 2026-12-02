@@ -11,21 +11,24 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 // shoot, aim, jump, crouch/slide, reload and switch weapons. Dragging on the fire button also turns
 // the view, so you can shoot and aim at the same time with one thumb.
 // GameInput reads this alongside the keyboard, mouse and gamepad, so gameplay code doesn't change.
-// A keyboard always works too. Using a mouse or trackpad (on a tablet) hides the on-screen controls
-// and plays like a computer; touching the screen brings them back.
+// A keyboard always works too. Using a mouse or trackpad (on a tablet) or a controller hides the
+// on-screen controls and plays like a computer or console; touching the screen brings them back.
 // Built at runtime, so no scene or prefab changes are needed.
 [DefaultExecutionOrder(-500)] // Before Player, Weapon and Look read the input each frame
 public class TouchControls : MonoBehaviour
 {
-    // Whether this device should get touch controls: phones and tablets in a browser. In the editor,
-    // only while touch is simulated (Input Debugger → Options → Simulate Touch Input From Mouse).
-    // Desktop browsers, touchscreen laptops and the Windows build keep mouse and keyboard.
+    // Whether this device should get touch controls: phones and tablets, in a browser or the Android
+    // (or iOS) build. In the editor, only while touch is simulated (Input Debugger → Options →
+    // Simulate Touch Input From Mouse). Desktop browsers, touchscreen laptops and the Windows build
+    // keep mouse and keyboard.
     public static bool Enabled
     {
         get
         {
             if (Browser.IsTouchDevice) return true;
-#if UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            return true;
+#elif UNITY_EDITOR
             // Only when touch is simulated on purpose, so a touchscreen laptop keeps mouse and keyboard
             return TouchSimulation.instance != null && TouchSimulation.instance.enabled;
 #else
@@ -176,6 +179,9 @@ public class TouchControls : MonoBehaviour
             else if (pointer == Browser.PointerTouch) SetUsingTouch(true);
         }
 
+        // A controller being used hides the on-screen controls; touching the screen brings them back
+        if (usingTouch && GamepadInUse()) SetUsingTouch(false);
+
         if (!usingTouch)
         {
             foreach (Touch touch in Touch.activeTouches)
@@ -186,6 +192,21 @@ public class TouchControls : MonoBehaviour
 
         // The mouse device can appear after the switch, on its first event
         if (usingTouch) EnableMouse(false);
+    }
+
+    // Whether the controller was pushed or pressed this frame (past its sticks' and triggers' drift)
+    private static bool GamepadInUse()
+    {
+        Gamepad pad = Gamepad.current;
+        if (pad == null || !pad.wasUpdatedThisFrame) return false;
+        if (pad.leftStick.ReadValue().sqrMagnitude > 0.25f || pad.rightStick.ReadValue().sqrMagnitude > 0.25f) return true;
+        if (pad.leftTrigger.ReadValue() > 0.5f || pad.rightTrigger.ReadValue() > 0.5f) return true;
+        foreach (UnityEngine.InputSystem.Controls.ButtonControl button in new[] { pad.buttonSouth, pad.buttonEast, pad.buttonWest, pad.buttonNorth,
+            pad.leftShoulder, pad.rightShoulder, pad.startButton, pad.selectButton, pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right })
+        {
+            if (button.wasPressedThisFrame) return true;
+        }
+        return false;
     }
 
     #region Read by GameInput

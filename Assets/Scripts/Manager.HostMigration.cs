@@ -5,7 +5,8 @@ using UnityEngine;
 // Host migration: when the host leaves mid-match, Photon picks one of the other players to host
 // instead and everyone reconnects to them (NetworkSession.OnHostMigration). The map reloads and the
 // match carries on where it was: the clock, everyone's kills, deaths and team, the bots and the
-// broken glass, Domination's points and team score. Everyone respawns at a spawn point.
+// broken glass, Domination's points and team score, and the scores of players who had left (so they
+// get them back if they rejoin). Everyone respawns at a spawn point.
 //
 // Fusion's snapshot of the old host's objects isn't used: players get new PlayerRefs from the new
 // host, so the old host's state (keyed by the old PlayerRefs) wouldn't fit. Instead every player
@@ -25,6 +26,8 @@ public partial class Manager
         public int xpStartLevel, xpStartXp, xpGained;
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
+        // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
+        public Dictionary<int, PlayerStats> departed;
     }
 
     // Survives the map reloading; read (and cleared) by the next Manager to spawn
@@ -51,6 +54,7 @@ public partial class Manager
             xpStartXp = xpStartXp,
             xpGained = xpGained,
             domination = SaveDomination(),
+            departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
     }
 
@@ -87,6 +91,8 @@ public partial class Manager
             State = GameState.Playing;
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
+            departedPlayers.Clear();
+            if (from.departed != null) foreach (KeyValuePair<int, PlayerStats> entry in from.departed) departedPlayers[entry.Key] = entry.Value;
         }
 
         returningPlayers.Clear();
