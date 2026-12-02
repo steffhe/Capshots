@@ -13,7 +13,7 @@ public static class SnatchRules
     public const float RearHalfAngle = 60f;
     // Time between grabs, whatever happened (40 Hz: 48 ticks)
     public const float Cooldown = 1.2f;
-    public const int ShoveDamage = 120;
+    public const int ShoveDamage = 200;
     // The shoved body's push away from the attacker, and up off the ground so it carries (m/s)
     public const float ShoveSpeed = 16f;
     public const float ShoveLift = 5.5f;
