@@ -5,7 +5,9 @@ using UnityEngine;
 // the point's letter floating above it, in the owner's team colour (white while neutral). An arc just
 // inside the ring fills in the colour of the side capturing it as the capture goes (smoothed between
 // the host's once-a-second steps), and the ring flickers while both teams contest it. Local visuals
-// only, made by Manager.Domination.cs; nothing here is networked or has a collider.
+// only, made by Manager.Domination.cs; nothing here is networked or has a collider. While it's being
+// taken it hums, rising in pitch as the capture fills, and while contested it gives a sour beating
+// (GameSfx loops, heard from about 30 m).
 public class DominationPoint : MonoBehaviour
 {
     private const int RingSegments = 64;
@@ -24,6 +26,10 @@ public class DominationPoint : MonoBehaviour
 
     // The progress drawn, easing towards the host's (-FullCapture .. +FullCapture)
     public float DisplayedProgress { get; private set; }
+
+    private AudioSource hum;
+    private float humLevel;
+    private const float HumVolume = 0.05f;
 
     private static Material material;
 
@@ -167,6 +173,35 @@ public class DominationPoint : MonoBehaviour
         pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), presence >= 0 ? 1.3f : 1f);
         letter.color = ownerColor;
         glow.color = settled || share < 0.01f ? ownerColor : Color.Lerp(ownerColor, leaning, 0.5f);
+
+        UpdateHum(presence, owner, share);
+    }
+
+    // Taken (someone on it who doesn't fully own it yet), contested, or quiet
+    private void UpdateHum(int presence, int owner, float share)
+    {
+        bool contested = presence == 2;
+        bool capturing = presence >= 0 && presence < 2 && !(presence == owner && share >= 0.999f);
+        if (hum == null)
+        {
+            if (!contested && !capturing) return;
+            hum = GameSfx.NewLoop(gameObject, GameSfx.CaptureLoop, 30f);
+        }
+        AudioClip wanted = contested ? GameSfx.ContestedLoop : GameSfx.CaptureLoop;
+        if ((contested || capturing) && hum.clip != wanted)
+        {
+            hum.clip = wanted;
+            hum.Play();
+        }
+        humLevel = Mathf.MoveTowards(humLevel, contested || capturing ? 1f : 0f, Time.deltaTime * 3f);
+        if (humLevel <= 0f)
+        {
+            if (hum.isPlaying) hum.Stop();
+            return;
+        }
+        if (!hum.isPlaying) hum.Play();
+        hum.volume = HumVolume * humLevel;
+        hum.pitch = contested ? 1f : Mathf.Lerp(0.8f, 1.35f, share);
     }
 
     private void DrawArc(float share)

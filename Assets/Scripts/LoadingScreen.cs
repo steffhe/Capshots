@@ -10,6 +10,7 @@ using UnityEngine.UI;
 // the status line, a tip and an indeterminate bar in a lower information band. When joining or starting fails it
 // stays up with the reason in red and "PRESS ANY KEY TO CONTINUE", until a key, click, tap or
 // controller button (or 8 seconds), so the reason can't be missed.
+// A quiet synthesized pad (GameSfx.LoadingLoop) plays under it at the music volume, fading with it.
 public class LoadingScreen : MonoBehaviour
 {
     private const float FadeInTime = 0.25f;
@@ -34,6 +35,9 @@ public class LoadingScreen : MonoBehaviour
     private static LoadingScreen instance;
 
     private CanvasGroup group;
+    // A quiet pad (GameSfx.LoadingLoop) under the overlay, faded with it, at the music volume
+    private AudioSource music;
+    private const float MusicLevel = 0.42f * 0.45f;
     private Image art;
     private AspectRatioFitter artFit;
     private Text title;
@@ -72,6 +76,7 @@ public class LoadingScreen : MonoBehaviour
     public static void Prepare()
     {
         _ = Instance;
+        _ = GameSfx.LoadingLoop;
     }
 
     public static void SetStatus(string status)
@@ -195,6 +200,7 @@ public class LoadingScreen : MonoBehaviour
     private void Update()
     {
         float time = Time.unscaledTime;
+        UpdateMusic();
         spinner.localRotation = Quaternion.Euler(0f, 0f, -time * 300f);
 
         // An indeterminate bar: a short accent strip sweeping across the bottom edge
@@ -221,6 +227,23 @@ public class LoadingScreen : MonoBehaviour
         if (group.blocksRaycasts && fade == null && time - shownAt > Timeout) Hide();
     }
 
+    private void UpdateMusic()
+    {
+        if (music == null) return;
+        float level = MusicLevel * GameSettings.MusicOutput * group.alpha * (failed ? 0.5f : 1f);
+        if (level <= 0.0001f)
+        {
+            if (music.isPlaying) music.Stop();
+            return;
+        }
+        if (!music.isPlaying)
+        {
+            if (music.clip == null) music.clip = GameSfx.LoadingLoop;
+            music.Play();
+        }
+        music.volume = level;
+    }
+
     #region Building the overlay
 
     private static LoadingScreen Build()
@@ -240,6 +263,13 @@ public class LoadingScreen : MonoBehaviour
 
         LoadingScreen screen = root.AddComponent<LoadingScreen>();
         screen.group = root.GetComponent<CanvasGroup>();
+        screen.music = root.AddComponent<AudioSource>();
+        screen.music.playOnAwake = false;
+        screen.music.loop = true;
+        screen.music.spatialBlend = 0f;
+        screen.music.volume = 0f;
+        screen.music.ignoreListenerVolume = true;
+        screen.music.priority = 0;
         screen.group.alpha = 0f;
         screen.group.blocksRaycasts = false;
         screen.group.interactable = false;

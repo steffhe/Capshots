@@ -377,6 +377,8 @@ public class Weapon : NetworkBehaviour
                     float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
                     if (GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience)) StartReload();
                     else if (gun.burst != 1) FireQueue = TickTimer.CreateFromSeconds(Runner, autoSwapPatience + Runner.DeltaTime);
+                    // A click on an empty gun waiting for its refill: an empty click for the shooter
+                    if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward) GameSfx.Play2D(GameSfx.DryFire, 0.06f);
                 }
                 else if (gun.burst == 2)
                 {
@@ -1372,6 +1374,7 @@ public class Weapon : NetworkBehaviour
         if (hitWorld && !BoundaryField.Ripple(endPoint))
         {
             ShotEffects.Mark(bulletholePrefab, endPoint, hitNormal);
+            GameSfx.Impact(endPoint, surface);
             // Each form's own spray (a few per shotgun pellet, so a blast isn't a fountain)
             ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks, surface);
         }
@@ -1383,6 +1386,9 @@ public class Weapon : NetworkBehaviour
         }
 
         if (!first) return;
+
+        // Someone else's shot passing close by: a whiz
+        if (!HasInputAuthority && lineRend != null) GameSfx.NearMiss(lineRend.transform.position, endPoint);
 
         PlayerSounds sounds = Sounds;
         if (sounds != null) sounds.PlayShot(gun);

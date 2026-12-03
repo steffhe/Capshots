@@ -232,6 +232,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateDomination();
         UpdateMinimap();
         UpdateLobby();
+        UpdateMatchMusic();
 
         if (state == GameState.Ending) return;
 
@@ -353,6 +354,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         int time = Mathf.Max(0, currentMatchTime);
         timer.text = ClockLabel;
+        TimerCues(time);
 
         // The countdown to the start in the accent colour; the last 30 seconds of a timed match in
         // amber and the last 10 in red, each second giving the clock a little pulse
@@ -444,6 +446,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         RefreshMyStats();
         AnnounceGunGameStep();
         AnnounceTeam();
+        RosterCues();
     }
 
     public string GetPlayerName(int actor)
@@ -912,6 +915,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
                     ShowMessage("FIGHT!");
+                    GameSfx.Play2D(GameSfx.Go, 0.16f);
                     Summary.Reset();
                 }
                 StartPlayTime();
@@ -925,6 +929,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (matchEnded) return false;
         ShowMessage(IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
+        GameSfx.Play2D(GameSfx.Alert, 0.12f);
         return true;
     }
 

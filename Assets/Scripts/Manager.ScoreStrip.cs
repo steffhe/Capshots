@@ -102,6 +102,7 @@ public partial class Manager
             int mine = TeamKills(myTeam), theirs = TeamKills(otherTeam);
             FillSide(leftSide, TeamNames[myTeam], mine.ToString(), TeamColors[myTeam], mine, target);
             FillSide(rightSide, TeamNames[otherTeam], theirs.ToString(), TeamColors[otherTeam], theirs, target);
+            ScoreCues(mine, theirs, target);
             goalLine = $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
         }
         else
@@ -121,6 +122,8 @@ public partial class Manager
                 FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
+                // Gun Game's last form and win have their own callouts: only the lead is cued
+                ScoreCues(mine, others, 0);
                 goalLine = GunGameRules.Unarmed(mine) ? "SNATCH A CAP FROM BEHIND TO WIN"
                     : $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "THE SNATCH" : "NEXT FORM")}";
             }
@@ -128,6 +131,7 @@ public partial class Manager
             {
                 FillSide(leftSide, "YOU", mine.ToString(), UITheme.HudAccent, mine, target);
                 FillSide(rightSide, opponent, others.ToString(), UITheme.HudMuted, others, target);
+                ScoreCues(mine, others, target);
                 goalLine = goal;
             }
         }

@@ -239,10 +239,11 @@ public partial class Manager
             if (mine)
             {
                 AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
-                FeedbackUI.Pickup();
+                GameSfx.Play2D(GameSfx.PointCaptured, 0.15f);
                 FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xpPerPointCapture} XP", TeamColors[owner]);
                 TrackChallenge(ChallengeStat.PointsCaptured);
             }
+            else if (owner == GetTeam(LocalActor)) GameSfx.Play2D(GameSfx.TeamCapture, 0.1f);
         }
         else if (previous >= 0)
         {
@@ -255,7 +256,34 @@ public partial class Manager
         {
             int enemy = 1 - previous;
             FeedbackUI.Objective($"POINT {letter} LOST", letter, owner >= 0 ? $"CAPTURED BY {TeamNames[enemy]}" : $"NEUTRALISED BY {TeamNames[enemy]}", TeamColors[enemy]);
+            GameSfx.Play2D(GameSfx.PointLost, 0.14f);
         }
+    }
+
+    // When each point last warned that it's under attack, and whether it was then (local presentation)
+    private float[] attackCueAt;
+    private bool[] underAttack;
+    private const float AttackCueInterval = 8f;
+
+    // One of my team's points has an enemy on it (alone or contested): an alarm and a kill-feed note,
+    // at most every AttackCueInterval seconds per point
+    private void PointAttackCue(int point, int owner, int presence)
+    {
+        if (attackCueAt == null || attackCueAt.Length != points.Count)
+        {
+            attackCueAt = new float[points.Count];
+            underAttack = new bool[points.Count];
+            for (int i = 0; i < attackCueAt.Length; i++) attackCueAt[i] = -AttackCueInterval;
+        }
+        int myTeam = GetTeam(LocalActor);
+        bool attacked = myTeam >= 0 && owner == myTeam && presence >= 0 && presence != myTeam;
+        if (attacked && !underAttack[point] && state == GameState.Playing && !matchEnded && Time.time - attackCueAt[point] >= AttackCueInterval)
+        {
+            attackCueAt[point] = Time.time;
+            GameSfx.Play2D(GameSfx.PointAttack, 0.12f);
+            FeedbackUI.AddKillFeedNote($"POINT {DominationRules.Letter(point)} UNDER ATTACK");
+        }
+        underAttack[point] = attacked;
     }
 
     // Room the chips take under the score strip: FeedbackUI hangs the callouts, the countdown and the
@@ -306,7 +334,9 @@ public partial class Manager
         {
             int owner = PointOwner(i);
             DominationPoint view = points[i].view;
-            if (view != null) view.Show(owner, PointProgress[i], PointPresenceOf(i), Time.deltaTime);
+            int presence = PointPresenceOf(i);
+            if (view != null) view.Show(owner, PointProgress[i], presence, Time.deltaTime);
+            PointAttackCue(i, owner, presence);
             if (chipBacks == null || i >= chipBacks.Length) continue;
 
             bool here = me != null && !me.IsDead && OnPoint(i, me.transform.position);

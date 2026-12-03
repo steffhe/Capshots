@@ -9,7 +9,7 @@ Most UI, visuals and all sound are **created or restyled in code** so scenes and
 - `UITheme` / `UITheme.Hud` restyle the original scene UI (colours, Barlow fonts, rounded shapes). `Launcher.Style`, `Launcher.Home` rearrange the main menu at runtime.
 - `SettingsMenu`, `CustomizeMenu` (via `MenuPanel`), `ChatUI`, `FeedbackUI`, `HudFeedback`, `LoadingScreen`, `ControlsHint`, `FpsCounter`, `OptionPicker` build their objects in code.
 - Drone, hands, hats, faces, gun body and effects are built from primitives and generated meshes (`DroneBody`, `DroneHands`, `PlayerCap`, `SurfacePrint`, `GunModel`, `GunParts`).
-- Sounds and music are synthesized in code (`PlayerSounds`, `MenuAudio`, `MenuMusic`, `VictoryMusic`, `MatchMusic`). `MenuSoundHook` attaches menu blips to buttons.
+- Sounds and music are synthesized in code (`PlayerSounds`, `FeedbackUI`, `GameSfx`, `MenuAudio`, `MenuMusic`, `VictoryMusic`, `TensionMusic`, `MatchMusic`). `MenuSoundHook` attaches menu blips to buttons. See [Sound and music](#sound-and-music).
 
 When adding UI, follow this pattern and `UITheme` helpers instead of adding new scene objects, unless the feature clearly needs authored layout.
 
@@ -94,6 +94,20 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 - The welcome `MenuDialog` asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch also shows a RECOMMENDED Shooting Range card if the tutorial is still incomplete; the player can start it or continue with LET'S PLAY. The offer is remembered in PlayerPrefs.
 - Buttons and toggles in the main menu, pause menu and results use the same soft hover and press cues. The press has a lower pitch and gentler attack. These cues and the range completion chime follow Effects Volume.
 - The Shooting Range plays the menu loop at 28% of its menu level and gives a chime once when the tutorial is completed. Music follows Music Volume and fades under loading.
+- The menu scene's old buttons still have an `AudioSource` with the imported `Blip_Select27.wav` wired to their onClick; `MenuAudio` mutes it, so each press is heard once (MenuSoundHook's).
+
+### Sound and music
+
+Everything is synthesized once on first use. Levels are relative to the sniper shot (`PlayerSounds.shotVolume`), the loudest sound; the player's foley and guns were set from measured A-weighted loudness, everything else from peak levels or by ear (unverified by measurement).
+
+- **Music** (`MatchMusic`, scene-local, follows Music Volume, fades under loading): the menu loop at 30% under the lobby, warmup and start countdown; no music while playing until the final stretch: `TensionMusic` (A minor, 128 BPM, 15 s loop) for a timed match's last minute or once either side reaches match point; at the end, the victory loop for the awards if you won (or tied for the top), otherwise the menu loop; results without awards use the menu loop. The loading screen plays a quiet pad (`GameSfx.LoadingLoop`).
+- **Result sting** (`MenuAudio.MatchFinished`): a rising major sting for a win, a falling minor one for a loss, the old three-note chime for a draw or nobody scoring.
+- **Match flow** (`Manager.Cues.cs`, `FeedbackUI.Countdown`): a tick each second of the start countdown (sharper for the last three; ticks for the last five of the lobby's countdown), a chord with a rush of air on FIGHT!, two beeps and a message at 1:00 and 0:30 left, a tick each of the last ten seconds, chimes when you (or your team) take or lose the lead, a sting and a message when either side reaches match point (one score from the target; 90% of it in Domination; not in Gun Game, which has its own callouts), and three beeps for a host change or the session ending.
+- **Player** (`PlayerSounds`, `Weapon`): a materialising sweep when a body spawns (heard by everyone nearby; not for bodies already there when you join), a slide scrape, and for the local player a falling shimmer when spawn protection ends, soft clicks for raising and lowering the sights (a servo whirr for the sniper scope), an empty click on firing while waiting for the energy to refill, and a heartbeat with the low-health pulse.
+- **Combat** (`GameSfx.Impact`, `NearMiss`): a crack off hard surfaces or a thud off plaster and dirt where shots hit scenery (at most two a frame), and a whiz where someone else's shot passes within 2.5 m of you. Glass and plasma grenade sounds use the same soft fall-off as the foley, scaled to their range (glass shatter 70 m, grenade boom 110 m).
+- **Cap Grab** (`CapPickup`, `Manager.CapGrab`): a chime where a cap lands, ticks while it blinks, a fall as it vanishes and a pop when it's taken (in the world); falling notes when your cap is grabbed or snatched, two rising notes when a teammate saves it.
+- **Domination** (`DominationPoint`, `Manager.Domination`): a point being taken hums from about 30 m, rising in pitch as the capture fills, and a contested point beats sourly; your own capture has its own sting, a teammate's capture a softer chime, losing a point a low falling call, and one of your points with an enemy on it an alarm and a kill-feed note (at most every 8 s per point).
+- **Room**: blips for incoming chat, for people (not bots) joining or leaving, and for ready changes in the lobby; an award card gets a bell chord.
 
 ### Player-typed text
 

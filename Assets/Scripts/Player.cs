@@ -213,6 +213,7 @@ public class Player : NetworkBehaviour
     public int ActorId => Object != null && Object.IsValid ? Owner.PlayerId : -1;
     public int currentHealth => Object != null && Object.IsValid ? Health : maxHealth;
     public bool IsCrouched => Object != null && Object.IsValid && Crouched;
+    public bool IsSliding => Object != null && Object.IsValid && Sliding;
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
     public bool IsDead => Object != null && Object.IsValid && Dead;
     // Killed during the tick being simulated: its gun still fires this tick (a trade), nothing after

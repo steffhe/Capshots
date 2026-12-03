@@ -25,6 +25,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | `Manager.Awards.cs` + `Core/MatchAwards`, `AwardStage.cs` | End-of-match awards |
 | `Manager.Voting.cs` | Next-map vote (3 options, 15 s) and `Runner.LoadScene` |
 | `Manager.Presentation.cs` | Intro, ending freeze, VICTORY/DEFEAT, music handoff |
+| `Manager.Cues.cs` | Match-flow sounds and in-map music choice (lobby, final stretch, time warnings, lead, match point, room blips; see [ui-audio-visuals.md](ui-audio-visuals.md#sound-and-music)) |
 | `Manager.HostMigration.cs` | Rebuilding the match on a new host |
 
 ## Game state (`GameState`, host drives it once a second)

@@ -180,7 +180,7 @@ public class PlasmaGrenade : MonoBehaviour
         if (!replay)
         {
             hum.Play();
-            AudioSource.PlayClipAtPoint(PlasmaSounds.Throw, position, 0.12f);
+            GameSfx.PlayAt(PlasmaSounds.Throw, position, 0.07f, 40f);
         }
     }
 
@@ -235,7 +235,7 @@ public class PlasmaGrenade : MonoBehaviour
         velocity = Vector3.zero;
         if (target != null) position = target.TransformPoint(offset);
         hum.volume = 0.09f;
-        AudioSource.PlayClipAtPoint(PlasmaSounds.Stick, position, 0.25f);
+        GameSfx.PlayAt(PlasmaSounds.Stick, position, 0.12f, 45f);
     }
 
     // It went off: the blast, and this copy goes away
@@ -416,9 +416,9 @@ public class PlasmaBlast : MonoBehaviour
         BuildSparks();
 
         if (replay) return;
-        AudioSource.PlayClipAtPoint(PlasmaSounds.Boom, transform.position, 0.5f);
+        GameSfx.PlayAt(PlasmaSounds.Boom, transform.position, 0.24f, 110f);
         // The electric crackle of the kill sparks under the boom
-        AudioSource.PlayClipAtPoint(KillSpark.ZapClip(), transform.position, 0.25f);
+        GameSfx.PlayAt(KillSpark.ZapClip(), transform.position, 0.12f, 60f);
 
         // The local player's view shakes, harder the closer they are
         Player local = Player.Local;

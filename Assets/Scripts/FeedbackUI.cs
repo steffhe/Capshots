@@ -44,6 +44,8 @@ public class FeedbackUI : MonoBehaviour
     private Font font;
     private RectTransform root;
     private bool combatSuppressed;
+    // Combat sounds are off (the match is ending: final replay, banner and results)
+    public static bool CombatQuiet => Instance != null && Instance.combatSuppressed;
 
     private Image damageFlash;
     private float flashAlpha;
@@ -504,6 +506,8 @@ public class FeedbackUI : MonoBehaviour
         if (seconds == ui.countdownShown && ui.countdownCard.gameObject.activeSelf) return;
         ui.countdownShown = seconds;
         ui.countdownValue.text = seconds.ToString();
+        // A tick each second, sharper for the last three
+        ui.Play(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, seconds <= 3 ? 0.2f : 0.15f);
         ui.countdownPop = 0f;
         ui.countdownCard.gameObject.SetActive(true);
     }
@@ -583,7 +587,7 @@ public class FeedbackUI : MonoBehaviour
     public static void AwardShown()
     {
         if (Instance == null) return;
-        Instance.Play(Instance.killClip, 0.22f);
+        Instance.Play(GameSfx.Award, 0.3f);
     }
 
     // Local player picked up ammo
@@ -1029,7 +1033,11 @@ public class FeedbackUI : MonoBehaviour
         lowHealthShown = Mathf.MoveTowards(lowHealthShown, lowTarget, Time.deltaTime * 2f);
         if (lowHealthShown > 0f)
         {
+            float before = pulsePhase;
             pulsePhase += Time.deltaTime * Mathf.Lerp(1.2f, 2.3f, lowHealthShown);
+            // A heartbeat just ahead of each pulse's peak (at every half phase), louder as health drops
+            if (Mathf.Floor(before - 0.4f) != Mathf.Floor(pulsePhase - 0.4f) && !combatSuppressed)
+                Play(GameSfx.Heartbeat, 0.2f + 0.3f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
             edge.a = lowHealthShown * (0.15f + 0.22f * beat);
