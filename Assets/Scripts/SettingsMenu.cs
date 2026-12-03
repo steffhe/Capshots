@@ -33,6 +33,7 @@ public class SettingsMenu : MenuPanel
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
     private Text xSensCaption, stickCaption;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
+    private Button vsyncButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -447,6 +448,8 @@ public class SettingsMenu : MenuPanel
                 });
             }, false);
         }
+        if (GameSettings.HasVSync)
+            vsyncButton = SwitchSetting(page, "VSYNC", "Off: less input lag, but the picture may tear", GameSettings.VSync, v => GameSettings.VSync = v);
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
 
@@ -616,6 +619,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
         UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
+        if (vsyncButton != null) UITheme.SetSwitchState(vsyncButton, GameSettings.VSync);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
         UITheme.SetSwitchState(crosshairTicksButton, GameSettings.CrosshairTicks);

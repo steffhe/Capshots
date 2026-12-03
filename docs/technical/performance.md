@@ -24,6 +24,14 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Synthesized audio is made off the hot path:** `GameSfx.Prewarm` makes the match's effect clips one a frame when the map loads; `TensionMusic` is built and mixed in slices during the warmup (`MatchMusic.PrepareTension`), so the final minute never stalls on it; the menu and victory loops were already built a step a frame.
 - **Warp lights capped:** at most two `WarpFlash` point lights at once (everyone warps in together at the match start).
 
+## Input latency (verified by reading the code; not measured)
+
+- **Mouse look** is read once a frame, before the input is sent and before the view is drawn (`Look.SampleLook`), so a turn shows the same frame and the tick's shots use it.
+- **Browser mouse:** the pointer lock asks for raw input (`unadjustedMovement`, in the WebGL template), which skips the system's pointer path and acceleration where the browser offers it (Chrome and Edge).
+- **Browser controller:** `BrowserGamepad` queues the browser's gamepad state in `InputSystem.onBeforeUpdate`, so it's processed in the same frame's input update (queued from `Update` it waited a frame).
+- **Desktop (Windows):** at most one frame queued for the GPU (`QualitySettings.maxQueuedFrames = 1`), and a VSYNC setting (on by default; off caps at 240 FPS) in `GameSettings.ApplyVSync`.
+- **Inherent:** input reaches the simulation at the 40 Hz tick (up to 25 ms); the owner predicts movement and shot effects, but hit markers wait for the host's confirmation (a round trip). Clients add input delay rather than resimulating more than `ClientMaxResimsPerFrame` (8 ticks, about 200 ms of round trip).
+
 ## UI (verified by reading the code; not profiled)
 
 - **Canvas rebuilds:** everything in a map scene's `Canvas` (HUD, scoreboard, menus) is one batch, so any change re-batches it all. The parts that change often have nested canvases of their own (`UITheme.IsolateCanvas`): the crosshair, the weapon readout (`HUD/Ammo`), health, the form strip, the clock and score strip, the cap arrows' layer and the whole of `FeedbackUI` (flashes, damage arcs, hit text, kill feed). Nested canvases are drawn in the same order; they aren't raycast by the root canvas's `GraphicRaycaster`, so only parts nobody clicks are isolated.

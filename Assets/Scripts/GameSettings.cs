@@ -209,6 +209,7 @@ public static class GameSettings
             PlayerPrefs.SetInt(QualityKey, level);
             PlayerPrefs.Save();
             QualitySettings.SetQualityLevel(level, true);
+            ApplyVSync();
         }
     }
 
@@ -258,6 +259,36 @@ public static class GameSettings
     private static void ApplyFrameRate()
     {
         if (HasFrameRate) Application.targetFrameRate = FrameRate;
+    }
+
+    // Desktop builds: vsync on (no tearing) or off (frames reach the screen sooner, so less input
+    // latency; capped at MaxUnsyncedFrameRate). Either way at most one frame is queued for the GPU, the
+    // biggest single source of mouse lag with vsync on. The browser and phones pace frames themselves.
+#if UNITY_STANDALONE
+    public static readonly bool HasVSync = true;
+#else
+    public static readonly bool HasVSync = false;
+#endif
+    private const string VSyncKey = "settings.vsync";
+    private const int MaxUnsyncedFrameRate = 240;
+    public static bool VSync
+    {
+        get => GetInt(VSyncKey, 1) == 1;
+        set
+        {
+            SetInt(VSyncKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyVSync();
+        }
+    }
+
+    // After any quality level change, which brings its own vsync
+    private static void ApplyVSync()
+    {
+        if (!HasVSync) return;
+        QualitySettings.maxQueuedFrames = 1;
+        QualitySettings.vSyncCount = VSync ? 1 : 0;
+        Application.targetFrameRate = VSync ? -1 : MaxUnsyncedFrameRate;
     }
 
     // A frame rate readout at the bottom of the screen (FpsCounter)
@@ -493,6 +524,7 @@ public static class GameSettings
         EffectsVolume = 1f;
         MusicVolume = 0.7f;
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
+        if (HasVSync) VSync = true;
         Colourblind = false;
         ShowFps = false;
         if (HasFrameRate) FrameRate = DefaultFrameRate;
@@ -533,5 +565,6 @@ public static class GameSettings
         ApplyFrameRate();
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
+        ApplyVSync();
     }
 }

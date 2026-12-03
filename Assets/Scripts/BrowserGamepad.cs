@@ -54,11 +54,13 @@ public class BrowserGamepad : MonoBehaviour
     private void OnEnable()
     {
         InputSystem.onDeviceChange += OnDeviceChange;
+        InputSystem.onBeforeUpdate += QueueState;
     }
 
     private void OnDisable()
     {
         InputSystem.onDeviceChange -= OnDeviceChange;
+        InputSystem.onBeforeUpdate -= QueueState;
         RemovePad();
     }
 
@@ -88,6 +90,15 @@ public class BrowserGamepad : MonoBehaviour
             sentAny = false;
             SwitchUnityGamepads(false);
         }
+    }
+
+    // The controller's state, read and queued just before the Input System processes this frame's
+    // events, so it's used this frame. (Queued from Update it waited for the next frame's input update:
+    // a frame of lag, 16-33 ms.) Devices are added and removed in Update, outside the input update.
+    private void QueueState()
+    {
+        if (pad == null || !pad.added || InputState.currentUpdateType != InputUpdateType.Dynamic) return;
+        if (Browser.ReadGamepad(values) != Browser.GamepadStandard) return;
 
         GamepadState state = new GamepadState
         {
