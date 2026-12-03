@@ -1231,7 +1231,7 @@ public class PlayerCap : MonoBehaviour
         surface = Surface.Satin;
         Stripe("Band", Shade.Light, sit * r, radius * r, narrow, lower * r, 0.03f * r, 0.18f * r);
         surface = Surface.Metal;
-        Primitive = Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.92f * r, 0f), Vector3.one * (0.11f * r), Vector3.zero, false, tip);
+        Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.92f * r, 0f), Vector3.one * (0.11f * r), Vector3.zero, false, tip);
 
         // The cone's surface leans in this far from upright
         float lean = Mathf.Atan2(radius * (1f - narrow), lower) * Mathf.Rad2Deg;
