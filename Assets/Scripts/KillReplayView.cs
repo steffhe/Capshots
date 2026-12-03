@@ -333,8 +333,8 @@ internal sealed class KillReplayView : MonoBehaviour
         float dt = Mathf.Max(0f, now - held.RecoveryTime);
         held.RecoveryTime = now;
         if (held.Model == null) return;
-        held.Model.localPosition = Vector3.Lerp(held.Model.localPosition, Vector3.zero, dt * 4f);
-        held.Model.localRotation = Quaternion.Lerp(held.Model.localRotation, Quaternion.identity, dt * held.SwayRecovery);
+        held.Model.localPosition = Vector3.Lerp(held.Model.localPosition, Vector3.zero, LookRules.Ease(4f, dt));
+        held.Model.localRotation = Quaternion.Slerp(held.Model.localRotation, Quaternion.identity, LookRules.Ease(held.SwayRecovery, dt));
     }
 
     private void PlayShots(float elapsed, float aimBlend)

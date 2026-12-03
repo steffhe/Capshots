@@ -1108,7 +1108,7 @@ public class Player : NetworkBehaviour
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
 
         float trailAmount = Sliding ? 0.06f : isSprinting ? 0.045f : Crouched ? 0.015f : 0.03f;
-        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, dt * 4f);
+        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, LookRules.Ease(4f, dt));
         // Moving forward pulls the gun back and slightly down; strafing slides it the other way
         Vector3 trail = new Vector3(-weaponTrail.x, -Mathf.Abs(weaponTrail.y) * 0.4f, -weaponTrail.y);
 
@@ -1134,8 +1134,8 @@ public class Player : NetworkBehaviour
             weaponParent.localRotation = pose;
             return;
         }
-        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, dt * 8f);
-        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, dt * 6f);
+        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(8f, dt));
+        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(6f, dt));
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly

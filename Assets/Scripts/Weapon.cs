@@ -442,7 +442,7 @@ public class Weapon : NetworkBehaviour
         }
 
         //weapon position elasticity
-        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, Time.deltaTime * 4f);
+        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, LookRules.Ease(4f, Time.deltaTime));
     }
     // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
     // free to grab. Checked again whenever the gun model is rebuilt.
@@ -1366,7 +1366,7 @@ public class Weapon : NetworkBehaviour
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
 
         Transform target = aiming ? stateAds : stateHip;
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, Time.deltaTime * loadout[EquippedIndex].aimSpeed);
+        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, LookRules.Ease(loadout[EquippedIndex].aimSpeed, Time.deltaTime));
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
