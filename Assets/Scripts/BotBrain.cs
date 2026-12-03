@@ -332,7 +332,8 @@ public class BotBrain : MonoBehaviour
         {
             nextSnatchAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
             Player grab = SnatchTarget(data.Yaw);
-            if (grab != null && (SnatchRules.FromBehind(player.transform.position, grab.transform.position, grab.transform.eulerAngles.y) || Random.value < 0.25f))
+            // Unarmed in Gun Game, a shove kill wins too, so any grab is worth trying
+            if (grab != null && (weapon.Unarmed || SnatchRules.FromBehind(player.transform.position, grab.transform.position, grab.transform.eulerAngles.y) || Random.value < 0.25f))
                 data.Buttons.Set(InputButton.Snatch, true);
         }
 

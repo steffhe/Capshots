@@ -25,7 +25,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 - Hearing: an enemy firing within 30 m (`Weapon.RevealedOnMinimap`) is noticed in any direction, like an attacker.
 - Grenades (`Manager.GrenadeThreat`, host): a bot with a plasma grenade stuck to it sprints at the nearest enemy; Normal and Hard bots sprint clear of one within its blast radius plus 1.5 m (sideways if straight away is blocked).
 - In Domination, a bot fighting on a point its team doesn't fully hold, or holds with an enemy on it (`Manager.PointToHold`), keeps inside 75% of the ring instead of drifting off it.
-- Bots grab at an enemy within snatch reach in front of them, after a reaction delay: always from behind (taking the cap), and a shove from the front about a quarter of the time. Unarmed in Gun Game's last step, they don't shoot or throw and sprint round behind their target instead.
+- Bots grab at an enemy within snatch reach in front of them, after a reaction delay: always from behind (taking the cap), and a shove from the front about a quarter of the time. Unarmed in Gun Game's last step, they don't shoot or throw, sprint round behind their target and grab (snatch or shove) whenever one is in reach.
 - In Domination, three times in four when they pick a goal, bots head for the point with the lowest cost (`Manager.DominationGoal`): its distance, 30 m less for their team's point under attack, 60 m more for one their team holds safely, 20 m more per teammate already near it and 12 m less for the point each bot leans to by its id, so a team spreads over the points. They go to a spot inside its ring.
 
 ## Modifying safely

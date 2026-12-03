@@ -445,17 +445,23 @@ public class Weapon : NetworkBehaviour
         currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, LookRules.Ease(4f, Time.deltaTime));
     }
     // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
-    // free to grab. Checked again whenever the gun model is rebuilt.
-    private GameObject unarmedGun;
+    // free to grab (DroneHands raises them empty). Applied every frame while unarmed, so parts made later
+    // (the scope reticle's glow, a rebuilt gun model) are hidden too.
     private bool shownUnarmed;
+    private readonly List<Renderer> unarmedRenderers = new List<Renderer>();
     void ShowUnarmed(bool unarmed)
     {
-        if (unarmed == shownUnarmed && (!unarmed || unarmedGun == currentWeapon)) return;
+        if (!unarmed && !shownUnarmed) return;
         shownUnarmed = unarmed;
-        unarmedGun = currentWeapon;
-        foreach (Renderer r in currentWeapon.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
+        currentWeapon.GetComponentsInChildren(true, unarmedRenderers);
+        foreach (Renderer r in unarmedRenderers) r.forceRenderingOff = unarmed;
         GunSatellites pieces = GetComponentInChildren<GunSatellites>(true);
-        if (pieces != null) foreach (Renderer r in pieces.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = unarmed;
+        if (pieces != null)
+        {
+            pieces.GetComponentsInChildren(true, unarmedRenderers);
+            foreach (Renderer r in unarmedRenderers) r.forceRenderingOff = unarmed;
+        }
+        unarmedRenderers.Clear();
     }
     #endregion
 

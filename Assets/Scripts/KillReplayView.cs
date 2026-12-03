@@ -16,6 +16,7 @@ internal sealed class ReplayGunClock
 }
 
 // Reconstructs a kill with a first-person camera and a cosmetic victim. Live simulation keeps running.
+// Live effects are hidden from the replay camera while it draws; live audio is ducked under the replay's own.
 internal sealed class KillReplayView : MonoBehaviour
 {
     private KillReplayClip clip;
@@ -55,7 +56,12 @@ internal sealed class KillReplayView : MonoBehaviour
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
     private AudioListener liveListener;
-    private AudioSource blastSound;
+    private AudioSource blastSound, hitSound;
+    private bool attackerReloading;
+    // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
+    // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
+    private readonly List<Renderer> hiddenLive = new List<Renderer>();
+    private readonly List<Renderer> rendererBuffer = new List<Renderer>();
     private readonly List<ReplayBeam> beams = new List<ReplayBeam>();
     private int nextShot;
     private readonly KillReplayClip.FirePose?[] triggers = new KillReplayClip.FirePose?[KillReplayClip.MaxShots];
@@ -108,7 +114,7 @@ internal sealed class KillReplayView : MonoBehaviour
         current = view;
         view.clip = clip;
         view.final = final;
-        for (int i = KillReplayClip.DataLength; i < clip.Frames.Length; i += 3)
+        for (int i = KillReplayClip.DataLength; i + 2 < clip.TriggerEnd; i += 3)
         {
             Vector3 angles = clip.Frames[i + 2];
             int key = (int)angles.z;
@@ -127,6 +133,7 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildCamera(template);
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
+        view.BuildExtras();
         view.BuildOverlay(canvas, killerName, killerColor);
         view.BuildAimTrack();
         view.startOffset = final ? clip.FinalStart : clip.StartTime;
@@ -140,12 +147,47 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void BeginCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera == replayCamera) BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+        if (camera != replayCamera) return;
+        BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+        HideLive<ShotEffects>();
+        HideLive<BeamFade>();
+        HideLive<PlasmaGrenade>();
+        HideLive<PlasmaBlast>();
+        HideLive<CapPickup>();
+        HideLive<KillSpark>();
+        HideLive<CapshotBurst>();
+        HideLive<WarpFlash>();
+    }
+
+    private void HideLive<T>() where T : Component
+    {
+        foreach (T live in FindObjectsByType<T>(FindObjectsSortMode.None))
+        {
+            Transform t = live.transform;
+            if (t.IsChildOf(transform) || live.gameObject.scene == deathScene) continue;
+            Component own = live;
+            if (own == replayImpacts || own == projectile || own == blast) continue;
+            t.GetComponentsInChildren(false, rendererBuffer);
+            foreach (Renderer r in rendererBuffer)
+            {
+                if (r.forceRenderingOff) continue;
+                r.forceRenderingOff = true;
+                hiddenLive.Add(r);
+            }
+        }
+        rendererBuffer.Clear();
+    }
+
+    private void ShowLive()
+    {
+        foreach (Renderer r in hiddenLive) if (r != null) r.forceRenderingOff = false;
+        hiddenLive.Clear();
     }
 
     private void EndCamera(ScriptableRenderContext context, Camera camera)
     {
         if (camera == replayCamera) BoundaryField.RestoreLiveRipples();
+        if (camera == replayCamera) ShowLive();
     }
 
     private void BuildCamera(Camera template)
@@ -173,17 +215,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void BuildVictim(Color color, bool teamMode, int hat, int face)
     {
-        victim = new GameObject("Replay Victim").transform;
-        victim.SetParent(transform, false);
-
-        body = Primitive(PrimitiveType.Capsule, "Body", victim);
-        body.localPosition = new Vector3(0f, -0.34f, 0f);
-        body.localScale = new Vector3(1f, 0.61387f, 1f);
-        head = Primitive(PrimitiveType.Sphere, "Head", body);
-        head.localPosition = new Vector3(0f, 1.4498f, 0f);
-        head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
-        DroneBody.Dress(body, head, color, teamMode, false, face).showSparks = false;
-        PlayerCap.Attach(head, color, false, hat);
+        victim = BuildDrone("Replay Victim", color, teamMode, hat, face, out body, out head);
         victimColor = color;
         this.teamMode = teamMode;
         victimHat = hat;
@@ -206,9 +238,13 @@ internal sealed class KillReplayView : MonoBehaviour
             victimMountPosition = prefab.transform.InverseTransformPoint(mount.position);
             gunCamera = Player.CreateViewmodelCamera(replayCamera, Layers.ReplayGun, playerTemplate.viewmodelFov);
         }
+        // The killer's gun sounds (shots, cell swaps, form locks through GunModel) and the hit sounds
+        gunSounds = gameObject.AddComponent<PlayerSounds>();
+        hitSound = gameObject.AddComponent<AudioSource>();
+        hitSound.playOnAwake = false;
+        hitSound.spatialBlend = 0f;
         if (clip.Shots.Length > 0)
         {
-            gunSounds = gameObject.AddComponent<PlayerSounds>();
             var emitter = new GameObject("Replay Return Fire");
             emitter.transform.SetParent(transform, false);
             returnFire = emitter.AddComponent<PlayerSounds>();
@@ -218,6 +254,83 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             blastSound = gameObject.AddComponent<AudioSource>();
             blastSound.spatialBlend = 0f;
+        }
+    }
+
+    private Transform BuildDrone(string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
+    {
+        Transform root = new GameObject(name).transform;
+        root.SetParent(transform, false);
+        droneBody = Primitive(PrimitiveType.Capsule, "Body", root);
+        droneBody.localPosition = new Vector3(0f, -0.34f, 0f);
+        droneBody.localScale = new Vector3(1f, 0.61387f, 1f);
+        droneHead = Primitive(PrimitiveType.Sphere, "Head", droneBody);
+        droneHead.localPosition = new Vector3(0f, 1.4498f, 0f);
+        droneHead.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
+        DroneBody.Dress(droneBody, droneHead, color, teamMode, false, face).showSparks = false;
+        PlayerCap.Attach(droneHead, color, false, hat);
+        return root;
+    }
+
+    // Other drones the killer hit or killed in the clip (KillReplayClip.AddExtra): a body holding its
+    // gun, following its sampled path, that pops (sparks, or a capshot burst) when it dies
+    private sealed class ExtraDrone
+    {
+        public Transform Root;
+        public HeldGun Gun;
+        public Color CapColor;
+        public bool Gone;
+    }
+    private readonly List<ExtraDrone> extras = new List<ExtraDrone>();
+
+    private void BuildExtras()
+    {
+        Manager manager = Manager.Instance;
+        for (int e = 0; e < clip.ExtraCount; e++)
+        {
+            int actor = clip.ExtraActor(e);
+            Color color = PlayerCap.ColorFor(actor);
+            bool teams = false;
+            int hat = Hats.Cap, face = 0;
+            if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
+            var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor) };
+            extra.Gun = CreateMount(extra.Root, 0, color);
+            extra.Gun.Mount.localPosition = victimMountPosition;
+            if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
+            Equip(extra.Gun, clip.ExtraGunForm(e));
+            extra.Root.gameObject.SetActive(false);
+            extras.Add(extra);
+        }
+    }
+
+    private void DrawExtras(float tickTime)
+    {
+        int tick = Mathf.FloorToInt(tickTime);
+        float frame = tickTime / KillReplayClip.SampleTicks;
+        int first = Mathf.Min(Mathf.FloorToInt(frame), KillReplayClip.FrameCount - 2);
+        float blend = Mathf.Clamp01(frame - first);
+        for (int e = 0; e < extras.Count; e++)
+        {
+            ExtraDrone extra = extras[e];
+            extra.Gun.Clock.Time = attacker.Clock.Time;
+            extra.Gun.Clock.Delta = attacker.Clock.Delta;
+            if (extra.Gone) continue;
+            Vector3 position = Vector3.Lerp(clip.ExtraPosition(e, first), clip.ExtraPosition(e, first + 1), blend);
+            float yaw = Mathf.LerpAngle(clip.ExtraYaw(e, first), clip.ExtraYaw(e, first + 1), blend);
+            extra.Root.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            int death = clip.ExtraDeathTick(e);
+            if (death >= 0 && tick >= death)
+            {
+                extra.Gone = true;
+                extra.Root.gameObject.SetActive(false);
+                Vector3 push = clip.ExtraPush(e);
+                if (clip.ExtraHeadshot(e)) CapshotBurst.Spawn(position + Vector3.up * Player.HeadHeight, push, extra.CapColor, transform);
+                else KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, transform);
+                nextAudioScan = 0f;
+                continue;
+            }
+            bool visible = tick >= clip.ExtraStart(e);
+            if (extra.Root.gameObject.activeSelf != visible) extra.Root.gameObject.SetActive(visible);
         }
     }
 
@@ -381,6 +494,10 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         var kind = KillReplayClip.Kind(shot);
         if (kind == KillReplayClip.ContactKind.Miss || held.Form == null) return;
+        // The killer's hits tick like live ones; the killing shot gets the kill sound at the impact instead
+        if (kind == KillReplayClip.ContactKind.Drone && held == attacker && !KillReplayClip.ExtraPellet(shot)
+            && KillReplayClip.ShotTick(shot) < KillReplayClip.WindowTicks)
+            FeedbackUI.PlayReplayHit(hitSound, false, false);
         Vector3 end = new Vector3(shot.x, shot.y, shot.z);
         if (kind == KillReplayClip.ContactKind.Field)
         {
@@ -729,8 +846,14 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
         PositionReturnFire();
+        DrawExtras(tickTime);
         PlayShots(elapsed, aimBlend);
         SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
+        // The cell swap's sounds, as the live gun plays them (Weapon.PlayReloadSound)
+        bool reloading = attacker.Clock.Reload >= 0f;
+        if (reloading && !attackerReloading && attacker.Clock.Reload < 0.2f && gunSounds != null)
+            gunSounds.PlayReload(attacker.Clock.CellSwapTime);
+        attackerReloading = reloading;
         SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
@@ -748,6 +871,7 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             impactPlayed = true;
             StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
+            FeedbackUI.PlayReplayHit(hitSound, true, clip.Headshot);
             if (clip.Grenade)
             {
                 if (projectile != null) Destroy(projectile.gameObject);
@@ -907,6 +1031,8 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= BeginCamera;
         RenderPipelineManager.endCameraRendering -= EndCamera;
         ReleaseDeathScene();
+        ShowLive();
+        if (gunSounds != null) gunSounds.StopReload();
         if (projectile != null) Destroy(projectile.gameObject);
         if (blast != null) Destroy(blast.gameObject);
         if (replayImpacts != null) Destroy(replayImpacts.gameObject);

@@ -68,7 +68,7 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(0.8f);
 
         string goal;
-        if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH A CAP TO WIN";
+        if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
         else if (HasKillLimit) goal = IsTeamMode ? $"FIRST TEAM TO {killcount} {ScoreWord}" : $"FIRST TO {killcount} {ScoreWord}";
         else goal = $"MOST {ScoreWord} IN {Mathf.Max(1, matchlength / 60)} MIN";
         string dot = $"<color={UITheme.Hex(UITheme.HudMuted)}>   ·   </color>";

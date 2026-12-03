@@ -1,9 +1,84 @@
+using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
 
 // The host sends death replays only to the victim and publishes the last playable kill at match end.
+// It also adds the other drones the killer hit or had just killed to each clip (AddReplayExtras).
 public partial class Manager
 {
+    // Host only: drones killed in the last replay window, for a later kill's replay. Cosmetic, so
+    // not carried through a host migration.
+    private struct ReplayDeath
+    {
+        public int Actor, Killer, Tick;
+        public KillReplayClip.History History;
+        public KillReplayClip.Pose Pose;
+        public bool Headshot;
+        public Vector3 Push;
+    }
+    private readonly List<ReplayDeath> replayDeaths = new List<ReplayDeath>();
+    private readonly List<Vector4> replayHits = new List<Vector4>();
+    private readonly List<int> replayExtras = new List<int>();
+    // How far from a drone's position a hit still counts as on it
+    private const float ReplayHitRadius = 1.6f;
+
+    internal void RememberReplayDeath(int actor, int killer, int tick, KillReplayClip.History history, KillReplayClip.Pose pose, bool headshot, Vector3 push)
+    {
+        replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.WindowTicks || d.Actor == actor);
+        if (killer < 0 || killer == actor) return;
+        replayDeaths.Add(new ReplayDeath { Actor = actor, Killer = killer, Tick = tick, History = history, Pose = pose, Headshot = headshot, Push = push });
+    }
+
+    // Host only: up to KillReplayClip.MaxExtras other drones in the clip: those the same killer killed
+    // in the window (gone already, or dying this tick), then those its shots hit
+    internal void AddReplayExtras(KillReplayClip clip, KillReplayClip.History killerHistory, int tick)
+    {
+        replayExtras.Clear();
+        replayExtras.Add(clip.Victim);
+        replayExtras.Add(clip.Killer);
+        foreach (ReplayDeath d in replayDeaths)
+        {
+            if (d.Killer != clip.Killer || d.Tick < tick - KillReplayClip.WindowTicks || d.Tick > tick || replayExtras.Contains(d.Actor)) continue;
+            if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, d.Tick, d.Headshot, d.Push)) return;
+            replayExtras.Add(d.Actor);
+        }
+
+        replayHits.Clear();
+        if (killerHistory != null) killerHistory.DroneHits(replayHits, tick);
+        foreach (bool killedOnly in new[] { true, false })
+        {
+            foreach (Player p in Player.All)
+            {
+                if (p == null || p.Object == null || !p.Object.IsValid || replayExtras.Contains(p.ActorId)) continue;
+                bool killed = p.IsDead && p.ReplayKillerActor == clip.Killer;
+                if (killedOnly ? !killed : !killed && !HitInReplay(p)) continue;
+                int death = p.IsDead ? p.ReplayDeathTick : -1;
+                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, death, p.IsDead && p.ReplayDeathHeadshot, p.IsDead ? p.ReplayDeathPush : Vector3.zero)) return;
+                replayExtras.Add(p.ActorId);
+            }
+        }
+    }
+
+    private bool HitInReplay(Player p)
+    {
+        foreach (Vector4 hit in replayHits)
+        {
+            Vector3 at = p.ReplayHistory.At((int)hit.w, p.ReplayPose).Position;
+            if ((new Vector3(hit.x, hit.y, hit.z) - at).sqrMagnitude <= ReplayHitRadius * ReplayHitRadius) return true;
+        }
+        return false;
+    }
+
+    // How a player looks in a replay: team or own colour, hat and face
+    internal void ReplayLook(int actor, out Color color, out bool teams, out int hat, out int face)
+    {
+        int team = GetTeam(actor);
+        teams = team >= 0;
+        color = teams ? TeamColors[team] : PlayerCap.ColorFor(actor);
+        hat = GetPlayerHat(actor);
+        face = GetPlayerFace(actor);
+    }
+
     [Networked, Capacity(KillReplayClip.MaxFrameData)] private NetworkArray<Vector3> FinalReplayFrames => default;
     [Networked, Capacity(KillReplayClip.MaxShots)] private NetworkArray<Vector4> FinalReplayShots => default;
     [Networked] private int FinalReplayFrameCount { get; set; }

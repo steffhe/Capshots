@@ -750,7 +750,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             ChangeStats(victim, 0, 1);
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores, and a cap snatched
             // from behind scores at once (Manager.CapGrab.cs). In Gun Game gun kills move you up the ladder,
-            // and a snatch on the last form (Manager.GunGame.cs).
+            // and a snatch or shove kill once unarmed (Manager.GunGame.cs).
             bool scores = IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
             if (killer.IsRealPlayer && killer != victim && scores) ChangeStats(killer, 1, 0);
             // Every cap shot kill counts on the scoreboard, whether or not the mode scores it

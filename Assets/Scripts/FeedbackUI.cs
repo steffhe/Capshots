@@ -396,6 +396,17 @@ public class FeedbackUI : MonoBehaviour
         pendingStrength = 0f;
     }
 
+    // The kill cam's hit and kill sounds (KillReplayView), on its own source: live sounds are ducked
+    // under the replay, and these must not touch the live hit markers
+    internal static void PlayReplayHit(AudioSource source, bool killed, bool capshot)
+    {
+        if (Instance == null || source == null) return;
+        FeedbackUI ui = Instance;
+        AudioClip clip = killed ? (capshot ? ui.capshotKillClip : ui.killClip) : ui.hitClip;
+        float level = killed ? (capshot ? 0.218f : 0.179f) : 0.136f;
+        if (clip != null) source.PlayOneShot(clip, level * ui.volume);
+    }
+
     private void PlayKillSound(bool capshot)
     {
         lastKillSoundAt = Time.unscaledTime;

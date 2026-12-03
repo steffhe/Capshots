@@ -129,8 +129,8 @@ public partial class Manager
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
                 // Gun Game's last form and win have their own callouts: only the lead is cued
                 ScoreCues(mine, others, 0);
-                goalLine = GunGameRules.Unarmed(mine) ? "SNATCH A CAP FROM BEHIND TO WIN"
-                    : $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "THE SNATCH" : "NEXT FORM")}";
+                goalLine = GunGameRules.Unarmed(mine) ? "SNATCH OR SHOVE A KILL TO WIN"
+                    : $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "THE FINAL GRAB" : "NEXT FORM")}";
             }
             else
             {
