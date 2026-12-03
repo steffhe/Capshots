@@ -114,6 +114,13 @@ internal sealed class KillReplayClip
     public int DeathFlags;
     public bool Headshot => (DeathFlags & 1) != 0;
     public bool CapDrops => (DeathFlags & 2) != 0;
+    // A grab kill (Weapon.Snatch): no shot, the free hand takes the cap (snatch) or shoves. Unarmed: the
+    // killer was on Gun Game's gunless last step, so the replay hides the gun.
+    public const int SnatchFlag = 4, ShoveFlag = 8, UnarmedFlag = 16;
+    public bool Snatched => (DeathFlags & SnatchFlag) != 0;
+    public bool Shoved => (DeathFlags & ShoveFlag) != 0;
+    public bool Grabbed => (DeathFlags & (SnatchFlag | ShoveFlag)) != 0;
+    public bool Unarmed => (DeathFlags & UnarmedFlag) != 0;
     public Vector3 CapLanding => Frames[LaunchOffset + 3];
 
     public void SetCapLanding(Vector3 landing)

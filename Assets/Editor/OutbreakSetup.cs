@@ -1,6 +1,6 @@
 // Editor/build-time creation and Fusion registration of Outbreak's standalone enemy prefab.
-// The committed root-only prefab preserves its GUID across platform builds; this completes it
-// automatically on editor load and before builds. No scene edits or Inspector wiring are required.
+// The committed prefab is complete (Fusion bakes and registers it on import); this rebuilds it
+// only if it ever loses its NetworkObject, on editor load, before Play and before builds. No scene edits or Inspector wiring are required.
 using Fusion;
 using Fusion.Editor;
 using UnityEditor;

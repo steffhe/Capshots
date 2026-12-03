@@ -1280,9 +1280,9 @@ public class Player : NetworkBehaviour, IDamageTarget
         var history = grenade?.shooterHistory ?? attackerPlayer?.ReplayHistory;
         int shooterActor = grenade != null ? grenade.ownerActor : attackerPlayer != null ? attackerPlayer.ActorId : -1;
         death.killerActor = shooterActor;
-        // Grabs have no shot to replay
-        bool grabbed = weaponName == Manager.SnatchWeaponName || weaponName == Manager.ShoveWeaponName;
-        if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId && !grabbed)
+        // Grabs have no shot: the replay plays the grab (KillReplayClip.Grabbed)
+        bool snatched = weaponName == Manager.SnatchWeaponName, shoved = weaponName == Manager.ShoveWeaponName;
+        if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
             death.attackerHistory = history;
@@ -1295,6 +1295,9 @@ public class Player : NetworkBehaviour, IDamageTarget
                 grenade.CopyStickInterval(death.replay, DeathTick);
             }
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
+            if (snatched) death.replay.DeathFlags |= KillReplayClip.SnatchFlag;
+            if (shoved) death.replay.DeathFlags |= KillReplayClip.ShoveFlag;
+            if ((snatched || shoved) && manager.GunGameUnarmed(shooterActor)) death.replay.DeathFlags |= KillReplayClip.UnarmedFlag;
         }
         return true;
     }
@@ -1335,9 +1338,9 @@ public class Player : NetworkBehaviour, IDamageTarget
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
             int launchSeed = unchecked(DeathTick * 397 ^ ActorId) & 0xffff;
             death.replay?.SetLaunchPose(transform.position, transform.eulerAngles.y, launchSeed);
-            // A snatched cap is in the snatcher's hand: the body falls without it
+            // A snatched cap goes to the snatcher's hand: it leaves the body as the hand reaches it
             bool snatched = death.weaponName == Manager.SnatchWeaponName;
-            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops || snatched);
+            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops, snatched && !capDrops);
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);

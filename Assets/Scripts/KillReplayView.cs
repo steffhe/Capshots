@@ -42,6 +42,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public int Layer;
         public Color Color;
         public readonly ReplayGunClock Clock = new ReplayGunClock();
+        public DroneHands Hands;
     }
     private Color victimColor;
     private bool teamMode;
@@ -99,7 +100,8 @@ internal sealed class KillReplayView : MonoBehaviour
         public float AppliedVolume;
     }
     private float startedAt;
-    private bool final, impactPlayed;
+    private bool final, impactPlayed, grabPlayed;
+    private const float GrabLead = 0.15f;
 
     private static KillReplayView current;
     // A kill cam is on screen: its overlay has the killer card, so the death card (FeedbackUI) hides
@@ -379,10 +381,18 @@ internal sealed class KillReplayView : MonoBehaviour
         held.Anchor = held.Model.Find("Anchor");
         held.Hip = held.Model.Find("States/Hip");
         held.Ads = held.Model.Find("States/ADS");
-        DroneHands.AttachToDisplay(held.Model, model, held.Color).ReplayClock = held.Clock;
+        held.Hands = DroneHands.AttachToDisplay(held.Model, model, held.Color);
+        held.Hands.ReplayClock = held.Clock;
         GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
+        // Gun Game's unarmed snatch: only the hands show, like Weapon.ShowUnarmed
+        if (held == attacker && clip.Unarmed)
+        {
+            held.Hands.ReplayUnarmed = true;
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+            foreach (Renderer r in parts.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+        }
     }
 
     private void BuildAimTrack()
@@ -579,10 +589,12 @@ internal sealed class KillReplayView : MonoBehaviour
 
         // The same killer, weapon, Capshot and respawn rows as the death card.
         bool capshot = clip.Headshot;
-        Gun lethalForm = clip.Grenade ? null : Form(clip.GunForm);
+        Gun lethalForm = clip.Grenade || clip.Grabbed ? null : Form(clip.GunForm);
         string weaponName = clip.Grenade ? Manager.PlasmaWeaponName
+            : clip.Snatched ? Manager.SnatchWeaponName : clip.Shoved ? Manager.ShoveWeaponName
             : lethalForm != null && !string.IsNullOrEmpty(lethalForm.gunName) ? lethalForm.gunName : "UNKNOWN WEAPON";
-        Sprite weaponIcon = clip.Grenade ? UITheme.Ring : lethalForm != null ? HudFeedback.IconFor(lethalForm.image) : null;
+        Sprite weaponIcon = clip.Grenade ? UITheme.Ring : clip.Snatched ? UITheme.SnatchIcon : clip.Shoved ? UITheme.ShoveIcon
+            : lethalForm != null ? HudFeedback.IconFor(lethalForm.image) : null;
         float height = 108f + 28f + (capshot ? 28f : 0f) + (final ? 12f : 40f);
         RectTransform card = UITheme.NewAnnounceCard("Killer card", overlay, final ? UITheme.Capshot : UITheme.Danger).rectTransform;
         Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -867,6 +879,12 @@ internal sealed class KillReplayView : MonoBehaviour
         }
 
         if (clip.Grenade && elapsed < KillReplayClip.LeadIn) DrawGrenade(tickTime, elapsed);
+        // A grab kill: the free hand reaches out just before the kill lands
+        if (clip.Grabbed && !grabPlayed && elapsed >= KillReplayClip.LeadIn - GrabLead && attacker.Hands != null)
+        {
+            grabPlayed = true;
+            attacker.Hands.Grab(clip.Snatched ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove, true, victimHat, PlayerCap.ColorFor(clip.Victim));
+        }
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
             impactPlayed = true;
@@ -948,7 +966,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color capColor = PlayerCap.ColorFor(clip.Victim);
         ragdoll.Dress(capColor, teamMode);
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
-            clip.Headshot, capColor, clip.CapDrops ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
+            clip.Headshot, capColor, clip.CapDrops || clip.Snatched ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
             replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, capColor, float.PositiveInfinity,

@@ -132,7 +132,11 @@ public class AwardStage : MonoBehaviour
             Drone drone = BuildDrone(entries[i], i);
             Vector3 feet = FeetOver(cardRects[i]);
             floor = feet;
-            drone.scale = entries.Count == 1 ? 1.17f : entries.Count == 3 ? (i == 0 ? 1.08f : 0.88f) : 1f;
+            float wanted = entries.Count == 1 ? 1.12f : entries.Count == 3 ? (i == 0 ? 1.04f : 0.9f) : entries.Count >= 4 ? 0.9f : 1f;
+            // Never so big (or so high) that its hat reaches the title band: a drone's own jump on
+            // your card and the hover take room above it too
+            float room = CeilingY(feet) - feet.y - HoverHeight - (entries[i].mine ? JumpHeight : 0.1f);
+            drone.scale = Mathf.Clamp(room / DroneTop, 0.55f, wanted);
             drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
             // Turned a little towards the middle, so the guns don't point straight out of the screen
             float side = feet.x - transform.position.x;
@@ -477,6 +481,24 @@ public class AwardStage : MonoBehaviour
         glow.range = 2.5f;
     }
 
+    // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres), and
+    // how high your own drone jumps on your card
+    private const float DroneTop = 2.9f;
+    private static float JumpHeight => JumpSpeed * JumpSpeed / (2f * JumpGravity) + 0.1f;
+
+    // The height, on the plane the drones stand in above these feet, of the title band's bottom edge
+    private float CeilingY(Vector3 feet)
+    {
+        if (titleGroup == null) return feet.y + 10f;
+        Vector3[] corners = new Vector3[4];
+        ((RectTransform)titleGroup.transform).GetWorldCorners(corners);
+        Vector3 screenPoint = cam.WorldToScreenPoint(feet);
+        screenPoint.y = corners[0].y - Screen.height * 0.02f;
+        Ray ray = cam.ScreenPointToRay(new Vector3(screenPoint.x, screenPoint.y, 0f));
+        Plane plane = new Plane(Vector3.back, transform.position);
+        return plane.Raycast(ray, out float distance) ? ray.GetPoint(distance).y : feet.y + 10f;
+    }
+
     // Where a drone's feet go to stand just over this card: the card's top middle on screen, on the
     // plane the drones stand in
     private Vector3 FeetOver(RectTransform card)
@@ -549,7 +571,8 @@ public class AwardStage : MonoBehaviour
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, CardTop);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
-            int column = entries.Count == 3 && i < 2 ? 1 - i : i;
+            // The first card (the most awards come first) in the middle: 3 as 1-0-2, 4 as 2-0-1-3
+            int column = entries.Count == 3 && i < 2 ? 1 - i : entries.Count == 4 ? new[] { 1, 2, 0, 3 }[i] : i;
             rect.localScale = Vector3.one * scale;
             rect.anchoredPosition = new Vector2((-width / 2f + CardWidth / 2f + column * (CardWidth + CardGap)) * scale, 0f);
             if (entry.mine)

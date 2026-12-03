@@ -504,8 +504,8 @@ public static partial class UITheme
     }
 
     // A slider built from scratch with a value readout on its right ("75%", "1.20x"). format turns
-    // the value into the readout.
-    public static Slider NewSlider(Transform slot, float min, float max, bool whole, float value, Func<float, string> format, UnityAction<float> onChange)
+    // the value into the readout. typed makes the readout a box a number can be typed into.
+    public static Slider NewSlider(Transform slot, float min, float max, bool whole, float value, Func<float, string> format, UnityAction<float> onChange, bool typed = false)
     {
         RectTransform root = NewRect("Slider", slot);
         Stretch(root);
@@ -555,7 +555,40 @@ public static partial class UITheme
         readout.rectTransform.sizeDelta = new Vector2(76f, 0f);
         readout.rectTransform.anchoredPosition = Vector2.zero;
         readout.text = format(value);
-        slider.onValueChanged.AddListener(v => readout.text = format(v));
+        InputField field = null;
+        if (typed)
+        {
+            Image box = NewImage("Value Box", slot, Track, 6f);
+            RectTransform b = box.rectTransform;
+            b.anchorMin = new Vector2(1f, 0.5f);
+            b.anchorMax = new Vector2(1f, 0.5f);
+            b.pivot = new Vector2(1f, 0.5f);
+            b.sizeDelta = new Vector2(76f, 36f);
+            b.anchoredPosition = Vector2.zero;
+            readout.rectTransform.SetParent(b, false);
+            Stretch(readout.rectTransform);
+            readout.alignment = TextAnchor.MiddleCenter;
+            readout.supportRichText = false;
+            field = box.gameObject.AddComponent<InputField>();
+            field.textComponent = readout;
+            field.targetGraphic = box;
+            field.lineType = InputField.LineType.SingleLine;
+            field.contentType = whole ? InputField.ContentType.IntegerNumber : InputField.ContentType.DecimalNumber;
+            field.characterLimit = 6;
+            field.SetTextWithoutNotify(format(value));
+            InputField f = field;
+            field.onEndEdit.AddListener(s =>
+            {
+                if (float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float typedValue))
+                    slider.value = Mathf.Clamp(typedValue, min, max);
+                f.SetTextWithoutNotify(format(slider.value));
+            });
+        }
+        slider.onValueChanged.AddListener(v =>
+        {
+            if (field != null) field.SetTextWithoutNotify(format(v));
+            else readout.text = format(v);
+        });
         if (onChange != null) slider.onValueChanged.AddListener(onChange);
         return slider;
     }
@@ -565,6 +598,12 @@ public static partial class UITheme
     {
         if (slider == null) return;
         slider.SetValueWithoutNotify(value);
+        InputField field = slider.transform.parent.GetComponentInChildren<InputField>();
+        if (field != null)
+        {
+            field.SetTextWithoutNotify(format(value));
+            return;
+        }
         Text readout = slider.transform.parent.Find("Value")?.GetComponent<Text>();
         if (readout != null) readout.text = format(value);
     }

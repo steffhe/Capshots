@@ -6,13 +6,15 @@ using System.Collections.Generic;
 // can check the rules.
 public static class MatchAwards
 {
-    public const int MaxAwards = 4;
-    public const int MaxShowcasedPlayers = 3;
+    public const int MaxAwards = 6;
+    public const int MaxShowcasedPlayers = 4;
     public const int UntouchableMinKills = 3;
     // A streak shorter than this, or fewer deaths than this, isn't worth an award
     public const int MinStreak = 3;
     public const int MinDeaths = 3;
     public const int MinPaybacks = 2;
+    // Kills in quick succession (Manager.CountStreaks) for CHAIN REACTION
+    public const int MinMultiKill = 2;
 
     // What one player (or bot) did this match
     public struct Tally
@@ -22,6 +24,9 @@ public static class MatchAwards
         public int kills, deaths, capshots, grenadeKills, bestStreak;
         // Kills of whoever had last killed them (KillStreaks.PaybackFlag)
         public int paybacks;
+        // Caps snatched from behind, the most kills in quick succession, and the match's first kill
+        public int snatches, bestMultiKill;
+        public bool firstBlood;
     }
 
     public struct Award
@@ -41,10 +46,13 @@ public static class MatchAwards
 
         AddBest(awards, players, "CAPSHOT KING", t => t.capshots, 1, n => n == 1 ? "1 CAPSHOT" : $"{n} CAPSHOTS");
         AddBest(awards, players, "ON A ROLL", t => t.bestStreak, MinStreak, n => $"{n} KILLS IN A ROW");
+        AddBest(awards, players, "CHAIN REACTION", t => t.bestMultiKill, MinMultiKill, n => n == 2 ? "DOUBLE KILL" : n == 3 ? "TRIPLE KILL" : $"{n} KILLS AT ONCE");
         AddBest(awards, players, "STICKY FINGERS", t => t.grenadeKills, 1, n => n == 1 ? "1 GRENADE KILL" : $"{n} GRENADE KILLS");
+        AddBest(awards, players, "CAP THIEF", t => t.snatches, 1, n => n == 1 ? "1 CAP SNATCHED" : $"{n} CAPS SNATCHED");
         AddUntouchable(awards, players);
         AddBest(awards, players, "PUNCHING BAG", t => t.deaths, MinDeaths, n => $"{n} DEATHS");
-        // Last, so it never pushes one of the others off the screen
+        // Last, so they never push one of the others off the screen
+        AddBest(awards, players, "FIRST BLOOD", t => t.firstBlood ? 1 : 0, 1, n => "THE MATCH'S FIRST KILL");
         AddBest(awards, players, "AVENGER", t => t.paybacks, MinPaybacks, n => $"{n} PAYBACKS");
 
         if (awards.Count > MaxAwards) awards.RemoveRange(MaxAwards, awards.Count - MaxAwards);

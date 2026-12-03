@@ -155,13 +155,13 @@ public partial class Manager
     // aren't networked objects: each client simulates its copy locally, so they never fight a network sync.
     // actor: the dead player's PlayerId, which picks their hat and its colour. capDrops: Cap Grab is
     // dropping their cap as a pickup (DropCap), so the body has none: the pickup is the cap.
-    public void SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, int actor, int launchSeed, bool capDrops = false)
+    public void SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, int actor, int launchSeed, bool capDrops = false, bool snatched = false)
     {
-        RPC_SpawnRagdoll(position, rotation, velocity, hitDirection, hitOffset, knockback, headshot, actor, launchSeed, capDrops);
+        RPC_SpawnRagdoll(position, rotation, velocity, hitDirection, hitOffset, knockback, headshot, actor, launchSeed, capDrops, snatched);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops)
+    private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops, NetworkBool snatched)
     {
         GameObject prefab = Resources.Load<GameObject>("Dead Player");
         if (prefab == null) return;
@@ -172,6 +172,8 @@ public partial class Manager
         {
             dead.Dress(PlayerCap.ColorFor(actor), IsTeamMode);
             dead.Launch(velocity, hitDirection, hitOffset, knockback, headshot, PlayerCap.ColorFor(actor), capDrops ? DeadPlayer.NoHat : GetPlayerHat(actor), launchSeed);
+            // Snatched: the cap stays on until the snatcher's hand gets there (DroneHands.SnatchReach)
+            if (snatched) dead.LoseCap(DroneHands.SnatchReach - 0.06f, 0.08f);
             // Your own body: the death camera watches it fly
             if (actor == LocalActor) DeathCam.Follow(dead.FocusPoint);
         }

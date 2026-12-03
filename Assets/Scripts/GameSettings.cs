@@ -64,6 +64,19 @@ public static class GameSettings
         set { Launcher.myProfile.ysens = Mathf.Clamp(value, MinSensitivity, MaxSensitivity); Data.SaveProfile(Launcher.myProfile); }
     }
 
+    // The one mouse sensitivity the settings show: sets both axes (saved separately in the profile)
+    public static float Sensitivity
+    {
+        get => Launcher.myProfile.xsens;
+        set
+        {
+            float v = Mathf.Clamp(value, MinSensitivity, MaxSensitivity);
+            Launcher.myProfile.xsens = v;
+            Launcher.myProfile.ysens = v;
+            Data.SaveProfile(Launcher.myProfile);
+        }
+    }
+
     private const string FovKey = "settings.fov";
     private const string VolumeKey = "settings.volume";
     private const string MusicVolumeKey = "settings.musicVolume";
