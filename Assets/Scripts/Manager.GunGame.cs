@@ -2,8 +2,8 @@ using Fusion;
 using UnityEngine;
 
 // Gun Game (GunGameRules): everyone's gun form follows their place on the ladder, two kills on each
-// form; after the last form the player is unarmed (Weapon hides and locks the gun) and a cap snatched
-// from behind wins. The ladder kills are the scoreboard's kills, so
+// form; after the last form the player is unarmed (Weapon hides and locks the gun) and a kill with
+// the free hand (a snatch or a shove) wins. The ladder kills are the scoreboard's kills, so
 // the win check and sorting work unchanged; Weapon asks GunGameSlot which form a player holds.
 public partial class Manager
 {
@@ -21,15 +21,15 @@ public partial class Manager
     }
 
     // Host only: whether this kill moves the killer up the ladder. Gun kills on the forms; once unarmed,
-    // only a snatched cap, which wins. Grenades, falls and shoves never.
+    // only a snatch or shove kill, which wins. Grenades and falls never.
     private bool GunGameCounts(PlayerRef killer, string weaponName)
     {
         if (!Stats.TryGet(killer, out PlayerStats stats)) return false;
         bool gunKill = weaponName != ShoveWeaponName && weaponName != SnatchWeaponName && GunGameRules.Counts(weaponName, PlasmaWeaponName);
-        return GunGameRules.KillCounts(stats.Kills, gunKill, weaponName == SnatchWeaponName);
+        return GunGameRules.KillCounts(stats.Kills, gunKill, weaponName == SnatchWeaponName || weaponName == ShoveWeaponName);
     }
 
-    // The player has finished the ladder and has no gun: only a snatch can win (Weapon, bots)
+    // The player has finished the ladder and has no gun: only a snatch or shove kill can win (Weapon, bots)
     public bool GunGameUnarmed(int actor)
     {
         if (!IsGunGame) return false;
@@ -54,9 +54,9 @@ public partial class Manager
         if (GunGameRules.Unarmed(kills))
         {
             string key = TouchControls.UsingTouch ? "GRAB" : ControlsHint.UsingGamepad() ? "D-PAD RIGHT" : ControlsHint.Key(GameInput.Snatch);
-            FeedbackUI.Callout("NO GUN", $"SNATCH A CAP FROM BEHIND TO WIN  ({key})", 1, true);
+            FeedbackUI.Callout("NO GUN", $"SNATCH OR SHOVE A KILL TO WIN  ({key})", 1, true);
             return;
         }
-        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? "LAST FORM: THEN SNATCH A CAP TO WIN" : $"STEP {step + 1} OF {GunGameRules.Steps}", last ? 1 : 0, last);
+        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? "LAST FORM: THEN A SNATCH OR SHOVE KILL TO WIN" : $"STEP {step + 1} OF {GunGameRules.Steps}", last ? 1 : 0, last);
     }
 }

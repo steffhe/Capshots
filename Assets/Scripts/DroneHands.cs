@@ -32,7 +32,9 @@ public class DroneHands : MonoBehaviour
     // The plasma grenade held up in the free hand while it's cooked; hidden the rest of the time
     private Transform heldGrenade;
     private Renderer heldGrenadeRenderer;
-    private Vector3[] localGrips = new Vector3[2]; // in the gun model's space
+    private Vector3[] localGrips = new Vector3[2]; // in the gun model's space: where the hands are now
+    private Vector3[] gunGrips = new Vector3[2];   // holding the gun
+    private Vector3[] fistGrips = new Vector3[2];  // empty, raised either side (Gun Game's unarmed step)
     private Vector3 slot, top;                     // the cell slot under the handle, and the top of the gun
     private Vector3[] positions = new Vector3[2];  // smoothed, in the player's space
     private GameObject shownGun;
@@ -385,18 +387,21 @@ public class DroneHands : MonoBehaviour
         }
 
         // Grip hand: wrapped round the side of the handle
-        localGrips[0] = grip + new Vector3(0.04f, -0.06f, 0f);
+        gunGrips[0] = grip + new Vector3(0.04f, -0.06f, 0f);
         if (body.size.z > 0.9f)
         {
             // A long gun: the other hand holds it underneath, partway along
             float z = Mathf.Min(grip.z + 0.45f, body.max.z - 0.15f);
-            localGrips[1] = new Vector3(body.center.x - 0.02f, body.min.y - 0.04f, z);
+            gunGrips[1] = new Vector3(body.center.x - 0.02f, body.min.y - 0.04f, z);
         }
         else
         {
             // A pistol: two-handed, the other hand cupped beside the grip
-            localGrips[1] = grip + new Vector3(-0.09f, -0.09f, 0.03f);
+            gunGrips[1] = grip + new Vector3(-0.09f, -0.09f, 0.03f);
         }
+        // Unarmed: no gun to hold, so both hands float apart in front, ready to grab
+        fistGrips[0] = grip + new Vector3(0.12f, 0.06f, 0.2f);
+        fistGrips[1] = grip + new Vector3(-0.24f, 0.06f, 0.2f);
         slot = new Vector3(grip.x, handleBottom, grip.z);
         // The gun's energy core is the cell: it comes out of, and goes back into, the bottom of the core's window
         Transform coreSlot = gunDesign.Find(GunModel.GroupName + "/" + GunModel.CoreSlotName);
@@ -441,6 +446,8 @@ public class DroneHands : MonoBehaviour
             return;
         }
 
+        // Gun Game's unarmed step: the gun is hidden (Weapon.ShowUnarmed), so the hands let go of it
+        System.Array.Copy(weapon != null && weapon.Unarmed ? fistGrips : gunGrips, localGrips, 2);
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;

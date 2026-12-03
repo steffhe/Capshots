@@ -743,7 +743,7 @@ public partial class Launcher
             {
                 case MatchMode.TeamDeathmatch: rulesNote.text = "Two auto-balanced teams · no friendly fire"; break;
                 case MatchMode.CapGrab: rulesNote.text = $"Only lethal capshots drop caps · caps vanish after {Manager.CapLifetime:0} s"; break;
-                case MatchMode.GunGame: rulesNote.text = $"{GunGameRules.KillsPerStep} kills per gun form · then snatch a cap to win · grenades don't count"; break;
+                case MatchMode.GunGame: rulesNote.text = $"{GunGameRules.KillsPerStep} kills per gun form · then a snatch or shove kill wins · grenades don't count"; break;
                 case MatchMode.TeamCapGrab: rulesNote.text = "Grab enemy caps to score · pick up a teammate's to deny"; break;
                 case MatchMode.Domination: rulesNote.text = $"Hold points A, B and C · each scores 1 a second · first to {DominationRules.ScoreToWin}"; break;
                 default: rulesNote.text = "Every drone for itself · each kill scores"; break;
