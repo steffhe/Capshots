@@ -234,7 +234,7 @@ public class CapPickup : MonoBehaviour
         ring.enabled = markerSize > 0f;
         DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
-        GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.08f, 35f);
+        GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.034f, 35f);
         Destroy(gameObject, CollectTime);
     }
 
@@ -270,7 +270,7 @@ public class CapPickup : MonoBehaviour
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
             beam.SetVisible(true);
-            GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.08f, 40f);
+            GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
         float landedFor = time - landsAt;
         // Landing: the ring springs out a little past its size and settles, with a flash of light
@@ -290,7 +290,7 @@ public class CapPickup : MonoBehaviour
 
         if (time >= expiresAt)
         {
-            GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.08f, 40f);
+            GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.025f, 40f);
             Destroy(gameObject);
             return;
         }
@@ -305,7 +305,7 @@ public class CapPickup : MonoBehaviour
         if (left <= BlinkTime)
         {
             int second = Mathf.CeilToInt(left);
-            if (second != tickedSecond) { tickedSecond = second; GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.05f, 30f, 1f + 0.1f * (BlinkTime - second)); }
+            if (second != tickedSecond) { tickedSecond = second; GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
         }
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
         foreach (Renderer r in renderers) if (r != null) r.enabled = visible;

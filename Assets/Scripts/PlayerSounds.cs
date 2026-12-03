@@ -11,9 +11,10 @@ using UnityEngine;
 // All sounds are synthesized once on first use, so no audio files need to be imported.
 public class PlayerSounds : MonoBehaviour
 {
-    // Mix levels, set from loudness measurements of each synthesized clip (A-weighted) rather than by ear.
-    // Target, relative to a sniper shot: shotgun -1.5 dB, pistol -3.5, machine gun -6, reload -12 to -15, landing -14,
-    // hover while sprinting about -18, while walking about -22. UI sounds in FeedbackUI sit at -8 to -10.
+    // Mix levels, set from loudness measurements of each synthesized clip (the loudest 125 ms, A-weighted;
+    // Tools/AudioLevels) rather than by ear. Target, relative to a sniper shot: shotgun -1.5 dB, pistol -3.5,
+    // machine gun -6, reload -12 to -15, landing -14, hover while sprinting about -18, while walking about -22.
+    // FeedbackUI's cues sit from -5 (cap shot kill) to -13 (spawn shield hit); the rest are listed in the tool.
     public float hoverVolume = 0.04f;
     public float landingVolume = 0.06f;
     // A jump's thrust. Set by ear just under the landing, not yet measured like the levels above.
@@ -21,9 +22,9 @@ public class PlayerSounds : MonoBehaviour
     // Grabs (Weapon.Snatch): the swing's whoosh, a shove's thump and a snatch's pop. Set by ear, not measured.
     public float grabVolume = 0.06f;
     public float reloadVolume = 0.027f;
-    // Set by ear against the landing, not measured
-    public float slideVolume = 0.05f;
-    public float respawnVolume = 0.07f;
+    // Measured like the levels above: slide -16 dB, respawn -14
+    public float slideVolume = 0.034f;
+    public float respawnVolume = 0.027f;
     // Gunshots: this is the sniper rifle, the loudest sound in the game. The other guns are scaled from it.
     // Low, because the sustained energy zaps sound much louder than their peak level suggests.
     public float shotVolume = 0.16f;
@@ -169,7 +170,7 @@ public class PlayerSounds : MonoBehaviour
 
         if (!player.IsLocal) return;
         bool protectedNow = player.IsProtected;
-        if (wasProtected && !protectedNow && !player.IsDead) GameSfx.Play2D(GameSfx.ShieldDown, 0.07f);
+        if (wasProtected && !protectedNow && !player.IsDead) GameSfx.Play2D(GameSfx.ShieldDown, 0.025f);
         wasProtected = protectedNow;
 
         if (weapon == null) weapon = GetComponent<Weapon>();
@@ -179,7 +180,7 @@ public class PlayerSounds : MonoBehaviour
             Gun gun = weapon.CurrentGun;
             bool scope = gun != null && gun.scopeFov > 0f;
             AudioClip clip = aiming ? (scope ? GameSfx.ScopeIn : GameSfx.AimIn) : (scope ? GameSfx.ScopeOut : GameSfx.AimOut);
-            GameSfx.Play2D(clip, scope ? 0.07f : 0.05f);
+            GameSfx.Play2D(clip, scope ? 0.034f : 0.033f);
         }
         wasAiming = aiming;
     }

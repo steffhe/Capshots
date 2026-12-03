@@ -153,12 +153,12 @@ public partial class Manager
         else if (ownerActor == me && !denied && counts)
         {
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(takerActor))} GRABBED YOUR CAP");
-            GameSfx.Play2D(GameSfx.CapLost, 0.13f);
+            GameSfx.Play2D(GameSfx.CapLost, 0.058f);
         }
         else if (denied && counts && takerActor != ownerActor && ownerActor == me)
         {
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(takerActor))} SAVED YOUR CAP");
-            GameSfx.Play2D(GameSfx.CapSaved, 0.11f);
+            GameSfx.Play2D(GameSfx.CapSaved, 0.038f);
         }
     }
 
@@ -178,7 +178,7 @@ public partial class Manager
         else if (victim == me && scores)
         {
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} SNATCHED YOUR CAP");
-            GameSfx.Play2D(GameSfx.CapLost, 0.13f);
+            GameSfx.Play2D(GameSfx.CapLost, 0.058f);
         }
     }
 

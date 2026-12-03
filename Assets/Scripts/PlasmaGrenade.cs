@@ -180,7 +180,7 @@ public class PlasmaGrenade : MonoBehaviour
         if (!replay)
         {
             hum.Play();
-            GameSfx.PlayAt(PlasmaSounds.Throw, position, 0.07f, 40f);
+            GameSfx.PlayAt(PlasmaSounds.Throw, position, 0.033f, 40f);
         }
     }
 
@@ -235,7 +235,7 @@ public class PlasmaGrenade : MonoBehaviour
         velocity = Vector3.zero;
         if (target != null) position = target.TransformPoint(offset);
         hum.volume = 0.09f;
-        GameSfx.PlayAt(PlasmaSounds.Stick, position, 0.12f, 45f);
+        GameSfx.PlayAt(PlasmaSounds.Stick, position, 0.22f, 45f);
     }
 
     // It went off: the blast, and this copy goes away
@@ -416,9 +416,10 @@ public class PlasmaBlast : MonoBehaviour
         BuildSparks();
 
         if (replay) return;
-        GameSfx.PlayAt(PlasmaSounds.Boom, transform.position, 0.24f, 110f);
+        // Levels measured against the sniper shot: boom +1 dB, its crackle -7, stick -11, throw -15
+        GameSfx.PlayAt(PlasmaSounds.Boom, transform.position, 0.5f, 110f);
         // The electric crackle of the kill sparks under the boom
-        GameSfx.PlayAt(KillSpark.ZapClip(), transform.position, 0.12f, 60f);
+        GameSfx.PlayAt(KillSpark.ZapClip(), transform.position, 0.104f, 60f);
 
         // The local player's view shakes, harder the closer they are
         Player local = Player.Local;

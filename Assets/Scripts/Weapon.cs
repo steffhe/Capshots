@@ -380,7 +380,7 @@ public class Weapon : NetworkBehaviour
                     // A click on an empty gun waiting for its refill: an empty click for the shooter
                     if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward)
                     {
-                        GameSfx.Play2D(GameSfx.DryFire, 0.06f);
+                        GameSfx.Play2D(GameSfx.DryFire, 0.08f);
                         // and a small twitch of the gun (Sway and the position elasticity bring it back)
                         if (currentWeapon != null)
                         {

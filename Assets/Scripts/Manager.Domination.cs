@@ -239,11 +239,11 @@ public partial class Manager
             if (mine)
             {
                 AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
-                GameSfx.Play2D(GameSfx.PointCaptured, 0.15f);
+                GameSfx.Play2D(GameSfx.PointCaptured, 0.064f);
                 FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xpPerPointCapture} XP", TeamColors[owner]);
                 TrackChallenge(ChallengeStat.PointsCaptured);
             }
-            else if (owner == GetTeam(LocalActor)) GameSfx.Play2D(GameSfx.TeamCapture, 0.1f);
+            else if (owner == GetTeam(LocalActor)) GameSfx.Play2D(GameSfx.TeamCapture, 0.037f);
         }
         else if (previous >= 0)
         {
@@ -256,7 +256,7 @@ public partial class Manager
         {
             int enemy = 1 - previous;
             FeedbackUI.Objective($"POINT {letter} LOST", letter, owner >= 0 ? $"CAPTURED BY {TeamNames[enemy]}" : $"NEUTRALISED BY {TeamNames[enemy]}", TeamColors[enemy]);
-            GameSfx.Play2D(GameSfx.PointLost, 0.14f);
+            GameSfx.Play2D(GameSfx.PointLost, 0.076f);
         }
     }
 
@@ -280,7 +280,7 @@ public partial class Manager
         if (attacked && !underAttack[point] && state == GameState.Playing && !matchEnded && Time.time - attackCueAt[point] >= AttackCueInterval)
         {
             attackCueAt[point] = Time.time;
-            GameSfx.Play2D(GameSfx.PointAttack, 0.12f);
+            GameSfx.Play2D(GameSfx.PointAttack, 0.032f);
             FeedbackUI.AddKillFeedNote($"POINT {DominationRules.Letter(point)} UNDER ATTACK");
         }
         underAttack[point] = attacked;

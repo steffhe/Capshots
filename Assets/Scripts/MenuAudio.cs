@@ -139,8 +139,10 @@ public class MenuAudio : MonoBehaviour
     internal static void MatchFinished(int outcome)
     {
         if (instance == null) return;
-        AudioClip clip = outcome > 0 ? matchWon : outcome < 0 ? matchLost : matchFinish;
-        instance.uiSource.PlayOneShot(clip, UiLevel * 0.65f);
+        // Each measured to the same loudness as the draw chime (A-weighted)
+        if (outcome > 0) instance.uiSource.PlayOneShot(matchWon, UiLevel * 0.25f);
+        else if (outcome < 0) instance.uiSource.PlayOneShot(matchLost, UiLevel * 0.55f);
+        else instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
     }
 
     // The menu scene's old buttons still play an imported blip (an AudioSource wired to their

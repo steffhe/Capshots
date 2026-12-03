@@ -111,7 +111,7 @@ public partial class Manager
         int team = GetTeam(actor);
         string color = team >= 0 ? TeamHex(team) : (actor == LocalActor ? "#ffd84a" : "#dddddd");
         ChatUI.AddMessage(GetPlayerName(actor), color, message);
-        if (actor != LocalActor) GameSfx.Play2D(GameSfx.Chat, 0.08f);
+        if (actor != LocalActor) GameSfx.Play2D(GameSfx.Chat, 0.025f);
     }
 
     // Host only, every second: measure everyone's round trip time for the scoreboard

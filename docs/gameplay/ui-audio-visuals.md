@@ -98,7 +98,7 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 
 ### Sound and music
 
-Everything is synthesized once on first use. Levels are relative to the sniper shot (`PlayerSounds.shotVolume`), the loudest sound; the player's foley and guns were set from measured A-weighted loudness, everything else from peak levels or by ear (unverified by measurement).
+Everything is synthesized once on first use. Levels are set from measured loudness (the loudest 125 ms, A-weighted) against the sniper shot (`PlayerSounds.shotVolume`), with `Tools/AudioLevels` (Python ports of the clips; `levels.py` lists every target). Roughly: guns 0 to -6 dB, the grenade boom +1, glass -3, kill and objective stings -5 to -9, interface cues -10 to -18, foley -14 to -22. Not measured: the music, the jump thrust and the grab sounds (set by ear).
 
 - **Music** (`MatchMusic`, scene-local, follows Music Volume, fades under loading): the menu loop at 30% under the lobby, warmup and start countdown; no music while playing until the final stretch: `TensionMusic` (A minor, 128 BPM, 15 s loop) for a timed match's last minute or once either side reaches match point; at the end, the victory loop for the awards if you won (or tied for the top), otherwise the menu loop; results without awards use the menu loop. The loading screen plays a quiet pad (`GameSfx.LoadingLoop`).
 - **Result sting** (`MenuAudio.MatchFinished`): a rising major sting for a win, a falling minor one for a loss, the old three-note chime for a draw or nobody scoring.

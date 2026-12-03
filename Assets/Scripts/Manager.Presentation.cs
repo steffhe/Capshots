@@ -54,7 +54,7 @@ public partial class Manager
         if (resumed)
         {
             ShowMessage(HasStateAuthority ? "YOU'RE THE HOST NOW" : "NEW HOST: THE MATCH GOES ON", PopupQueue.Kind.Urgent);
-            GameSfx.Play2D(GameSfx.Alert, 0.12f);
+            GameSfx.Play2D(GameSfx.Alert, 0.024f);
             return;
         }
         introRoutine = StartCoroutine(IntroBanner());

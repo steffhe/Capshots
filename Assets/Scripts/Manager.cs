@@ -916,7 +916,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
                     ShowMessage("FIGHT!");
-                    GameSfx.Play2D(GameSfx.Go, 0.16f);
+                    GameSfx.Play2D(GameSfx.Go, 0.092f);
                     Summary.Reset();
                 }
                 StartPlayTime();
@@ -930,7 +930,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (matchEnded) return false;
         ShowMessage(IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
-        GameSfx.Play2D(GameSfx.Alert, 0.12f);
+        GameSfx.Play2D(GameSfx.Alert, 0.024f);
         return true;
     }
 

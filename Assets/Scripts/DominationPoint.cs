@@ -34,7 +34,7 @@ public class DominationPoint : MonoBehaviour
     private float capturedAt = -10f;
     private const float CaptureFlashTime = 0.9f;
     private float humLevel;
-    private const float HumVolume = 0.05f;
+    private const float CaptureHumVolume = 0.034f, ContestedHumVolume = 0.029f;
 
     private static Material material;
 
@@ -216,7 +216,7 @@ public class DominationPoint : MonoBehaviour
             return;
         }
         if (!hum.isPlaying) hum.Play();
-        hum.volume = HumVolume * humLevel;
+        hum.volume = (contested ? ContestedHumVolume : CaptureHumVolume) * humLevel;
         hum.pitch = contested ? 1f : Mathf.Lerp(0.8f, 1.35f, share);
     }
 

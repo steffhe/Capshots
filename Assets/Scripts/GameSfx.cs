@@ -75,7 +75,7 @@ public static class GameSfx
         if (impactFrame != Time.frameCount) { impactFrame = Time.frameCount; impactsThisFrame = 0; }
         if (++impactsThisFrame > 2) return;
         bool soft = surface == ShotEffects.Surface.Plaster || surface == ShotEffects.Surface.Dirt;
-        PlayAt(soft ? ImpactSoft : ImpactHard, point, soft ? 0.05f : 0.045f, 35f, Random.Range(0.9f, 1.12f));
+        PlayAt(soft ? ImpactSoft : ImpactHard, point, soft ? 0.07f : 0.075f, 35f, Random.Range(0.9f, 1.12f));
     }
 
     // Someone else's shot passing close by the listener: a whiz where it passed nearest
@@ -96,7 +96,7 @@ public static class GameSfx
         if (distance > 2.5f) return;
         lastWhizAt = Time.time;
         float closeness = 1f - distance / 2.5f;
-        PlayAt(Whiz, nearest, 0.05f + 0.05f * closeness, 12f, Random.Range(0.92f, 1.1f));
+        PlayAt(Whiz, nearest, 0.015f + 0.023f * closeness, 12f, Random.Range(0.92f, 1.1f));
     }
 
     private static Vector3? ListenerPosition()
@@ -241,10 +241,8 @@ public static class GameSfx
     // Trying to fire with no energy: an empty click and a little fizzle
     public static AudioClip DryFire => dryFire ??= MakeNoisy("Dry Fire", 0.16f, 41, (t, n, f) =>
         (n * 0.7f + Tone(t, 3100f) * 0.4f) * Decay(t, 260f) + Mathf.Sin(f.Phase(Mathf.Lerp(620f, 200f, t / 0.16f))) * Decay(t, 22f) * 0.35f);
-    // Low health: lub-dub
-    public static AudioClip Heartbeat => heartbeat ??= Make("Heartbeat", 0.42f, t =>
-        Tone(t, 52f + 20f * Decay(t, 30f)) * Mathf.Clamp01(t / 0.004f) * Decay(t, 22f)
-        + (t > 0.16f ? Tone(t - 0.16f, 46f + 16f * Decay(t - 0.16f, 30f)) * Mathf.Clamp01((t - 0.16f) / 0.004f) * Decay(t - 0.16f, 26f) * 0.7f : 0f));
+    // Low health: lub-dub, with harmonics over the 60 Hz thump so small speakers can still play it
+    public static AudioClip Heartbeat => heartbeat ??= Make("Heartbeat", 0.42f, t => Thump(t, 0f, 1f) + Thump(t, 0.16f, 0.7f));
 
     // Combat
     public static AudioClip ImpactHard => impactHard ??= MakeNoisy("Impact Hard", 0.2f, 43, (t, n, f) =>
@@ -373,6 +371,13 @@ public static class GameSfx
         AudioClip clip = AudioClip.Create(name, samples, 1, Rate, false);
         clip.SetData(data, 0);
         return clip;
+    }
+
+    private static float Thump(float t, float at, float level)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, 60f + 20f * Decay(c, 30f)) + Tone(c, 120f) * 0.5f + Tone(c, 240f) * 0.2f) * Mathf.Clamp01(c / 0.004f) * Decay(c, 24f) * level;
     }
 
     private static float Tone(float t, float frequency) => Mathf.Sin(2f * Mathf.PI * frequency * t);
