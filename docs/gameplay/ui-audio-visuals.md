@@ -56,6 +56,8 @@ A persistent top bar (wordmark, PLAY / CUSTOMIZE / SETTINGS tabs, stepped throug
 
 ### Customize (`CustomizeMenu`)
 
+In the main menu, the Hats tab holds the camera steady, hides the display weapon and background battle, and uses softer lighting with limited bloom. The drone can still be rotated. Selecting another tab or closing Customize restores the normal display.
+
 Tabs HATS / FACES / WEAPON (LB / RB), each a scrolling grid of cards; hats and faces use three columns. Card states: available, hovered (previews on the live drone), selected (keyboard / controller focus), EQUIPPED (cyan), PREVIEW (a locked item pinned on the drone), LVL n (locked, dimmed; preview only, `MenuRules.CanEquip` blocks equipping), NEW (gold, unlocked since last opened). On the menu's drone, a locked hat previews as a see-through grey ghost, and a locked face as a dim grey hologram on the screen that pulses slowly (`DroneBody.SetFace(face, lockedPreview)`). The label under the model reads LOCKED PREVIEW · LVL n, dimmed, instead of PREVIEW. Weapon cards show the gun's own image and a stats line. Hat and face cards show a small picture above the name (`CosmeticIcons`), made by the game the first time Customize opens, one per frame, the open tab first, and kept for the session. A face is drawn from its normal-mood shapes (`FaceDesigns`) on the dark visor. A hat is rendered once off-screen on layer 14 (`Layers.IconRender`), on an unseen head, three-quarters from the front and framed to its bounds. Locked items' pictures are dimmed. No image files are involved, so they always match the 3D hats and faces.
 
 ### Pause menu (`Pause`, `UITheme.StylePause`)
@@ -203,7 +205,7 @@ Local presentation driven only by the host's RPCs, so it shows what the host dec
 
 - Colour-blind mode changes team and player colours (`PlayerCap.ColorFor`, team colours); use those helpers rather than hard-coded colours.
 - HUD scales with screen height (phones and wide screens).
-- Editor capture tools: **Tools → Capture UI Screenshots** (`UICapture`), **Tools → Capture Hats** (`HatCapture`).
+- Editor capture tools: **Tools → Capture UI Screenshots** (`UICapture`), **Tools → Capture Hats** (`HatCapture`). Each run writes sheets to `Temp/HatCaptures` for eight angles around the drone and an underside view of detached hats. The final cell after the unlocked hats shows the locked Golden Cap under the same lighting.
 
 ## Visual review in Play Mode
 

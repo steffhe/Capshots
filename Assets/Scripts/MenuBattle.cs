@@ -54,12 +54,15 @@ public class MenuBattle : MonoBehaviour
     private Camera cam;
     private Transform model;
 
-    public static void Create(Camera cam, Transform model)
+    public static MenuBattle Create(Camera cam, Transform model)
     {
-        if (cam == null || model == null || FindAnyObjectByType<MenuBattle>() != null) return;
+        if (cam == null || model == null) return null;
+        MenuBattle existing = FindAnyObjectByType<MenuBattle>();
+        if (existing != null) return existing;
         MenuBattle battle = new GameObject("Menu Battle").AddComponent<MenuBattle>();
         battle.cam = cam;
         battle.model = model;
+        return battle;
     }
 
     private void Start()

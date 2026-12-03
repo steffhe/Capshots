@@ -59,7 +59,7 @@ public class MenuStation : SetDressing
         // Sun low from behind the camera's left, raking across the pad; the Earth above and right of
         // the view, over the station
         Vector3 sunTravel = right * 0.55f + forward * 0.7f + Vector3.down * 0.42f;
-        Vector3 earth = Quaternion.AngleAxis(-15f, cam.transform.right) * (Quaternion.AngleAxis(20f, Vector3.up) * cam.transform.forward);
+        Vector3 earth = cam.ViewportPointToRay(new Vector3(0.91f, 0.85f, 0f)).direction;
         MapLook.ApplyMenuMoon(gameObject.scene, sunTravel, earth.normalized);
 
         BuildPad();
