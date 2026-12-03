@@ -52,7 +52,7 @@ public partial class Launcher : MonoBehaviour
     private static readonly string[] modeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "CAP GRAB", "GUN GAME", "TEAM CAP GRAB", "DOMINATION" };
     // The order the mode list shows them in (ModeOrder: Team Cap Grab right under Cap Grab)
     private static int[] modeOrder => ModeOrder.Menu;
-    private static readonly string[] modeShortNames = { "FFA", "TDM", "CAP", "GUN", "TEAM CAP", "DOM" };
+    private static readonly string[] modeShortNames = { "FFA", "TDM", "CAP", "GUN", "TEAM CAP", "DOM", "OUTBREAK" };
     private int currentmode = 0;
     private Text modeValue;
 
@@ -304,6 +304,7 @@ public partial class Launcher : MonoBehaviour
         properties.Add("matchlength", currentWinBy == WinByTime ? matchMinutes * 60 : 0);
         properties.Add("mapname", maps[currentmap].name);
         properties.Add("mode", currentmode);
+        properties.Add("coop", 0);
         properties.Add("bots", currentbots);
         properties.Add("botskill", currentBotSkill);
         // What the room list calls it, unless a name was typed in the create tab
@@ -626,8 +627,10 @@ public partial class Launcher : MonoBehaviour
     }
     public void TabOpenRooms()
     {
+        browsingCoop = false;
         TabCloseAll();
         tabRooms.SetActive(true);
+        if (roomList != null) OnRoomListUpdate(roomList);
     }
     public void TabOpenCreate()
     {
@@ -694,6 +697,9 @@ public partial class Launcher : MonoBehaviour
         foreach (SessionInfo a in roomList)
         {
             if (!a.IsVisible) continue;
+            bool coop = a.Properties != null && a.Properties.TryGetValue("mode", out SessionProperty listedMode)
+                && (int)listedMode == (int)MatchMode.Outbreak;
+            if (coop != browsingCoop) continue;
 
             string roomMap = "-----";
             SessionProperty map, mode;
@@ -724,6 +730,7 @@ public partial class Launcher : MonoBehaviour
     {
         var properties = session.Properties;
         int listedMode = properties.TryGetValue("mode", out SessionProperty mode) ? (int)mode : 0;
+        if (listedMode == (int)MatchMode.Outbreak) return "10 WAVES";
         bool caps = listedMode == (int)MatchMode.CapGrab || listedMode == (int)MatchMode.TeamCapGrab;
         if (listedMode == (int)MatchMode.GunGame) return "LADDER";
         bool timed = properties.TryGetValue("matchlength", out SessionProperty timedLength) && (int)timedLength > 0;

@@ -43,6 +43,7 @@ public partial class Manager
     public bool AreEnemies(int actorA, int actorB)
     {
         if (actorA == actorB) return false;
+        if (IsCoop) return false;
         if (!IsTeamMode) return true;
 
         int teamA = GetTeam(actorA);

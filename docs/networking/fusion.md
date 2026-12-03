@@ -30,7 +30,7 @@ Read this before changing anything in `Player`, `Weapon`, `Manager*`, `NetworkSe
 
 ## Authority model
 
-- **Host = state authority** for `Player`, `Weapon` and `Manager`. Damage, kills, scores, spawns, bots, grenades, glass and match state are decided only where `HasStateAuthority` is true.
+- **Host = state authority** for `Player`, `Weapon`, `Manager` and Outbreak's `InfectedDrone`. Damage, kills, scores, spawns, bots, infected AI, grenades, glass and match state are decided only where `HasStateAuthority` is true.
 - **Owner = input authority** of their own `Player`/`Weapon`. `HasInputAuthority` (`Player.IsLocal`) gates camera, HUD and local-only feedback.
 - **Bots** have no input authority. Their bodies are spawned with `PlayerRef.None` and carry a made-up id in `Player.BotId` (raw values from `Manager.BotRawBase` = 101). `Manager.IsBot(...)` / `IsBotActor(...)` identify them. Never hand those ids to Fusion as real players.
 
@@ -57,6 +57,7 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 - Shots use `Runner.LagCompensation.Raycast` with `HitOptions.IncludePhysX | IgnoreInputAuthority | SubtickAccuracy` against the `Hitbox` layer (10) plus scenery. Player body colliders are excluded.
 - Bots shoot with `RaycastAll` on the host, skipping their own `HitboxRoot` (no rewind needed, bots live on the host).
 - Body boxes and head spheres are `Hitbox`es; headshots are detected by a `Head` tag up the hierarchy. Only the standing or crouching set is active (`Player.SetHitboxes`, host only).
+- `IDamageTarget` lets the same lag-compensated shot and pellet aggregation hit players or infected drones. PvP retains its replay-aware damage overload. Infected have separate body/head hitboxes, support cap snatching and sticky grenade damage, and never record player replays. Survivor friendly fire is disabled without enabling competitive team logic.
 - Pellet spread is deterministic from a seed (`ShotCount`, `Object.Id`) via `ShotRules.PelletDirection`, so every machine draws the same pellets.
 - **Trades:** a kill sets `Dead` and `DeathTick`; the body is removed and the kill counted on the *next* tick (`FinishDeath`), so a shot the victim fires in the same tick still lands.
 
@@ -67,6 +68,8 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 | `Player` | `Health`, `Crouched`, `Sliding`, `SlideTimer`, `SlideDirection`, `Velocity`, `Grounded`, `Pitch`, `ProtectionTimer`, regen timers, `PreviousButtons`, `Dead`, `DeathTick`, `BotId` (transform via `NetworkTransform`) |
 | `Weapon` | `Equipped` (with `OnChangedRender`), `Energy`, regen/morph/fire/reload/burst timers, `Aiming`, `ShotCount`, minimap reveal timer, starting-form window, grenade count/recharge/throw/cook timers |
 | `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards`, Domination's `PointOwners` / `PointProgress` / `PointPresence` / `TeamScores` |
+| `Manager` (Outbreak) | `OutbreakPhase`, `OutbreakWave`, `InfectedToSpawn`, `InfectedAlive`, preparation and spawn `TickTimer`s |
+| `InfectedDrone` | `Health`, `AttackTimer`, `Telegraphing`, shove velocity; interpolated `NetworkTransform`. No input authority or player statistics row |
 
 `PlayerStats` (in `MatchTypes.cs`) is the synced scoreboard row (name, level, kills, deaths, team, ping, hat, face, ready, cap shots, snatches, denies, captures, zone seconds; new fields go at the end); `PlayerInfo` is the local copy rebuilt when `Stats` changes. The host cleans every name it's sent (`Core/TextRules`) before it goes into `Stats`.
 
@@ -82,6 +85,8 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 ## Host migration (`Manager.HostMigration`, `NetworkSession.OnHostMigration`)
 
 Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP, departed players' scores) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead.
+
+Outbreak additionally carries its phase, wave, unspent spawn budget, preparation time, living enemies' positions/health/attack timers, and the actor IDs of living survivors. Only those survivors respawn during an active wave; eliminated players still wait for preparation. The new host pauses enemy simulation and wave completion for 12 seconds while peers register. Survivor bodies otherwise use the existing fresh-spawn migration policy; in-flight grenades are not carried. Cross-platform spawning uses the committed enemy prefab GUID, completed and registered automatically by `Editor/OutbreakSetup` on editor load, before Play and before builds.
 
 ## Rejoining after a dropped connection (`Manager.Rejoin`, `NetworkSession.PendingRejoin`)
 

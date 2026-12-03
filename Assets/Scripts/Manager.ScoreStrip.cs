@@ -82,6 +82,18 @@ public partial class Manager
     private void RefreshScoreStrip()
     {
         if (leftSide == null) return;
+        if (IsCoop)
+        {
+            if (scorePanel != null)
+                scorePanel.sizeDelta = new Vector2(UITheme.TimerSize.x + UITheme.ScoreSideWidth * 2f, UITheme.ScoreStripHeight);
+            leftSide.root.gameObject.SetActive(true);
+            rightSide.root.gameObject.SetActive(true);
+            FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{WaveRules.FinalWave}", UITheme.HudAccent, OutbreakWave, WaveRules.FinalWave);
+            FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn).ToString(), UITheme.HudMuted, 0, 0);
+            scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
+            scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
+            return;
+        }
 
         bool showSides = state == GameState.Starting || state == GameState.Deploying || state == GameState.Playing || state == GameState.Ending;
         if (leftSide.root.gameObject.activeSelf != showSides)

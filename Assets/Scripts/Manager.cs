@@ -117,6 +117,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
         else RestoreXp(migrated);
         ReadMatchSettings();
+        InitializeCoop();
 
         if (NetworkSession.IsPractice(Runner) && gameObject.scene.path == RangeScenePath) BuildRange();
         InitializeUI();
@@ -207,6 +208,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (mode == MatchMode.GunGame) killcount = GunGameRules.KillsToWin;
         // Domination is won on team score, not kills: the room's number only says it isn't timed
         if (mode == MatchMode.Domination && HasKillLimit) killcount = DominationRules.ScoreToWin;
+        if (IsCoop)
+        {
+            killcount = 0;
+            matchlength = 0;
+            botSetting = 0;
+            minPlayersToStart = 1;
+        }
     }
 
     private void Update()
@@ -237,6 +245,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateLobby();
         UpdateMatchMusic();
         UpdateScoreStripMotion();
+        UpdateCoopHud();
 
         if (state == GameState.Ending) return;
 
@@ -573,6 +582,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
         else if (playerKey != 0) playerKeys[player] = playerKey;
         Stats.Set(player, stats);
+        if (IsCoop && resumed && returningSurvivors != null && returningSurvivors.Remove(oldActor))
+            pendingSpawns[player] = TickTimer.CreateFromSeconds(Runner, 0.1f);
     }
 
     // A new hat picked in the pause menu's Customize panel: everyone sees it at once
@@ -612,6 +623,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (!InRange) DominationCapture();
         UpdateGrenades();
         BotNavigation.Tick();
+        TickCoop();
 
         // The match is over and everyone has cut away to the results: remove the bodies
         if (despawnTimer.Expired(Runner))
@@ -692,6 +704,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 break;
 
             case GameState.Playing:
+                if (IsCoop)
+                {
+                    MatchTime++;
+                    break;
+                }
                 // Domination's points score (and may end the match) once a second
                 ScoreDominationPoints();
                 if (State != GameState.Playing) break;
@@ -723,6 +740,16 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay)
     {
         if (!HasStateAuthority) return;
+        if (IsCoop)
+        {
+            if (State == GameState.Playing)
+            {
+                ChangeStats(victim, 0, 1);
+                RPC_CoopDeath(victim);
+            }
+            if (!CoopCombatActive) ScheduleSpawn(victim, true);
+            return;
+        }
 
         if (InRange)
         {
@@ -850,7 +877,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void ScoreCheck()
     {
-        if (State != GameState.Playing || !HasKillLimit) return;
+        if (IsCoop || State != GameState.Playing || !HasKillLimit) return;
 
         bool detectwin = false;
         if (IsTeamMode)

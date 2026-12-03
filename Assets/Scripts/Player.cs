@@ -10,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 // (FixedUpdateNetwork); the player's own game predicts the same movement so it feels instant.
 // Everything else here (camera, gun drift, HUD, team colours) is local presentation.
 [RequireComponent(typeof(CharacterController))]
-public class Player : NetworkBehaviour
+public class Player : NetworkBehaviour, IDamageTarget
 {
     #region Variables
     public float speed;
@@ -18,6 +18,8 @@ public class Player : NetworkBehaviour
     public float crouchModifier;
     public float jumpForce;
     public int maxHealth;
+    public int CombatMaxHealth => maxHealth;
+    public Transform CombatTransform => transform;
     public Camera normalCam;
     public GameObject cameraParent;
     public Transform weaponParent;
@@ -425,7 +427,7 @@ public class Player : NetworkBehaviour
         if (hands == null) hands = DroneHands.Attach(this, capColor);
         // Pieces floating round the gun, arranged for its form
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
-        if (HasStateAuthority) ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
+        if (HasStateAuthority && (manager == null || !manager.IsCoop)) ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
         // A hat, after the layers above are set so it's drawn like the head
         PutOnHat(WornHat());
         ApplyCrouchVisuals(true);
@@ -457,7 +459,7 @@ public class Player : NetworkBehaviour
             Local = null;
             // Died: linger on the body a moment before the map view (not when the match is over,
             // which removes everyone's body)
-            if (manager != null && !manager.Deploying && !manager.Ending && !manager.MatchOver) DeathCam.Begin(normalCam);
+            if (manager != null && !manager.IsCoop && !manager.Deploying && !manager.Ending && !manager.MatchOver) DeathCam.Begin(normalCam);
         }
         All.Remove(this);
     }
@@ -581,7 +583,7 @@ public class Player : NetworkBehaviour
         {
             if (ProtectionTimer.Expired(Runner)) ProtectionTimer = TickTimer.None;
             RegenerateHealth();
-            if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending)
+            if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending)
                 ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
             CheckFellOut();
         }
@@ -1192,6 +1194,12 @@ public class Player : NetworkBehaviour
 
     #region Damage
 
+    internal void RecoverForCoop()
+    {
+        if (!HasStateAuthority || !Runner.IsForward || manager == null || !manager.IsCoop || Dead) return;
+        Health = maxHealth;
+    }
+
     // Host only. Falling off the map (or through a gap in it) kills, even during spawn protection.
     private void CheckFellOut()
     {
@@ -1213,7 +1221,8 @@ public class Player : NetworkBehaviour
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
         Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim, Manager.LiveGrenade grenade = null)
     {
-        if (!HasStateAuthority || Dead || IsProtected) return false;
+        if (!HasStateAuthority || !Runner.IsForward || Dead || IsProtected || damage <= 0) return false;
+        if (manager != null && manager.IsCoop && attacker != Owner && attacker.IsRealPlayer) return false;
 
         // The range target takes capshots only; a snatch takes its cap like anywhere else
         if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
@@ -1273,7 +1282,7 @@ public class Player : NetworkBehaviour
         death.killerActor = shooterActor;
         // Grabs have no shot to replay
         bool grabbed = weaponName == Manager.SnatchWeaponName || weaponName == Manager.ShoveWeaponName;
-        if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId && !grabbed)
+        if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId && !grabbed)
         {
             Vector3 impact = damageSource ?? (transform.position + hitOffset);
             death.attackerHistory = history;

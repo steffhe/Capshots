@@ -135,6 +135,9 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         StartGameResult result = null;
         properties = properties != null ? new Dictionary<string, SessionProperty>(properties) : new Dictionary<string, SessionProperty>();
         properties[BrowserHostProperty] = BrowserHostValue;
+        bool coop = properties.TryGetValue("mode", out SessionProperty mode) && (int)mode == (int)MatchMode.Outbreak;
+        properties["coop"] = coop ? 1 : 0;
+        if (coop) maxPlayers = WaveRules.MaxSurvivors;
         // A code someone else's match already has: try another
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -156,7 +159,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             StartGameResult picked = await Start(GameMode.Client, best[i], 0, null, -1, false);
             if (picked.Ok) return picked;
         }
-        StartGameResult joined = await Start(GameMode.Client, null, 0, null, -1, false);
+        StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
         if (joined.Ok) return joined;
         Debug.Log($"No open match to join ({joined.ShutdownReason}): hosting one");
         return await Host(maxPlayers, properties, sceneIndex);
@@ -169,6 +172,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             if (s == null || !s.IsValid) continue;
             var properties = s.Properties;
+            if (properties != null && properties.TryGetValue("mode", out SessionProperty mode) && (int)mode == (int)MatchMode.Outbreak) continue;
             rooms.Add(new QuickPlayRules.Room
             {
                 Name = s.Name,

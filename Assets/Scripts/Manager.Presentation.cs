@@ -68,11 +68,13 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(0.8f);
 
         string goal;
-        if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
+        if (IsCoop) goal = $"SURVIVE {WaveRules.FinalWave} WAVES TOGETHER";
+        else if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
         else if (HasKillLimit) goal = IsTeamMode ? $"FIRST TEAM TO {killcount} {ScoreWord}" : $"FIRST TO {killcount} {ScoreWord}";
         else goal = $"MOST {ScoreWord} IN {Mathf.Max(1, matchlength / 60)} MIN";
         string dot = $"<color={UITheme.Hex(UITheme.HudMuted)}>   ·   </color>";
         string rules = "";
+        if (IsCoop) rules = "NO FRIENDLY FIRE  /  ELIMINATED DRONES RETURN BETWEEN WAVES";
         if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
         if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
@@ -378,6 +380,16 @@ public partial class Manager
         kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;
         Color lose = new Color(1f, 0.42f, 0.38f);
+
+        if (IsCoop)
+        {
+            bool won = OutbreakPhase == CoopPhase.Victory;
+            kicker = "OUTBREAK";
+            title = won ? "VICTORY" : "DEFEAT";
+            color = won ? win : lose;
+            subtitle = won ? $"ALL {WaveRules.FinalWave} WAVES CLEARED" : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}";
+            return;
+        }
 
         if (IsTeamMode)
         {

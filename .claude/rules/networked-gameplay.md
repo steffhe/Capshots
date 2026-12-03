@@ -7,6 +7,7 @@ paths:
   - "Assets/Scripts/PlayerInputData.cs"
   - "Assets/Scripts/MatchTypes.cs"
   - "Assets/Scripts/Bot*.cs"
+  - "Assets/Scripts/InfectedDrone.cs"
 ---
 
 # Networked gameplay code

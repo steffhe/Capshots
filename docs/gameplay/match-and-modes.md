@@ -13,6 +13,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | `Manager.CapGrab.cs`, `Manager.CapArrows.cs`, `CapPickup.cs`, `Core/CapFlight` | Cap Grab and Team Cap Grab |
 | `Manager.GunGame.cs` + `Core/GunGameRules` | Gun Game ladder |
 | `Manager.Domination.cs` + `Core/DominationRules`, `DominationPoint.cs`, `Manager.DominationHud.cs` | Domination capture points, team score, A/B/C chips, point markers and capture status |
+| `Manager.Coop.cs`, `InfectedDrone.cs`, `Core/WaveRules` | Outbreak phases, enemy budget/spawning, chase/melee AI, survivor recovery and migration carry |
 | `Manager.Challenges.cs` + `Core/Challenges` | Daily/weekly challenges and lifetime stats (local) |
 | `Manager.Rejoin.cs` | Keeping a departed player's score for a rejoin; player key |
 | `Manager.ScoreStrip.cs` | Score plates either side of the match clock and the goal line under it (all modes; see [ui-audio-visuals.md](ui-audio-visuals.md#combat-hud)) |
@@ -58,6 +59,19 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 | 3 | Gun Game | Ladder of forms, `KillsPerStep` 2 gun kills per form (8). Then the player is unarmed (`GunGameRules.Unarmed`: gun and its pieces hidden, can't fire, aim, reload or throw; the hand orbs float empty) and only a snatch or shove kill wins (`KillsToWin` 9, `KillCounts`). Grenade kills never count; snatches and shoves don't count before the last step. HUD shows steps out of 5 and SNATCH OR SHOVE A KILL TO WIN; unarmed bots flank their target and grab whenever in reach |
 | 4 | Team Cap Grab | Cap Grab in teams; picking up a teammate's cap denies it |
 | 5 | Domination | Teams hold capture points A, B and C. See below |
+| 6 | Outbreak | Co-op foundation: solo/offline or 1–4 online survivors, ten waves on Test Site 07 |
+
+### Outbreak foundation
+
+The home menu's **Co-op / Outbreak** card offers an online ready-up lobby, offline solo, and a co-op room list with room-code entry. Competitive quick play and room browsing exclude Outbreak sessions (`coop` room property: 0 competitive, 1 co-op). All four existing weapon forms remain available. No competitive bot fill, team balancing, kill/time-limit victory or next-map voting runs in Outbreak.
+
+`GameState` still owns the match lifecycle. `CoopPhase` moves from `Inactive` to `Preparing` to `WaveActive`, repeating until `Victory` after wave 10 or `Defeat` when no living survivor remains. Preparation lasts 25 seconds, heals living survivors and respawns eliminated or waiting players. During a wave, elimination removes the body and shows the map camera; there is no killcam or automatic timed respawn. Late joins/rejoins wait for the next preparation. Revives and self-revives are not part of this foundation.
+
+Each infected costs one threat point. `WaveRules.Budget` scales the total by wave and squad size, with at most 12 enemies alive and groups of up to three every 1.25 seconds. The host chooses reachable, unoccupied navigation-snapped spawn markers away from survivors. Trapped or fallen enemies are recycled without kill credit. Navigation is built by `BotNavigation`; target/path decisions are staggered every 0.3 seconds. Infected chase, telegraph a melee attack for 0.65 seconds, then recover for 0.9 seconds. Health and attack damage do not scale into bullet sponges.
+
+Dedicated infected objects have no `PlayerRef`, scoreboard entry, predicted weapon or replay recording. They reuse `DroneBody`, glitch faces, caps and ragdolls; capshot eliminations launch their caps using existing death effects. Shared combat preserves pellet aggregation, capshot detection and hit confirmations. Snatching from behind is lethal, frontal shoves interrupt melee, and plasma grenades stick to infected and damage enemies through the usual blast/occlusion rules. Survivors cannot hurt one another, but their own grenades and falling remain dangerous.
+
+The score strip shows wave progress, total infected remaining (including unspawned budget) and preparation time. Results announce the squad outcome rather than a competitive winner, with the existing completion/victory XP. Per-kill PvE rewards, scrap, upgrades, other enemy types, bosses, difficulties and Endless are deferred. Host migration carries the run as described in [fusion.md](../networking/fusion.md#host-migration-managerhostmigration-networksessiononhostmigration); Unity compilation, cross-platform networking and browser-host performance still require local/CI verification.
 
 ### Domination
 
@@ -65,11 +79,11 @@ Two teams (auto-balanced, no friendly fire, like Team Deathmatch). The points ar
 
 When a point changes hands its ring, column and light flash and sparks fly in the new colour (`DominationPoint`). Networked on `Manager`: `PointOwners` (owner + 1), `PointProgress`, `PointPresence` (`DominationRules.Presence` + 1: nobody, a team or contested) and `TeamScores`; capture and neutralise notes go through `RPC_PointChanged`. Every client draws the rings with a capture arc that fills in the capturing side's colour, a see-through glowing column (`BeaconPillar`) and letters (`DominationPoint`, local, progress eased between the host's steps), the A/B/C chips under the score strip, and (`Manager.DominationHud.cs`) a marker over each point with its letter in the owner's colour and the distance in metres, pinned to the screen edge with an arrow when out of view and pulsing while your team's point is being taken. Standing on a point shows CAPTURING / NEUTRALISING / CONTESTED / HOLDING with a bar on a combat panel under the crosshair. When your team loses a point (neutralised or taken), everyone on the team gets a POINT X LOST objective card. Host migration carries owners, progress and score (`MigrationCarry.domination`); presence is recomputed on the next step.
 
-Values are sent in room properties and read by older builds: **never renumber**. Display order in the create tab comes from `Core/ModeOrder`. Adding a mode means a new enum value at the end, `ModeOrder`, `LoadingScreen.ModeName`, scoring/win rules in the relevant `Manager` partials, bot behaviour, and tests.
+Values are sent in room properties and read by older builds: **never renumber**. Competitive display order in the create tab comes from `Core/ModeOrder`; Outbreak has its own menu entry. Adding a mode means a new enum value at the end, the relevant menu entry, `LoadingScreen.ModeName`, scoring/win rules in the relevant `Manager` partials, bot behaviour, and tests.
 
 ## Room properties
 
-Set in `Launcher` and read by `Manager` on spawn (e.g. `map`, `mapname`, mode, bots, bot skill, win condition). Quick play joins any open room regardless of properties. Practice uses the same properties offline.
+Set in `Launcher` and read by `Manager` on spawn (e.g. `map`, `mapname`, mode, bots, bot skill, win condition). Quick play joins any open competitive room regardless of its competitive rules; it filters out co-op. Practice uses the same properties offline.
 
 ### Shooting range
 

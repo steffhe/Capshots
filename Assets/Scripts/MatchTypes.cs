@@ -71,7 +71,17 @@ public enum MatchMode
     // Cap Grab in teams: a teammate's cap picked up is denied (Manager.CapGrab.cs)
     TeamCapGrab = 4,
     // Teams hold capture points A, B and C for score (Manager.Domination.cs)
-    Domination = 5
+    Domination = 5,
+    Outbreak = 6
+}
+
+public enum CoopPhase : byte
+{
+    Inactive,
+    Preparing,
+    WaveActive,
+    Victory,
+    Defeat
 }
 
 public enum GameState

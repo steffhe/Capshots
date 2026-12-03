@@ -28,6 +28,11 @@ public partial class Manager
         public int[] domination;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
+        public CoopPhase coopPhase;
+        public int coopWave, coopRemaining;
+        public float coopPreparationLeft;
+        public List<InfectedCarry> infected;
+        public HashSet<int> coopSurvivors;
     }
 
     // Survives the map reloading; read (and cleared) by the next Manager to spawn
@@ -56,6 +61,7 @@ public partial class Manager
             domination = SaveDomination(),
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
+        SaveCoop(carry);
     }
 
     // The migration didn't work out (or the player left during it): nothing to carry over
@@ -91,6 +97,7 @@ public partial class Manager
             State = GameState.Playing;
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
+            RestoreCoop(from);
             departedPlayers.Clear();
             if (from.departed != null) foreach (KeyValuePair<int, PlayerStats> entry in from.departed) departedPlayers[entry.Key] = entry.Value;
         }
