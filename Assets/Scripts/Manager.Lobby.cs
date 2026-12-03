@@ -88,6 +88,26 @@ public partial class Manager
         bool show = InLobby;
         if (lobbyPanel != null && lobbyPanel.gameObject.activeSelf != show) lobbyPanel.gameObject.SetActive(show);
         if (show && GameInput.Pressed(GameInput.Ready)) ToggleReady();
+        if (show && lobbyProgressFill != null) AnimateLobbyPanel();
+    }
+
+    private void AnimateLobbyPanel()
+    {
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        float dt = Time.unscaledDeltaTime;
+        lobbyFillShown = motion ? Mathf.Lerp(lobbyFillShown, lobbyFillTarget, LookRules.Ease(8f, dt)) : lobbyFillTarget;
+        if (Mathf.Abs(lobbyFillShown - lobbyFillTarget) < 0.001f) lobbyFillShown = lobbyFillTarget;
+        lobbyProgressFill.anchorMax = new Vector2(lobbyFillShown, 1f);
+        lobbyProgressFill.offsetMin = lobbyProgressFill.offsetMax = Vector2.zero;
+        lobbyProgressFill.gameObject.SetActive(lobbyFillShown > 0.001f);
+        lobbyCount.rectTransform.localScale = Vector3.one * (1f + LobbyPop(lobbyCountPoppedAt, motion));
+        lobbyCountdown.rectTransform.localScale = Vector3.one * (1f + LobbyPop(lobbyCountdownPoppedAt, motion));
+    }
+
+    private static float LobbyPop(float at, bool motion)
+    {
+        float k = (Time.unscaledTime - at) / 0.35f;
+        return motion && k < 1f ? 0.18f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(k)) * (1f - k) : 0f;
     }
 
     #endregion
@@ -99,6 +119,10 @@ public partial class Manager
     private RectTransform lobbyPanel;
     private Text lobbyTitle, lobbyCode, lobbyCount, lobbyBots, lobbyCountdown, lobbyStatus, lobbyKey, lobbyHint, lobbyHostHint;
     private RectTransform lobbyCodeChip, lobbyKeyChip, lobbyProgress, lobbyProgressFill;
+    // The ready bar eases to its new length and the ready count and countdown pop when they change
+    private float lobbyFillShown, lobbyFillTarget;
+    private float lobbyCountPoppedAt = -10f, lobbyCountdownPoppedAt = -10f;
+    private string lobbyCountShown, lobbyCountdownShown;
     private readonly List<LobbyRow> lobbyRows = new List<LobbyRow>();
 
     private class LobbyRow
@@ -240,12 +264,15 @@ public partial class Manager
         }
 
         // Ready count and bar
-        lobbyCount.text = people > 0 ? $"<color={UITheme.Hex(UITheme.TextColor)}>{ready}</color> / {people} READY" : "NOBODY HERE YET";
-        float fraction = people > 0 ? (float)ready / people : 0f;
+        string countText = people > 0 ? $"<color={UITheme.Hex(UITheme.TextColor)}>{ready}</color> / {people} READY" : "NOBODY HERE YET";
+        if (countText != lobbyCountShown)
+        {
+            if (lobbyCountShown != null) lobbyCountPoppedAt = Time.unscaledTime;
+            lobbyCountShown = countText;
+        }
+        lobbyCount.text = countText;
+        lobbyFillTarget = people > 0 ? (float)ready / people : 0f;
         lobbyProgressFill.anchorMin = Vector2.zero;
-        lobbyProgressFill.anchorMax = new Vector2(fraction, 1f);
-        lobbyProgressFill.offsetMin = lobbyProgressFill.offsetMax = Vector2.zero;
-        lobbyProgressFill.gameObject.SetActive(fraction > 0f);
 
         // The countdown, or what it's waiting for
         y += 8f;
@@ -253,7 +280,13 @@ public partial class Manager
         lobbyCountdown.gameObject.SetActive(counting);
         if (counting)
         {
-            lobbyCountdown.text = $"STARTING IN {Mathf.Max(0, currentMatchTime)}";
+            string countdownText = $"STARTING IN {Mathf.Max(0, currentMatchTime)}";
+            if (countdownText != lobbyCountdownShown)
+            {
+                if (lobbyCountdownShown != null) lobbyCountdownPoppedAt = Time.unscaledTime;
+                lobbyCountdownShown = countdownText;
+            }
+            lobbyCountdown.text = countdownText;
             LobbyPlace(lobbyCountdown.rectTransform, y, 36f, LobbyPadding, LobbyPadding);
             y += 36f;
         }

@@ -74,6 +74,7 @@ public static class GameSettings
     public const float MinStickSensitivity = 0.3f;
     public const float MaxStickSensitivity = 2.5f;
     private const string ScreenShakeKey = "settings.screenShake";
+    private const string VibrationKey = "settings.vibration";
     private const string QualityKey = "settings.quality";
     private const string AdsSensitivityKey = "settings.adsSensitivity";
     private const string StartingGunKey = "settings.startingGun";
@@ -208,6 +209,7 @@ public static class GameSettings
             PlayerPrefs.SetInt(QualityKey, level);
             PlayerPrefs.Save();
             QualitySettings.SetQualityLevel(level, true);
+            ApplyVSync();
         }
     }
 
@@ -259,6 +261,36 @@ public static class GameSettings
         if (HasFrameRate) Application.targetFrameRate = FrameRate;
     }
 
+    // Desktop builds: vsync on (no tearing) or off (frames reach the screen sooner, so less input
+    // latency; capped at MaxUnsyncedFrameRate). Either way at most one frame is queued for the GPU, the
+    // biggest single source of mouse lag with vsync on. The browser and phones pace frames themselves.
+#if UNITY_STANDALONE
+    public static readonly bool HasVSync = true;
+#else
+    public static readonly bool HasVSync = false;
+#endif
+    private const string VSyncKey = "settings.vsync";
+    private const int MaxUnsyncedFrameRate = 240;
+    public static bool VSync
+    {
+        get => GetInt(VSyncKey, 1) == 1;
+        set
+        {
+            SetInt(VSyncKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyVSync();
+        }
+    }
+
+    // After any quality level change, which brings its own vsync
+    private static void ApplyVSync()
+    {
+        if (!HasVSync) return;
+        QualitySettings.maxQueuedFrames = 1;
+        QualitySettings.vSyncCount = VSync ? 1 : 0;
+        Application.targetFrameRate = VSync ? -1 : MaxUnsyncedFrameRate;
+    }
+
     // A frame rate readout at the bottom of the screen (FpsCounter)
     private const string ShowFpsKey = "settings.showFps";
     public static bool ShowFps
@@ -305,6 +337,13 @@ public static class GameSettings
     {
         get => GetInt(ScreenShakeKey, 1) == 1;
         set { SetInt(ScreenShakeKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    // Controller vibration (Rumble)
+    public static bool ControllerVibration
+    {
+        get => GetInt(VibrationKey, 1) == 1;
+        set { SetInt(VibrationKey, value ? 1 : 0); PlayerPrefs.Save(); if (!value) Rumble.Stop(); }
     }
 
     #region Crosshair
@@ -424,12 +463,12 @@ public static class GameSettings
         set { SetInt(ShowKillFeedKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
-    // A small radar in the top-left corner: you, teammates and dropped caps (never opponents). Off by default.
+    // A small radar in the top-left corner: you, teammates, dropped caps and opponents who just fired. On by default.
     private const string ShowMinimapKey = "settings.showMinimap";
 
     public static bool ShowMinimap
     {
-        get => GetInt(ShowMinimapKey, 0) == 1;
+        get => GetInt(ShowMinimapKey, 1) == 1;
         set { SetInt(ShowMinimapKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
@@ -476,6 +515,7 @@ public static class GameSettings
         ToggleSprint = false;
         InvertY = false;
         ScreenShake = true;
+        ControllerVibration = true;
     }
 
     public static void ResetAudioVideoTab()
@@ -484,6 +524,7 @@ public static class GameSettings
         EffectsVolume = 1f;
         MusicVolume = 0.7f;
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
+        if (HasVSync) VSync = true;
         Colourblind = false;
         ShowFps = false;
         if (HasFrameRate) FrameRate = DefaultFrameRate;
@@ -505,7 +546,7 @@ public static class GameSettings
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
-        SetInt(ShowMinimapKey, 0);
+        SetInt(ShowMinimapKey, 1);
         PlayerPrefs.Save();
         CrosshairChanged?.Invoke();
         HudChanged?.Invoke();
@@ -524,5 +565,6 @@ public static class GameSettings
         ApplyFrameRate();
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
+        ApplyVSync();
     }
 }

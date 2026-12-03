@@ -21,12 +21,25 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Office glass** (`Materials/Transparent.mat`, the glass template) doesn't receive shadows, so its transparent pixels skip shadow sampling.
 - URP Forward rendering (`Assets/Settings/ForwardRenderer.asset`, `m_RenderingMode: 0`): with one sun and a few short-lived effect lights, Forward+'s per-pixel light clusters cost more on WebGL than they save.
 
+- **Synthesized audio is made off the hot path:** `GameSfx.Prewarm` makes the match's effect clips one a frame when the map loads; `TensionMusic` is built and mixed in slices during the warmup (`MatchMusic.PrepareTension`), so the final minute never stalls on it; the menu and victory loops were already built a step a frame.
+- **Warp lights capped:** at most two `WarpFlash` point lights at once (everyone warps in together at the match start).
+
+## Input latency (verified by reading the code; not measured)
+
+- **Mouse look** is read once a frame, before the input is sent and before the view is drawn (`Look.SampleLook`), so a turn shows the same frame and the tick's shots use it.
+- **Browser mouse:** the pointer lock asks for raw input (`unadjustedMovement`, in the WebGL template), which skips the system's pointer path and acceleration where the browser offers it (Chrome and Edge).
+- **Browser controller:** `BrowserGamepad` queues the browser's gamepad state in `InputSystem.onBeforeUpdate`, so it's processed in the same frame's input update (queued from `Update` it waited a frame).
+- **Desktop (Windows):** at most one frame queued for the GPU (`QualitySettings.maxQueuedFrames = 1`), and a VSYNC setting (on by default; off caps at 240 FPS) in `GameSettings.ApplyVSync`.
+- **Inherent:** input reaches the simulation at the 40 Hz tick (up to 25 ms); the owner predicts movement and shot effects, but hit markers wait for the host's confirmation (a round trip). Clients add input delay rather than resimulating more than `ClientMaxResimsPerFrame` (8 ticks, about 200 ms of round trip).
+
 ## UI (verified by reading the code; not profiled)
 
 - **Canvas rebuilds:** everything in a map scene's `Canvas` (HUD, scoreboard, menus) is one batch, so any change re-batches it all. The parts that change often have nested canvases of their own (`UITheme.IsolateCanvas`): the crosshair, the weapon readout (`HUD/Ammo`), health, the form strip, the clock and score strip, the cap arrows' layer and the whole of `FeedbackUI` (flashes, damage arcs, hit text, kill feed). Nested canvases are drawn in the same order; they aren't raycast by the root canvas's `GraphicRaycaster`, so only parts nobody clicks are isolated.
 - **Write only on change:** per-frame HUD code compares before it moves, resizes, recolours or re-texts anything (`HudFeedback` helpers `SetScaleX` / `SetColor`, `Player.RefreshHealthBar`, the weapon label, the grenade label, spawn protection). Text is rebuilt only when the value shown changes.
 - **No per-event objects in a match:** hit markers, kill ring, cap shot stamp, damage arcs, cap arrows, kill feed rows (`FeedbackUI.feedPool`), scoreboard rows (`Manager.boardRows`) and lobby rows are made once and reused; the room list's rows in the menu too (`Launcher.roomRows`).
 - **Idle menus cost nothing per frame:** button rails (`MenuButtonFx`) have no update of their own; one `MenuButtonFxDriver` animates only the buttons that are changing. `MenuReveal` runs a short coroutine when shown.
+- **Menu sound hooks:** `MenuAudio` hooks new buttons from Unity's list of active selectables (`Selectable.AllSelectablesNoAlloc`) rather than searching the scene every 0.3 s.
+- **Loading screen:** its status line is re-texted only when the animated dots change.
 - **Settings reads:** values read every frame (field of view, sensitivities, invert Y, camera effects, colour blind colours) are cached by `GameSettings` instead of calling `PlayerPrefs` each time; setting one writes both.
 - **Networked data to UI:** match state reaches the UI through `Manager.Render`'s `ChangeDetector` (Stats, State, MatchTime), not polling; the local player's own values (`Health`, `Energy`, timers) are read once a frame by `Player` / `Weapon` and handed to `HudFeedback`. A `Stats` change (pings included, at most about once a second per player) rebuilds the small `playerInfo` list (at most 16 entries); judged too small to be worth reusing, not measured.
 - **Text:** legacy uGUI `Text` with `Shadow` / `Outline` components (each multiplies the vertex count); best fit is off everywhere (`UITheme.StyleText`). TextMeshPro is only used for the name tags, which are re-texted only when the name changes. Moving the UI to TextMeshPro is not planned.

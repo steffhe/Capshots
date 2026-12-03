@@ -12,6 +12,8 @@ using UnityEngine.UI;
 //  - A progress bar under each score only when there is a target (a kill or cap limit, Gun Game's
 //    ladder); a timed match without one shows "MOST KILLS WINS" and a short line in the side's colour.
 // The sides show from the countdown on (warmup kills don't count); the clock and goal line throughout.
+// A score that changes pops, and its bar eases to the new length (UpdateScoreStripMotion, every frame;
+// both off with reduced motion or HUD animations off).
 public partial class Manager
 {
     private class ScoreSide
@@ -19,6 +21,9 @@ public partial class Manager
         public RectTransform root;
         public Image line, track, fill;
         public Text label, value;
+        // The bar's length drawn and wanted (0 to 1), and when the score last changed
+        public float shownFill, fillTarget;
+        public float poppedAt = -10f;
     }
 
     private ScoreSide leftSide, rightSide;
@@ -102,6 +107,7 @@ public partial class Manager
             int mine = TeamKills(myTeam), theirs = TeamKills(otherTeam);
             FillSide(leftSide, TeamNames[myTeam], mine.ToString(), TeamColors[myTeam], mine, target);
             FillSide(rightSide, TeamNames[otherTeam], theirs.ToString(), TeamColors[otherTeam], theirs, target);
+            ScoreCues(mine, theirs, target);
             goalLine = $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
         }
         else
@@ -121,6 +127,8 @@ public partial class Manager
                 FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
+                // Gun Game's last form and win have their own callouts: only the lead is cued
+                ScoreCues(mine, others, 0);
                 goalLine = GunGameRules.Unarmed(mine) ? "SNATCH A CAP FROM BEHIND TO WIN"
                     : $"{left} {(left == 1 ? "KILL" : "KILLS")} TO {(lastForm ? "THE SNATCH" : "NEXT FORM")}";
             }
@@ -128,6 +136,7 @@ public partial class Manager
             {
                 FillSide(leftSide, "YOU", mine.ToString(), UITheme.HudAccent, mine, target);
                 FillSide(rightSide, opponent, others.ToString(), UITheme.HudMuted, others, target);
+                ScoreCues(mine, others, target);
                 goalLine = goal;
             }
         }
@@ -147,10 +156,36 @@ public partial class Manager
 
     public string GoalSummary => scoreGoal != null ? scoreGoal.text : null;
 
+    private const float ScorePopTime = 0.35f;
+
+    private void UpdateScoreStripMotion()
+    {
+        if (leftSide == null) return;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        AnimateSide(leftSide, motion);
+        AnimateSide(rightSide, motion);
+    }
+
+    private static void AnimateSide(ScoreSide s, bool motion)
+    {
+        float dt = Time.unscaledDeltaTime;
+        s.shownFill = motion ? Mathf.Lerp(s.shownFill, s.fillTarget, LookRules.Ease(8f, dt)) : s.fillTarget;
+        if (Mathf.Abs(s.shownFill - s.fillTarget) < 0.001f) s.shownFill = s.fillTarget;
+        s.fill.rectTransform.localScale = new Vector3(s.shownFill, 1f, 1f);
+
+        float k = (Time.unscaledTime - s.poppedAt) / ScorePopTime;
+        float pop = motion && k < 1f ? 0.3f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(k)) * (1f - k) : 0f;
+        s.value.rectTransform.localScale = Vector3.one * (1f + pop);
+    }
+
     private static void FillSide(ScoreSide s, string label, string value, Color color, int score, int target)
     {
         if (s.label.text != label) s.label.text = label;
-        if (s.value.text != value) s.value.text = value;
+        if (s.value.text != value)
+        {
+            if (s.value.text.Length > 0) s.poppedAt = Time.unscaledTime;
+            s.value.text = value;
+        }
         bool hasTarget = target > 0;
         if (s.track.gameObject.activeSelf != hasTarget) s.track.gameObject.SetActive(hasTarget);
         if (s.line.gameObject.activeSelf == hasTarget) s.line.gameObject.SetActive(!hasTarget);
@@ -158,7 +193,7 @@ public partial class Manager
         if (hasTarget)
         {
             if (s.fill.color != color) s.fill.color = color;
-            s.fill.rectTransform.localScale = new Vector3(Mathf.Clamp01(score / (float)target), 1f, 1f);
+            s.fillTarget = Mathf.Clamp01(score / (float)target);
         }
         else if (s.line.color != color) s.line.color = color;
     }

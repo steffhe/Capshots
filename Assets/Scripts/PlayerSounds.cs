@@ -1,7 +1,8 @@
 using System.Collections;
 using UnityEngine;
 
-// Hover, take-off, landing and reload sounds for a player. Added by Player at runtime, so no prefab changes are needed.
+// Hover, take-off, landing, slide, respawn and reload sounds for a player, and for the local player the
+// sights going up and down and spawn protection running out. Added by Player at runtime, so no prefab changes are needed.
 // The characters float rather than walk, so moving plays a continuous UFO-like hum and woosh that rises in
 // pitch and volume with speed, instead of footsteps.
 // Runs on every client: the hover sound for remote players is worked out from how they move on this machine,
@@ -10,16 +11,22 @@ using UnityEngine;
 // All sounds are synthesized once on first use, so no audio files need to be imported.
 public class PlayerSounds : MonoBehaviour
 {
-    // Mix levels, set from loudness measurements of each synthesized clip (A-weighted) rather than by ear.
-    // Target, relative to a sniper shot: shotgun -1.5 dB, pistol -3.5, machine gun -6, reload -12 to -15, landing -14,
-    // hover while sprinting about -18, while walking about -22. UI sounds in FeedbackUI sit at -8 to -10.
+    // Mix levels, set from loudness measurements of each synthesized clip (the loudest 125 ms, A-weighted;
+    // Tools/AudioLevels) rather than by ear. Target, relative to a sniper shot: shotgun -1.5 dB, pistol -3.5,
+    // machine gun -6, reload -12 to -15, landing -14, hover while sprinting about -18, while walking about -22.
+    // FeedbackUI's cues sit from -5 (cap shot kill) to -13 (spawn shield hit); the rest are listed in the tool.
     public float hoverVolume = 0.04f;
     public float landingVolume = 0.06f;
-    // A jump's thrust. Set by ear just under the landing, not yet measured like the levels above.
-    public float thrustVolume = 0.045f;
-    // Grabs (Weapon.Snatch): the swing's whoosh, a shove's thump and a snatch's pop. Set by ear, not measured.
-    public float grabVolume = 0.06f;
+    // A jump's thrust, measured like the levels above: -15 dB, just under the landing
+    public float thrustVolume = 0.033f;
+    // Grabs (Weapon.Snatch): the swing's whoosh at -16 dB; what it finds louder, a shove's thump -12 and a
+    // snatch's pop -10 (ShoveLevel, SnatchLevel times this)
+    public float grabVolume = 0.02f;
+    private const float ShoveLevel = 5.9f, SnatchLevel = 5.5f;
     public float reloadVolume = 0.027f;
+    // Measured like the levels above: slide -16 dB, respawn -14
+    public float slideVolume = 0.034f;
+    public float respawnVolume = 0.027f;
     // Gunshots: this is the sniper rifle, the loudest sound in the game. The other guns are scaled from it.
     // Low, because the sustained energy zaps sound much louder than their peak level suggests.
     public float shotVolume = 0.16f;
@@ -49,6 +56,8 @@ public class PlayerSounds : MonoBehaviour
     private bool wasGrounded = true;
     private float hoverIntensity, hoverPitch = HoverPitchSlow, hoverLoudness, smoothedSpeed;
     private Coroutine reloadRoutine;
+    private Weapon weapon;
+    private bool wasSliding, wasAiming, wasProtected;
 
     private static AudioClip hoverClip;
     private static AudioClip thrustClip, landingClip, magOutClip, magInClip, boltClip, lockClip;
@@ -109,12 +118,21 @@ public class PlayerSounds : MonoBehaviour
         lastPosition = transform.position;
     }
 
+    // A new body materialising, heard by everyone nearby. Players already in the match when this
+    // machine joins (no longer protected, or arriving with the scene) stay quiet.
+    private void Start()
+    {
+        if (player != null && player.IsProtected && Time.timeSinceLevelLoad > 2f)
+            Play(movementSource, GameSfx.Respawn, respawnVolume, 0.98f, 1.02f);
+    }
+
     // After Fusion has placed the body for this frame, so the measured movement is this frame's
     private void LateUpdate()
     {
         if (Time.deltaTime <= 0f) return;
         UpdateRotor();
         if (player == null) return;
+        UpdateStateSounds();
 
         Vector3 position = transform.position;
         Vector3 delta = position - lastPosition;
@@ -143,6 +161,30 @@ public class PlayerSounds : MonoBehaviour
         wasGrounded = grounded;
 
         UpdateHover(player.HorizontalSpeed);
+    }
+
+    // Sliding (everyone); spawn protection ending and the sights going up or down (the local player)
+    private void UpdateStateSounds()
+    {
+        bool sliding = player.IsSliding;
+        if (sliding && !wasSliding) Play(movementSource, GameSfx.Slide, slideVolume, 0.95f, 1.05f);
+        wasSliding = sliding;
+
+        if (!player.IsLocal) return;
+        bool protectedNow = player.IsProtected;
+        if (wasProtected && !protectedNow && !player.IsDead) GameSfx.Play2D(GameSfx.ShieldDown, 0.025f);
+        wasProtected = protectedNow;
+
+        if (weapon == null) weapon = GetComponent<Weapon>();
+        bool aiming = weapon != null && weapon.isAiming;
+        if (aiming != wasAiming && !FeedbackUI.CombatQuiet)
+        {
+            Gun gun = weapon.CurrentGun;
+            bool scope = gun != null && gun.scopeFov > 0f;
+            AudioClip clip = aiming ? (scope ? GameSfx.ScopeIn : GameSfx.AimIn) : (scope ? GameSfx.ScopeOut : GameSfx.AimOut);
+            GameSfx.Play2D(clip, scope ? 0.034f : 0.033f);
+        }
+        wasAiming = aiming;
     }
 
     private const float HoverPitchSlow = 0.85f, HoverPitchFast = 1.15f;
@@ -272,8 +314,8 @@ public class PlayerSounds : MonoBehaviour
     public void PlayGrabImpact(int kind)
     {
         if (grabSource == null || kind <= 0) return;
-        if (kind == 1) Play(grabSource, shoveClip, grabVolume * 1.4f, 0.9f, 1.05f);
-        else Play(grabSource, snatchClip, grabVolume * 1.3f, 0.97f, 1.03f);
+        if (kind == 1) Play(grabSource, shoveClip, grabVolume * ShoveLevel, 0.9f, 1.05f);
+        else Play(grabSource, snatchClip, grabVolume * SnatchLevel, 0.97f, 1.03f);
     }
 
     // The gun's parts locking into place at the end of a change of form (GunModel), on every client

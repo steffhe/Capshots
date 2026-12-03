@@ -13,7 +13,7 @@ public class MenuAudio : MonoBehaviour
     private const float ScanInterval = 0.3f;
 
     private static MenuAudio instance;
-    private static AudioClip music, hover, click, drillComplete, matchFinish;
+    private static AudioClip music, hover, click, drillComplete, matchFinish, matchWon, matchLost;
 
     private AudioSource musicSource, uiSource;
     private float fade;
@@ -23,6 +23,7 @@ public class MenuAudio : MonoBehaviour
     public static void Create(bool playMusic = true)
     {
         if (instance != null) return;
+        MuteLegacyBlips();
         instance = new GameObject("Menu Audio").AddComponent<MenuAudio>();
         if (playMusic) instance.StartMenuMusic();
     }
@@ -105,13 +106,21 @@ public class MenuAudio : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    // Every button and toggle in the menu gets a MenuSoundHook (once)
+    // Every button and toggle that can be pointed at gets a MenuSoundHook (once). Reads Unity's own list
+    // of active selectables instead of searching the scene: no allocation, and it only holds what's
+    // showing, which is all that can be hovered or pressed.
+    private static Selectable[] selectables = new Selectable[64];
+
     private static void HookButtons()
     {
-        foreach (Selectable selectable in FindObjectsByType<Selectable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        if (Selectable.allSelectableCount > selectables.Length) selectables = new Selectable[Selectable.allSelectableCount * 2];
+        int count = Selectable.AllSelectablesNoAlloc(selectables);
+        for (int i = 0; i < count; i++)
         {
+            Selectable selectable = selectables[i];
             if ((selectable is Button or Toggle) && selectable.GetComponent<MenuSoundHook>() == null)
                 selectable.gameObject.AddComponent<MenuSoundHook>();
+            selectables[i] = null;
         }
     }
 
@@ -134,9 +143,24 @@ public class MenuAudio : MonoBehaviour
         if (instance != null) instance.uiSource.PlayOneShot(drillComplete, UiLevel * 0.7f);
     }
 
-    internal static void MatchFinished()
+    // The match result: outcome 1 won (or tied for the top), -1 lost, 0 neither (a draw, nobody scored)
+    internal static void MatchFinished(int outcome)
     {
-        if (instance != null) instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
+        if (instance == null) return;
+        // Each measured to the same loudness as the draw chime (A-weighted)
+        if (outcome > 0) instance.uiSource.PlayOneShot(matchWon, UiLevel * 0.25f);
+        else if (outcome < 0) instance.uiSource.PlayOneShot(matchLost, UiLevel * 0.55f);
+        else instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
+    }
+
+    // The menu scene's old buttons still play an imported blip (an AudioSource wired to their
+    // onClick), on top of MenuSoundHook's press: muted, so each press is heard once
+    private static void MuteLegacyBlips()
+    {
+        foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (source.resource != null && source.resource.name == "Blip_Select27") source.mute = true;
+        }
     }
 
     #region Clips
@@ -155,6 +179,12 @@ public class MenuAudio : MonoBehaviour
             Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));
         matchFinish = Make("Match Finish", rate, 0.5f, t =>
             Chime(t, 261.63f) + Chime(t - 0.10f, 392f) + Chime(t - 0.18f, 523.25f));
+        // Won: up a major arpeggio to a ringing chord. Lost: down through A minor, low and slow.
+        matchWon = Make("Match Won", rate, 1.2f, t =>
+            Chime(t, 523.25f) + Chime(t - 0.09f, 659.25f) + Chime(t - 0.18f, 783.99f)
+            + Ring(t - 0.27f, 1046.5f) + Ring(t - 0.27f, 783.99f) * 0.7f + Ring(t - 0.27f, 659.25f) * 0.6f);
+        matchLost = Make("Match Lost", rate, 1.3f, t =>
+            Chime(t, 440f) + Chime(t - 0.16f, 349.23f) + Ring(t - 0.32f, 220f) * 1.2f + Ring(t - 0.32f, 261.63f) * 0.8f + Ring(t - 0.32f, 329.63f) * 0.6f);
     }
 
     private static float Tap(float t, float start, float end, float length, float attack, float decay)
@@ -167,6 +197,13 @@ public class MenuAudio : MonoBehaviour
     {
         if (t < 0f) return 0f;
         return 0.35f * Mathf.Sin(2f * Mathf.PI * frequency * t) * Mathf.Exp(-t * 20f) * Mathf.Clamp01(t / 0.012f);
+    }
+
+    // A held note that rings out, for the end of the result stings
+    private static float Ring(float t, float frequency)
+    {
+        if (t < 0f) return 0f;
+        return 0.3f * Mathf.Sin(2f * Mathf.PI * frequency * t) * Mathf.Exp(-t * 3f) * Mathf.Clamp01(t / 0.012f);
     }
 
     private static AudioClip Make(string name, int rate, float length, System.Func<float, float> wave)

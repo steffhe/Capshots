@@ -7,9 +7,9 @@ using Fusion;
 public partial class Manager
 {
     // Sent by the host when a player dies, so everyone can show it in the kill feed.
-    // killer is -1 when nobody gets the kill.
+    // killer is -1 when nobody gets the kill. extras: KillStreaks.FirstBloodFlag and PaybackFlag.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts)
+    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts, byte extras)
     {
         int me = LocalActor;
         // The killer's drone looks happy for a moment
@@ -41,6 +41,10 @@ public partial class Manager
         {
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} ENDED {ChatUI.Escape(GetPlayerName(victim))}'S STREAK OF {endedStreak}");
         }
+        bool firstBlood = counts && byOther && (extras & KillStreaks.FirstBloodFlag) != 0;
+        bool payback = counts && byOther && (extras & KillStreaks.PaybackFlag) != 0;
+        if (firstBlood && killer != me) FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} DREW <color={UITheme.Hex(UITheme.Warning)}>FIRST BLOOD</color>");
+        if (payback && victim == me) FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(killer))} GOT PAYBACK");
 
         if (killer == me && victim != me)
         {
@@ -51,16 +55,19 @@ public partial class Manager
                 Summary.Kill(weapon, headshot);
                 // The biggest thing that happened is called out in the middle of the screen
                 string multiName = KillStreaks.MultiKillName(multiKill);
-                string callout = streakName ?? multiName ?? (shutdown ? "SHUTDOWN" : null);
+                string callout = KillStreaks.Headline(streakName, multiName, firstBlood, shutdown, payback);
                 if (callout != null)
                 {
+                    string victimName = ChatUI.Escape(GetPlayerName(victim));
                     string detail = streakName != null ? $"{streak} KILL STREAK"
                         : multiName != null ? $"{multiKill} ELIMINATIONS"
-                        : $"ENDED {ChatUI.Escape(GetPlayerName(victim))}'S STREAK OF {endedStreak}";
+                        : firstBlood ? "THE MATCH'S FIRST KILL"
+                        : shutdown ? $"ENDED {victimName}'S STREAK OF {endedStreak}"
+                        : $"GOT BACK AT {victimName}";
                     FeedbackUI.Callout(callout, detail, streakName == null && multiName != null ? multiKill : 1);
                 }
 
-                int bonus = KillStreaks.BonusXp(multiKill, streak) + (shutdown ? KillStreaks.ShutdownXp : 0);
+                int bonus = KillStreaks.BonusXp(multiKill, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
                 killXp = xpPerKill + bonus + (headshot ? xpCapshotBonus : 0);
                 string reason = callout ?? "KILL";
                 if (headshot) reason = callout == null ? "CAPSHOT" : "CAPSHOT + " + callout;
@@ -111,6 +118,7 @@ public partial class Manager
         int team = GetTeam(actor);
         string color = team >= 0 ? TeamHex(team) : (actor == LocalActor ? "#ffd84a" : "#dddddd");
         ChatUI.AddMessage(GetPlayerName(actor), color, message);
+        if (actor != LocalActor) GameSfx.Play2D(GameSfx.Chat, 0.025f);
     }
 
     // Host only, every second: measure everyone's round trip time for the scoreboard

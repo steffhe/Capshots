@@ -54,6 +54,7 @@ public partial class Manager
         if (resumed)
         {
             ShowMessage(HasStateAuthority ? "YOU'RE THE HOST NOW" : "NEW HOST: THE MATCH GOES ON", PopupQueue.Kind.Urgent);
+            GameSfx.Play2D(GameSfx.Alert, 0.024f);
             return;
         }
         introRoutine = StartCoroutine(IntroBanner());
@@ -203,7 +204,9 @@ public partial class Manager
         introRoutine = null;
         GameObject intro = GameObject.Find(HudPaths.MapIntro);
         if (intro != null) Destroy(intro);
-        // The end music is made while everyone is frozen on the banner, ready for the awards
+        // The final stretch's music stops; the end music is made while everyone is frozen on the
+        // banner, ready for the awards
+        MatchMusic.Stop();
         MatchMusic.Prepare();
 
         // Keep the final score visible, then give everyone the same replay slot.
@@ -233,11 +236,11 @@ public partial class Manager
             StopReplay();
         }
         showingFinalPlay = false;
-        MenuAudio.MatchFinished();
 
         string kicker, title, subtitle;
         Color titleColor;
         DescribeResult(timeUp, out kicker, out title, out titleColor, out subtitle);
+        MenuAudio.MatchFinished(localOutcome);
 
         // 1. Frozen in place: drain the colour and show the result over the match
         endVolume = CreateEndVolume();
@@ -292,7 +295,9 @@ public partial class Manager
             {
                 activeAwardsStage = AwardStage.Create(AwardEntries(), mapcam.GetComponentInChildren<Camera>(), MatchCanvas);
                 black.transform.SetAsLastSibling();
-                MatchMusic.PlayVictory();
+                // The victory loop for winners; the mellower menu loop for everyone else
+                if (localOutcome > 0) MatchMusic.PlayVictory();
+                else MatchMusic.PlayMenu();
                 yield return FadeImage(black, 1f, 0f, AwardsFadeIn);
                 yield return activeAwardsStage.Play(slotEnd - CutFadeTime);
                 yield return FadeImage(black, 0f, 1f, CutFadeTime);
@@ -357,8 +362,18 @@ public partial class Manager
         NetworkSession.Leave();
     }
 
+    // How the match went for the local player (DescribeResult): 1 won or tied for the top, -1 lost,
+    // 0 neither (a draw, nobody scored). Picks the result sting and the awards' music.
+    private int localOutcome;
+
     // The banner's words for the local player
     private void DescribeResult(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
+    {
+        DescribeResultText(timeUp, out kicker, out title, out color, out subtitle);
+        localOutcome = title == "VICTORY" || title == "TIED FOR 1ST" ? 1 : title == "DRAW" || title == "MATCH OVER" ? 0 : -1;
+    }
+
+    private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
         kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;

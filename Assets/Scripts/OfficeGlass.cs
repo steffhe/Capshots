@@ -59,6 +59,8 @@ public class OfficeGlass : MonoBehaviour
     private bool instanceShards;
 
     private static AudioClip crackClip, shatterClip;
+    // Measured like PlayerSounds' levels (A-weighted, against the sniper shot): a shatter -3 dB, a crack -9
+    private const float ShatterVolume = 0.24f, CrackVolume = 0.25f;
     private static Texture2D crackTexture;
     private static readonly RaycastHit[] hits = new RaycastHit[16];
 
@@ -199,11 +201,11 @@ public class OfficeGlass : MonoBehaviour
         if (state == Broken)
         {
             Shatter(pane.data);
-            AudioSource.PlayClipAtPoint(ShatterClip(), pane.data.center, 0.9f);
+            GameSfx.PlayAt(ShatterClip(), pane.data.center, ShatterVolume, 70f, Random.Range(0.95f, 1.05f));
         }
         else if (state == Cracked)
         {
-            AudioSource.PlayClipAtPoint(CrackClip(), pane.data.center, 0.6f);
+            GameSfx.PlayAt(CrackClip(), pane.data.center, CrackVolume, 45f, Random.Range(0.95f, 1.08f));
         }
     }
 

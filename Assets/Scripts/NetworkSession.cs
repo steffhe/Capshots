@@ -354,7 +354,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Manager.ClearHostMigration();
 
         // The connection dropped mid-match: the menu offers to go straight back in
-        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason))
+        // (not after being removed for being away: Manager.Idle.cs)
+        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason) && !Manager.KickedForIdle)
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;

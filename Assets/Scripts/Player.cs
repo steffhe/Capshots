@@ -101,6 +101,10 @@ public class Player : NetworkBehaviour
     // The gun's hover drift: time along its slow loop, and how far it trails behind the movement
     private float hoverCounter;
     private Vector2 weaponTrail;
+    // When this body spawned (the local gun is raised into view), how far into its sprint pose the
+    // gun is (0 to 1), and the colour a warp in or out is drawn in
+    private float spawnedAt = -10f, sprintPose;
+    private Color warpColor = Color.white;
     private Manager manager;
     private Weapon weapon;
     internal Weapon OwnWeapon => weapon;
@@ -213,6 +217,7 @@ public class Player : NetworkBehaviour
     public int ActorId => Object != null && Object.IsValid ? Owner.PlayerId : -1;
     public int currentHealth => Object != null && Object.IsValid ? Health : maxHealth;
     public bool IsCrouched => Object != null && Object.IsValid && Crouched;
+    public bool IsSliding => Object != null && Object.IsValid && Sliding;
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
     public bool IsDead => Object != null && Object.IsValid && Dead;
     // Killed during the tick being simulated: its gun still fires this tick (a trade), nothing after
@@ -433,10 +438,20 @@ public class Player : NetworkBehaviour
             Transform design = standingCollider != null ? standingCollider.transform.parent : null;
             hoverVisuals = HoverVisuals.Attach(this, design, bodyBottom, standingCollider != null ? standingCollider.layer : gameObject.layer);
         }
+
+        // Warping in (a respawn, or everyone at the start of the match); not the bodies already there
+        // when this machine joins
+        warpColor = capColor;
+        spawnedAt = Time.time;
+        if (IsProtected && Time.timeSinceLevelLoad > 2f) WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, true);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        // Gone without dying (left the match, a bot making way, the start-of-match respawn), while the
+        // match goes on: warping out. Not when the session closes (no state) or the match is over.
+        if (hasState && !Dead && manager != null && !manager.Ending && !manager.MatchOver)
+            WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, false);
         if (Local == this)
         {
             Local = null;
@@ -471,10 +486,28 @@ public class Player : NetworkBehaviour
         InputRules.Sanitize(ref input.Move, ref input.Yaw, ref input.Pitch, look != null ? look.maxAngle : 90f);
         if (HasStateAuthority)
         {
+            // Playing, not away from the keyboard (Manager.Idle.cs): compared with this body's last
+            // input, so a new body's first input isn't taken for a turn of the view
+            if (manager != null && lastInputTick >= 0 && IdleRules.IsActivity(input.Move.x, input.Move.y,
+                    Mathf.DeltaAngle(lastInput.Yaw, input.Yaw), input.Pitch - lastInput.Pitch, AnyPlayerButton(input.Buttons)))
+                manager.MarkActive(Owner);
             lastInput = input;
             lastInputTick = Runner.Tick.Raw;
         }
         return true;
+    }
+
+    // Any button the player pressed themselves (not StartingForm, which their game sets on its own)
+    private static readonly InputButton[] PlayerButtons =
+    {
+        InputButton.Jump, InputButton.Sprint, InputButton.Crouch, InputButton.Slide, InputButton.Fire,
+        InputButton.Aim, InputButton.Reload, InputButton.Grenade, InputButton.Snatch,
+    };
+
+    private static bool AnyPlayerButton(NetworkButtons buttons)
+    {
+        foreach (InputButton b in PlayerButtons) if (buttons.IsSet(b)) return true;
+        return false;
     }
 
     // Host only: a player's last input and the tick it was for, to bridge a tick whose input is missing
@@ -1078,8 +1111,12 @@ public class Player : NetworkBehaviour
         playerProfile = new ProfileData(name, manager.GetPlayerLevel(ActorId), 0, 150f, 150f);
     }
 
+    private const float SpawnRaiseTime = 0.4f;
+
     // The gun floats in front of you instead of bobbing with footsteps: a slow drift in a figure of eight,
-    // trailing a little behind your movement and tilting as you strafe. Much smaller while aiming.
+    // trailing a little behind your movement and tilting as you strafe. Much smaller while aiming. It's
+    // raised into view on spawning and carried lower, canted across the body, while sprinting.
+
     private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
     {
         float dt = Time.deltaTime;
@@ -1089,16 +1126,34 @@ public class Player : NetworkBehaviour
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
 
         float trailAmount = Sliding ? 0.06f : isSprinting ? 0.045f : Crouched ? 0.015f : 0.03f;
-        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, dt * 4f);
+        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, LookRules.Ease(4f, dt));
         // Moving forward pulls the gun back and slightly down; strafing slides it the other way
         Vector3 trail = new Vector3(-weaponTrail.x, -Mathf.Abs(weaponTrail.y) * 0.4f, -weaponTrail.y);
 
         // The gun rides the drone's hover cushion: it dips on landing and settles (the camera doesn't
         // move, so aiming is unaffected)
         float cushion = hoverVisuals != null ? hoverVisuals.Suspension * 0.6f : 0f;
-        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * cushion;
-        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, dt * 8f);
-        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, Quaternion.Euler(0f, 0f, -hmove * 3f * aimAdjust), dt * 6f);
+
+        // Sprinting carries the gun lower and canted across the body, out of the way
+        bool sprintPosed = isSprinting && !weapon.isAiming && !Sliding;
+        sprintPose = Mathf.MoveTowards(sprintPose, sprintPosed ? 1f : 0f, dt / (sprintPosed ? 0.18f : 0.12f));
+        float sprint = Mathf.SmoothStep(0f, 1f, sprintPose);
+
+        // A new life: the gun comes up into view from below (not with reduced motion)
+        float raise = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.time - spawnedAt) / SpawnRaiseTime);
+
+        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * cushion
+            + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise;
+        Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise, -14f * sprint, -hmove * 3f * aimAdjust + 10f * sprint);
+        if (raise > 0f)
+        {
+            // Straight to the raise's own curve, rather than easing after it
+            weaponParent.localPosition = target;
+            weaponParent.localRotation = pose;
+            return;
+        }
+        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(8f, dt));
+        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(6f, dt));
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly
@@ -1113,6 +1168,8 @@ public class Player : NetworkBehaviour
             foreach (DroneBody drone in drones) if (drone != null) drone.Hit();
             if (!IsLocal)
             {
+                // The body rocks with the hit (the shell only: hitboxes barely move with the lean)
+                if (hoverVisuals != null) hoverVisuals.Jolt(Random.insideUnitCircle.normalized, Mathf.Clamp01((shownHealth - health) / 40f));
                 Vector3 at = transform.position + Vector3.up * Random.Range(0f, 0.6f) + Random.insideUnitSphere * 0.2f;
                 KillSpark.SpawnSmall(at, Random.onUnitSphere, Color.white, 4);
             }

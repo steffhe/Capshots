@@ -2,10 +2,11 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, off by default): a small
+// An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, on by default): a small
 // square radar centred on you that turns with your view, with teammates (team modes) and dropped caps
 // (Cap Grab) as dots, Domination's points as lettered badges in the owner's colour, pinned to the edge when they're out of its range (HudRules.RadarPoint). Enemies
-// appear for three seconds after firing, from Weapon's host-confirmed reveal timer. No camera or
+// appear for three seconds after firing, from Weapon's host-confirmed reveal timer, with a ring pinging out
+// from them as they show up; a cap about to vanish flickers. No camera or
 // render texture: a few images on a canvas of their own, moved only while it's
 // shown. Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
 // every peer, from Manager.Update; reads state only.
@@ -20,6 +21,11 @@ public partial class Manager
     private readonly List<Image> minimapDots = new List<Image>();
     private RectTransform minimapPointLayer;
     private Image[] minimapPoints;
+    // Enemies on the radar and since when (for the ping), and the ping rings
+    private readonly Dictionary<Player, float> minimapSeenAt = new Dictionary<Player, float>();
+    private readonly HashSet<Player> minimapSeenNow = new HashSet<Player>();
+    private readonly List<Image> minimapPings = new List<Image>();
+    private const float MinimapPingTime = 0.6f;
 
     // Every frame, from Update
     private void UpdateMinimap()
@@ -43,6 +49,8 @@ public partial class Manager
         UpdateMinimapPoints(origin, yaw, half);
 
         int me = LocalActor;
+        int pings = 0;
+        minimapSeenNow.Clear();
         foreach (Player other in Player.All)
         {
             if (other == null || other == local || other.Object == null || !other.Object.IsValid || other.IsDead) continue;
@@ -52,7 +60,22 @@ public partial class Manager
                 Weapon weapon = other.OwnWeapon;
                 if (weapon == null || !weapon.RevealedOnMinimap) continue;
             }
-            PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, teammate ? UITheme.HudAccent : UITheme.Opponent, false);
+            Vector2 at = PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, teammate ? UITheme.HudAccent : UITheme.Opponent, false);
+            if (teammate) continue;
+            minimapSeenNow.Add(other);
+            if (!minimapSeenAt.TryGetValue(other, out float seenAt)) minimapSeenAt[other] = seenAt = Time.unscaledTime;
+            float age = Time.unscaledTime - seenAt;
+            if (age < MinimapPingTime && HudFeedback.DecorativeMotion) PlaceMinimapPing(pings++, at, UITheme.Opponent, age / MinimapPingTime);
+        }
+        if (minimapSeenAt.Count > minimapSeenNow.Count)
+        {
+            List<Player> gone = null;
+            foreach (Player p in minimapSeenAt.Keys) if (!minimapSeenNow.Contains(p)) (gone ??= new List<Player>()).Add(p);
+            if (gone != null) foreach (Player p in gone) minimapSeenAt.Remove(p);
+        }
+        for (int i = pings; i < minimapPings.Count; i++)
+        {
+            if (minimapPings[i].gameObject.activeSelf) minimapPings[i].gameObject.SetActive(false);
         }
         if (IsCapGrab)
         {
@@ -62,7 +85,10 @@ public partial class Manager
                 if (cap == null) continue;
                 Vector3 at = cap.Pivot != null ? cap.Pivot.position : cap.BasePosition;
                 bool ours = cap.OwnerActor == LocalActor || SameTeam(cap.OwnerActor, LocalActor);
-                PlaceMinimapDot(used++, at - origin, yaw, half, ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor), true);
+                Color capColor = ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor);
+                // Flickering like the cap itself as it's about to vanish
+                if (cap.Expiring && Mathf.Repeat(Time.time * 6f, 1f) < 0.35f) capColor.a = 0.3f;
+                PlaceMinimapDot(used++, at - origin, yaw, half, capColor, true);
             }
         }
         for (int i = used; i < minimapDots.Count; i++)
@@ -71,7 +97,28 @@ public partial class Manager
         }
     }
 
-    private void PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap)
+    // A ring growing and fading from where an enemy just appeared; k is 0 to 1 through the ping
+    private void PlaceMinimapPing(int index, Vector2 at, Color color, float k)
+    {
+        while (minimapPings.Count <= index)
+        {
+            Image created = UITheme.NewImage("Ping", minimapField, Color.white, 0f);
+            created.sprite = UITheme.Ring;
+            created.type = Image.Type.Simple;
+            created.raycastTarget = false;
+            created.rectTransform.anchorMin = created.rectTransform.anchorMax = created.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            minimapPings.Add(created);
+        }
+        Image ping = minimapPings[index];
+        float size = MinimapDotSize * Mathf.Lerp(1f, 3.2f, 1f - (1f - k) * (1f - k));
+        ping.rectTransform.sizeDelta = new Vector2(size, size);
+        ping.rectTransform.anchoredPosition = at;
+        color.a = 0.9f * (1f - k);
+        ping.color = color;
+        if (!ping.gameObject.activeSelf) ping.gameObject.SetActive(true);
+    }
+
+    private Vector2 PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap)
     {
         while (minimapDots.Count <= index)
         {
@@ -90,10 +137,11 @@ public partial class Manager
         }
         float size = cap ? MinimapDotSize + 4f : MinimapDotSize;
         dot.rectTransform.sizeDelta = new Vector2(size, size);
-        color.a = atEdge ? 0.55f : 1f;
+        color.a *= atEdge ? 0.55f : 1f;
         dot.color = color;
         dot.rectTransform.anchoredPosition = p;
         if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
+        return p;
     }
 
     // Domination: A, B and C under the dots, in the owner's colour (dark while neutral)

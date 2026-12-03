@@ -377,6 +377,17 @@ public class Weapon : NetworkBehaviour
                     float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
                     if (GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience)) StartReload();
                     else if (gun.burst != 1) FireQueue = TickTimer.CreateFromSeconds(Runner, autoSwapPatience + Runner.DeltaTime);
+                    // A click on an empty gun waiting for its refill: an empty click for the shooter
+                    if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward)
+                    {
+                        GameSfx.Play2D(GameSfx.DryFire, 0.08f);
+                        // and a small twitch of the gun (Sway and the position elasticity bring it back)
+                        if (currentWeapon != null)
+                        {
+                            currentWeapon.transform.Rotate(1.2f, 0f, 0.8f);
+                            currentWeapon.transform.position += currentWeapon.transform.forward * 0.01f;
+                        }
+                    }
                 }
                 else if (gun.burst == 2)
                 {
@@ -431,7 +442,7 @@ public class Weapon : NetworkBehaviour
         }
 
         //weapon position elasticity
-        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, Time.deltaTime * 4f);
+        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, LookRules.Ease(4f, Time.deltaTime));
     }
     // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
     // free to grab. Checked again whenever the gun model is rebuilt.
@@ -908,6 +919,7 @@ public class Weapon : NetworkBehaviour
         // Through a scope the view is zoomed in, so the same shake would look several times bigger
         float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(gun.scopeFov / GameSettings.Fov) : 1f;
         look.FireKick(gun.shake * zoom, gun.fovPunch * zoom);
+        Rumble.Shot(gun);
     }
 
     // A bot's shot, on the host. Bots have no input authority, so the usual "skip the shooter's own
@@ -1057,6 +1069,7 @@ public class Weapon : NetworkBehaviour
         {
             punchFrame = Time.frameCount;
             look.Punch(headshot || snatch ? 2.2f : 1.3f);
+            Rumble.Pulse(headshot || snatch ? 0.7f : 0.5f, 0.6f, 0.18f);
         }
     }
     private int punchFrame = -1;
@@ -1355,7 +1368,7 @@ public class Weapon : NetworkBehaviour
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
 
         Transform target = aiming ? stateAds : stateHip;
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, Time.deltaTime * loadout[EquippedIndex].aimSpeed);
+        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, LookRules.Ease(loadout[EquippedIndex].aimSpeed, Time.deltaTime));
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
@@ -1372,6 +1385,7 @@ public class Weapon : NetworkBehaviour
         if (hitWorld && !BoundaryField.Ripple(endPoint))
         {
             ShotEffects.Mark(bulletholePrefab, endPoint, hitNormal);
+            GameSfx.Impact(endPoint, surface);
             // Each form's own spray (a few per shotgun pellet, so a blast isn't a fountain)
             ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks, surface);
         }
@@ -1383,6 +1397,9 @@ public class Weapon : NetworkBehaviour
         }
 
         if (!first) return;
+
+        // Someone else's shot passing close by: a whiz
+        if (!HasInputAuthority && lineRend != null) GameSfx.NearMiss(lineRend.transform.position, endPoint);
 
         PlayerSounds sounds = Sounds;
         if (sounds != null) sounds.PlayShot(gun);

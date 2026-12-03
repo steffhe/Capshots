@@ -3,7 +3,8 @@ using UnityEngine;
 // A cap lying where a player died in Cap Grab (Manager.CapGrab.cs): their own hat, in their colour,
 // hovering low and turning slowly over a pool of light on the floor. The ring round it on the floor
 // marks where to step to take it and drains like a clock as its time runs out; a see-through, glowing
-// column of light (BeaconPillar) rises from it so it can be found from across the map. It blinks for its last few seconds, then vanishes. Every
+// column of light (BeaconPillar) rises from it so it can be found from across the map. It blinks (and ticks) for its last few seconds, then vanishes.
+// It chimes as it lands, when it's taken and as it vanishes (GameSfx, in the world). Every
 // client makes its own copy when the host says a cap dropped; the host decides who takes it.
 // On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and drifts
 // down to where it rests (the same path on every machine, Core/CapFlight). It can be taken in the
@@ -37,6 +38,9 @@ public class CapPickup : MonoBehaviour
     public Vector3 BasePosition { get; private set; }
     // The hat itself, e.g. for the death camera to watch it fly
     public Transform Pivot => pivot;
+    // Seconds until it vanishes (infinite in the shooting range); it blinks for the last BlinkTime
+    public float SecondsLeft => float.IsInfinity(expiresAt) ? float.PositiveInfinity : expiresAt - Time.time;
+    public bool Expiring => SecondsLeft <= BlinkTime;
     // Down where it can be taken (always, unless it was shot off a head and is still flying)
     public bool Landed => Time.time >= landsAt;
     // Can be taken: landed, or flying for at least CatchDelay
@@ -52,6 +56,8 @@ public class CapPickup : MonoBehaviour
     // How much of the ring is drawn (the time left), so it's only rebuilt when that changes
     private int ringShown = -1;
     private float lifetime;
+    // The last whole second ticked in the blinking countdown
+    private int tickedSecond = -1;
     private static Material markerMaterial;
     private float markerSize;
     private Light glow;
@@ -228,6 +234,7 @@ public class CapPickup : MonoBehaviour
         ring.enabled = markerSize > 0f;
         DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
+        GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.034f, 35f);
         Destroy(gameObject, CollectTime);
     }
 
@@ -263,6 +270,7 @@ public class CapPickup : MonoBehaviour
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
             beam.SetVisible(true);
+            GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
         float landedFor = time - landsAt;
         // Landing: the ring springs out a little past its size and settles, with a flash of light
@@ -282,6 +290,7 @@ public class CapPickup : MonoBehaviour
 
         if (time >= expiresAt)
         {
+            GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.025f, 40f);
             Destroy(gameObject);
             return;
         }
@@ -292,6 +301,12 @@ public class CapPickup : MonoBehaviour
 
         // Blink faster and faster in its last seconds
         float left = expiresAt - time;
+        // A tick each second while it blinks
+        if (left <= BlinkTime)
+        {
+            int second = Mathf.CeilToInt(left);
+            if (second != tickedSecond) { tickedSecond = second; GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
+        }
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
         foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
         if (glow != null) glow.enabled = visible;

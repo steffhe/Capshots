@@ -33,7 +33,8 @@ public class SettingsMenu : MenuPanel
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
     private Text xSensCaption, stickCaption;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
-    private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
+    private Button vsyncButton;
+    private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
@@ -408,6 +409,7 @@ public class SettingsMenu : MenuPanel
         }, true);
         invertButton = SwitchSetting(page, "INVERT Y", null, GameSettings.InvertY, v => GameSettings.InvertY = v);
         shakeButton = SwitchSetting(page, "CAMERA EFFECTS", "Screen shake and the view widening with speed", GameSettings.ScreenShake, v => GameSettings.ScreenShake = v);
+        vibrationButton = SwitchSetting(page, "CONTROLLER VIBRATION", "Shots, kills, hits and blasts", GameSettings.ControllerVibration, v => GameSettings.ControllerVibration = v);
     }
 
     // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion
@@ -446,6 +448,8 @@ public class SettingsMenu : MenuPanel
                 });
             }, false);
         }
+        if (GameSettings.HasVSync)
+            vsyncButton = SwitchSetting(page, "VSYNC", "Off: less input lag, but the picture may tear", GameSettings.VSync, v => GameSettings.VSync = v);
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
 
@@ -507,7 +511,7 @@ public class SettingsMenu : MenuPanel
         hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
-        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates and dropped caps; never opponents", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
+        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -613,7 +617,9 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(crosshairSizeSlider, GameSettings.CrosshairSize, Percent);
         UITheme.SetSwitchState(invertButton, GameSettings.InvertY);
         UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
+        UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
+        if (vsyncButton != null) UITheme.SetSwitchState(vsyncButton, GameSettings.VSync);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
         UITheme.SetSwitchState(crosshairTicksButton, GameSettings.CrosshairTicks);

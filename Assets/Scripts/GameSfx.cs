@@ -1,0 +1,436 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
+// FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
+// blips (chat, players joining, ready), awards, impacts and near misses, and the loading screen's loop.
+// Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
+// PlayAt places a sound in the world with the same soft fall-off as PlayerSounds' foley, scaled to a
+// chosen range. Clips are made on first use, so no audio files need to be imported.
+public static class GameSfx
+{
+    private const int Rate = 44100;
+    private const int PoolSize = 16;
+
+    private static GameObject host;
+    private static AudioSource ui;
+    private static AudioSource[] pool;
+    private static int nextPooled;
+    private static readonly Dictionary<int, AnimationCurve> rolloffs = new Dictionary<int, AnimationCurve>();
+    // Impacts this frame: a shotgun blast is 8 pellets, a couple of impact sounds are plenty
+    private static int impactFrame = -1, impactsThisFrame;
+    private static float lastWhizAt = -10f;
+    private static AudioListener listener;
+
+    #region Playing
+
+    // An interface cue, not placed in the world. Follows the effects volume (the listener's).
+    public static void Play2D(AudioClip clip, float volume, float pitch = 1f)
+    {
+        if (clip == null || !EnsureHost()) return;
+        ui.pitch = pitch;
+        ui.PlayOneShot(clip, volume);
+    }
+
+    // A sound at a point in the world, full within 2 m and fading out completely by maxDistance
+    public static void PlayAt(AudioClip clip, Vector3 position, float volume, float maxDistance = 45f, float pitch = 1f)
+    {
+        if (clip == null || !EnsureHost()) return;
+        AudioSource source = pool[nextPooled];
+        // Prefer one that has finished; otherwise the oldest goes
+        for (int i = 0; i < PoolSize; i++)
+        {
+            AudioSource candidate = pool[(nextPooled + i) % PoolSize];
+            if (!candidate.isPlaying) { source = candidate; nextPooled = (nextPooled + i) % PoolSize; break; }
+        }
+        nextPooled = (nextPooled + 1) % PoolSize;
+        source.transform.position = position;
+        source.maxDistance = maxDistance;
+        source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff(maxDistance));
+        source.pitch = pitch;
+        source.clip = clip;
+        source.volume = volume;
+        source.Play();
+    }
+
+    // A looping world source for something that stays put (a capture point's hum), owned by the caller
+    public static AudioSource NewLoop(GameObject owner, AudioClip clip, float maxDistance)
+    {
+        AudioSource source = owner.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.loop = true;
+        source.clip = clip;
+        source.volume = 0f;
+        source.spatialBlend = 1f;
+        source.dopplerLevel = 0f;
+        source.rolloffMode = AudioRolloffMode.Custom;
+        source.maxDistance = maxDistance;
+        source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff(maxDistance));
+        return source;
+    }
+
+    // A shot ending on scenery: a crack off hard surfaces, a duller thud off plaster and dirt
+    public static void Impact(Vector3 point, ShotEffects.Surface surface)
+    {
+        if (impactFrame != Time.frameCount) { impactFrame = Time.frameCount; impactsThisFrame = 0; }
+        if (++impactsThisFrame > 2) return;
+        bool soft = surface == ShotEffects.Surface.Plaster || surface == ShotEffects.Surface.Dirt;
+        PlayAt(soft ? ImpactSoft : ImpactHard, point, soft ? 0.07f : 0.075f, 35f, Random.Range(0.9f, 1.12f));
+    }
+
+    // Someone else's shot passing close by the listener: a whiz where it passed nearest
+    public static void NearMiss(Vector3 from, Vector3 to)
+    {
+        if (Time.time - lastWhizAt < 0.08f) return;
+        Vector3? ear = ListenerPosition();
+        if (!ear.HasValue) return;
+        Vector3 line = to - from;
+        float length = line.magnitude;
+        if (length < 4f) return;
+        Vector3 dir = line / length;
+        float along = Vector3.Dot(ear.Value - from, dir);
+        // Not from right beside the shooter, and not a shot that ended on (or in front of) the listener
+        if (along < 3f || along > length - 1f) return;
+        Vector3 nearest = from + dir * along;
+        float distance = Vector3.Distance(nearest, ear.Value);
+        if (distance > 2.5f) return;
+        lastWhizAt = Time.time;
+        float closeness = 1f - distance / 2.5f;
+        PlayAt(Whiz, nearest, 0.015f + 0.023f * closeness, 12f, Random.Range(0.92f, 1.1f));
+    }
+
+    private static Vector3? ListenerPosition()
+    {
+        if (listener == null || !listener.isActiveAndEnabled)
+        {
+            listener = null;
+            foreach (AudioListener l in Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (l.enabled) { listener = l; break; }
+            }
+        }
+        return listener != null ? listener.transform.position : (Vector3?)null;
+    }
+
+    // Scene-local: made in the scene that first needs it and gone with it
+    private static bool EnsureHost()
+    {
+        if (host != null) return true;
+        host = new GameObject("Game Sfx");
+        ui = host.AddComponent<AudioSource>();
+        ui.playOnAwake = false;
+        ui.spatialBlend = 0f;
+        pool = new AudioSource[PoolSize];
+        for (int i = 0; i < PoolSize; i++)
+        {
+            GameObject go = new GameObject("World Sfx " + i);
+            go.transform.SetParent(host.transform, false);
+            AudioSource s = go.AddComponent<AudioSource>();
+            s.playOnAwake = false;
+            s.spatialBlend = 1f;
+            s.dopplerLevel = 0f;
+            s.rolloffMode = AudioRolloffMode.Custom;
+            pool[i] = s;
+        }
+        nextPooled = 0;
+        return true;
+    }
+
+    // PlayerSounds' foley curve stretched to maxDistance: full within 2 m, then falling off like a
+    // real sound (about -5 dB at a quarter of the range), easing to silence over its last third
+    internal static AnimationCurve Rolloff(float maxDistance)
+    {
+        int key = Mathf.RoundToInt(maxDistance);
+        if (rolloffs.TryGetValue(key, out AnimationCurve cached)) return cached;
+        float reference = maxDistance / 4.5f;
+        System.Func<float, float> volume = d =>
+            1f / (1f + Mathf.Pow(Mathf.Max(0f, d - 2f) / reference, 1.5f))
+            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(maxDistance * 0.66f, maxDistance, d)));
+        const int steps = 30;
+        Keyframe[] keys = new Keyframe[steps + 1];
+        for (int i = 0; i <= steps; i++)
+        {
+            float x = (float)i / steps;
+            float d = x * maxDistance;
+            const float h = 0.05f;
+            float lo = Mathf.Max(0f, d - h);
+            float slope = (volume(d + h) - volume(lo)) / (d + h - lo) * maxDistance;
+            keys[i] = new Keyframe(x, volume(d), slope, slope);
+        }
+        AnimationCurve curve = new AnimationCurve(keys);
+        rolloffs[key] = curve;
+        return curve;
+    }
+
+    #endregion
+
+    #region Clips
+
+    // Makes every clip ahead of time, one a frame, so none is synthesized in the middle of a fight
+    public static System.Collections.IEnumerator Prewarm()
+    {
+        System.Func<AudioClip>[] all =
+        {
+            () => Tick, () => TickFinal, () => Go, () => TimeWarning, () => ClockTick, () => MatchPointUs, () => MatchPointThem,
+            () => LeadTaken, () => LeadLost, () => Alert, () => Respawn, () => ShieldDown, () => Slide, () => AimIn, () => AimOut,
+            () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
+            () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
+            () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
+            () => Leave, () => ReadyOn, () => ReadyOff, () => Award,
+        };
+        foreach (System.Func<AudioClip> make in all)
+        {
+            make();
+            yield return null;
+        }
+    }
+
+    private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, leadTaken, leadLost, alert;
+    private static AudioClip respawn, shieldDown, slide, aimIn, aimOut, scopeIn, scopeOut, dryFire, heartbeat;
+    private static AudioClip impactHard, impactSoft, whiz;
+    private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
+    private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
+    private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
+
+    // Match flow
+    public static AudioClip Tick => tick ??= Make("Countdown Tick", 0.07f, t => Tone(t, 1250f) * Decay(t, 70f) + Tone(t, 2500f) * Decay(t, 140f) * 0.3f);
+    public static AudioClip TickFinal => tickFinal ??= Make("Countdown Tick Final", 0.16f, t => (Tone(t, 1870f) + Tone(t, 2805f) * 0.35f) * Decay(t, 28f));
+    // FIGHT!: a rush of air rising into a bright A major chord over a thump
+    public static AudioClip Go => go ??= MakeNoisy("Go", 0.95f, 5, (t, n, f) =>
+    {
+        float rush = f.Band(n, 0.05f + 0.25f * Mathf.Clamp01(t / 0.18f), 0.4f) * 2.5f * Mathf.Clamp01(t / 0.15f) * Decay(Mathf.Max(0f, t - 0.15f), 10f);
+        float chordAt = 0.12f;
+        float chord = 0f;
+        if (t > chordAt)
+        {
+            float c = t - chordAt;
+            foreach (float f0 in new[] { 440f, 554.37f, 659.25f, 880f }) chord += Buzz(c, f0, 0.3f);
+            chord *= 0.25f * Mathf.Clamp01(c / 0.015f) * Decay(c, 3.2f);
+        }
+        float thump = Tone(t - chordAt, 65f) * (t > chordAt ? Decay(t - chordAt, 18f) : 0f);
+        return rush + chord + thump * 0.7f;
+    });
+    // A minute (or 30 seconds) left: two firm beeps
+    public static AudioClip TimeWarning => timeWarning ??= Make("Time Warning", 0.5f, t =>
+        Beep(t, 0f, 0.14f, 880f) + Beep(t, 0.2f, 0.14f, 880f));
+    // The last ten seconds: a wooden tick
+    public static AudioClip ClockTick => clockTick ??= Make("Clock Tick", 0.06f, t => (Tone(t, 1600f) * 0.7f + Tone(t, 820f) * 0.5f) * Decay(t, 85f));
+    public static AudioClip MatchPointUs => matchPointUs ??= Make("Match Point", 0.8f, t =>
+        Note(t, 0f, 659.25f, 14f) + Note(t, 0.09f, 783.99f, 14f) + Note(t, 0.18f, 987.77f, 3.5f) + Note(t, 0.18f, 1318.5f, 4f) * 0.5f);
+    public static AudioClip MatchPointThem => matchPointThem ??= Make("Enemy Match Point", 0.75f, t =>
+    {
+        float v = 0f;
+        for (int i = 0; i < 4; i++) v += Beep(t, i * 0.17f, 0.12f, i % 2 == 0 ? 523.25f : 392f);
+        return v;
+    });
+    public static AudioClip LeadTaken => leadTaken ??= Make("Lead Taken", 0.4f, t => Note(t, 0f, 783.99f, 16f) + Note(t, 0.08f, 1174.7f, 7f));
+    public static AudioClip LeadLost => leadLost ??= Make("Lead Lost", 0.45f, t => Note(t, 0f, 587.33f, 14f) + Note(t, 0.1f, 392f, 6f));
+    // Something that needs attention (a new host): three quick beeps
+    public static AudioClip Alert => alert ??= Make("Alert", 0.45f, t => Beep(t, 0f, 0.07f, 1100f) + Beep(t, 0.12f, 0.07f, 1100f) + Beep(t, 0.24f, 0.12f, 1320f));
+
+    // The player
+    // Materialising: a rising sweep with a sparkle of noise, settling on a soft ping
+    public static AudioClip Respawn => respawn ??= MakeNoisy("Respawn", 0.85f, 13, (t, n, f) =>
+    {
+        float x = Mathf.Clamp01(t / 0.55f);
+        float sweep = Mathf.Sin(f.Phase(Mathf.Lerp(180f, 900f, x * x))) * Mathf.Clamp01(t / 0.05f) * (t < 0.55f ? 0.5f + 0.5f * x : Decay(t - 0.55f, 18f));
+        float sparkle = (n - f.Low(n, 0.3f)) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.6f)) * 0.5f;
+        float ping = t > 0.5f ? (Tone(t - 0.5f, 1760f) + Tone(t - 0.5f, 2640f) * 0.4f) * Decay(t - 0.5f, 9f) * 0.6f : 0f;
+        return sweep * 0.6f + sparkle + ping;
+    });
+    // Spawn protection gone: a glassy shimmer falling away
+    public static AudioClip ShieldDown => shieldDown ??= MakeNoisy("Shield Down", 0.4f, 17, (t, n, f) =>
+        Mathf.Sin(f.Phase(Mathf.Lerp(1400f, 480f, Mathf.Sqrt(t / 0.4f)))) * Decay(t, 7f) * (0.75f + 0.25f * Tone(t, 31f)) + (n - f.Low(n, 0.2f)) * Decay(t, 40f) * 0.4f);
+    // A slide: the hover field scraping along the floor
+    public static AudioClip Slide => slide ??= MakeNoisy("Slide", 0.55f, 19, (t, n, f) =>
+    {
+        float env = Mathf.Clamp01(t / 0.025f) * Decay(t, 4.5f);
+        float scrape = f.Band(n, 0.18f, 0.03f) * 4f * (0.8f + 0.2f * Tone(t, 37f));
+        return (scrape + Tone(t, 90f) * 0.4f) * env;
+    });
+    public static AudioClip AimIn => aimIn ??= MakeNoisy("Aim In", 0.1f, 23, (t, n, f) => f.Band(n, 0.3f, 0.05f) * 2.5f * Mathf.Clamp01(t / 0.01f) * Decay(t, 45f) + Tone(t, 760f) * Decay(t, 70f) * 0.4f);
+    public static AudioClip AimOut => aimOut ??= MakeNoisy("Aim Out", 0.1f, 29, (t, n, f) => f.Band(n, 0.25f, 0.05f) * 2.5f * Mathf.Clamp01(t / 0.01f) * Decay(t, 50f) + Tone(t, 560f) * Decay(t, 70f) * 0.35f);
+    // The scope: a small servo whirring as the lens zooms, then a click
+    public static AudioClip ScopeIn => scopeIn ??= MakeNoisy("Scope In", 0.26f, 31, (t, n, f) =>
+        Mathf.Sin(f.Phase(Mathf.Lerp(420f, 950f, t / 0.2f))) * 0.35f * (t < 0.2f ? Mathf.Clamp01(t / 0.02f) : 0f) * (0.7f + 0.3f * Tone(t, 60f))
+        + (t > 0.2f ? (n * 0.6f + Tone(t, 2600f)) * Decay(t - 0.2f, 120f) : 0f));
+    public static AudioClip ScopeOut => scopeOut ??= MakeNoisy("Scope Out", 0.22f, 37, (t, n, f) =>
+        Mathf.Sin(f.Phase(Mathf.Lerp(900f, 380f, t / 0.18f))) * 0.3f * (t < 0.18f ? Mathf.Clamp01(t / 0.01f) : 0f) * (0.7f + 0.3f * Tone(t, 60f))
+        + (n * 0.5f + Tone(t, 1900f)) * Decay(t, 140f) * 0.8f);
+    // Trying to fire with no energy: an empty click and a little fizzle
+    public static AudioClip DryFire => dryFire ??= MakeNoisy("Dry Fire", 0.16f, 41, (t, n, f) =>
+        (n * 0.7f + Tone(t, 3100f) * 0.4f) * Decay(t, 260f) + Mathf.Sin(f.Phase(Mathf.Lerp(620f, 200f, t / 0.16f))) * Decay(t, 22f) * 0.35f);
+    // Low health: lub-dub, with harmonics over the 60 Hz thump so small speakers can still play it
+    public static AudioClip Heartbeat => heartbeat ??= Make("Heartbeat", 0.42f, t => Thump(t, 0f, 1f) + Thump(t, 0.16f, 0.7f));
+
+    // Combat
+    public static AudioClip ImpactHard => impactHard ??= MakeNoisy("Impact Hard", 0.2f, 43, (t, n, f) =>
+        (n - f.Low(n, 0.15f)) * Decay(t, 110f) * 0.9f + Tone(t, 2450f) * Decay(t, 38f) * 0.25f + Mathf.Sin(f.Phase(Mathf.Lerp(900f, 280f, t / 0.12f))) * Decay(t, 30f) * 0.3f);
+    public static AudioClip ImpactSoft => impactSoft ??= MakeNoisy("Impact Soft", 0.2f, 47, (t, n, f) =>
+        f.Low(n, 0.08f) * 4f * Mathf.Clamp01(t / 0.002f) * Decay(t, 32f) + Tone(t, 120f + 60f * Decay(t, 40f)) * Decay(t, 28f) * 0.5f);
+    public static AudioClip Whiz => whiz ??= MakeNoisy("Whiz", 0.32f, 53, (t, n, f) =>
+    {
+        float env = Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.3f)), 2f) * (t < 0.12f ? 1f : Decay(t - 0.12f, 5f));
+        return (f.Band(n, 0.35f, 0.12f) * 3f + Mathf.Sin(f.Phase(Mathf.Lerp(1500f, 700f, t / 0.3f))) * 0.35f) * env;
+    });
+
+    // Cap Grab
+    public static AudioClip CapLand => capLand ??= Make("Cap Land", 0.45f, t =>
+        Tone(t, 90f) * Mathf.Clamp01(t / 0.003f) * Decay(t, 30f) * 0.6f + (Tone(t, 1318.5f) + Tone(t, 1975.5f) * 0.5f) * Mathf.Clamp01(t / 0.004f) * Decay(t, 8f) * 0.5f);
+    public static AudioClip CapTick => capTick ??= Make("Cap Tick", 0.08f, t => Tone(t, 2100f) * Decay(t, 60f));
+    public static AudioClip CapVanish => capVanish ??= MakeNoisy("Cap Vanish", 0.45f, 59, (t, n, f) =>
+        Mathf.Sin(f.Phase(Mathf.Lerp(1600f, 300f, Mathf.Sqrt(t / 0.45f)))) * Decay(t, 6f) * 0.6f + (n - f.Low(n, 0.25f)) * Decay(t, 12f) * 0.35f);
+    public static AudioClip CapCollected => capCollected ??= MakeNoisy("Cap Collected", 0.32f, 61, (t, n, f) =>
+        Mathf.Sin(f.Phase(Mathf.Lerp(600f, 1700f, Mathf.Clamp01(t / 0.12f)))) * Mathf.Clamp01(t / 0.004f) * Decay(t, 11f) * 0.6f + n * Decay(t, 80f) * 0.3f);
+    // Your cap taken: three falling notes
+    public static AudioClip CapLost => capLost ??= Make("Cap Lost", 0.65f, t =>
+        BuzzNote(t, 0f, 783.99f, 12f) + BuzzNote(t, 0.11f, 622.25f, 12f) + BuzzNote(t, 0.22f, 523.25f, 5f));
+    public static AudioClip CapSaved => capSaved ??= Make("Cap Saved", 0.4f, t => Note(t, 0f, 659.25f, 14f) + Note(t, 0.08f, 987.77f, 7f));
+
+    // Domination
+    public static AudioClip PointCaptured => pointCaptured ??= Make("Point Captured", 1f, t =>
+    {
+        float v = Note(t, 0f, 523.25f, 16f) + Note(t, 0.07f, 659.25f, 16f) + Note(t, 0.14f, 783.99f, 16f);
+        if (t > 0.21f)
+        {
+            float c = t - 0.21f;
+            v += (Buzz(c, 523.25f, 0.4f) + Buzz(c, 783.99f, 0.4f) + Buzz(c, 1046.5f, 0.4f)) * 0.3f * Mathf.Clamp01(c / 0.01f) * Decay(c, 3f);
+        }
+        return v;
+    });
+    public static AudioClip TeamCapture => teamCapture ??= Make("Team Capture", 0.5f, t => Note(t, 0f, 523.25f, 14f) * 0.8f + Note(t, 0.09f, 783.99f, 7f) * 0.8f);
+    public static AudioClip PointLost => pointLost ??= Make("Point Lost", 0.75f, t => BuzzNote(t, 0f, 392f, 9f) + BuzzNote(t, 0.16f, 311.13f, 3.5f));
+    public static AudioClip PointAttack => pointAttack ??= Make("Point Under Attack", 0.6f, t =>
+    {
+        float v = 0f;
+        for (int i = 0; i < 4; i++) v += Beep(t, i * 0.13f, 0.09f, i % 2 == 0 ? 880f : 660f) * 0.8f;
+        return v;
+    });
+    // Loops for the point being taken (pitch rises with the capture) and contested (a sour beating)
+    public static AudioClip CaptureLoop => captureLoop ??= Make("Capture Loop", 1f, t =>
+        (Tone(t, 220f) * 0.5f + Tone(t, 330f) * 0.3f + Tone(t, 660f) * 0.12f) * (0.65f + 0.35f * Tone(t, 8f)), edges: false);
+    public static AudioClip ContestedLoop => contestedLoop ??= Make("Contested Loop", 1f, t =>
+        (Buzz(t, 300f, 0.5f) + Buzz(t, 318f, 0.5f)) * 0.5f * (0.55f + 0.45f * Mathf.Sign(Tone(t, 12f))), edges: false);
+
+    // Social and results
+    public static AudioClip Chat => chat ??= Make("Chat", 0.09f, t => Tone(t, Mathf.Lerp(1500f, 1850f, t / 0.09f)) * Mathf.Clamp01(t / 0.004f) * Decay(t, 40f));
+    public static AudioClip Join => join ??= Make("Join", 0.22f, t => Note(t, 0f, 880f, 30f) + Note(t, 0.07f, 1318.5f, 18f));
+    public static AudioClip Leave => leave ??= Make("Leave", 0.22f, t => Note(t, 0f, 1318.5f, 30f) + Note(t, 0.07f, 880f, 18f));
+    public static AudioClip ReadyOn => readyOn ??= Make("Ready", 0.2f, t => Note(t, 0f, 1046.5f, 30f) + Note(t, 0.06f, 1568f, 18f));
+    public static AudioClip ReadyOff => readyOff ??= Make("Not Ready", 0.2f, t => Note(t, 0f, 783.99f, 30f) + Note(t, 0.06f, 587.33f, 18f));
+    // An award card: a bright bell chord with a sparkle running up over it
+    public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
+    {
+        float v = 0f;
+        foreach (float f0 in new[] { 783.99f, 987.77f, 1174.7f, 1568f }) v += (Tone(t, f0) + Tone(t, f0 * 2.76f) * 0.15f) * 0.25f;
+        v *= Mathf.Clamp01(t / 0.006f) * Decay(t, 4f);
+        int ping = Mathf.FloorToInt(t / 0.06f);
+        if (ping < 4)
+        {
+            float pt = t - ping * 0.06f;
+            v += Tone(pt, 2093f * (1f + ping * 0.25f)) * Decay(pt, 25f) * 0.2f;
+        }
+        return v + (n - f.Low(n, 0.3f)) * Decay(t, 25f) * 0.15f;
+    });
+    // Under the loading screen: a slow, quiet A minor pad. Four seconds whose tones all fit whole
+    // cycles into it, so it loops without a click.
+    public static AudioClip LoadingLoop => loadingLoop ??= Make("Loading Loop", 4f, t =>
+    {
+        float breathe = 0.75f + 0.25f * Tone(t, 0.5f);
+        float pad = Tone(t, 110f) * 0.35f + Tone(t, 110.25f) * 0.25f + Tone(t, 164.75f) * 0.2f + Tone(t, 220f) * 0.18f + Tone(t, 261.75f) * 0.14f * (0.5f + 0.5f * Tone(t, 0.25f)) + Tone(t, 329.5f) * 0.1f * (0.5f - 0.5f * Tone(t, 0.25f));
+        return pad * breathe;
+    }, edges: false);
+
+    #endregion
+
+    #region Synthesis
+
+    // Filter state for one clip being made, plus the integrated phase for sweeps
+    private class Filters
+    {
+        private float low1, low2, band1, band2, phase;
+        public float Low(float x, float k) { low1 += (x - low1) * k; return low1; }
+        // The difference of two low-passes: noise in a band between them
+        public float Band(float x, float fast, float slow)
+        {
+            band1 += (x - band1) * fast;
+            band2 += (x - band2) * slow;
+            return band1 - band2;
+        }
+        public float Phase(float frequency) { phase += 2f * Mathf.PI * frequency / Rate; return phase; }
+    }
+
+    private static AudioClip Make(string name, float length, System.Func<float, float> wave, bool edges = true)
+        => Build(name, length, edges, 0, (t, n, f) => wave(t));
+
+    private static AudioClip MakeNoisy(string name, float length, int seed, System.Func<float, float, Filters, float> wave)
+        => Build(name, length, true, seed, wave);
+
+    // Same peak level (0.9) as the other synthesized sounds, so the play volume alone sets how loud it is
+    private static AudioClip Build(string name, float length, bool edges, int seed, System.Func<float, float, Filters, float> wave)
+    {
+        int samples = Mathf.CeilToInt(length * Rate);
+        float[] data = new float[samples];
+        System.Random rng = new System.Random(seed);
+        Filters filters = new Filters();
+        float peak = 0f;
+        for (int i = 0; i < samples; i++)
+        {
+            float t = (float)i / Rate;
+            float noise = (float)rng.NextDouble() * 2f - 1f;
+            float edge = edges ? Mathf.Clamp01(i / 32f) * Mathf.Clamp01((samples - i) / 256f) : 1f;
+            data[i] = (float)System.Math.Tanh(wave(t, noise, filters)) * edge;
+            peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+        }
+        if (peak > 0f)
+        {
+            float gain = 0.9f / peak;
+            for (int i = 0; i < samples; i++) data[i] *= gain;
+        }
+        AudioClip clip = AudioClip.Create(name, samples, 1, Rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    private static float Thump(float t, float at, float level)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, 60f + 20f * Decay(c, 30f)) + Tone(c, 120f) * 0.5f + Tone(c, 240f) * 0.2f) * Mathf.Clamp01(c / 0.004f) * Decay(c, 24f) * level;
+    }
+
+    private static float Tone(float t, float frequency) => Mathf.Sin(2f * Mathf.PI * frequency * t);
+    private static float Decay(float t, float speed) => Mathf.Exp(-t * speed);
+
+    // A sine with a squarer, buzzier edge (buzz 0 = pure)
+    private static float Buzz(float t, float frequency, float buzz)
+    {
+        float sine = Tone(t, frequency);
+        return (sine + buzz * (float)System.Math.Tanh(4f * sine)) / (1f + buzz);
+    }
+
+    // A bright plucked note from 'at', with its octave on top
+    private static float Note(float t, float at, float frequency, float decay)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, frequency) + Tone(c, frequency * 2f) * 0.25f) * Mathf.Clamp01(c / 0.004f) * Decay(c, decay) * 0.5f;
+    }
+
+    private static float BuzzNote(float t, float at, float frequency, float decay)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return Buzz(c, frequency, 0.6f) * Mathf.Clamp01(c / 0.005f) * Decay(c, decay) * 0.5f;
+    }
+
+    // A held, square-ish beep from 'at' for 'length' seconds
+    private static float Beep(float t, float at, float length, float frequency)
+    {
+        if (t < at || t > at + length) return 0f;
+        float c = t - at;
+        return Buzz(c, frequency, 0.5f) * Mathf.Clamp01(c / 0.004f) * Mathf.Clamp01((length - c) / 0.01f) * 0.5f;
+    }
+
+    #endregion
+}

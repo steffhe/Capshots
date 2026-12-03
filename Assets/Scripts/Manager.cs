@@ -121,7 +121,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (NetworkSession.IsPractice(Runner) && gameObject.scene.path == RangeScenePath) BuildRange();
         InitializeUI();
         BuildDominationPoints();
+        ResetIdleKick();
         MenuAudio.Create(playMusic: false);
+        // The match's sound effects, made one a frame now rather than on first use mid-fight
+        StartCoroutine(GameSfx.Prewarm());
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
         if (mapcam != null && !InRange)
@@ -232,6 +235,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateDomination();
         UpdateMinimap();
         UpdateLobby();
+        UpdateMatchMusic();
+        UpdateScoreStripMotion();
 
         if (state == GameState.Ending) return;
 
@@ -353,6 +358,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         int time = Mathf.Max(0, currentMatchTime);
         timer.text = ClockLabel;
+        TimerCues(time);
 
         // The countdown to the start in the accent colour; the last 30 seconds of a timed match in
         // amber and the last 10 in red, each second giving the clock a little pulse
@@ -444,6 +450,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         RefreshMyStats();
         AnnounceGunGameStep();
         AnnounceTeam();
+        RosterCues();
     }
 
     public string GetPlayerName(int actor)
@@ -597,6 +604,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             Heartbeat = TickTimer.CreateFromSeconds(Runner, 1f);
             if (!InRange) TimerStep();
             UpdatePings();
+            CheckIdle();
         }
 
         SpawnWaitingPlayers();
@@ -642,6 +650,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 {
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
                     streaks.Clear();
+                    lastKillers.Clear();
+                    firstBloodTaken = false;
                     awardCounts.Clear();
                     departedPlayers.Clear();
                     RPC_DepartedGone(0);
@@ -732,9 +742,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Kills and deaths during warmup and the countdown don't count
         int multiKill = 0, streak = 0, endedStreak = 0;
+        byte extras = 0;
         bool counts = State == GameState.Playing;
         if (counts)
         {
+            extras = KillEvents(victim, killer);
             ChangeStats(victim, 0, 1);
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores, and a cap snatched
             // from behind scores at once (Manager.CapGrab.cs). In Gun Game gun kills move you up the ladder,
@@ -745,12 +757,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
-            CountForAwards(killer, victim, weaponName, headshot, streak);
+            CountForAwards(killer, victim, weaponName, headshot, streak, (extras & KillStreaks.PaybackFlag) != 0);
             if (replay != null) lastKillReplay = replay;
         }
 
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
-            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts);
+            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras);
 
         ScheduleSpawn(victim, true);
         ScoreCheck();
@@ -765,6 +777,39 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         public float lastKillAt;
     }
     private readonly Dictionary<PlayerRef, StreakCount> streaks = new Dictionary<PlayerRef, StreakCount>();
+
+    // Host only: who last killed each player (for payback), and whether the match has had its first
+    // kill. Cleared when the match starts, like the streaks; neither is carried through a host
+    // migration (the new host counts first blood as taken once anyone has died).
+    private readonly Dictionary<PlayerRef, PlayerRef> lastKillers = new Dictionary<PlayerRef, PlayerRef>();
+    private bool firstBloodTaken;
+
+    // Host only, for a kill that counts: KillStreaks' FirstBloodFlag and PaybackFlag for it
+    private byte KillEvents(PlayerRef victim, PlayerRef killer)
+    {
+        bool byOther = killer.IsRealPlayer && killer != victim;
+        if (!byOther) return 0;
+        byte extras = 0;
+        if (!firstBloodTaken && resumed)
+        {
+            foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            {
+                if (entry.Value.Deaths > 0) { firstBloodTaken = true; break; }
+            }
+        }
+        if (!firstBloodTaken)
+        {
+            firstBloodTaken = true;
+            extras |= KillStreaks.FirstBloodFlag;
+        }
+        if (lastKillers.TryGetValue(killer, out PlayerRef theirKiller) && theirKiller == victim)
+        {
+            extras |= KillStreaks.PaybackFlag;
+            lastKillers.Remove(killer);
+        }
+        lastKillers[victim] = killer;
+        return extras;
+    }
 
     // The killer's multi-kill and streak after this kill (0 if there's no killer), and the streak the
     // victim had, which this death ends
@@ -912,6 +957,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
                     ShowMessage("FIGHT!");
+                    GameSfx.Play2D(GameSfx.Go, 0.092f);
                     Summary.Reset();
                 }
                 StartPlayTime();
@@ -924,7 +970,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     public bool ShowDisconnected(ShutdownReason reason)
     {
         if (matchEnded) return false;
-        ShowMessage(IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH", PopupQueue.Kind.Urgent);
+        string message = KickedForIdle ? "REMOVED FOR BEING AWAY"
+            : IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH";
+        ShowMessage(message, PopupQueue.Kind.Urgent);
+        GameSfx.Play2D(GameSfx.Alert, 0.024f);
         return true;
     }
 

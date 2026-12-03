@@ -44,6 +44,8 @@ public class FeedbackUI : MonoBehaviour
     private Font font;
     private RectTransform root;
     private bool combatSuppressed;
+    // Combat sounds are off (the match is ending: final replay, banner and results)
+    public static bool CombatQuiet => Instance != null && Instance.combatSuppressed;
 
     private Image damageFlash;
     private float flashAlpha;
@@ -333,7 +335,8 @@ public class FeedbackUI : MonoBehaviour
             ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(fraction * 2f));
         }
 
-        ui.Play(ui.hurtClip, 0.43f);
+        ui.Play(ui.hurtClip, 0.478f);
+        Rumble.Pulse(0.3f + 0.6f * Mathf.Clamp01(fraction * 2f), 0.2f, 0.2f);
     }
 
     // The local player's health, 0 to 1, every frame while they're alive
@@ -387,7 +390,7 @@ public class FeedbackUI : MonoBehaviour
             float level = Mathf.Lerp(0.8f, 1.2f, pendingStrength);
             Play(pendingHead ? headshotClip : hitClip, (pendingHead ? 0.142f : 0.136f) * level);
         }
-        else Play(shieldClip, 0.14f);
+        else Play(shieldClip, 0.211f);
 
         pendingHit = pendingHead = pendingKill = pendingCapshotKill = pendingShield = pendingSnatch = false;
         pendingStrength = 0f;
@@ -396,8 +399,8 @@ public class FeedbackUI : MonoBehaviour
     private void PlayKillSound(bool capshot)
     {
         lastKillSoundAt = Time.unscaledTime;
-        if (capshot) Play(capshotKillClip, 0.42f);
-        else Play(killClip, 0.32f);
+        if (capshot) Play(capshotKillClip, 0.218f);
+        else Play(killClip, 0.179f);
     }
 
     // The host's kill feed says the local player got a kill. A Capshot names the victim and XP in the
@@ -448,8 +451,8 @@ public class FeedbackUI : MonoBehaviour
     // A multi-kill or streak for the local player: a dark card with 'stars' gold sparkles (0 for none)
     // over the title and an optional detail line. gold false is the interface's blue, for progress
     // (Gun Game's next form) rather than an achievement. Pops in, holds and fades; a new one replaces
-    // the last.
-    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true)
+    // the last. sound false: the caller plays its own cue (GameSfx).
+    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -484,7 +487,7 @@ public class FeedbackUI : MonoBehaviour
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = ui.StartCoroutine(ui.ShowCallout());
-        ui.Play(ui.calloutClip, 0.3f);
+        if (sound) ui.Play(ui.calloutClip, 0.121f);
     }
 
     // The start countdown: "GET READY" over the seconds left, popping on each new second. seconds 0 or
@@ -504,6 +507,8 @@ public class FeedbackUI : MonoBehaviour
         if (seconds == ui.countdownShown && ui.countdownCard.gameObject.activeSelf) return;
         ui.countdownShown = seconds;
         ui.countdownValue.text = seconds.ToString();
+        // A tick each second, sharper for the last three
+        ui.Play(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, seconds <= 3 ? 0.076f : 0.098f);
         ui.countdownPop = 0f;
         ui.countdownCard.gameObject.SetActive(true);
     }
@@ -570,7 +575,7 @@ public class FeedbackUI : MonoBehaviour
     public static void LevelUp()
     {
         if (Instance == null) return;
-        Instance.StartCoroutine(Instance.PlayLater(Instance.levelUpClip, 0.5f, 0.25f));
+        Instance.StartCoroutine(Instance.PlayLater(Instance.levelUpClip, 0.211f, 0.25f));
     }
 
     private IEnumerator PlayLater(AudioClip clip, float clipVolume, float delay)
@@ -583,7 +588,7 @@ public class FeedbackUI : MonoBehaviour
     public static void AwardShown()
     {
         if (Instance == null) return;
-        Instance.Play(Instance.killClip, 0.22f);
+        Instance.Play(GameSfx.Award, 0.099f);
     }
 
     // Local player picked up ammo
@@ -605,7 +610,8 @@ public class FeedbackUI : MonoBehaviour
     public static void Died()
     {
         if (Instance == null || Instance.combatSuppressed) return;
-        Instance.Play(Instance.deathClip, 0.3f);
+        Instance.Play(Instance.deathClip, 0.266f);
+        Rumble.Pulse(0.9f, 0.3f, 0.7f);
     }
 
     // The death screen until respawning. killerName is null when nobody else got the kill; then
@@ -1029,7 +1035,11 @@ public class FeedbackUI : MonoBehaviour
         lowHealthShown = Mathf.MoveTowards(lowHealthShown, lowTarget, Time.deltaTime * 2f);
         if (lowHealthShown > 0f)
         {
+            float before = pulsePhase;
             pulsePhase += Time.deltaTime * Mathf.Lerp(1.2f, 2.3f, lowHealthShown);
+            // A heartbeat just ahead of each pulse's peak (at every half phase), louder as health drops
+            if (Mathf.Floor(before - 0.4f) != Mathf.Floor(pulsePhase - 0.4f) && !combatSuppressed)
+                Play(GameSfx.Heartbeat, 0.25f + 0.48f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
             edge.a = lowHealthShown * (0.15f + 0.22f * beat);
