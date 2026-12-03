@@ -1,6 +1,7 @@
 // Outbreak phases, difficulty, standard (10-wave) or Endless runs, deterministic enemy composition
 // with Patient Zero every fifth wave, and survivor recovery. Run progression (scrap, upgrades) is in
-// Manager.CoopUpgrades.cs. Enemies have their own network prefab and never consume player or bot slots.
+// Manager.CoopUpgrades.cs; sectioned maps' doors, section spawns, Workshop and boss arena in
+// Manager.CoopMap.cs. Enemies have their own network prefab and never consume player or bot slots.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -40,7 +41,7 @@ public partial class Manager
         infectedPrefab = Resources.Load<NetworkObject>(InfectedDrone.ResourceName);
         if (infectedPrefab == null)
             Debug.LogError("Outbreak: Infected Drone network prefab is missing. Reimport Assets/Editor/OutbreakSetup.cs.");
-        BotNavigation.Build(spawnPoints);
+        BotNavigation.Build(CoopNavigationPoints());
     }
 
     private void TickCoop()
@@ -76,6 +77,7 @@ public partial class Manager
             pendingInfectedRestore = null;
         }
         InfectedAlive = InfectedDrone.All.Count;
+        ApplyCoopDoors();
         if (OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat)
         {
             EndMatch();
@@ -98,6 +100,7 @@ public partial class Manager
             InfectedSpawnIndex = 0;
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
+            if (InfectedRules.IsBossWave(OutbreakWave)) OpenBossDoors();
             return;
         }
         if (OutbreakPhase != CoopPhase.WaveActive) return;
@@ -126,10 +129,11 @@ public partial class Manager
         List<InfectedKind> composition = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty);
         for (int i = 0; i < count; i++)
         {
-            if (!TryInfectedSpawn(out Vector3 position)) break;
             InfectedKind kind = InfectedSpawnIndex < composition.Count
                 ? composition[InfectedSpawnIndex]
                 : InfectedKind.Standard;
+            Vector3 position;
+            if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position)) break;
             int health = kind == InfectedKind.PatientZero
                 ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty);
@@ -185,7 +189,7 @@ public partial class Manager
         float best = float.MinValue;
         bool found = false;
         // Existing spawn markers, snapped to the same walkable mesh used by competitive bots.
-        foreach (Transform point in spawnPoints)
+        foreach (Transform point in InfectedSpawnPoints())
         {
             if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
             bool occupied = false;
@@ -287,6 +291,7 @@ public partial class Manager
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
+        UpdateCoopMap();
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
         string label = OutbreakPhase == CoopPhase.Preparing
@@ -371,6 +376,7 @@ public partial class Manager
         saved.coopSpawnIndex = InfectedSpawnIndex;
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPreparationLeft = CoopDeadline.RemainingTime(Runner) ?? 0f;
+        saved.coopDoors = OpenDoors;
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
@@ -413,6 +419,7 @@ public partial class Manager
         InfectedSpawnIndex = saved.coopSpawnIndex;
         CoopSquadSize = saved.coopSquadSize;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, saved.coopPreparationLeft);
+        OpenDoors = saved.coopDoors;
         pendingInfectedRestore = saved.infected;
         returningSurvivors = saved.coopSurvivors;
         returningCoopPlayers = saved.coopPlayers;

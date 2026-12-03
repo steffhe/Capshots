@@ -1,7 +1,8 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
 // boss free picks, Chain Reaction bursts, upgrade effects on damage against infected and the one solo
-// self-revive. Everyone: the upgrade picker (Ready key or the pause menu during preparation), scrap and
+// self-revive. Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
+// Workshop terminal on maps that have one, Manager.CoopMap.cs), scrap and
 // chain feedback, and saved Outbreak records and challenges. Scrap and upgrades live in PlayerStats, so
 // they follow rejoining and host migration; chain and multi-kill windows are host-local and restart.
 using System.Collections.Generic;
@@ -31,7 +32,7 @@ public partial class Manager
     private int upgradeHintWave = -1;
     private int availableWave = -1, availableScrap;
     private long availableUpgrades;
-    private bool availableFree, availableResult;
+    private bool availableFree, availablePowered, availableResult;
     private int recordedCoopWave = -1;
     private bool recordedCoopRun;
 
@@ -61,39 +62,42 @@ public partial class Manager
         if (HasStateAuthority) SoloReviveUsed = true;
     }
 
-    // Whether this player may pick now: during preparation, once per preparation for scrap, or with a
-    // boss's free pick
-    private bool CanPickUpgrade(PlayerStats stats, out bool free)
+    // Whether this player may pick now: during preparation, once per preparation for scrap (at a
+    // Workshop terminal, on maps with one, within slack metres more), or with a boss's free pick anywhere
+    private bool CanPickUpgrade(PlayerRef player, PlayerStats stats, out bool free, float slack, bool checkWorkshop = true)
     {
         free = stats.FreePicks > 0;
         if (!IsCoop || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
-        return free || stats.UpgradeWave != OutbreakWave + 1;
+        if (free) return true;
+        return stats.UpgradeWave != OutbreakWave + 1 && (!checkWorkshop || AtWorkshop(player, slack));
     }
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
         CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()));
 
     // Local: an upgrade can be picked and afforded right now (shows the hint and the pause menu button)
-    public bool LocalUpgradeAvailable
+    public bool LocalUpgradeAvailable => LocalUpgradeReady(true);
+
+    private bool LocalUpgradeReady(bool checkWorkshop)
     {
-        get
-        {
-            if (Object == null || !Object.IsValid || !Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return false;
-            if (!CanPickUpgrade(stats, out bool free)) return false;
-            // Asked every frame during preparation: the offer only changes with these
-            if (availableWave == OutbreakWave && availableUpgrades == stats.Upgrades && availableScrap == stats.Scrap && availableFree == free)
-                return availableResult;
-            availableWave = OutbreakWave;
-            availableUpgrades = stats.Upgrades;
-            availableScrap = stats.Scrap;
-            availableFree = free;
-            availableResult = false;
-            foreach (CoopUpgrade upgrade in OfferFor(stats))
-            {
-                if (free || stats.Scrap >= CoopRules.Cost(upgrade)) availableResult = true;
-            }
+        if (Object == null || !Object.IsValid || !Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return false;
+        if (!CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f, checkWorkshop)) return false;
+        bool powered = PowerRestored;
+        // Asked every frame during preparation: the offer only changes with these
+        if (availableWave == OutbreakWave && availableUpgrades == stats.Upgrades && availableScrap == stats.Scrap
+            && availableFree == free && availablePowered == powered)
             return availableResult;
+        availableWave = OutbreakWave;
+        availableUpgrades = stats.Upgrades;
+        availableScrap = stats.Scrap;
+        availableFree = free;
+        availablePowered = powered;
+        availableResult = false;
+        foreach (CoopUpgrade upgrade in OfferFor(stats))
+        {
+            if (free || stats.Scrap >= UpgradeCost(upgrade)) availableResult = true;
         }
+        return availableResult;
     }
 
     public int LocalScrap => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Scrap : 0;
@@ -105,10 +109,10 @@ public partial class Manager
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         if (!CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
-        if (!CanPickUpgrade(stats, out bool free)) return;
+        if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
         CoopUpgrade choice = (CoopUpgrade)upgrade;
         if (!OfferFor(stats).Contains(choice)) return;
-        int cost = free ? 0 : CoopRules.Cost(choice);
+        int cost = free ? 0 : UpgradeCost(choice);
         if (stats.Scrap < cost) return;
         stats.Scrap -= cost;
         if (free) stats.FreePicks--;
@@ -243,21 +247,21 @@ public partial class Manager
         if (upgradeDialog != null && OutbreakPhase != CoopPhase.Preparing) CloseUpgradePicker();
         if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) return;
         bool available = LocalUpgradeAvailable;
-        if (available && upgradeHintWave != OutbreakWave)
+        if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
         {
             upgradeHintWave = OutbreakWave;
             string key = TouchControls.UsingTouch ? "OPEN THE MENU"
                 : "PRESS " + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready));
-            ShowMessage($"UPGRADE READY  /  {key} TO CHOOSE");
+            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
-        if (available && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+        if (available && promptDoor == null && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
     // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.
     public void OpenUpgradePicker()
     {
         if (upgradeDialog != null || Object == null || !Object.IsValid) return;
-        if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) || !CanPickUpgrade(stats, out bool free)) return;
+        if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) || !CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f)) return;
         List<CoopUpgrade> offer = OfferFor(stats);
         if (offer.Count == 0) return;
         Pause pause = FindAnyObjectByType<Pause>();
@@ -277,7 +281,7 @@ public partial class Manager
         {
             UpgradeDefinition definition = CoopRules.Definition(upgrade);
             int level = CoopRules.Level(stats.Upgrades, upgrade);
-            int cost = free ? 0 : CoopRules.Cost(upgrade);
+            int cost = free ? 0 : UpgradeCost(upgrade);
             string price = free ? "FREE" : $"{cost} SCRAP";
             string rank = level > 0 ? $" {level + 1}" : "";
             string label = $"{definition.Rarity.ToString().ToUpperInvariant()}  ·  {definition.Name}{rank}  ·  {price}\n"

@@ -1,5 +1,6 @@
 // Pure Outbreak run progression: scrap rewards, Capshot Chains, multi-kill bonuses, the run upgrades
-// (packed four bits each into PlayerStats.Upgrades), seeded three-card offers and saved records.
+// (packed four bits each into PlayerStats.Upgrades), seeded three-card offers, sectioned maps' doors,
+// restored power and Workshop reach, and saved records.
 // Shared by the host (which validates every pick and pays every reward), clients' upgrade menu and
 // prediction, and EditMode tests. Upgrade values are sent and saved: append only, never renumber.
 using System;
@@ -67,6 +68,14 @@ public static class CoopRules
     public const float ChainReactionRadius = 3.5f;
     public const int ChainReactionDamage = 320;
     public const float EmergencyRepairHealth = 0.35f;
+    // Sectioned maps (Containment 09): how close a survivor must be to buy a door or use a Workshop
+    // terminal (the host allows a little more, for latency), and upgrade prices once power is restored
+    public const float DoorReach = 3.5f;
+    public const float WorkshopReach = 4f;
+    public const float ReachSlack = 1.5f;
+    public const float PoweredCostScale = 0.8f;
+    // Door ids are bits of a byte (Manager.OpenDoors)
+    public const int MaxDoorId = 7;
 
     private static readonly UpgradeDefinition[] upgrades =
     {
@@ -109,6 +118,17 @@ public static class CoopRules
     }
 
     public static int Cost(CoopUpgrade upgrade) => Cost(Definition(upgrade).Rarity);
+
+    public static int Cost(CoopUpgrade upgrade, bool powered) =>
+        powered ? (int)Math.Round(Cost(upgrade) * PoweredCostScale) : Cost(upgrade);
+
+    public static bool IsDoorOpen(byte open, int door) => door <= 0 || (door <= MaxDoorId && (open & (1 << door)) != 0);
+
+    public static byte OpenDoor(byte open, int door) => door < 1 || door > MaxDoorId ? open : (byte)(open | (1 << door));
+
+    // A scrap door can be bought by a survivor who has the scrap, once
+    public static bool CanBuyDoor(int scrap, int cost, byte open, int door) =>
+        cost > 0 && door >= 1 && door <= MaxDoorId && !IsDoorOpen(open, door) && scrap >= cost;
 
     public static int Level(long packed, CoopUpgrade upgrade)
     {

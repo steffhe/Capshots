@@ -1,4 +1,4 @@
-// Menu-only Outbreak entry points: map (Test Site 07 or Office), difficulty and run length (10 waves
+// Menu-only Outbreak entry points: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves
 // or Endless), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
@@ -11,6 +11,7 @@ public partial class Launcher
     // Maps Outbreak can run on: scene path and display name
     private static readonly string[,] coopMaps =
     {
+        { "Assets/Scenes/Containment 09.unity", "Containment 09" },
         { "Assets/Scenes/Test Site 07.unity", "Test Site 07" },
         { "Assets/Scenes/Office.unity", "Office" },
     };
