@@ -1,0 +1,168 @@
+// Pure Outbreak enemy definitions, difficulty scaling and deterministic wave composition.
+using System;
+using System.Collections.Generic;
+
+public enum CoopDifficulty : byte
+{
+    Normal,
+    Hard
+}
+
+public enum InfectedKind : byte
+{
+    Standard,
+    Rusher,
+    Brute,
+    Sentinel
+}
+
+public enum InfectedAttack : byte
+{
+    Melee,
+    Lunge,
+    Shockwave,
+    Ranged
+}
+
+public struct InfectedDefinition
+{
+    public int Health;
+    public int Damage;
+    public int ThreatCost;
+    public int UnlockWave;
+    public float Speed;
+    public float AttackRange;
+    public float MinimumRange;
+    public float TelegraphSeconds;
+    public float RecoverySeconds;
+    public float LungeSpeed;
+    public float BlastRadius;
+    public InfectedAttack Attack;
+}
+
+public static class InfectedRules
+{
+    private static readonly InfectedDefinition[] definitions =
+    {
+        new InfectedDefinition
+        {
+            Health = 600, Damage = 180, ThreatCost = 1, UnlockWave = 1,
+            Speed = 4.2f, AttackRange = 2.2f, TelegraphSeconds = 0.65f,
+            RecoverySeconds = 0.9f, Attack = InfectedAttack.Melee,
+        },
+        new InfectedDefinition
+        {
+            Health = 460, Damage = 240, ThreatCost = 2, UnlockWave = 3,
+            Speed = 6.8f, AttackRange = 7.5f, TelegraphSeconds = 0.75f,
+            RecoverySeconds = 1.15f, LungeSpeed = 10f, Attack = InfectedAttack.Lunge,
+        },
+        new InfectedDefinition
+        {
+            Health = 1800, Damage = 260, ThreatCost = 4, UnlockWave = 4,
+            Speed = 2.8f, AttackRange = 4.8f, TelegraphSeconds = 1.15f,
+            RecoverySeconds = 1.6f, Attack = InfectedAttack.Shockwave,
+        },
+        new InfectedDefinition
+        {
+            Health = 520, Damage = 160, ThreatCost = 3, UnlockWave = 7,
+            Speed = 2.7f, AttackRange = 18f, MinimumRange = 7f,
+            TelegraphSeconds = 1.25f, RecoverySeconds = 1.65f,
+            BlastRadius = 1.35f, Attack = InfectedAttack.Ranged,
+        },
+    };
+
+    public static InfectedDefinition Definition(InfectedKind kind)
+    {
+        int index = (int)kind;
+        if (index < 0 || index >= definitions.Length) throw new ArgumentOutOfRangeException(nameof(kind));
+        return definitions[index];
+    }
+
+    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f);
+        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.12f : 1f;
+        return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
+    }
+
+    public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f);
+        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.25f : 1f;
+        return Math.Max(1, (int)Math.Ceiling(definition.Damage * waveScale * difficultyScale));
+    }
+
+    public static float Speed(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float waveScale = 1f + Math.Min(0.2f, Math.Max(0, wave - 1) * 0.015f);
+        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.08f : 1f;
+        return definition.Speed * waveScale * difficultyScale;
+    }
+
+    public static float LungeSpeed(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float speed = definition.LungeSpeed;
+        if (speed <= 0f) return 0f;
+        return speed * Speed(kind, wave, difficulty) / definition.Speed;
+    }
+
+    public static float TelegraphSeconds(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float waveScale = Math.Max(0.45f, definition.TelegraphSeconds - Math.Max(0, wave - 1) * 0.01f);
+        return difficulty == CoopDifficulty.Hard ? waveScale * 0.85f : waveScale;
+    }
+
+    public static float RecoverySeconds(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    {
+        InfectedDefinition definition = Definition(kind);
+        float waveScale = Math.Max(0.55f, definition.RecoverySeconds - Math.Max(0, wave - 1) * 0.015f);
+        return difficulty == CoopDifficulty.Hard ? waveScale * 0.82f : waveScale;
+    }
+
+    public static float SpawnInterval(int wave, CoopDifficulty difficulty)
+    {
+        float interval = Math.Max(0.9f, WaveRules.SpawnInterval - Math.Max(0, wave - 1) * 0.025f);
+        return difficulty == CoopDifficulty.Hard ? interval * 0.82f : interval;
+    }
+
+    public static int MaxActive(CoopDifficulty difficulty) =>
+        difficulty == CoopDifficulty.Hard ? 16 : WaveRules.MaxActive;
+
+    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty)
+    {
+        int burst = difficulty == CoopDifficulty.Hard ? 4 : 3;
+        return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
+    }
+
+    public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty)
+    {
+        int remaining = WaveRules.Budget(wave, survivors);
+        if (difficulty == CoopDifficulty.Hard) remaining = (int)Math.Ceiling(remaining * 1.25f);
+
+        List<InfectedKind> composition = new List<InfectedKind>();
+        while (remaining > 0)
+        {
+            int spawnIndex = composition.Count;
+            int roll = (wave * 31 + survivors * 13 + spawnIndex * 37) % 100;
+            InfectedKind kind = InfectedKind.Standard;
+            if (roll >= 90 && wave >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
+            else if (roll >= 75 && wave >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
+            else if (roll >= 50 && wave >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
+
+            int cost = Definition(kind).ThreatCost;
+            if (cost > remaining)
+            {
+                kind = InfectedKind.Standard;
+                cost = Definition(kind).ThreatCost;
+            }
+            composition.Add(kind);
+            remaining -= cost;
+        }
+        return composition;
+    }
+}

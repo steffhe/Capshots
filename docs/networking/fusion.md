@@ -65,11 +65,11 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 
 | Object | `[Networked]` state |
 | --- | --- |
-| `Player` | `Health`, `Crouched`, `Sliding`, `SlideTimer`, `SlideDirection`, `Velocity`, `Grounded`, `Pitch`, `ProtectionTimer`, regen timers, `PreviousButtons`, `Dead`, `DeathTick`, `BotId` (transform via `NetworkTransform`) |
+| `Player` | `Health`, `Crouched`, `Sliding`, `SlideTimer`, `SlideDirection`, `Velocity`, `Grounded`, `Pitch`, `ProtectionTimer`, regen timers, `PreviousButtons`, `Dead`, `DeathTick`, Outbreak `Downed`, `DownedTimer`, `ReviveProgress` and `ReviveTargetActor`, `BotId` (transform via `NetworkTransform`) |
 | `Weapon` | `Equipped` (with `OnChangedRender`), `Energy`, regen/morph/fire/reload/burst timers, `Aiming`, `ShotCount`, minimap reveal timer, starting-form window, grenade count/recharge/throw/cook timers |
 | `Manager` | `State` (`GameState`), `MatchTime`, `Heartbeat`, `Stats` (`NetworkDictionary<PlayerRef, PlayerStats>`, capacity `Manager.MaxPlayers` = 16), `HostPlayer`, `AwardCards`, Domination's `PointOwners` / `PointProgress` / `PointPresence` / `TeamScores` |
-| `Manager` (Outbreak) | `OutbreakPhase`, `OutbreakWave`, `InfectedToSpawn`, `InfectedAlive`, preparation and spawn `TickTimer`s |
-| `InfectedDrone` | `Health`, `AttackTimer`, `Telegraphing`, shove velocity; interpolated `NetworkTransform`. No input authority or player statistics row |
+| `Manager` (Outbreak) | `OutbreakPhase`, `OutbreakWave`, `InfectedToSpawn`, `InfectedAlive`, composition cursor and squad size, preparation and spawn `TickTimer`s |
+| `InfectedDrone` | `Health`, `Kind`, `AttackTimer`, `Telegraphing`, ranged-attack target position, shove velocity; interpolated `NetworkTransform`. No input authority or player statistics row |
 
 `PlayerStats` (in `MatchTypes.cs`) is the synced scoreboard row (name, level, kills, deaths, team, ping, hat, face, ready, cap shots, snatches, denies, captures, zone seconds; new fields go at the end); `PlayerInfo` is the local copy rebuilt when `Stats` changes. The host cleans every name it's sent (`Core/TextRules`) before it goes into `Stats`.
 
@@ -86,7 +86,7 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 
 Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP, departed players' scores) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead.
 
-Outbreak additionally carries its phase, wave, unspent spawn budget, preparation time, living enemies' positions/health/attack timers, and the actor IDs of living survivors. Only those survivors respawn during an active wave; eliminated players still wait for preparation. The new host pauses enemy simulation and wave completion for 12 seconds while peers register. Survivor bodies otherwise use the existing fresh-spawn migration policy; in-flight grenades are not carried. Cross-platform spawning uses the committed, complete enemy prefab (`Resources/Infected Drone.prefab`: NetworkObject, NetworkTransform, InfectedDrone, CharacterController, HitboxRoot, body/head visuals and hitboxes), which Fusion bakes and labels `FusionPrefab` on import. `Editor/OutbreakSetup` regenerates it only if its NetworkObject is missing.
+Outbreak additionally carries its phase, wave, unspawned count, deterministic composition cursor and squad size, preparation time, living enemies' kinds, positions, health, telegraph targets and attack timers, the actor IDs of living survivors, and each downed survivor's remaining bleed-out time. The selected Normal or Hard difficulty persists in the room properties. Only those survivors respawn during an active wave; eliminated players still wait for preparation. The new host pauses enemy simulation and wave completion for 12 seconds while peers register; restored downed timers include that grace period. Survivor bodies otherwise use the existing fresh-spawn migration policy; in-flight grenades are not carried. Cross-platform spawning uses the committed, complete enemy prefab (`Resources/Infected Drone.prefab`: NetworkObject, NetworkTransform, InfectedDrone, CharacterController, HitboxRoot, body/head visuals and hitboxes), which Fusion bakes and labels `FusionPrefab` on import. `Editor/OutbreakSetup` regenerates it only if its NetworkObject is missing.
 
 ## Rejoining after a dropped connection (`Manager.Rejoin`, `NetworkSession.PendingRejoin`)
 

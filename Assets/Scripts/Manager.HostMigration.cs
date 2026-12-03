@@ -29,10 +29,11 @@ public partial class Manager
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
         public CoopPhase coopPhase;
-        public int coopWave, coopRemaining;
+        public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
         public float coopPreparationLeft;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
+        public Dictionary<int, CoopPlayerCarry> coopPlayers;
     }
 
     // Survives the map reloading; read (and cleared) by the next Manager to spawn
@@ -164,11 +165,16 @@ public partial class Manager
     }
 
     // New host: a player registering after a migration gets back the score and team they had
-    private void RestoreReturningPlayer(ref PlayerStats stats, int oldActor)
+    private void RestoreReturningPlayer(ref PlayerStats stats, int oldActor, PlayerRef player)
     {
         if (oldActor < 0 || IsBotActor(oldActor)) return;
         if (!returningPlayers.TryGetValue(oldActor, out PlayerInfo p)) return;
         returningPlayers.Remove(oldActor);
+        if (IsCoop && returningCoopPlayers != null && returningCoopPlayers.TryGetValue(oldActor, out CoopPlayerCarry carry))
+        {
+            pendingCoopPlayerRestore[player] = carry;
+            returningCoopPlayers.Remove(oldActor);
+        }
 
         stats.Kills = p.kills;
         stats.Deaths = p.deaths;
