@@ -2048,7 +2048,7 @@ public class PlayerCap : MonoBehaviour
                     Vector3 across = Point(Mathf.Min(1f, u + 0.002f), t) - Point(Mathf.Max(-1f, u - 0.002f), t);
                     Vector3 forward = Point(u, Mathf.Min(1f, t + 0.002f)) - Point(u, Mathf.Max(0f, t - 0.002f));
                     vertices.Add(Point(u, t) + Vector3.up * (sign * halfThickness));
-                    normals.Add(Vector3.Cross(forward, across).normalized * sign);
+                    normals.Add(SurfaceNormal(forward, across) * sign);
                     uvs.Add(new Vector2((u + 1f) * 0.5f, t));
                 }
             }
@@ -2067,7 +2067,9 @@ public class PlayerCap : MonoBehaviour
             int start = vertices.Count;
             vertices.Add(vertices[first]); vertices.Add(vertices[first + layerSize]);
             vertices.Add(vertices[second]); vertices.Add(vertices[second + layerSize]);
-            for (int i = 0; i < 4; i++) normals.Add(outward);
+            Vector3 edgeNormal = Vector3.Cross(vertices[second] - vertices[first], Vector3.up).normalized;
+            if (Vector3.Dot(edgeNormal, outward) < 0f) edgeNormal = -edgeNormal;
+            for (int i = 0; i < 4; i++) normals.Add(edgeNormal);
             uvs.Add(Vector2.zero); uvs.Add(Vector2.up); uvs.Add(Vector2.right); uvs.Add(Vector2.one);
             Quad(vertices, normals, triangles, start, start + 1, start + 2, start + 3);
         }
@@ -2257,13 +2259,20 @@ public class PlayerCap : MonoBehaviour
         return new Vector3(sin, 0f, cos) * Mathf.Lerp(inner, outer, t) + Vector3.up * (curl * Mathf.Pow(t, b.power));
     }
 
+    // Finite-difference steps are small enough that their cross product can fall below Unity's
+    // normalization threshold even when the directions are perpendicular.
+    private static Vector3 SurfaceNormal(Vector3 along, Vector3 across)
+    {
+        return Vector3.Cross(along.normalized, across.normalized).normalized;
+    }
+
     // The way a brim's top faces at a point (up, or in towards the crown where it curls up)
     private static Vector3 BrimNormal(BrimShape b, float a, float t)
     {
         const float e = 0.002f;
         Vector3 around = BrimPoint(b, a + e, t) - BrimPoint(b, a - e, t);
         Vector3 outward = BrimPoint(b, a, Mathf.Min(1f, t + e)) - BrimPoint(b, a, Mathf.Max(0f, t - e));
-        return Vector3.Cross(outward, around).normalized;
+        return SurfaceNormal(outward, around);
     }
 
     // The way out along a brim's surface towards its edge at a point
