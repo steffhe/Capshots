@@ -20,7 +20,11 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 - Form choice by distance: `ShotgunRange` 9 m, `PistolRange` 18 m, `SniperRange` 40 m thresholds in `BotLogic`.
 - Bot shots use `Weapon.BotRaycast` (no lag-compensation rewind needed on the host).
 - Bots briefly crouch during fights and slide while sprinting between fights or closing on an enemy along a clear stretch of NavMesh. Harder bots use both moves more often. The Shooting Range dummy uses its scripted movement.
-- Bots go for nearby caps in Cap Grab modes and throw grenades at mid range.
+- Bots go for nearby caps in Cap Grab modes (while fighting too, for a cap within 7 m) and throw grenades at mid range.
+- Aim: chest, or the head for a cap shot on a share of targets chosen when the target is picked (`BotLogic.Skill.headAim`: Easy 10%, Normal 25%, Hard 50%; +30% in Cap Grab modes, where only cap shots drop caps; `BotLogic.HeadAimChance`).
+- Hearing: an enemy firing within 30 m (`Weapon.RevealedOnMinimap`) is noticed in any direction, like an attacker.
+- Grenades (`Manager.GrenadeThreat`, host): a bot with a plasma grenade stuck to it sprints at the nearest enemy; Normal and Hard bots sprint clear of one within its blast radius plus 1.5 m (sideways if straight away is blocked).
+- In Domination, a bot fighting on a point its team doesn't fully hold, or holds with an enemy on it (`Manager.PointToHold`), keeps inside 75% of the ring instead of drifting off it.
 - Bots grab at an enemy within snatch reach in front of them, after a reaction delay: always from behind (taking the cap), and a shove from the front about a quarter of the time. Unarmed in Gun Game's last step, they don't shoot or throw and sprint round behind their target instead.
 - In Domination, three times in four when they pick a goal, bots head for the point with the lowest cost (`Manager.DominationGoal`): its distance, 30 m less for their team's point under attack, 60 m more for one their team holds safely, 20 m more per teammate already near it and 12 m less for the point each bot leans to by its id, so a team spreads over the points. They go to a spot inside its ring.
 

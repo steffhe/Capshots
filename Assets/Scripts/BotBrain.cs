@@ -10,8 +10,12 @@ using UnityEngine.AI;
 // tracks), sidesteps, keeps a sensible distance for its gun form and fires when on target, with the odd
 // plasma grenade at mid range, and grabs at enemies within reach (a cap from behind). It briefly
 // ducks during fights and slides along clear approaches.
-// On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt.
-// With the scoped form it holds its ground.
+// On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt,
+// and gets clear of a plasma grenade about to go off nearby. With the scoped form it holds its ground.
+// It goes for the head (a cap shot) now and then, more often the better it is and in Cap Grab, where
+// only cap shots drop caps. It hears enemies firing nearby (Weapon's minimap reveal) and turns to them.
+// One with a grenade stuck to it charges the nearest enemy. While fighting it keeps to a Domination
+// point it's taking or defending, and steps onto a dropped cap close by.
 [DisallowMultipleComponent]
 public class BotBrain : MonoBehaviour
 {
@@ -35,6 +39,10 @@ public class BotBrain : MonoBehaviour
     // The enemy being fought, and since when it has been in sight
     private Player target;
     private float targetSince;
+    // Going for this target's head (a cap shot) rather than its body
+    private bool aimHead;
+    // How far it hears an enemy firing (Weapon.RevealedOnMinimap) and notices them anywhere round it
+    private const float HearingRange = 30f;
     private float fireAllowedAt;
     private float nextScanAt;
     private Vector3 aimOffset;
@@ -159,7 +167,7 @@ public class BotBrain : MonoBehaviour
 
         UpdateTarget(now, eye);
         bool fighting = target != null;
-        float targetDistance = fighting ? Vector3.Distance(eye, AimPoint(target)) : -1f;
+        float targetDistance = fighting ? Vector3.Distance(eye, TargetPoint()) : -1f;
 
         // Gun form for the distance (not too often: changing form takes half a second)
         if (weapon != null && now >= nextGunChangeAt)
@@ -177,7 +185,28 @@ public class BotBrain : MonoBehaviour
         Vector3 moveDirection = Vector3.zero;
         bool sprint = false;
         UpdateRetreat(now);
-        if (retreating)
+        bool grenadeNear = manager.GrenadeThreat(player, out Vector3 grenadeAt, out bool grenadeOnMe);
+        if (grenadeNear && grenadeOnMe)
+        {
+            // Stuck with a plasma grenade: nothing to lose, take someone with it
+            Player victim = target != null ? target : NearestEnemy(player.transform.position);
+            moveDirection = victim != null ? Flat(victim.transform.position - player.transform.position) : Vector3.zero;
+            sprint = moveDirection != Vector3.zero;
+            hasGoal = false;
+        }
+        else if (grenadeNear && skill.tactical)
+        {
+            // One about to go off nearby: get clear (sideways if straight away is blocked)
+            Vector3 feet = player.transform.position + Vector3.up * player.bodyBottom;
+            Vector3 away = Flat(player.transform.position - grenadeAt);
+            if (away == Vector3.zero) away = player.transform.forward;
+            if (!CanStep(feet, away)) away = Vector3.Cross(Vector3.up, away);
+            if (!CanStep(feet, away)) away = -away;
+            moveDirection = away;
+            sprint = true;
+            hasGoal = false;
+        }
+        else if (retreating)
         {
             moveDirection = RetreatMovement(now);
             hasGoal = false;
@@ -194,6 +223,20 @@ public class BotBrain : MonoBehaviour
         {
             moveDirection = CombatMovement(now, targetDistance, gun);
             hasGoal = false;
+            Vector3 position = player.transform.position;
+            if (manager.IsCapGrab && manager.NearestCap(position + Vector3.up * player.bodyBottom, 7f, out Vector3 cap))
+            {
+                // A dropped cap within a few steps: onto it, still fighting
+                moveDirection = Flat(cap - position);
+            }
+            else if (manager.IsDomination && manager.PointToHold(manager.GetTeam(player.ActorId), position, out Vector3 centre, out float radius))
+            {
+                // Taking or defending a point: fight from inside its ring rather than wandering off it
+                Vector3 offset = position - centre;
+                offset.y = 0f;
+                if ((offset + moveDirection * 1.2f).magnitude > radius * 0.75f)
+                    moveDirection = Flat(centre - position) * 0.7f;
+            }
         }
         else
         {
@@ -212,7 +255,7 @@ public class BotBrain : MonoBehaviour
                 aimOffset = Random.insideUnitSphere * metres;
                 nextAimOffsetAt = now + Random.Range(0.25f, 0.5f);
             }
-            wantLook = BotLogic.LookAngles(eye, AimPoint(target) + aimOffset);
+            wantLook = BotLogic.LookAngles(eye, TargetPoint() + aimOffset);
         }
         else if (moveDirection != Vector3.zero)
         {
@@ -245,7 +288,7 @@ public class BotBrain : MonoBehaviour
         bool unarmed = weapon != null && weapon.Unarmed;
         if (fighting && !unarmed && gun != null && now >= fireAllowedAt && !eyeInWall)
         {
-            Vector2 exact = BotLogic.LookAngles(eye, AimPoint(target));
+            Vector2 exact = BotLogic.LookAngles(eye, TargetPoint());
             float yawError = Mathf.DeltaAngle(yaw, exact.x);
             float pitchError = Mathf.DeltaAngle(pitch, exact.y);
             if (BotLogic.OnTarget(yawError, pitchError, targetDistance))
@@ -360,6 +403,28 @@ public class BotBrain : MonoBehaviour
         return p.EyePosition + Vector3.down * 0.45f;
     }
 
+    // Where it aims at the target: the head for a cap shot, or the body
+    private Vector3 TargetPoint() => aimHead ? target.EyePosition + Vector3.up * 0.05f : AimPoint(target);
+
+    private static Vector3 Flat(Vector3 v)
+    {
+        v.y = 0f;
+        return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.zero;
+    }
+
+    private Player NearestEnemy(Vector3 from)
+    {
+        Player nearest = null;
+        float best = float.MaxValue;
+        foreach (Player p in Player.All)
+        {
+            if (!IsEnemy(p) || p.IsProtected) continue;
+            float d = Vector3.Distance(from, p.transform.position);
+            if (d < best) { best = d; nearest = p; }
+        }
+        return nearest;
+    }
+
     private void UpdateTarget(float now, Vector3 eye)
     {
         // Lose the target the moment it's gone; check it can still be seen a few times a second
@@ -389,8 +454,11 @@ public class BotBrain : MonoBehaviour
         {
             // Spawn-protected players can't be hurt, so they aren't worth starting a fight with
             if (!IsEnemy(p) || p.IsProtected) continue;
-            // Being shot makes a bot look around, so it notices the attacker wherever they are
-            bool anyDirection = hurt && p == lastAttacker;
+            // Being shot makes a bot look around, so it notices the attacker wherever they are; so does
+            // hearing an enemy fire close by
+            Weapon theirs = p.OwnWeapon;
+            bool heard = theirs != null && theirs.RevealedOnMinimap && Vector3.Distance(eye, p.EyePosition) < HearingRange;
+            bool anyDirection = (hurt && p == lastAttacker) || heard;
             if (!CanSee(eye, p, anyDirection)) continue;
 
             float distance = Vector3.Distance(eye, p.EyePosition);
@@ -406,6 +474,7 @@ public class BotBrain : MonoBehaviour
         {
             target = best;
             targetSince = now;
+            aimHead = Random.value < BotLogic.HeadAimChance(skill, manager.IsCapGrab);
             fireAllowedAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
             nextAimOffsetAt = 0f;
             lastSeenPosition = best.transform.position;

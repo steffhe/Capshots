@@ -38,7 +38,12 @@ public static class BotLogic
         public float maneuverIntervalScale;
         // Whether it backs off to heal when hurt (Hard and Normal)
         public bool tactical;
+        // How often it goes for the head (a cap shot) rather than the body, 0 to 1
+        public float headAim;
     }
+
+    // How often a bot aims at the head: more where only cap shots drop caps (Cap Grab modes)
+    public static float HeadAimChance(Skill skill, bool capshotsDropCaps) => Mathf.Clamp01(skill.headAim + (capshotsDropCaps ? 0.3f : 0f));
 
     public static Skill SkillFor(int difficulty)
     {
@@ -49,21 +54,21 @@ public static class BotLogic
                 {
                     reactionMin = 0.6f, reactionMax = 1.0f, turnSpeed = 320f, aimSharpness = 5f,
                     aimErrorStart = 9f, aimErrorSettled = 3.2f, aimSettleTime = 2.5f, sightRange = 70f,
-                    tactical = false, maneuverIntervalScale = 1.5f,
+                    tactical = false, maneuverIntervalScale = 1.5f, headAim = 0.1f,
                 };
             case Hard:
                 return new Skill
                 {
                     reactionMin = 0.2f, reactionMax = 0.38f, turnSpeed = 720f, aimSharpness = 13f,
                     aimErrorStart = 3f, aimErrorSettled = 0.7f, aimSettleTime = 1f, sightRange = SightRange,
-                    tactical = true, maneuverIntervalScale = 0.75f,
+                    tactical = true, maneuverIntervalScale = 0.75f, headAim = 0.5f,
                 };
             default:
                 return new Skill
                 {
                     reactionMin = ReactionTimeMin, reactionMax = ReactionTimeMax, turnSpeed = MaxTurnSpeed, aimSharpness = AimSharpness,
                     aimErrorStart = AimErrorStart, aimErrorSettled = AimErrorSettled, aimSettleTime = AimSettleTime, sightRange = SightRange,
-                    tactical = true, maneuverIntervalScale = 1f,
+                    tactical = true, maneuverIntervalScale = 1f, headAim = 0.25f,
                 };
         }
     }

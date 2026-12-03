@@ -107,6 +107,33 @@ public partial class Manager
         });
     }
 
+    // Host only (bots): the live grenade most dangerous to 'body': one stuck to it (onBody), or else
+    // the nearest within the blast's reach (plus a margin)
+    public bool GrenadeThreat(Player body, out Vector3 position, out bool onBody)
+    {
+        position = Vector3.zero;
+        onBody = false;
+        if (body == null) return false;
+        float best = PlasmaGrenadeRules.BlastRadius + 1.5f;
+        bool found = false;
+        Vector3 at = body.transform.position;
+        foreach (LiveGrenade g in liveGrenades)
+        {
+            if (g.stuckTo == body)
+            {
+                position = g.position;
+                onBody = true;
+                return true;
+            }
+            float d = Vector3.Distance(at, g.position);
+            if (d >= best) continue;
+            best = d;
+            position = g.position;
+            found = true;
+        }
+        return found;
+    }
+
     // Host only, every tick: flies, sticks and sets off every grenade
     private void UpdateGrenades()
     {

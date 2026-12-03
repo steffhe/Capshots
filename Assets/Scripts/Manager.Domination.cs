@@ -213,6 +213,27 @@ public partial class Manager
         }
     }
 
+    // Host only (bots): whether 'position' is on a point this team should stay on while it fights: one
+    // it doesn't fully hold yet, or one of its own with an enemy on it. centre: the point's middle.
+    public bool PointToHold(int team, Vector3 position, out Vector3 centre, out float radius)
+    {
+        centre = position;
+        radius = 0f;
+        if (!IsDomination || team < 0) return false;
+        for (int i = 0; i < points.Count; i++)
+        {
+            if (!OnPoint(i, position)) continue;
+            int owner = PointOwner(i);
+            int presence = PointPresenceOf(i);
+            bool settled = owner == team && Mathf.Abs(PointProgress[i]) >= DominationRules.FullCapture;
+            if (settled && (presence < 0 || presence == team)) return false;
+            centre = points[i].position;
+            radius = points[i].radius;
+            return true;
+        }
+        return false;
+    }
+
     public bool OnPoint(int point, Vector3 position)
     {
         if (point < 0 || point >= points.Count) return false;
