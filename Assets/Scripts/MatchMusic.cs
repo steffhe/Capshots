@@ -53,7 +53,13 @@ public class MatchMusic : MonoBehaviour
         MatchMusic music = Instance();
         if (music.wanted == Track.Tension) return;
         music.wanted = Track.Tension;
-        if (tension == null && !buildingTension) music.StartCoroutine(BuildTension());
+        PrepareTension();
+    }
+
+    // Starts making the final stretch's loop ahead of time, a step a frame (safe to call every frame)
+    public static void PrepareTension()
+    {
+        if (tension == null && !buildingTension) Instance().StartCoroutine(BuildTension());
     }
 
     // Fades out whatever plays (safe to call every frame, and with no music made yet)
@@ -168,6 +174,8 @@ public class MatchMusic : MonoBehaviour
 
     private void OnDestroy()
     {
+        // A build cut short with the scene starts again next time
+        buildingTension = false;
         if (instance == this) instance = null;
     }
 }

@@ -6,7 +6,8 @@ using UnityEngine;
 // 8 bars (15 seconds) of Am, Am, F, G, Am, Am, F, E: a pulsing eighth-note bass ducking under a kick on
 // every beat, sixteenth hats, a low drone, and in the second half a plucked sixteenth arpeggio on top.
 // Every note is written into the loop wrapping round its end, so the loop is seamless. Mono, quiet
-// under the game's sounds. Build makes it a bar at a time (a step per frame), then Clip holds it.
+// under the game's sounds. Build makes it a bar at a time and mixes it a slice at a time (a step per
+// frame, so the browser never stalls on it), then Clip holds it.
 public class TensionMusic
 {
     private const int Rate = 32000;
@@ -52,8 +53,9 @@ public class TensionMusic
             yield return null;
         }
 
-        float[] data = Mix();
-        yield return null;
+        float[] data = new float[length];
+        IEnumerator mixing = Mix(data);
+        while (mixing.MoveNext()) yield return null;
         Clip = AudioClip.Create("Tension Music", length, 1, Rate, false);
         Clip.SetData(data, 0);
     }
@@ -138,22 +140,33 @@ public class TensionMusic
         }
     }
 
-    // The bass and drone ducked under each kick (one on every beat), then brought to a safe level
-    private float[] Mix()
+    // The bass and drone ducked under each kick (one on every beat), then brought to a safe level,
+    // MixSlice samples a step
+    private const int MixSlice = 65536;
+
+    private IEnumerator Mix(float[] data)
     {
-        float[] data = new float[length];
         float peak = 0.0001f;
         int beatSamples = Mathf.RoundToInt(Beat * Rate);
-        for (int i = 0; i < length; i++)
+        for (int start = 0; start < length; start += MixSlice)
         {
-            float since = (float)(i % beatSamples) / Rate;
-            float duck = 1f - 0.4f * Mathf.Exp(-since / 0.07f);
-            data[i] = ducked[i] * duck + dry[i];
-            peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            int end = Mathf.Min(length, start + MixSlice);
+            for (int i = start; i < end; i++)
+            {
+                float since = (float)(i % beatSamples) / Rate;
+                float duck = 1f - 0.4f * Mathf.Exp(-since / 0.07f);
+                data[i] = ducked[i] * duck + dry[i];
+                peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            }
+            yield return null;
         }
         float gain = 0.85f / peak;
-        for (int i = 0; i < length; i++) data[i] *= gain;
-        return data;
+        for (int start = 0; start < length; start += MixSlice)
+        {
+            int end = Mathf.Min(length, start + MixSlice);
+            for (int i = start; i < end; i++) data[i] *= gain;
+            yield return null;
+        }
     }
 
     private float Noise()

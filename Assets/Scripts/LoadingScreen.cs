@@ -55,6 +55,9 @@ public class LoadingScreen : MonoBehaviour
     private Coroutine fade;
     private float shownAt;
     private float fadingTo;
+    private int shownDots = -1;
+    private string shownStatus;
+    private static readonly string[] Dots = { "   ", ".  ", ".. ", "..." };
 
     // Showing or fading in (not fading out)
     public static bool Visible => instance != null && instance.gameObject.activeSelf && instance.group.blocksRaycasts && instance.fadingTo > 0f;
@@ -212,6 +215,7 @@ public class LoadingScreen : MonoBehaviour
         {
             // The reason, still (no dots: nothing is happening any more), until dismissed
             status.text = statusText;
+            shownDots = -1;
             bool dismissed = time - failShownAt > 0.4f && AnyPress();
             if (dismissed || time - failShownAt > FailTime)
             {
@@ -221,8 +225,14 @@ public class LoadingScreen : MonoBehaviour
             return;
         }
 
+        // Rebuilt only when the dots or the status change (no new strings every frame)
         int dots = (int)(time * 3f) % 4;
-        status.text = statusText.Length > 0 ? statusText + new string('.', dots) + new string(' ', 3 - dots) : "";
+        if (dots != shownDots || !ReferenceEquals(statusText, shownStatus))
+        {
+            shownDots = dots;
+            shownStatus = statusText;
+            status.text = statusText.Length > 0 ? statusText + Dots[dots] : "";
+        }
 
         if (group.blocksRaycasts && fade == null && time - shownAt > Timeout) Hide();
     }

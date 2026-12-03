@@ -166,6 +166,25 @@ public static class GameSfx
 
     #region Clips
 
+    // Makes every clip ahead of time, one a frame, so none is synthesized in the middle of a fight
+    public static System.Collections.IEnumerator Prewarm()
+    {
+        System.Func<AudioClip>[] all =
+        {
+            () => Tick, () => TickFinal, () => Go, () => TimeWarning, () => ClockTick, () => MatchPointUs, () => MatchPointThem,
+            () => LeadTaken, () => LeadLost, () => Alert, () => Respawn, () => ShieldDown, () => Slide, () => AimIn, () => AimOut,
+            () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
+            () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
+            () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
+            () => Leave, () => ReadyOn, () => ReadyOff, () => Award,
+        };
+        foreach (System.Func<AudioClip> make in all)
+        {
+            make();
+            yield return null;
+        }
+    }
+
     private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, leadTaken, leadLost, alert;
     private static AudioClip respawn, shieldDown, slide, aimIn, aimOut, scopeIn, scopeOut, dryFire, heartbeat;
     private static AudioClip impactHard, impactSoft, whiz;

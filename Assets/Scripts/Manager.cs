@@ -122,6 +122,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         InitializeUI();
         BuildDominationPoints();
         MenuAudio.Create(playMusic: false);
+        // The match's sound effects, made one a frame now rather than on first use mid-fight
+        StartCoroutine(GameSfx.Prewarm());
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
         if (mapcam != null && !InRange)

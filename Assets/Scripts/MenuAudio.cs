@@ -106,13 +106,21 @@ public class MenuAudio : MonoBehaviour
         if (instance == this) instance = null;
     }
 
-    // Every button and toggle in the menu gets a MenuSoundHook (once)
+    // Every button and toggle that can be pointed at gets a MenuSoundHook (once). Reads Unity's own list
+    // of active selectables instead of searching the scene: no allocation, and it only holds what's
+    // showing, which is all that can be hovered or pressed.
+    private static Selectable[] selectables = new Selectable[64];
+
     private static void HookButtons()
     {
-        foreach (Selectable selectable in FindObjectsByType<Selectable>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        if (Selectable.allSelectableCount > selectables.Length) selectables = new Selectable[Selectable.allSelectableCount * 2];
+        int count = Selectable.AllSelectablesNoAlloc(selectables);
+        for (int i = 0; i < count; i++)
         {
+            Selectable selectable = selectables[i];
             if ((selectable is Button or Toggle) && selectable.GetComponent<MenuSoundHook>() == null)
                 selectable.gameObject.AddComponent<MenuSoundHook>();
+            selectables[i] = null;
         }
     }
 
