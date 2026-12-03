@@ -183,7 +183,7 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
-    private GameObject readyButton, startButton;
+    private GameObject readyButton, startButton, upgradeButton;
     private UnityEngine.UI.Text readyLabel;
 
     private void AddLobbyButtons()
@@ -207,6 +207,20 @@ public class Pause : MonoBehaviour
             startButton = start.gameObject;
         }
 
+        // Outbreak: the upgrade picker during preparation (Manager.CoopUpgrades.cs)
+        UnityEngine.UI.Text upgradeLabel;
+        UnityEngine.UI.Button upgrade = CopyMenuButton(buttons, "Choose Upgrade", resume.GetSiblingIndex() + 1, out upgradeLabel);
+        if (upgrade != null)
+        {
+            UITheme.StyleButton(upgrade, UITheme.ButtonStyle.Primary, 20);
+            upgradeLabel.text = "CHOOSE UPGRADE";
+            upgrade.onClick.AddListener(() =>
+            {
+                if (Manager.Instance != null) Manager.Instance.OpenUpgradePicker();
+            });
+            upgradeButton = upgrade.gameObject;
+        }
+
         UnityEngine.UI.Button ready = CopyMenuButton(buttons, "Ready", resume.GetSiblingIndex() + 1, out readyLabel);
         if (ready != null)
         {
@@ -228,6 +242,8 @@ public class Pause : MonoBehaviour
             if (readyButton.activeSelf != inLobby) readyButton.SetActive(inLobby);
             if (inLobby && readyLabel != null) readyLabel.text = m.LocalReady ? "CANCEL READY" : "READY UP";
         }
+        bool canUpgrade = m != null && m.IsCoop && m.LocalUpgradeAvailable;
+        if (upgradeButton != null && upgradeButton.activeSelf != canUpgrade) upgradeButton.SetActive(canUpgrade);
         bool canStart = inLobby && m.CanForceStart;
         if (startButton != null && startButton.activeSelf != canStart) startButton.SetActive(canStart);
     }

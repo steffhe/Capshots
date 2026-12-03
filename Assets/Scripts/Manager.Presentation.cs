@@ -68,13 +68,13 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(0.8f);
 
         string goal;
-        if (IsCoop) goal = $"SURVIVE {WaveRules.FinalWave} WAVES TOGETHER";
+        if (IsCoop) goal = OutbreakEndless ? "ENDLESS: SURVIVE AS LONG AS YOU CAN" : $"SURVIVE {WaveRules.FinalWave} WAVES TOGETHER";
         else if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
         else if (HasKillLimit) goal = IsTeamMode ? $"FIRST TEAM TO {killcount} {ScoreWord}" : $"FIRST TO {killcount} {ScoreWord}";
         else goal = $"MOST {ScoreWord} IN {Mathf.Max(1, matchlength / 60)} MIN";
         string dot = $"<color={UITheme.Hex(UITheme.HudMuted)}>   ·   </color>";
         string rules = "";
-        if (IsCoop) rules = "NO FRIENDLY FIRE  /  ELIMINATED DRONES RETURN BETWEEN WAVES";
+        if (IsCoop) rules = $"NO FRIENDLY FIRE  /  UPGRADE BETWEEN WAVES  /  BOSS EVERY {WaveRules.BossInterval} WAVES";
         if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
         if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
@@ -387,6 +387,13 @@ public partial class Manager
             kicker = "OUTBREAK";
             title = won ? "VICTORY" : "DEFEAT";
             color = won ? win : lose;
+            if (OutbreakEndless)
+            {
+                title = "ENDLESS";
+                color = win;
+                subtitle = $"SURVIVED {Mathf.Max(0, OutbreakWave - 1)} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
+                return;
+            }
             subtitle = won ? $"ALL {WaveRules.FinalWave} WAVES CLEARED" : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}";
             return;
         }

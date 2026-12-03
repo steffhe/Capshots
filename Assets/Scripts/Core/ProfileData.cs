@@ -1,4 +1,4 @@
-// A player's saved profile: name, level, XP, mouse sensitivity, challenges and lifetime stats. Saved by Data.SaveProfile.
+// A player's saved profile: name, level, XP, mouse sensitivity, challenges, lifetime stats and Outbreak records. Saved by Data.SaveProfile.
 [System.Serializable]
 public class ProfileData
 {
@@ -20,6 +20,8 @@ public class ProfileData
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();
+    // Outbreak personal records (CoopRules)
+    public OutbreakRecords outbreak = new OutbreakRecords();
 
     public ProfileData()
     {
@@ -38,6 +40,7 @@ public class ProfileData
     {
         if (challenges == null) challenges = new ChallengeProgress();
         if (stats == null) stats = new LifetimeStats();
+        if (outbreak == null) outbreak = new OutbreakRecords();
         challenges.Refresh(ChallengeRules.DayNumber(utcNow));
     }
 

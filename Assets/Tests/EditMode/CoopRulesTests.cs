@@ -1,0 +1,174 @@
+// Outbreak run progression and boss contracts (Core/CoopRules, InfectedRules); run by Unity EditMode tests.
+using System.Linq;
+using NUnit.Framework;
+
+public class CoopRulesTests
+{
+    [Test]
+    public void Upgrades_FitThePackedValue_AndAreDescribed()
+    {
+        Assert.LessOrEqual(CoopRules.UpgradeCount, CoopRules.MaxUpgradeKinds);
+        for (int i = 0; i < CoopRules.UpgradeCount; i++)
+        {
+            UpgradeDefinition definition = CoopRules.Definition((CoopUpgrade)i);
+            Assert.IsNotEmpty(definition.Name);
+            Assert.IsNotEmpty(definition.Description);
+            Assert.That(definition.MaxLevel, Is.InRange(1, 15));
+            Assert.Greater(CoopRules.Cost((CoopUpgrade)i), 0);
+        }
+    }
+
+    [Test]
+    public void UpgradeValues_AreAppendOnly()
+    {
+        Assert.AreEqual(0, (int)CoopUpgrade.ReinforcedShell);
+        Assert.AreEqual(8, (int)CoopUpgrade.EmergencyRepair);
+        Assert.AreEqual(14, (int)CoopUpgrade.Scavenger);
+        Assert.AreEqual(4, (int)InfectedKind.PatientZero);
+        Assert.AreEqual(8, (int)ChallengeStat.OutbreakWaves);
+    }
+
+    [Test]
+    public void Levels_PackIndependently_AndStopAtMax()
+    {
+        long packed = 0;
+        packed = CoopRules.AddLevel(packed, CoopUpgrade.Scavenger);
+        packed = CoopRules.AddLevel(packed, CoopUpgrade.ReinforcedShell);
+        packed = CoopRules.AddLevel(packed, CoopUpgrade.ReinforcedShell);
+        packed = CoopRules.AddLevel(packed, CoopUpgrade.ReinforcedShell);
+        Assert.AreEqual(1, CoopRules.Level(packed, CoopUpgrade.Scavenger));
+        Assert.AreEqual(CoopRules.Definition(CoopUpgrade.ReinforcedShell).MaxLevel, CoopRules.Level(packed, CoopUpgrade.ReinforcedShell));
+        Assert.AreEqual(0, CoopRules.Level(packed, CoopUpgrade.FieldMedic));
+        Assert.IsFalse(CoopRules.CanTake(packed, CoopUpgrade.Scavenger));
+        Assert.AreEqual(3, CoopRules.TotalLevels(packed));
+    }
+
+    [Test]
+    public void Offer_IsDeterministic_DistinctAndTakeable()
+    {
+        int seed = CoopRules.NameSeed("PILOT");
+        Assert.AreEqual(seed, CoopRules.NameSeed("PILOT"));
+        for (int wave = 0; wave < 30; wave++)
+        {
+            var offer = CoopRules.Offer(wave, 0, seed);
+            Assert.AreEqual(CoopRules.OfferSize, offer.Count);
+            Assert.AreEqual(offer.Count, offer.Distinct().Count());
+            CollectionAssert.AreEqual(offer, CoopRules.Offer(wave, 0, seed));
+        }
+
+        // Everything maxed but one upgrade: only that one can be offered
+        long nearlyFull = 0;
+        for (int i = 0; i < CoopRules.UpgradeCount; i++)
+        {
+            if ((CoopUpgrade)i == CoopUpgrade.LastStand) continue;
+            for (int level = 0; level < CoopRules.Definition((CoopUpgrade)i).MaxLevel; level++)
+                nearlyFull = CoopRules.AddLevel(nearlyFull, (CoopUpgrade)i);
+        }
+        CollectionAssert.AreEqual(new[] { CoopUpgrade.LastStand }, CoopRules.Offer(3, nearlyFull, seed));
+        Assert.IsEmpty(CoopRules.Offer(3, CoopRules.AddLevel(nearlyFull, CoopUpgrade.LastStand), seed));
+    }
+
+    [TestCase(0, 0f, true, 1)]
+    [TestCase(1, 2f, true, 2)]
+    [TestCase(4, 2.9f, true, 5)]
+    [TestCase(4, 3.5f, true, 1)]
+    [TestCase(4, 1f, false, 0)]
+    public void CapshotChain_GrowsInsideTheWindow(int chain, float seconds, bool capshot, int expected)
+    {
+        Assert.AreEqual(expected, CoopRules.NextChain(chain, seconds, capshot));
+    }
+
+    [Test]
+    public void KillScrap_FollowsTheRewardTable()
+    {
+        Assert.AreEqual(10, CoopRules.KillScrap(InfectedKind.Standard, false, false, 0, 1, 0));
+        Assert.AreEqual(20, CoopRules.KillScrap(InfectedKind.Standard, true, false, 1, 1, 0));
+        Assert.AreEqual(30, CoopRules.KillScrap(InfectedKind.Rusher, false, true, 0, 1, 0));
+        Assert.AreEqual(50, CoopRules.KillScrap(InfectedKind.Brute, false, false, 0, 1, 0));
+        Assert.AreEqual(CoopRules.BossScrap, CoopRules.KillScrap(InfectedKind.PatientZero, false, false, 0, 1, 0));
+        // The chain multiplier caps at 3x
+        Assert.AreEqual(60, CoopRules.KillScrap(InfectedKind.Standard, true, false, 5, 1, 0));
+        // Multi-kill bonus, capped
+        Assert.AreEqual(20, CoopRules.KillScrap(InfectedKind.Standard, false, false, 0, 2, 0));
+        Assert.AreEqual(40, CoopRules.KillScrap(InfectedKind.Standard, false, false, 0, 9, 0));
+        long scavenger = CoopRules.AddLevel(0, CoopUpgrade.Scavenger);
+        Assert.AreEqual(13, CoopRules.KillScrap(InfectedKind.Standard, false, false, 0, 1, scavenger));
+    }
+
+    [Test]
+    public void UpgradeEffects_ScaleOnlyWithTheirUpgrade()
+    {
+        Assert.AreEqual(100, CoopRules.MaxHealth(100, 0));
+        long shell = CoopRules.AddLevel(CoopRules.AddLevel(0, CoopUpgrade.ReinforcedShell), CoopUpgrade.ReinforcedShell);
+        Assert.AreEqual(150, CoopRules.MaxHealth(100, shell));
+        Assert.AreEqual(1f, CoopRules.SpeedScale(shell));
+        Assert.AreEqual(1.5f, CoopRules.ReviveSeconds(3f, CoopRules.AddLevel(0, CoopUpgrade.FieldMedic)), 0.0001f);
+        Assert.AreEqual(100, CoopRules.Damage(100, 0, CoopUpgrade.HeavyPellets, true, true));
+        long pellets = CoopRules.AddLevel(0, CoopUpgrade.HeavyPellets);
+        Assert.AreEqual(115, CoopRules.Damage(100, pellets, CoopUpgrade.HeavyPellets, false, false));
+        Assert.AreEqual(100, CoopRules.Damage(100, pellets, CoopUpgrade.QuickDraw, false, false));
+        long lastStand = CoopRules.AddLevel(0, CoopUpgrade.LastStand);
+        Assert.AreEqual(135, CoopRules.Damage(100, lastStand, null, false, true));
+        Assert.AreEqual(100, CoopRules.Damage(100, lastStand, null, false, false));
+    }
+
+    [Test]
+    public void Records_KeepTheBestWavePerRunKind()
+    {
+        OutbreakRecords records = new OutbreakRecords();
+        Assert.IsTrue(records.ClearWave(CoopDifficulty.Normal, false, 3));
+        Assert.IsFalse(records.ClearWave(CoopDifficulty.Normal, false, 2));
+        Assert.IsTrue(records.ClearWave(CoopDifficulty.Hard, false, 1));
+        Assert.IsTrue(records.ClearWave(CoopDifficulty.Normal, true, 12));
+        Assert.AreEqual(3, records.Best(CoopDifficulty.Normal, false));
+        Assert.AreEqual(1, records.Best(CoopDifficulty.Hard, false));
+        Assert.AreEqual(12, records.Best(CoopDifficulty.Hard, true));
+        Assert.AreEqual(4, records.wavesCleared);
+        records.FinishRun(true, 900);
+        records.FinishRun(false, 300);
+        Assert.AreEqual(1, records.victories);
+        Assert.AreEqual(900, records.mostScrap);
+    }
+
+    [Test]
+    public void BossWaves_OpenWithPatientZero()
+    {
+        for (int wave = 1; wave <= 20; wave++)
+        {
+            var composition = InfectedRules.BuildWave(wave, 2, CoopDifficulty.Normal);
+            bool boss = wave % WaveRules.BossInterval == 0;
+            Assert.AreEqual(boss, InfectedRules.IsBossWave(wave));
+            Assert.AreEqual(boss, composition[0] == InfectedKind.PatientZero);
+            Assert.AreEqual(boss ? 1 : 0, composition.Count(kind => kind == InfectedKind.PatientZero));
+        }
+    }
+
+    [Test]
+    public void BossHealth_ScalesWithSquadEncounterAndDifficulty()
+    {
+        int solo = InfectedRules.BossHealth(5, 1, CoopDifficulty.Normal);
+        Assert.Greater(InfectedRules.BossHealth(5, 4, CoopDifficulty.Normal), solo);
+        Assert.Greater(InfectedRules.BossHealth(10, 1, CoopDifficulty.Normal), solo);
+        Assert.Greater(InfectedRules.BossHealth(5, 1, CoopDifficulty.Hard), solo);
+    }
+
+    [Test]
+    public void BossAttack_AddsBoltsInPhaseTwo()
+    {
+        Assert.IsTrue(InfectedRules.BossAttack(1f, 3f, out InfectedAttack close));
+        Assert.AreEqual(InfectedAttack.Shockwave, close);
+        Assert.IsFalse(InfectedRules.BossAttack(1f, 15f, out _));
+        Assert.IsTrue(InfectedRules.BossAttack(InfectedRules.BossPhaseTwo, 15f, out InfectedAttack far));
+        Assert.AreEqual(InfectedAttack.Ranged, far);
+        Assert.IsFalse(InfectedRules.BossAttack(0.2f, InfectedRules.BossBoltRange + 1f, out _));
+    }
+
+    [Test]
+    public void Endless_KeepsScalingEnemiesPastTheFinalWave()
+    {
+        int last = InfectedRules.Health(InfectedKind.Standard, WaveRules.FinalWave, CoopDifficulty.Normal);
+        Assert.Greater(InfectedRules.Health(InfectedKind.Standard, WaveRules.FinalWave + 5, CoopDifficulty.Normal), last);
+        Assert.Greater(InfectedRules.Damage(InfectedKind.Standard, WaveRules.FinalWave + 5, CoopDifficulty.Normal),
+            InfectedRules.Damage(InfectedKind.Standard, WaveRules.FinalWave, CoopDifficulty.Normal));
+    }
+}

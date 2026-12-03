@@ -24,6 +24,11 @@ public class PlayerInfo
     public short capshots;
     // The per-mode scoreboard counts (PlayerStats.Snatches and on)
     public short snatches, denies, captures, zoneSeconds;
+    // Outbreak run progression (PlayerStats.Scrap and on)
+    public int scrap;
+    public long upgrades;
+    public short upgradeWave;
+    public byte freePicks;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {
@@ -57,6 +62,12 @@ public struct PlayerStats : INetworkStruct
     public short Denies;
     public short Captures;
     public short ZoneSeconds;
+    // Outbreak, by the host (Manager.CoopUpgrades.cs): scrap to spend, the run's upgrades (CoopRules,
+    // four bits each), the wave whose preparation the paid pick was made in, and free picks from bosses
+    public int Scrap;
+    public long Upgrades;
+    public short UpgradeWave;
+    public byte FreePicks;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

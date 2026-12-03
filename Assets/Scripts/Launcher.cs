@@ -730,7 +730,8 @@ public partial class Launcher : MonoBehaviour
     {
         var properties = session.Properties;
         int listedMode = properties.TryGetValue("mode", out SessionProperty mode) ? (int)mode : 0;
-        if (listedMode == (int)MatchMode.Outbreak) return "10 WAVES";
+        if (listedMode == (int)MatchMode.Outbreak)
+            return properties.TryGetValue("coopendless", out SessionProperty endless) && (int)endless != 0 ? "ENDLESS" : WaveRules.FinalWave + " WAVES";
         bool caps = listedMode == (int)MatchMode.CapGrab || listedMode == (int)MatchMode.TeamCapGrab;
         if (listedMode == (int)MatchMode.GunGame) return "LADDER";
         bool timed = properties.TryGetValue("matchlength", out SessionProperty timedLength) && (int)timedLength > 0;

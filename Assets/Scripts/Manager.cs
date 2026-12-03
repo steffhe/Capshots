@@ -205,6 +205,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)
             ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Hard)
             : CoopDifficulty.Normal;
+        OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0;
         // A match needs some way to end
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;
         // Gun Game always ends at the top of the ladder (and maybe on time as well)
@@ -452,6 +453,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.denies = s.Denies;
             p.captures = s.Captures;
             p.zoneSeconds = s.ZoneSeconds;
+            p.scrap = s.Scrap;
+            p.upgrades = s.Upgrades;
+            p.upgradeWave = s.UpgradeWave;
+            p.freePicks = s.FreePicks;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));
@@ -678,6 +683,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         stats.Deaths = 0;
                         stats.Capshots = 0;
                         stats.Snatches = stats.Denies = stats.Captures = stats.ZoneSeconds = 0;
+                        ResetCoopProgress(ref stats);
                         Stats.Set(player, stats);
                     }
                     zoneSteps.Clear();

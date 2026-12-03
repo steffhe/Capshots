@@ -114,6 +114,10 @@ public partial class Manager
         stats.Denies = old.Denies;
         stats.Captures = old.Captures;
         stats.ZoneSeconds = old.ZoneSeconds;
+        stats.Scrap = old.Scrap;
+        stats.Upgrades = old.Upgrades;
+        stats.UpgradeWave = old.UpgradeWave;
+        stats.FreePicks = old.FreePicks;
         if (IsTeamMode) stats.Team = old.Team;
         RPC_Rejoined(stats.Username.ToString());
     }

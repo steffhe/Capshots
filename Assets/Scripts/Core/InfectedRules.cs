@@ -1,4 +1,5 @@
-// Pure Outbreak enemy definitions, difficulty scaling and deterministic wave composition.
+// Pure Outbreak enemy definitions, difficulty scaling, deterministic wave composition, the boss
+// (Patient Zero, every fifth wave) and Endless scaling past the standard final wave.
 using System;
 using System.Collections.Generic;
 
@@ -13,7 +14,9 @@ public enum InfectedKind : byte
     Standard,
     Rusher,
     Brute,
-    Sentinel
+    Sentinel,
+    // Boss: every fifth wave (InfectedRules.IsBossWave). Sent over the network: append only.
+    PatientZero
 }
 
 public enum InfectedAttack : byte
@@ -69,7 +72,45 @@ public static class InfectedRules
             TelegraphSeconds = 1.25f, RecoverySeconds = 1.65f,
             BlastRadius = 1.35f, Attack = InfectedAttack.Ranged,
         },
+        // Patient Zero: shockwaves up close; below half health it also fires bolts from range
+        new InfectedDefinition
+        {
+            Health = 6000, Damage = 300, ThreatCost = 0, UnlockWave = WaveRules.BossInterval,
+            Speed = 3.1f, AttackRange = 6.5f, TelegraphSeconds = 1.2f,
+            RecoverySeconds = 1.4f, BlastRadius = 2.6f, Attack = InfectedAttack.Shockwave,
+        },
     };
+
+    public const float BossBoltRange = 26f;
+    public const float BossPhaseTwo = 0.5f;
+    // A cap snatch takes this share of the boss's health instead of killing it outright
+    public const float BossSnatchShare = 0.1f;
+
+    public static bool IsBossWave(int wave) => wave > 0 && wave % WaveRules.BossInterval == 0;
+
+    // The boss's health for the squad: more players, later boss waves and Hard make it tougher
+    public static int BossHealth(int wave, int survivors, CoopDifficulty difficulty)
+    {
+        int encounter = Math.Max(1, wave / WaveRules.BossInterval);
+        float squad = 1f + (Math.Max(1, survivors) - 1) * 0.6f;
+        float scale = squad * (1f + (encounter - 1) * 0.5f) * (difficulty == CoopDifficulty.Hard ? 1.15f : 1f);
+        return Math.Max(1, (int)Math.Ceiling(Definition(InfectedKind.PatientZero).Health * scale));
+    }
+
+    // Which attack the boss starts at this distance: a shockwave when close, and from phase two a
+    // bolt when further away. False: keep chasing.
+    public static bool BossAttack(float healthFraction, float distance, out InfectedAttack attack)
+    {
+        InfectedDefinition boss = Definition(InfectedKind.PatientZero);
+        attack = InfectedAttack.Shockwave;
+        if (distance <= boss.AttackRange) return true;
+        attack = InfectedAttack.Ranged;
+        return healthFraction <= BossPhaseTwo && distance <= BossBoltRange;
+    }
+
+    // Past the standard run (Endless), enemies keep getting tougher every wave
+    private static float EndlessScale(int wave, float perWave) =>
+        Math.Max(0, wave - WaveRules.FinalWave) * perWave;
 
     public static InfectedDefinition Definition(InfectedKind kind)
     {
@@ -81,7 +122,7 @@ public static class InfectedRules
     public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f);
+        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f);
         float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.12f : 1f;
         return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
     }
@@ -89,7 +130,7 @@ public static class InfectedRules
     public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f);
+        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f);
         float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.25f : 1f;
         return Math.Max(1, (int)Math.Ceiling(definition.Damage * waveScale * difficultyScale));
     }
@@ -145,6 +186,12 @@ public static class InfectedRules
         if (difficulty == CoopDifficulty.Hard) remaining = (int)Math.Ceiling(remaining * 1.25f);
 
         List<InfectedKind> composition = new List<InfectedKind>();
+        // A boss wave opens with Patient Zero and brings half the usual escort
+        if (IsBossWave(wave))
+        {
+            composition.Add(InfectedKind.PatientZero);
+            remaining = (remaining + 1) / 2;
+        }
         while (remaining > 0)
         {
             int spawnIndex = composition.Count;

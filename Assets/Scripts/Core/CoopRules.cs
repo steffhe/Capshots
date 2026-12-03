@@ -1,0 +1,274 @@
+// Pure Outbreak run progression: scrap rewards, Capshot Chains, multi-kill bonuses, the run upgrades
+// (packed four bits each into PlayerStats.Upgrades), seeded three-card offers and saved records.
+// Shared by the host (which validates every pick and pays every reward), clients' upgrade menu and
+// prediction, and EditMode tests. Upgrade values are sent and saved: append only, never renumber.
+using System;
+using System.Collections.Generic;
+
+public enum CoopUpgrade : byte
+{
+    ReinforcedShell = 0,
+    Supercapacitor = 1,
+    TurboThrusters = 2,
+    SlideBoost = 3,
+    FieldMedic = 4,
+    PlasmaSpecialist = 5,
+    ChainReaction = 6,
+    AdaptiveCore = 7,
+    EmergencyRepair = 8,
+    LastStand = 9,
+    HeavyPellets = 10,
+    SustainedFire = 11,
+    PiercingFocus = 12,
+    QuickDraw = 13,
+    Scavenger = 14
+}
+
+public enum UpgradeRarity : byte
+{
+    Common,
+    Rare,
+    Epic
+}
+
+public struct UpgradeDefinition
+{
+    public string Name;
+    public string Description;
+    public UpgradeRarity Rarity;
+    public int MaxLevel;
+
+    public UpgradeDefinition(string name, string description, UpgradeRarity rarity, int maxLevel)
+    {
+        Name = name;
+        Description = description;
+        Rarity = rarity;
+        MaxLevel = maxLevel;
+    }
+}
+
+public static class CoopRules
+{
+    // Scrap per elimination (Outbreak design: regular 10, capshot 20, cap snatch 30, elite 50)
+    public const int RegularScrap = 10;
+    public const int CapshotScrap = 20;
+    public const int SnatchScrap = 30;
+    public const int EliteScrap = 50;
+    public const int BossScrap = 150;
+    public const int MultiKillBonus = 10;
+    public const int MaxMultiKillBonus = 30;
+    public const float MultiKillWindow = 1.5f;
+    // Successive capshot eliminations inside this window grow the chain; the scrap multiplier caps at 3x
+    public const float ChainWindow = 3f;
+    public const int MaxChainMultiplier = 3;
+    public const int OfferSize = 3;
+    // Upgrades are packed four bits each into a 64-bit value
+    public const int MaxUpgradeKinds = 16;
+    public const float ChainReactionRadius = 3.5f;
+    public const int ChainReactionDamage = 320;
+    public const float EmergencyRepairHealth = 0.35f;
+
+    private static readonly UpgradeDefinition[] upgrades =
+    {
+        new UpgradeDefinition("REINFORCED SHELL", "+25% maximum health.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("SUPERCAPACITOR", "+30% weapon energy capacity.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("TURBO THRUSTERS", "+10% movement speed.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("SLIDE BOOST", "Faster slides that last 40% longer.", UpgradeRarity.Common, 1),
+        new UpgradeDefinition("FIELD MEDIC", "Revive teammates twice as fast.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("PLASMA SPECIALIST", "+35% grenade damage, 35% faster recharge.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations release an energy burst.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("ADAPTIVE CORE", "Changing weapon form restores 20% energy.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("EMERGENCY REPAIR", "Survive a lethal hit once per wave.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("LAST STAND", "+35% damage while a teammate is downed.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("HEAVY PELLETS", "+15% shotgun damage.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("SUSTAINED FIRE", "+15% machine gun damage.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("PIERCING FOCUS", "+15% sniper rifle damage.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("QUICK DRAW", "+15% pistol damage.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("SCAVENGER", "+25% scrap from eliminations.", UpgradeRarity.Rare, 1),
+    };
+
+    public static int UpgradeCount => upgrades.Length;
+
+    public static UpgradeDefinition Definition(CoopUpgrade upgrade)
+    {
+        int index = (int)upgrade;
+        if (index < 0 || index >= upgrades.Length) throw new ArgumentOutOfRangeException(nameof(upgrade));
+        return upgrades[index];
+    }
+
+    public static bool IsValid(int upgrade) => upgrade >= 0 && upgrade < upgrades.Length;
+
+    public static int Cost(UpgradeRarity rarity)
+    {
+        switch (rarity)
+        {
+            case UpgradeRarity.Rare: return 110;
+            case UpgradeRarity.Epic: return 170;
+            default: return 60;
+        }
+    }
+
+    public static int Cost(CoopUpgrade upgrade) => Cost(Definition(upgrade).Rarity);
+
+    public static int Level(long packed, CoopUpgrade upgrade)
+    {
+        return (int)((packed >> ((int)upgrade * 4)) & 0xF);
+    }
+
+    public static long AddLevel(long packed, CoopUpgrade upgrade)
+    {
+        int level = Level(packed, upgrade);
+        if (level >= Definition(upgrade).MaxLevel) return packed;
+        int shift = (int)upgrade * 4;
+        return (packed & ~(0xFL << shift)) | ((long)(level + 1) << shift);
+    }
+
+    public static bool CanTake(long packed, CoopUpgrade upgrade) => Level(packed, upgrade) < Definition(upgrade).MaxLevel;
+
+    public static int TotalLevels(long packed)
+    {
+        int total = 0;
+        for (int i = 0; i < upgrades.Length; i++) total += Level(packed, (CoopUpgrade)i);
+        return total;
+    }
+
+    // Stable across machines and runs (string.GetHashCode isn't)
+    public static int NameSeed(string name)
+    {
+        unchecked
+        {
+            int hash = (int)2166136261;
+            if (name != null)
+            {
+                foreach (char c in name) hash = (hash ^ c) * 16777619;
+            }
+            return hash;
+        }
+    }
+
+    // Up to three different upgrades the player can still take, weighted towards common ones. The same
+    // inputs give the same cards on every machine, so the host can check a pick against the offer.
+    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed)
+    {
+        List<CoopUpgrade> pool = new List<CoopUpgrade>();
+        for (int i = 0; i < upgrades.Length; i++)
+        {
+            if (CanTake(packed, (CoopUpgrade)i)) pool.Add((CoopUpgrade)i);
+        }
+        List<CoopUpgrade> offer = new List<CoopUpgrade>();
+        Random random = new Random(unchecked(wave * 7919 + TotalLevels(packed) * 104729 + nameSeed));
+        while (offer.Count < OfferSize && pool.Count > 0)
+        {
+            int total = 0;
+            foreach (CoopUpgrade upgrade in pool) total += Weight(Definition(upgrade).Rarity);
+            int roll = random.Next(total);
+            for (int i = 0; i < pool.Count; i++)
+            {
+                roll -= Weight(Definition(pool[i]).Rarity);
+                if (roll >= 0) continue;
+                offer.Add(pool[i]);
+                pool.RemoveAt(i);
+                break;
+            }
+        }
+        return offer;
+    }
+
+    private static int Weight(UpgradeRarity rarity) => rarity == UpgradeRarity.Epic ? 1 : rarity == UpgradeRarity.Rare ? 3 : 6;
+
+    // A capshot elimination inside the window extends the chain; any other elimination breaks it
+    public static int NextChain(int chain, float secondsSinceLastKill, bool capshot)
+    {
+        if (!capshot) return 0;
+        return chain > 0 && secondsSinceLastKill <= ChainWindow ? chain + 1 : 1;
+    }
+
+    public static int ChainMultiplier(int chain) => Math.Max(1, Math.Min(MaxChainMultiplier, chain));
+
+    public static int NextMultiKill(int count, float secondsSinceLastKill)
+    {
+        return count > 0 && secondsSinceLastKill <= MultiKillWindow ? count + 1 : 1;
+    }
+
+    public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel;
+
+    // Scrap for one elimination: the base for how it was done (elite and boss kills pay their own),
+    // the Capshot Chain multiplier on capshots, the multi-kill bonus, then Scavenger
+    public static int KillScrap(InfectedKind kind, bool capshot, bool snatched, int chain, int multiKill, long packed)
+    {
+        int scrap;
+        if (kind == InfectedKind.PatientZero) scrap = BossScrap;
+        else if (IsElite(kind)) scrap = EliteScrap;
+        else if (snatched) scrap = SnatchScrap;
+        else if (capshot) scrap = CapshotScrap;
+        else scrap = RegularScrap;
+        if (capshot) scrap *= ChainMultiplier(chain);
+        scrap += Math.Min(MaxMultiKillBonus, Math.Max(0, multiKill - 1) * MultiKillBonus);
+        if (Level(packed, CoopUpgrade.Scavenger) > 0) scrap = (int)Math.Ceiling(scrap * 1.25f);
+        return scrap;
+    }
+
+    public static int MaxHealth(int baseHealth, long packed) =>
+        (int)Math.Round(baseHealth * (1f + 0.25f * Level(packed, CoopUpgrade.ReinforcedShell)));
+
+    public static float EnergyScale(long packed) => 1f + 0.3f * Level(packed, CoopUpgrade.Supercapacitor);
+
+    public static float SpeedScale(long packed) => 1f + 0.1f * Level(packed, CoopUpgrade.TurboThrusters);
+
+    public static float SlideSpeedScale(long packed) => Level(packed, CoopUpgrade.SlideBoost) > 0 ? 1.2f : 1f;
+
+    public static float SlideLengthScale(long packed) => Level(packed, CoopUpgrade.SlideBoost) > 0 ? 1.4f : 1f;
+
+    public static float ReviveSeconds(float baseSeconds, long packed) =>
+        Level(packed, CoopUpgrade.FieldMedic) > 0 ? baseSeconds * 0.5f : baseSeconds;
+
+    public static float GrenadeRechargeScale(long packed) => Level(packed, CoopUpgrade.PlasmaSpecialist) > 0 ? 0.65f : 1f;
+
+    public static float AdaptiveEnergy(long packed) => Level(packed, CoopUpgrade.AdaptiveCore) > 0 ? 0.2f : 0f;
+
+    // Outgoing damage against infected. formUpgrade is the gun form's own upgrade, if the weapon is a gun.
+    public static int Damage(int damage, long packed, CoopUpgrade? formUpgrade, bool plasma, bool teammateDowned)
+    {
+        float scale = 1f;
+        if (formUpgrade.HasValue) scale += 0.15f * Level(packed, formUpgrade.Value);
+        if (plasma && Level(packed, CoopUpgrade.PlasmaSpecialist) > 0) scale += 0.35f;
+        if (teammateDowned && Level(packed, CoopUpgrade.LastStand) > 0) scale += 0.35f;
+        return Math.Max(1, (int)Math.Round(damage * scale));
+    }
+}
+
+// Personal Outbreak records, saved with the profile (ProfileData.outbreak)
+[Serializable]
+public class OutbreakRecords
+{
+    public int bestWaveNormal;
+    public int bestWaveHard;
+    public int bestEndlessWave;
+    public int victories;
+    public int bossesDefeated;
+    public int wavesCleared;
+    public int mostScrap;
+
+    public int Best(CoopDifficulty difficulty, bool endless)
+    {
+        if (endless) return bestEndlessWave;
+        return difficulty == CoopDifficulty.Hard ? bestWaveHard : bestWaveNormal;
+    }
+
+    // A cleared wave; returns whether it beat the record for this kind of run
+    public bool ClearWave(CoopDifficulty difficulty, bool endless, int wave)
+    {
+        wavesCleared++;
+        if (wave <= Best(difficulty, endless)) return false;
+        if (endless) bestEndlessWave = wave;
+        else if (difficulty == CoopDifficulty.Hard) bestWaveHard = wave;
+        else bestWaveNormal = wave;
+        return true;
+    }
+
+    public void FinishRun(bool victory, int scrap)
+    {
+        if (victory) victories++;
+        mostScrap = Math.Max(mostScrap, scrap);
+    }
+}
