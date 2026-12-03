@@ -17,6 +17,8 @@ public class DeadPlayer : MonoBehaviour
 
     private Rigidbody body;
     private Transform head, cap;
+    // The hat on the head (also when it stays on), for LoseCap
+    private Transform headHat;
     private Rigidbody capBody;
     private Vector3 bodyScale, headScale, capScale;
     private float age;
@@ -127,6 +129,7 @@ public class DeadPlayer : MonoBehaviour
 
         head = headCollider.transform;
         PlayerCap headCap = hat == NoHat ? null : PlayerCap.Attach(head, capColor, true, hat);
+        if (headCap != null) headHat = headCap.transform;
 
         // Where the head joined the body: the bottom of the head, towards the body
         Vector3 scale = head.lossyScale;
@@ -204,6 +207,25 @@ public class DeadPlayer : MonoBehaviour
         SetIgnored(a, b, true);
         if (manualPhysics) replayIgnored.Add((a, b));
         else StartCoroutine(Reenable(a, b));
+    }
+
+    // A cap snatched from behind: after a moment (as the snatcher's hand closes on it) it shrinks away
+    // off the head, now in the snatcher's hand (DroneHands)
+    public void LoseCap(float after, float duration)
+    {
+        if (headHat != null) StartCoroutine(ShrinkCap(headHat, Mathf.Max(0f, after), Mathf.Max(0.01f, duration)));
+    }
+
+    private System.Collections.IEnumerator ShrinkCap(Transform hat, float after, float duration)
+    {
+        yield return new WaitForSeconds(after);
+        Vector3 from = hat != null ? hat.localScale : Vector3.zero;
+        for (float t = 0f; t < duration && hat != null; t += Time.deltaTime)
+        {
+            hat.localScale = from * (1f - t / duration);
+            yield return null;
+        }
+        if (hat != null) Destroy(hat.gameObject);
     }
 
     private System.Collections.IEnumerator Reenable(Collider[] a, Collider[] b)

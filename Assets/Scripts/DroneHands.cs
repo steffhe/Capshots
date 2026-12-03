@@ -607,6 +607,8 @@ public class DroneHands : MonoBehaviour
     }
 
     // Snatch timeline, as fractions of SnatchTime
+    // When the reaching hand gets to the snatched cap (seconds after the grab starts)
+    public const float SnatchReach = SnatchOut * SnatchTime;
     private const float SnatchOut = 0.12f, SnatchHold = 0.3f, FlipStart = 0.38f, FlipEnd = 0.68f, SnatchBack = 0.8f;
 
     // The snatched cap, held over the hand: pops in, is tossed up and flipped over once, then shrinks
@@ -622,7 +624,8 @@ public class DroneHands : MonoBehaviour
             heldCap = null;
             return;
         }
-        float grow = Mathf.SmoothStep(0f, 1f, p / 0.08f);
+        // In the hand once it gets to the cap, not on the way out
+        float grow = Mathf.SmoothStep(0f, 1f, (p - SnatchOut * 0.8f) / 0.08f);
         float shrink = 1f - Ease(SnatchBack, 0.97f, p);
         heldCap.localScale = Vector3.one * (HeldCapScale * grow * shrink);
         float flip = Ease(FlipStart, FlipEnd, p);
@@ -650,9 +653,9 @@ public class DroneHands : MonoBehaviour
             if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
             return Vector3.Lerp(reach, rest, Ease(0.4f, 1f, p));
         }
-        // Lower left of the crosshair, about 36% across the screen and 68% down (placed from a
-        // screenshot: 1 m to the side at the hand's depth is about a quarter of the screen's width)
-        Vector3 show = rest + new Vector3(-0.95f, -0.08f, 0f);
+        // Well down and left of the crosshair, about 28% across the screen and 75% down (1 m to the
+        // side at the hand's depth is about a quarter of the screen's width)
+        Vector3 show = rest + new Vector3(-1.28f, -0.26f, 0f);
         if (p < SnatchOut) return Vector3.Lerp(rest, reach, Ease(0f, SnatchOut, p));
         if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
