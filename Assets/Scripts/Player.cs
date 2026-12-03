@@ -1270,6 +1270,7 @@ public class Player : NetworkBehaviour
         };
         var history = grenade?.shooterHistory ?? attackerPlayer?.ReplayHistory;
         int shooterActor = grenade != null ? grenade.ownerActor : attackerPlayer != null ? attackerPlayer.ActorId : -1;
+        death.killerActor = shooterActor;
         // Grabs have no shot to replay
         bool grabbed = weaponName == Manager.SnatchWeaponName || weaponName == Manager.ShoveWeaponName;
         if (Runner.IsForward && manager != null && !manager.InRange && !manager.Ending && history != null && shooterActor != ActorId && !grabbed)
@@ -1299,7 +1300,14 @@ public class Player : NetworkBehaviour
         public float knockback;
         public KillReplayClip replay;
         public KillReplayClip.History attackerHistory;
+        public int killerActor;
     }
+
+    // Host only, while dead and not yet removed: for other kill replays showing this body (Manager.AddReplayExtras)
+    internal int ReplayDeathTick => DeathTick;
+    internal int ReplayKillerActor => death.killerActor;
+    internal bool ReplayDeathHeadshot => death.headshot;
+    internal Vector3 ReplayDeathPush => death.direction.normalized * death.knockback;
     private PendingDeath death;
     private bool deathFinished;
 
@@ -1328,6 +1336,9 @@ public class Player : NetworkBehaviour
             }
             // Capture after the killing tick so a trade includes the victim’s return shot.
             death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
+            // Other drones the killer hit or killed just before, then this one for later replays
+            if (death.replay != null) manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
+            manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }
 

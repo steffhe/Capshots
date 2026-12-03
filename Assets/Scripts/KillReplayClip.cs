@@ -1,7 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Short host-side pose history. Only the killer and victim are reconstructed for playback.
+// Short host-side pose history. The killer and victim are reconstructed for playback, plus up to
+// MaxExtras other drones the killer hit or killed in the window (AddExtra), shown as bodies that pop when they die.
 internal sealed class KillReplayClip
 {
     public const int FrameCount = 11;
@@ -35,7 +36,50 @@ internal sealed class KillReplayClip
         => Frames[TimelineOffset + 1] = new Vector3(start, end, fuse);
     internal Vector3 StickInterval => Frames[TimelineOffset + 1];
     // Each trigger adds its eye, authoritative muzzle and angles/key, once for all its pellets.
-    public const int MaxFrameData = DataLength + 3 * MaxShots;
+    // Other drones, appended after the trigger poses; their count is in the timeline's spare slot. Each:
+    // (actor, death tick in the clip or -1, headshot), the death push, the position at each frame, the
+    // yaws three to a slot, then (first tick in the clip, gun form). A multiple of 3, like trigger poses.
+    public const int MaxExtras = 2;
+    public const int ExtraLength = 2 + FrameCount + (FrameCount + 2) / 3 + 1;
+    public const int MaxFrameData = DataLength + 3 * MaxShots + MaxExtras * ExtraLength;
+    internal int ExtraCount => Mathf.Clamp((int)Frames[TimelineOffset].z, 0, Mathf.Min(MaxExtras, (Frames.Length - DataLength) / ExtraLength));
+    // Where the trigger poses end and the extras begin
+    internal int TriggerEnd => Frames.Length - ExtraCount * ExtraLength;
+    private int ExtraOffset(int extra) => TriggerEnd + extra * ExtraLength;
+    internal int ExtraActor(int extra) => (int)Frames[ExtraOffset(extra)].x;
+    internal int ExtraDeathTick(int extra) => (int)Frames[ExtraOffset(extra)].y;
+    internal bool ExtraHeadshot(int extra) => ((int)Frames[ExtraOffset(extra)].z & 1) != 0;
+    internal Vector3 ExtraPush(int extra) => Frames[ExtraOffset(extra) + 1];
+    internal Vector3 ExtraPosition(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + frame];
+    internal float ExtraYaw(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + FrameCount + frame / 3][frame % 3];
+    internal int ExtraStart(int extra) => (int)Frames[ExtraOffset(extra) + ExtraLength - 1].x;
+    internal int ExtraGunForm(int extra) => (int)Frames[ExtraOffset(extra) + ExtraLength - 1].y;
+
+    // Host, after CaptureShots: another drone in the clip, sampled at the clip's frames. deathTick is
+    // the tick it died (or -1 if it lived), push its death impulse.
+    internal bool AddExtra(int actor, History history, Pose now, int killTick, int deathTick, bool headshot, Vector3 push)
+    {
+        int count = ExtraCount;
+        if (count >= MaxExtras || history == null) return false;
+        int windowStart = killTick - WindowTicks;
+        var data = new Vector3[ExtraLength];
+        data[0] = new Vector3(actor, deathTick >= 0 ? Mathf.Clamp(deathTick - windowStart, 0, WindowTicks) : -1, headshot ? 1 : 0);
+        data[1] = push;
+        for (int i = 0; i < FrameCount; i++)
+        {
+            Pose pose = history.At(windowStart + i * SampleTicks, now);
+            data[2 + i] = pose.Position;
+            data[2 + FrameCount + i / 3][i % 3] = pose.Yaw;
+        }
+        int form = history.At(deathTick >= 0 ? deathTick : killTick, now).GunForm;
+        data[ExtraLength - 1] = new Vector3(Mathf.Clamp(history.FirstTick(killTick) - windowStart, 0, WindowTicks), form, 0f);
+        var frames = new Vector3[Frames.Length + ExtraLength];
+        Frames.CopyTo(frames, 0);
+        data.CopyTo(frames, Frames.Length);
+        frames[TimelineOffset].z = count + 1;
+        Frames = frames;
+        return true;
+    }
     public const float LeadIn = 3f;
     public const float Aftermath = 0.45f;
     public const float Duration = LeadIn + Aftermath;
@@ -214,6 +258,17 @@ internal sealed class KillReplayClip
                 packed += shot.Contact * ContactStride;
                 if (shot.ExtraPellet) packed |= ExtraPelletFlag;
                 destination.Add(new Vector4(end.x, end.y, end.z, packed));
+            }
+        }
+
+        // Shots that hit a drone in the window: the impact, and the tick in w (AddExtra's candidates)
+        public void DroneHits(List<Vector4> into, int killTick)
+        {
+            foreach (Shot shot in shots)
+            {
+                int frameTick = shot.Tick - killTick + WindowTicks;
+                if (frameTick < 0 || frameTick > WindowTicks || (shot.Contact & 7) != 5) continue;
+                into.Add(new Vector4(shot.Impact.x, shot.Impact.y, shot.Impact.z, shot.Tick));
             }
         }
 
