@@ -56,7 +56,7 @@ public class NetworkSmokeTests
     [UnityTest]
     public IEnumerator HostMigration_RebuildsScoresBotsAndClock()
     {
-        Dictionary<string, SessionProperty> properties = FreeForAll(2);
+        Dictionary<string, object> properties = FreeForAll(2);
         yield return StartPractice(properties, "Test Site 07");
         yield return WaitForPlaying();
         yield return new WaitForSeconds(2f);
@@ -94,7 +94,7 @@ public class NetworkSmokeTests
     [UnityTest]
     public IEnumerator Outbreak_RunsAWave_AndMigrationKeepsTheRunAndProgression()
     {
-        Dictionary<string, SessionProperty> properties = Outbreak();
+        Dictionary<string, object> properties = Outbreak();
         yield return StartPractice(properties, "Test Site 07");
         yield return WaitForPlaying();
         object manager = Manager;
@@ -133,7 +133,7 @@ public class NetworkSmokeTests
 
     #region Sessions
 
-    private static Dictionary<string, SessionProperty> FreeForAll(int bots) => new Dictionary<string, SessionProperty>
+    private static Dictionary<string, object> FreeForAll(int bots) => new Dictionary<string, object>
     {
         ["mode"] = 0,
         ["coop"] = 0,
@@ -147,7 +147,7 @@ public class NetworkSmokeTests
         ["lobby"] = 0,
     };
 
-    private static Dictionary<string, SessionProperty> Outbreak() => new Dictionary<string, SessionProperty>
+    private static Dictionary<string, object> Outbreak() => new Dictionary<string, object>
     {
         ["mode"] = 6,
         ["coop"] = 1,
@@ -166,15 +166,30 @@ public class NetworkSmokeTests
 
     private static object Manager => ManagerType.GetProperty("Instance", Any).GetValue(null);
 
-    private static IEnumerator StartPractice(Dictionary<string, SessionProperty> properties, string map)
+    private static IEnumerator StartPractice(Dictionary<string, object> properties, string map)
     {
         int scene = SceneUtility.GetBuildIndexByScenePath($"Assets/Scenes/{map}.unity");
         Assert.GreaterOrEqual(scene, 0, $"{map} is in Build Settings");
-        var start = (Task<StartGameResult>)SessionType.GetMethod("Practice", Any)
-            .Invoke(null, new object[] { new Dictionary<string, SessionProperty>(properties), scene });
+        MethodInfo practice = SessionType.GetMethod("Practice", Any);
+        var start = (Task<StartGameResult>)practice.Invoke(null, new[] { SessionProperties(practice.GetParameters()[0].ParameterType, properties), (object)scene });
         yield return Wait(() => start.IsCompleted, StartTimeout, "the practice session to start");
         Assert.IsTrue(start.Result.Ok, $"session started: {start.Result.ShutdownReason}");
         yield return Wait(() => IsSpawned(Manager), StartTimeout, "the match manager to spawn");
+    }
+
+    // Fusion's SessionProperty lives in Fusion.Realtime, which this assembly doesn't reference (it would
+    // drag in Photon.Realtime): the room properties are built through its implicit conversions instead
+    private static object SessionProperties(Type dictionaryType, Dictionary<string, object> properties)
+    {
+        Type propertyType = dictionaryType.GetGenericArguments()[1];
+        var dictionary = (System.Collections.IDictionary)Activator.CreateInstance(dictionaryType);
+        foreach (KeyValuePair<string, object> entry in properties)
+        {
+            MethodInfo convert = propertyType.GetMethod("op_Implicit", BindingFlags.Public | BindingFlags.Static, null, new[] { entry.Value.GetType() }, null);
+            Assert.IsNotNull(convert, $"SessionProperty converts from {entry.Value.GetType().Name}");
+            dictionary[entry.Key] = convert.Invoke(null, new[] { entry.Value });
+        }
+        return dictionary;
     }
 
     private static IEnumerator WaitForPlaying()
@@ -184,7 +199,7 @@ public class NetworkSmokeTests
 
     // What a new host goes through: everyone saved the match, the old session ended for a host
     // migration (which keeps the carry), and a new session on the same map resumes from it
-    private static IEnumerator MigrateAndResume(Dictionary<string, SessionProperty> properties, string map)
+    private static IEnumerator MigrateAndResume(Dictionary<string, object> properties, string map)
     {
         ManagerType.GetMethod("SaveForHostMigration", Any).Invoke(Manager, null);
         Task shutdown = Runner.Shutdown(true, ShutdownReason.HostMigration);
