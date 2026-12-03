@@ -189,7 +189,7 @@ public partial class Manager
         if (!HasStateAuthority || !CoopCombatActive || !Stats.ContainsKey(attacker)) return;
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
-        CountForAwards(attacker, PlayerRef.None, weapon, capshot, 0, false);
+        CountForAwards(attacker, PlayerRef.None, weapon, capshot, 0, 0, false, false);
         RPC_CoopElimination(attacker, weapon, capshot);
     }
 
