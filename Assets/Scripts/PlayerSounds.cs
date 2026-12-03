@@ -17,10 +17,12 @@ public class PlayerSounds : MonoBehaviour
     // FeedbackUI's cues sit from -5 (cap shot kill) to -13 (spawn shield hit); the rest are listed in the tool.
     public float hoverVolume = 0.04f;
     public float landingVolume = 0.06f;
-    // A jump's thrust. Set by ear just under the landing, not yet measured like the levels above.
-    public float thrustVolume = 0.045f;
-    // Grabs (Weapon.Snatch): the swing's whoosh, a shove's thump and a snatch's pop. Set by ear, not measured.
-    public float grabVolume = 0.06f;
+    // A jump's thrust, measured like the levels above: -15 dB, just under the landing
+    public float thrustVolume = 0.033f;
+    // Grabs (Weapon.Snatch): the swing's whoosh at -16 dB; what it finds louder, a shove's thump -12 and a
+    // snatch's pop -10 (ShoveLevel, SnatchLevel times this)
+    public float grabVolume = 0.02f;
+    private const float ShoveLevel = 5.9f, SnatchLevel = 5.5f;
     public float reloadVolume = 0.027f;
     // Measured like the levels above: slide -16 dB, respawn -14
     public float slideVolume = 0.034f;
@@ -312,8 +314,8 @@ public class PlayerSounds : MonoBehaviour
     public void PlayGrabImpact(int kind)
     {
         if (grabSource == null || kind <= 0) return;
-        if (kind == 1) Play(grabSource, shoveClip, grabVolume * 1.4f, 0.9f, 1.05f);
-        else Play(grabSource, snatchClip, grabVolume * 1.3f, 0.97f, 1.03f);
+        if (kind == 1) Play(grabSource, shoveClip, grabVolume * ShoveLevel, 0.9f, 1.05f);
+        else Play(grabSource, snatchClip, grabVolume * SnatchLevel, 0.97f, 1.03f);
     }
 
     // The gun's parts locking into place at the end of a change of form (GunModel), on every client

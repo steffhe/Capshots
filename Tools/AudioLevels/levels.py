@@ -20,6 +20,8 @@ TARGETS = [
     ("Glass shatter", clips.glass_shatter, -3, 1), ("Glass crack", clips.glass_crack, -9, 1),
     ("Grenade boom", clips.boom, 1, 1), ("Grenade crackle (kill zap)", clips.zap, -7, 1),
     ("Grenade stick", clips.stick, -11, 1), ("Grenade throw", clips.throw, -15, 1),
+    ("Jump thrust", clips.thrust, -15, 1), ("Grab swing", clips.swipe, -16, 1),
+    ("Shove", clips.shove, -12, 0.02), ("Snatch", clips.snatch, -10, 0.02),
     ("Match finish (draw)", clips.ma_finish, -6, MA), ("Match won", clips.ma_won, -6, MA), ("Match lost", clips.ma_lost, -6, MA),
 ]
 GAMESFX = {

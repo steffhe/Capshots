@@ -37,7 +37,8 @@ public class LoadingScreen : MonoBehaviour
     private CanvasGroup group;
     // A quiet pad (GameSfx.LoadingLoop) under the overlay, faded with it, at the music volume
     private AudioSource music;
-    private const float MusicLevel = 0.42f * 0.45f;
+    // About 5 dB under the menu loop (measured, Tools/AudioLevels/music_levels.py)
+    private const float MusicLevel = 0.42f * 0.42f;
     private Image art;
     private AspectRatioFitter artFit;
     private Text title;

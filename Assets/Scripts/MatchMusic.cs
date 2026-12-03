@@ -151,7 +151,9 @@ public class MatchMusic : MonoBehaviour
             previous = old;
             previousFade = currentFade;
             previousLevel = currentLevel;
-            currentLevel = wanted switch { Track.Range => 0.28f, Track.Lobby => 0.3f, Track.Tension => 0.5f, _ => 1f };
+            // Measured (Tools/AudioLevels/music_levels.py): the menu and victory loops are equally loud at 1;
+            // the lobby and range loop sit about 10.5 dB under that, the final stretch's loop about 8.5
+            currentLevel = wanted switch { Track.Range => 0.28f, Track.Lobby => 0.3f, Track.Tension => 0.65f, _ => 1f };
             currentFade = 0f;
             current.volume = 0f;
             current.clip = clip;

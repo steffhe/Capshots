@@ -240,3 +240,43 @@ def fb_levelup():
                 pt = ct - p * 0.07; v += tone(pt, sparkle[p]) * decay(pt, 22) * 0.18
         return v * 0.8
     return fb_make(1.6, w)
+
+def thrust():
+    rng = random.Random(11); st = [0.0, 0.0]
+    def w(t):
+        noise = rng.random() * 2 - 1
+        st[0] += (noise - st[0]) * 0.22; st[1] += (st[0] - st[1]) * 0.22
+        rush = st[1] * 4 * min(1, t / 0.01) * decay(t, 10)
+        lift = tone(t, 80 + 140 * (1 - decay(t, 9))) * min(1, t / 0.008) * decay(t, 12) * 0.5
+        return rush + lift
+    return ps_make(0.3, w)
+
+def swipe():
+    rng = random.Random(31); st = [0.0, 0.0]
+    def w(t):
+        noise = rng.random() * 2 - 1
+        sweep = math.sin(math.pi * clamp01(t / 0.2))
+        st[0] += (noise - st[0]) * (0.05 + 0.25 * sweep); st[1] += (st[0] - st[1]) * 0.3
+        return (st[0] - st[1]) * 5 * sweep * sweep
+    return ps_make(0.22, w)
+
+def shove():
+    rng = random.Random(37); st = [0.0]
+    def w(t):
+        noise = rng.random() * 2 - 1
+        st[0] += (noise - st[0]) * 0.15
+        thump = tone(t, 70 + 90 * decay(t, 30)) * min(1, t / 0.003) * decay(t, 16)
+        slap = st[0] * 3 * decay(t, 40)
+        crackle = noise * decay(t, 25) * (0.35 if math.sin(t * 900) > 0.6 else 0)
+        return (thump + slap + crackle) * 0.8
+    return ps_make(0.3, w)
+
+def snatch():
+    rng = random.Random(41)
+    def w(t):
+        noise = rng.random() * 2 - 1
+        pop = (noise * 0.6 + tone(t, 900)) * min(1, t / 0.001) * decay(t, 90)
+        body = tone(t, 220) * min(1, t / 0.002) * decay(t, 30) * 0.6
+        chirp = tone(t, 1200 + 2600 * min(1, (t - 0.05) / 0.12)) * min(1, (t - 0.05) / 0.01) * decay(t - 0.05, 14) * 0.35 if t > 0.05 else 0
+        return (pop + body + chirp) * 0.8
+    return ps_make(0.32, w)
