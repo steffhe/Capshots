@@ -508,7 +508,7 @@ public class SettingsMenu : MenuPanel
         hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
-        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates and dropped caps; never opponents", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
+        minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
     }
 
     // Every binding: keyboard and mouse, then the controller

@@ -432,12 +432,12 @@ public static class GameSettings
         set { SetInt(ShowKillFeedKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
-    // A small radar in the top-left corner: you, teammates and dropped caps (never opponents). Off by default.
+    // A small radar in the top-left corner: you, teammates, dropped caps and opponents who just fired. On by default.
     private const string ShowMinimapKey = "settings.showMinimap";
 
     public static bool ShowMinimap
     {
-        get => GetInt(ShowMinimapKey, 0) == 1;
+        get => GetInt(ShowMinimapKey, 1) == 1;
         set { SetInt(ShowMinimapKey, value ? 1 : 0); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
@@ -514,7 +514,7 @@ public static class GameSettings
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
-        SetInt(ShowMinimapKey, 0);
+        SetInt(ShowMinimapKey, 1);
         PlayerPrefs.Save();
         CrosshairChanged?.Invoke();
         HudChanged?.Invoke();

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, off by default): a small
+// An optional minimap in the HUD's top-left corner (GameSettings.ShowMinimap, on by default): a small
 // square radar centred on you that turns with your view, with teammates (team modes) and dropped caps
 // (Cap Grab) as dots, Domination's points as lettered badges in the owner's colour, pinned to the edge when they're out of its range (HudRules.RadarPoint). Enemies
 // appear for three seconds after firing, from Weapon's host-confirmed reveal timer, with a ring pinging out
