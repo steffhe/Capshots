@@ -16,6 +16,7 @@ internal sealed class ReplayGunClock
 }
 
 // Reconstructs a kill with a first-person camera and a cosmetic victim. Live simulation keeps running.
+// Live effects are hidden from the replay camera while it draws; live audio is ducked under the replay's own.
 internal sealed class KillReplayView : MonoBehaviour
 {
     private KillReplayClip clip;
@@ -55,7 +56,12 @@ internal sealed class KillReplayView : MonoBehaviour
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
     private AudioListener liveListener;
-    private AudioSource blastSound;
+    private AudioSource blastSound, hitSound;
+    private bool attackerReloading;
+    // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
+    // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
+    private readonly List<Renderer> hiddenLive = new List<Renderer>();
+    private readonly List<Renderer> rendererBuffer = new List<Renderer>();
     private readonly List<ReplayBeam> beams = new List<ReplayBeam>();
     private int nextShot;
     private readonly KillReplayClip.FirePose?[] triggers = new KillReplayClip.FirePose?[KillReplayClip.MaxShots];
@@ -140,12 +146,47 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void BeginCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera == replayCamera) BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+        if (camera != replayCamera) return;
+        BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+        HideLive<ShotEffects>();
+        HideLive<BeamFade>();
+        HideLive<PlasmaGrenade>();
+        HideLive<PlasmaBlast>();
+        HideLive<CapPickup>();
+        HideLive<KillSpark>();
+        HideLive<CapshotBurst>();
+        HideLive<WarpFlash>();
+    }
+
+    private void HideLive<T>() where T : Component
+    {
+        foreach (T live in FindObjectsByType<T>(FindObjectsSortMode.None))
+        {
+            Transform t = live.transform;
+            if (t.IsChildOf(transform) || live.gameObject.scene == deathScene) continue;
+            Component own = live;
+            if (own == replayImpacts || own == projectile || own == blast) continue;
+            t.GetComponentsInChildren(false, rendererBuffer);
+            foreach (Renderer r in rendererBuffer)
+            {
+                if (r.forceRenderingOff) continue;
+                r.forceRenderingOff = true;
+                hiddenLive.Add(r);
+            }
+        }
+        rendererBuffer.Clear();
+    }
+
+    private void ShowLive()
+    {
+        foreach (Renderer r in hiddenLive) if (r != null) r.forceRenderingOff = false;
+        hiddenLive.Clear();
     }
 
     private void EndCamera(ScriptableRenderContext context, Camera camera)
     {
         if (camera == replayCamera) BoundaryField.RestoreLiveRipples();
+        if (camera == replayCamera) ShowLive();
     }
 
     private void BuildCamera(Camera template)
@@ -206,9 +247,13 @@ internal sealed class KillReplayView : MonoBehaviour
             victimMountPosition = prefab.transform.InverseTransformPoint(mount.position);
             gunCamera = Player.CreateViewmodelCamera(replayCamera, Layers.ReplayGun, playerTemplate.viewmodelFov);
         }
+        // The killer's gun sounds (shots, cell swaps, form locks through GunModel) and the hit sounds
+        gunSounds = gameObject.AddComponent<PlayerSounds>();
+        hitSound = gameObject.AddComponent<AudioSource>();
+        hitSound.playOnAwake = false;
+        hitSound.spatialBlend = 0f;
         if (clip.Shots.Length > 0)
         {
-            gunSounds = gameObject.AddComponent<PlayerSounds>();
             var emitter = new GameObject("Replay Return Fire");
             emitter.transform.SetParent(transform, false);
             returnFire = emitter.AddComponent<PlayerSounds>();
@@ -381,6 +426,10 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         var kind = KillReplayClip.Kind(shot);
         if (kind == KillReplayClip.ContactKind.Miss || held.Form == null) return;
+        // The killer's hits tick like live ones; the killing shot gets the kill sound at the impact instead
+        if (kind == KillReplayClip.ContactKind.Drone && held == attacker && !KillReplayClip.ExtraPellet(shot)
+            && KillReplayClip.ShotTick(shot) < KillReplayClip.WindowTicks)
+            FeedbackUI.PlayReplayHit(hitSound, false, false);
         Vector3 end = new Vector3(shot.x, shot.y, shot.z);
         if (kind == KillReplayClip.ContactKind.Field)
         {
@@ -731,6 +780,11 @@ internal sealed class KillReplayView : MonoBehaviour
         PositionReturnFire();
         PlayShots(elapsed, aimBlend);
         SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
+        // The cell swap's sounds, as the live gun plays them (Weapon.PlayReloadSound)
+        bool reloading = attacker.Clock.Reload >= 0f;
+        if (reloading && !attackerReloading && attacker.Clock.Reload < 0.2f && gunSounds != null)
+            gunSounds.PlayReload(attacker.Clock.CellSwapTime);
+        attackerReloading = reloading;
         SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
@@ -748,6 +802,7 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             impactPlayed = true;
             StartRagdoll(clip.LaunchPosition, clip.LaunchYaw);
+            FeedbackUI.PlayReplayHit(hitSound, true, clip.Headshot);
             if (clip.Grenade)
             {
                 if (projectile != null) Destroy(projectile.gameObject);
@@ -907,6 +962,8 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering -= BeginCamera;
         RenderPipelineManager.endCameraRendering -= EndCamera;
         ReleaseDeathScene();
+        ShowLive();
+        if (gunSounds != null) gunSounds.StopReload();
         if (projectile != null) Destroy(projectile.gameObject);
         if (blast != null) Destroy(blast.gameObject);
         if (replayImpacts != null) Destroy(replayImpacts.gameObject);
