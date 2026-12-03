@@ -33,8 +33,24 @@ public class WaveRulesTests
     public void Budget_RejectsInvalidRunSettings()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => WaveRules.Budget(0, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => WaveRules.Budget(11, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WaveRules.Budget(WaveRules.MaxWave + 1, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => WaveRules.Budget(1, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => WaveRules.Budget(1, 5));
+    }
+
+    [Test]
+    public void Budget_KeepsGrowingInEndless()
+    {
+        Assert.Greater(WaveRules.Budget(WaveRules.FinalWave + 1, 1), WaveRules.Budget(WaveRules.FinalWave, 1));
+        Assert.Greater(WaveRules.Budget(40, 2), WaveRules.Budget(20, 2));
+    }
+
+    [Test]
+    public void FinalWave_OnlyEndsStandardRuns()
+    {
+        Assert.IsFalse(WaveRules.IsFinalWave(WaveRules.FinalWave - 1, false));
+        Assert.IsTrue(WaveRules.IsFinalWave(WaveRules.FinalWave, false));
+        Assert.IsFalse(WaveRules.IsFinalWave(WaveRules.FinalWave, true));
+        Assert.IsFalse(WaveRules.IsFinalWave(50, true));
     }
 }

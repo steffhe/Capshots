@@ -1,5 +1,7 @@
-// Outbreak phases, difficulty, deterministic enemy composition and survivor recovery.
-// Enemies have their own network prefab and never consume player or competitive-bot slots.
+// Outbreak phases, difficulty, standard (10-wave) or Endless runs, deterministic enemy composition
+// with Patient Zero every fifth wave, and survivor recovery. Run progression (scrap, upgrades) is in
+// Manager.CoopUpgrades.cs; sectioned maps' doors, section spawns, Workshop and boss arena in
+// Manager.CoopMap.cs. Enemies have their own network prefab and never consume player or bot slots.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -10,6 +12,8 @@ public partial class Manager
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
     internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
     public CoopDifficulty OutbreakDifficulty { get; private set; }
+    // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
+    public bool OutbreakEndless { get; private set; }
 
     [Networked] public CoopPhase OutbreakPhase { get; set; }
     [Networked] public int OutbreakWave { get; set; }
@@ -37,7 +41,7 @@ public partial class Manager
         infectedPrefab = Resources.Load<NetworkObject>(InfectedDrone.ResourceName);
         if (infectedPrefab == null)
             Debug.LogError("Outbreak: Infected Drone network prefab is missing. Reimport Assets/Editor/OutbreakSetup.cs.");
-        BotNavigation.Build(spawnPoints);
+        BotNavigation.Build(CoopNavigationPoints());
     }
 
     private void TickCoop()
@@ -60,6 +64,10 @@ public partial class Manager
                 {
                     InfectedDrone infected = body.GetComponent<InfectedDrone>();
                     infected.Health = enemy.health;
+                    infected.SpawnHealth = enemy.spawnHealth;
+                    infected.BossAttack = enemy.bossAttack;
+                    infected.ArmorPlates = enemy.armorPlates;
+                    infected.PlateHealth = enemy.plateHealth;
                     infected.Kind = enemy.kind;
                     infected.Telegraphing = enemy.telegraphing;
                     infected.TelegraphTargetPosition = enemy.telegraphTargetPosition;
@@ -69,6 +77,7 @@ public partial class Manager
             pendingInfectedRestore = null;
         }
         InfectedAlive = InfectedDrone.All.Count;
+        ApplyCoopDoors();
         if (OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat)
         {
             EndMatch();
@@ -91,6 +100,7 @@ public partial class Manager
             InfectedSpawnIndex = 0;
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
+            if (InfectedRules.IsBossWave(OutbreakWave)) OpenBossDoors();
             return;
         }
         if (OutbreakPhase != CoopPhase.WaveActive) return;
@@ -105,7 +115,7 @@ public partial class Manager
         }
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
-            if (OutbreakWave == WaveRules.FinalWave)
+            if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless))
             {
                 OutbreakPhase = CoopPhase.Victory;
                 EndMatch();
@@ -119,11 +129,14 @@ public partial class Manager
         List<InfectedKind> composition = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty);
         for (int i = 0; i < count; i++)
         {
-            if (!TryInfectedSpawn(out Vector3 position)) break;
             InfectedKind kind = InfectedSpawnIndex < composition.Count
                 ? composition[InfectedSpawnIndex]
                 : InfectedKind.Standard;
-            int health = InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty);
+            Vector3 position;
+            if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position)) break;
+            int health = kind == InfectedKind.PatientZero
+                ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
+                : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty);
             NetworkObject spawned = Runner.Spawn(infectedPrefab, position, Quaternion.identity, PlayerRef.None, (_, body) =>
             {
                 InfectedDrone infected = body.GetComponent<InfectedDrone>();
@@ -134,6 +147,12 @@ public partial class Manager
                 }
                 infected.Kind = kind;
                 infected.Health = health;
+                infected.SpawnHealth = health;
+                if (kind == InfectedKind.PatientZero)
+                {
+                    infected.ArmorPlates = InfectedRules.BossArmorPlates;
+                    infected.PlateHealth = InfectedRules.BossPlateHealth(health);
+                }
             });
             if (spawned == null) break;
             InfectedSpawnIndex++;
@@ -170,7 +189,7 @@ public partial class Manager
         float best = float.MinValue;
         bool found = false;
         // Existing spawn markers, snapped to the same walkable mesh used by competitive bots.
-        foreach (Transform point in spawnPoints)
+        foreach (Transform point in InfectedSpawnPoints())
         {
             if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
             bool occupied = false;
@@ -210,29 +229,49 @@ public partial class Manager
         if (HasStateAuthority && CoopCombatActive) InfectedToSpawn++;
     }
 
-    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot)
+    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position)
     {
-        if (!HasStateAuthority || !CoopCombatActive || !Stats.ContainsKey(attacker)) return;
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        if (kind == InfectedKind.PatientZero) BossDefeated();
+        if (!Stats.ContainsKey(attacker)) return;
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
         CountForAwards(attacker, PlayerRef.None, weapon, capshot, 0, 0, false, false);
-        RPC_CoopElimination(attacker, weapon, capshot);
+        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, out int chain);
+        RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
+        // Bursts don't set off more bursts
+        if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
+            ChainReaction(attacker, position);
     }
 
     internal void PlayerDowned(PlayerRef player)
     {
-        if (HasStateAuthority && CoopCombatActive) RPC_CoopDowned(player);
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        if (Stats.TryGet(player, out PlayerStats stats))
+        {
+            stats.Downs++;
+            Stats.Set(player, stats);
+        }
+        RPC_CoopDowned(player);
     }
 
-    internal void PlayerRevived(PlayerRef player)
+    // reviver: the teammate who brought them back (None for the solo self-revive)
+    internal void PlayerRevived(PlayerRef player, PlayerRef reviver)
     {
-        if (HasStateAuthority && CoopCombatActive) RPC_CoopRevived(player);
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        if (reviver != player && Stats.TryGet(reviver, out PlayerStats stats))
+        {
+            stats.Revives++;
+            Stats.Set(reviver, stats);
+        }
+        RPC_CoopRevived(player);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopDowned(PlayerRef player)
     {
-        if (player == Runner.LocalPlayer) ShowMessage("DOWNED / HOLD SNATCH NEAR A TEAMMATE");
+        if (player == Runner.LocalPlayer)
+            ShowMessage(CanSelfRevive ? "DOWNED / HOLD SNATCH TO SELF-REVIVE (ONCE PER RUN)" : "DOWNED / HOLD SNATCH NEAR A TEAMMATE");
         else ShowMessage("SQUADMATE DOWNED / HOLD SNATCH TO REVIVE");
     }
 
@@ -252,11 +291,15 @@ public partial class Manager
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
+        UpdateCoopMap();
+        UpdateCoopUpgrades();
+        UpdateCoopHudPanels();
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
             : OutbreakPhase == CoopPhase.Victory ? "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
+        if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
         {
             shownCoopLabel = label;
@@ -266,16 +309,26 @@ public partial class Manager
         announcedCoopPhase = OutbreakPhase;
         announcedCoopWave = OutbreakWave;
         if (OutbreakPhase == CoopPhase.WaveActive)
-            ShowMessage($"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}");
+        {
+            ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
+                ? $"BOSS WAVE {OutbreakWave} / PATIENT ZERO IS COMING"
+                : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
+                InfectedRules.IsBossWave(OutbreakWave) ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
+        }
         else if (OutbreakPhase == CoopPhase.Preparing)
+        {
             ShowMessage(OutbreakWave == 0 ? "PREPARE YOUR DRONES" : $"WAVE {OutbreakWave} CLEAR  /  SQUAD RECOVERED");
+            RecordCoopWave(OutbreakWave);
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot)
+    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot, int scrap, byte chain)
     {
         Summary.Kill(weapon, capshot);
         FeedbackUI.KillAnnounced("INFECTED", capshot, 0, weapon == SnatchWeaponName);
+        if (capshot && chain >= 2)
+            FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow:0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -298,6 +351,10 @@ public partial class Manager
         public Vector3 position;
         public Quaternion rotation;
         public int health;
+        public int spawnHealth;
+        public InfectedAttack bossAttack;
+        public byte armorPlates;
+        public int plateHealth;
         public InfectedKind kind;
         public bool telegraphing;
         public Vector3 telegraphTargetPosition;
@@ -319,6 +376,7 @@ public partial class Manager
         saved.coopSpawnIndex = InfectedSpawnIndex;
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPreparationLeft = CoopDeadline.RemainingTime(Runner) ?? 0f;
+        saved.coopDoors = OpenDoors;
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
@@ -343,6 +401,8 @@ public partial class Manager
             saved.infected.Add(new InfectedCarry
             {
                 position = enemy.transform.position, rotation = enemy.transform.rotation, health = enemy.Health,
+                spawnHealth = enemy.SpawnHealth, bossAttack = enemy.BossAttack,
+                armorPlates = enemy.ArmorPlates, plateHealth = enemy.PlateHealth,
                 telegraphing = enemy.Telegraphing, kind = enemy.Kind,
                 telegraphTargetPosition = enemy.TelegraphTargetPosition,
                 attackLeft = enemy.AttackTimer.RemainingTime(Runner) ?? 0f,
@@ -359,6 +419,7 @@ public partial class Manager
         InfectedSpawnIndex = saved.coopSpawnIndex;
         CoopSquadSize = saved.coopSquadSize;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, saved.coopPreparationLeft);
+        OpenDoors = saved.coopDoors;
         pendingInfectedRestore = saved.infected;
         returningSurvivors = saved.coopSurvivors;
         returningCoopPlayers = saved.coopPlayers;

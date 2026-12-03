@@ -7,7 +7,9 @@ using UnityEngine.Rendering;
 // boxes in Assets/Resources/Maps/Office.txt. That file is made by Tools/OfficeMap/generate.py
 // from a layout traced off the floor plan; change the layout there and run the script again.
 // The Prototype map is built by it too, from Assets/Resources/Maps/Prototype.txt (made by
-// Tools/PrototypeMap/generate.py): set as its layout on the Arena object in Prototype.unity.
+// Tools/PrototypeMap/generate.py): set as its layout on the Arena object in Prototype.unity. So is
+// Containment 09 (Tools/ContainmentMap), whose Outbreak doors, infected spawns, Workshop terminals
+// and boss landing point are handed to the Manager (Manager.CoopMap.cs opens the doors).
 //
 // Boxes with the same material are merged into one mesh per 24 m square, with UVs from world
 // position so floor and wall patterns line up and keep their scale. Colliders are plain box
@@ -62,6 +64,7 @@ public class OfficeMap : MonoBehaviour
     private void Build(OfficeMapData data, string hash)
     {
         Material glass, frost;
+        Material[] built = null;
         if (baked != null && baked.layoutHash == hash)
         {
             glass = baked.glass;
@@ -77,13 +80,14 @@ public class OfficeMap : MonoBehaviour
                 Destroy(baked.gameObject);
                 baked = null;
             }
-            Material[] materials = BuildStatic(data, transform, false);
-            glass = MaterialNamed(data, materials, "glass");
-            frost = MaterialNamed(data, materials, "frost");
+            built = BuildStatic(data, transform, false);
+            glass = MaterialNamed(data, built, "glass");
+            frost = MaterialNamed(data, built, "frost");
         }
 
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
+        BuildCoopMap(data, built);
 
         if (data.hasCamera && manager != null && manager.mapcam != null)
         {
@@ -518,6 +522,67 @@ public class OfficeMap : MonoBehaviour
             points[i] = go.transform;
         }
         if (manager != null && points.Length > 0) manager.spawnPoints = points;
+    }
+
+    // Outbreak's doors (each a solid block with its name and price on both faces), the infected
+    // spawn points and the Workshop terminals and boss landing point, for the Manager
+    private void BuildCoopMap(OfficeMapData data, Material[] materials)
+    {
+        if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.workshops.Count == 0 && !data.hasArena) return;
+        Transform parent = new GameObject("Outbreak").transform;
+        parent.SetParent(transform, false);
+        var doors = new List<CoopMapDoor>();
+        foreach (OfficeMapData.Door door in data.doors)
+        {
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name = "Door " + door.name;
+            body.layer = gameObject.layer;
+            body.transform.SetParent(parent, false);
+            body.transform.SetPositionAndRotation(door.center, Quaternion.identity);
+            body.transform.localScale = door.size;
+            Material material = materials != null ? MaterialNamed(data, materials, door.material) : null;
+            if (material != null) body.GetComponent<MeshRenderer>().sharedMaterial = material;
+            string label = door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
+            // Text on the long faces, facing out both ways, unscaled by the block
+            bool alongX = door.size.x >= door.size.z;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var go = new GameObject("Label");
+                go.transform.SetParent(body.transform, true);
+                Vector3 normal = alongX ? new Vector3(0f, 0f, side) : new Vector3(side, 0f, 0f);
+                float depth = (alongX ? door.size.z : door.size.x) / 2f + 0.02f;
+                go.transform.SetPositionAndRotation(door.center + normal * depth + Vector3.up * 0.6f, Quaternion.LookRotation(-normal));
+                go.transform.localScale = Vector3.one;
+                TextMeshPro text = go.AddComponent<TextMeshPro>();
+                UITheme.SetWorldFont(text);
+                text.text = label;
+                text.fontSize = 8f;
+                text.color = new Color(0.12f, 0.16f, 0.21f);
+                text.alignment = TextAlignmentOptions.Center;
+                text.rectTransform.sizeDelta = new Vector2(Mathf.Max(door.size.x, door.size.z), 2f);
+                text.overflowMode = TextOverflowModes.Overflow;
+            }
+            doors.Add(new CoopMapDoor
+            {
+                id = door.id,
+                cost = door.cost,
+                effect = door.effect,
+                name = door.name,
+                bounds = door.Bounds,
+                body = body,
+                collider = body.GetComponent<Collider>(),
+            });
+        }
+        var infected = new List<CoopMapSpawn>();
+        for (int i = 0; i < data.infectedSpawns.Count; i++)
+        {
+            var go = new GameObject("Infected Spawn (" + i + ")");
+            go.transform.SetParent(parent, false);
+            go.transform.position = data.infectedSpawns[i].position;
+            infected.Add(new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door });
+        }
+        if (manager != null)
+            manager.SetCoopMap(doors, infected, data.workshops, data.hasArena ? data.arena : (Vector3?)null);
     }
 
     #endregion

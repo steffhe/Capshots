@@ -23,7 +23,7 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 
 - **Online multiplayer** (Photon Fusion, Host mode): room list, quick play (starts a room with bots if none is open), room codes and invite links, a ready-up lobby for created rooms, host migration so a match survives the host leaving, and a Rejoin button if your connection drops mid-match.
 - **Six game modes:** Free For All, Team Deathmatch, Cap Grab (a kill drops the victim's cap; grab it to score), Team Cap Grab, Domination (teams hold points A, B and C to score) and Gun Game (climb through the gun forms, two kills each).
-- **Co-op / Outbreak foundation:** survive ten waves of corrupted drones on Test Site 07, solo offline or with up to four online players. Eliminated teammates return between waves. [Mode details and current scope](docs/gameplay/match-and-modes.md#outbreak-foundation).
+- **Co-op / Outbreak foundation:** survive waves of corrupted drones on Containment 09 (the dedicated Outbreak map), Test Site 07 or Office, solo offline or with up to four online players. Eliminated teammates return between waves. [Mode details and current scope](docs/gameplay/match-and-modes.md#outbreak-foundation).
 - **Room options:** map, mode, bots and their skill, max players, and winning by kills (up to 50) or by time (1–20 minutes).
 - **Bots:** up to 7, Easy/Normal/Hard, with personalities (balanced, rusher, sniper, grenadier). They play by the same rules as people and make room when people join.
 - **One transforming energy gun:** shotgun, machine gun, pistol and sniper rifle forms sharing one self-refilling energy cell, each best at its own range, with headshot multipliers, damage falloff, aim-down-sights and a sniper scope.

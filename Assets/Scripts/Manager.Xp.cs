@@ -38,6 +38,7 @@ public partial class Manager
         if (IsCoop)
         {
             bool survived = OutbreakPhase == CoopPhase.Victory;
+            RecordCoopRun();
             AwardXp(xpMatchComplete + (survived ? xpWin : 0), survived ? "OUTBREAK VICTORY" : "OUTBREAK COMPLETE");
             return survived;
         }

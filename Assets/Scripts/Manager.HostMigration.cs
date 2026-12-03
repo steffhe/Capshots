@@ -5,7 +5,8 @@ using UnityEngine;
 // Host migration: when the host leaves mid-match, Photon picks one of the other players to host
 // instead and everyone reconnects to them (NetworkSession.OnHostMigration). The map reloads and the
 // match carries on where it was: the clock, everyone's kills, deaths and team, the bots and the
-// broken glass, Domination's points and team score, and the scores of players who had left (so they
+// broken glass, Domination's points and team score, an Outbreak run (wave, enemies, downed
+// survivors, everyone's scrap and upgrades), and the scores of players who had left (so they
 // get them back if they rejoin). Everyone respawns at a spawn point.
 //
 // Fusion's snapshot of the old host's objects isn't used: players get new PlayerRefs from the new
@@ -31,6 +32,8 @@ public partial class Manager
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
         public float coopPreparationLeft;
+        // Containment 09's opened doors (Manager.OpenDoors)
+        public byte coopDoors;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;
@@ -154,6 +157,13 @@ public partial class Manager
             Denies = p.denies,
             Captures = p.captures,
             ZoneSeconds = p.zoneSeconds,
+            Scrap = p.scrap,
+            Upgrades = p.upgrades,
+            UpgradeWave = p.upgradeWave,
+            FreePicks = p.freePicks,
+            Revives = p.revives,
+            Downs = p.downs,
+            ScrapEarned = p.scrapEarned,
             Team = p.team,
             Ping = 0,
             Hat = (byte)p.hat,
@@ -183,6 +193,13 @@ public partial class Manager
         stats.Denies = p.denies;
         stats.Captures = p.captures;
         stats.ZoneSeconds = p.zoneSeconds;
+        stats.Scrap = p.scrap;
+        stats.Upgrades = p.upgrades;
+        stats.UpgradeWave = p.upgradeWave;
+        stats.FreePicks = p.freePicks;
+        stats.Revives = p.revives;
+        stats.Downs = p.downs;
+        stats.ScrapEarned = p.scrapEarned;
         if (IsTeamMode) stats.Team = p.team;
         // Still ready in a lobby that starts over on the new host
         stats.Ready = p.ready;

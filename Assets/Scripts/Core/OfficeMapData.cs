@@ -5,7 +5,9 @@ using UnityEngine;
 
 // The Office map as data: the boxes, materials, signs and spawn points that
 // Tools/OfficeMap/generate.py writes to Assets/Resources/Maps/Office.txt. OfficeMap builds the
-// scene from it. Parsing lives here, with no scene access, so the EditMode tests can check it.
+// scene from it. Other generated maps use the same format; Containment 09 (Tools/ContainmentMap)
+// adds Outbreak lines: scrap and blast doors, infected spawns by section, Workshop terminals and the
+// boss's landing point. Parsing lives here, with no scene access, so the EditMode tests can check it.
 public class OfficeMapData
 {
     public enum MaterialKind { Opaque, Glass, Glow }
@@ -68,6 +70,33 @@ public class OfficeMapData
         public int team;
     }
 
+    // A door that blocks an opening until Outbreak opens it: bought with scrap ("route", "power") or
+    // opened by the first boss wave ("boss"). Boxes with the same id open together.
+    public struct Door
+    {
+        public int id;
+        public int cost;
+        public string effect;
+        public string material;
+        public Vector3 center, size;
+        public string name;
+        public Bounds Bounds => new Bounds(center, size);
+    }
+
+    // Where infected may come in, and the door that opens its section (0: open from the start)
+    public struct InfectedSpawn
+    {
+        public Vector3 position;
+        public int door;
+    }
+
+    public readonly List<Door> doors = new List<Door>();
+    public readonly List<InfectedSpawn> infectedSpawns = new List<InfectedSpawn>();
+    // Outbreak upgrade terminals: on a map with any, scrap upgrades are bought there
+    public readonly List<Vector3> workshops = new List<Vector3>();
+    public bool hasArena;
+    // Where Patient Zero comes in
+    public Vector3 arena;
     public readonly List<MaterialDef> materials = new List<MaterialDef>();
     public readonly List<Box> boxes = new List<Box>();
     public readonly List<Pane> panes = new List<Pane>();
@@ -148,6 +177,32 @@ public class OfficeMapData
                             color = new Color(F(p[6]), F(p[7]), F(p[8])),
                             text = string.Join(" ", p, 9, p.Length - 9),
                         });
+                        break;
+                    case "d":
+                        data.doors.Add(new Door
+                        {
+                            id = int.Parse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            cost = int.Parse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            effect = p[3],
+                            material = p[4],
+                            center = new Vector3(F(p[5]), F(p[6]), F(p[7])),
+                            size = new Vector3(F(p[8]), F(p[9]), F(p[10])),
+                            name = string.Join(" ", p, 11, p.Length - 11),
+                        });
+                        break;
+                    case "e":
+                        data.infectedSpawns.Add(new InfectedSpawn
+                        {
+                            position = new Vector3(F(p[1]), F(p[2]), F(p[3])),
+                            door = int.Parse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        });
+                        break;
+                    case "w":
+                        data.workshops.Add(new Vector3(F(p[1]), F(p[2]), F(p[3])));
+                        break;
+                    case "a":
+                        data.hasArena = true;
+                        data.arena = new Vector3(F(p[1]), F(p[2]), F(p[3]));
                         break;
                     case "c":
                         data.hasCamera = true;

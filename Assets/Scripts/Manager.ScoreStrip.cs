@@ -88,7 +88,8 @@ public partial class Manager
                 scorePanel.sizeDelta = new Vector2(UITheme.TimerSize.x + UITheme.ScoreSideWidth * 2f, UITheme.ScoreStripHeight);
             leftSide.root.gameObject.SetActive(true);
             rightSide.root.gameObject.SetActive(true);
-            FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{WaveRules.FinalWave}", UITheme.HudAccent, OutbreakWave, WaveRules.FinalWave);
+            if (OutbreakEndless) FillSide(leftSide, "ENDLESS WAVE", OutbreakWave.ToString(), UITheme.HudAccent, 0, 0);
+            else FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{WaveRules.FinalWave}", UITheme.HudAccent, OutbreakWave, WaveRules.FinalWave);
             FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn).ToString(), UITheme.HudMuted, 0, 0);
             scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
             scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);

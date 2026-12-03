@@ -18,7 +18,12 @@ public class Player : NetworkBehaviour, IDamageTarget
     public float crouchModifier;
     public float jumpForce;
     public int maxHealth;
-    public int CombatMaxHealth => maxHealth;
+    public int CombatMaxHealth => MaxHealthNow;
+    // Maximum health with Outbreak's Reinforced Shell (CoopRules); maxHealth everywhere else
+    public int MaxHealthNow => manager != null && manager.IsCoop && !IsBot ? CoopRules.MaxHealth(maxHealth, Upgrades) : maxHealth;
+    // This drone's Outbreak run upgrades (0 outside Outbreak): networked in Manager.Stats, so the
+    // owner's prediction and the host agree
+    public long Upgrades => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopUpgradesOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
     public GameObject cameraParent;
@@ -200,6 +205,8 @@ public class Player : NetworkBehaviour, IDamageTarget
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     [Networked] private NetworkBool Dead { get; set; }
     [Networked] private NetworkBool Downed { get; set; }
+    // Outbreak's Emergency Repair has saved this drone this wave (reset with the squad's recovery)
+    [Networked] private NetworkBool RepairUsed { get; set; }
     [Networked] private TickTimer DownedTimer { get; set; }
     [Networked] private float ReviveProgress { get; set; }
     [Networked] private int ReviveTargetActor { get; set; }
@@ -221,7 +228,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     public PlayerRef Owner => Object != null && Object.IsValid ? (BotId.IsRealPlayer ? BotId : Object.InputAuthority) : PlayerRef.None;
     // Owner's PlayerRef.PlayerId
     public int ActorId => Object != null && Object.IsValid ? Owner.PlayerId : -1;
-    public int currentHealth => Object != null && Object.IsValid ? Health : maxHealth;
+    public int currentHealth => Object != null && Object.IsValid ? Health : MaxHealthNow;
     public bool IsCrouched => Object != null && Object.IsValid && Crouched;
     public bool IsSliding => Object != null && Object.IsValid && Sliding;
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
@@ -358,7 +365,8 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         if (HasStateAuthority)
         {
-            Health = maxHealth;
+            Health = MaxHealthNow;
+            RepairUsed = false;
             Downed = false;
             DownedTimer = TickTimer.None;
             ReviveProgress = 0f;
@@ -588,7 +596,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             if (HasStateAuthority) ReviveTargetActor = -1;
             if (Runner.IsResimulation) SetControllerShape(Crouched);
             SyncPhysicsBeforeFirstTick();
-            SimulateDowned();
+            SimulateDowned(input.Buttons.IsSet(InputButton.Snatch));
             return;
         }
 
@@ -644,7 +652,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         ReviveTargetActor = target != null ? target.ActorId : -1;
     }
 
-    private void SimulateDowned()
+    private void SimulateDowned(bool holdingSnatch)
     {
         float dt = Runner.DeltaTime;
         Vector3 velocity = Velocity;
@@ -659,24 +667,31 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         if (!HasStateAuthority || !Runner.IsForward) return;
 
-        bool beingRevived = false;
+        // The fastest reviver counts (Field Medic halves the time); solo, the one self-revive of the run
+        float reviveSeconds = 0f;
+        PlayerRef reviver = PlayerRef.None;
         foreach (Player player in All)
         {
             if (player == null || player.IsDead || player.IsDowned || player.IsBot
                 || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
             if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
             {
-                beingRevived = true;
-                break;
+                float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades);
+                if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
+                reviveSeconds = seconds;
+                reviver = player.Owner;
             }
         }
+        bool selfRevive = reviveSeconds <= 0f && holdingSnatch && manager != null && manager.CanSelfRevive;
+        if (selfRevive) reviveSeconds = ReviveDuration;
 
-        if (beingRevived)
+        if (reviveSeconds > 0f)
         {
-            ReviveProgress = Mathf.Min(1f, ReviveProgress + dt / ReviveDuration);
+            ReviveProgress = Mathf.Min(1f, ReviveProgress + dt / reviveSeconds);
             if (ReviveProgress >= 1f)
             {
-                ReviveFromTeammate();
+                if (selfRevive) manager.UseSoloRevive();
+                ReviveFromTeammate(reviver);
                 return;
             }
         }
@@ -686,13 +701,13 @@ public class Player : NetworkBehaviour, IDamageTarget
             BleedOut();
     }
 
-    private void ReviveFromTeammate()
+    private void ReviveFromTeammate(PlayerRef reviver)
     {
         Downed = false;
         DownedTimer = TickTimer.None;
         ReviveProgress = 0f;
-        Health = Mathf.Max(1, maxHealth / 2);
-        if (manager != null) manager.PlayerRevived(Owner);
+        Health = Mathf.Max(1, MaxHealthNow / 2);
+        if (manager != null) manager.PlayerRevived(Owner, reviver);
     }
 
     private bool bleedingOut;
@@ -749,7 +764,8 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         Vector3 velocity = Velocity;
         // Heavier guns, and aiming, slow you down
-        float gunMultiplier = weapon.MoveSpeedMultiplier();
+        long upgrades = Upgrades;
+        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades);
 
         //Crouching (standing up only where there's room)
         if (isCrouching)
@@ -807,10 +823,10 @@ public class Player : NetworkBehaviour, IDamageTarget
             // Carry the sprint's actual travel direction into the slide, even during a turn.
             Vector2 entryDirection = horizontal.magnitude > crouchSpeed ? horizontal.normalized : wish;
             SlideDirection = new Vector3(entryDirection.x, 0f, entryDirection.y);
-            SlideTimer = TickTimer.CreateFromSeconds(Runner, lengthOfSlide);
+            SlideTimer = TickTimer.CreateFromSeconds(Runner, lengthOfSlide * CoopRules.SlideLengthScale(upgrades));
             if (!Crouched) SetCrouch(true);
             // A burst: at least the slide's own speed (with this gun), or faster if already going faster
-            float slideStart = speed * slideModifier * LegacyStep * gunMultiplier;
+            float slideStart = speed * slideModifier * LegacyStep * gunMultiplier * CoopRules.SlideSpeedScale(upgrades);
             horizontal = entryDirection * Mathf.Max(horizontal.magnitude, slideStart);
         }
 
@@ -1308,7 +1324,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         }
         shownHealth = health;
 
-        float fraction = maxHealth > 0 ? (float)health / maxHealth : 1f;
+        float fraction = MaxHealthNow > 0 ? (float)health / MaxHealthNow : 1f;
         foreach (DroneBody drone in drones) if (drone != null) drone.SetHealth(fraction);
         if (IsLocal) FeedbackUI.LowHealth(fraction);
     }
@@ -1317,7 +1333,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     {
         if (uiHealthBar == null) return;
         // Called every frame; HudFeedback draws the bar and number, and only touches them on a change
-        HudFeedback.SetHealth(Health, maxHealth);
+        HudFeedback.SetHealth(Health, MaxHealthNow);
     }
 
     #endregion
@@ -1331,7 +1347,15 @@ public class Player : NetworkBehaviour, IDamageTarget
         DownedTimer = TickTimer.None;
         ReviveProgress = 0f;
         ReviveTargetActor = -1;
-        Health = maxHealth;
+        RepairUsed = false;
+        Health = MaxHealthNow;
+    }
+
+    // Host: a new maximum health (an upgrade picked during preparation) is filled at once
+    internal void FillHealth()
+    {
+        if (!HasStateAuthority || Object == null || !Object.IsValid || Dead || Downed) return;
+        Health = MaxHealthNow;
     }
 
     // Host only. Falling off the map (or through a gap in it) kills, even during spawn protection.
@@ -1384,10 +1408,20 @@ public class Player : NetworkBehaviour, IDamageTarget
         {
             bool fromOther = attackerPlayer != null && attackerPlayer != this;
             Vector3 from = damageSource ?? (fromOther ? attackerPlayer.transform.position : transform.position);
-            RPC_Damaged((float)damage / maxHealth, from, damageSource.HasValue || fromOther);
+            RPC_Damaged((float)damage / MaxHealthNow, from, damageSource.HasValue || fromOther);
         }
 
         if (Health > 0) return false;
+
+        // Emergency Repair: once per wave, a lethal hit leaves the drone standing
+        if (manager != null && manager.CoopCombatActive && !bleedingOut && !RepairUsed
+            && CoopRules.Level(Upgrades, CoopUpgrade.EmergencyRepair) > 0)
+        {
+            RepairUsed = true;
+            Health = Mathf.Max(1, Mathf.RoundToInt(MaxHealthNow * CoopRules.EmergencyRepairHealth));
+            manager.EmergencyRepaired(Owner);
+            return false;
+        }
 
         if (manager != null && manager.CoopCombatActive && !bleedingOut)
         {
@@ -1522,12 +1556,12 @@ public class Player : NetworkBehaviour, IDamageTarget
 
     private void RegenerateHealth()
     {
-        if (Health >= maxHealth || !RegenDelayTimer.ExpiredOrNotRunning(Runner)) return;
+        if (Health >= MaxHealthNow || !RegenDelayTimer.ExpiredOrNotRunning(Runner)) return;
 
         float buffer = RegenBuffer + regenPerSecond * Runner.DeltaTime;
         int amount = (int)buffer;
         RegenBuffer = buffer - amount;
-        if (amount > 0) Health = Mathf.Min(maxHealth, Health + amount);
+        if (amount > 0) Health = Mathf.Min(MaxHealthNow, Health + amount);
     }
 
     // Host only: a shove (SnatchRules) knocks the body away; its owner's prediction is corrected to it

@@ -13,10 +13,11 @@
 | 4 | `Assets/Scenes/Office.unity` | Office |
 | 5 | `Assets/Scenes/Test Site 07.unity` | Test Site 07 |
 | 6 | `Assets/Scenes/Shooting Range.unity` | (offline range) |
+| 7 | `Assets/Scenes/Containment 09.unity` | Containment 09 (Outbreak only) |
 
 The old disabled `Map.unity` and `Map 1.unity` were removed (they had no build index, so nothing moved); `Assets/Scenes/Map/` stays because `Map 2.unity` uses its lighting data. The `Launcher.maps` array in `Menu.unity` (name, scene index, enabled) is what the create tab and room list use; it stores **build indices**, so enabling, adding or reordering scenes requires updating it.
 
-The Shooting Range is loaded by scene path and stays outside `Launcher.maps`. `Manager.Range` builds the lane and its two spawn points in that scene. Replay reloads the range. Bot practice loads the map selected in the main menu.
+The Shooting Range is loaded by scene path and stays outside `Launcher.maps`. So does Containment 09: Outbreak's menu (`Launcher.Coop.coopMaps`) loads its maps by scene path, so it never shows in the competitive map picker or votes. Its scene is a copy of `Prototype.unity` whose `Arena` builds `Maps/Containment 09.txt`. `Manager.Range` builds the lane and its two spawn points in that scene. Replay reloads the range. Bot practice loads the map selected in the main menu.
 
 Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a map camera and the HUD hierarchy `Manager` looks up by path.
 
@@ -26,9 +27,10 @@ Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a 
 | --- | --- | --- | --- |
 | Office | `Tools/OfficeMap/layout.py` → `Assets/Resources/Maps/Office.txt`, built at load by `OfficeMap.cs` (data parsing in `Core/OfficeMapData`) | `python3 Tools/OfficeMap/generate.py --preview`; optional **Capshots → Bake Office Map** | [Tools/OfficeMap](../../Tools/OfficeMap/README.md) |
 | Prototype | `Tools/PrototypeMap/generate.py` → `Assets/Resources/Maps/Prototype.txt`, also built by `OfficeMap.cs` | `python3 Tools/PrototypeMap/generate.py --preview` | [Tools/PrototypeMap](../../Tools/PrototypeMap/README.md) |
+| Containment 09 (Outbreak) | `Tools/ContainmentMap/generate.py` → `Assets/Resources/Maps/Containment 09.txt`, built by `OfficeMap.cs`, plus Outbreak lines (doors, infected spawns, Workshop, boss arena) handed to `Manager.CoopMap.cs` | `python3 Tools/ContainmentMap/generate.py --preview` | [Tools/ContainmentMap](../../Tools/ContainmentMap/README.md) |
 | Test Site 07 | Editor code in `Assets/Editor/TestSite07/` (kit, layout, props, validator) | **Capshots → Test Site 07 → Build Everything / Validate** | [test-site-07](../test-site-07/README.md) |
 
-Generated files are checked in; edit the generator, not the output. `OfficeMapTests` and `PrototypeMapTests` check the generated data.
+Generated files are checked in; edit the generator, not the output. `OfficeMapTests`, `PrototypeMapTests` and `ContainmentMapTests` check the generated data.
 
 ## Map style
 
@@ -74,6 +76,7 @@ Where each map gets it:
   - The crop needs the ground mesh readable and unbatched: `Ground_Mesh.fbx` has Read/Write on, and its instance in `Environment_Prefab` is no longer batching-static. Otherwise the ground is hidden and a plain deck slab is drawn instead (no baked floor shadows), with a warning.
   - Its baked lighting was made under the old day sky. The sun keeps its angle, but the bake's bounce light and reflections need a rebake to match space (not done).
 - **The Earth** (menu, Prototype, Proving Ground) is drawn by the sky shader (`Resources/Sky.shader`): warped fractal-noise continents with sand inland and ice near the poles, ocean lighter in the shallows with a sun glint, wispy clouds and a soft day/night line.
+- **Containment 09** uses Prototype's Moon preset and surface (same 80 m square).
 - **Prototype is a station on the Moon:** black sky with stars, a faint galaxy band and the lit Earth; no fog; a hard white sun at a low angle (32°); dim sky ambient with more bounce from the ground. `MoonSurface` builds the lunar surface round it: a ring mesh out to 900 m, a levelled pad under the station, rolling ground, 70 seeded craters and ridges at the horizon, in grey regolith. It has no collider, so bots and shots ignore it.
 - A global volume per map applies neutral tone mapping and the map's exposure (priority -10, under the end-of-match and menu looks). This replaces the Office's own ACES volume.
 - Sun angles are left as they are on maps with baked lighting (Proving Ground, Office, Shooting Range), so their bakes still match; only colour and intensity change. Rebaking those scenes brings their baked bounce light and reflections in line with the new sky (unverified how far they differ now).

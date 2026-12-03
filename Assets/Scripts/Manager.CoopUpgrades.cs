@@ -1,0 +1,339 @@
+// Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
+// elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
+// boss free picks, Chain Reaction bursts, upgrade effects on damage against infected and the one solo
+// self-revive. Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
+// Workshop terminal on maps that have one, Manager.CoopMap.cs), scrap and
+// chain feedback, and saved Outbreak records and challenges. Scrap and upgrades live in PlayerStats, so
+// they follow rejoining and host migration; chain and multi-kill windows are host-local and restart.
+using System.Collections.Generic;
+using Fusion;
+using UnityEngine;
+using UnityEngine.UI;
+
+public partial class Manager
+{
+    public const string ChainReactionWeaponName = "CHAIN REACTION";
+    public const string OverloaderWeaponName = "OVERLOADER BLAST";
+
+    // Solo only: the one emergency self-revive of the run has been used
+    [Networked] public NetworkBool SoloReviveUsed { get; set; }
+
+    private struct CoopStreak
+    {
+        public int chain;
+        public int multi;
+        public int lastTick;
+    }
+
+    // Host only: each player's current Capshot Chain and multi-kill
+    private readonly Dictionary<PlayerRef, CoopStreak> coopStreaks = new Dictionary<PlayerRef, CoopStreak>();
+    private MenuDialog upgradeDialog;
+    private bool resumeAfterUpgrade;
+    private int upgradeHintWave = -1;
+    private int availableWave = -1, availableScrap;
+    private long availableUpgrades;
+    private bool availableFree, availablePowered, availableResult;
+    private int recordedCoopWave = -1;
+    private bool recordedCoopRun;
+
+    private static void ResetCoopProgress(ref PlayerStats stats)
+    {
+        stats.Scrap = 0;
+        stats.Upgrades = 0;
+        stats.UpgradeWave = 0;
+        stats.FreePicks = 0;
+        stats.Revives = 0;
+        stats.Downs = 0;
+        stats.ScrapEarned = 0;
+    }
+
+    // The run upgrades of a player (0 outside Outbreak). Read by Player and Weapon in prediction too:
+    // Stats is networked, so every machine reads the same value.
+    public long CoopUpgradesOf(PlayerRef player)
+    {
+        if (!IsCoop || Object == null || !Object.IsValid) return 0;
+        return Stats.TryGet(player, out PlayerStats stats) ? stats.Upgrades : 0;
+    }
+
+    public bool CanSelfRevive => IsCoop && Object != null && Object.IsValid && Stats.Count == 1 && !SoloReviveUsed;
+
+    internal void UseSoloRevive()
+    {
+        if (HasStateAuthority) SoloReviveUsed = true;
+    }
+
+    // Whether this player may pick now: during preparation, once per preparation for scrap (at a
+    // Workshop terminal, on maps with one, within slack metres more), or with a boss's free pick anywhere
+    private bool CanPickUpgrade(PlayerRef player, PlayerStats stats, out bool free, float slack, bool checkWorkshop = true)
+    {
+        free = stats.FreePicks > 0;
+        if (!IsCoop || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
+        if (free) return true;
+        return stats.UpgradeWave != OutbreakWave + 1 && (!checkWorkshop || AtWorkshop(player, slack));
+    }
+
+    private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
+        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()));
+
+    // Local: an upgrade can be picked and afforded right now (shows the hint and the pause menu button)
+    public bool LocalUpgradeAvailable => LocalUpgradeReady(true);
+
+    private bool LocalUpgradeReady(bool checkWorkshop)
+    {
+        if (Object == null || !Object.IsValid || !Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return false;
+        if (!CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f, checkWorkshop)) return false;
+        bool powered = PowerRestored;
+        // Asked every frame during preparation: the offer only changes with these
+        if (availableWave == OutbreakWave && availableUpgrades == stats.Upgrades && availableScrap == stats.Scrap
+            && availableFree == free && availablePowered == powered)
+            return availableResult;
+        availableWave = OutbreakWave;
+        availableUpgrades = stats.Upgrades;
+        availableScrap = stats.Scrap;
+        availableFree = free;
+        availablePowered = powered;
+        availableResult = false;
+        foreach (CoopUpgrade upgrade in OfferFor(stats))
+        {
+            if (free || stats.Scrap >= UpgradeCost(upgrade)) availableResult = true;
+        }
+        return availableResult;
+    }
+
+    public int LocalScrap => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Scrap : 0;
+
+    #region Host
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_ChooseUpgrade(byte upgrade, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
+        CoopUpgrade choice = (CoopUpgrade)upgrade;
+        if (!OfferFor(stats).Contains(choice)) return;
+        int cost = free ? 0 : UpgradeCost(choice);
+        if (stats.Scrap < cost) return;
+        stats.Scrap -= cost;
+        if (free) stats.FreePicks--;
+        else stats.UpgradeWave = (short)(OutbreakWave + 1);
+        stats.Upgrades = CoopRules.AddLevel(stats.Upgrades, choice);
+        Stats.Set(player, stats);
+        // Preparation: a new maximum health is filled straight away
+        Player body = Player.FindPlayer(player);
+        if (body != null) body.FillHealth();
+        RPC_UpgradeTaken(player, upgrade);
+    }
+
+    // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
+    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, out int chain)
+    {
+        chain = 0;
+        if (!Stats.TryGet(attacker, out PlayerStats stats)) return 0;
+        coopStreaks.TryGetValue(attacker, out CoopStreak streak);
+        float since = streak.lastTick == 0 ? float.MaxValue : (Runner.Tick.Raw - streak.lastTick) * Runner.DeltaTime;
+        streak.chain = CoopRules.NextChain(streak.chain, since, capshot);
+        streak.multi = CoopRules.NextMultiKill(streak.multi, since);
+        streak.lastTick = Runner.Tick.Raw;
+        coopStreaks[attacker] = streak;
+        chain = streak.chain;
+        int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
+        stats.Scrap += scrap;
+        stats.ScrapEarned += scrap;
+        Stats.Set(attacker, stats);
+        return scrap;
+    }
+
+    // Patient Zero is down: everyone in the run gets a free upgrade pick
+    private void BossDefeated()
+    {
+        foreach (PlayerRef player in StatsKeys())
+        {
+            PlayerStats stats = Stats[player];
+            stats.FreePicks = (byte)Mathf.Min(255, stats.FreePicks + 1);
+            Stats.Set(player, stats);
+        }
+        RPC_BossDefeated();
+    }
+
+    internal void EmergencyRepaired(PlayerRef player)
+    {
+        if (HasStateAuthority) RPC_EmergencyRepaired(player);
+    }
+
+    // Chain Reaction: a capshot elimination bursts and damages the infected around it
+    private void ChainReaction(PlayerRef attacker, Vector3 position)
+    {
+        RPC_ChainBurst(position);
+        float radius = CoopRules.ChainReactionRadius;
+        InfectedDrone[] nearby = InfectedDrone.All.ToArray();
+        foreach (InfectedDrone enemy in nearby)
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            Vector3 offset = enemy.transform.position - position;
+            if (offset.sqrMagnitude > radius * radius) continue;
+            enemy.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, offset.normalized);
+        }
+    }
+
+    // Host: damage against infected after the attacker's upgrades
+    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage)
+    {
+        long packed = CoopUpgradesOf(attacker);
+        if (packed == 0) return damage;
+        CoopUpgrade? form = null;
+        switch (weapon)
+        {
+            case "Shotgun": form = CoopUpgrade.HeavyPellets; break;
+            case "Machine Gun": form = CoopUpgrade.SustainedFire; break;
+            case "Sniper Rifle": form = CoopUpgrade.PiercingFocus; break;
+            case "Pistol": form = CoopUpgrade.QuickDraw; break;
+        }
+        bool teammateDowned = false;
+        foreach (Player player in Player.All)
+        {
+            if (player != null && player.Owner != attacker && player.IsDowned) teammateDowned = true;
+        }
+        return CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+    }
+
+    #endregion
+
+    #region Everyone
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_UpgradeTaken(PlayerRef player, byte upgrade)
+    {
+        if (!CoopRules.IsValid(upgrade)) return;
+        string name = CoopRules.Definition((CoopUpgrade)upgrade).Name;
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout("UPGRADE INSTALLED", name, 1, false);
+        else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {name}");
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EmergencyRepaired([RpcTarget] PlayerRef target)
+    {
+        ShowMessage("EMERGENCY REPAIR  /  SAVED FROM A LETHAL HIT", PopupQueue.Kind.Urgent);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_BossDefeated()
+    {
+        ShowMessage("PATIENT ZERO DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
+        if (!InRange && Stats.ContainsKey(Runner.LocalPlayer))
+        {
+            Profile.outbreak.bossesDefeated++;
+            Data.SaveProfile(Launcher.myProfile);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ChainBurst(Vector3 position)
+    {
+        WarpFlash.Spawn(position, UITheme.Capshot, false);
+        KillSpark.Spawn(position + Vector3.up, Vector3.up * 2f, UITheme.Capshot);
+    }
+
+    // Local, every frame in Outbreak: the upgrade hint, the Ready key, closing the picker when the
+    // preparation ends, and saving records as waves are cleared
+    private void UpdateCoopUpgrades()
+    {
+        if (resumeAfterUpgrade && !MenuDialog.IsOpen)
+        {
+            resumeAfterUpgrade = false;
+            Pause pause = FindAnyObjectByType<Pause>();
+            if (pause != null && Pause.paused) pause.TogglePause();
+        }
+        if (upgradeDialog != null && OutbreakPhase != CoopPhase.Preparing) CloseUpgradePicker();
+        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) return;
+        bool available = LocalUpgradeAvailable;
+        if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
+        {
+            upgradeHintWave = OutbreakWave;
+            string key = TouchControls.UsingTouch ? "OPEN THE MENU"
+                : "PRESS " + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready));
+            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
+        }
+        if (available && promptDoor == null && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+    }
+
+    // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.
+    public void OpenUpgradePicker()
+    {
+        if (upgradeDialog != null || Object == null || !Object.IsValid) return;
+        if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) || !CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f)) return;
+        List<CoopUpgrade> offer = OfferFor(stats);
+        if (offer.Count == 0) return;
+        Pause pause = FindAnyObjectByType<Pause>();
+        if (pause != null && !Pause.paused)
+        {
+            pause.TogglePause();
+            resumeAfterUpgrade = Pause.paused;
+        }
+
+        string message = free
+            ? "BOSS REWARD: THIS PICK IS FREE. UPGRADES LAST FOR THIS RUN."
+            : $"{stats.Scrap} SCRAP  /  ONE PICK PER PREPARATION. UPGRADES LAST FOR THIS RUN.";
+        upgradeDialog = MenuDialog.Open($"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE", message, null,
+            UITheme.ButtonStyle.Secondary, null, "LATER", () => upgradeDialog = null, 720f);
+        Button first = null;
+        foreach (CoopUpgrade upgrade in offer)
+        {
+            UpgradeDefinition definition = CoopRules.Definition(upgrade);
+            int level = CoopRules.Level(stats.Upgrades, upgrade);
+            int cost = free ? 0 : UpgradeCost(upgrade);
+            string price = free ? "FREE" : $"{cost} SCRAP";
+            string rank = level > 0 ? $" {level + 1}" : "";
+            string label = $"{definition.Rarity.ToString().ToUpperInvariant()}  ·  {definition.Name}{rank}  ·  {price}\n"
+                + $"<size={UITheme.MenuBodySize - 4}>{definition.Description}</size>";
+            UITheme.ButtonStyle style = definition.Rarity == UpgradeRarity.Common ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary;
+            CoopUpgrade choice = upgrade;
+            Button button = UITheme.NewButton(upgradeDialog.Content, label, style, () =>
+            {
+                CloseUpgradePicker();
+                RPC_ChooseUpgrade((byte)choice);
+            }, UITheme.MenuBodySize, 86f);
+            Text text = button.GetComponentInChildren<Text>(true);
+            if (text != null)
+            {
+                text.supportRichText = true;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            button.interactable = stats.Scrap >= cost;
+            if (first == null && button.interactable) first = button;
+        }
+        if (first != null) MenuNavigation.Focus(first);
+    }
+
+    private void CloseUpgradePicker()
+    {
+        if (upgradeDialog == null) return;
+        MenuDialog dialog = upgradeDialog;
+        upgradeDialog = null;
+        dialog.Close();
+    }
+
+    // Local records and challenges: each cleared wave, and the run's end
+    private void RecordCoopWave(int wave)
+    {
+        if (InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        recordedCoopWave = wave;
+        bool best = Profile.outbreak.ClearWave(OutbreakDifficulty, OutbreakEndless, wave);
+        TrackChallenge(ChallengeStat.OutbreakWaves, 1, false);
+        Data.SaveProfile(Launcher.myProfile);
+        if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2);
+    }
+
+    private void RecordCoopRun()
+    {
+        if (!IsCoop || InRange || recordedCoopRun || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        recordedCoopRun = true;
+        bool victory = OutbreakPhase == CoopPhase.Victory;
+        if (victory) RecordCoopWave(OutbreakWave);
+        Profile.outbreak.FinishRun(victory, LocalScrap);
+        Data.SaveProfile(Launcher.myProfile);
+    }
+
+    #endregion
+}

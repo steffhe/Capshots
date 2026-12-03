@@ -6,7 +6,7 @@ using UnityEngine;
 // host while the match is played, and the scoreboard columns each mode shows (Manager.Scoreboard.cs):
 // free for all and teams: cap shots, kills, deaths, K/D; Cap Grab: cap shots, caps, snatches, denies;
 // Gun Game: cap shots, ladder step, kills, deaths; Domination: points captured, time on points,
-// kills, deaths. Carried like the other stats through rejoining and host migration.
+// kills, deaths; Outbreak: cap shots, kills, revives, scrap earned. Carried like the other stats through rejoining and host migration.
 public partial class Manager
 {
     private enum ModeStat { Snatches, Denies, Captures, ZoneSeconds }
@@ -62,6 +62,7 @@ public partial class Manager
     // The scoreboard's four stat column headings for this mode (after # and PLAYER)
     private string[] BoardHeadings()
     {
+        if (IsCoop) return new[] { "CAPSHOTS", "KILLS", "REVIVES", "SCRAP" };
         if (IsDomination) return new[] { "CAPTURES", "ZONE TIME", "KILLS", "DEATHS" };
         if (IsCapGrab) return new[] { "CAPSHOTS", "CAPS", "SNATCHES", "DENIES" };
         if (IsGunGame) return new[] { "CAPSHOTS", "STEP", "KILLS", "DEATHS" };
@@ -75,6 +76,7 @@ public partial class Manager
     private string[] BoardValues(PlayerInfo p)
     {
         string capshots = $"<color={UITheme.Hex(UITheme.Capshot)}>{p.capshots}</color>";
+        if (IsCoop) return new[] { capshots, p.kills.ToString(), p.revives.ToString(), p.scrapEarned.ToString() };
         if (IsDomination) return new[] { p.captures.ToString(), HudRules.ClockText(p.zoneSeconds), p.kills.ToString(), p.deaths.ToString() };
         if (IsCapGrab) return new[] { capshots, p.kills.ToString(), p.snatches.ToString(), p.denies.ToString() };
         if (IsGunGame)

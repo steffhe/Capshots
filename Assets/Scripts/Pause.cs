@@ -183,8 +183,8 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
-    private GameObject readyButton, startButton;
-    private UnityEngine.UI.Text readyLabel;
+    private GameObject readyButton, startButton, upgradeButton, doorButton;
+    private UnityEngine.UI.Text readyLabel, doorLabel;
 
     private void AddLobbyButtons()
     {
@@ -205,6 +205,33 @@ public class Pause : MonoBehaviour
                 if (paused) TogglePause();
             });
             startButton = start.gameObject;
+        }
+
+        // Outbreak: the upgrade picker during preparation (Manager.CoopUpgrades.cs)
+        UnityEngine.UI.Text upgradeLabel;
+        UnityEngine.UI.Button upgrade = CopyMenuButton(buttons, "Choose Upgrade", resume.GetSiblingIndex() + 1, out upgradeLabel);
+        if (upgrade != null)
+        {
+            UITheme.StyleButton(upgrade, UITheme.ButtonStyle.Primary, 20);
+            upgradeLabel.text = "CHOOSE UPGRADE";
+            upgrade.onClick.AddListener(() =>
+            {
+                if (Manager.Instance != null) Manager.Instance.OpenUpgradePicker();
+            });
+            upgradeButton = upgrade.gameObject;
+        }
+
+        // Outbreak on Containment 09: the scrap door in reach (touch players have no Ready key)
+        UnityEngine.UI.Button door = CopyMenuButton(buttons, "Unlock Door", resume.GetSiblingIndex() + 1, out doorLabel);
+        if (door != null)
+        {
+            UITheme.StyleButton(door, UITheme.ButtonStyle.Primary, 20);
+            door.onClick.AddListener(() =>
+            {
+                if (Manager.Instance != null) Manager.Instance.UnlockPromptDoor();
+                if (paused) TogglePause();
+            });
+            doorButton = door.gameObject;
         }
 
         UnityEngine.UI.Button ready = CopyMenuButton(buttons, "Ready", resume.GetSiblingIndex() + 1, out readyLabel);
@@ -228,6 +255,11 @@ public class Pause : MonoBehaviour
             if (readyButton.activeSelf != inLobby) readyButton.SetActive(inLobby);
             if (inLobby && readyLabel != null) readyLabel.text = m.LocalReady ? "CANCEL READY" : "READY UP";
         }
+        bool canUpgrade = m != null && m.IsCoop && m.LocalUpgradeAvailable;
+        if (upgradeButton != null && upgradeButton.activeSelf != canUpgrade) upgradeButton.SetActive(canUpgrade);
+        string doorText = m != null && m.IsCoop ? m.LocalDoorLabel : null;
+        if (doorButton != null && doorButton.activeSelf != (doorText != null)) doorButton.SetActive(doorText != null);
+        if (doorText != null && doorLabel != null && doorLabel.text != doorText) doorLabel.text = doorText;
         bool canStart = inLobby && m.CanForceStart;
         if (startButton != null && startButton.activeSelf != canStart) startButton.SetActive(canStart);
     }

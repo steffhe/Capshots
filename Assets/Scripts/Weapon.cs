@@ -111,6 +111,9 @@ public class Weapon : NetworkBehaviour
     [Networked, OnChangedRender(nameof(OnEquippedChanged))] private int Equipped { get; set; }
     // The shared energy pool, 0 to maxEnergy
     [Networked] private float Energy { get; set; }
+    // The energy pool with Outbreak's Supercapacitor (CoopRules); maxEnergy everywhere else
+    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades);
+    private long CoopUpgrades => player != null ? player.Upgrades : 0;
     [Networked] private TickTimer RegenDelay { get; set; }
     // Running while the gun changes form
     [Networked] private TickTimer MorphTimer { get; set; }
@@ -165,7 +168,7 @@ public class Weapon : NetworkBehaviour
     {
         if (HasStateAuthority)
         {
-            Energy = maxEnergy;
+            Energy = MaxEnergyNow;
             Equipped = DefaultSlot;
             // Gun Game: the form for this player's place on the ladder
             Manager m = Manager.Instance;
@@ -276,6 +279,9 @@ public class Weapon : NetworkBehaviour
             BurstLeft = 0;
             FireQueue = TickTimer.None;
             MorphTimer = change == GunTransform.Change.Instant ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, morphTime);
+            // Outbreak's Adaptive Core: a form change (not the automatic starting pick) restores energy
+            float adaptive = change == GunTransform.Change.Instant ? 0f : CoopRules.AdaptiveEnergy(CoopUpgrades);
+            if (adaptive > 0f) Energy = Mathf.Min(MaxEnergyNow, Energy + MaxEnergyNow * adaptive);
         }
         if (MorphTimer.Expired(Runner)) MorphTimer = TickTimer.None;
         if (ThrowTimer.Expired(Runner)) ThrowTimer = TickTimer.None;
@@ -285,7 +291,7 @@ public class Weapon : NetworkBehaviour
         if (ReloadTimer.Expired(Runner))
         {
             ReloadTimer = TickTimer.None;
-            Energy = maxEnergy;
+            Energy = MaxEnergyNow;
         }
 
         // The gun steadies while the sights are up; swapping the cell or changing form lowers them
@@ -294,9 +300,9 @@ public class Weapon : NetworkBehaviour
         else if (AimStartTick == 0) AimStartTick = Runner.Tick.Raw;
 
         // The energy refills by itself a little after the last shot
-        if (!ReloadTimer.IsRunning && Energy < maxEnergy && RegenDelay.ExpiredOrNotRunning(Runner))
+        if (!ReloadTimer.IsRunning && Energy < MaxEnergyNow && RegenDelay.ExpiredOrNotRunning(Runner))
         {
-            Energy = GunEnergy.Regenerate(Energy, maxEnergy, regenRate, Runner.DeltaTime);
+            Energy = GunEnergy.Regenerate(Energy, MaxEnergyNow, regenRate, Runner.DeltaTime);
         }
 
         // A thrown grenade comes back once it has recharged
@@ -304,7 +310,7 @@ public class Weapon : NetworkBehaviour
         {
             GrenadeRecharge = TickTimer.None;
             if (Grenades < PlasmaGrenadeRules.MaxCarried) Grenades++;
-            if (Grenades < PlasmaGrenadeRules.MaxCarried) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime);
+            if (Grenades < PlasmaGrenadeRules.MaxCarried) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades));
         }
 
         // A grenade in the hand: thrown when the button is let go, or it goes off in the hand if held
@@ -507,7 +513,7 @@ public class Weapon : NetworkBehaviour
     }
 
     // How full the energy is, 0 to 1 (bots use it to decide when to swap the cell)
-    public float EnergyFraction => Object != null && Object.IsValid && maxEnergy > 0f ? Energy / maxEnergy : 1f;
+    public float EnergyFraction => Object != null && Object.IsValid && MaxEnergyNow > 0f ? Energy / MaxEnergyNow : 1f;
 
     // Plasma grenades carried
     public int GrenadeCount => Object != null && Object.IsValid ? Grenades : 0;
@@ -543,7 +549,7 @@ public class Weapon : NetworkBehaviour
         // The form strip: in Gun Game the ladder picks the form, so the others show as unavailable
         Manager match = Manager.Instance;
         HudFeedback.SyncWeapon(loadout, match == null || !match.IsGunGame, EquippedIndex);
-        HudFeedback.SetGunState(text, Energy, maxEnergy, gun.energyPerShot, ReloadProgress, MorphProgress);
+        HudFeedback.SetGunState(text, Energy, MaxEnergyNow, gun.energyPerShot, ReloadProgress, MorphProgress);
         RefreshGrenadeIndicator();
     }
 
@@ -561,7 +567,7 @@ public class Weapon : NetworkBehaviour
     // Swaps the energy cell for a full one (it refills when the swap is done)
     void StartReload()
     {
-        if (ReloadTimer.IsRunning || MorphTimer.IsRunning || Energy >= maxEnergy) return;
+        if (ReloadTimer.IsRunning || MorphTimer.IsRunning || Energy >= MaxEnergyNow) return;
 
         ReloadTimer = TickTimer.CreateFromSeconds(Runner, cellSwapTime);
 
@@ -592,7 +598,7 @@ public class Weapon : NetworkBehaviour
     {
         Grenades--;
         GrenadesThrown++;
-        if (!GrenadeRecharge.IsRunning) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime);
+        if (!GrenadeRecharge.IsRunning) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades));
         BurstLeft = 0;
         CookTimer = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.FreeFuse);
         // Pulling a grenade gives up spawn protection, like shooting

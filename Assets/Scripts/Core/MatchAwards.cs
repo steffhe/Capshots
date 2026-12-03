@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-// The awards on the awards screen at the end of a match: a few titles for whoever did something best (or worst) in the
+// The awards on the awards screen at the end of a match (competitive, or Outbreak's ChooseCoop): a few titles for whoever did something best (or worst) in the
 // match. The host counts what each player did (Manager.Awards.cs) and picks them here when the
 // match ends; everyone's results screen shows them. Kept apart from the match so the EditMode tests
 // can check the rules.
@@ -27,6 +27,8 @@ public static class MatchAwards
         // Caps snatched from behind, the most kills in quick succession, and the match's first kill
         public int snatches, bestMultiKill;
         public bool firstBlood;
+        // Outbreak: teammates revived, times downed and scrap earned
+        public int revives, downs, scrapEarned;
     }
 
     public struct Award
@@ -55,6 +57,28 @@ public static class MatchAwards
         AddBest(awards, players, "FIRST BLOOD", t => t.firstBlood ? 1 : 0, 1, n => "THE MATCH'S FIRST KILL");
         AddBest(awards, players, "AVENGER", t => t.paybacks, MinPaybacks, n => $"{n} PAYBACKS");
 
+        if (awards.Count > MaxAwards) awards.RemoveRange(MaxAwards, awards.Count - MaxAwards);
+        return awards;
+    }
+
+    // Outbreak's awards: SHARPSHOOTER, DRONE SLAYER, FIELD MEDIC, UNTOUCHABLE (never downed or
+    // eliminated) and MOST VALUABLE DRONE (most scrap earned). Squads only, like the competitive ones.
+    public static List<Award> ChooseCoop(IList<Tally> players)
+    {
+        List<Award> awards = new List<Award>();
+        if (players == null || players.Count < 2) return awards;
+        AddBest(awards, players, "SHARPSHOOTER", t => t.capshots, 1, n => n == 1 ? "1 CAPSHOT" : $"{n} CAPSHOTS");
+        AddBest(awards, players, "DRONE SLAYER", t => t.kills, 1, n => $"{n} INFECTED");
+        AddBest(awards, players, "FIELD MEDIC", t => t.revives, 1, n => n == 1 ? "1 REVIVE" : $"{n} REVIVES");
+        int best = -1;
+        for (int i = 0; i < players.Count; i++)
+        {
+            Tally tally = players[i];
+            if (tally.downs != 0 || tally.deaths != 0 || tally.kills < UntouchableMinKills) continue;
+            if (best < 0 || WinsTie(tally, players[best])) best = i;
+        }
+        if (best >= 0) awards.Add(new Award { title = "UNTOUCHABLE", detail = "NEVER WENT DOWN", actor = players[best].actor, name = players[best].name });
+        AddBest(awards, players, "MOST VALUABLE DRONE", t => t.scrapEarned, 1, n => $"{n} SCRAP EARNED");
         if (awards.Count > MaxAwards) awards.RemoveRange(MaxAwards, awards.Count - MaxAwards);
         return awards;
     }
