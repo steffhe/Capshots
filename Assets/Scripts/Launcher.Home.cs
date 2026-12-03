@@ -75,6 +75,7 @@ public partial class Launcher
 
         HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
         HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
+        HomeCard(anchor, ref index, "Co-op / Outbreak", "1-4 players / PvE survival", UITheme.ButtonStyle.Secondary, OpenCoop, HomeCardHeight);
 
         bool drilled = myProfile.completedRangeDrill;
         rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",

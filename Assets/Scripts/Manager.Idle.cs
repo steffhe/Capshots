@@ -37,7 +37,7 @@ public partial class Manager
         }
         idleKicks.Clear();
 
-        if (State != GameState.Playing || matchEnded || InRange || NetworkSession.IsPractice(Runner))
+        if (State != GameState.Playing || matchEnded || InRange || IsCoop || NetworkSession.IsPractice(Runner))
         {
             lastActive.Clear();
             idleStage.Clear();

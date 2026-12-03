@@ -23,7 +23,7 @@ Multiplayer FPS in **Unity 6000.6.9f1** (URP, Input System) networked with **Pho
 - **Host is authoritative.** Authoritative gameplay state changes only in `FixedUpdateNetwork` and only where `HasStateAuthority`. Damage, kills, scores, spawns, bots, grenades and glass are host-only.
 - **Input drives simulation:** `GameInput` → `InputCollector` → `PlayerInputData` → `Player`/`Weapon.FixedUpdateNetwork`. Bots feed the same struct from `BotBrain` on the host. Sanitize client input via `Core/InputRules`.
 - **Prediction:** The owner predicts its `Player`/`Weapon`. Gate one-time work (raycasts, damage, effects, stat counts) with `Runner.IsForward`. Use `[Networked]` + `TickTimer`, never `Time`/`Update` for network simulation. Seeded randomness only (`ShotRules`).
-- Only `Player`, `Weapon` and `Manager` are `NetworkBehaviour`s. Cosmetics (ragdolls, grenade visuals, shot effects) are local copies driven by RPCs. `RPC_Shot` is unreliable and must stay cosmetic.
+- Only `Player`, `Weapon`, `Manager` and Outbreak's dedicated `InfectedDrone` are custom `NetworkBehaviour`s. Infected enemies never occupy player slots or scoreboard entries. Cosmetics (ragdolls, grenade visuals, shot effects) are local copies driven by RPCs. `RPC_Shot` is unreliable and must stay cosmetic.
 - **Append-only:** `MatchMode`, `InputButton`, `Hats`, `Faces` and room property values are saved/sent over the network. Never reorder or renumber.
 - 40 Hz tick: Every `Gun.fireRate` must be a whole number of ticks (tested).
 - Bots use fake `PlayerRef`s (raw ≥ 101) with no input authority. Host migration rebuilds state from `Manager.HostMigration`'s `MigrationCarry`. New per-player/host state must handle both.

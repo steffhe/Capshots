@@ -65,6 +65,7 @@ public partial class Manager
             VoteMaps.Set(i, 0);
             VoteCounts.Set(i, 0);
         }
+        if (IsCoop) return;
         MapData[] maps = Launcher.Maps;
         if (maps == null || maps.Length == 0) return;
 

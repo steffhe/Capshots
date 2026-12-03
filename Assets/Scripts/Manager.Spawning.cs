@@ -31,6 +31,7 @@ public partial class Manager
     private void ScheduleSpawn(PlayerRef player, bool afterDeath = false)
     {
         if (!HasStateAuthority || State == GameState.Ending) return;
+        if (CoopCombatActive) return;
         pendingSpawns[player] = TickTimer.CreateFromSeconds(Runner, InRange ? 0.75f : afterDeath ? respawnTime : joinSpawnTime);
     }
 
@@ -56,6 +57,12 @@ public partial class Manager
 
     private void SpawnPlayer(PlayerRef player)
     {
+        Player previous = Player.FindPlayer(player);
+        if (IsCoop && previous != null && previous.IsDead)
+        {
+            pendingSpawns[player] = TickTimer.CreateFromSeconds(Runner, 0.1f);
+            return;
+        }
         // Never two bodies for one player (bots aren't Fusion players, so they're looked up by body)
         NetworkObject existing;
         if (IsBot(player)) { if (Player.FindPlayer(player) != null) return; }

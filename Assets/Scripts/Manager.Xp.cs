@@ -35,6 +35,12 @@ public partial class Manager
     // Returns whether the local player (or their team) won
     private bool AwardMatchXp()
     {
+        if (IsCoop)
+        {
+            bool survived = OutbreakPhase == CoopPhase.Victory;
+            AwardXp(xpMatchComplete + (survived ? xpWin : 0), survived ? "OUTBREAK VICTORY" : "OUTBREAK COMPLETE");
+            return survived;
+        }
         if (IsTeamMode)
         {
             int myTeam = GetTeam(LocalActor);

@@ -214,7 +214,8 @@ public class Weapon : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         SimulateWeapon();
-        if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid)
+        if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid
+            && (Manager.Instance == null || !Manager.Instance.IsCoop))
             player.ReplayHistory.RecordActions(Runner.Tick.Raw, isAiming, CookProgress, ThrowProgress);
     }
 
@@ -704,7 +705,7 @@ public class Weapon : NetworkBehaviour
         float spread = CurrentBloom();
         int pellets = Mathf.Max(1, gun.pellets);
         bool dealDamage = HasStateAuthority && Runner.IsForward;
-        bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.InRange;
+        bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.IsCoop && !Manager.Instance.InRange;
         if (recordReplay)
             player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
                 input.Pitch, input.Yaw, isAiming);
@@ -740,15 +741,16 @@ public class Weapon : NetworkBehaviour
                 hitNormal = hit.Normal;
                 hitDistance = hit.Distance;
 
-                Player target = hit.Hitbox != null ? hit.Hitbox.Root.GetComponent<Player>() : null;
+                IDamageTarget target = hit.Hitbox != null ? hit.Hitbox.Root.GetComponent<IDamageTarget>() : null;
                 if (target != null)
                 {
                     // No friendly fire: teammates are hit like scenery, minus the bullet hole
-                    bool friendly = Manager.Instance != null && !Manager.Instance.AreEnemies(player.ActorId, target.ActorId);
+                    Player survivor = target as Player;
+                    bool friendly = survivor != null && Manager.Instance != null && !Manager.Instance.AreEnemies(player.ActorId, survivor.ActorId);
                     if (!friendly && dealDamage)
                     {
                         bool headshot = IsHead(hit.Hitbox.transform);
-                        KillReplayClip.Pose? replayVictim = player.IsBot ? null : target.ReplayPoseAtHit(hit);
+                        KillReplayClip.Pose? replayVictim = player.IsBot || survivor == null ? null : survivor.ReplayPoseAtHit(hit);
                         AddPelletHit(target, gun.DamageAt(hit.Distance, headshot), headshot, bloom, hit.Point, replayVictim);
                     }
                 }
@@ -781,14 +783,17 @@ public class Weapon : NetworkBehaviour
             bool wasProtected = h.target.IsProtected;
             // A cap shot when the head took at least half of this shot's damage (see ShotRules.IsCapshot)
             bool capshot = ShotRules.IsCapshot(h.headDamage, h.damage);
-            bool killed = h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, h.point - h.target.transform.position,
-                null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim);
+            Vector3 offset = h.point - h.target.CombatTransform.position;
+            bool killed = h.target is Player victim
+                ? victim.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
+                    null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim)
+                : h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset);
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
             // did nothing, so it doesn't look like a miss.
             if (player.IsBot) continue;
             if (wasProtected) RPC_ShieldHit();
             // How hard the hit landed (its share of the target's health), for the marker and sound
-            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, h.target.maxHealth), false);
+            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, h.target.CombatMaxHealth), false);
         }
         pelletHits.Clear();
 
@@ -818,6 +823,12 @@ public class Weapon : NetworkBehaviour
         else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.IgnoreInputAuthority, true, QueryTriggerInteraction.Ignore);
 
         HitboxRoot own = GetComponent<HitboxRoot>();
+        if (manager.IsCoop)
+        {
+            SnatchInfected(input, eye);
+            snatchHits.Clear();
+            return;
+        }
         Player best = null;
         KillReplayClip.Pose bestPose = default;
         float bestDistance = float.MaxValue;
@@ -901,6 +912,45 @@ public class Weapon : NetworkBehaviour
     }
     static readonly List<LagCompensatedHit> snatchHits = new List<LagCompensatedHit>();
 
+    private void SnatchInfected(PlayerInputData input, Vector3 eye)
+    {
+        InfectedDrone best = null;
+        Vector3 position = default;
+        float yaw = 0f, distance = float.MaxValue;
+        foreach (LagCompensatedHit hit in snatchHits)
+        {
+            if (hit.Hitbox == null) continue;
+            InfectedDrone enemy = hit.Hitbox.Root.GetComponent<InfectedDrone>();
+            if (enemy == null || enemy.IsDead) continue;
+            Quaternion rewind = hit.HitboxColliderRotation * Quaternion.Inverse(hit.Hitbox.transform.rotation);
+            Vector3 at = hit.HitboxColliderPosition + rewind * (enemy.transform.position - hit.Hitbox.Position);
+            // Infected roots are at their feet; player roots are at the middle of the body.
+            Vector3 center = at + Vector3.up;
+            if (!SnatchRules.InReach(transform.position, input.Yaw, center)) continue;
+            if (Physics.Linecast(eye, at + Vector3.up * 1.5f, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            float next = (center - transform.position).sqrMagnitude;
+            if (next >= distance) continue;
+            best = enemy;
+            position = at;
+            yaw = (rewind * enemy.transform.rotation).eulerAngles.y;
+            distance = next;
+        }
+        if (best == null)
+        {
+            RPC_Grab((byte)DroneHands.GrabKind.Miss, -1, 0, eye);
+            return;
+        }
+        bool behind = SnatchRules.FromBehind(transform.position, position, yaw);
+        Vector3 direction = (position - transform.position).normalized;
+        RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove),
+            -1, (byte)Hats.Cap, position + Vector3.up * 1.65f);
+        int damage = behind ? best.CombatMaxHealth : SnatchRules.ShoveDamage;
+        bool killed = best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName,
+            false, direction, Vector3.up * 1.65f);
+        if (!behind && !killed) best.Push(SnatchRules.ShoveVelocity(transform.position, position));
+        RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, InfectedDrone.StartingHealth), behind && killed);
+    }
+
     // Shots fired close together, for the machine gun's recoil pattern (the shooter's own game only)
     private int recoilStreak;
     private float lastKickTime = -10f;
@@ -955,7 +1005,7 @@ public class Weapon : NetworkBehaviour
     // Damage from this shot's pellets, per player hit: in all, and from the pellets that hit the head
     struct PelletHit
     {
-        public Player target;
+        public IDamageTarget target;
         public int damage;
         public int headDamage;
         public Vector3 direction;
@@ -964,7 +1014,7 @@ public class Weapon : NetworkBehaviour
     }
     static readonly List<PelletHit> pelletHits = new List<PelletHit>();
 
-    static void AddPelletHit(Player target, int damage, bool headshot, Vector3 direction, Vector3 point, KillReplayClip.Pose? replayVictim)
+    static void AddPelletHit(IDamageTarget target, int damage, bool headshot, Vector3 direction, Vector3 point, KillReplayClip.Pose? replayVictim)
     {
         for (int i = 0; i < pelletHits.Count; i++)
         {

@@ -117,6 +117,7 @@ public partial class Manager
 
     private string ResultWinner(List<PlayerInfo> sorted)
     {
+        if (IsCoop) return null;
         if (IsTeamMode)
         {
             int winner = WinningTeam();

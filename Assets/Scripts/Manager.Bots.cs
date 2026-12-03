@@ -32,7 +32,7 @@ public partial class Manager
     // to be added to the player list, to make room for.
     private void UpdateBots(int joining = 0)
     {
-        if (!HasStateAuthority || State == GameState.Ending) return;
+        if (!HasStateAuthority || IsCoop || State == GameState.Ending) return;
 
         int humans = joining;
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)

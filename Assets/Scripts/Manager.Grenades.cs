@@ -21,6 +21,7 @@ public partial class Manager
         public Vector3 position, velocity;
         public float fuse;
         public Player stuckTo;
+        public InfectedDrone infectedStuckTo;
         public Vector3 stuckOffset;
         public bool wasStuck;
         public KillReplayClip.History shooterHistory;
@@ -79,7 +80,7 @@ public partial class Manager
             position = origin,
             velocity = velocity,
             fuse = fuse,
-            shooterHistory = shooter != null ? shooter.ReplayHistory : null,
+            shooterHistory = !IsCoop && shooter != null ? shooter.ReplayHistory : null,
             releasePose = shooter != null && shooter.Object != null && shooter.Object.IsValid ? shooter.ReplayPose :
                 new KillReplayClip.Pose { Eye = origin, Position = origin, GunForm = -1 },
         };
@@ -102,7 +103,7 @@ public partial class Manager
             ownerActor = holder.ActorId,
             position = position,
             stuckTo = holder,
-            shooterHistory = holder.ReplayHistory,
+            shooterHistory = !IsCoop ? holder.ReplayHistory : null,
             releasePose = holder.ReplayPose,
         });
     }
@@ -147,10 +148,15 @@ public partial class Manager
 
             if (g.stickTick.HasValue && !g.wasStuck)
             {
-                if (g.stuckTo == null || g.stuckTo.Object == null || !g.stuckTo.Object.IsValid || g.stuckTo.IsDead)
+                if (g.infectedStuckTo != null && !g.infectedStuckTo.IsDead)
+                {
+                    g.position = g.infectedStuckTo.transform.TransformPoint(g.stuckOffset);
+                }
+                else if (g.stuckTo == null || g.stuckTo.Object == null || !g.stuckTo.Object.IsValid || g.stuckTo.IsDead)
                 {
                     // Whoever it was stuck to died first: it drops where it was
                     g.stuckTo = null;
+                    g.infectedStuckTo = null;
                     g.wasStuck = true;
                     g.dropTick = Runner.Tick.Raw;
                     g.velocity = Vector3.zero;
@@ -172,6 +178,17 @@ public partial class Manager
                     g.stickTick = Runner.Tick.Raw;
                     g.stickFuse = g.fuse;
                     RPC_GrenadeStuck(g.body, g.number, g.ownerActor, target.ActorId, g.stuckOffset, g.fuse);
+                }
+                else if (!g.wasStuck && IsCoop && FindInfectedStickTarget(from, g.position, out InfectedDrone infected, out Vector3 contact))
+                {
+                    g.infectedStuckTo = infected;
+                    g.position = contact;
+                    g.stuckOffset = infected.transform.InverseTransformPoint(contact);
+                    g.velocity = Vector3.zero;
+                    g.fuse = PlasmaGrenadeRules.FuseAfterSticking(g.fuse);
+                    g.stickTick = Runner.Tick.Raw;
+                    g.stickFuse = g.fuse;
+                    RPC_GrenadeStuckInfected(g.body, g.number, infected.Object.Id, g.stuckOffset, g.fuse);
                 }
                 // Only real bounces are sent; sliding along the floor plays out the same everywhere
                 else if (impact >= PlasmaGrenadeRules.MinBounceSpeed)
@@ -263,12 +280,61 @@ public partial class Manager
             }
         }
         blastTargets.Clear();
+        if (IsCoop) BlastInfected(g, thrower);
     }
     private static readonly List<Player> blastTargets = new List<Player>();
+
+    private bool FindInfectedStickTarget(Vector3 from, Vector3 to, out InfectedDrone target, out Vector3 point)
+    {
+        target = null;
+        point = to;
+        float nearest = float.MaxValue;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            Vector3 bottom = enemy.transform.position + Vector3.up * 0.4f;
+            Vector3 top = enemy.transform.position + Vector3.up * 1.6f;
+            if (!PlasmaGrenadeRules.TouchesCapsule(from, to, bottom, top, 0.4f, out Vector3 contact)) continue;
+            float distance = (contact - from).sqrMagnitude;
+            if (distance >= nearest) continue;
+            nearest = distance;
+            target = enemy;
+            point = contact;
+        }
+        return target != null;
+    }
+
+    private void BlastInfected(LiveGrenade grenade, Player thrower)
+    {
+        // TakeDamage despawns killed enemies and removes them from the live collection.
+        var enemies = new List<InfectedDrone>(InfectedDrone.All);
+        foreach (InfectedDrone enemy in enemies)
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            Vector3 center = enemy.transform.position + Vector3.up;
+            float distance = Mathf.Max(0f, Vector3.Distance(grenade.position, center) - 0.6f);
+            bool stuck = enemy == grenade.infectedStuckTo;
+            int damage = stuck ? PlasmaGrenadeRules.StuckDamage : PlasmaGrenadeRules.BlastDamage(distance);
+            if (damage <= 0 || (!stuck && Physics.Linecast(grenade.position, center, PlasmaGrenade.WorldMask & ~(1 << Layers.Glass), QueryTriggerInteraction.Ignore))) continue;
+            IDamageTarget target = enemy;
+            bool killed = target.TakeDamage(damage, grenade.owner, PlasmaWeaponName, false,
+                (center - grenade.position).normalized, Vector3.up, grenade.position);
+            if (thrower != null) thrower.GetComponent<Weapon>().ConfirmHit(killed);
+        }
+    }
 
     #endregion
 
     #region Everyone
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_GrenadeStuckInfected(int body, int number, NetworkId enemy, Vector3 offset, float fuse)
+    {
+        PlasmaGrenade visual = GrenadeVisual(body, number);
+        if (visual == null) return;
+        Runner.TryFindObject(enemy, out NetworkObject target);
+        visual.StickTo(target != null ? target.transform : null, offset, fuse);
+    }
 
     // The thrower's own game: shows the grenade straight away instead of waiting for the host
     public void PredictGrenade(int body, int number, int ownerActor, Vector3 origin, Vector3 velocity, float fuse)
