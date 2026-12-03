@@ -199,6 +199,10 @@ public class Player : NetworkBehaviour, IDamageTarget
     [Networked] private float RegenBuffer { get; set; }
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     [Networked] private NetworkBool Dead { get; set; }
+    [Networked] private NetworkBool Downed { get; set; }
+    [Networked] private TickTimer DownedTimer { get; set; }
+    [Networked] private float ReviveProgress { get; set; }
+    [Networked] private int ReviveTargetActor { get; set; }
     // The tick this body was killed in. It's removed (and the kill counted) on the next tick, so a
     // player killed in the same tick as they fire still gets their shot: trades both count, whichever
     // player the host happens to simulate first.
@@ -222,6 +226,8 @@ public class Player : NetworkBehaviour, IDamageTarget
     public bool IsSliding => Object != null && Object.IsValid && Sliding;
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
     public bool IsDead => Object != null && Object.IsValid && Dead;
+    public bool IsDowned => Object != null && Object.IsValid && Downed;
+    public float DownedTimeLeft => IsDowned && Runner != null ? DownedTimer.RemainingTime(Runner) ?? 0f : 0f;
     // Killed during the tick being simulated: its gun still fires this tick (a trade), nothing after
     public bool DiedThisTick => IsDead && Runner != null && DeathTick == Runner.Tick.Raw;
 
@@ -353,6 +359,10 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (HasStateAuthority)
         {
             Health = maxHealth;
+            Downed = false;
+            DownedTimer = TickTimer.None;
+            ReviveProgress = 0f;
+            ReviveTargetActor = -1;
             float deployment = manager != null && manager.Deploying ? Manager.DeploymentSeconds : 0f;
             ProtectionTimer = spawnProtectionTime > 0f ? TickTimer.CreateFromSeconds(Runner, spawnProtectionTime + deployment) : TickTimer.None;
             // Bots aren't Fusion players, so they have no player object
@@ -366,6 +376,7 @@ public class Player : NetworkBehaviour, IDamageTarget
                 if (brain == null) brain = gameObject.AddComponent<BotBrain>();
                 brain.Initialize(this);
             }
+            if (manager != null) manager.ApplyPendingCoopPlayerState(Owner, this);
         }
 
         // The HUD is hidden while the local player has no body, and GameObject.Find can't see hidden objects
@@ -572,6 +583,15 @@ public class Player : NetworkBehaviour, IDamageTarget
         transform.rotation = Quaternion.Euler(0f, input.Yaw, 0f);
         Pitch = input.Pitch;
 
+        if (Downed)
+        {
+            if (HasStateAuthority) ReviveTargetActor = -1;
+            if (Runner.IsResimulation) SetControllerShape(Crouched);
+            SyncPhysicsBeforeFirstTick();
+            SimulateDowned();
+            return;
+        }
+
         // When this machine re-runs ticks to correct a prediction, the crouch state is rolled back
         // too; the capsule has to match it
         if (Runner.IsResimulation) SetControllerShape(Crouched);
@@ -581,12 +601,122 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         if (HasStateAuthority)
         {
+            if (manager != null && manager.CoopCombatActive)
+                UpdateReviveTarget(input.Buttons.IsSet(InputButton.Snatch));
+            else ReviveTargetActor = -1;
             if (ProtectionTimer.Expired(Runner)) ProtectionTimer = TickTimer.None;
             RegenerateHealth();
             if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending)
                 ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
             CheckFellOut();
         }
+    }
+
+    private const float ReviveRange = 3f;
+    private const float ReviveDuration = 3f;
+    private const float BleedOutDuration = 20f;
+
+    internal bool HasDownedAllyInRange()
+    {
+        return FindDownedAllyInRange() != null;
+    }
+
+    private Player FindDownedAllyInRange()
+    {
+        if (manager == null || !manager.IsCoop) return null;
+        Player nearest = null;
+        float nearestDistance = ReviveRange * ReviveRange;
+        foreach (Player candidate in All)
+        {
+            if (candidate == null || candidate == this || !candidate.IsDowned || candidate.IsDead
+                || candidate.IsBot || candidate.Object == null || !candidate.Object.IsValid) continue;
+            float distance = (candidate.transform.position - transform.position).sqrMagnitude;
+            if (distance > nearestDistance) continue;
+            nearest = candidate;
+            nearestDistance = distance;
+        }
+        return nearest;
+    }
+
+    private void UpdateReviveTarget(bool holdingSnatch)
+    {
+        Player target = holdingSnatch ? FindDownedAllyInRange() : null;
+        ReviveTargetActor = target != null ? target.ActorId : -1;
+    }
+
+    private void SimulateDowned()
+    {
+        float dt = Runner.DeltaTime;
+        Vector3 velocity = Velocity;
+        Vector2 horizontal = Vector2.MoveTowards(new Vector2(velocity.x, velocity.z), Vector2.zero, groundBraking * dt);
+        velocity.x = horizontal.x;
+        velocity.z = horizontal.y;
+        if (OnGround()) velocity.y = -2f;
+        else velocity.y += Physics.gravity.y * dt;
+        controller.Move(velocity * dt);
+        Velocity = velocity;
+        Grounded = OnGround();
+
+        if (!HasStateAuthority || !Runner.IsForward) return;
+
+        bool beingRevived = false;
+        foreach (Player player in All)
+        {
+            if (player == null || player.IsDead || player.IsDowned || player.IsBot
+                || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
+            if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
+            {
+                beingRevived = true;
+                break;
+            }
+        }
+
+        if (beingRevived)
+        {
+            ReviveProgress = Mathf.Min(1f, ReviveProgress + dt / ReviveDuration);
+            if (ReviveProgress >= 1f)
+            {
+                ReviveFromTeammate();
+                return;
+            }
+        }
+        else ReviveProgress = 0f;
+
+        if (DownedTimer.Expired(Runner) || transform.position.y <= (manager != null ? manager.killHeight : float.MinValue))
+            BleedOut();
+    }
+
+    private void ReviveFromTeammate()
+    {
+        Downed = false;
+        DownedTimer = TickTimer.None;
+        ReviveProgress = 0f;
+        Health = Mathf.Max(1, maxHealth / 2);
+        if (manager != null) manager.PlayerRevived(Owner);
+    }
+
+    private bool bleedingOut;
+
+    private void BleedOut()
+    {
+        Downed = false;
+        DownedTimer = TickTimer.None;
+        ReviveProgress = 0f;
+        Health = 1;
+        bleedingOut = true;
+        TakeDamage(1, Owner, "Bleed Out", false);
+        bleedingOut = false;
+    }
+
+    internal void RestoreDownedForMigration(float bleedOutLeft)
+    {
+        if (!HasStateAuthority) return;
+        Downed = true;
+        Health = 0;
+        DownedTimer = TickTimer.CreateFromSeconds(Runner, Mathf.Max(0.1f, bleedOutLeft) + 12f);
+        ReviveProgress = 0f;
+        ReviveTargetActor = -1;
+        Velocity = Vector3.zero;
     }
 
     #endregion
@@ -1197,6 +1327,10 @@ public class Player : NetworkBehaviour, IDamageTarget
     internal void RecoverForCoop()
     {
         if (!HasStateAuthority || !Runner.IsForward || manager == null || !manager.IsCoop || Dead) return;
+        Downed = false;
+        DownedTimer = TickTimer.None;
+        ReviveProgress = 0f;
+        ReviveTargetActor = -1;
         Health = maxHealth;
     }
 
@@ -1223,6 +1357,11 @@ public class Player : NetworkBehaviour, IDamageTarget
     {
         if (!HasStateAuthority || !Runner.IsForward || Dead || IsProtected || damage <= 0) return false;
         if (manager != null && manager.IsCoop && attacker != Owner && attacker.IsRealPlayer) return false;
+        if (Downed)
+        {
+            DownedTimer = TickTimer.CreateFromSeconds(Runner, Runner.DeltaTime);
+            return false;
+        }
 
         // The range target takes capshots only; a snatch takes its cap like anywhere else
         if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
@@ -1249,6 +1388,22 @@ public class Player : NetworkBehaviour, IDamageTarget
         }
 
         if (Health > 0) return false;
+
+        if (manager != null && manager.CoopCombatActive && !bleedingOut)
+        {
+            Downed = true;
+            DownedTimer = TickTimer.CreateFromSeconds(Runner, BleedOutDuration);
+            ReviveProgress = 0f;
+            ReviveTargetActor = -1;
+            Sliding = false;
+            SlideTimer = TickTimer.None;
+            Crouched = false;
+            SetControllerShape(false);
+            SetHitboxes(false);
+            Velocity = new Vector3(0f, Velocity.y, 0f);
+            manager.PlayerDowned(Owner);
+            return false;
+        }
 
         // Dead from now (no more damage, no more moving), but the body is only removed, and the kill
         // counted, on the next tick (FinishDeath), so a shot this player fires in this same tick still
@@ -1470,7 +1625,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     // after this player spawned
     private void RefreshFace()
     {
-        int face = WornFace();
+        int face = IsDowned ? Faces.Dizzy : WornFace();
         if (face == wornFace) return;
         wornFace = face;
         foreach (DroneBody drone in drones) if (drone != null) drone.SetFace(face);

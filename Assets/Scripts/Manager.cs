@@ -202,6 +202,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (properties.TryGetValue("bots", out value)) botSetting = (int)value;
         if (properties.TryGetValue("lobby", out value)) IsLobby = (int)value != 0 && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
         if (properties.TryGetValue("botskill", out value)) BotSkill = Mathf.Clamp((int)value, BotLogic.Easy, BotLogic.Hard);
+        OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)
+            ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Hard)
+            : CoopDifficulty.Normal;
         // A match needs some way to end
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;
         // Gun Game always ends at the top of the ladder (and maybe on time as well)
@@ -578,7 +581,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         stats.Level = Mathf.Max(1, level);
         stats.Hat = (byte)Hats.Wearable(hat, level);
         stats.Face = (byte)Faces.Wearable(face, level);
-        RestoreReturningPlayer(ref stats, oldActor);
+        RestoreReturningPlayer(ref stats, oldActor, player);
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
         else if (playerKey != 0) playerKeys[player] = playerKey;
         Stats.Set(player, stats);

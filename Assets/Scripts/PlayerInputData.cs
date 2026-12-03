@@ -100,7 +100,7 @@ public class InputCollector
         data.Buttons.Set(InputButton.Aim, GameInput.Held(GameInput.Aim));
         data.Buttons.Set(InputButton.Reload, reload);
         data.Buttons.Set(InputButton.Grenade, grenade || GameInput.Held(GameInput.Grenade));
-        data.Buttons.Set(InputButton.Snatch, snatch);
+        data.Buttons.Set(InputButton.Snatch, snatch || GameInput.Held(GameInput.Snatch));
         data.WeaponSlot = form.Slot;
         data.Buttons.Set(InputButton.StartingForm, form.IsStartingPick);
 

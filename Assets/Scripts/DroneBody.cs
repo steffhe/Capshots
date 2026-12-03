@@ -126,12 +126,14 @@ public class DroneBody : MonoBehaviour
         foreach (Renderer rim in enemyRim) if (rim != null) rim.enabled = visible;
     }
 
-    public void SetColor(Color color, bool teamMode)
+    public void SetColor(Color color, bool teamMode, bool corrupted = false)
     {
         accent = color;
         if (block == null) block = new MaterialPropertyBlock();
 
-        Color shellColor = teamMode ? Color.Lerp(ShellColor, color, TeamShellTint) : ShellColor;
+        Color shellColor = corrupted
+            ? Color.Lerp(new Color(0.10f, 0.11f, 0.14f), color, 0.3f)
+            : teamMode ? Color.Lerp(ShellColor, color, TeamShellTint) : ShellColor;
         shellColorNow = shellColor;
         Paint(shell, shellColor, Color.black);
         Paint(accents, Color.Lerp(color, Color.black, 0.1f), Color.black);

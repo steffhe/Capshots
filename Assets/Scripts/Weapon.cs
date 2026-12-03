@@ -223,6 +223,17 @@ public class Weapon : NetworkBehaviour
     {
         // Killed earlier in this same tick, the gun still fires its shot: a trade (Player.TakeDamage)
         if (player.IsDead && !player.DiedThisTick) return;
+        if (player.IsDowned)
+        {
+            Aiming = false;
+            AimStartTick = 0;
+            BurstLeft = 0;
+            FireQueue = TickTimer.None;
+            ReloadQueued = false;
+            CookTimer = TickTimer.None;
+            ThrowTimer = TickTimer.None;
+            return;
+        }
         if (!player.ReadInput(out PlayerInputData input)) return;
 
         // Guns stay quiet during deployment and after the match.
@@ -315,7 +326,8 @@ public class Weapon : NetworkBehaviour
         }
 
         // A grab with the free hand, whatever the gun is doing (Snatch)
-        if (pressed.IsSet(InputButton.Snatch) && SnatchCooldown.ExpiredOrNotRunning(Runner))
+        if (pressed.IsSet(InputButton.Snatch) && SnatchCooldown.ExpiredOrNotRunning(Runner)
+            && !(manager != null && manager.IsCoop && player.HasDownedAllyInRange()))
         {
             SnatchCooldown = TickTimer.CreateFromSeconds(Runner, SnatchRules.Cooldown);
             Snatch(input);
@@ -948,7 +960,7 @@ public class Weapon : NetworkBehaviour
         bool killed = best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName,
             false, direction, Vector3.up * 1.65f);
         if (!behind && !killed) best.Push(SnatchRules.ShoveVelocity(transform.position, position));
-        RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, InfectedDrone.StartingHealth), behind && killed);
+        RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, best.CombatMaxHealth), behind && killed);
     }
 
     // Shots fired close together, for the machine gun's recoil pattern (the shooter's own game only)
