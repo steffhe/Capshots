@@ -186,6 +186,8 @@ public class DroneHands : MonoBehaviour
     private const string ReticleSpinName = "Reticle Ticks";
     private Transform reticleSpin;
     internal ReplayGunClock ReplayClock;
+    // A kill replay of a Gun Game unarmed kill: the fists, not the gun grips
+    internal bool ReplayUnarmed;
 
     // The ticks sway a few degrees either way at rest, and on each shot jump outwards and turn a
     // quarter, settling back over half a second
@@ -447,7 +449,7 @@ public class DroneHands : MonoBehaviour
         }
 
         // Gun Game's unarmed step: the gun is hidden (Weapon.ShowUnarmed), so the hands let go of it
-        System.Array.Copy(weapon != null && weapon.Unarmed ? fistGrips : gunGrips, localGrips, 2);
+        System.Array.Copy((weapon != null && weapon.Unarmed) || ReplayUnarmed ? fistGrips : gunGrips, localGrips, 2);
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
@@ -457,7 +459,7 @@ public class DroneHands : MonoBehaviour
         float time = ReplayClock != null ? ReplayClock.Time : Time.time;
         float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
         Transform root = player != null ? player.transform : owner;
-        float grab = ReplayClock == null ? GrabProgress() : -1f;
+        float grab = GrabProgress();
         UpdateHeldCap();
 
         for (int i = 0; i < 2; i++)
@@ -565,12 +567,14 @@ public class DroneHands : MonoBehaviour
     private GrabKind grabKind;
     private Transform heldCap;
 
+    // A kill replay's hands follow the replay's clock (KillReplayView plays a grab kill with them)
+    private float GrabClock => ReplayClock != null ? ReplayClock.Time : Time.time;
     private float GrabDuration => grabKind == GrabKind.Snatch ? SnatchTime : GrabTime;
 
     // How far through the grab under way the hand is (0 to 1), or -1
     private float GrabProgress()
     {
-        float t = Time.time - grabStart;
+        float t = GrabClock - grabStart;
         return t < GrabDuration ? t / GrabDuration : -1f;
     }
 
@@ -579,7 +583,7 @@ public class DroneHands : MonoBehaviour
     // cap (hat, in its owner's colour) in the hand.
     public void Grab(GrabKind kind, bool restart, int hat, Color capColor)
     {
-        if (restart || GrabProgress() < 0f) grabStart = Time.time;
+        if (restart || GrabProgress() < 0f) grabStart = GrabClock;
         grabKind = kind;
         if (kind != GrabKind.Snatch || hands == null) return;
 
@@ -610,7 +614,7 @@ public class DroneHands : MonoBehaviour
     private void UpdateHeldCap()
     {
         if (heldCap == null) return;
-        float p = Time.time - grabStart;
+        float p = GrabClock - grabStart;
         p = grabKind == GrabKind.Snatch ? p / SnatchTime : 1f;
         if (p >= 1f || (player != null && player.IsDead))
         {

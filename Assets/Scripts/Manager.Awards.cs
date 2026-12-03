@@ -3,9 +3,9 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG
-// and AVENGER. The host counts cap shots, grenade kills, best streaks and paybacks while the match is played
-// (kills and deaths are on the scoreboard already), picks the awards when it ends and sends them to
+// End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, CHAIN REACTION, STICKY FINGERS, CAP THIEF,
+// UNTOUCHABLE, PUNCHING BAG, FIRST BLOOD and AVENGER. The host counts cap shots, grenade kills, best streaks,
+// multi-kills, first blood and paybacks while the match is played (kills, deaths and snatches are on the scoreboard already), picks the awards when it ends and sends them to
 // everyone. They get a screen of their own before the results (AwardStage: each winner's drone over
 // their card, with all their awards listed on it).
 public partial class Manager
@@ -13,7 +13,8 @@ public partial class Manager
     // Host only: what each player did this match, beyond kills and deaths
     private struct AwardCount
     {
-        public int capshots, grenadeKills, bestStreak, paybacks;
+        public int capshots, grenadeKills, bestStreak, paybacks, bestMultiKill;
+        public bool firstBlood;
     }
     private readonly Dictionary<PlayerRef, AwardCount> awardCounts = new Dictionary<PlayerRef, AwardCount>();
 
@@ -23,12 +24,14 @@ public partial class Manager
     [Networked] private byte AwardCards { get; set; }
 
     // Host only: a kill while the match is being played
-    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, bool headshot, int streak, bool payback)
+    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, bool headshot, int streak, int multiKill, bool payback, bool firstBlood)
     {
         if (!killer.IsRealPlayer || killer == victim) return;
         awardCounts.TryGetValue(killer, out AwardCount count);
         if (headshot) count.capshots++;
         if (payback) count.paybacks++;
+        if (firstBlood) count.firstBlood = true;
+        count.bestMultiKill = Mathf.Max(count.bestMultiKill, multiKill);
         if (weaponName == PlasmaWeaponName) count.grenadeKills++;
         count.bestStreak = Mathf.Max(count.bestStreak, streak);
         awardCounts[killer] = count;
@@ -51,6 +54,9 @@ public partial class Manager
                 grenadeKills = count.grenadeKills,
                 bestStreak = count.bestStreak,
                 paybacks = count.paybacks,
+                snatches = entry.Value.Snatches,
+                bestMultiKill = count.bestMultiKill,
+                firstBlood = count.firstBlood,
             });
         }
         // The same order on every machine, so ties go the same way

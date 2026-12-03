@@ -19,6 +19,7 @@ public partial class Manager
 
     private NetworkObject infectedPrefab;
     private TickTimer coopResumeGrace;
+    private bool coopSetupErrorShown;
     private List<InfectedCarry> pendingInfectedRestore;
     private HashSet<int> returningSurvivors;
     private string shownCoopLabel;
@@ -37,11 +38,13 @@ public partial class Manager
     private void TickCoop()
     {
         if (!IsCoop || !Runner.IsForward || State != GameState.Playing) return;
+        // A missing enemy prefab is a setup error, not a lost match: say so once and hold the match
+        // (it used to end it at once as a wave-0 defeat)
+        if (infectedPrefab == null) infectedPrefab = Resources.Load<NetworkObject>(InfectedDrone.ResourceName);
         if (infectedPrefab == null)
         {
-            OutbreakPhase = CoopPhase.Defeat;
-            RPC_CoopError("OUTBREAK ENEMY PREFAB IS MISSING");
-            EndMatch();
+            if (!coopSetupErrorShown) RPC_CoopError("OUTBREAK ENEMY PREFAB IS MISSING (CAPSHOTS > SET UP OUTBREAK)");
+            coopSetupErrorShown = true;
             return;
         }
         if (pendingInfectedRestore != null)

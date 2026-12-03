@@ -784,7 +784,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
-            CountForAwards(killer, victim, weaponName, headshot, streak, (extras & KillStreaks.PaybackFlag) != 0);
+            CountForAwards(killer, victim, weaponName, headshot, streak, multiKill, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
             if (replay != null) lastKillReplay = replay;
         }
 

@@ -112,4 +112,21 @@ public class MatchAwardsTests
         Assert.AreEqual(9, groups[2][0].actor);
         Assert.IsEmpty(MatchAwards.GroupByPlayer(null));
     }
+
+    [Test]
+    public void NewAwards_ChainReactionCapThiefAndFirstBlood()
+    {
+        var players = new List<MatchAwards.Tally>
+        {
+            new MatchAwards.Tally { actor = 1, name = "P1", kills = 4, deaths = 1, bestMultiKill = 3, firstBlood = true },
+            new MatchAwards.Tally { actor = 2, name = "P2", kills = 2, deaths = 1, snatches = 2, bestMultiKill = 1 },
+        };
+        var awards = MatchAwards.Choose(players);
+
+        Assert.AreEqual(1, Find(awards, "CHAIN REACTION").actor);
+        Assert.AreEqual("TRIPLE KILL", Find(awards, "CHAIN REACTION").detail);
+        Assert.AreEqual(2, Find(awards, "CAP THIEF").actor);
+        Assert.AreEqual(1, Find(awards, "FIRST BLOOD").actor);
+        Assert.LessOrEqual(awards.Count, MatchAwards.MaxAwards);
+    }
 }

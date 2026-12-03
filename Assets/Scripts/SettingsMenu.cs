@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 // Settings panel, in the pause menu and the main menu: a list of categories down its left (LB / RB
 // step through them) and the open category's settings in a scrolling list of rows on its right:
-//  - GAME: look sensitivity, stick sensitivity, aim sensitivity, field of view; sprint mode, invert Y
+//  - GAME: mouse sensitivity (one value for both axes, typed or dragged), stick sensitivity, aim sensitivity, field of view; sprint mode, invert Y
 //    and camera effects (screen shake and speed FOV).
 //  - AUDIO & VIDEO: master, effects and music volume; graphics quality, frame rate (phones) and the FPS counter; colours
 //    and reduced motion.
@@ -29,9 +29,9 @@ public class SettingsMenu : MenuPanel
     private GameObject panel;
     private RectTransform panelRect;
 
-    private Slider xSensSlider, ySensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
+    private Slider sensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
-    private Text xSensCaption, stickCaption;
+    private Text sensCaption, stickCaption;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
@@ -354,14 +354,14 @@ public class SettingsMenu : MenuPanel
         UITheme.SectionHeader(header);
     }
 
-    private Slider SliderSetting(RectTransform content, string name, string caption, float min, float max, bool whole, float value, Func<float, string> format, Action<float> set)
+    private Slider SliderSetting(RectTransform content, string name, string caption, float min, float max, bool whole, float value, Func<float, string> format, Action<float> set, bool typed = false)
     {
         RectTransform slot = UITheme.NewSettingRow(content, name, caption);
         return UITheme.NewSlider(slot, min, max, whole, value, format, v =>
         {
             set(v);
             Changed();
-        });
+        }, typed);
     }
 
     private Button SwitchSetting(RectTransform content, string name, string caption, bool on, Action<bool> set)
@@ -392,9 +392,9 @@ public class SettingsMenu : MenuPanel
     {
         Section(page, "LOOK");
         // The caption: the mouse travel for a full turn at a common 800 DPI, so the number means something
-        xSensSlider = SliderSetting(page, "LOOK SENSITIVITY X", " ", GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.XSensitivity, Whole, v => GameSettings.XSensitivity = v);
-        xSensCaption = Caption(xSensSlider);
-        ySensSlider = SliderSetting(page, "LOOK SENSITIVITY Y", null, GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.YSensitivity, Whole, v => GameSettings.YSensitivity = v);
+        // One value for both axes; the readout is a box the number can be typed into
+        sensSlider = SliderSetting(page, "MOUSE SENSITIVITY", " ", GameSettings.MinSensitivity, GameSettings.MaxSensitivity, true, GameSettings.Sensitivity, Whole, v => GameSettings.Sensitivity = v, true);
+        sensCaption = Caption(sensSlider);
         adsSlider = SliderSetting(page, "AIM SENSITIVITY", "Look speed while aiming down sights", 0.1f, 2f, false, GameSettings.AdsSensitivity, Times, v => GameSettings.AdsSensitivity = Mathf.Round(v * 20f) / 20f);
         // Gamepad look, separate from the mouse: the caption gives degrees a second at a full push
         stickSlider = SliderSetting(page, "STICK SENSITIVITY", " ", GameSettings.MinStickSensitivity, GameSettings.MaxStickSensitivity, false, GameSettings.StickSensitivity, Times, v => GameSettings.StickSensitivity = Mathf.Round(v * 20f) / 20f);
@@ -606,8 +606,7 @@ public class SettingsMenu : MenuPanel
     // Every control back in line with the saved settings (opening, resetting)
     private void Resync()
     {
-        UITheme.SetSlider(xSensSlider, GameSettings.XSensitivity, Whole);
-        UITheme.SetSlider(ySensSlider, GameSettings.YSensitivity, Whole);
+        UITheme.SetSlider(sensSlider, GameSettings.Sensitivity, Whole);
         UITheme.SetSlider(stickSlider, GameSettings.StickSensitivity, Times);
         UITheme.SetSlider(adsSlider, GameSettings.AdsSensitivity, Times);
         UITheme.SetSlider(fovSlider, GameSettings.Fov, Whole);
@@ -637,8 +636,8 @@ public class SettingsMenu : MenuPanel
 
     private void RefreshLabels()
     {
-        float cmPerTurn = LookRules.CentimetresPer360(Look.DegreesPerCount(GameSettings.XSensitivity), 800f);
-        if (xSensCaption != null) xSensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
+        float cmPerTurn = LookRules.CentimetresPer360(Look.DegreesPerCount(GameSettings.Sensitivity), 800f);
+        if (sensCaption != null) sensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
         if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";
         UITheme.SetLabel(sprintButton, GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
         UITheme.SetLabel(qualityButton, GameSettings.QualityName.ToUpperInvariant());

@@ -29,8 +29,6 @@ public class MenuScenery : MonoBehaviour
     // The menu model's gun, what holds it (aimed at the cursor by the scene), and the model
     private GameObject heldGun;
     private Transform gunHolder, gunOwner;
-    private DroneHands displayHands;
-    private GunSatellites displaySatellites;
     private MenuBattle battle;
     private Bloom inspectionBloom;
     private Light sun, rim, fill;
@@ -158,16 +156,8 @@ public class MenuScenery : MonoBehaviour
         foreach (Collider c in heldGun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         foreach (LineRenderer line in heldGun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
 
-        displayHands = DroneHands.AttachToDisplay(gunOwner, heldGun, PlayerCap.LogoColor);
-        displaySatellites = GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
-        ShowWeapon(!inspectingHat);
-    }
-
-    private void ShowWeapon(bool visible)
-    {
-        if (heldGun != null) heldGun.SetActive(visible);
-        if (displayHands != null) displayHands.gameObject.SetActive(visible);
-        if (displaySatellites != null) displaySatellites.gameObject.SetActive(visible);
+        DroneHands.AttachToDisplay(gunOwner, heldGun, PlayerCap.LogoColor);
+        GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
     }
 
     // Fallback mood without the station: fog the colour of a sunset horizon, so the floor melts into it
@@ -246,7 +236,6 @@ public class MenuScenery : MonoBehaviour
         if (inspect != inspectingHat)
         {
             inspectingHat = inspect;
-            ShowWeapon(!inspect);
             if (battle != null) battle.gameObject.SetActive(!inspect);
             inspectionBloom.active = inspect;
             if (rim != null) rim.intensity = inspect ? 1.4f : 6f;
