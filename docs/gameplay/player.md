@@ -68,7 +68,7 @@ Measured in `LateUpdate` from how the body moved on this machine (after Fusion p
 
 ## Appearance (local only)
 
-`DroneBody` (body, face screen, `Core/Faces`, `Core/FaceDesigns`), `DroneHands`, `PlayerCap` (hats from `Core/Hats`, unlocked by level), `HatMotion`/`HatDangle`/`HatSpinner`/`HatArcs`, `NeckSparks`, `KillSpark`, `CapshotBurst`. Colours come from `PlayerCap.ColorFor(actor)` or the team colour (`Manager.Teams`). Hats never change hitboxes.
+`DroneBody` (body, face screen, `Core/Faces`, `Core/FaceDesigns`), `DroneHands`, `PlayerCap` (hats from `Core/Hats`, unlocked by level), `HatMotion`/`HatDangle`/`HatSpinner`/`HatArcs`, `NeckSparks`, `KillSpark`, `CapshotBurst`. Colours come from `PlayerCap.ColorFor(actor)` or the team colour (`Manager.Teams`). Team accents share the player colour. The hat models also use fixed material colours for elements such as mushroom spots, felt, steel, frosting and the Golden Cap. Hats never change hitboxes.
 
 The drone, all cosmetic and local (hitboxes unchanged):
 - **Colour:** a wide band of the player's colour (the skirt) round the lower body, so players read apart at range. In team modes the shell takes 45% of the team colour.

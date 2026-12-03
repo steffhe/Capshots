@@ -11,11 +11,14 @@ using UnityEngine;
 // for the same player without sending anything. Some fabric, leather and metal parts have fixed material colours.
 public class PlayerCap : MonoBehaviour
 {
-    // Which shade of the hat's colour a part is drawn in; Gold and White are fixed colours (the golden
-    // cap, the astronaut's visor and shell), the same for every player
-    private enum Shade { Main, Dark, Light, Gold, White, Steel, Chestnut }
+    // Main, Dark and Light follow the player colour. The remaining swatches describe the material.
+    private enum Shade { Main, Dark, Light, Gold, White, Steel, Chestnut, Cream, Ember, Charcoal, Ochre }
     private static readonly Color Steel = new Color(0.48f, 0.51f, 0.55f);
     private static readonly Color Chestnut = new Color(0.52f, 0.31f, 0.18f);
+    private static readonly Color Cream = new Color(0.98f, 0.86f, 0.64f);
+    private static readonly Color Ember = new Color(0.78f, 0.19f, 0.12f);
+    private static readonly Color Charcoal = new Color(0.22f, 0.20f, 0.23f);
+    private static readonly Color Ochre = new Color(0.95f, 0.61f, 0.15f);
     private static readonly Color Gold = new Color(1f, 0.76f, 0.24f);
     private static readonly Color White = new Color(0.93f, 0.94f, 0.96f);
 
@@ -102,18 +105,34 @@ public class PlayerCap : MonoBehaviour
         for (int i = 0; i < renderers.Length; i++)
         {
             if (renderers[i] == null) continue;
-            Color c = shades[i] == Shade.Dark ? dark : shades[i] == Shade.Light ? light : color;
-            if (!locked && shades[i] == Shade.Gold) c = Gold;
-            else if (!locked && shades[i] == Shade.White) c = White;
-            else if (!locked && shades[i] == Shade.Steel) c = Steel;
-            else if (!locked && shades[i] == Shade.Chestnut) c = Chestnut;
+            Color c = shades[i] switch
+            {
+                Shade.Dark => dark,
+                Shade.Light => light,
+                Shade.White => White,
+                Shade.Gold => Gold,
+                Shade.Steel => Steel,
+                Shade.Chestnut => Chestnut,
+                Shade.Cream => Cream,
+                Shade.Ember => Ember,
+                Shade.Charcoal => Charcoal,
+                Shade.Ochre => Ochre,
+                _ => color
+            };
+            if (locked && shades[i] != Shade.Dark && shades[i] != Shade.Light) c = LockedGrey;
             Surface kind = surfaces != null ? surfaces[i] : Surface.Twill;
             if (locked) c.a = LockedAlpha;
             else if (kind == Surface.Glass) c.a = GlassAlpha;
             renderers[i].GetPropertyBlock(block);
-            if (Hat == Hats.KnightHelm && kind == Surface.Hammered)
+            if (!locked && (Hat == Hats.KnightHelm || Hat == Hats.VikingHelmet) && kind == Surface.Hammered)
             {
                 block.SetFloat("_Smoothness", 0.38f);
+            }
+            if (!locked && Hat == Hats.GoldenCap && shades[i] == Shade.Gold && kind == Surface.Metal)
+            {
+                c = new Color(0.98f, 0.63f, 0.17f);
+                block.SetFloat("_Metallic", 0.78f);
+                block.SetFloat("_Smoothness", 0.61f);
             }
             block.SetColor("_BaseColor", c); // URP
             block.SetColor("_Color", c);     // built-in shaders
@@ -145,6 +164,7 @@ public class PlayerCap : MonoBehaviour
         foreach (Renderer r in renderers)
         {
             if (r == null) continue;
+            r.SetPropertyBlock(null);
             r.sharedMaterial = previewMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -208,8 +228,19 @@ public class PlayerCap : MonoBehaviour
     private void BuildAstronautHelmet(float r)
     {
         surface = Surface.Plastic;
-        Crown(new Vector3(1.16f * r, 1.2f * r, 1.16f * r), Shade.White);
-        Generated("Rim Band", Torus(0.08f), Shade.Main, new Vector3(0f, 0.24f * r, 0f), Vector3.one * (1.14f * r), Vector3.zero, false);
+        Mesh helmet = SculptedShell("EVA Shell", (a, t) =>
+        {
+            float opening = Mathf.SmoothStep(0f, 1f, (Mathf.Cos(a) + 0.15f) / 0.9f);
+            float latitude = Mathf.Lerp(Mathf.Lerp(-0.55f, 0.31f, opening), Mathf.PI * 0.5f, t);
+            float radius = 1.16f * Mathf.Cos(latitude);
+            return new Vector3(radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
+        });
+        Generated("Open Face Shell", helmet, Shade.White, Vector3.zero, Vector3.one * r, Vector3.zero, true);
+        Primitive("Life Support Pack", PrimitiveType.Cube, Shade.White, new Vector3(0f, -0.16f * r, -1.06f * r),
+            new Vector3(0.78f * r, 0.62f * r, 0.28f * r), new Vector3(-10f, 0f, 0f), false);
+        for (int vent = -1; vent <= 1; vent++)
+            Primitive("Exhaust Slot", PrimitiveType.Cube, Shade.Charcoal, new Vector3(0f, (-0.16f + vent * 0.11f) * r, (-1.205f - vent * 0.02f) * r),
+                new Vector3(0.56f * r, 0.04f * r, 0.035f * r), new Vector3(-10f, 0f, 0f), false);
         // Fit a raised sun shield to the forehead. The shell stays continuous around the ears,
         // and the drone's own face screen remains visible through the opening.
         surface = Surface.Metal;
@@ -221,8 +252,8 @@ public class PlayerCap : MonoBehaviour
         for (int side = -1; side <= 1; side += 2)
         {
             surface = Surface.Plastic;
-            Primitive("Ear Piece", PrimitiveType.Cylinder, Shade.White, new Vector3(1.1f * side * r, 0.05f * r, 0f), new Vector3(0.39f * r, 0.08f * r, 0.39f * r), new Vector3(0f, 0f, 90f), true);
-            Primitive("Ear Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(1.15f * side * r, 0.05f * r, 0f), new Vector3(0.3f * r, 0.04f * r, 0.3f * r), new Vector3(0f, 0f, 90f), false);
+            Primitive("Ear Piece", PrimitiveType.Cylinder, Shade.White, new Vector3(1.16f * side * r, 0.05f * r, 0f), new Vector3(0.39f * r, 0.08f * r, 0.39f * r), new Vector3(0f, 0f, 90f), true);
+            Primitive("Ear Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(1.24f * side * r, 0.05f * r, 0f), new Vector3(0.3f * r, 0.04f * r, 0.3f * r), new Vector3(0f, 0f, 90f), false);
         }
         surface = Surface.Metal;
         Primitive("Lamp", PrimitiveType.Cylinder, Shade.Dark, new Vector3(1.12f * r, 0.32f * r, 0.12f * r), new Vector3(0.14f * r, 0.08f * r, 0.14f * r), new Vector3(90f, 0f, 0f), false);
@@ -259,6 +290,8 @@ public class PlayerCap : MonoBehaviour
             float a = 2f * Mathf.PI * i / 5f;
             Primitive("Puff Lobe", PrimitiveType.Sphere, Shade.White, at + new Vector3(Mathf.Cos(a) * 0.68f * r, 0.5f * r, Mathf.Sin(a) * 0.68f * r), new Vector3(0.95f * r, 0.85f * r, 0.95f * r), Vector3.zero, false, puff);
         }
+        Generated("Rolled Seam", Torus(0.10f), Shade.White, Vector3.up * ((sit + band - 0.02f) * r),
+            new Vector3(radius * flare * r, 0.8f * r, radius * flare * r), Vector3.zero, false);
         Primitive("Puff Top", PrimitiveType.Sphere, Shade.White, at + Vector3.up * (0.82f * r), new Vector3(1.25f * r, 0.7f * r, 1.25f * r), Vector3.zero, false, puff);
     }
 
@@ -301,8 +334,16 @@ public class PlayerCap : MonoBehaviour
     private void BuildKnightHelm(float r)
     {
         surface = Surface.Hammered;
-        Crown(new Vector3(1.1f * r, 1.32f * r, 1.1f * r), Shade.Steel);
-        Seams(r, 1.1f, 1, Shade.Steel, 1.32f / 1.1f, 0.07f, 90f);
+        Mesh sallet = SculptedShell("Fluted Sallet", (a, t) =>
+        {
+            float back = Mathf.Max(0f, -Mathf.Cos(a));
+            float skirt = back * back * (1f - t);
+            float ring = Mathf.Sqrt(1f - t * t) * (1f - 0.15f * t);
+            float ridge = 0.09f * t * (1f - t) * Mathf.Cos(8f * a);
+            return new Vector3((1.1f * ring + ridge) * Mathf.Sin(a), 0.27f + 1.13f * t - 0.38f * skirt,
+                (1.12f * ring + ridge) * Mathf.Cos(a) - 0.22f * skirt);
+        });
+        Generated("Fluted Skull", sallet, Shade.Steel, Vector3.zero, Vector3.one * r, Vector3.zero, true);
         surface = Surface.Metal;
         Generated("Rim", Torus(0.09f), Shade.Light, new Vector3(0f, 0.26f * r, 0f), Vector3.one * (1.08f * r), Vector3.zero, false);
         for (int i = 0; i < 10; i++)
@@ -361,12 +402,12 @@ public class PlayerCap : MonoBehaviour
             Transform wing = Pivot("Wing", new Vector3(0.38f * side * r, 0f, 0f), Vector3.zero, turn);
             HatMotion.Add(wing.gameObject, HatMotion.Kind.Sweep, Vector3.right, 0.24f, 42f);
             surface = Surface.Plastic;
-            Primitive("Panel", PrimitiveType.Cube, Shade.Main, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.02f * r, 0.34f * r), Vector3.zero, false, wing);
+            Primitive("Panel", PrimitiveType.Cube, Shade.Main, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.035f * r, 0.42f * r), Vector3.zero, false, wing);
             for (int k = 1; k <= 3; k++)
             {
-                Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3((0.02f + 0.16f * k) * side * r, 0f, 0f), new Vector3(0.015f * r, 0.026f * r, 0.34f * r), Vector3.zero, false, wing);
+                Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3((0.02f + 0.16f * k) * side * r, 0f, 0f), new Vector3(0.015f * r, 0.042f * r, 0.42f * r), Vector3.zero, false, wing);
             }
-            Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.026f * r, 0.015f * r), Vector3.zero, false, wing);
+            Primitive("Panel Line", PrimitiveType.Cube, Shade.Light, new Vector3(0.34f * side * r, 0f, 0f), new Vector3(0.64f * r, 0.042f * r, 0.015f * r), Vector3.zero, false, wing);
             surface = Surface.Metal;
         }
         // The dish, open to the front, with its feed on a short stalk
@@ -406,8 +447,8 @@ public class PlayerCap : MonoBehaviour
         Primitive("Storm", PrimitiveType.Sphere, Shade.Light, storm, new Vector3(0.16f * r, 0.08f * r, 0.16f * r), Quaternion.FromToRotation(Vector3.up, storm).eulerAngles, false, spin);
         // The rings: flattened tori, tipped a little further than the planet
         Transform rings = Pivot("Rings", Vector3.zero, new Vector3(12f, 0f, 0f), planet);
-        Generated("Ring", Torus(0.22f), Shade.Light, Vector3.zero, new Vector3(0.82f * r, 0.06f * r, 0.82f * r), Vector3.zero, false, rings);
-        Generated("Ring", Torus(0.12f), Shade.Dark, Vector3.zero, new Vector3(0.64f * r, 0.05f * r, 0.64f * r), Vector3.zero, false, rings);
+        Generated("Ring", Torus(0.22f), Shade.Light, Vector3.zero, new Vector3(0.82f * r, 0.15f * r, 0.82f * r), Vector3.zero, false, rings);
+        Generated("Ring", Torus(0.12f), Shade.Dark, Vector3.zero, new Vector3(0.64f * r, 0.12f * r, 0.64f * r), Vector3.zero, false, rings);
         // The moon, on a tilted orbit
         Transform orbit = Pivot("Moon Orbit", Vector3.zero, new Vector3(-25f, 0f, 0f), planet);
         orbit.gameObject.AddComponent<HatSpinner>().SetSteady(70f);
@@ -424,9 +465,9 @@ public class PlayerCap : MonoBehaviour
         BuildSportCap(r, 1f, true);
         // A travelling gleam across the metallic crown, plus four-point logo sparkles.
         Transform orbit = Pivot("Crown Gleam", Vector3.zero);
-        HatMotion.Add(orbit.gameObject, HatMotion.Kind.Spin, Vector3.up, 38f);
+        HatMotion.Add(orbit.gameObject, HatMotion.Kind.Spin, Vector3.up, 22f);
         surface = Surface.Glow;
-        glowBoost = 0.65f;
+        glowBoost = 0.42f;
         Vector3 radii = new Vector3(1.1f * r, 1.08f * r, 1.1f * r);
         Vector3[] directions = { new Vector3(0.5f, 0.75f, 0.35f), new Vector3(-0.6f, 0.6f, -0.3f), new Vector3(0.1f, 0.88f, -0.4f) };
         float phase = Random.value;
@@ -464,7 +505,12 @@ public class PlayerCap : MonoBehaviour
         // A single four-point mark rather than a round badge with multiple borders.
         SurfacePrint.Map panel = OnEllipsoid(Vector3.zero, crown, Quaternion.Euler(48f * facing, 0f, 0f) * Vector3.up);
         surface = golden ? Surface.Metal : Surface.Satin;
-        Print("Capshots Mark", golden ? Shade.Main : Shade.Light, panel, SurfacePrint.Star(4, 0.20f, 0.067f));
+        if (golden)
+        {
+            Print("Enamel Setting", Shade.Dark, panel, SurfacePrint.Star(4, 0.26f, 0.085f));
+            Print("Embossed Star", Shade.Gold, panel, SurfacePrint.Star(4, 0.215f, 0.066f), 2);
+        }
+        else Print("Capshots Mark", Shade.Light, panel, SurfacePrint.Star(4, 0.20f, 0.067f));
 
         // The adjustment strap at the back: a dark opening printed on the crown above its edge, and a
         // strap across it that follows the crown's curve, half sunk into it, with a snap in the middle
@@ -486,13 +532,20 @@ public class PlayerCap : MonoBehaviour
     private void BuildBeanie(float r)
     {
         surface = Surface.Knit;
-        Crown(new Vector3(1.08f * r, 1.22f * r, 1.08f * r));
+        Mesh knit = SculptedShell("Slouch Knit", (a, t) =>
+        {
+            float radius = 1.08f * Mathf.Sqrt(1f - t * t);
+            float gather = 1f + 0.05f * t * Mathf.Cos(7f * a);
+            return new Vector3(radius * gather * Mathf.Sin(a), 0.19f + 1.15f * t,
+                radius * gather * Mathf.Cos(a) - 0.34f * t * t);
+        });
+        Generated("Gathered Crown", knit, Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, true);
         Line(Generated("Cuff", Frustum(0.97f, false), Shade.Dark, new Vector3(0f, 0.12f * r, 0f), new Vector3(1.12f * r, 0.3f * r, 1.12f * r), Vector3.zero, true), Frustum(0.97f, false, true));
         Ribs("Rib", Shade.Dark, 0.12f * r, 1.12f * r, 0.97f, 0.3f * r, 20, 0.065f * r, rounded: true);
         Generated("Cuff Edge", Torus(0.14f), Shade.Main, new Vector3(0f, 0.42f * r, 0f), Vector3.one * (1.09f * r), Vector3.zero, false);
         Generated("Fold", Torus(0.12f), Shade.Dark, Vector3.up * (0.15f * r), Vector3.one * (1.11f * r), Vector3.zero, false);
 
-        Transform pom = Pivot("Pom-pom", new Vector3(0f, 1.18f * r, 0f));
+        Transform pom = Pivot("Pom-pom", new Vector3(0f, 1.32f * r, -0.34f * r));
         HatDangle.Add(pom.gameObject, Vector3.up, 0.24f * r, 260f, 0.2f, 4.5f);
         Renderer puff = Primitive("Pom", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.2f * r, 0f), Vector3.one * (0.46f * r), Vector3.zero, false, pom);
         HatMotion.Add(puff.gameObject, HatMotion.Kind.Breathe, Vector3.up, 0.8f, 0.06f);
@@ -502,7 +555,7 @@ public class PlayerCap : MonoBehaviour
             Vector3 way = Fibonacci(i, 6);
             Primitive("Tuft", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.2f * r, 0f) + way * (0.18f * r), Vector3.one * (0.2f * r), Vector3.zero, false, pom);
         }
-        StillBox(new Vector3(0f, 1.38f * r, 0f), Vector3.one * (0.42f * r));
+        StillBox(new Vector3(0f, 1.52f * r, -0.34f * r), Vector3.one * (0.42f * r));
     }
 
     // A bucket hat: a flat-topped crown narrowing upwards and a brim sloping down all round, with rows
@@ -533,16 +586,18 @@ public class PlayerCap : MonoBehaviour
     private void BuildHardHat(float r)
     {
         surface = Surface.Plastic;
-        Crown(new Vector3(1.1f * r, 1.15f * r, 1.18f * r));
-        Generated("Ridge", Dome(), Shade.Dark, Vector3.zero, new Vector3(0.24f * r, 1.21f * r, 1.24f * r), Vector3.zero, false);
-        for (int side = -1; side <= 1; side += 2)
+        Mesh shell = SculptedShell("Moulded Safety Helmet", (a, t) =>
         {
-            Generated("Side Ridge", Dome(), Shade.Main, Vector3.zero, new Vector3(0.08f * r, 1.17f * r, 1.2f * r), new Vector3(0f, 0f, 24f * side), false);
-        }
+            float ring = Mathf.Sqrt(1f - t * t);
+            float x = ring * Mathf.Sin(a);
+            float ribs = Mathf.Exp(-100f * x * x) + 0.65f * Mathf.Exp(-150f * Mathf.Pow(Mathf.Abs(x) - 0.42f, 2f));
+            return new Vector3(1.12f * x, 0.22f + t * (1.01f + 0.11f * ribs), 1.19f * ring * Mathf.Cos(a));
+        });
+        Generated("Ribbed Safety Shell", shell, Shade.Ochre, Vector3.zero, Vector3.one * r, Vector3.zero, true);
         // A moulded brim, longer at the front, its edge turned down a little with a rolled lip
         BrimShape brim = new BrimShape { innerX = 0.95f, innerZ = 1.0f, outerX = 1.3f, outerZ = 1.45f, sideCurl = -0.05f, frontCurl = -0.09f, power = 2f, thickness = 0.04f };
         Vector3 brimAt = new Vector3(0f, 0.23f * r, 0.1f * r);
-        Generated("Brim", BrimMesh(brim), Shade.Dark, brimAt, Vector3.one * r, Vector3.zero, true);
+        Generated("Brim", BrimMesh(brim), Shade.Ochre, brimAt, Vector3.one * r, Vector3.zero, true);
         Generated("Brim Lip", BrimEdge(brim, 0.03f), Shade.Dark, brimAt, Vector3.one * r, Vector3.zero, false);
 
         // The headlamp: a dark housing on the front, tipped up a little, with a glowing lens
@@ -582,7 +637,7 @@ public class PlayerCap : MonoBehaviour
         // Two rounded blades, each twisted a little like a real propeller, in different shades
         for (int side = -1; side <= 1; side += 2)
         {
-            Primitive("Blade", PrimitiveType.Sphere, side < 0 ? Shade.Main : Shade.Light, new Vector3(0.5f * r * side, 0f, 0f), new Vector3(0.95f * r, 0.035f * r, 0.26f * r), new Vector3(12f * side, 0f, 0f), false, rotor.transform);
+            Primitive("Blade", PrimitiveType.Sphere, side < 0 ? Shade.Main : Shade.Light, new Vector3(0.57f * r * side, 0f, 0f), new Vector3(1.08f * r, 0.05f * r, 0.31f * r), new Vector3(12f * side, 0f, 0f), false, rotor.transform);
         }
 
         // On a ragdoll the propeller gets a collider too, or a head landing upside down would sink
@@ -598,7 +653,7 @@ public class PlayerCap : MonoBehaviour
             MeshCollider discCollider = disc.AddComponent<MeshCollider>();
             discCollider.sharedMesh = PropellerDisc();
             discCollider.convex = true;
-            disc.transform.localScale = new Vector3(1.95f * r, 0.08f * r, 1.95f * r);
+            disc.transform.localScale = new Vector3(2.22f * r, 0.11f * r, 2.22f * r);
             BoxCollider stem = gameObject.AddComponent<BoxCollider>();
             stem.center = new Vector3(0f, 1.2f * r, 0f);
             stem.size = new Vector3(0.12f * r, 0.2f * r, 0.12f * r);
@@ -640,19 +695,28 @@ public class PlayerCap : MonoBehaviour
     private void BuildTopHat(float r)
     {
         const float sit = 0.36f; // where the brim rests, as a fraction of the head's radius: just above the face
-        const float radius = 0.96f, height = 1.22f, flare = 1.08f;
+        const float radius = 0.96f, height = 1.38f, flare = 0.94f;
         surface = Surface.Felt;
         // The brim curls up gently towards its edge, more at the sides than front and back, and its
         // edge is rolled: one closed piece all the way round
-        BrimShape brim = new BrimShape { innerX = 0.94f, innerZ = 0.94f, outerX = 1.42f, outerZ = 1.36f, sideCurl = 0.2f, frontCurl = 0.05f, power = 2.2f, thickness = 0.03f };
-        Generated("Brim", BrimMesh(brim), Shade.Dark, new Vector3(0f, sit * r, 0f), Vector3.one * r, Vector3.zero, true);
+        BrimShape brim = new BrimShape { innerX = 0.94f, innerZ = 0.94f, outerX = 1.42f, outerZ = 1.36f, sideCurl = 0.2f, frontCurl = 0.05f, power = 2.2f, thickness = 0.06f };
+        Generated("Brim", BrimMesh(brim), Shade.Charcoal, new Vector3(0f, sit * r, 0f), Vector3.one * r, Vector3.zero, true);
         Generated("Brim Roll", BrimEdge(brim, 0.035f), Shade.Dark, new Vector3(0f, sit * r, 0f), Vector3.one * r, Vector3.zero, false);
-        Primitive("Underside", PrimitiveType.Cylinder, Shade.Dark, Vector3.up * (sit * r), new Vector3(2f * radius * r, 0.008f * r, 2f * radius * r), Vector3.zero, false);
-        // The crown flares out a little towards its flat top
-        Line(Generated("Crown", Frustum(flare, true), Shade.Main, new Vector3(0f, sit * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true), Frustum(flare, true, true));
-        Generated("Top Edge", Torus(0.04f), Shade.Dark, new Vector3(0f, (sit + height) * r, 0f), Vector3.one * (radius * flare * 0.99f * r), Vector3.zero, false);
+
+        // A narrow waist opens into a rolled shoulder and a flat silk top.
+        Mesh silk = SculptedShell("Silk Topper", (a, t) =>
+        {
+            float h = Mathf.Min(1f, t / 0.875f);
+            float roof = Mathf.Clamp01((t - 0.875f) / 0.125f);
+            float aboveBand = Mathf.InverseLerp(0.25f, 1f, h);
+            float waist = radius * (1f - 0.1f * Mathf.Sin(Mathf.PI * aboveBand)) * Mathf.Lerp(1f, flare, h);
+            float ring = waist * (1f - roof);
+            return new Vector3(ring * Mathf.Sin(a), height * h + 0.035f * Mathf.Sin(roof * Mathf.PI * 0.5f), ring * Mathf.Cos(a));
+        });
+        Generated("Silk Crown", silk, Shade.Charcoal, Vector3.up * (sit * r), Vector3.one * r, Vector3.zero, true);
+
         surface = Surface.Satin;
-        Stripe("Band", Shade.Dark, sit * r, radius * r, flare, height * r, 0.02f * r, 0.29f * r);
+        Stripe("Band", Shade.Main, sit * r, radius * r, flare, height * r, 0.02f * r, 0.29f * r);
         // A bow on the band's left side
         Vector3 bow = new Vector3(-1.02f * r, (sit + 0.14f) * r, 0.05f * r);
         Primitive("Bow Knot", PrimitiveType.Sphere, Shade.Dark, bow, new Vector3(0.06f * r, 0.17f * r, 0.12f * r), Vector3.zero, false);
@@ -675,7 +739,7 @@ public class PlayerCap : MonoBehaviour
     {
         // A hammered metal helmet with smooth metal trim, and horns of polished horn
         surface = Surface.Hammered;
-        Crown(Vector3.one * (1.08f * r));
+        Crown(Vector3.one * (1.08f * r), Shade.Steel);
         surface = Surface.Metal;
         Line(Generated("Rim", Frustum(1f, false), Shade.Dark, new Vector3(0f, 0.12f * r, 0f), new Vector3(1.11f * r, 0.16f * r, 1.11f * r), Vector3.zero, true), Frustum(1f, false, true));
         Generated("Rim Edge", Torus(0.05f), Shade.Dark, new Vector3(0f, 0.28f * r, 0f), Vector3.one * (1.1f * r), Vector3.zero, false);
@@ -693,12 +757,12 @@ public class PlayerCap : MonoBehaviour
         {
             Vector3 root = new Vector3(0.9f * side, 0.42f, 0f).normalized * (1.04f * r);
             surface = Surface.Metal;
-            Primitive("Horn Collar", PrimitiveType.Cylinder, Shade.Dark, root, new Vector3(0.38f * r, 0.05f * r, 0.38f * r), new Vector3(0f, 0f, -70f * side), false);
+            Primitive("Horn Collar", PrimitiveType.Cylinder, Shade.Dark, root, new Vector3(0.48f * r, 0.08f * r, 0.48f * r), new Vector3(0f, 0f, -70f * side), false);
             // Out to the side, then curving up and a little forward
             surface = Surface.Plastic;
             Vector3[] ways = { new Vector3(side, 0.35f, 0f), new Vector3(side, 0.9f, 0.05f), new Vector3(0.45f * side, 1f, 0.15f), new Vector3(0f, 1f, 0.25f) };
             float[] lengths = { 0.23f * r, 0.24f * r, 0.24f * r, 0.22f * r };
-            Horn("Horn", root - new Vector3(0.05f * r * side, 0f, 0f), ways, lengths, 0.17f * r, Shade.Light, true);
+            Horn("Horn", root - new Vector3(0.05f * r * side, 0f, 0f), ways, lengths, 0.21f * r, Shade.Cream, true);
         }
     }
 
@@ -719,7 +783,7 @@ public class PlayerCap : MonoBehaviour
 
         // The band, metal in the player's colour, with a rolled rim round its top and bottom edges
         surface = Surface.Metal;
-        Line(Generated("Band", Frustum(flare, false), Shade.Main, new Vector3(0f, bottom * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true), Frustum(flare, false, true));
+        Line(Generated("Band", Frustum(flare, false), Shade.Gold, new Vector3(0f, bottom * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true), Frustum(flare, false, true));
         Generated("Rim", Torus(0.05f), Shade.Dark, new Vector3(0f, bottom * r, 0f), Vector3.one * (radius * 1.01f * r), Vector3.zero, false);
         Generated("Rim", Torus(0.05f), Shade.Dark, new Vector3(0f, top, 0f), Vector3.one * (rim * 1.01f), Vector3.zero, false);
 
@@ -746,12 +810,12 @@ public class PlayerCap : MonoBehaviour
             Vector3 up = tilt * Vector3.up, front = tilt * Vector3.forward;
             if (blade)
             {
-                const float tall = 0.5f, wide = 0.16f, deep = 0.045f, taper = 0.2f;
-                Generated("Point", Frustum(taper, false), Shade.Main, basePoint, new Vector3(wide * r, tall * r, deep * r), tilt.eulerAngles, true);
+                const float tall = 0.5f, wide = 0.16f, deep = 0.085f, taper = 0.2f;
+                Generated("Point", Frustum(taper, false), Shade.Gold, basePoint, new Vector3(wide * r, tall * r, deep * r), tilt.eulerAngles, true);
                 // An oval gem low on the blade's face
                 surface = Surface.Plastic;
                 float faceDepth = deep * (1f - (1f - taper) * 0.3f) * r;
-                Primitive("Gem", PrimitiveType.Sphere, Shade.Light, basePoint + up * (0.15f * r) + front * faceDepth, new Vector3(0.065f * r, 0.13f * r, 0.04f * r), tilt.eulerAngles, false);
+                Primitive("Gem", PrimitiveType.Sphere, Shade.Light, basePoint + up * (0.15f * r) + front * faceDepth, new Vector3(0.12f * r, 0.19f * r, 0.075f * r), tilt.eulerAngles, false);
                 // A three-lobed tip: a tall middle leaf, a smaller one each side, and a gem in its middle
                 surface = Surface.Metal;
                 Vector3 tip = basePoint + up * (tall * r);
@@ -768,7 +832,7 @@ public class PlayerCap : MonoBehaviour
             else
             {
                 const float tall = 0.64f;
-                Generated("Spike", Frustum(0.3f, false), Shade.Main, basePoint, new Vector3(0.055f * r, tall * r, 0.035f * r), tilt.eulerAngles, true);
+                Generated("Spike", Frustum(0.3f, false), Shade.Gold, basePoint, new Vector3(0.055f * r, tall * r, 0.035f * r), tilt.eulerAngles, true);
                 Primitive("Tip", PrimitiveType.Sphere, Shade.Main, basePoint + up * ((tall + 0.04f) * r), new Vector3(0.07f * r, 0.13f * r, 0.035f * r), tilt.eulerAngles, true);
             }
         }
@@ -780,7 +844,7 @@ public class PlayerCap : MonoBehaviour
     {
         surface = Surface.Glow;
         // A bright but controlled glow, leaving the drone face legible
-        glowBoost = 1.8f;
+        glowBoost = 0.85f;
         if (solid)
         {
             Generated("Ring", Torus(0.17f), Shade.Light, new Vector3(0f, 1.42f * r, 0f), Vector3.one * (0.78f * r), new Vector3(-8f, 0f, 0f), true);
@@ -805,7 +869,7 @@ public class PlayerCap : MonoBehaviour
             HatMotion.Add(arc.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.6f, 0.3f, phase - i * 0.25f);
         }
         // The glints brighter still
-        glowBoost = 2.4f;
+        glowBoost = 0.9f;
         Transform glints = Pivot("Glints", Vector3.zero, Vector3.zero, rock);
         glints.gameObject.AddComponent<HatSpinner>().SetSteady(70f);
         for (int i = 0; i < 3; i++)
@@ -822,7 +886,7 @@ public class PlayerCap : MonoBehaviour
     private void BuildHeadset(float r)
     {
         const float band = 1.17f; // the band's radius, round the head's centre
-        const float cupX = 1.13f, cupSize = 0.98f, cupDepth = 0.23f;
+        const float cupX = 1.08f, cupSize = 0.88f, cupDepth = 0.21f;
         surface = Surface.Plastic;
         // Half a ring, stood up across the head, with a cushion along its top
         Generated("Band", Torus(0.16f, 180f), Shade.Dark, Vector3.zero, Vector3.one * (band * r), new Vector3(-90f, 0f, 0f), true);
@@ -906,55 +970,45 @@ public class PlayerCap : MonoBehaviour
     // underneath (seen when it's knocked off and lands upside down). It sways slightly as the player moves.
     private void BuildToadstool(float r)
     {
-        // The cap's dome: its centre this high up the head, this wide and this tall (of the head's radius)
-        const float baseY = 0.16f, width = 1.55f, height = 1.05f;
-        // The dome's edge (see BuildDome): 0.208 of its height above its centre, 0.978 of its width out
-        const float edgeY = 0.208f * height, edge = 0.978f * width;
+        const float width = 1.49f, depth = 1.40f, height = 0.99f;
+        Vector3 baseAt = Vector3.up * (0.58f * r);
+        Transform cap = Pivot("Mushroom", baseAt);
+        if (!solid) HatDangle.Add(cap.gameObject, Vector3.up, height * r, 6000f, 0f, 16f);
+
+        float Lip(float a) => 0.05f * Mathf.Cos(3f * a) + 0.025f * Mathf.Sin(5f * a);
+        Mesh canopy = SculptedShell("Toadstool Canopy", (a, t) =>
+        {
+            float latitude = Mathf.Lerp(-0.26f, Mathf.PI * 0.5f, t);
+            float lip = Mathf.Clamp01(1f - t / 0.32f);
+            float wave = Lip(a) * lip * lip;
+            float ring = Mathf.Cos(latitude) * (1f + wave);
+            return new Vector3(width * ring * Mathf.Sin(a), height * Mathf.Sin(latitude) + wave, depth * ring * Mathf.Cos(a));
+        });
         surface = Surface.Felt;
+        Generated("Scarlet Canopy", canopy, Shade.Ember, Vector3.zero, Vector3.one * r, Vector3.zero, true, cap);
 
-        // A ragdoll's hat stays still: its colliders can't move inside the falling hat
-        Transform cap = transform;
-        Vector3 at = new Vector3(0f, baseY * r, 0f);
-        if (!solid)
+        // The folded gills meet the irregular lip, then gather into a collar around the head.
+        Mesh gills = SculptedShell("Mushroom Gills", (a, t) =>
         {
-            cap = Pivot("Cap", at);
-            // Stiff and quickly settled: a slight sway, not a wobble
-            HatDangle.Add(cap.gameObject, Vector3.up, height * r, 6000f, 0f, 16f);
-            at = Vector3.zero;
-        }
-
-        Generated("Cap", Dome(), Shade.Main, at, new Vector3(width * r, height * r, width * r), Vector3.zero, true, cap);
-        // The edge rolls under: a fat ring right on the dome's edge, a little inside it
-        Generated("Rim", Torus(0.1f), Shade.Main, at + Vector3.up * ((edgeY - 0.02f) * r), Vector3.one * ((edge - 0.03f) * r), Vector3.zero, false, cap);
-        // Underneath: a pale disc closing the cap just inside the rolled edge, gills fanning out under it
-        // from round the stalk, and a pale collar where the stalk (the head) meets it
-        float under = (edgeY - 0.05f) * r;
-        Primitive("Underside", PrimitiveType.Cylinder, Shade.Light, at + Vector3.up * under, new Vector3(2f * (edge - 0.06f) * r, 0.008f * r, 2f * (edge - 0.06f) * r), Vector3.zero, false, cap);
-        const int gills = 28;
-        float gillIn = 0.55f, gillOut = edge - 0.1f;
-        for (int i = 0; i < gills; i++)
-        {
-            Quaternion around = Quaternion.Euler(0f, 360f * i / gills, 0f);
-            Primitive("Gill", PrimitiveType.Cube, Shade.Dark, at + around * Vector3.forward * ((gillIn + gillOut) * 0.5f * r) + Vector3.up * (under - 0.03f * r), new Vector3(0.018f * r, 0.05f * r, (gillOut - gillIn) * r), around.eulerAngles, false, cap);
-        }
-        Generated("Collar", Torus(0.16f), Shade.Light, at + Vector3.up * (under - 0.03f * r), Vector3.one * (gillIn * r), Vector3.zero, false, cap);
-
-        // The spots, printed on the dome: (degrees round from the front, degrees down from the top,
-        // size), scattered rather than in neat rings, and all clear of the dome's edge
+            float ring = Mathf.Cos(0.26f) * (1f + Lip(a)) * (1f - t);
+            float lipY = -height * Mathf.Sin(0.26f) + Lip(a);
+            float pleat = 0.065f * Mathf.Sin(Mathf.PI * t) * Mathf.Cos(16f * a);
+            return new Vector3(width * ring * Mathf.Sin(a), Mathf.Lerp(lipY, 0.12f, t) + pleat, depth * ring * Mathf.Cos(a));
+        });
+        Generated("Pleated Gills", gills, Shade.Cream, Vector3.zero, Vector3.one * r, Vector3.zero, false, cap);
+        Vector3 radii = new Vector3(width, height, depth) * r;
         Vector3[] spots =
         {
-            new Vector3(0f, 0f, 0.7f), new Vector3(35f, 38f, 0.56f), new Vector3(150f, 42f, 0.62f),
-            new Vector3(262f, 34f, 0.55f), new Vector3(95f, 60f, 0.46f), new Vector3(205f, 60f, 0.5f),
-            new Vector3(318f, 58f, 0.44f), new Vector3(10f, 64f, 0.34f), new Vector3(120f, 22f, 0.3f),
-            new Vector3(240f, 66f, 0.32f),
+            new Vector3(12f, 10f, 0.52f), new Vector3(40f, 42f, 0.57f), new Vector3(143f, 40f, 0.59f),
+            new Vector3(266f, 34f, 0.50f), new Vector3(96f, 53f, 0.39f), new Vector3(207f, 50f, 0.46f),
+            new Vector3(315f, 50f, 0.44f)
         };
-        Vector3 domeRadii = new Vector3(width * r, height * r, width * r);
-        foreach (Vector3 spot in spots)
+        for (int i = 0; i < spots.Length; i++)
         {
-            float around = spot.x * Mathf.Deg2Rad, down = spot.y * Mathf.Deg2Rad;
-            // The way from the dome's centre to the spot's middle
-            Vector3 way = Vector3.Scale(new Vector3(Mathf.Sin(down) * Mathf.Sin(around), Mathf.Cos(down), Mathf.Sin(down) * Mathf.Cos(around)), domeRadii);
-            Print("Spot", Shade.Light, OnEllipsoid(at, domeRadii, way), SurfacePrint.Ellipse(spot.z, spot.z * 0.92f), 0, cap);
+            Vector3 spot = spots[i];
+            Vector3 way = Vector3.Scale(Quaternion.Euler(0f, spot.x, 0f) * Quaternion.Euler(spot.y, 0f, 0f) * Vector3.up, radii);
+            Print("Spot", i == 0 ? Shade.Light : Shade.Cream, OnEllipsoid(Vector3.zero, radii, way),
+                SurfacePrint.Ellipse(spot.z, spot.z * 0.85f), 0, cap);
         }
     }
 
@@ -1033,13 +1087,19 @@ public class PlayerCap : MonoBehaviour
         Generated("Brim", BrimMesh(brim), Shade.Chestnut, Vector3.zero, Vector3.one * r, Vector3.zero, true, flex);
         if (!solid) HatMotion.Add(flex.gameObject, HatMotion.Kind.Flex, Vector3.right, 0.7f, 3f);
 
-        Line(Generated("Crown", Frustum(crownTop, true), Shade.Chestnut, new Vector3(0f, crownFoot, 0f), new Vector3(crownX * r, crownHeight * r, crownZ * r), Vector3.zero, true), Frustum(crownTop, true, true));
-        // The top: two long rounded ridges side by side, meeting in a crease down the middle
-        float top = crownFoot + crownHeight * r;
-        for (int side = -1; side <= 1; side += 2)
+        Mesh crown = SculptedShell("Cattleman Crown", (a, t) =>
         {
-            Primitive("Crown Ridge", PrimitiveType.Sphere, Shade.Chestnut, new Vector3(0.37f * r * side, top, -0.02f * r), new Vector3(0.74f * r, 0.3f * r, 1.44f * r), new Vector3(0f, 0f, -6f * side), false);
-        }
+            // Straight band seat, pinched front quarters and a depressed channel along the top.
+            float x = Mathf.Sin(a), z = Mathf.Cos(a);
+            float shoulder = Mathf.Min(t / 0.75f, 1f);
+            float roof = Mathf.Clamp01((t - 0.75f) / 0.25f);
+            float ring = (1f - (1f - crownTop) * shoulder) * Mathf.Cos(roof * Mathf.PI * 0.5f);
+            float pinch = 1f - 0.27f * Mathf.Max(0f, z) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.27f, 0.95f, shoulder));
+            float rise = crownHeight * shoulder + 0.19f * Mathf.Sin(roof * Mathf.PI * 0.5f)
+                - 0.23f * roof * Mathf.Exp(-12f * ring * ring * x * x);
+            return new Vector3(crownX * ring * x * pinch, rise, crownZ * ring * z);
+        });
+        Generated("Pinched Crown", crown, Shade.Chestnut, Vector3.up * crownFoot, Vector3.one * r, Vector3.zero, true);
 
         surface = Surface.Satin;
         Stripe("Band", Shade.Dark, crownFoot, crownX * r, crownTop, crownHeight * r, 0.06f * r, 0.2f * r, crownZ / crownX);
@@ -1058,7 +1118,7 @@ public class PlayerCap : MonoBehaviour
 
     // A sombrero: a tall crown with a rounded top and a band, on a huge brim that lies flat round
     // the crown and sweeps up towards its rolled edge, flexing as the player moves. Rings of raised
-    // embroidered dots run round the brim and little pom-poms hang off its edge, swinging.
+    // embroidered dots run round the brim follow the folded edge.
     private void BuildSombrero(float r)
     {
         const float sit = 0.38f, crownRadius = 0.97f, crownTop = 0.55f, crownHeight = 0.98f, domeHeight = 0.26f;
@@ -1066,13 +1126,13 @@ public class PlayerCap : MonoBehaviour
         BrimShape brim = new BrimShape { innerX = 0.93f, innerZ = 0.93f, outerX = 1.85f, outerZ = 1.85f, sideCurl = 0.34f, frontCurl = 0.3f, power = 3.2f, thickness = 0.035f };
         Transform flex = Pivot("Brim Flex", new Vector3(0f, sit * r, 0f));
         if (!solid) HatMotion.Add(flex.gameObject, HatMotion.Kind.Flex, Vector3.right, 0.6f, 2.5f);
-        Generated("Brim", BrimMesh(brim), Shade.Dark, Vector3.zero, Vector3.one * r, Vector3.zero, true, flex);
-        Generated("Brim Roll", BrimEdge(brim, 0.055f), Shade.Light, Vector3.zero, Vector3.one * r, Vector3.zero, false, flex);
+        Generated("Brim", BrimMesh(brim), Shade.Cream, Vector3.zero, Vector3.one * r, Vector3.zero, true, flex);
+        Generated("Brim Roll", BrimEdge(brim, 0.055f), Shade.Chestnut, Vector3.zero, Vector3.one * r, Vector3.zero, false, flex);
 
-        Line(Generated("Crown", Frustum(crownTop, false), Shade.Main, new Vector3(0f, sit * r, 0f), new Vector3(crownRadius * r, crownHeight * r, crownRadius * r), Vector3.zero, true), Frustum(crownTop, false, true));
+        Line(Generated("Crown", Frustum(crownTop, false), Shade.Cream, new Vector3(0f, sit * r, 0f), new Vector3(crownRadius * r, crownHeight * r, crownRadius * r), Vector3.zero, true), Frustum(crownTop, false, true));
         // The rounded top: a dome whose edge meets the crown's top edge
         float topRadius = crownRadius * crownTop;
-        Generated("Crown Top", Dome(), Shade.Main, new Vector3(0f, (sit + crownHeight - 0.208f * domeHeight) * r, 0f), new Vector3(topRadius / 0.978f * r, domeHeight * r, topRadius / 0.978f * r), Vector3.zero, false);
+        Generated("Crown Top", Dome(), Shade.Cream, new Vector3(0f, (sit + crownHeight - 0.208f * domeHeight) * r, 0f), new Vector3(topRadius / 0.978f * r, domeHeight * r, topRadius / 0.978f * r), Vector3.zero, false);
         surface = Surface.Satin;
         Stripe("Band", Shade.Light, sit * r, crownRadius * r, crownTop, crownHeight * r, 0.04f * r, 0.24f * r);
         Generated("Band Edge", Torus(0.035f), Shade.Main, new Vector3(0f, (sit + 0.24f) * r, 0f), Vector3.one * (crownRadius * (1f - (1f - crownTop) * 0.24f / crownHeight) * 1.02f * r), Vector3.zero, false);
@@ -1087,17 +1147,6 @@ public class PlayerCap : MonoBehaviour
         for (int i = 0; i < inner; i++) Dot((i + 0.5f) * Mathf.PI * 2f / inner, 0.28f, i % 2 == 0 ? Shade.Light : Shade.Main, 0.11f);
         for (int i = 0; i < outer; i++) Dot(i * Mathf.PI * 2f / outer, 0.62f, Shade.Light, 0.07f);
 
-        // Pom-poms on short strings round the edge
-        surface = Surface.Knit;
-        const int poms = 12;
-        for (int i = 0; i < poms; i++)
-        {
-            float a = (i + 0.5f) * Mathf.PI * 2f / poms;
-            Transform pom = Pivot("Pom-pom", BrimPoint(brim, a, 1f) * r - Vector3.up * (0.04f * r), Vector3.zero, flex);
-            HatDangle.Add(pom.gameObject, Vector3.down, 0.2f * r, 40f, 1f, 4f);
-            Primitive("String", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, -0.07f * r, 0f), new Vector3(0.02f * r, 0.07f * r, 0.02f * r), Vector3.zero, false, pom);
-            Primitive("Pom", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Main, new Vector3(0f, -0.19f * r, 0f), Vector3.one * (0.14f * r), Vector3.zero, false, pom);
-        }
     }
 
     // A pirate's tricorne: a low crown inside three upturned flaps that make a triangle round it,
@@ -1245,16 +1294,21 @@ public class PlayerCap : MonoBehaviour
         if (!solid) HatMotion.Add(flex.gameObject, HatMotion.Kind.Flex, Vector3.right, 0.7f, 3f);
         Generated("Brim", BrimMesh(brim), Shade.Dark, Vector3.zero, Vector3.one * r, Vector3.zero, true, flex);
         Line(Generated("Cone", Frustum(narrow, false), Shade.Main, new Vector3(0f, sit * r, 0f), new Vector3(radius * r, lower * r, radius * r), Vector3.zero, true), Frustum(narrow, false, true));
-        float joint = radius * narrow * r;
+        Mesh curledTip = SculptedShell("Bent Felt Tip", (a, t) =>
+        {
+            float ring = radius * narrow * (1f - t);
+            Vector3 tangent = new Vector3(0f, 1.45f - 1.75f * t, -1.3f * t).normalized;
+            return new Vector3(0f, 1.45f * t - 0.875f * t * t, -0.65f * t * t)
+                + ring * (Vector3.right * Mathf.Sin(a) + Vector3.Cross(Vector3.right, tangent) * Mathf.Cos(a));
+        });
         Vector3 tipWay = Quaternion.Euler(-25f, 0f, 0f) * Vector3.up;
-        Transform tip = Pivot("Tip", new Vector3(0f, (sit + lower - 0.02f) * r, 0f), new Vector3(-25f, 0f, 0f));
-        HatDangle.Add(tip.gameObject, tipWay, 0.9f * r, 200f, 0.15f, 5f);
-        Primitive("Tip Joint", PrimitiveType.Sphere, Shade.Main, Vector3.zero, Vector3.one * (2f * joint), Vector3.zero, false, tip);
-        Generated("Tip", Frustum(0f, false), Shade.Main, Vector3.zero, new Vector3(joint, 0.9f * r, joint), Vector3.zero, false, tip);
+        Transform tip = Pivot("Tip", Vector3.up * ((sit + lower - 0.06f) * r));
+        if (!solid) HatDangle.Add(tip.gameObject, tipWay, 0.9f * r, 360f, 0.1f, 6f);
+        Generated("Curled Tip", curledTip, Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, true, tip);
         surface = Surface.Satin;
         Stripe("Band", Shade.Light, sit * r, radius * r, narrow, lower * r, 0.03f * r, 0.18f * r);
         surface = Surface.Metal;
-        Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.92f * r, 0f), Vector3.one * (0.11f * r), Vector3.zero, false, tip);
+        Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.575f * r, -0.65f * r), Vector3.one * (0.11f * r), Vector3.zero, false, tip);
 
         // The cone's surface leans in this far from upright
         float lean = Mathf.Atan2(radius * (1f - narrow), lower) * Mathf.Rad2Deg;
@@ -1305,17 +1359,17 @@ public class PlayerCap : MonoBehaviour
     // button in the middle to a corner and a tassel hanging off it that swings as the player moves
     private void BuildGraduationCap(float r)
     {
-        const float board = 1.12f;
+        const float board = 1.045f;
         surface = Surface.Felt;
         Crown(Vector3.one * (1.07f * r));
         Primitive("Board", PrimitiveType.Cube, Shade.Dark, new Vector3(0f, board * r, 0f), new Vector3(1.9f * r, 0.075f * r, 1.9f * r), new Vector3(0f, 45f, 0f), true);
         Primitive("Board Edge", PrimitiveType.Cube, Shade.Main, new Vector3(0f, board * r, 0f), new Vector3(1.92f * r, 0.03f * r, 1.92f * r), new Vector3(0f, 45f, 0f), false);
         surface = Surface.Satin;
-        float top = (board + 0.03f) * r;
+        float top = (board + 0.042f) * r;
         Primitive("Button", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, top, 0f), new Vector3(0.16f * r, 0.08f * r, 0.16f * r), Vector3.zero, false);
         // The board's corner on the right is 1.34 of the head's radius out
         const float corner = 1.3f;
-        Primitive("Cord", PrimitiveType.Cube, Shade.Light, new Vector3(0.5f * corner * r, top + 0.01f * r, 0f), new Vector3(corner * r, 0.02f * r, 0.03f * r), Vector3.zero, false);
+        Primitive("Cord", PrimitiveType.Cube, Shade.Gold, new Vector3(0.5f * corner * r, top + 0.01f * r, 0f), new Vector3(corner * r, 0.02f * r, 0.03f * r), Vector3.zero, false);
 
         Transform tassel = Pivot("Tassel", new Vector3(corner * r, top, 0f));
         HatDangle.Add(tassel.gameObject, Vector3.down, 0.5f * r, 0f, 1f, 4f);
@@ -1342,15 +1396,15 @@ public class PlayerCap : MonoBehaviour
         // The body: a wide, flat round of felt lying on top, its right side pulled down over the
         // ear and its left side standing a little proud of the head. A softer lip rolls round its
         // edge, and a stitched ring marks the middle of the top.
-        Quaternion drape = Quaternion.Euler(0f, 0f, -20f);
-        Vector3 bodyAt = new Vector3(0.3f * r, 0.84f * r, -0.04f * r);
-        Primitive("Body", PrimitiveType.Sphere, Shade.Main, bodyAt, new Vector3(2.34f * r, 0.56f * r, 2.22f * r), drape.eulerAngles, true);
+        Quaternion drape = Quaternion.Euler(7f, 0f, -26f);
+        Vector3 bodyAt = new Vector3(0.23f * r, 0.79f * r, -0.04f * r);
+        Primitive("Body", PrimitiveType.Sphere, Shade.Main, bodyAt, new Vector3(2.23f * r, 0.67f * r, 2.22f * r), drape.eulerAngles, true);
         Generated("Body Lip", Torus(0.09f), Shade.Main, bodyAt + drape * new Vector3(0f, -0.05f * r, 0f), new Vector3(1.13f * r, 0.6f * r, 1.07f * r), drape.eulerAngles, false);
         Generated("Top Stitching", Torus(0.02f), Shade.Dark, bodyAt + drape * new Vector3(0f, 0.27f * r, 0f), Vector3.one * (0.34f * r), drape.eulerAngles, false);
         Primitive("Top Knot", PrimitiveType.Sphere, Shade.Dark, bodyAt + drape * new Vector3(0f, 0.28f * r, 0f), new Vector3(0.1f * r, 0.05f * r, 0.1f * r), drape.eulerAngles, false);
         // The leather band, with its edge piped
         surface = Surface.Satin;
-        Line(Generated("Band", Frustum(0.98f, false), Shade.Dark, new Vector3(0f, 0.24f * r, 0f), new Vector3(1.01f * r, 0.12f * r, 1.01f * r), Vector3.zero, true), Frustum(0.98f, false, true));
+        Line(Generated("Band", Frustum(0.98f, false), Shade.Charcoal, new Vector3(0f, 0.24f * r, 0f), new Vector3(1.01f * r, 0.12f * r, 1.01f * r), Vector3.zero, true), Frustum(0.98f, false, true));
         Generated("Band Edge", Torus(0.05f), Shade.Dark, new Vector3(0f, 0.24f * r, 0f), Vector3.one * (1.01f * r), Vector3.zero, false);
         // The band's drawstring tied in a bow at the back, its two ribbon tails hanging down
         Primitive("Bow", PrimitiveType.Sphere, Shade.Dark, new Vector3(0f, 0.3f * r, -1.03f * r), new Vector3(0.16f * r, 0.08f * r, 0.05f * r), Vector3.zero, false);
@@ -1378,14 +1432,16 @@ public class PlayerCap : MonoBehaviour
     // hat is knocked off (a dead player's hat).
     private void BuildBirthdayCake(float r)
     {
-        const float sit = 0.75f, height = 0.32f, radius = 0.7f, upperHeight = 0.26f, upperRadius = 0.46f;
-        surface = Surface.Metal;
-        Primitive("Plate", PrimitiveType.Cylinder, Shade.Light, new Vector3(0f, (sit - 0.01f) * r, 0f), new Vector3(1.7f * radius * r, 0.015f * r, 1.7f * radius * r), Vector3.zero, false);
-        surface = Surface.Satin;
-        Primitive("Cake", PrimitiveType.Cylinder, Shade.Main, new Vector3(0f, (sit + 0.5f * height) * r, 0f), new Vector3(2f * radius * r, 0.5f * height * r, 2f * radius * r), Vector3.zero, true);
+        const float sit = 0.75f, height = 0.46f, radius = 0.91f, upperHeight = 0.34f, upperRadius = 0.56f;
+        surface = Surface.Plastic;
+        Primitive("Plate", PrimitiveType.Cylinder, Shade.Cream, new Vector3(0f, (sit - 0.01f) * r, 0f), new Vector3(2.24f * radius * r, 0.035f * r, 2.24f * radius * r), Vector3.zero, false);
+        surface = Surface.Felt;
+        Primitive("Cake", PrimitiveType.Cylinder, Shade.Chestnut, new Vector3(0f, (sit + 0.5f * height) * r, 0f), new Vector3(2f * radius * r, 0.5f * height * r, 2f * radius * r), Vector3.zero, true);
+        Primitive("Jam Filling", PrimitiveType.Cylinder, Shade.Ember, Vector3.up * ((sit + height * 0.52f) * r),
+            new Vector3(2.02f * radius * r, 0.044f * r, 2.02f * radius * r), Vector3.zero, false);
         float top = (sit + height) * r;
         Icing(r, top, radius, 10, 0.3f);
-        Primitive("Upper Cake", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, top + 0.5f * upperHeight * r, 0f), new Vector3(2f * upperRadius * r, 0.5f * upperHeight * r, 2f * upperRadius * r), Vector3.zero, false);
+        Primitive("Upper Cake", PrimitiveType.Cylinder, Shade.Cream, new Vector3(0f, top + 0.5f * upperHeight * r, 0f), new Vector3(2f * upperRadius * r, 0.5f * upperHeight * r, 2f * upperRadius * r), Vector3.zero, false);
         float upperTop = top + upperHeight * r;
         Icing(r, upperTop, upperRadius, 7, 0.1f);
         // Piped icing blobs round the bottom tier's top edge, outside the top tier
@@ -1393,20 +1449,20 @@ public class PlayerCap : MonoBehaviour
         for (int i = 0; i < blobs; i++)
         {
             float a = i * Mathf.PI * 2f / blobs;
-            Primitive("Piping", PrimitiveType.Sphere, Shade.Light, new Vector3(Mathf.Sin(a) * 0.6f * r, top + 0.03f * r, Mathf.Cos(a) * 0.6f * r), new Vector3(0.11f * r, 0.08f * r, 0.11f * r), Vector3.zero, false);
+            Primitive("Piping", PrimitiveType.Sphere, Shade.Light, new Vector3(Mathf.Sin(a) * 0.78f * r, top + 0.065f * r, Mathf.Cos(a) * 0.78f * r), new Vector3(0.2f * r, 0.14f * r, 0.2f * r), Vector3.zero, false);
         }
         // Sprinkles scattered over the top tier, in the dark and main shades
         surface = Surface.Plastic;
         System.Random scatter = new System.Random(7);
-        for (int i = 0; i < 16; i += 2)
+        for (int i = 0; i < 12; i++)
         {
             float a = (float)scatter.NextDouble() * Mathf.PI * 2f;
             float d = Mathf.Lerp(0.12f, upperRadius - 0.06f, (float)scatter.NextDouble()) * r;
-            Primitive("Sprinkle", PrimitiveType.Capsule, i % 2 == 0 ? Shade.Dark : Shade.Main, new Vector3(Mathf.Sin(a) * d, upperTop + 0.025f * r, Mathf.Cos(a) * d), new Vector3(0.025f * r, 0.035f * r, 0.025f * r), new Vector3(90f, (float)scatter.NextDouble() * 360f, 0f), false);
+            Primitive("Sprinkle", PrimitiveType.Capsule, i % 2 == 0 ? Shade.Dark : Shade.Main, new Vector3(Mathf.Sin(a) * d, upperTop + 0.064f * r, Mathf.Cos(a) * d), new Vector3(0.025f * r, 0.035f * r, 0.025f * r), new Vector3(90f, (float)scatter.NextDouble() * 360f, 0f), false);
         }
 
         const float candle = 0.36f;
-        Primitive("Candle", PrimitiveType.Cylinder, Shade.Light, new Vector3(0f, upperTop + 0.5f * candle * r, 0f), new Vector3(0.11f * r, 0.5f * candle * r, 0.11f * r), Vector3.zero, false);
+        Primitive("Candle", PrimitiveType.Cylinder, Shade.Cream, new Vector3(0f, upperTop + 0.5f * candle * r, 0f), new Vector3(0.11f * r, 0.5f * candle * r, 0.11f * r), Vector3.zero, false);
         // Stripes spiralling round the candle: tipped rings hugging it
         for (int i = 0; i < 4; i++)
         {
@@ -1420,22 +1476,23 @@ public class PlayerCap : MonoBehaviour
         Transform flame = Pivot("Flame", new Vector3(0f, wick, 0f));
         HatDangle.Add(flame.gameObject, Vector3.up, 0.15f * r, 250f, 0f, 6f);
         surface = Surface.Glow;
-        Renderer fire = Primitive("Fire", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, 0.12f * r, 0f), new Vector3(0.13f * r, 0.26f * r, 0.13f * r), Vector3.zero, false, flame);
+        glowBoost = 0.5f;
+        Renderer fire = Primitive("Fire", PrimitiveType.Sphere, Shade.Ochre, new Vector3(0f, 0.12f * r, 0f), new Vector3(0.13f * r, 0.26f * r, 0.13f * r), Vector3.zero, false, flame);
         HatMotion.Add(fire.gameObject, HatMotion.Kind.Flicker, Vector3.up, 6f, 0.5f);
-        HatMotion.Add(fire.gameObject, HatMotion.Kind.Pulse, Vector3.up, 3f, 0.3f);
-        Renderer core = Primitive("Fire Core", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.09f * r, 0f), new Vector3(0.07f * r, 0.14f * r, 0.07f * r), Vector3.zero, false, flame);
+        Renderer core = Primitive("Fire Core", PrimitiveType.Sphere, Shade.Cream, new Vector3(0f, 0.09f * r, 0f), new Vector3(0.07f * r, 0.14f * r, 0.07f * r), Vector3.zero, false, flame);
         HatMotion.Add(core.gameObject, HatMotion.Kind.Flicker, Vector3.up, 8f, 0.4f);
     }
 
     // A tier's icing: a layer over its top and drips down its edge
     private void Icing(float r, float top, float radius, int drips, float offset)
     {
-        Primitive("Icing", PrimitiveType.Cylinder, Shade.Light, new Vector3(0f, top, 0f), new Vector3(2.06f * radius * r, 0.03f * r, 2.06f * radius * r), Vector3.zero, false);
+        surface = Surface.Satin;
+        Primitive("Icing", PrimitiveType.Cylinder, Shade.White, new Vector3(0f, top, 0f), new Vector3(2.06f * radius * r, 0.06f * r, 2.06f * radius * r), Vector3.zero, false);
         for (int i = 0; i < drips; i++)
         {
             float a = (i + offset) * Mathf.PI * 2f / drips;
             float drop = (i % 3 == 0 ? 0.16f : 0.1f) * r;
-            Primitive("Drip", PrimitiveType.Sphere, Shade.Light, new Vector3(Mathf.Sin(a) * radius * r, top - drop * 0.5f, Mathf.Cos(a) * radius * r), new Vector3(0.13f * r, drop + 0.04f * r, 0.13f * r), Vector3.zero, false);
+            Primitive("Drip", PrimitiveType.Sphere, Shade.White, new Vector3(Mathf.Sin(a) * radius * r, top - drop * 0.5f, Mathf.Cos(a) * radius * r), new Vector3(0.13f * r, drop + 0.04f * r, 0.13f * r), Vector3.zero, false);
         }
     }
 
@@ -1485,26 +1542,26 @@ public class PlayerCap : MonoBehaviour
         // The dish faces forwards and 20 degrees up: its back bulges back and down
         Vector3 dish = new Vector3(0f, 0.3f * r, 0.2f * r);
         Vector3 facing = Quaternion.Euler(-20f, 0f, 0f) * Vector3.forward;
-        Generated("Dish", Dome(), Shade.Main, dish, new Vector3(0.45f * r, 0.22f * r, 0.45f * r), new Vector3(-110f, 0f, 0f), false, sweep);
+        Generated("Dish", Dome(), Shade.White, dish, new Vector3(0.55f * r, 0.22f * r, 0.55f * r), new Vector3(-110f, 0f, 0f), false, sweep);
         // The dome's edge is 0.2 of its height above its centre, and 0.98 of its radius out
-        Generated("Dish Rim", Torus(0.1f), Shade.Light, dish + Quaternion.Euler(-110f, 0f, 0f) * new Vector3(0f, 0.044f * r, 0f), Vector3.one * (0.44f * r), new Vector3(-110f, 0f, 0f), false, sweep);
+        Generated("Dish Rim", Torus(0.1f), Shade.Light, dish + Quaternion.Euler(-110f, 0f, 0f) * new Vector3(0f, 0.044f * r, 0f), Vector3.one * (0.54f * r), new Vector3(-110f, 0f, 0f), false, sweep);
         Vector3 back = dish - facing * (0.22f * r);
         Primitive("Arm", PrimitiveType.Cylinder, Shade.Dark, back * 0.5f, new Vector3(0.06f * r, 0.5f * back.magnitude, 0.06f * r), Quaternion.FromToRotation(Vector3.up, back).eulerAngles, false, sweep);
         // Three struts holding the receiver out in front of the dish
         Vector3 receiver = dish + facing * (0.3f * r);
         for (int i = 0; i < 3; i++)
         {
-            Vector3 edge = dish + Quaternion.Euler(-110f, 0f, 0f) * (Quaternion.Euler(0f, 120f * i, 0f) * Vector3.forward * (0.42f * r) + new Vector3(0f, 0.05f * r, 0f));
+            Vector3 edge = dish + Quaternion.Euler(-110f, 0f, 0f) * (Quaternion.Euler(0f, 120f * i, 0f) * Vector3.forward * (0.52f * r) + new Vector3(0f, 0.05f * r, 0f));
             Vector3 strut = receiver - edge;
             Primitive("Strut", PrimitiveType.Cylinder, Shade.Dark, (edge + receiver) * 0.5f, new Vector3(0.02f * r, 0.5f * strut.magnitude, 0.02f * r), Quaternion.FromToRotation(Vector3.up, strut).eulerAngles, false, sweep);
         }
         surface = Surface.Glow;
         Renderer light = Primitive("Receiver", PrimitiveType.Sphere, Shade.Light, receiver, Vector3.one * (0.09f * r), Vector3.zero, false, sweep);
         HatMotion.Add(light.gameObject, HatMotion.Kind.Blink, Vector3.up, 1.2f, 0.25f);
-        StillBox(new Vector3(0f, 1.4f * r, 0f), new Vector3(0.9f * r, 0.6f * r, 0.9f * r));
+        StillBox(new Vector3(0f, 1.4f * r, 0f), new Vector3(1.1f * r, 0.75f * r, 1.1f * r));
         surface = Surface.Glow;
         glowBoost = 0.4f;
-        Renderer ping = Generated("Scan Rim", Torus(0.07f), Shade.Light, dish + Quaternion.Euler(-110f, 0f, 0f) * new Vector3(0f, 0.06f * r, 0f), Vector3.one * (0.39f * r), new Vector3(-110f, 0f, 0f), false, sweep);
+        Renderer ping = Generated("Scan Rim", Torus(0.07f), Shade.Light, dish + Quaternion.Euler(-110f, 0f, 0f) * new Vector3(0f, 0.06f * r, 0f), Vector3.one * (0.48f * r), new Vector3(-110f, 0f, 0f), false, sweep);
         HatMotion.Add(ping.gameObject, HatMotion.Kind.Pulse, Vector3.up, 0.7f, 0.7f);
     }
 
@@ -1586,11 +1643,11 @@ public class PlayerCap : MonoBehaviour
         Transform hull = Pivot("Hull Rotation", Vector3.zero, Vector3.zero, saucer);
         HatMotion.Add(hull.gameObject, HatMotion.Kind.Spin, Vector3.up, 24f);
         surface = Surface.Metal;
-        Primitive("Hull", PrimitiveType.Sphere, Shade.Main, Vector3.zero, new Vector3(1.5f * r, 0.3f * r, 1.5f * r), Vector3.zero, false, hull);
+        Primitive("Hull", PrimitiveType.Sphere, Shade.Main, Vector3.zero, new Vector3(1.5f * r, 0.42f * r, 1.5f * r), Vector3.zero, false, hull);
         Generated("Hull Rim", Torus(0.05f), Shade.Light, Vector3.zero, Vector3.one * (0.75f * r), Vector3.zero, false, hull);
-        Primitive("Underside", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, -0.12f * r, 0f), new Vector3(0.6f * r, 0.03f * r, 0.6f * r), Vector3.zero, false, saucer);
+        Primitive("Underside", PrimitiveType.Cylinder, Shade.Dark, new Vector3(0f, -0.19f * r, 0f), new Vector3(0.6f * r, 0.03f * r, 0.6f * r), Vector3.zero, false, saucer);
         surface = Surface.Glow;
-        Renderer engine = Generated("Engine Ring", Torus(0.12f), Shade.Light, new Vector3(0f, -0.13f * r, 0f), Vector3.one * (0.26f * r), Vector3.zero, false, saucer);
+        Renderer engine = Generated("Engine Ring", Torus(0.12f), Shade.Light, new Vector3(0f, -0.21f * r, 0f), Vector3.one * (0.26f * r), Vector3.zero, false, saucer);
         HatMotion.Add(engine.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1.2f, 0.6f);
 
         Transform ring = Pivot("Lights", Vector3.zero, Vector3.zero, saucer);
@@ -1600,7 +1657,7 @@ public class PlayerCap : MonoBehaviour
         for (int i = 0; i < lights; i++)
         {
             float a = i * Mathf.PI * 2f / lights;
-            Renderer light = Primitive("Light", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Main, new Vector3(Mathf.Sin(a) * 0.68f * r, 0f, Mathf.Cos(a) * 0.68f * r), Vector3.one * (0.12f * r), Vector3.zero, false, ring);
+            Renderer light = Primitive("Light", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Main, new Vector3(Mathf.Sin(a) * 0.74f * r, 0f, Mathf.Cos(a) * 0.68f * r), Vector3.one * (0.14f * r), Vector3.zero, false, ring);
             HatMotion.Add(light.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.75f, 0.25f, chasePhase - i / (float)lights);
         }
 
@@ -1618,7 +1675,7 @@ public class PlayerCap : MonoBehaviour
         }
 
         surface = Surface.Glass;
-        Primitive("Dome", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.1f * r, 0f), new Vector3(0.6f * r, 0.45f * r, 0.6f * r), Vector3.zero, false, saucer);
+        Primitive("Dome", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.1f * r, 0f), new Vector3(0.76f * r, 0.58f * r, 0.76f * r), Vector3.zero, false, saucer);
         // The beam: a cone widening downwards, from inside the hull to inside the head
         Renderer beam = Generated("Beam", Frustum(0.3f, false), Shade.Light, new Vector3(0f, -0.85f * r, 0f), new Vector3(0.7f * r, 0.8f * r, 0.7f * r), Vector3.zero, false, saucer);
         HatMotion.Add(beam.gameObject, HatMotion.Kind.Breathe, new Vector3(1f, 0f, 1f), 0.9f, 0.08f);
@@ -1644,7 +1701,7 @@ public class PlayerCap : MonoBehaviour
         for (int i = 0; i < 7; i++)
         {
             Vector3 at = i == 0 ? Vector3.zero : Fibonacci(i - 1, 6) * (0.07f * r);
-            Renderer nucleon = Primitive("Nucleon", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Main, at, Vector3.one * (0.13f * r), Vector3.zero, false, atom);
+            Renderer nucleon = Primitive("Nucleon", PrimitiveType.Sphere, i % 2 == 0 ? Shade.Light : Shade.Main, at, Vector3.one * (0.17f * r), Vector3.zero, false, atom);
             HatMotion.Add(nucleon.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1.1f, 0.4f);
         }
         float[] speeds = { 220f, -280f, 340f };
@@ -1653,11 +1710,11 @@ public class PlayerCap : MonoBehaviour
             // Each ring tipped 65 degrees, turned a third of the way round from the last
             Transform plane = Pivot("Ring Plane", Vector3.zero, new Vector3(0f, i * 60f, 65f), atom);
             surface = Surface.Metal;
-            Generated("Ring", Torus(0.06f), Shade.Main, Vector3.zero, Vector3.one * (ring * r), Vector3.zero, false, plane);
+            Generated("Ring", Torus(0.08f), Shade.Main, Vector3.zero, Vector3.one * (ring * r), Vector3.zero, false, plane);
             Transform orbit = Pivot("Orbit", Vector3.zero, Vector3.zero, plane);
             orbit.gameObject.AddComponent<HatSpinner>().SetSteady(speeds[i]);
             surface = Surface.Glow;
-            Primitive("Electron", PrimitiveType.Sphere, Shade.Light, new Vector3(ring * r, 0f, 0f), Vector3.one * (0.1f * r), Vector3.zero, false, orbit);
+            Primitive("Electron", PrimitiveType.Sphere, Shade.Light, new Vector3(ring * r, 0f, 0f), Vector3.one * (0.16f * r), Vector3.zero, false, orbit);
             // A short fading trail behind it
             for (int t = 1; t <= 2; t++)
             {
@@ -1668,66 +1725,29 @@ public class PlayerCap : MonoBehaviour
         StillBox(new Vector3(0f, centre * r, 0f), Vector3.one * (2f * ring * r));
     }
 
-    // Devil horns: a big glossy horn on each side of the top of the head, thick and ringed at its
-    // root, sweeping out to the side, then up, then hooking forward and in to a sharp point, with a
-    // dark tip that smoulders
+    // Two continuous lacquered horns sweep up and back in from dark sockets.
     private void BuildDevilHorns(float r)
     {
-        const float thickness = 0.25f;
-        float chasePhase = Random.value;
-        surface = Surface.Plastic;
+        Mesh horn = SculptedShell("Hooked Horn", (a, t) =>
+        {
+            float y = 0.38f * t + 0.78f * t * t;
+            float z = 1.5f * t - 1.12f * t * t;
+            Vector3 tangent = new Vector3(0f, 0.38f + 1.56f * t, 1.5f - 2.24f * t).normalized;
+            Vector3 across = Vector3.Cross(Vector3.right, tangent);
+            float girth = 0.285f * Mathf.Pow(1f - t, 0.83f);
+            return new Vector3(0f, y, z) + girth * (Vector3.right * Mathf.Sin(a) + across * Mathf.Cos(a));
+        });
         for (int side = -1; side <= 1; side += 2)
         {
-            Vector3 root = new Vector3(0.5f * side, 0.8f, 0.2f).normalized * (0.94f * r);
-            Vector3[] ways =
-            {
-                new Vector3(1f * side, 0.55f, 0.1f), new Vector3(0.8f * side, 1f, 0.15f), new Vector3(0.25f * side, 1f, 0.3f),
-                new Vector3(-0.2f * side, 0.85f, 0.55f), new Vector3(-0.4f * side, 0.35f, 0.8f),
-            };
-            float[] lengths = { 0.3f * r, 0.3f * r, 0.28f * r, 0.24f * r, 0.2f * r };
-            Horn("Horn", root, ways, lengths, thickness * r, Shade.Main, true);
-            // Rings round the thick first stretch, like a ram's or a goat's
-            Vector3 rootWay = ways[0].normalized;
-            Vector3 ringEuler = Quaternion.FromToRotation(Vector3.up, rootWay).eulerAngles;
-            for (int i = 0; i < 4; i++)
-            {
-                float along = (0.03f + 0.07f * i) * r;
-                float radius = thickness * (1f - along / Sum(lengths)) * 0.98f;
-                Generated("Horn Ridge", Torus(0.18f), Shade.Dark, root + rootWay * along, Vector3.one * (radius * r), ringEuler, false);
-            }
-            // The last stretch in the dark shade, glowing faintly at the very point
-            Vector3 tipFrom = root;
-            for (int i = 0; i < ways.Length - 1; i++) tipFrom += ways[i].normalized * lengths[i];
-            Vector3 tipWay = ways[ways.Length - 1].normalized;
-            float tipFromRadius = thickness * lengths[ways.Length - 1] / Sum(lengths);
-            Generated("Horn Tip", Frustum(0f, false), Shade.Dark, tipFrom + tipWay * (0.003f * r), new Vector3(tipFromRadius * 1.04f * r, lengths[ways.Length - 1], tipFromRadius * 1.04f * r), Quaternion.FromToRotation(Vector3.up, tipWay).eulerAngles, false);
-            surface = Surface.Glow;
-            glowBoost = 0.7f;
-            Vector3 segment = root;
-            float totalLength = Sum(lengths), travelled = 0f;
-            for (int i = 0; i < ways.Length; i++)
-            {
-                Vector3 direction = ways[i].normalized;
-                float distance = travelled + lengths[i] * 0.48f;
-                float bandRadius = thickness * r * (1f - distance / totalLength) * 1.04f;
-                Renderer energy = Generated("Energy Band", Torus(0.12f), Shade.Light,
-                    segment + direction * (lengths[i] * 0.48f), Vector3.one * bandRadius,
-                    Quaternion.FromToRotation(Vector3.up, direction).eulerAngles, false);
-                HatMotion.Add(energy.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.7f, 0.18f, chasePhase - i * 0.14f);
-                segment += direction * lengths[i];
-                travelled += lengths[i];
-            }
-            Renderer ember = Primitive("Ember", PrimitiveType.Sphere, Shade.Light, tipFrom + tipWay * (lengths[ways.Length - 1] * 0.9f), Vector3.one * (0.035f * r), Vector3.zero, false);
-            HatMotion.Add(ember.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.7f, 0.23f, chasePhase - 0.7f);
-            surface = Surface.Plastic;
+            Vector3 root = new Vector3(0.55f * side, 0.76f, 0.08f) * r;
+            Quaternion yaw = Quaternion.Euler(0f, side * 74f, 0f);
+            surface = Surface.Satin;
+            Generated("Lacquered Horn", horn, Shade.Ember, root, Vector3.one * r, yaw.eulerAngles, true);
+            surface = Surface.Metal;
+            Vector3 direction = yaw * new Vector3(0f, 0.38f, 1.5f).normalized;
+            Primitive("Horn Socket", PrimitiveType.Cylinder, Shade.Dark, root + direction * (0.025f * r),
+                new Vector3(0.59f * r, 0.065f * r, 0.59f * r), Quaternion.FromToRotation(Vector3.up, direction).eulerAngles, false);
         }
-    }
-
-    private static float Sum(float[] values)
-    {
-        float total = 0f;
-        foreach (float v in values) total += v;
-        return total;
     }
 
     #endregion
@@ -2338,6 +2358,55 @@ public class PlayerCap : MonoBehaviour
             if (j == 0) continue;
             int k = edge + 2 * j;
             Quad(vertices, normals, triangles, k - 2, k - 1, k, k + 1);
+        }
+        mesh = FinishMesh(key, vertices, normals, uvs, triangles);
+        meshes[key] = mesh;
+        return mesh;
+    }
+
+    // A hollow shell sampled from its mouth to a single tip. Profiles use head-radius units;
+    // the detached hat has inward-facing fabric and shares this mesh with the worn version.
+    private static Mesh SculptedShell(string key, System.Func<float, float, Vector3> profile)
+    {
+        if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        const int rows = 16, segments = 48, stride = segments + 1;
+        const float step = 0.002f;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var normals = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        Vector3 apex = profile(0f, 1f);
+        for (int face = 0; face < 2; face++)
+        {
+            int start = vertices.Count;
+            float sign = face == 0 ? 1f : -1f;
+            for (int row = 0; row < rows; row++)
+            {
+                float t = (float)row / rows;
+                for (int j = 0; j <= segments; j++)
+                {
+                    float u = (float)j / segments;
+                    float a = j % segments * (2f * Mathf.PI / segments);
+                    Vector3 around = profile(a + step, t) - profile(a - step, t);
+                    Vector3 rise = profile(a, t + step) - profile(a, Mathf.Max(0f, t - step));
+                    vertices.Add(profile(a, t));
+                    normals.Add(SurfaceNormal(around, rise) * sign);
+                    uvs.Add(new Vector2(u, t));
+                    if (j == 0 || row == 0) continue;
+                    int k = start + row * stride + j;
+                    Quad(vertices, normals, triangles, k - stride - 1, k - 1, k - stride, k);
+                }
+            }
+            int last = start + (rows - 1) * stride;
+            for (int j = 0; j < segments; j++)
+            {
+                int k = last + j;
+                int tip = vertices.Count;
+                vertices.Add(apex);
+                normals.Add(SurfaceNormal(vertices[k + 1] - vertices[k], apex - vertices[k]) * sign);
+                uvs.Add(new Vector2((j + 0.5f) / segments, 1f));
+                Triangle(vertices, normals, triangles, k, k + 1, tip);
+            }
         }
         mesh = FinishMesh(key, vertices, normals, uvs, triangles);
         meshes[key] = mesh;
