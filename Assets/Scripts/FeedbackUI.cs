@@ -450,8 +450,8 @@ public class FeedbackUI : MonoBehaviour
     // A multi-kill or streak for the local player: a dark card with 'stars' gold sparkles (0 for none)
     // over the title and an optional detail line. gold false is the interface's blue, for progress
     // (Gun Game's next form) rather than an achievement. Pops in, holds and fades; a new one replaces
-    // the last.
-    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true)
+    // the last. sound false: the caller plays its own cue (GameSfx).
+    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -486,7 +486,7 @@ public class FeedbackUI : MonoBehaviour
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = ui.StartCoroutine(ui.ShowCallout());
-        ui.Play(ui.calloutClip, 0.3f);
+        if (sound) ui.Play(ui.calloutClip, 0.3f);
     }
 
     // The start countdown: "GET READY" over the seconds left, popping on each new second. seconds 0 or

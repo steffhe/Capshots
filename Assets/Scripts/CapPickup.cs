@@ -38,6 +38,9 @@ public class CapPickup : MonoBehaviour
     public Vector3 BasePosition { get; private set; }
     // The hat itself, e.g. for the death camera to watch it fly
     public Transform Pivot => pivot;
+    // Seconds until it vanishes (infinite in the shooting range); it blinks for the last BlinkTime
+    public float SecondsLeft => float.IsInfinity(expiresAt) ? float.PositiveInfinity : expiresAt - Time.time;
+    public bool Expiring => SecondsLeft <= BlinkTime;
     // Down where it can be taken (always, unless it was shot off a head and is still flying)
     public bool Landed => Time.time >= landsAt;
     // Can be taken: landed, or flying for at least CatchDelay

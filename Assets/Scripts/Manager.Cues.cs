@@ -4,7 +4,7 @@ using UnityEngine;
 // from the networked clock, state and scoreboard):
 //  - Music (MatchMusic): the menu loop softly while waiting and counting down, silence while playing,
 //    and the final stretch's loop for the last minute of a timed match or once a side reaches match point.
-//  - The clock: two beeps and a message at 1:00 and 0:30 left, a tick each second of the last ten, and
+//  - The clock: two beeps and a callout at 1:00 and 0:30 left, a tick each second of the last ten, and
 //    ticks for the lobby's countdown (the countdown card's own ticks are FeedbackUI.Countdown's).
 //  - The score: a chime when you (or your team) take the lead and a lower one when you lose it, and a
 //    sting with a message when either side is a score from winning (90% of Domination's target).
@@ -41,7 +41,7 @@ public partial class Manager
             if (time == 60 || time == 30)
             {
                 GameSfx.Play2D(GameSfx.TimeWarning, 0.15f);
-                ShowMessage(time == 60 ? "1 MINUTE LEFT" : "30 SECONDS LEFT");
+                FeedbackUI.Callout(time == 60 ? "1 MINUTE LEFT" : "30 SECONDS LEFT", null, 0, false, sound: false);
             }
             else if (time > 0 && time <= 10)
             {
@@ -79,13 +79,13 @@ public partial class Manager
         {
             matchPointUs = finalStretch = true;
             GameSfx.Play2D(GameSfx.MatchPointUs, 0.15f);
-            ShowMessage("MATCH POINT");
+            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : "ONE MORE TO WIN", 1, true, sound: false);
         }
         if (!matchPointThem && theirs >= near && theirs < target)
         {
             matchPointThem = finalStretch = true;
             GameSfx.Play2D(GameSfx.MatchPointThem, 0.14f);
-            ShowMessage(IsTeamMode ? "ENEMY MATCH POINT" : "RIVAL AT MATCH POINT");
+            FeedbackUI.Callout(IsTeamMode ? "ENEMY MATCH POINT" : "RIVAL AT MATCH POINT", IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : "ONE MORE AND THEY WIN", 0, false, sound: false);
         }
     }
 

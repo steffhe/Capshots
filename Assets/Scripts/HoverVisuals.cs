@@ -6,6 +6,7 @@ using UnityEngine;
 //  - The body floats a few centimetres up and bobs gently (less while moving, as if the thrusters hold
 //    it steady). It leans into the direction it moves on a spring, so it tips into a start, and rocks
 //    back a little when it brakes, like a drone.
+//  - Hits rock it on the same spring (Jolt, from Player when its health drops).
 //  - A hover cushion: the body sinks on landing and dips as it lifts off, then springs back
 //    (Suspension; Player also lets the local player's gun ride it).
 //  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust).
@@ -216,6 +217,16 @@ public class HoverVisuals : MonoBehaviour
 
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
     public float Suspension => cushion;
+
+    // A hit rocks the body: a kick to the lean's spring, away from 'direction' (x right, y forward, in
+    // the body's frame), up to about 6 degrees at full strength, then it settles as usual
+    public void Jolt(Vector2 direction, float strength)
+    {
+        if (GameSettings.ReducedMotion) strength *= 0.5f;
+        float kick = 140f * Mathf.Clamp01(0.3f + strength);
+        leanSpeed.x -= direction.y * kick;
+        leanSpeed.y += direction.x * kick;
+    }
 
     private void LateUpdate()
     {

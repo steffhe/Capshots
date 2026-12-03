@@ -233,6 +233,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateMinimap();
         UpdateLobby();
         UpdateMatchMusic();
+        UpdateScoreStripMotion();
 
         if (state == GameState.Ending) return;
 

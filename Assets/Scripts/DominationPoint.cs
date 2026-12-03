@@ -2,7 +2,8 @@ using UnityEngine;
 
 // A Domination capture point as every client draws it: a ring on the floor the size of the capture
 // area with a soft pool of light inside it, a see-through glowing column of light (BeaconPillar) and
-// the point's letter floating above it, in the owner's team colour (white while neutral). An arc just
+// the point's letter floating above it, in the owner's team colour (white while neutral). When it changes
+// hands, the ring, column and light flash and sparks fly in the new colour. An arc just
 // inside the ring fills in the colour of the side capturing it as the capture goes (smoothed between
 // the host's once-a-second steps), and the ring flickers while both teams contest it. Local visuals
 // only, made by Manager.Domination.cs; nothing here is networked or has a collider. While it's being
@@ -28,6 +29,10 @@ public class DominationPoint : MonoBehaviour
     public float DisplayedProgress { get; private set; }
 
     private AudioSource hum;
+    // The owner last drawn, and when the point last changed hands (for the capture flash)
+    private int shownOwner = int.MinValue;
+    private float capturedAt = -10f;
+    private const float CaptureFlashTime = 0.9f;
     private float humLevel;
     private const float HumVolume = 0.05f;
 
@@ -149,6 +154,15 @@ public class DominationPoint : MonoBehaviour
         DisplayedProgress = deltaTime <= 0f ? progress : Mathf.MoveTowards(DisplayedProgress, progress, Mathf.Max(30f, Mathf.Abs(gap) * 1.6f) * deltaTime);
 
         Color ownerColor = owner >= 0 ? Manager.TeamColors[owner] : new Color(0.92f, 0.92f, 0.92f);
+        // Taken: a flash through the ring, column and light, and a spray of sparks in the new colour
+        if (shownOwner != int.MinValue && owner != shownOwner && owner >= 0)
+        {
+            capturedAt = Time.time;
+            KillSpark.SpawnSmall(transform.position + Vector3.up * 0.6f, Vector3.up, ownerColor, GameSettings.ReducedMotion ? 4 : 10);
+        }
+        shownOwner = owner;
+        float flash = 1f - Mathf.Clamp01((Time.time - capturedAt) / CaptureFlashTime);
+        flash *= flash;
         Color leaning = DisplayedProgress >= 0f ? Manager.TeamColors[0] : Manager.TeamColors[1];
         float share = Mathf.Clamp01(Mathf.Abs(DisplayedProgress) / DominationRules.FullCapture);
         bool settled = owner >= 0 && share >= 0.999f;
@@ -157,7 +171,8 @@ public class DominationPoint : MonoBehaviour
         // Contested: the ring flickers between the two teams' colours
         Color ringColor = ownerColor;
         if (presence == 2) ringColor = Color.Lerp(Manager.TeamColors[0], Manager.TeamColors[1], 0.5f + 0.5f * Mathf.Sin(time * 10f));
-        Paint(ring, ringColor, presence >= 0 ? 2.2f : 1.5f);
+        Paint(ring, ringColor, (presence >= 0 ? 2.2f : 1.5f) + 6f * flash);
+        ring.widthMultiplier = 1f + 1.5f * flash;
 
         // The capture arc: from the top, clockwise, as far as the capture has gone (gone once it's owned)
         float arcShare = settled ? 0f : share;
@@ -170,7 +185,8 @@ public class DominationPoint : MonoBehaviour
         Paint(pool, poolColor, 0f);
 
         // The column: the owner's colour, stronger while someone stands in it
-        pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), presence >= 0 ? 1.3f : 1f);
+        pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), (presence >= 0 ? 1.3f : 1f) + 2.5f * flash);
+        glow.intensity = 1.2f + 4f * flash;
         letter.color = ownerColor;
         glow.color = settled || share < 0.01f ? ownerColor : Color.Lerp(ownerColor, leaning, 0.5f);
 

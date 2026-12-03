@@ -378,7 +378,16 @@ public class Weapon : NetworkBehaviour
                     if (GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience)) StartReload();
                     else if (gun.burst != 1) FireQueue = TickTimer.CreateFromSeconds(Runner, autoSwapPatience + Runner.DeltaTime);
                     // A click on an empty gun waiting for its refill: an empty click for the shooter
-                    if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward) GameSfx.Play2D(GameSfx.DryFire, 0.06f);
+                    if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward)
+                    {
+                        GameSfx.Play2D(GameSfx.DryFire, 0.06f);
+                        // and a small twitch of the gun (Sway and the position elasticity bring it back)
+                        if (currentWeapon != null)
+                        {
+                            currentWeapon.transform.Rotate(1.2f, 0f, 0.8f);
+                            currentWeapon.transform.position += currentWeapon.transform.forward * 0.01f;
+                        }
+                    }
                 }
                 else if (gun.burst == 2)
                 {

@@ -5,7 +5,8 @@ using UnityEngine.UI;
 // Cap Grab: an arrow at the edge of the screen for each dropped cap nearby that's out of view, pointing
 // the way to it, so a cap behind you isn't missed. In the cap's colour, or white for your own (and in
 // teams, a teammate's): one to get back. The arrows are part of the HUD, so they go away with it
-// while dead and at the end of the match.
+// while dead and at the end of the match. A cap about to vanish (it blinks in the world) makes its arrow
+// pulse and flicker in time.
 public partial class Manager
 {
     // Caps further away than this get no arrow: the column of light is for finding those
@@ -50,9 +51,18 @@ public partial class Manager
                 Image arrow = CapArrow(used++, hud);
                 bool ours = cap.OwnerActor == LocalActor || SameTeam(cap.OwnerActor, LocalActor);
                 Color color = ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor);
-                color.a = 0.9f;
+                // Running out: pulsing and flickering faster as its time goes (just flickering with reduced motion)
+                float pulse = 0f;
+                if (cap.Expiring)
+                {
+                    float rate = Mathf.Lerp(8f, 3f, Mathf.Clamp01(cap.SecondsLeft / 3f));
+                    pulse = Mathf.Repeat(Time.time * rate, 1f);
+                    color.a = pulse > 0.35f ? 0.95f : 0.35f;
+                }
+                else color.a = 0.9f;
                 arrow.color = color;
                 RectTransform rect = arrow.rectTransform;
+                rect.localScale = Vector3.one * (cap.Expiring && HudFeedback.DecorativeMotion ? 1f + 0.25f * (1f - pulse) : 1f);
                 rect.anchoredPosition = way * scale;
                 rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
                 arrow.gameObject.SetActive(true);

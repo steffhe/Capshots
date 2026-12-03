@@ -103,6 +103,32 @@ public class DeathCam : MonoBehaviour
         }
     }
 
+    // Respawning: this camera stops drawing and lets go (a new death can start another), and its
+    // overlay goes from black to clear over the new view
+    private float respawnFadeAge = -1f;
+    private const float RespawnFadeTime = 0.35f, ReducedRespawnFadeTime = 0.15f;
+
+    private void StartRespawnFade()
+    {
+        if (instance == this) instance = null;
+        respawnFadeAge = 0f;
+        cam.enabled = false;
+        AudioListener listener = GetComponent<AudioListener>();
+        if (listener != null) Destroy(listener);
+        if (spectateLabel != null) spectateLabel.enabled = false;
+        overlay.enabled = true;
+        fade.color = Color.black;
+    }
+
+    private void UpdateRespawnFade()
+    {
+        respawnFadeAge += Time.unscaledDeltaTime;
+        float time = GameSettings.ReducedMotion ? ReducedRespawnFadeTime : RespawnFadeTime;
+        float k = Mathf.Clamp01(respawnFadeAge / time);
+        fade.color = new Color(0f, 0f, 0f, 1f - Mathf.SmoothStep(0f, 1f, k));
+        if (k >= 1f) Destroy(gameObject);
+    }
+
     public static void End()
     {
         if (instance != null) Destroy(instance.gameObject);
@@ -174,10 +200,17 @@ public class DeathCam : MonoBehaviour
     private void Update()
     {
         // The match presentation cuts away from this camera once its fade reaches black.
+        if (respawnFadeAge >= 0f)
+        {
+            UpdateRespawnFade();
+            return;
+        }
         Manager manager = Manager.Instance;
         if (Player.Local != null || manager == null)
         {
-            End();
+            // Respawned: no hard cut to the new eyes, the black lifts off them instead
+            if (manager != null && Player.Local != null) StartRespawnFade();
+            else End();
             return;
         }
 
