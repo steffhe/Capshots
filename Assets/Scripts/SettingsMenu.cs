@@ -33,7 +33,7 @@ public class SettingsMenu : MenuPanel
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
     private Text xSensCaption, stickCaption;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
-    private Button fpsButton, invertButton, shakeButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
+    private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
@@ -408,6 +408,7 @@ public class SettingsMenu : MenuPanel
         }, true);
         invertButton = SwitchSetting(page, "INVERT Y", null, GameSettings.InvertY, v => GameSettings.InvertY = v);
         shakeButton = SwitchSetting(page, "CAMERA EFFECTS", "Screen shake and the view widening with speed", GameSettings.ScreenShake, v => GameSettings.ScreenShake = v);
+        vibrationButton = SwitchSetting(page, "CONTROLLER VIBRATION", "Shots, kills, hits and blasts", GameSettings.ControllerVibration, v => GameSettings.ControllerVibration = v);
     }
 
     // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion
@@ -613,6 +614,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(crosshairSizeSlider, GameSettings.CrosshairSize, Percent);
         UITheme.SetSwitchState(invertButton, GameSettings.InvertY);
         UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
+        UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);

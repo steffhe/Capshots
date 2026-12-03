@@ -74,6 +74,7 @@ public static class GameSettings
     public const float MinStickSensitivity = 0.3f;
     public const float MaxStickSensitivity = 2.5f;
     private const string ScreenShakeKey = "settings.screenShake";
+    private const string VibrationKey = "settings.vibration";
     private const string QualityKey = "settings.quality";
     private const string AdsSensitivityKey = "settings.adsSensitivity";
     private const string StartingGunKey = "settings.startingGun";
@@ -307,6 +308,13 @@ public static class GameSettings
         set { SetInt(ScreenShakeKey, value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
+    // Controller vibration (Rumble)
+    public static bool ControllerVibration
+    {
+        get => GetInt(VibrationKey, 1) == 1;
+        set { SetInt(VibrationKey, value ? 1 : 0); PlayerPrefs.Save(); if (!value) Rumble.Stop(); }
+    }
+
     #region Crosshair
 
     // The crosshair's colour (an index into CrosshairColours), whether it has the centre dot and the
@@ -476,6 +484,7 @@ public static class GameSettings
         ToggleSprint = false;
         InvertY = false;
         ScreenShake = true;
+        ControllerVibration = true;
     }
 
     public static void ResetAudioVideoTab()

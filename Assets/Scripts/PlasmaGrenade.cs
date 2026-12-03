@@ -429,6 +429,7 @@ public class PlasmaBlast : MonoBehaviour
             float strength = Mathf.Clamp01(1f - distance / (PlasmaGrenadeRules.BlastRadius * 4f)) * 3f;
             Look look = local.GetComponent<Look>();
             if (look != null && strength > 0.1f) look.Punch(strength);
+            if (strength > 0.1f) Rumble.Pulse(Mathf.Clamp01(strength / 3f), Mathf.Clamp01(strength / 5f), 0.45f);
         }
     }
 

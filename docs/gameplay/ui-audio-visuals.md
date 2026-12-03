@@ -76,7 +76,7 @@ Four category cards down the left under the title, with a scrollable settings pa
 
 | Tab | Contents |
 | --- | --- |
-| GAME | Look sensitivity X / Y, stick sensitivity, aim sensitivity, field of view; sprint (hold / toggle), invert Y, camera effects |
+| GAME | Look sensitivity X / Y, stick sensitivity, aim sensitivity, field of view; sprint (hold / toggle), invert Y, camera effects, controller vibration |
 | AUDIO & VIDEO | Master, effects and music volume; graphics quality, frame rate (30 / 60 / 120, phone builds only), colours (standard / colour blind), FPS counter |
 | HUD | Crosshair size (75-150%), colour (white, green, yellow, cyan, magenta), centre dot, spread ticks, dynamic spread (off pins the ticks at the minimum gap), extra gap (0-12 px), thickness (1-4), outline, with a preview on a mid-grey plate. Saved in `GameSettings.Crosshair*`; `HudFeedback` applies them live (`CrosshairChanged`). HUD size (75-125%, scales the health, weapon and form panels; never the crosshair), panel opacity (40-100%), HUD animations (off stops the readout pops/pulses and the cap shot stamp's motion, like reduced motion) and kill feed visibility, and an optional minimap (off by default). Saved in `GameSettings.Hud*`/`ShowKillFeed`/`ShowMinimap`; applied live (`HudChanged`) |
 | CONTROLS | Every keyboard / mouse binding in two columns (`GameInput.Rebindable`, including the form keys and chat), the controller's buttons in a third (`GameInput.GamepadRebindable`: the actions with a gamepad binding plus next / previous form), and RESET CONTROLS |
@@ -107,6 +107,8 @@ Everything is synthesized once on first use. Levels are set from measured loudne
 - **Combat** (`GameSfx.Impact`, `NearMiss`): a crack off hard surfaces or a thud off plaster and dirt where shots hit scenery (at most two a frame), and a whiz where someone else's shot passes within 2.5 m of you. Glass and plasma grenade sounds use the same soft fall-off as the foley, scaled to their range (glass shatter 70 m, grenade boom 110 m).
 - **Cap Grab** (`CapPickup`, `Manager.CapGrab`): a chime where a cap lands, ticks while it blinks, a fall as it vanishes and a pop when it's taken (in the world); falling notes when your cap is grabbed or snatched, two rising notes when a teammate saves it.
 - **Domination** (`DominationPoint`, `Manager.Domination`): a point being taken hums from about 30 m, rising in pitch as the capture fills, and a contested point beats sourly; your own capture has its own sting, a teammate's capture a softer chime, losing a point a low falling call, and one of your points with an enemy on it an alarm and a kill-feed note (at most every 8 s per point).
+- **Controller vibration** (`Rumble`, CONTROLLER VIBRATION in Settings, on by default): while using a controller, a buzz per shot scaled by the gun's view shake (light for the machine gun, heavy for the sniper rifle), a thump for a kill (heavier for a cap shot), a jolt for damage by its size and for a grenade blast by its distance, and a long fade on dying. Pulses decay; a stronger one replaces a weaker. Motors stop on losing focus, pausing or quitting. Not in the browser build (no motor control there) and no phone vibration.
+- Touching a menu button with a finger only plays the press, not the hover blip as well (`MenuSoundHook`).
 - **Room**: blips for incoming chat, for people (not bots) joining or leaving, and for ready changes in the lobby; an award card gets a bell chord.
 
 ### Player-typed text

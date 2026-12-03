@@ -919,6 +919,7 @@ public class Weapon : NetworkBehaviour
         // Through a scope the view is zoomed in, so the same shake would look several times bigger
         float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(gun.scopeFov / GameSettings.Fov) : 1f;
         look.FireKick(gun.shake * zoom, gun.fovPunch * zoom);
+        Rumble.Shot(gun);
     }
 
     // A bot's shot, on the host. Bots have no input authority, so the usual "skip the shooter's own
@@ -1068,6 +1069,7 @@ public class Weapon : NetworkBehaviour
         {
             punchFrame = Time.frameCount;
             look.Punch(headshot || snatch ? 2.2f : 1.3f);
+            Rumble.Pulse(headshot || snatch ? 0.7f : 0.5f, 0.6f, 0.18f);
         }
     }
     private int punchFrame = -1;

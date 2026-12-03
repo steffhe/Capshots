@@ -336,6 +336,7 @@ public class FeedbackUI : MonoBehaviour
         }
 
         ui.Play(ui.hurtClip, 0.478f);
+        Rumble.Pulse(0.3f + 0.6f * Mathf.Clamp01(fraction * 2f), 0.2f, 0.2f);
     }
 
     // The local player's health, 0 to 1, every frame while they're alive
@@ -610,6 +611,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         Instance.Play(Instance.deathClip, 0.266f);
+        Rumble.Pulse(0.9f, 0.3f, 0.7f);
     }
 
     // The death screen until respawning. killerName is null when nobody else got the kill; then
