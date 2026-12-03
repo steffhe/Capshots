@@ -29,6 +29,14 @@ public class MenuScenery : MonoBehaviour
     // The menu model's gun, what holds it (aimed at the cursor by the scene), and the model
     private GameObject heldGun;
     private Transform gunHolder, gunOwner;
+    private DroneHands displayHands;
+    private GunSatellites displaySatellites;
+    private MenuBattle battle;
+    private Bloom inspectionBloom;
+    private Light sun, rim, fill;
+    private float sunShadowStrength;
+    private bool inspectingHat;
+    internal static bool HatsTabSelected { get; set; }
     private Quaternion modelRotation;
     private Vector3 modelPosition;
     private float modelYaw;
@@ -94,7 +102,9 @@ public class MenuScenery : MonoBehaviour
         volume = CreateVolume(main);
 
         // A few bots fighting in the background, behind the model
-        MenuBattle.Create(main, model);
+        battle = MenuBattle.Create(main, model);
+        sun = RenderSettings.sun;
+        if (sun != null) sunShadowStrength = sun.shadowStrength;
     }
 
     // The menu scene's model holds a pistol placed in the scene. Swap it for the starting gun (the
@@ -148,8 +158,16 @@ public class MenuScenery : MonoBehaviour
         foreach (Collider c in heldGun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         foreach (LineRenderer line in heldGun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
 
-        DroneHands.AttachToDisplay(gunOwner, heldGun, PlayerCap.LogoColor);
-        GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
+        displayHands = DroneHands.AttachToDisplay(gunOwner, heldGun, PlayerCap.LogoColor);
+        displaySatellites = GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
+        ShowWeapon(!inspectingHat);
+    }
+
+    private void ShowWeapon(bool visible)
+    {
+        if (heldGun != null) heldGun.SetActive(visible);
+        if (displayHands != null) displayHands.gameObject.SetActive(visible);
+        if (displaySatellites != null) displaySatellites.gameObject.SetActive(visible);
     }
 
     // Fallback mood without the station: fog the colour of a sunset horizon, so the floor melts into it
@@ -170,7 +188,7 @@ public class MenuScenery : MonoBehaviour
         Vector3 back = -toCamera.normalized;
         Vector3 side = Vector3.Cross(Vector3.up, back);
 
-        Light rim = new GameObject("Rim Light").AddComponent<Light>();
+        rim = new GameObject("Rim Light").AddComponent<Light>();
         rim.transform.SetParent(transform, false);
         rim.type = LightType.Point;
         rim.color = new Color(0.62f, 0.78f, 1f);
@@ -180,7 +198,7 @@ public class MenuScenery : MonoBehaviour
         rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
 
         // A cool fill from the camera side, so the front isn't flat
-        Light fill = new GameObject("Fill Light").AddComponent<Light>();
+        fill = new GameObject("Fill Light").AddComponent<Light>();
         fill.transform.SetParent(transform, false);
         fill.type = LightType.Point;
         fill.color = new Color(0.55f, 0.75f, 1f);
@@ -191,7 +209,7 @@ public class MenuScenery : MonoBehaviour
     }
 
     // Soft focus beyond the player and a stronger vignette, on the menu only
-    private static Volume CreateVolume(Camera main)
+    private Volume CreateVolume(Camera main)
     {
         Volume volume = new GameObject("Menu Look").AddComponent<Volume>();
         volume.isGlobal = true;
@@ -211,6 +229,12 @@ public class MenuScenery : MonoBehaviour
         vignette.intensity.Override(0.32f);
         vignette.smoothness.Override(0.45f);
 
+        inspectionBloom = profile.Add<Bloom>();
+        inspectionBloom.threshold.Override(1.2f);
+        inspectionBloom.clamp.Override(2f);
+        inspectionBloom.intensity.Override(0.12f);
+        inspectionBloom.active = false;
+
         volume.sharedProfile = profile;
         if (main != null) main.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         return volume;
@@ -218,6 +242,17 @@ public class MenuScenery : MonoBehaviour
 
     private void Update()
     {
+        bool inspect = Turnable && HatsTabSelected;
+        if (inspect != inspectingHat)
+        {
+            inspectingHat = inspect;
+            ShowWeapon(!inspect);
+            if (battle != null) battle.gameObject.SetActive(!inspect);
+            inspectionBloom.active = inspect;
+            if (rim != null) rim.intensity = inspect ? 1.4f : 6f;
+            if (fill != null) fill.color = inspect ? new Color(0.94f, 0.95f, 1f) : new Color(0.55f, 0.75f, 1f);
+            if (sun != null) sun.shadowStrength = inspect ? sunShadowStrength * 0.35f : sunShadowStrength;
+        }
         float time = Time.unscaledTime;
         float dt = Time.unscaledDeltaTime;
 
@@ -232,7 +267,7 @@ public class MenuScenery : MonoBehaviour
         }
         lean = Vector2.Lerp(lean, mouse, 1f - Mathf.Exp(-dt * 2.5f));
         // Reduced motion: a still camera (no drift, lean or settle); the model still turns in Customize
-        float motion = GameSettings.ReducedMotion ? 0f : 1f;
+        float motion = GameSettings.ReducedMotion || inspectingHat ? 0f : 1f;
 
         // Ease in from a little further back as the menu opens
         fadeIn = Mathf.MoveTowards(fadeIn, 1f, dt * 0.6f);
@@ -309,6 +344,8 @@ public class MenuScenery : MonoBehaviour
     private void OnDestroy()
     {
         Turnable = false;
+        HatsTabSelected = false;
+        if (sun != null) sun.shadowStrength = sunShadowStrength;
         GameSettings.StartingGunChanged -= HoldStartingGun;
         if (volume != null)
         {

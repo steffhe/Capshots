@@ -8,7 +8,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.SceneManagement;
 
 // Dev tool: renders every hat on a drone head to a contact sheet (Temp/HatCaptures/hats-*.png, one
-// sheet per view, hats in Hats order, left to right then top to bottom), so hat changes can be
+// sheet per view, in Hats order, then a locked Golden Cap for comparison), so hat changes can be
 // reviewed without playing, and every face (faces-front.png). Run it from Tools > Capture Hats, or
 // create Temp/capture-hats.trigger
 // containing an output folder. Everything is built in a preview scene, so nothing open is touched.
@@ -45,9 +45,14 @@ static class HatCapture
     // below), and whether the drone is shown (the inside view shows the hat alone, as when shot off)
     static readonly (string name, float yaw, float pitch, bool drone)[] Views =
     {
-        ("front", 30f, 12f, true),
-        ("back", 150f, 18f, true),
-        ("left", -50f, 10f, true),
+        ("front", 0f, 0f, true),
+        ("front-right", 45f, 10f, true),
+        ("right", 90f, 0f, true),
+        ("back-right", 135f, 10f, true),
+        ("back", 180f, 0f, true),
+        ("back-left", -135f, 10f, true),
+        ("left", -90f, 0f, true),
+        ("front-left", -45f, 10f, true),
         ("inside", 25f, -55f, false),
     };
 
@@ -55,6 +60,7 @@ static class HatCapture
     {
         Directory.CreateDirectory(outDir);
         var log = new List<string>();
+        var previousRandom = UnityEngine.Random.state;
         Scene scene = EditorSceneManager.NewPreviewScene();
         var made = new List<UnityEngine.Object>();
         try
@@ -87,7 +93,8 @@ static class HatCapture
             made.Add(rt);
             cam.targetTexture = rt;
 
-            int rows = (Hats.Count + Columns - 1) / Columns;
+            int samples = Hats.Count + 1;
+            int rows = (samples + Columns - 1) / Columns;
             foreach (var view in Views)
             {
                 var sheet = new Texture2D(Cell * Columns, Cell * rows, TextureFormat.RGBA32, false);
@@ -96,7 +103,7 @@ static class HatCapture
                 for (int i = 0; i < blank.Length; i++) blank[i] = new Color32(20, 20, 24, 255);
                 sheet.SetPixels32(blank);
 
-                for (int hat = 0; hat < Hats.Count; hat++)
+                for (int sample = 0; sample < samples; sample++)
                 {
                     GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
                     body.name = "Body";
@@ -108,9 +115,13 @@ static class HatCapture
                     head.transform.localScale = Vector3.one * 0.7f;
                     try
                     {
-                        Color color = PlayerCap.ColorFor(hat + 1);
+                        bool lockedReward = sample == Hats.Count;
+                        int hat = lockedReward ? Hats.GoldenCap : sample;
+                        UnityEngine.Random.InitState(hat);
+                        Color color = PlayerCap.LogoColor;
                         DroneBody.Dress(body.transform, head.transform, color);
                         PlayerCap cap = PlayerCap.Attach(head.transform, color, false, hat);
+                        if (lockedReward) cap.ShowLocked();
                         if (!view.drone)
                         {
                             foreach (Renderer r in body.GetComponentsInChildren<Renderer>())
@@ -118,9 +129,9 @@ static class HatCapture
                                 if (r.GetComponentInParent<PlayerCap>() == null) r.enabled = false;
                             }
                         }
-                        // Hats that move: let them settle into a pose (Update doesn't run in edit mode)
+                        // Compare the authored resting poses across views.
                         Bounds bounds = new Bounds(head.transform.position + Vector3.up * 0.15f, Vector3.one * 0.5f);
-                        foreach (Renderer r in head.GetComponentInChildren<PlayerCap>().GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
+                        foreach (Renderer r in cap.GetComponentsInChildren<Renderer>()) bounds.Encapsulate(r.bounds);
 
                         Quaternion look = Quaternion.Euler(view.pitch, view.yaw + 180f, 0f);
                         float size = Mathf.Max(bounds.extents.magnitude * 0.85f, 0.4f);
@@ -132,15 +143,17 @@ static class HatCapture
 
                         RenderTexture previous = RenderTexture.active;
                         RenderTexture.active = rt;
-                        int col = hat % Columns, row = rows - 1 - hat / Columns;
+                        int col = sample % Columns, row = rows - 1 - sample / Columns;
                         sheet.ReadPixels(new Rect(0, 0, Cell, Cell), col * Cell, row * Cell);
                         RenderTexture.active = previous;
                     }
-                    catch (Exception e) { log.Add(Hats.Name(hat) + ": " + e); }
+                    catch (Exception e) { log.Add(view.name + " sample " + sample + ": " + e); }
                     finally { UnityEngine.Object.DestroyImmediate(body); }
                 }
                 sheet.Apply();
                 File.WriteAllBytes(Path.Combine(outDir, "hats-" + view.name + ".png"), sheet.EncodeToPNG());
+                made.Remove(sheet);
+                UnityEngine.Object.DestroyImmediate(sheet);
             }
 
             // The faces (see Faces), straight on, each on a drone in the cap: faces-front.png
@@ -178,6 +191,7 @@ static class HatCapture
         catch (Exception e) { log.Add(e.ToString()); }
         finally
         {
+            UnityEngine.Random.state = previousRandom;
             EditorSceneManager.ClosePreviewScene(scene);
             foreach (UnityEngine.Object o in made) if (o != null) UnityEngine.Object.DestroyImmediate(o);
         }

@@ -405,6 +405,7 @@ public class CustomizeMenu : MenuPanel
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
         for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
+        if (inMainMenu) MenuScenery.HatsTabSelected = currentTab == HatsTab;
         Refresh();
     }
 
@@ -500,6 +501,7 @@ public class CustomizeMenu : MenuPanel
 
     private void OnDisable()
     {
+        if (inMainMenu) MenuScenery.Turnable = false;
         GameSettings.HatChanged -= OnHatChanged;
         GameSettings.StartingGunChanged -= Refresh;
         GameSettings.FaceChanged -= Refresh;
