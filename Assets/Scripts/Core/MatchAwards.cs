@@ -12,6 +12,7 @@ public static class MatchAwards
     // A streak shorter than this, or fewer deaths than this, isn't worth an award
     public const int MinStreak = 3;
     public const int MinDeaths = 3;
+    public const int MinPaybacks = 2;
 
     // What one player (or bot) did this match
     public struct Tally
@@ -19,6 +20,8 @@ public static class MatchAwards
         public int actor;
         public string name;
         public int kills, deaths, capshots, grenadeKills, bestStreak;
+        // Kills of whoever had last killed them (KillStreaks.PaybackFlag)
+        public int paybacks;
     }
 
     public struct Award
@@ -41,6 +44,8 @@ public static class MatchAwards
         AddBest(awards, players, "STICKY FINGERS", t => t.grenadeKills, 1, n => n == 1 ? "1 GRENADE KILL" : $"{n} GRENADE KILLS");
         AddUntouchable(awards, players);
         AddBest(awards, players, "PUNCHING BAG", t => t.deaths, MinDeaths, n => $"{n} DEATHS");
+        // Last, so it never pushes one of the others off the screen
+        AddBest(awards, players, "AVENGER", t => t.paybacks, MinPaybacks, n => $"{n} PAYBACKS");
 
         if (awards.Count > MaxAwards) awards.RemoveRange(MaxAwards, awards.Count - MaxAwards);
         return awards;

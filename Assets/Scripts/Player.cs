@@ -486,10 +486,28 @@ public class Player : NetworkBehaviour
         InputRules.Sanitize(ref input.Move, ref input.Yaw, ref input.Pitch, look != null ? look.maxAngle : 90f);
         if (HasStateAuthority)
         {
+            // Playing, not away from the keyboard (Manager.Idle.cs): compared with this body's last
+            // input, so a new body's first input isn't taken for a turn of the view
+            if (manager != null && lastInputTick >= 0 && IdleRules.IsActivity(input.Move.x, input.Move.y,
+                    Mathf.DeltaAngle(lastInput.Yaw, input.Yaw), input.Pitch - lastInput.Pitch, AnyPlayerButton(input.Buttons)))
+                manager.MarkActive(Owner);
             lastInput = input;
             lastInputTick = Runner.Tick.Raw;
         }
         return true;
+    }
+
+    // Any button the player pressed themselves (not StartingForm, which their game sets on its own)
+    private static readonly InputButton[] PlayerButtons =
+    {
+        InputButton.Jump, InputButton.Sprint, InputButton.Crouch, InputButton.Slide, InputButton.Fire,
+        InputButton.Aim, InputButton.Reload, InputButton.Grenade, InputButton.Snatch,
+    };
+
+    private static bool AnyPlayerButton(NetworkButtons buttons)
+    {
+        foreach (InputButton b in PlayerButtons) if (buttons.IsSet(b)) return true;
+        return false;
     }
 
     // Host only: a player's last input and the tick it was for, to bridge a tick whose input is missing

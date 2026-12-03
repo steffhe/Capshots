@@ -3,8 +3,8 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE and
-// PUNCHING BAG. The host counts cap shots, grenade kills and best streaks while the match is played
+// End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, STICKY FINGERS, UNTOUCHABLE, PUNCHING BAG
+// and AVENGER. The host counts cap shots, grenade kills, best streaks and paybacks while the match is played
 // (kills and deaths are on the scoreboard already), picks the awards when it ends and sends them to
 // everyone. They get a screen of their own before the results (AwardStage: each winner's drone over
 // their card, with all their awards listed on it).
@@ -13,7 +13,7 @@ public partial class Manager
     // Host only: what each player did this match, beyond kills and deaths
     private struct AwardCount
     {
-        public int capshots, grenadeKills, bestStreak;
+        public int capshots, grenadeKills, bestStreak, paybacks;
     }
     private readonly Dictionary<PlayerRef, AwardCount> awardCounts = new Dictionary<PlayerRef, AwardCount>();
 
@@ -23,11 +23,12 @@ public partial class Manager
     [Networked] private byte AwardCards { get; set; }
 
     // Host only: a kill while the match is being played
-    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, bool headshot, int streak)
+    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, bool headshot, int streak, bool payback)
     {
         if (!killer.IsRealPlayer || killer == victim) return;
         awardCounts.TryGetValue(killer, out AwardCount count);
         if (headshot) count.capshots++;
+        if (payback) count.paybacks++;
         if (weaponName == PlasmaWeaponName) count.grenadeKills++;
         count.bestStreak = Mathf.Max(count.bestStreak, streak);
         awardCounts[killer] = count;
@@ -49,6 +50,7 @@ public partial class Manager
                 capshots = count.capshots,
                 grenadeKills = count.grenadeKills,
                 bestStreak = count.bestStreak,
+                paybacks = count.paybacks,
             });
         }
         // The same order on every machine, so ties go the same way
