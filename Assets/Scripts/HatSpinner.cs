@@ -27,6 +27,8 @@ public class HatSpinner : MonoBehaviour
 
         Vector3 position = transform.position;
         float moving = started ? (position - lastPosition).magnitude / dt : 0f;
+        // A respawn or teleport isn't movement: don't spin up from it
+        if (moving > 40f) moving = 0f;
         lastPosition = position;
         started = true;
 
