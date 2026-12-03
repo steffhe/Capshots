@@ -25,6 +25,10 @@ public class CoopRulesTests
         Assert.AreEqual(8, (int)CoopUpgrade.EmergencyRepair);
         Assert.AreEqual(14, (int)CoopUpgrade.Scavenger);
         Assert.AreEqual(4, (int)InfectedKind.PatientZero);
+        Assert.AreEqual(5, (int)InfectedKind.Overloader);
+        Assert.AreEqual(6, (int)InfectedKind.Corruptor);
+        Assert.AreEqual(4, (int)InfectedAttack.Explode);
+        Assert.AreEqual(5, (int)InfectedAttack.Support);
         Assert.AreEqual(8, (int)ChallengeStat.OutbreakWaves);
     }
 
@@ -170,5 +174,54 @@ public class CoopRulesTests
         Assert.Greater(InfectedRules.Health(InfectedKind.Standard, WaveRules.FinalWave + 5, CoopDifficulty.Normal), last);
         Assert.Greater(InfectedRules.Damage(InfectedKind.Standard, WaveRules.FinalWave + 5, CoopDifficulty.Normal),
             InfectedRules.Damage(InfectedKind.Standard, WaveRules.FinalWave, CoopDifficulty.Normal));
+    }
+
+    [Test]
+    public void NewEnemies_UnlockOnTheirWaves_AndLeaveEarlierWavesAlone()
+    {
+        for (int wave = 1; wave <= 20; wave++)
+        {
+            for (int squad = 1; squad <= 4; squad++)
+            {
+                var composition = InfectedRules.BuildWave(wave, squad, CoopDifficulty.Normal);
+                if (wave < 6) CollectionAssert.DoesNotContain(composition, InfectedKind.Overloader);
+                if (wave < 9) CollectionAssert.DoesNotContain(composition, InfectedKind.Corruptor);
+            }
+        }
+        var late = InfectedRules.BuildWave(12, 4, CoopDifficulty.Normal);
+        CollectionAssert.Contains(late, InfectedKind.Overloader);
+        CollectionAssert.Contains(late, InfectedKind.Corruptor);
+        Assert.IsTrue(CoopRules.IsElite(InfectedKind.Corruptor));
+        Assert.IsFalse(CoopRules.IsElite(InfectedKind.Overloader));
+    }
+
+    [Test]
+    public void BossArmor_HalvesHullDamage_ThenTheCoreTakesExtraFromCapshots()
+    {
+        Assert.AreEqual(50, InfectedRules.BossHullDamage(100, 2, false));
+        Assert.AreEqual(50, InfectedRules.BossHullDamage(100, 1, true));
+        Assert.AreEqual(100, InfectedRules.BossHullDamage(100, 0, false));
+        Assert.AreEqual(150, InfectedRules.BossHullDamage(100, 0, true));
+        Assert.AreEqual(1, InfectedRules.BossHullDamage(1, 4, false));
+        Assert.AreEqual(480, InfectedRules.BossPlateHealth(6000));
+        Assert.AreEqual(50, InfectedRules.ShieldedDamage(100));
+        Assert.AreEqual(1, InfectedRules.ShieldedDamage(1));
+    }
+
+    [Test]
+    public void CoopAwards_GoToTheBestAtEachRole()
+    {
+        var players = new[]
+        {
+            new MatchAwards.Tally { actor = 1, name = "A", kills = 30, capshots = 12, revives = 0, downs = 2, scrapEarned = 900 },
+            new MatchAwards.Tally { actor = 2, name = "B", kills = 10, capshots = 3, revives = 4, downs = 0, scrapEarned = 300 },
+        };
+        var awards = MatchAwards.ChooseCoop(players);
+        Assert.AreEqual("A", awards.Single(a => a.title == "SHARPSHOOTER").name);
+        Assert.AreEqual("A", awards.Single(a => a.title == "DRONE SLAYER").name);
+        Assert.AreEqual("B", awards.Single(a => a.title == "FIELD MEDIC").name);
+        Assert.AreEqual("B", awards.Single(a => a.title == "UNTOUCHABLE").name);
+        Assert.AreEqual("A", awards.Single(a => a.title == "MOST VALUABLE DRONE").name);
+        Assert.IsEmpty(MatchAwards.ChooseCoop(new[] { players[0] }));
     }
 }

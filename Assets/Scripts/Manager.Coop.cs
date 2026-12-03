@@ -65,6 +65,8 @@ public partial class Manager
                     infected.Health = enemy.health;
                     infected.SpawnHealth = enemy.spawnHealth;
                     infected.BossAttack = enemy.bossAttack;
+                    infected.ArmorPlates = enemy.armorPlates;
+                    infected.PlateHealth = enemy.plateHealth;
                     infected.Kind = enemy.kind;
                     infected.Telegraphing = enemy.telegraphing;
                     infected.TelegraphTargetPosition = enemy.telegraphTargetPosition;
@@ -142,6 +144,11 @@ public partial class Manager
                 infected.Kind = kind;
                 infected.Health = health;
                 infected.SpawnHealth = health;
+                if (kind == InfectedKind.PatientZero)
+                {
+                    infected.ArmorPlates = InfectedRules.BossArmorPlates;
+                    infected.PlateHealth = InfectedRules.BossPlateHealth(health);
+                }
             });
             if (spawned == null) break;
             InfectedSpawnIndex++;
@@ -235,12 +242,25 @@ public partial class Manager
 
     internal void PlayerDowned(PlayerRef player)
     {
-        if (HasStateAuthority && CoopCombatActive) RPC_CoopDowned(player);
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        if (Stats.TryGet(player, out PlayerStats stats))
+        {
+            stats.Downs++;
+            Stats.Set(player, stats);
+        }
+        RPC_CoopDowned(player);
     }
 
-    internal void PlayerRevived(PlayerRef player)
+    // reviver: the teammate who brought them back (None for the solo self-revive)
+    internal void PlayerRevived(PlayerRef player, PlayerRef reviver)
     {
-        if (HasStateAuthority && CoopCombatActive) RPC_CoopRevived(player);
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        if (reviver != player && Stats.TryGet(reviver, out PlayerStats stats))
+        {
+            stats.Revives++;
+            Stats.Set(reviver, stats);
+        }
+        RPC_CoopRevived(player);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -268,15 +288,9 @@ public partial class Manager
     {
         if (!IsCoop) return;
         UpdateCoopUpgrades();
-        InfectedDrone boss = null;
-        foreach (InfectedDrone enemy in InfectedDrone.All)
-        {
-            if (enemy != null && !enemy.IsDead && enemy.Kind == InfectedKind.PatientZero) boss = enemy;
-        }
+        UpdateCoopHudPanels();
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
-            : OutbreakPhase == CoopPhase.WaveActive && boss != null
-                ? $"PATIENT ZERO {Mathf.CeilToInt(100f * boss.Health / Mathf.Max(1, boss.CombatMaxHealth))}%  ·  {InfectedAlive + InfectedToSpawn} INFECTED"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
             : OutbreakPhase == CoopPhase.Victory ? "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
@@ -334,6 +348,8 @@ public partial class Manager
         public int health;
         public int spawnHealth;
         public InfectedAttack bossAttack;
+        public byte armorPlates;
+        public int plateHealth;
         public InfectedKind kind;
         public bool telegraphing;
         public Vector3 telegraphTargetPosition;
@@ -380,6 +396,7 @@ public partial class Manager
             {
                 position = enemy.transform.position, rotation = enemy.transform.rotation, health = enemy.Health,
                 spawnHealth = enemy.SpawnHealth, bossAttack = enemy.BossAttack,
+                armorPlates = enemy.ArmorPlates, plateHealth = enemy.PlateHealth,
                 telegraphing = enemy.Telegraphing, kind = enemy.Kind,
                 telegraphTargetPosition = enemy.TelegraphTargetPosition,
                 attackLeft = enemy.AttackTimer.RemainingTime(Runner) ?? 0f,

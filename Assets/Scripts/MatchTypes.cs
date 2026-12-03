@@ -29,6 +29,8 @@ public class PlayerInfo
     public long upgrades;
     public short upgradeWave;
     public byte freePicks;
+    public short revives, downs;
+    public int scrapEarned;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {
@@ -68,6 +70,10 @@ public struct PlayerStats : INetworkStruct
     public long Upgrades;
     public short UpgradeWave;
     public byte FreePicks;
+    // Outbreak, for the scoreboard and co-op awards: teammates revived, times downed, all scrap earned
+    public short Revives;
+    public short Downs;
+    public int ScrapEarned;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

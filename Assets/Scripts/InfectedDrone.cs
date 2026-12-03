@@ -1,5 +1,6 @@
 // Dedicated Outbreak enemy: the host simulates distinct infected attacks in network ticks, including
-// Patient Zero's two-phase boss attacks and the attackers' upgrades. Clients interpolate its
+// Patient Zero's two-phase boss attacks and breakable armour, Overloader blasts (chain reactions
+// included), Corruptor shields and the attackers' upgrades. Clients interpolate its
 // NetworkTransform and build the familiar drone and cap locally.
 using System.Collections.Generic;
 using Fusion;
@@ -29,11 +30,19 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Networked] public int SpawnHealth { get; set; }
     // Patient Zero: the attack being telegraphed (shockwave, or a bolt from phase two)
     [Networked] public InfectedAttack BossAttack { get; set; }
+    // Patient Zero: armour plates left and the current plate's health (InfectedRules.BossHullDamage)
+    [Networked] public byte ArmorPlates { get; set; }
+    [Networked] public int PlateHealth { get; set; }
+    // Inside a living Corruptor's field: takes less damage and moves faster (set by the host)
+    [Networked] public NetworkBool Shielded { get; set; }
 
     public bool IsDead => Object == null || !Object.IsValid || Health <= 0;
     public bool IsProtected => false;
     public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty);
     private bool IsBoss => Kind == InfectedKind.PatientZero;
+    private readonly List<Renderer> bossPlates = new List<Renderer>();
+    private int shownPlates = -1;
+    private LineRenderer shieldRing;
     private InfectedAttack CurrentAttack => IsBoss ? BossAttack : InfectedRules.Definition(Kind).Attack;
     public Transform CombatTransform => transform;
 
@@ -71,11 +80,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         shell = transform.Find("Body");
         head = transform.Find("Head");
+        if (IsBoss) ResizeBoss();
         ApplyVisualShape();
         Color accent = AccentColor(Kind);
         drone = DroneBody.Dress(shell, head, accent, true, false, Faces.Glitch);
         PlayerCap.Attach(head, accent);
         BuildCorruptedArmor(accent);
+        if (IsBoss) BuildBossPlates();
         BuildAttackWarning();
         WarpFlash.Spawn(transform.position, accent, true);
     }
@@ -89,12 +100,16 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         if (drone == null) return;
         Color accent = AccentColor(Kind);
+        // Shielded by a Corruptor: tinted towards its green
+        if (Shielded) accent = Color.Lerp(accent, AccentColor(InfectedKind.Corruptor), 0.45f);
         drone.SetHealth((float)Health / Mathf.Max(1, CombatMaxHealth));
         drone.SetColor(Telegraphing ? Color.Lerp(accent, Color.white, 0.65f) : accent, true, true);
         drone.ShowEnemyRim(true);
         if (corruptionLights != null && shownTelegraph != (bool)Telegraphing)
             PaintCorruptionLights(accent, Telegraphing);
         UpdateAttackWarning(accent);
+        UpdateShieldRing();
+        if (IsBoss) UpdateBossPlates();
     }
 
     public override void FixedUpdateNetwork()
@@ -115,6 +130,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (decisionTimer.ExpiredOrNotRunning(Runner))
         {
             decisionTimer = TickTimer.CreateFromSeconds(Runner, 0.3f);
+            Shielded = Kind != InfectedKind.Corruptor && InCorruptorField();
             target = NearestSurvivor();
             corners = null;
             if (target != null && BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path, out _))
@@ -135,12 +151,19 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             : distance <= definition.AttackRange && distance >= definition.MinimumRange;
         bool visible = inRange && HasLineOfSight(target);
         bool canAttack = inRange && visible;
-        bool isRanged = !IsBoss && definition.Attack == InfectedAttack.Ranged;
+        bool support = definition.Attack == InfectedAttack.Support;
+        bool isRanged = !IsBoss && (definition.Attack == InfectedAttack.Ranged || support);
         float speed = InfectedRules.Speed(Kind, wave, difficulty);
         if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
+        if (Shielded) speed *= InfectedRules.ShieldedSpeedScale;
 
         if (Telegraphing)
         {
+            if (AttackTimer.Expired(Runner) && definition.Attack == InfectedAttack.Explode)
+            {
+                SelfDestruct();
+                return;
+            }
             if (AttackTimer.Expired(Runner))
             {
                 Telegraphing = false;
@@ -172,13 +195,19 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             {
                 movement = Vector3.zero;
             }
+            // The Corruptor holds just outside the fight
+            else if (support && distance <= definition.MinimumRange + 5f)
+            {
+                movement = Vector3.zero;
+            }
             if (corners != null && corners.Length > 0)
             {
                 while (corner < corners.Length - 1 && Vector3.ProjectOnPlane(corners[corner] - transform.position, Vector3.up).sqrMagnitude < 0.5f)
                     corner++;
                 goal = corners[corner];
             }
-            if (movement == Vector3.zero && !(isRanged && distance <= definition.AttackRange && visible))
+            if (movement == Vector3.zero && !(isRanged && distance <= definition.AttackRange && visible)
+                && !(support && distance >= definition.MinimumRange && distance <= definition.MinimumRange + 5f))
                 movement = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).normalized * speed;
         }
         verticalSpeed = controller.isGrounded ? -2f : Mathf.Max(-30f, verticalSpeed - 22f * Runner.DeltaTime);
@@ -214,9 +243,20 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         return nearest;
     }
 
+    private bool InCorruptorField()
+    {
+        float radius = InfectedRules.Definition(InfectedKind.Corruptor).BlastRadius;
+        foreach (InfectedDrone other in All)
+        {
+            if (other == null || other == this || other.IsDead || other.Kind != InfectedKind.Corruptor) continue;
+            if ((other.transform.position - transform.position).sqrMagnitude <= radius * radius) return true;
+        }
+        return false;
+    }
+
     private Vector3 PursuitPoint(Player survivor, InfectedDefinition definition)
     {
-        if (definition.Attack != InfectedAttack.Ranged) return survivor.transform.position;
+        if (definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support) return survivor.transform.position;
         Vector3 awayFromSurvivor = Vector3.ProjectOnPlane(transform.position - survivor.transform.position, Vector3.up).normalized;
         return survivor.transform.position + awayFromSurvivor * (definition.MinimumRange + 3f);
     }
@@ -266,6 +306,50 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         DamageSurvivor(target, damage, attackName, flat);
     }
 
+    // An Overloader that reaches its target goes off: no scrap for anyone
+    private void SelfDestruct()
+    {
+        Health = 0;
+        Telegraphing = false;
+        RPC_Death(Vector3.up, Vector3.zero, false, false);
+        Detonate(PlayerRef.None, true);
+        Runner.Despawn(Object);
+    }
+
+    // The Overloader's blast: survivors (when it went off by itself) and every other infected nearby,
+    // credited to whoever killed it, so one shot can set off a chain of them
+    private void Detonate(PlayerRef credit, bool hurtSurvivors)
+    {
+        InfectedDefinition definition = InfectedRules.Definition(Kind);
+        Vector3 center = transform.position + Vector3.up;
+        float radius = definition.BlastRadius;
+        RPC_Blast(center);
+        if (hurtSurvivors)
+        {
+            int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty);
+            foreach (Player survivor in Player.All.ToArray())
+            {
+                if (!IsLivingSurvivor(survivor)) continue;
+                Vector3 offset = survivor.transform.position - transform.position;
+                if (offset.sqrMagnitude > radius * radius || !HasLineOfSight(survivor)) continue;
+                DamageSurvivor(survivor, damage, "OVERLOADER", offset);
+            }
+        }
+        foreach (InfectedDrone enemy in All.ToArray())
+        {
+            if (enemy == null || enemy == this || enemy.IsDead) continue;
+            Vector3 offset = enemy.transform.position - transform.position;
+            if (offset.sqrMagnitude > radius * radius) continue;
+            enemy.TakeDamage(InfectedRules.OverloaderInfectedDamage, credit, Manager.OverloaderWeaponName, false, offset.normalized);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Blast(Vector3 center)
+    {
+        PlasmaBlast.Spawn(center, AccentColor(InfectedKind.Overloader));
+    }
+
     private static bool IsLivingSurvivor(Player survivor) =>
         survivor != null && survivor.Object != null && survivor.Object.IsValid && !survivor.IsDead && !survivor.IsDowned && !survivor.IsBot;
 
@@ -295,6 +379,14 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 shell.localScale = Vector3.Scale(shell.localScale, new Vector3(1.9f, 1.6f, 1.8f));
                 head.localScale *= 1.45f;
                 break;
+            case InfectedKind.Overloader:
+                shell.localScale = Vector3.Scale(shell.localScale, new Vector3(1.05f, 0.8f, 1.05f));
+                head.localScale *= 0.95f;
+                break;
+            case InfectedKind.Corruptor:
+                shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.95f, 1.25f, 0.95f));
+                head.localScale *= 1.05f;
+                break;
         }
     }
 
@@ -306,6 +398,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             case InfectedKind.Brute: return new Color(0.72f, 0.12f, 0.24f);
             case InfectedKind.Sentinel: return new Color(0.2f, 0.78f, 1f);
             case InfectedKind.PatientZero: return new Color(0.68f, 0.24f, 1f);
+            case InfectedKind.Overloader: return new Color(1f, 0.86f, 0.12f);
+            case InfectedKind.Corruptor: return new Color(0.3f, 1f, 0.5f);
             default: return CorruptionColor;
         }
     }
@@ -349,6 +443,20 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                         new Vector3(0.06f, 0.26f, 0.06f), new Vector3(0f, 0f, -side * 22f));
                     AddArmorPart(cracks, body + new Vector3(0f, 0.05f, side * 0.30f),
                         new Vector3(0.18f, 0.18f, 0.02f), new Vector3(0f, 0f, 45f));
+                }
+                else if (Kind == InfectedKind.Overloader)
+                {
+                    AddArmorPart(cracks, body + new Vector3(side * 0.24f, 0.02f, 0.12f),
+                        new Vector3(0.06f, 0.30f, 0.06f), new Vector3(0f, 0f, side * 10f));
+                    AddArmorPart(plates, body + new Vector3(0f, -0.18f, side * 0.24f),
+                        new Vector3(0.36f, 0.08f, 0.08f), Vector3.zero);
+                }
+                else if (Kind == InfectedKind.Corruptor)
+                {
+                    AddArmorPart(plates, face + new Vector3(side * 0.12f, 0.36f, -0.04f),
+                        new Vector3(0.04f, 0.34f, 0.04f), new Vector3(0f, 0f, -side * 14f));
+                    AddArmorPart(cracks, face + new Vector3(side * 0.16f, 0.55f, -0.04f),
+                        new Vector3(0.07f, 0.07f, 0.07f), new Vector3(45f, 45f, 0f));
                 }
                 else if (Kind == InfectedKind.Sentinel)
                 {
@@ -410,7 +518,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private void BuildAttackWarning()
     {
-        if (Kind != InfectedKind.Brute && Kind != InfectedKind.Sentinel && !IsBoss) return;
+        if (Kind != InfectedKind.Brute && Kind != InfectedKind.Sentinel && Kind != InfectedKind.Overloader && !IsBoss) return;
         if (attackWarningMaterial == null)
         {
             Shader shader = Shader.Find("Sprites/Default");
@@ -438,14 +546,19 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void UpdateAttackWarning(Color accent)
     {
         if (attackWarning == null) return;
-        bool visible = Telegraphing && (Kind == InfectedKind.Brute || Kind == InfectedKind.Sentinel || IsBoss);
+        bool visible = Telegraphing && (Kind == InfectedKind.Brute || Kind == InfectedKind.Sentinel || Kind == InfectedKind.Overloader || IsBoss);
         attackWarning.enabled = visible;
         if (!visible) return;
 
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         Vector3 center;
         float radius;
-        if (CurrentAttack == InfectedAttack.Shockwave)
+        if (CurrentAttack == InfectedAttack.Explode)
+        {
+            center = transform.position + Vector3.up * 0.08f;
+            radius = definition.BlastRadius;
+        }
+        else if (CurrentAttack == InfectedAttack.Shockwave)
         {
             float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty);
             float remaining = AttackTimer.RemainingTime(Runner) ?? 0f;
@@ -469,6 +582,129 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
     }
 
+    // Patient Zero is drawn bigger, so its collision capsule and hitboxes grow to match (on every
+    // machine, from Spawned, before any shot is checked against them)
+    private void ResizeBoss()
+    {
+        if (controller != null)
+        {
+            controller.height = 2.9f;
+            controller.radius = 0.75f;
+            controller.center = Vector3.up * 1.45f;
+        }
+        if (shell != null) shell.localPosition += Vector3.up * 0.35f;
+        if (head != null) head.localPosition += Vector3.up * 0.75f;
+        foreach (Hitbox hitbox in GetComponentsInChildren<Hitbox>(true))
+        {
+            if (hitbox.Type == HitboxTypes.Sphere)
+            {
+                hitbox.SphereRadius *= 1.45f;
+                hitbox.transform.localPosition += Vector3.up * 0.75f;
+            }
+            else
+            {
+                hitbox.BoxExtents = Vector3.Scale(hitbox.BoxExtents, new Vector3(1.9f, 1.6f, 1.8f));
+                hitbox.transform.localPosition += Vector3.up * 0.35f;
+            }
+        }
+        HitboxRoot root = GetComponent<HitboxRoot>();
+        if (root != null)
+        {
+            root.BroadRadius = 2.4f;
+            root.Offset = Vector3.up * 1.4f;
+        }
+    }
+
+    // Four separate plates (shoulders, chest, back) that drop off as ArmorPlates counts down
+    private void BuildBossPlates()
+    {
+        if (shell == null) return;
+        Material material = GunParts.MaterialOf(GunDesign.Finish.Graphite);
+        Vector3 body = shell.localPosition;
+        Vector3[] positions =
+        {
+            body + new Vector3(-0.62f, 0.55f, 0f), body + new Vector3(0.62f, 0.55f, 0f),
+            body + new Vector3(0f, 0.25f, 0.62f), body + new Vector3(0f, 0.25f, -0.62f),
+        };
+        Vector3[] sizes = { new Vector3(0.3f, 0.36f, 0.7f), new Vector3(0.3f, 0.36f, 0.7f), new Vector3(0.8f, 0.6f, 0.12f), new Vector3(0.8f, 0.6f, 0.12f) };
+        for (int i = 0; i < InfectedRules.BossArmorPlates; i++)
+        {
+            GameObject plate = new GameObject("Boss Plate " + i, typeof(MeshFilter), typeof(MeshRenderer));
+            plate.layer = gameObject.layer;
+            plate.transform.SetParent(transform, false);
+            plate.transform.localPosition = positions[i];
+            plate.transform.localScale = sizes[i];
+            plate.GetComponent<MeshFilter>().sharedMesh = GunParts.MeshOf(GunDesign.Shape.Box);
+            MeshRenderer renderer = plate.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            bossPlates.Add(renderer);
+        }
+    }
+
+    // Plates break off with sparks; with none left the core glows and everyone is told to aim for it
+    private void UpdateBossPlates()
+    {
+        int plates = ArmorPlates;
+        if (plates == shownPlates) return;
+        bool first = shownPlates < 0;
+        for (int i = 0; i < bossPlates.Count; i++)
+        {
+            bool show = i < plates;
+            if (bossPlates[i].enabled == show) continue;
+            bossPlates[i].enabled = show;
+            if (!show && !first) KillSpark.Spawn(bossPlates[i].transform.position, Vector3.up * 3f, AccentColor(Kind));
+        }
+        if (!first && plates < shownPlates)
+        {
+            FeedbackUI.AddKillFeedNote(plates > 0 ? $"PATIENT ZERO ARMOR BROKEN  ·  {plates} LEFT" : "PATIENT ZERO CORE EXPOSED  ·  CAPSHOTS DEAL EXTRA");
+        }
+        shownPlates = plates;
+        if (corruptionLights != null && plates == 0)
+        {
+            Color core = Color.Lerp(AccentColor(Kind), Color.white, 0.4f);
+            corruptionBlock.SetColor(EmissionColorId, core * 6f);
+            corruptionLights.SetPropertyBlock(corruptionBlock);
+        }
+    }
+
+    // A ring round a shielded infected's waist, in the Corruptor's colour
+    private void UpdateShieldRing()
+    {
+        bool show = Shielded;
+        if (shieldRing == null)
+        {
+            if (!show || attackWarningMaterial == null && !EnsureWarningMaterial()) return;
+            GameObject ring = new GameObject("Corruptor Shield", typeof(LineRenderer));
+            ring.layer = Layers.RemotePlayer;
+            ring.transform.SetParent(transform, false);
+            shieldRing = ring.GetComponent<LineRenderer>();
+            shieldRing.useWorldSpace = false;
+            shieldRing.loop = true;
+            shieldRing.positionCount = AttackWarningSegments;
+            shieldRing.startWidth = shieldRing.endWidth = 0.05f;
+            shieldRing.sharedMaterial = attackWarningMaterial;
+            Color color = AccentColor(InfectedKind.Corruptor);
+            shieldRing.startColor = shieldRing.endColor = new Color(color.r, color.g, color.b, 0.8f);
+            float radius = IsBoss ? 1.1f : 0.6f;
+            for (int i = 0; i < AttackWarningSegments; i++)
+            {
+                float angle = i * Mathf.PI * 2f / AttackWarningSegments;
+                shieldRing.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 1.05f, Mathf.Sin(angle) * radius));
+            }
+        }
+        if (shieldRing.enabled != show) shieldRing.enabled = show;
+        if (show) shieldRing.transform.localRotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
+    }
+
+    private static bool EnsureWarningMaterial()
+    {
+        if (attackWarningMaterial != null) return true;
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) return false;
+        attackWarningMaterial = new Material(shader) { name = "Outbreak Attack Warning" };
+        return true;
+    }
+
     public bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot,
         Vector3 bulletDirection = default, Vector3 hitOffset = default, Vector3? damageSource = null)
     {
@@ -477,12 +713,29 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (match == null || !match.CoopCombatActive) return false;
         damage = match.CoopOutgoingDamage(attacker, weaponName, damage);
         bool snatched = weaponName == Manager.SnatchWeaponName;
-        // The boss loses a share of its health to a snatch instead of dying outright
-        if (IsBoss && snatched) damage = Mathf.Min(damage, Mathf.CeilToInt(CombatMaxHealth * InfectedRules.BossSnatchShare));
+        if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
+        if (IsBoss)
+        {
+            int plates = ArmorPlates;
+            // Plates soak the hit at full strength while the hull takes half; a snatch skips them
+            if (plates > 0 && !snatched)
+            {
+                PlateHealth -= damage;
+                if (PlateHealth <= 0)
+                {
+                    ArmorPlates = (byte)(plates - 1);
+                    PlateHealth = ArmorPlates > 0 ? InfectedRules.BossPlateHealth(CombatMaxHealth) : 0;
+                }
+            }
+            damage = InfectedRules.BossHullDamage(damage, plates, headshot);
+            // The boss loses a share of its health to a snatch instead of dying outright
+            if (snatched) damage = Mathf.Min(damage, Mathf.CeilToInt(CombatMaxHealth * InfectedRules.BossSnatchShare));
+        }
         Health = Mathf.Max(0, Health - damage);
         if (Health > 0) return false;
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
         match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position);
+        if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
         Runner.Despawn(Object);
         return true;
     }

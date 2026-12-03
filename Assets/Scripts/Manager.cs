@@ -457,6 +457,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.upgrades = s.Upgrades;
             p.upgradeWave = s.UpgradeWave;
             p.freePicks = s.FreePicks;
+            p.revives = s.Revives;
+            p.downs = s.Downs;
+            p.scrapEarned = s.ScrapEarned;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));

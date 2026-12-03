@@ -15,7 +15,7 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 | Guns | `GunTests`, `GunBalanceTests`, `GunFormsTests`, `GunEnergyTests`, `GunTransformTests`, `GunDesignTests`, `GunSatelliteLayoutTests`, `ShotRulesTests` |
 | Network config | `NetworkConfigTests` (40 Hz tick, fire rates fit ticks, ≥ 400 ms hitbox buffer), `HitboxLayoutTests`, `InputRulesTests` |
 | Match | `DominationRulesTests`, `QuickPlayRulesTests`, `ChallengesTests`, `GunGameRulesTests`, `KillStreaksTests`, `LobbyRulesTests`, `MatchAwardsTests`, `ModeOrderTests`, `RoomCodesTests`, `CapFlightTests`, `PlasmaGrenadeRulesTests` |
-| Outbreak | `WaveRulesTests` (budgets, Endless, final wave), `CoopRulesTests` (scrap table, Capshot Chains, upgrade packing, seeded offers, effects, records, Patient Zero waves, health and attacks) |
+| Outbreak | `WaveRulesTests` (budgets, Endless, final wave), `CoopRulesTests` (scrap table, Capshot Chains, upgrade packing, seeded offers, effects, records, Patient Zero waves, health, attacks and armour, Overloader/Corruptor unlocks, shields, co-op awards) |
 | Bots / input | `BotLogicTests`, `AimAssistTests` |
 | Profile / cosmetics | `ProfileDataTests`, `HatsTests`, `FacesTests`, `FaceDesignsTests`, `SurfacePrintTests` |
 | Maps | `OfficeMapTests`, `PrototypeMapTests`, `BoundaryLayoutTests` |

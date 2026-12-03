@@ -159,6 +159,9 @@ public partial class Manager
             Upgrades = p.upgrades,
             UpgradeWave = p.upgradeWave,
             FreePicks = p.freePicks,
+            Revives = p.revives,
+            Downs = p.downs,
+            ScrapEarned = p.scrapEarned,
             Team = p.team,
             Ping = 0,
             Hat = (byte)p.hat,
@@ -192,6 +195,9 @@ public partial class Manager
         stats.Upgrades = p.upgrades;
         stats.UpgradeWave = p.upgradeWave;
         stats.FreePicks = p.freePicks;
+        stats.Revives = p.revives;
+        stats.Downs = p.downs;
+        stats.ScrapEarned = p.scrapEarned;
         if (IsTeamMode) stats.Team = p.team;
         // Still ready in a lobby that starts over on the new host
         stats.Ready = p.ready;

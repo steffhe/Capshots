@@ -190,7 +190,7 @@ public static class CoopRules
         return count > 0 && secondsSinceLastKill <= MultiKillWindow ? count + 1 : 1;
     }
 
-    public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel;
+    public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel || kind == InfectedKind.Corruptor;
 
     // Scrap for one elimination: the base for how it was done (elite and boss kills pay their own),
     // the Capshot Chain multiplier on capshots, the multi-kill bonus, then Scavenger

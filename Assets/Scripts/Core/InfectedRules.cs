@@ -1,5 +1,6 @@
 // Pure Outbreak enemy definitions, difficulty scaling, deterministic wave composition, the boss
-// (Patient Zero, every fifth wave) and Endless scaling past the standard final wave.
+// (Patient Zero, every fifth wave, with breakable armour), the Overloader and Corruptor, and Endless
+// scaling past the standard final wave.
 using System;
 using System.Collections.Generic;
 
@@ -16,7 +17,11 @@ public enum InfectedKind : byte
     Brute,
     Sentinel,
     // Boss: every fifth wave (InfectedRules.IsBossWave). Sent over the network: append only.
-    PatientZero
+    PatientZero,
+    // Charges in and explodes, hurting survivors and other infected; killed, it still blows up
+    Overloader,
+    // Support: shields nearby infected and keeps its distance
+    Corruptor
 }
 
 public enum InfectedAttack : byte
@@ -24,7 +29,9 @@ public enum InfectedAttack : byte
     Melee,
     Lunge,
     Shockwave,
-    Ranged
+    Ranged,
+    Explode,
+    Support
 }
 
 public struct InfectedDefinition
@@ -79,12 +86,50 @@ public static class InfectedRules
             Speed = 3.1f, AttackRange = 6.5f, TelegraphSeconds = 1.2f,
             RecoverySeconds = 1.4f, BlastRadius = 2.6f, Attack = InfectedAttack.Shockwave,
         },
+        // Overloader: rushes in, flashes and explodes (also when killed: Manager.InfectedKilled)
+        new InfectedDefinition
+        {
+            Health = 380, Damage = 320, ThreatCost = 2, UnlockWave = 6,
+            Speed = 6.2f, AttackRange = 2.6f, TelegraphSeconds = 0.8f,
+            RecoverySeconds = 0f, BlastRadius = 3.6f, Attack = InfectedAttack.Explode,
+        },
+        // Corruptor: no attack of its own; shields infected within BlastRadius while it lives
+        new InfectedDefinition
+        {
+            Health = 900, Damage = 0, ThreatCost = 4, UnlockWave = 9,
+            Speed = 3.2f, AttackRange = 0f, MinimumRange = 9f,
+            TelegraphSeconds = 0f, RecoverySeconds = 0f, BlastRadius = 8f, Attack = InfectedAttack.Support,
+        },
     };
 
     public const float BossBoltRange = 26f;
     public const float BossPhaseTwo = 0.5f;
     // A cap snatch takes this share of the boss's health instead of killing it outright
     public const float BossSnatchShare = 0.1f;
+
+    // Overloader blasts: damage to other infected in BlastRadius (survivors take its Damage)
+    public const int OverloaderInfectedDamage = 600;
+    // Infected inside a living Corruptor's BlastRadius take this share of damage and move faster
+    public const float ShieldedDamageScale = 0.5f;
+    public const float ShieldedSpeedScale = 1.15f;
+    // Patient Zero's armour: plates soak half the hull damage until all are broken, then its exposed
+    // core takes extra from capshots
+    public const int BossArmorPlates = 4;
+    public const float BossPlateShare = 0.08f;
+    public const float ArmoredHullScale = 0.5f;
+    public const float ExposedCoreScale = 1.5f;
+
+    public static int BossPlateHealth(int bossHealth) => Math.Max(1, (int)Math.Ceiling(bossHealth * BossPlateShare));
+
+    // The damage the boss's hull takes from one hit
+    public static int BossHullDamage(int damage, int platesLeft, bool capshot)
+    {
+        if (damage <= 0) return 0;
+        if (platesLeft > 0) return Math.Max(1, (int)Math.Ceiling(damage * ArmoredHullScale));
+        return capshot ? (int)Math.Ceiling(damage * ExposedCoreScale) : damage;
+    }
+
+    public static int ShieldedDamage(int damage) => Math.Max(1, (int)Math.Ceiling(damage * ShieldedDamageScale));
 
     public static bool IsBossWave(int wave) => wave > 0 && wave % WaveRules.BossInterval == 0;
 
@@ -197,7 +242,10 @@ public static class InfectedRules
             int spawnIndex = composition.Count;
             int roll = (wave * 31 + survivors * 13 + spawnIndex * 37) % 100;
             InfectedKind kind = InfectedKind.Standard;
-            if (roll >= 90 && wave >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
+            // New kinds take rolls that fall back to what earlier waves already had
+            if (roll >= 95 && wave >= Definition(InfectedKind.Corruptor).UnlockWave) kind = InfectedKind.Corruptor;
+            else if (roll >= 90 && wave >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
+            else if (roll >= 82 && wave >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
             else if (roll >= 75 && wave >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && wave >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
 

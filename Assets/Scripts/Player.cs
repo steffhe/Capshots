@@ -669,6 +669,7 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         // The fastest reviver counts (Field Medic halves the time); solo, the one self-revive of the run
         float reviveSeconds = 0f;
+        PlayerRef reviver = PlayerRef.None;
         foreach (Player player in All)
         {
             if (player == null || player.IsDead || player.IsDowned || player.IsBot
@@ -676,7 +677,9 @@ public class Player : NetworkBehaviour, IDamageTarget
             if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
             {
                 float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades);
-                reviveSeconds = reviveSeconds > 0f ? Mathf.Min(reviveSeconds, seconds) : seconds;
+                if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
+                reviveSeconds = seconds;
+                reviver = player.Owner;
             }
         }
         bool selfRevive = reviveSeconds <= 0f && holdingSnatch && manager != null && manager.CanSelfRevive;
@@ -688,7 +691,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             if (ReviveProgress >= 1f)
             {
                 if (selfRevive) manager.UseSoloRevive();
-                ReviveFromTeammate();
+                ReviveFromTeammate(reviver);
                 return;
             }
         }
@@ -698,13 +701,13 @@ public class Player : NetworkBehaviour, IDamageTarget
             BleedOut();
     }
 
-    private void ReviveFromTeammate()
+    private void ReviveFromTeammate(PlayerRef reviver)
     {
         Downed = false;
         DownedTimer = TickTimer.None;
         ReviveProgress = 0f;
         Health = Mathf.Max(1, MaxHealthNow / 2);
-        if (manager != null) manager.PlayerRevived(Owner);
+        if (manager != null) manager.PlayerRevived(Owner, reviver);
     }
 
     private bool bleedingOut;

@@ -118,6 +118,9 @@ public partial class Manager
         stats.Upgrades = old.Upgrades;
         stats.UpgradeWave = old.UpgradeWave;
         stats.FreePicks = old.FreePicks;
+        stats.Revives = old.Revives;
+        stats.Downs = old.Downs;
+        stats.ScrapEarned = old.ScrapEarned;
         if (IsTeamMode) stats.Team = old.Team;
         RPC_Rejoined(stats.Username.ToString());
     }

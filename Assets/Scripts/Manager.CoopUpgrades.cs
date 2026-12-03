@@ -12,6 +12,7 @@ using UnityEngine.UI;
 public partial class Manager
 {
     public const string ChainReactionWeaponName = "CHAIN REACTION";
+    public const string OverloaderWeaponName = "OVERLOADER BLAST";
 
     // Solo only: the one emergency self-revive of the run has been used
     [Networked] public NetworkBool SoloReviveUsed { get; set; }
@@ -40,6 +41,9 @@ public partial class Manager
         stats.Upgrades = 0;
         stats.UpgradeWave = 0;
         stats.FreePicks = 0;
+        stats.Revives = 0;
+        stats.Downs = 0;
+        stats.ScrapEarned = 0;
     }
 
     // The run upgrades of a player (0 outside Outbreak). Read by Player and Weapon in prediction too:
@@ -131,6 +135,7 @@ public partial class Manager
         chain = streak.chain;
         int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
         stats.Scrap += scrap;
+        stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
         return scrap;
     }

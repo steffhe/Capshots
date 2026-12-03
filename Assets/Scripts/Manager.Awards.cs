@@ -4,7 +4,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, CHAIN REACTION, STICKY FINGERS, CAP THIEF,
-// UNTOUCHABLE, PUNCHING BAG, FIRST BLOOD and AVENGER. The host counts cap shots, grenade kills, best streaks,
+// UNTOUCHABLE, PUNCHING BAG, FIRST BLOOD and AVENGER; in Outbreak SHARPSHOOTER, DRONE SLAYER, FIELD MEDIC,
+// UNTOUCHABLE and MOST VALUABLE DRONE (revives, downs and scrap come from PlayerStats). The host counts cap shots, grenade kills, best streaks,
 // multi-kills, first blood and paybacks while the match is played (kills, deaths and snatches are on the scoreboard already), picks the awards when it ends and sends them to
 // everyone. They get a screen of their own before the results (AwardStage: each winner's drone over
 // their card, with all their awards listed on it).
@@ -57,11 +58,14 @@ public partial class Manager
                 snatches = entry.Value.Snatches,
                 bestMultiKill = count.bestMultiKill,
                 firstBlood = count.firstBlood,
+                revives = entry.Value.Revives,
+                downs = entry.Value.Downs,
+                scrapEarned = entry.Value.ScrapEarned,
             });
         }
         // The same order on every machine, so ties go the same way
         tallies.Sort((a, b) => a.actor.CompareTo(b.actor));
-        List<MatchAwards.Award> chosen = MatchAwards.Choose(tallies);
+        List<MatchAwards.Award> chosen = IsCoop ? MatchAwards.ChooseCoop(tallies) : MatchAwards.Choose(tallies);
         // How many cards the awards screen has, so every machine gives it the same time, even one
         // the awards themselves reach late (it arrives with the end of the match: Manager.Presentation)
         AwardCards = (byte)Mathf.Min(MatchAwards.MaxShowcasedPlayers, MatchAwards.GroupByPlayer(chosen).Count);
