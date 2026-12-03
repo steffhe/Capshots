@@ -11,6 +11,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Fusion;
 using NUnit.Framework;
+using Assert = NUnit.Framework.Assert;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
