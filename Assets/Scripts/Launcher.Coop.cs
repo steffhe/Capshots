@@ -158,6 +158,9 @@ public partial class Launcher
         PrepareProfile();
         int map = System.Array.FindIndex(maps, entry => entry.scene == scene);
         string title = $"OUTBREAK / {difficulty.ToString().ToUpperInvariant()}{(endless ? " / ENDLESS" : "")}";
+        // Fusion allows at most 10 custom session properties (NetworkSession.Host adds "web"). The
+        // kill limit, match length and bots aren't sent: Manager.ReadMatchSettings turns them off
+        // for Outbreak anyway.
         var properties = new Dictionary<string, SessionProperty>
         {
             ["mode"] = (int)MatchMode.Outbreak,
@@ -165,9 +168,6 @@ public partial class Launcher
             ["map"] = map,
             ["mapname"] = mapName,
             ["title"] = title,
-            ["bots"] = 0,
-            ["killcount"] = 0,
-            ["matchlength"] = 0,
             ["coopdifficulty"] = (int)difficulty,
             ["coopendless"] = endless ? 1 : 0,
             ["lobby"] = solo ? 0 : 1,
