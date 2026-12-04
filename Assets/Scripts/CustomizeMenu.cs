@@ -64,7 +64,7 @@ public class CustomizeMenu : MenuPanel
     private static readonly FaceMood[] Reactions = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Surprised, FaceMood.Happy, FaceMood.Win, FaceMood.CapLost, FaceMood.Tired };
     private static readonly string[] ReactionNames = { "NORMAL", "HURT", "SURPRISED", "HAPPY (KILL)", "WIN", "CAP LOST", "TIRED (LOW HEALTH)" };
 
-    private static readonly string[] TabNames = { "HATS", "FACES", "WEAPON" };
+    private static readonly string[] TabNames = { "CAPS", "FACES", "WEAPON" };
     private const int HatsTab = 0, FacesTab = 1, WeaponTab = 2;
     private UITheme.Tabs tabs;
     private readonly List<GameObject> pages = new List<GameObject>();
@@ -576,7 +576,7 @@ public class CustomizeMenu : MenuPanel
         if (currentTab == HatsTab)
         {
             int next = Hats.NextUnlock(level);
-            infoText.text = next >= 0 ? $"NEXT HAT  <color={gold}>LVL {Hats.UnlockLevel(next)}</color>  {Hats.Name(next).ToUpperInvariant()}" : "EVERY HAT UNLOCKED";
+            infoText.text = next >= 0 ? $"NEXT CAP  <color={gold}>LVL {Hats.UnlockLevel(next)}</color>  {Hats.Name(next).ToUpperInvariant()}" : "EVERY CAP UNLOCKED";
         }
         else if (currentTab == FacesTab)
         {

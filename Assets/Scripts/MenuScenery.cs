@@ -29,11 +29,6 @@ public class MenuScenery : MonoBehaviour
     // The menu model's gun, what holds it (aimed at the cursor by the scene), and the model
     private GameObject heldGun;
     private Transform gunHolder, gunOwner;
-    private MenuBattle battle;
-    private Bloom inspectionBloom;
-    private Light sun, rim, fill;
-    private float sunShadowStrength;
-    private bool inspectingHat;
     // Eases the camera between its drifting and still (inspecting) poses, so switching tabs doesn't jump
     private float inspectBlend;
     internal static bool CosmeticTabSelected { get; set; }
@@ -102,9 +97,7 @@ public class MenuScenery : MonoBehaviour
         volume = CreateVolume(main);
 
         // A few bots fighting in the background, behind the model
-        battle = MenuBattle.Create(main, model);
-        sun = RenderSettings.sun;
-        if (sun != null) sunShadowStrength = sun.shadowStrength;
+        MenuBattle.Create(main, model);
     }
 
     // The menu scene's model holds a pistol placed in the scene. Swap it for the starting gun (the
@@ -180,7 +173,7 @@ public class MenuScenery : MonoBehaviour
         Vector3 back = -toCamera.normalized;
         Vector3 side = Vector3.Cross(Vector3.up, back);
 
-        rim = new GameObject("Rim Light").AddComponent<Light>();
+        Light rim = new GameObject("Rim Light").AddComponent<Light>();
         rim.transform.SetParent(transform, false);
         rim.type = LightType.Point;
         rim.color = new Color(0.62f, 0.78f, 1f);
@@ -190,7 +183,7 @@ public class MenuScenery : MonoBehaviour
         rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
 
         // A cool fill from the camera side, so the front isn't flat
-        fill = new GameObject("Fill Light").AddComponent<Light>();
+        Light fill = new GameObject("Fill Light").AddComponent<Light>();
         fill.transform.SetParent(transform, false);
         fill.type = LightType.Point;
         fill.color = new Color(0.55f, 0.75f, 1f);
@@ -221,12 +214,6 @@ public class MenuScenery : MonoBehaviour
         vignette.intensity.Override(0.32f);
         vignette.smoothness.Override(0.45f);
 
-        inspectionBloom = profile.Add<Bloom>();
-        inspectionBloom.threshold.Override(1.2f);
-        inspectionBloom.clamp.Override(2f);
-        inspectionBloom.intensity.Override(0.12f);
-        inspectionBloom.active = false;
-
         volume.sharedProfile = profile;
         if (main != null) main.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         return volume;
@@ -234,16 +221,6 @@ public class MenuScenery : MonoBehaviour
 
     private void Update()
     {
-        bool inspect = Turnable && CosmeticTabSelected;
-        if (inspect != inspectingHat)
-        {
-            inspectingHat = inspect;
-            if (battle != null) battle.gameObject.SetActive(!inspect);
-            inspectionBloom.active = inspect;
-            if (rim != null) rim.intensity = inspect ? 1.4f : 6f;
-            if (fill != null) fill.color = inspect ? new Color(0.94f, 0.95f, 1f) : new Color(0.55f, 0.75f, 1f);
-            if (sun != null) sun.shadowStrength = inspect ? sunShadowStrength * 0.35f : sunShadowStrength;
-        }
         float time = Time.unscaledTime;
         float dt = Time.unscaledDeltaTime;
 
@@ -258,7 +235,7 @@ public class MenuScenery : MonoBehaviour
         }
         lean = Vector2.Lerp(lean, mouse, 1f - Mathf.Exp(-dt * 2.5f));
         // Reduced motion: a still camera (no drift, lean or settle); the model still turns in Customize
-        inspectBlend = Mathf.MoveTowards(inspectBlend, inspectingHat ? 1f : 0f, dt * 2.5f);
+        inspectBlend = Mathf.MoveTowards(inspectBlend, Turnable && CosmeticTabSelected ? 1f : 0f, dt * 2.5f);
         float motion = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, inspectBlend);
 
         // Ease in from a little further back as the menu opens
@@ -337,7 +314,6 @@ public class MenuScenery : MonoBehaviour
     {
         Turnable = false;
         CosmeticTabSelected = false;
-        if (sun != null) sun.shadowStrength = sunShadowStrength;
         GameSettings.StartingGunChanged -= HoldStartingGun;
         if (volume != null)
         {
