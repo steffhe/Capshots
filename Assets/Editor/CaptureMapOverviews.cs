@@ -1,25 +1,29 @@
 using System.Collections.Generic;
+using Fusion;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Editor only: "Capshots/Capture all map overviews". Opens every map in the build (not the menu or
-// the Shooting Range) in Play Mode in turn, waits for it to build itself and for the map camera to
-// scout its vantage points (MapCamera.BestOverview: the view that shows the most of the map), renders
-// that view (CaptureMapThumbnail.Render) and moves on. The queue lives in SessionState, so it survives
-// the domain reloads of entering and leaving Play Mode. The scene that was open comes back at the end.
+// Editor only: "Capshots/Capture all map overviews". Enters Play Mode in the menu and, like a player
+// starting practice, starts an offline match (no bots) on every map in the build in turn (not the menu
+// or the Shooting Range): a map opened on its own has no session (Manager sends it back to the menu)
+// and runtime-built maps only build in a match. Once the map camera has scouted its vantage points
+// (MapCamera.BestOverview: the view that shows the most of the map) it renders that view
+// (CaptureMapThumbnail.Render), leaves to the menu and starts the next. The queue lives in SessionState,
+// so it survives the domain reload of entering Play Mode; the scene that was open comes back at the end.
 [InitializeOnLoad]
 internal static class CaptureMapOverviews
 {
     private const string MenuPath = "Capshots/Capture all map overviews";
     private const string QueueKey = "Capshots.MapOverviews.Queue";
     private const string ReturnKey = "Capshots.MapOverviews.Return";
-    // Time for the map to settle (runtime-built geometry, lighting, scouting), and the most to wait
-    private const double SettleSeconds = 4.0, GiveUpSeconds = 40.0;
+    // Time for the menu or the map to settle (runtime-built geometry, lighting, scouting), and the most to wait
+    private const double MenuSettleSeconds = 2.0, SettleSeconds = 4.0, GiveUpSeconds = 40.0;
 
-    private static double enteredAt = -1;
-    private static bool captured;
+    private enum Step { Menu, Starting, Capturing, Leaving }
+    private static Step step;
+    private static double stepAt = -1;
 
     static CaptureMapOverviews()
     {
@@ -56,62 +60,111 @@ internal static class CaptureMapOverviews
         if (maps.Count == 0) return;
         SessionState.SetString(ReturnKey, SceneManager.GetActiveScene().path);
         Queue = maps;
-        OpenNext();
-    }
-
-    private static void OpenNext()
-    {
-        List<int> queue = Queue;
-        if (queue.Count == 0)
-        {
-            string back = SessionState.GetString(ReturnKey, "");
-            SessionState.EraseString(ReturnKey);
-            if (!string.IsNullOrEmpty(back)) EditorSceneManager.OpenScene(back);
-            Debug.Log($"Map overviews done: {CaptureMapThumbnail.Directory}");
-            return;
-        }
-        EditorSceneManager.OpenScene(SceneUtility.GetScenePathByBuildIndex(queue[0]));
+        EditorSceneManager.OpenScene(SceneUtility.GetScenePathByBuildIndex(NetworkSession.MenuScene));
         EditorApplication.EnterPlaymode();
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange change)
     {
-        if (Queue.Count == 0) return;
         if (change == PlayModeStateChange.EnteredPlayMode)
         {
-            enteredAt = EditorApplication.timeSinceStartup;
-            captured = false;
+            Enter(Step.Menu);
+            return;
         }
-        else if (change == PlayModeStateChange.EnteredEditMode)
-        {
-            List<int> queue = Queue;
-            queue.RemoveAt(0);
-            Queue = queue;
-            // Not from inside the callback: opening a scene while the mode change finishes can fail
-            EditorApplication.delayCall += OpenNext;
-        }
+        if (change != PlayModeStateChange.EnteredEditMode) return;
+        // Stopped by hand (or done): give up what's left and reopen the scene that was open
+        Queue = new List<int>();
+        string back = SessionState.GetString(ReturnKey, "");
+        SessionState.EraseString(ReturnKey);
+        if (!string.IsNullOrEmpty(back))
+            EditorApplication.delayCall += () => EditorSceneManager.OpenScene(back);
+    }
+
+    private static void Enter(Step next)
+    {
+        step = next;
+        stepAt = EditorApplication.timeSinceStartup;
     }
 
     private static void Tick()
     {
-        if (!EditorApplication.isPlaying || captured || enteredAt < 0 || Queue.Count == 0) return;
-        double waited = EditorApplication.timeSinceStartup - enteredAt;
-        if (waited < SettleSeconds) return;
+        if (!EditorApplication.isPlaying || stepAt < 0) return;
+        List<int> queue = Queue;
+        if (queue.Count == 0) return;
+        double waited = EditorApplication.timeSinceStartup - stepAt;
+        int index = queue[0];
+        bool inMenu = SceneManager.GetActiveScene().buildIndex == NetworkSession.MenuScene;
 
-        int index = Queue[0];
-        Manager manager = Manager.Instance;
-        MapCamera director = manager != null && manager.mapcam != null ? manager.mapcam.GetComponent<MapCamera>() : null;
-        Camera source = manager != null && manager.mapcam != null ? manager.mapcam.GetComponentInChildren<Camera>(true) : null;
-        bool ready = director != null && source != null && director.BestOverview(out _, out _);
-        if (!ready && waited < GiveUpSeconds) return;
-
-        captured = true;
-        if (ready && director.BestOverview(out Vector3 position, out Quaternion rotation))
+        switch (step)
         {
-            if (!CaptureMapThumbnail.Render(source, position, rotation, index))
-                Debug.LogWarning($"Map overview {index}: the render pipeline couldn't render it");
+            case Step.Menu:
+                // The menu's lobby runner can stay up: a practice match starts its own
+                if (!inMenu || NetworkSession.InSession || NetworkSession.LobbyJoining || waited < MenuSettleSeconds) return;
+                Debug.Log($"Map overview {index}: starting a practice match");
+                StartMatch(index);
+                Enter(Step.Starting);
+                return;
+
+            case Step.Starting:
+                if (Manager.Instance != null && SceneManager.GetActiveScene().buildIndex == index)
+                {
+                    Enter(Step.Capturing);
+                    return;
+                }
+                if (waited < GiveUpSeconds) return;
+                Debug.LogWarning($"Map overview {index}: the practice match didn't start; skipped");
+                Next(queue);
+                return;
+
+            case Step.Capturing:
+                if (waited < SettleSeconds) return;
+                Manager manager = Manager.Instance;
+                MapCamera director = manager != null && manager.mapcam != null ? manager.mapcam.GetComponent<MapCamera>() : null;
+                Camera source = manager != null && manager.mapcam != null ? manager.mapcam.GetComponentInChildren<Camera>(true) : null;
+                bool ready = director != null && source != null && director.BestOverview(out _, out _);
+                if (!ready && waited < GiveUpSeconds) return;
+                if (ready && director.BestOverview(out Vector3 position, out Quaternion rotation))
+                {
+                    if (!CaptureMapThumbnail.Render(source, position, rotation, index))
+                        Debug.LogWarning($"Map overview {index}: the render pipeline couldn't render it");
+                }
+                else Debug.LogWarning($"Map overview {index}: no map camera was ready after {GiveUpSeconds} s; skipped");
+                Next(queue);
+                return;
+
+            case Step.Leaving:
+                if (inMenu && !NetworkSession.InSession) Enter(Step.Menu);
+                else if (waited > GiveUpSeconds) Enter(Step.Menu);
+                return;
         }
-        else Debug.LogWarning($"Map overview {index}: no map camera was ready after {GiveUpSeconds} s; skipped");
-        EditorApplication.ExitPlaymode();
+    }
+
+    // An offline match with no bots and nothing to win, named after its scene (NetworkSession.MapName)
+    private static async void StartMatch(int index)
+    {
+        var properties = new Dictionary<string, SessionProperty>
+        {
+            ["mapname"] = System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(index)),
+            ["mode"] = (int)MatchMode.FreeForAll,
+            ["coop"] = 0,
+            ["bots"] = 0,
+            ["killcount"] = 0,
+        };
+        StartGameResult result = await NetworkSession.Practice(properties, index);
+        if (!result.Ok) Debug.LogWarning($"Map overview {index}: couldn't start a practice match ({result.ShutdownReason})");
+    }
+
+    private static void Next(List<int> queue)
+    {
+        queue.RemoveAt(0);
+        Queue = queue;
+        if (queue.Count == 0)
+        {
+            Debug.Log($"Map overviews done: {CaptureMapThumbnail.Directory}");
+            EditorApplication.ExitPlaymode();
+            return;
+        }
+        NetworkSession.Leave();
+        Enter(Step.Leaving);
     }
 }
