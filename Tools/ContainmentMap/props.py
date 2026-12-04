@@ -1,10 +1,12 @@
 """Props, each a main shape with a few secondary parts: crates, consoles, server racks, lockers,
 lab tables, energy cells, containment tanks, drone shells, charging racks, robotic arms, warning
-panels, and the infected spawn bays. Each is written in a Local frame (+z its front), so it can be
-placed and turned anywhere. Colliders are kept to the main shapes; small parts have none, so
-nothing small catches a slide."""
+panels, and the infected spawn bays; and the visual-identity pieces: fans, beacons, abandoned caps,
+scratched warnings, floating debris and the infection's growths. Each is written in a Local frame
+(+z its front), so it can be placed and turned anywhere. Colliders are kept to the main shapes; small
+parts have none, so nothing small catches a slide. Moving parts are kinetic groups (kit.kinetic)."""
 import math
-from kit import Local, ngon, ring, vertex, deco, box, sign, infected, SPAWN_LIFT
+import kit
+from kit import Local, ngon, ring, vertex, deco, box, sign, infected, SPAWN_LIFT, kinetic
 import palette as P
 
 RED_TEXT = P.rgb(P.NEON_ROSE)
@@ -142,8 +144,14 @@ def tank(x, z, broken=False, lit="glow_teal", label=None):
     ngon("trim", x, z, 0.75, 0.85, a + 0.35, 8)
     skip = (1, 2) if broken else ()
     ring("glass", x, z, 0.85, 3.45, a, 0.08, 8, 0, True, True, skip=skip)
-    # The specimen column inside (dark and empty when broken)
-    ngon("trim" if broken else lit, x, z, 0.85, 3.45, 0.45, 8)
+    if broken:
+        # The empty specimen column
+        ngon("trim", x, z, 0.85, 3.45, 0.45, 8)
+    else:
+        # A glowing pool, and an infected drone drifting in it behind the glass
+        ngon(lit, x, z, 0.85, 1.0, a - 0.1, 8)
+        with kinetic("bob", "always", (x, 2.2, z), (0, 1, 0), 0.22, 0.16, (x * 37 + z * 11) % 360):
+            drone_shell(x, 2.0, z, (x * 53 + z * 7) % 360, 1.0, "glow_red")
     for k in range(8):
         vx, vz = vertex(x, z, a + 0.02, 8, k)
         box("steel", vx - 0.1, vx + 0.1, 0.85, 3.45, vz - 0.1, vz + 0.1, False, True)
@@ -201,20 +209,22 @@ def charging_rack(x, z, yaw, bays=3, lit="glow_white"):
         L.glow("glow_mint", u - 0.25, u + 0.25, 0.58, 0.62, 0.3, 0.6)
 
 
-def robot_arm(x, z, yaw, mount=5.9, reach=2.2, drop=2.4, material="steel", claw=True):
-    """A ceiling-mounted arm: turret, upper arm out, forearm down, a two-finger claw (no collider)"""
+def robot_arm(x, z, yaw, mount=5.9, reach=2.2, drop=2.4, material="steel", claw=True, power=None, amount=35.0, phase=0.0):
+    """A ceiling-mounted arm: turret, upper arm out, forearm down, a two-finger claw (no collider).
+    power ("faulty", "powered" or "always"): it sweeps about its turret, amount degrees each way."""
     L = Local(x, z, yaw)
     L.ngon("frame", 0, 0, mount - 0.35, mount, 0.55, 8)
-    L.ngon(material, 0, 0, mount - 0.9, mount - 0.35, 0.32, 8)
-    L.box(material, -0.18, 0.18, mount - 1.25, mount - 0.85, -0.2, reach)
-    L.box("hazard", -0.19, 0.19, mount - 1.1, mount - 1.0, 0.3, 0.6)
-    L.ngon("frame", 0, reach, mount - 1.35, mount - 0.75, 0.28, 8)
-    L.box(material, -0.14, 0.14, mount - 1.25 - drop, mount - 1.25, reach - 0.14, reach + 0.14)
-    L.ngon("trim", 0, reach, mount - 1.4 - drop, mount - 1.25 - drop, 0.22, 8)
-    if claw:
-        for s in (-1, 1):
-            L.box("frame", s * 0.12 - 0.04, s * 0.12 + 0.04, mount - 1.85 - drop, mount - 1.4 - drop, reach - 0.06, reach + 0.06)
-            L.box("frame", s * 0.08 - 0.04, s * 0.08 + 0.04, mount - 1.95 - drop, mount - 1.8 - drop, reach - 0.06, reach + 0.06)
+    with kinetic("swing" if power else None, power, (x, mount, z), (0, 1, 0), 0.09, amount, phase):
+        L.ngon(material, 0, 0, mount - 0.9, mount - 0.35, 0.32, 8)
+        L.box(material, -0.18, 0.18, mount - 1.25, mount - 0.85, -0.2, reach)
+        L.box("hazard", -0.19, 0.19, mount - 1.1, mount - 1.0, 0.3, 0.6)
+        L.ngon("frame", 0, reach, mount - 1.35, mount - 0.75, 0.28, 8)
+        L.box(material, -0.14, 0.14, mount - 1.25 - drop, mount - 1.25, reach - 0.14, reach + 0.14)
+        L.ngon("trim", 0, reach, mount - 1.4 - drop, mount - 1.25 - drop, 0.22, 8)
+        if claw:
+            for s in (-1, 1):
+                L.box("frame", s * 0.12 - 0.04, s * 0.12 + 0.04, mount - 1.85 - drop, mount - 1.4 - drop, reach - 0.06, reach + 0.06)
+                L.box("frame", s * 0.08 - 0.04, s * 0.08 + 0.04, mount - 1.95 - drop, mount - 1.8 - drop, reach - 0.06, reach + 0.06)
 
 
 def floor_arm(x, z, yaw, reach=1.8, material="steel", y=0.0):
@@ -241,16 +251,103 @@ def warning_panel(x, z, yaw, y=2.9, text="UNAUTHORIZED ACCESS", lit="glow_red", 
     L.sign(0, 0.52, 0.1, 0.26, colour or (RED_TEXT if lit == "glow_red" else LAMP), text)
 
 
-def vent(x, z, yaw, y=3.2, w=2.4, h=1.6):
-    """A wall ventilation unit with louvres (back at local z = 0)"""
+def vent(x, z, yaw, y=3.2, w=2.4, h=1.6, fan=None):
+    """A wall ventilation unit with louvres (back at local z = 0); fan (a kinetic power): an exhaust
+    fan turning in a dark throat instead"""
     L = Local(x, z, yaw, y)
     L.clear(-w / 2 - 0.4, w / 2 + 0.4, -0.5, 0.5)
     L.box("frame", -w / 2, w / 2, 0, h, 0, 0.35, False, True)
     L.box("trim", -w / 2 + 0.12, w / 2 - 0.12, 0.12, h - 0.12, 0.35, 0.37)
+    if fan:
+        r = min(w, h) / 2 - 0.15
+        L.box("scorch", -r, r, h / 2 - r, h / 2 + r, 0.37, 0.39)
+        hx, hz = L.at(0, 0.45)
+        axis = (math.sin(math.radians(yaw)), 0, math.cos(math.radians(yaw)))
+        with kinetic("spin", fan, (hx, y + h / 2, hz), axis, 0.8):
+            L.ngon("steel", 0, 0.45, h / 2 - 0.12, h / 2 + 0.12, 0.12, 8)
+            L.box("steel", -r, r, h / 2 - 0.09, h / 2 + 0.09, 0.42, 0.48)
+            L.box("steel", -0.09, 0.09, h / 2 - r, h / 2 + r, 0.42, 0.48)
+        for yy in (h / 2 - 0.03, h / 2 + 0.03):
+            L.box("frame", -w / 2 + 0.14, w / 2 - 0.14, yy - 0.02, yy + 0.02, 0.52, 0.55)
+        return
     n = int(h / 0.22)
     for k in range(n - 1):
         yy = 0.2 + k * 0.22
         L.box("steel", -w / 2 + 0.14, w / 2 - 0.14, yy, yy + 0.07, 0.37, 0.45)
+
+
+def ceiling_fan(x, z, y, r=1.3, power="powered", speed=0.6, material="steel"):
+    """A fan hanging from a ceiling at y: rod and motor fixed, four blades turning about y"""
+    ngon("frame", x, z, y - 0.6, y, 0.06, 8)
+    ngon(material, x, z, y - 0.8, y - 0.6, 0.22, 8)
+    with kinetic("spin", power, (x, y - 0.85, z), (0, 1, 0), speed):
+        ngon("trim", x, z, y - 0.9, y - 0.8, 0.16, 8)
+        for yaw in (0, 90):
+            kit.obox(material, x, y - 0.86, z, 0.28, 0.04, 2 * r, yaw + 12)
+
+
+def beacon(x, z, y, lit="glow_warm", power="always", speed=0.5, base="frame"):
+    """A rotating warning beacon: a squat base and a lit bar sweeping round on it"""
+    ngon(base, x, z, y, y + 0.12, 0.22, 8)
+    ngon("dark_glass", x, z, y + 0.12, y + 0.42, 0.16, 8)
+    with kinetic("spin", power, (x, y, z), (0, 1, 0), speed):
+        kit.obox(lit, x, y + 0.27, z, 0.06, 0.18, 0.36, 0)
+        kit.obox(lit, x, y + 0.27, z, 0.3, 0.12, 0.05, 0)
+
+
+def abandoned_cap(x, z, yaw, colour="hazard", y=0.0):
+    """A survivor's cap left on the floor: a low crown and a brim (no collider)"""
+    L = Local(x, z, yaw, y)
+    L.ngon(colour, 0, 0, 0, 0.13, 0.15, 8)
+    L.ngon("trim", 0, 0, 0.13, 0.15, 0.06, 8)
+    L.box(colour, -0.13, 0.13, 0, 0.025, 0.08, 0.3)
+
+
+def scratched_warning(x, z, yaw, y=2.4, text="QUARANTINE  -  DO NOT OPEN", lit="glow_red", width=2.8, colour=None):
+    """A warning panel clawed at: three stepped scratches gouged across it and the wall below"""
+    warning_panel(x, z, yaw, y, text, lit, width, colour)
+    L = Local(x, z, yaw, y)
+    for k in range(3):
+        u = -0.5 + 0.35 * k
+        for i in range(6):
+            yy = 0.75 - 0.24 * i
+            lx = u + 0.11 * i
+            L.box("scorch", lx - 0.08, lx + 0.08, yy - 0.13, yy, 0.1, 0.115)
+
+
+def floating_debris(cx, cz, y, radius, count=9, power="always", speed=0.012, seed=0, material="steel"):
+    """Wreckage drifting round a point: chunks at different heights orbiting slowly about y"""
+    with kinetic("spin", power, (cx, y, cz), (0, 1, 0), speed, 0, seed * 40):
+        for i in range(count):
+            a = math.radians(i * 360.0 / count + seed * 17)
+            r = radius * (0.75 + 0.25 * ((i * 7 + seed) % 5) / 4.0)
+            s = 0.25 + ((i * 3 + seed) % 4) * 0.12
+            px, pz = cx + r * math.cos(a), cz + r * math.sin(a)
+            py = y + ((i * 5 + seed) % 7 - 3) * 0.35
+            kit.obox(material if i % 3 else "trim", px, py, pz, s * 1.4, s * 0.6, s, (i * 47 + seed * 13) % 180)
+            if i % 4 == 0:
+                kit.obox("glow_red", px, py + s * 0.32, pz, s * 0.3, 0.04, s * 0.3, 0)
+
+
+def growth(stage, x, z, size=1.0, y=0.0, seed=0, lit="corruption_glow", flesh="corruption"):
+    """The infection spreading across a floor: shown from infection stage 1..3 (door visuals -10..-12),
+    flat creeping blobs, a few spines and glowing pustules (no collider)"""
+    door = -9 - stage
+    L = Local(x, z, seed * 37 % 360, y)
+
+    def put(material, lx, lz, w, h, d, ly=0.0, turn=0.0):
+        px, pz = L.at(lx, lz)
+        kit.state_obox(door, "open", material, px, y + ly + h / 2, pz, w, h, d, L.yaw + turn)
+    for i in range(5):
+        a = math.radians(i * 72 + seed * 29)
+        r = size * (0.25 + 0.15 * ((i + seed) % 3))
+        w = size * (0.7 + 0.12 * ((i * 3 + seed) % 4))
+        put(flesh, r * math.cos(a), r * math.sin(a), w, 0.04 + 0.015 * (i % 2), w * 0.7, 0.004, i * 23)
+    for i in range(3):
+        a = math.radians(i * 120 + seed * 53 + 40)
+        r = size * 0.45
+        put(flesh, r * math.cos(a), r * math.sin(a), 0.12 * size, 0.5 * size + 0.15 * i, 0.12 * size, 0.0, i * 31)
+        put(lit, r * 0.6 * math.cos(a + 1.1), r * 0.6 * math.sin(a + 1.1), 0.16 * size, 0.09, 0.16 * size, 0.04, i * 17)
 
 
 def debris(x, z, seed=0, material="steel", count=5, spread=1.2):

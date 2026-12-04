@@ -3,12 +3,17 @@ floor (y 0), the Central Hub's balconies (y 5) and the underground (y -4: two ma
 the Reactor pit and the sunken, circular Containment Vault). Each of the ten areas has its own room
 shape and palette ({area}_floor/_wall/_accent/_glow, defined in generate.py's AREAS). Every room
 builds its own walls; corridors and skybridges join them, and the gated openings are the doors.
+Visual identity: each area is an atmosphere zone (ZONES; generate.py gives the moods), machinery
+moves (kinetic groups: spinning reactor rings, fans, faulty robot arms, the cargo crane), the story
+is told in props (abandoned caps, clawed quarantine warnings, drones floating in their tanks, Patient
+Zero's wreckage), and the infection grows across the floors in three stages (door visuals -10..-12).
 Used by generate.py; validate.py checks it."""
 import math
 import kit
-from kit import box, deco, glow, obox, ngon, ring, stairs, deck, railing, sign, stripes, column, collider_only
+from kit import box, deco, glow, obox, ngon, ring, stairs, deck, railing, sign, stripes, column, collider_only, kinetic
 from props import (crate, crate_stack, console, lab_table, lockers, drone_shell, robot_arm, floor_arm,
-                   warning_panel, tank, bay, vent, debris, mod_station, LAMP, WARM, RED_TEXT)
+                   warning_panel, tank, bay, vent, debris, mod_station, ceiling_fan, beacon, abandoned_cap,
+                   scratched_warning, floating_debris, growth, LAMP, WARM, RED_TEXT)
 
 X_HALF, Z_HALF = 70.0, 60.0
 WALL_HEIGHT, WALL_THICKNESS, OPENING_HEIGHT = 6.0, 1.0, 4.5
@@ -16,6 +21,22 @@ LOWER = -4.0            # the underground floor
 HATCH_HEIGHT = 3.0      # tunnel and hatch gates
 BALCONY = 5.0           # the Hub's upper level
 door_effects = {}
+
+# Atmosphere zones (x0, x1, z0, z1[, y0, y1]): where each area's mood holds. The smallest zone
+# round the camera wins, so corridors and the tunnels take over from the rooms they pass by or under.
+ZONES = {
+    "landing": ((-16, 16, -60, -36), (-22, 22, -53, -47)),
+    "workshop": ((-48, -22, -60, -40), (-30, -24, -40, -19)),
+    "crew": ((22, 48, -60, -40), (24, 30, -40, -19)),
+    "hub": ((-18, 18, -32, -4), (-24, -18, -25, -19), (18, 24, -25, -19), (-3, 3, -4, 2)),
+    "labs": ((-54, -30, -16, 8), (-30, -18, -14, -8), (-47, -41, 8, 14)),
+    "reactor": ((30, 58, -16, 12), (18, 30, -14, -8), (41, 47, 12, 18)),
+    "biodome": ((-69, -34, 14, 47), (-34, -14, 21, 27)),
+    "observatory": ((-14, 14, 2, 30),),
+    "cargo": ((30, 69.5, 18, 59.5), (14, 30, 21, 27)),
+    "vault": ((-16, 16, 30.5, 61),),
+    "tunnels": ((-45, -41, -50, -6, -5, -0.5), (41, 45, -50, -10, -5, -0.5)),
+}
 
 # Openings in the ground slab: the Reactor pit, the Vault pit and the three tunnel stairwells
 HOLES = [
@@ -277,7 +298,8 @@ def _paid_trap(x, z, lit, label_x, facing, door):
 
 def _reset():
     for values in (kit.boxes, kit.doors, kit.door_visuals, kit.signs, kit.spawns, kit.infected,
-                   kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.stations, kit.arena):
+                   kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.stations, kit.arena,
+                   kit.kinetics, kit.parts, kit.zones):
         values.clear()
     kit.power_console = None
     kit.ammo_station = None
@@ -310,6 +332,17 @@ def _landing_bay():
     nose.box("landing_accent", -4.8, -3.0, 2.6, 4.6, -0.15, 0.15, True, True)
     debris(-6, -55, 3, "hull", 6, 1.6)
     debris(6, -46.5, 5, "steel", 5, 1.2)
+    # The squad that came before: caps left where they fell, a beacon still turning on the wreck,
+    # the airlocks' warning lights, and the quarantine notice something clawed at
+    for x, z, yaw, colour in ((-4.5, -47.5, 30, "hazard"), (10.5, -48.5, 200, "crew_accent"),
+                              (-11, -52, 95, "landing_accent")):
+        abandoned_cap(x, z, yaw, colour)
+    bx, bz = nose.at(2.0, 0.0)
+    beacon(bx, bz, 2.9, "glow_warm", speed=0.45)
+    for x in (-9, 9):
+        deco("frame", x - 0.3, x + 0.3, 5.0, 5.15, -59.5, -58.9)
+        beacon(x, -59.2, 5.15, "glow_red", speed=0.6)
+    scratched_warning(-15.45, -41, 90, 2.4, "QUARANTINE  -  DO NOT OPEN")
     # Cover between the spawns and the wreck, and stacks by the walls
     crate_stack(-8.5, -46, 0)
     crate_stack(6.5, -46, 180)
@@ -328,6 +361,8 @@ def _landing_bay():
     kit.infected.extend(((-12.5, kit.SPAWN_LIFT, -44, 0), (12.5, kit.SPAWN_LIFT, -44, 0),
                          (-4.5, kit.SPAWN_LIFT, -57.5, 0), (4.5, kit.SPAWN_LIFT, -57.5, 0),
                          (0, kit.SPAWN_LIFT, -58, 0)))
+    growth(3, 11, -57, 1.3, seed=1)
+    growth(3, -13, -47.5, 1.0, seed=2)
     _corridor("landing", "x", -22, -16, -53, -47)
     _corridor("landing", "x", 16, 22, -53, -47)
 
@@ -338,11 +373,12 @@ def _workshop():
           {"e": [(-50, 5, None)], "n": [(-27, 5, None)]}, {"se": 4}, name_side="s")
     lab_table(-34, -50, 90, 5.0, "workshop_accent")
     lab_table(-29, -50, 90, 5.0, "steel_cool", False)
-    robot_arm(-31.5, -53, 0, 5.6, 2.0, 1.6)
+    robot_arm(-31.5, -53, 0, 5.6, 2.0, 1.6, power="faulty", amount=40)
     floor_arm(-37.5, -56.5, 30)
     drone_shell(-29, 1.0, -48.5, 20, 1.0, "workshop_glow")
     crate_stack(-46, -57, 90)
-    vent(-30, -59.5, 0, 3.2)
+    vent(-30, -59.5, 0, 3.2, fan="powered")
+    growth(3, -44, -45, 1.1, seed=3)
     console(-36, -41, 180, 2.6, "workshop_glow", "steel_cool", low=False)
     _label(-36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((-36, 0, -43.5))
@@ -370,6 +406,14 @@ def _crew_quarters():
         box("frame", x - 1.0, x + 1.0, 1.9, 2.05, -59.4, -56.4, True, True)
         deco("hull", x - 0.95, x + 0.95, 2.05, 2.2, -59.3, -56.5)
     lab_table(37, -48, 0, 3.6, "crew_accent", False)
+    # Ceiling fans on a beam across the room, still until the Reactor is back on
+    deco("frame", 22.5, 47.5, 5.7, 5.9, -50.15, -49.85)
+    for x, speed in ((30, 0.55), (40, 0.5)):
+        ceiling_fan(x, -50, 5.7, 1.2, "powered", speed)
+    abandoned_cap(33.5, -52, 140, "hull")
+    scratched_warning(43, -40.55, 180, 2.4, "LOCKDOWN IN EFFECT", "glow_warm", 2.4)
+    growth(3, 26, -52, 1.1, seed=4)
+    growth(3, 44, -43, 0.9, seed=5)
     lab_table(30, -45, 90, 3.0, "hull", True)
     console(36, -41, 180, 2.6, "crew_glow", "steel_cool", low=False)
     _label(36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
@@ -427,12 +471,19 @@ def _hub():
                            (30, 69.5, 18, 59.5)):
         s = 0.045
         glow("hub_glow", x0 * s + 0.08, x1 * s - 0.08, 2.4, 2.43, -18 + (z0 + 45) * s + 0.08, -18 + (z1 + 45) * s - 0.08)
-    ring("pulse_mint", 0, -18, 2.4, 2.44, 0.68, 0.05, 16, 0, skip=(), materials=None)
-    ring("hub_glow", 0, -18, 3.2, 3.25, 2.9, 0.05, 16)
+    with kinetic("spin", "always", (0, 3.2, -18), (0, 1, 0), 0.04):
+        ring("hub_glow", 0, -18, 3.2, 3.25, 2.9, 0.05, 16)
+        for k in range(3):
+            a = math.radians(120 * k)
+            obox("pulse_mint", 2.95 * math.cos(a), 3.225, -18 + 2.95 * math.sin(a), 0.18, 0.12, 0.18, 0)
+    with kinetic("spin", "powered", (0, 2.42, -18), (0, -1, 0), 0.12):
+        ring("pulse_mint", 0, -18, 2.4, 2.44, 0.68, 0.05, 16, 0, skip=(), materials=None)
     warning_panel(-17.45, -16, 90, 2.0, "SECTOR STATUS", "hub_glow", colour=LAMP)
     warning_panel(17.45, -16, 270, 2.0, "TRANSIT OFFLINE", "glow_red")
     crate(-12.5, -16.5, 1.5, 1.1, 1.5, 20, "cover")
     crate(10.5, -23.5, 1.5, 1.1, 1.5, -20, "cover")
+    growth(2, -6, -14, 1.2, seed=6)
+    growth(2, 15, -7, 1.0, BALCONY, seed=7)
     bay(-12, -31.5, 0, "dock", 3)
     bay(12, -31.5, 0, "dock", 3)
     _corridor("hub", "z", -4, 2, -3, 3)
@@ -447,7 +498,11 @@ def _labs():
         tank(x, z, broken, "labs_glow", label)
     lab_table(-49, -2, 0, 4.0, "labs_accent")
     lab_table(-49, 2.5, 0, 3.0, "centre")
-    robot_arm(-38, 5, 180, 5.6, 1.8, 1.8)
+    robot_arm(-38, 5, 180, 5.6, 1.8, 1.8, power="faulty", amount=30, phase=120)
+    scratched_warning(-53.45, -7, 90, 2.4, "SUBJECT 03  -  CONTAINMENT FAILED", width=3.0)
+    abandoned_cap(-41, -10, 250, "labs_accent")
+    growth(1, -44, -12, 1.2, seed=8)
+    growth(1, -33, 6, 1.0, seed=9)
     console(-52.9, 4, 90, 2.4, "labs_glow", "steel_cool", low=False)
     _label(-53.44, 3.3, 4, 90, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((-50.4, 0, 4))
@@ -498,8 +553,14 @@ def _reactor():
     cx, cz = 44, -2
     ngon("frame", cx, cz, LOWER, LOWER + 0.6, 3.4, 8, 0, True, True)
     ngon("pulse_warm", cx, cz, LOWER + 0.6, 9.0, 2.6, 8, 22.5, True, True)
-    for y in (LOWER + 2.0, 1.5, 5.0, 8.4):
-        ring("reactor_accent", cx, cz, y, y + 0.35, 2.9, 0.4, 8, 22.5)
+    # Its rings turn once power is restored, each against the next
+    for i, y in enumerate((LOWER + 2.0, 1.5, 5.0, 8.4)):
+        with kinetic("spin", "powered", (cx, y, cz), (0, 1 if i % 2 else -1, 0), 0.12 + 0.03 * i):
+            ring("reactor_accent", cx, cz, y, y + 0.35, 2.9, 0.4, 8, 22.5)
+            for k in range(4):
+                a = math.radians(90 * k + 30 * i)
+                obox("steel", cx + 3.25 * math.cos(a), y + 0.175, cz + 3.25 * math.sin(a), 0.5, 0.25, 0.12,
+                     90 - math.degrees(a))
     ring("frame", cx, cz, 9.0, 9.4, 3.0, 0.6, 8, 22.5)
     for k in range(4):
         a = math.radians(45 + 90 * k)
@@ -525,6 +586,11 @@ def _reactor():
     kit.state_box(-1, "closed", "glow_red", cx - 2.0, cx + 2.0, 9.4, 9.5, cz - 2.0, cz + 2.0)
     _label(30.56, 3.6, -2, 90, 0.3, WARM, "REACTOR POWER CONTROL")
     warning_panel(57.45, -8, 270, 2.8, "COOLANT PRESSURE LOW", "glow_warm", colour=WARM)
+    for x, z, bx0, bx1 in ((31.1, -15, 30.5, 31.5), (56.9, 0, 56.5, 57.5)):
+        deco("frame", bx0, bx1, 6.45, 6.6, z - 0.3, z + 0.3)
+        beacon(x, z, 6.6, "glow_warm", "faulty", 0.7)
+    growth(2, 41, -8, 1.0, LOWER, seed=10)
+    growth(2, 55, -12, 1.2, seed=11)
     crate_stack(33, -13.5, 0)
     crate_stack(55, 9, 225)
     bay(57.5, 0, 270, "hatch", 5)
@@ -543,8 +609,9 @@ def _biodome():
     ngon("moss", cx, cz, 0.8, 0.86, 2.7, 8)
     ngon("bark", cx, cz, 0.8, 7.0, 0.7, 8, 22.5, True, True)
     ngon("leaf", cx, cz, 5.5, 7.5, 4.2, 8, 22.5, False, True)
-    ngon("leaf_dark", cx, cz, 7.5, 9.0, 3.0, 8, 0, False, True)
-    ngon("leaf", cx, cz, 9.0, 9.8, 1.6, 8, 22.5, False, True)
+    with kinetic("swing", "always", (cx, 7.0, cz), (1, 0, 0.4), 0.11, 2.5):
+        ngon("leaf_dark", cx, cz, 7.5, 9.0, 3.0, 8, 0, False, True)
+        ngon("leaf", cx, cz, 9.0, 9.8, 1.6, 8, 22.5, False, True)
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
         obox("bark", cx + 1.6 * math.cos(a), 5.2, cz + 1.6 * math.sin(a), 0.3, 0.3, 2.6, 90 - math.degrees(a))
@@ -571,6 +638,9 @@ def _biodome():
     console(-56, 15, 0, 2.4, "biodome_glow", "steel_cool", low=False)
     _label(-56, 3.3, 14.56, 0, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((-56, 0, 17.5))
+    abandoned_cap(-47, 37.5, 60, "biodome_accent")
+    growth(1, -60.5, 30, 1.4, seed=12)
+    growth(1, -45, 22, 1.1, seed=13)
     bay(-68.5, 30, 90, "airlock", 6)
     kit.infected.extend(((-44, kit.SPAWN_LIFT, 30, 6), (-60, kit.SPAWN_LIFT, 40, 6)))
     _skybridge("biodome", -34, -14, 21, 27)
@@ -587,12 +657,14 @@ def _observatory():
         ngon("observatory_wall", cx, cz, y - 0.25, y, apothem, 8, 0, True, True)
         ring("observatory_glow", cx, cz, y - 0.02, y + 0.005, apothem - 0.06, 0.08, 8)
     column("steel", cx, cz, 0.75, 2.4, 0.7, "trim", "observatory_accent")
-    L = kit.Local(cx, cz, 30, 2.4)
-    L.box("observatory_accent", -0.6, 0.6, 0.6, 1.8, -3.5, 2.0, shadows=True)
-    L.box("dark_glass", -0.5, 0.5, 0.7, 1.7, 2.0, 2.1)
-    L.box("frame", -0.65, 0.65, 0.55, 1.85, -2.0, -1.8)
-    L.box("frame", -0.65, 0.65, 0.55, 1.85, 0.8, 1.0)
-    L.box("frame", -0.2, 0.2, 0.0, 0.7, -0.2, 0.2)
+    # The telescope sweeps the sky once power is back
+    with kinetic("spin", "powered", (cx, 2.4, cz), (0, 1, 0), 0.015):
+        L = kit.Local(cx, cz, 30, 2.4)
+        L.box("observatory_accent", -0.6, 0.6, 0.6, 1.8, -3.5, 2.0)
+        L.box("dark_glass", -0.5, 0.5, 0.7, 1.7, 2.0, 2.1)
+        L.box("frame", -0.65, 0.65, 0.55, 1.85, -2.0, -1.8)
+        L.box("frame", -0.65, 0.65, 0.55, 1.85, 0.8, 1.0)
+        L.box("frame", -0.2, 0.2, 0.0, 0.7, -0.2, 0.2)
     ring("observatory_glow", cx, cz, 7.6, 7.72, 11.0, 0.25, 16)
     ring("observatory_accent", cx, cz, 7.72, 8.0, 11.0, 0.5, 16)
     for k in range(8):
@@ -610,6 +682,8 @@ def _observatory():
     kit.stations.append((OVERCHARGER, 12, (10.4, 0, 12), (hx, 2.95, hz)))
     stripes("x", -3, 3, 28.6, 29.4, 0.018, 0.03)
     _label(0, 5.4, 29.44, 180, 0.4, RED_TEXT, "CONTAINMENT VAULT  /  PATIENT ZERO")
+    growth(2, -9, 8, 1.1, seed=14)
+    growth(2, 8, 24, 1.0, seed=15)
     kit.infected.extend(((-5, kit.SPAWN_LIFT, 6, 12), (-10, kit.SPAWN_LIFT, 19, 8), (10, kit.SPAWN_LIFT, 26, 13)))
 
 
@@ -647,10 +721,17 @@ def _cargo_yard():
     for x in (33, 66.5):
         column("cargo_accent", x, 47, 0, 9.0, 0.45)
     kit.ibeam("cargo_accent", "x", 32.5, 67, 47, 9.4, 0.6, 0.5)
-    box("steel", 47, 50, 7.6, 8.8, 46.2, 47.8, False, True)
+    with kinetic("bob", "powered", (48.5, 8.2, 47), (1, 0, 0), 0.03, 12.5):
+        box("steel", 47, 50, 7.6, 8.8, 46.2, 47.8, False, True)
+        deco("frame", 48.45, 48.55, 4.6, 7.6, 46.95, 47.05)
+        deco("hazard", 48.1, 48.9, 4.3, 4.6, 46.6, 47.4)
+        deco("trim", 48.4, 48.6, 3.9, 4.3, 46.9, 47.1)
     crate_stack(57, 52, 30)
     crate_stack(39, 54, -20)
     crate(64, 23, 1.6, 1.3, 1.6, 10)
+    abandoned_cap(47, 24.5, 320, "cargo_accent")
+    growth(2, 50, 26, 1.3, seed=16)
+    growth(2, 35, 44, 1.0, seed=17)
     bay(30.5, 50, 90, "cargo", 7)
     kit.infected.extend(((60, kit.SPAWN_LIFT, 47, 7), (66, kit.SPAWN_LIFT, 22, 7)))
     _skybridge("cargo", 14, 30, 21, 27)
@@ -679,7 +760,16 @@ def _vault():
     # Patient Zero's broken cradle overhead
     ring("vault_accent", cx, cz, 8.0, 8.4, 6.0, 0.6, 16)
     ring("glow_red", cx, cz, 7.9, 8.0, 6.0, 0.2, 16)
-    drone_shell(cx, 9.0, cz + 2, 15, 3.0, "glow_red", broken=True)
+    # Patient Zero's empty shell drifts in it; wreckage circles the arena; red beacons on the rim
+    with kinetic("bob", "always", (cx, 9.0, cz + 2), (0, 1, 0), 0.08, 0.35):
+        drone_shell(cx, 9.0, cz + 2, 15, 3.0, "glow_red", broken=True)
+    floating_debris(cx, cz, 5.6, 8.5, 10, seed=3)
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        beacon(cx + 15 * math.cos(a), cz + 15 * math.sin(a), 6.0, "glow_red", speed=0.35 + 0.05 * k)
+    growth(1, -5, 49, 1.4, LOWER, seed=18)
+    growth(1, 7, 39, 1.2, LOWER, seed=19)
+    growth(1, -12.8, 45, 1.0, 0.015, seed=20)
     for k in range(4):
         a = math.radians(45 + 90 * k)
         obox("frame", cx + 10 * math.cos(a), 7.2, cz + 10 * math.sin(a), 0.3, 0.3, 9, 90 - math.degrees(a))

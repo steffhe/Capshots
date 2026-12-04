@@ -84,8 +84,22 @@ Outbreak lines:
   Weapon Overcharger), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
   material `station_<kind>`.
 - `a x y z`: where Patient Zero lands.
+- `z name x0 x1 y0 y1 z0 z1 ar ag ab fr fg fb density sound dark`: an atmosphere zone. Ambient
+  light, fog colour and density and an ambience loop (`GameSfx.Ambience(sound)`) for an area; `dark`
+  1 runs it dim and emergency-red until Reactor power is restored. The smallest zone round the
+  camera wins. Moods are in generate.py's `ATMOSPHERE`, rectangles in facility.py's `ZONES`.
+- `k id motion power px py pz ax ay az speed amount phase`: a kinetic group. `spin` (speed turns a
+  second), `swing` (amount degrees each way) about the axis through the pivot, or `bob` (amount
+  metres along it); `always`, `powered` (still until power, then spins up) or `faulty` (twitches
+  until power). Made with `kit.kinetic(...)`.
+- `x id material x y z sx sy sz [yaw]`: a box moving with kinetic group `id` (no collider, no
+  shadow).
 
-`OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers. `Player.Move`
+Door-detail ids -10, -11 and -12 are the infection's growths (`props.growth`), shown ("open") from
+infection stage 1, 2 and 3 (waves 5, 10 and 15).
+
+`OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers, and the kinetic
+groups and `ContainmentAtmosphere` (cosmetic and local: zone moods, motion, ambience, the PA). `Player.Move`
 applies pad impulses during predicted and host simulation; the pad's per-player latch is networked
 so resimulation cannot retrigger it.
 Trap phases are derived from Fusion ticks on every peer; only the host applies their damage.

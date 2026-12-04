@@ -60,7 +60,7 @@ def check(materials, door_ids):
     for x, y, z, _ in kit.infected:
         if abs(x) < 29 and -29 < z < -1:
             problems.append("infected spawn (%s, %s) is in the Hub" % (f(x), f(z)))
-    every = kit.boxes + [d for _, d in kit.doors] + [b for _, _, b in kit.door_visuals]
+    every = kit.boxes + [d for _, d in kit.doors] + [b for _, _, b in kit.door_visuals] + [b for _, b in kit.parts]
     for b in every:
         if b.material != "-" and b.material not in materials:
             problems.append("unknown material " + b.material)
@@ -72,10 +72,23 @@ def check(materials, door_ids):
             problems.append("door %d has no boxes" % d)
         if not any(s[3] == d for s in kit.infected):
             problems.append("door %d opens no infected spawns" % d)
-    visual_ids = set(door_ids) | {-1, -2, -3, -4}
+    # -1 power, -2..-4 cooling terminals, -10..-12 infection stages 1..3
+    visual_ids = set(door_ids) | {-1, -2, -3, -4, -10, -11, -12}
     for d, state, _ in kit.door_visuals:
         if d not in visual_ids or state not in ("open", "closed", "leaf"):
             problems.append("door visual for unknown door %d or state %s" % (d, state))
+    group_ids = {k[0] for k in kit.kinetics}
+    for k in kit.kinetics:
+        if k[1] not in ("spin", "swing", "bob") or k[2] not in ("always", "powered", "faulty"):
+            problems.append("kinetic group %d has an unknown motion %s %s" % (k[0], k[1], k[2]))
+        if not any(g == k[0] for g, _ in kit.parts):
+            problems.append("kinetic group %d has no parts" % k[0])
+    for g, b in kit.parts:
+        if g not in group_ids:
+            problems.append("a %s part belongs to no kinetic group" % b.material)
+    for name, (x0, x1, y0, y1, z0, z1), _, _, density, sound, _ in kit.zones:
+        if not (x0 < x1 and y0 < y1 and z0 < z1) or not 0 <= density <= 0.05 or not sound:
+            problems.append("atmosphere zone %s is malformed" % name)
     if len(kit.cooling_terminals) != 3 or kit.power_console is None:
         problems.append("Reactor requires three cooling terminals and a power console")
     problems += connectivity(door_ids)

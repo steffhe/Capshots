@@ -13,7 +13,8 @@ using UnityEngine.Rendering;
 // are built locally. Door detail includes status lights, restored power and moving door leaves. Boxes can
 // be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
 // materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
-// here, and only on maps that have them.
+// here, and only on maps that have them. Containment 09's atmosphere zones and kinetic prop groups go
+// to a ContainmentAtmosphere (local, cosmetic) that animates them and each area's light and sound.
 //
 // Boxes with the same material are merged into one mesh per 32 m square (or the layout's own size, "g"), with UVs from world
 // position so floor and wall patterns line up and keep their scale. Colliders are plain box
@@ -94,7 +95,10 @@ public class OfficeMap : MonoBehaviour
 
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
-        BuildCoopMap(data, built);
+        // Materials made later (door detail, kinetic parts) are shared, so a pulsing one still pulses
+        Material[] shared = built ?? new Material[data.materials.Count];
+        BuildCoopMap(data, shared);
+        BuildAtmosphere(data, shared);
         if (built != null)
         {
             for (int i = 0; i < data.materials.Count; i++)
@@ -732,6 +736,51 @@ public class OfficeMap : MonoBehaviour
             manager.SetCoopMap(doors, visuals, infected, traps, stations, data.workshops, data.coolingTerminals,
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
+    }
+
+    // Containment 09's visual identity: the kinetic groups (merged per material under a pivot each, no
+    // colliders or shadows) and the ContainmentAtmosphere that moves them and sets each area's light,
+    // fog and ambience
+    private void BuildAtmosphere(OfficeMapData data, Material[] materials)
+    {
+        if (data.zones.Count == 0 && data.kinetics.Count == 0) return;
+        var root = new GameObject("Atmosphere") { layer = gameObject.layer };
+        root.transform.SetParent(transform, false);
+        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index]);
+
+        var groups = new List<ContainmentAtmosphere.KineticGroup>();
+        var pivots = new Dictionary<int, Transform>();
+        foreach (OfficeMapData.Kinetic kinetic in data.kinetics)
+        {
+            if (pivots.ContainsKey(kinetic.id)) continue;
+            var pivot = new GameObject("Kinetic " + kinetic.id) { layer = gameObject.layer };
+            pivot.transform.SetParent(root.transform, false);
+            pivot.transform.localPosition = kinetic.pivot;
+            pivots[kinetic.id] = pivot.transform;
+            OfficeMapData.Kinetic motion = kinetic;
+            motion.axis = kinetic.axis.sqrMagnitude > 0f ? kinetic.axis.normalized : Vector3.up;
+            groups.Add(new ContainmentAtmosphere.KineticGroup { pivot = pivot.transform, restPosition = kinetic.pivot, data = motion });
+        }
+        var parts = new Dictionary<(int group, int material), MeshBuilder>();
+        foreach (OfficeMapData.KineticPart part in data.kineticParts)
+        {
+            if (!pivots.TryGetValue(part.group, out Transform pivot)) continue;
+            var key = (part.group, part.material);
+            if (!parts.TryGetValue(key, out MeshBuilder builder)) parts[key] = builder = new MeshBuilder();
+            AddBox(builder, part.center - pivot.localPosition, part.size, data.materials[part.material].tile, true, true, part.yaw);
+        }
+        foreach (var entry in parts)
+        {
+            var go = new GameObject($"Kinetic {entry.Key.group} {data.materials[entry.Key.material].name}") { layer = gameObject.layer };
+            go.transform.SetParent(pivots[entry.Key.group], false);
+            var mesh = new Mesh { name = go.name };
+            entry.Value.Fill(mesh);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = Get(entry.Key.material);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups);
     }
 
     private GameObject CreateTrapVisual(Transform parent, string name, Material material)

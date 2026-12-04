@@ -1,0 +1,187 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Containment 09's visual identity at runtime, local and cosmetic on every client; OfficeMap adds it
+// for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
+// ambient light and fog toward the area the camera is in (dim and emergency-red in dark areas until
+// Reactor power is restored, more corrupted with each infection stage), moves the kinetic prop groups
+// (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
+// (GameSfx.Ambience, following the effects volume through the listener) and has the facility PA speak
+// once per Outbreak preparation phase. It only reads networked Manager state; nothing here is
+// networked or touches the simulation (kinetic parts have no colliders).
+public class ContainmentAtmosphere : MonoBehaviour
+{
+    public struct KineticGroup
+    {
+        public Transform pivot;
+        public Vector3 restPosition;
+        public OfficeMapData.Kinetic data;
+    }
+
+    // How quickly the light follows the camera between areas, and the ambience's level and crossfade
+    private const float BlendRate = 1.5f, AmbienceVolume = 0.16f, AmbienceFadeSeconds = 1.5f, DarkVolume = 0.6f;
+
+    private Manager fallbackManager;
+    private readonly List<OfficeMapData.Zone> zones = new List<OfficeMapData.Zone>();
+    private readonly List<Bounds> zoneBounds = new List<Bounds>();
+    private readonly List<AudioClip> zoneSounds = new List<AudioClip>();
+    private readonly List<KineticGroup> groups = new List<KineticGroup>();
+    private Color baseSky, baseEquator, baseGround, baseFog;
+    private float baseDensity;
+    private readonly AudioSource[] ambience = new AudioSource[2];
+    private int activeSource;
+    private bool? lastPowered;
+    private float poweredAt;
+    private int preparingWave = -1, announcedWave = -1;
+    private float preparingSince;
+
+    public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups)
+    {
+        fallbackManager = manager;
+        foreach (OfficeMapData.Zone zone in mapZones)
+        {
+            zones.Add(zone);
+            zoneBounds.Add(zone.bounds);
+            zoneSounds.Add(GameSfx.Ambience(zone.sound));
+        }
+        groups.AddRange(kineticGroups);
+        baseSky = RenderSettings.ambientSkyColor;
+        baseEquator = RenderSettings.ambientEquatorColor;
+        baseGround = RenderSettings.ambientGroundColor;
+        baseFog = RenderSettings.fogColor;
+        baseDensity = RenderSettings.fogDensity;
+        for (int i = 0; i < ambience.Length; i++)
+        {
+            AudioSource source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = true;
+            source.spatialBlend = 0f;
+            source.volume = 0f;
+            ambience[i] = source;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        RenderSettings.ambientSkyColor = baseSky;
+        RenderSettings.ambientEquatorColor = baseEquator;
+        RenderSettings.ambientGroundColor = baseGround;
+        RenderSettings.fogColor = baseFog;
+        RenderSettings.fogDensity = baseDensity;
+    }
+
+    private void Update()
+    {
+        Manager manager = Manager.Instance != null ? Manager.Instance : fallbackManager;
+        bool live = manager != null && manager.Object != null && manager.Object.IsValid;
+        bool coop = live && manager.IsCoop;
+        // Other modes have no power objective: the facility simply runs
+        bool powered = coop ? manager.PowerRestored : live;
+        if (lastPowered != powered)
+        {
+            // Found already powered (joining late): machinery is up to speed
+            poweredAt = lastPowered.HasValue ? Time.time : Time.time - 60f;
+            lastPowered = powered;
+        }
+        int stage = coop ? AtmosphereRules.InfectionStage(manager.OutbreakWave) : 0;
+
+        Camera view = Camera.main;
+        int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
+        Blend(zone, powered, stage);
+        Animate(powered);
+        PlayAmbience(zone, powered);
+        if (coop) Announce(manager, powered);
+    }
+
+    private void Blend(int zone, bool powered, int stage)
+    {
+        Color sky, equator, ground, fog;
+        float density;
+        if (zone >= 0)
+        {
+            OfficeMapData.Zone z = zones[zone];
+            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark, powered, stage, out sky, out fog, out density);
+            equator = sky * 0.75f;
+            ground = sky * 0.45f;
+        }
+        else
+        {
+            AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, false, powered, stage, out sky, out fog, out density);
+            equator = baseEquator;
+            ground = baseGround;
+        }
+        float k = 1f - Mathf.Exp(-Time.deltaTime * BlendRate);
+        RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, sky, k);
+        RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, equator, k);
+        RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, ground, k);
+        RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, fog, k);
+        RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
+    }
+
+    private void Animate(bool powered)
+    {
+        float since = Time.time - poweredAt;
+        foreach (KineticGroup group in groups)
+        {
+            if (group.pivot == null) continue;
+            OfficeMapData.Kinetic g = group.data;
+            float run = AtmosphereRules.RunTime(g.power, powered, since, Time.time);
+            if (g.motion == KineticMotion.Bob)
+                group.pivot.localPosition = group.restPosition + g.axis * AtmosphereRules.Offset(g.motion, run, g.speed, g.amount, g.phase);
+            else
+                group.pivot.localRotation = Quaternion.AngleAxis(AtmosphereRules.Angle(g.motion, run, g.speed, g.amount, g.phase), g.axis);
+        }
+    }
+
+    // Two looping sources: the area's loop fades in on one while the last area's fades out on the other
+    private void PlayAmbience(int zone, bool powered)
+    {
+        AudioClip want = zone >= 0 ? zoneSounds[zone] : null;
+        float level = AmbienceVolume * (zone >= 0 && zones[zone].dark && !powered ? DarkVolume : 1f);
+        if (ambience[activeSource].clip != want)
+        {
+            activeSource = 1 - activeSource;
+            AudioSource next = ambience[activeSource];
+            if (next.clip != want)
+            {
+                next.Stop();
+                next.clip = want;
+                next.volume = 0f;
+            }
+            if (want != null && !next.isPlaying) next.Play();
+        }
+        float step = Time.deltaTime / AmbienceFadeSeconds * AmbienceVolume;
+        for (int i = 0; i < ambience.Length; i++)
+        {
+            AudioSource source = ambience[i];
+            float target = i == activeSource && source.clip != null ? level : 0f;
+            source.volume = Mathf.MoveTowards(source.volume, target, step);
+            if (i != activeSource && source.volume <= 0f && source.isPlaying) source.Stop();
+        }
+    }
+
+    // The facility PA, a few seconds into each preparation phase: the same message on every client
+    private void Announce(Manager manager, bool powered)
+    {
+        CoopPhase phase = manager.OutbreakPhase;
+        if (phase != CoopPhase.Preparing)
+        {
+            preparingWave = -1;
+            if (phase != CoopPhase.WaveActive) announcedWave = -1;
+            return;
+        }
+        int wave = manager.OutbreakWave;
+        if (preparingWave != wave)
+        {
+            preparingWave = wave;
+            preparingSince = Time.time;
+        }
+        if (announcedWave == wave || Time.time - preparingSince < AtmosphereRules.PaDelaySeconds) return;
+        announcedWave = wave;
+        int next = wave + 1;
+        string message = AtmosphereRules.PaMessage(next, powered, AtmosphereRules.InfectionStage(next),
+            manager.OutbreakEndless ? 0 : manager.OutbreakFinalWave, WaveRules.BossInterval);
+        GameSfx.Play2D(GameSfx.PaChime, 0.35f);
+        FeedbackUI.Callout("FACILITY PA", message, 0, gold: false, sound: false);
+    }
+}

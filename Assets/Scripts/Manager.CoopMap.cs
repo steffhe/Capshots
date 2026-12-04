@@ -34,6 +34,9 @@ public class CoopMapDoor
     public const string PoweredEffect = "powered";
     public const int PowerVisualId = -1;
     public const int CoolingVisualStartId = -2;
+    // Containment 09's spreading corruption: shown ("open") from infection stage 1, 2 and 3
+    // (AtmosphereRules.InfectionStage) for ids -10, -11 and -12
+    public const int InfectionVisualStartId = -10;
 }
 
 // Detail shown while a door is closed (status lights, emergency power) or once it's open
@@ -109,6 +112,7 @@ public partial class Manager
     private ushort appliedDoors;
     private byte appliedCoolingTerminals;
     private bool appliedPowerRestored;
+    private int appliedInfectionStage;
     private bool coopMapStateApplied;
     private CoopMapDoor promptDoor;
     private byte? promptCoolingTerminal;
@@ -479,7 +483,9 @@ public partial class Manager
         bool doorsChanged = !coopMapStateApplied || appliedDoors != OpenDoors;
         byte terminals = CoolingTerminalsActivated;
         bool powered = PowerRestored;
-        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered) return;
+        int infection = AtmosphereRules.InfectionStage(OutbreakWave);
+        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered
+            && appliedInfectionStage == infection) return;
         ushort open = OpenDoors;
         ushort cued = 0;
         if (doorsChanged)
@@ -530,6 +536,9 @@ public partial class Manager
                 int terminal = CoopMapDoor.CoolingVisualStartId - visual.id;
                 isOpen = (terminals & (1 << terminal)) != 0;
             }
+            else if (visual.id <= CoopMapDoor.InfectionVisualStartId
+                && visual.id > CoopMapDoor.InfectionVisualStartId - AtmosphereRules.MaxInfectionStage)
+                isOpen = infection >= CoopMapDoor.InfectionVisualStartId - visual.id + 1;
             else isOpen = CoopRules.IsDoorOpen(open, visual.id);
             bool show = isOpen == visual.whenOpen;
             if (visual.body != null && visual.body.activeSelf != show) visual.body.SetActive(show);
@@ -537,6 +546,7 @@ public partial class Manager
         appliedDoors = open;
         appliedCoolingTerminals = terminals;
         appliedPowerRestored = powered;
+        appliedInfectionStage = infection;
         coopMapStateApplied = true;
     }
 

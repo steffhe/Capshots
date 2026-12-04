@@ -4,7 +4,8 @@
 The facility layout lives in facility.py and uses kit.py and props.py. validate.py checks bounds,
 spawn points and progressive traversal. The map is written in OfficeMap's format plus Outbreak
 lines: d (door), v (door-state detail), e (infected spawn by door), w (Workshop terminal), q/r
-(Reactor objective), n (energy refill), j (launch pad) and a (Patient Zero's arena).
+(Reactor objective), n (energy refill), j (launch pad) and a (Patient Zero's arena); and for the
+visual identity z (atmosphere zone), k (kinetic group) and x (a box moving with a kinetic group).
 
 Standard library only. Run from the repository root:
     python3 Tools/ContainmentMap/generate.py --preview
@@ -106,6 +107,9 @@ MATERIALS = {
     "leaf": m(P.LEAF, "none", 1.0, 0.1),
     "leaf_dark": m(P.LEAF_DARK, "none", 1.0, 0.1),
     "bark": m(P.BARK, "tile", 1.0, 0.1),
+    # The infection's growths (shown from infection stage 1)
+    "corruption": m("#4A1640", "tile", 1.0, 0.6),
+    "corruption_glow": m("#E0408C", kind="pulse", smooth=0.0),
 }
 
 # Outbreak machines by CoopMod value (Manager.StationColor matches): a glow and a breathing light each
@@ -133,12 +137,46 @@ for _area, (_base, _accent, _light) in AREAS.items():
     MATERIALS[_area + "_accent"] = m(_accent, "tile", 1.0, 0.25)
     MATERIALS[_area + "_glow"] = m(_light, kind="glow", smooth=0.0)
 
+# Each area's mood (ContainmentAtmosphere blends to it round the camera): fog colour and density,
+# ambience loop (GameSfx.Ambience), dark until Reactor power is restored, and ambient brightness.
+# The ambient light is the scene's sky tinted 35% toward the area's light.
+SKY = (0.62, 0.66, 0.74)
+ATMOSPHERE = {
+    "landing": ("#8E9AA8", 0.006, "hangar", False, 1.0),
+    "workshop": ("#7F7766", 0.007, "machinery", False, 0.92),
+    "crew": ("#7F9690", 0.005, "quarters", False, 0.95),
+    "hub": ("#93A6B5", 0.004, "hub", False, 1.05),
+    "labs": ("#6E5A80", 0.008, "labs", True, 0.85),
+    "reactor": ("#8A5A40", 0.009, "reactor", True, 0.8),
+    "biodome": ("#4F7A5A", 0.010, "biodome", True, 0.9),
+    "observatory": ("#5A6B9A", 0.003, "observatory", True, 0.75),
+    "cargo": ("#8C9BB8", 0.003, "cargo", True, 1.0),
+    "vault": ("#6A3050", 0.012, "vault", True, 0.65),
+    "tunnels": ("#5C5048", 0.014, "machinery", True, 0.6),
+}
+AREA_LIGHT = {area: light for area, (_, _, light) in AREAS.items()}
+AREA_LIGHT["tunnels"] = "#F0A060"
+
+
+def zones():
+    """Atmosphere zones from facility.ZONES and ATMOSPHERE"""
+    for area, rects in facility.ZONES.items():
+        fog, density, sound, dark, bright = ATMOSPHERE[area]
+        light = P.rgb(AREA_LIGHT[area])
+        ambient = tuple(round(min(1.0, (SKY[i] + (light[i] - SKY[i]) * 0.35) * bright), 3) for i in range(3))
+        for r in rects:
+            x0, x1, z0, z1 = r[:4]
+            y0, y1 = r[4:] if len(r) > 4 else (-5.0, 12.0)
+            kit.zone(area, x0, x1, y0, y1, z0, z1, ambient, P.rgb(fog), density, sound, dark)
+
+
 # Preview colours for kinds of thing the top-down view should show
 PREVIEW_SKIP = ("glow_", "pulse_", "station_")
 
 
 def layout():
     facility.layout(DOORS)
+    zones()
     validate.HALF = facility.X_HALF
     validate.X_HALF = facility.X_HALF
     validate.Z_HALF = facility.Z_HALF
@@ -239,15 +277,25 @@ def main():
         lines.append("u %d %s" % (kind, " ".join(f(v) for v in position + emblem)))
     for x, y, z in kit.arena:
         lines.append("a %s %s %s" % (f(x), f(y), f(z)))
+    for name, (x0, x1, y0, y1, z0, z1), ambient, fog, density, sound, dark in kit.zones:
+        lines.append("z %s %s %s %s %s %s %s %s %s %s %s %d" % (
+            name, f(x0), f(x1), f(y0), f(y1), f(z0), f(z1), " ".join(f(v) for v in ambient),
+            " ".join(f(v) for v in fog), f(density), sound, 1 if dark else 0))
+    for gid, motion, power, pivot, axis, speed, amount, phase in kit.kinetics:
+        lines.append("k %d %s %s %s %s %s %s %s" % (gid, motion, power, " ".join(f(v) for v in pivot),
+                                                   " ".join(f(v) for v in axis), f(speed), f(amount), f(phase)))
+    for gid, b in kit.parts:
+        lines.append("x %d %s %s%s" % (gid, b.material, b.fields(), " " + f(b.yaw) if b.yaw else ""))
     lines.append("c %s %s %s %s %s" % tuple(f(v) for v in CAMERA))
     # Merge meshes by quadrant: about 150 draw groups instead of about 350 in 32 m squares
     lines.append("g 48")
     with open(OUT, "w", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
     solid = sum(1 for b in kit.boxes if b.collider)
-    print("Wrote %s: %d boxes (%d with colliders, %d turned), %d door blocks, %d door visuals, %d signs, %d squad spawns, %d infected spawns" % (
+    print("Wrote %s: %d boxes (%d with colliders, %d turned), %d door blocks, %d door visuals, %d signs, %d squad spawns, %d infected spawns, %d zones, %d kinetic groups (%d parts)" % (
         os.path.relpath(OUT, ROOT), len(kit.boxes), solid, sum(1 for b in kit.boxes if b.yaw), len(kit.doors),
-        len(kit.door_visuals), len(kit.signs), len(kit.spawns), len(kit.infected)))
+        len(kit.door_visuals), len(kit.signs), len(kit.spawns), len(kit.infected), len(kit.zones), len(kit.kinetics),
+        len(kit.parts)))
     if "--preview" in sys.argv:
         preview(PREVIEW)
         print("Wrote " + os.path.relpath(PREVIEW, ROOT))

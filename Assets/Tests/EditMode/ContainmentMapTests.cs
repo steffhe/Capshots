@@ -8,7 +8,8 @@ using UnityEngine;
 // scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals, the
 // modification stations and Weapon Overcharger, the periodic and Scrap-activated arc traps,
 // the boss's landing point in the sunken Vault, the Hub's balconies and the powered tunnels below
-// the ground floor, and the turned boxes and door lines the format gained for it
+// the ground floor, the visual identity (atmosphere zones, moving machinery, the infection's growths),
+// and the turned boxes, door, zone and kinetic lines the format gained for it
 public class ContainmentMapTests
 {
     private const float HalfX = 70f;
@@ -191,7 +192,8 @@ public class ContainmentMapTests
     {
         foreach (OfficeMapData.DoorVisual visual in Data.doorVisuals)
         {
-            bool objectiveVisual = visual.door >= -4 && visual.door <= -1;
+            bool objectiveVisual = visual.door >= -4 && visual.door <= -1
+                || visual.door <= -10 && visual.door >= -9 - AtmosphereRules.MaxInfectionStage;
             Assert.IsTrue(objectiveVisual || Data.doors.Exists(d => d.id == visual.door), "detail for a door or objective that doesn't exist");
             Assert.IsTrue(visual.state == "open" || visual.state == "closed" || visual.state == "leaf", "unknown door state " + visual.state);
             Assert.That(visual.material, Is.InRange(0, Data.materials.Count - 1));
@@ -204,6 +206,36 @@ public class ContainmentMapTests
             Bounds near = door.Bounds;
             near.Expand(0.5f);
             Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == door.id && v.state == "leaf" && near.Contains(v.center)), "door block " + door.center + " has no leaf");
+        }
+    }
+
+    [Test]
+    public void VisualIdentity_EveryAreaHasAMood_MachineryMoves_AndTheInfectionGrows()
+    {
+        foreach (string area in new[] { "landing", "workshop", "crew", "hub", "labs", "reactor", "biodome",
+                                         "observatory", "cargo", "vault", "tunnels" })
+            Assert.IsTrue(Data.zones.Exists(z => z.name == area && z.density > 0f && !string.IsNullOrEmpty(z.sound)), "no mood for " + area);
+        var bounds = Data.zones.ConvertAll(z => z.bounds);
+        Assert.AreEqual("reactor", Data.zones[AtmosphereRules.ZoneAt(bounds, new Vector3(44f, 1f, -8f))].name);
+        Assert.AreEqual("tunnels", Data.zones[AtmosphereRules.ZoneAt(bounds, new Vector3(-43f, -3f, -30f))].name);
+        Assert.AreEqual("vault", Data.zones[AtmosphereRules.ZoneAt(bounds, new Vector3(0f, -2f, 45f))].name);
+        Assert.IsTrue(Data.zones.Exists(z => z.dark) && Data.zones.Exists(z => !z.dark), "some areas wait for power");
+        Assert.IsTrue(Data.kinetics.Exists(k => k.power == KineticPower.Powered), "machinery that starts with the Reactor");
+        Assert.IsTrue(Data.kinetics.Exists(k => k.power == KineticPower.Faulty), "machinery that twitches without power");
+        foreach (OfficeMapData.Kinetic kinetic in Data.kinetics)
+        {
+            Assert.Greater(kinetic.axis.sqrMagnitude, 0.01f, "kinetic group " + kinetic.id + " has no axis");
+            Assert.IsTrue(Data.kineticParts.Exists(x => x.group == kinetic.id), "kinetic group " + kinetic.id + " has no parts");
+        }
+        foreach (OfficeMapData.KineticPart part in Data.kineticParts)
+        {
+            Assert.IsTrue(Data.kinetics.Exists(k => k.id == part.group), "a part of a kinetic group that doesn't exist");
+            Assert.That(part.material, Is.InRange(0, Data.materials.Count - 1));
+        }
+        for (int stage = 1; stage <= AtmosphereRules.MaxInfectionStage; stage++)
+        {
+            int id = -9 - stage;
+            Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == id && v.state == "open"), "nothing grows at infection stage " + stage);
         }
     }
 
@@ -255,5 +287,20 @@ public class ContainmentMapTests
         Assert.AreEqual(6, objective.stations[0].kind);
         Assert.AreEqual(new Vector3(10, 0, 12), objective.stations[0].position);
         Assert.AreEqual(new Vector3(12, 2.9f, 12), objective.stations[0].emblem);
+        OfficeMapData atmosphere = OfficeMapData.Parse("m a 1 1 1 1 none 1 0 opaque\n" +
+                                                         "z labs 4 -4 -5 12 0 10 0.5 0.4 0.6 0.3 0.2 0.4 0.008 labs 1\n" +
+                                                         "k 1 swing faulty 1 5 2 0 1 0 0.09 35 120\nx 1 a 1 4 2 0.4 0.4 2 30\n");
+        Assert.AreEqual("labs", atmosphere.zones[0].name);
+        Assert.AreEqual(new Vector3(-4, -5, 0), atmosphere.zones[0].bounds.min);
+        Assert.AreEqual(new Vector3(4, 12, 10), atmosphere.zones[0].bounds.max);
+        Assert.AreEqual(0.008f, atmosphere.zones[0].density, 1e-6f);
+        Assert.IsTrue(atmosphere.zones[0].dark);
+        Assert.AreEqual("labs", atmosphere.zones[0].sound);
+        Assert.AreEqual(KineticMotion.Swing, atmosphere.kinetics[0].motion);
+        Assert.AreEqual(KineticPower.Faulty, atmosphere.kinetics[0].power);
+        Assert.AreEqual(new Vector3(1, 5, 2), atmosphere.kinetics[0].pivot);
+        Assert.AreEqual(35f, atmosphere.kinetics[0].amount);
+        Assert.AreEqual(1, atmosphere.kineticParts[0].group);
+        Assert.AreEqual(30f, atmosphere.kineticParts[0].yaw);
     }
 }

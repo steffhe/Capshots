@@ -9,8 +9,9 @@ using UnityEngine;
 // adds boxes turned about y (an optional yaw after a box's flags), slowly pulsing glow materials
 // ("pulse"), and Outbreak lines: scrap and blast doors, boxes shown by a door's state or moving with
 // it, infected spawns by section, Workshop and energy-refill terminals, Reactor cooling terminals and console, launch pads,
-// arc traps, modification stations and the Weapon Overcharger, and the
-// boss's landing point. Parsing lives here, with no scene access, so EditMode tests can check it.
+// arc traps, modification stations and the Weapon Overcharger, the
+// boss's landing point, and its visual identity: atmosphere zones (ambient light, fog and ambience per
+// area) and kinetic prop groups (parts with no colliders that spin, swing or bob, see AtmosphereRules). Parsing lives here, with no scene access, so EditMode tests can check it.
 public class OfficeMapData
 {
     public enum MaterialKind { Opaque, Glass, Glow }
@@ -142,6 +143,40 @@ public class OfficeMapData
         public Vector3 position, emblem;
     }
 
+    // An area's atmosphere: the ambient light, fog and ambience loop (GameSfx.Ambience) while the
+    // camera is inside; dark areas run dim on emergency lighting until Reactor power is restored
+    public struct Zone
+    {
+        public string name;
+        public Bounds bounds;
+        public Color ambient, fog;
+        public float density;
+        public string sound;
+        public bool dark;
+    }
+
+    // Parts that move together about a pivot (local and cosmetic): degrees or metres along the axis
+    public struct Kinetic
+    {
+        public int id;
+        public KineticMotion motion;
+        public KineticPower power;
+        public Vector3 pivot, axis;
+        public float speed, amount, phase;
+    }
+
+    // A box of a kinetic group, in world space at rest; never a collider
+    public struct KineticPart
+    {
+        public int group;
+        public int material;
+        public Vector3 center, size;
+        public float yaw;
+    }
+
+    public readonly List<Zone> zones = new List<Zone>();
+    public readonly List<Kinetic> kinetics = new List<Kinetic>();
+    public readonly List<KineticPart> kineticParts = new List<KineticPart>();
     public readonly List<Door> doors = new List<Door>();
     public readonly List<DoorVisual> doorVisuals = new List<DoorVisual>();
     public readonly List<InfectedSpawn> infectedSpawns = new List<InfectedSpawn>();
@@ -319,6 +354,48 @@ public class OfficeMapData
                     case "a":
                         data.hasArena = true;
                         data.arena = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                        break;
+                    case "z":
+                        Vector3 min = new Vector3(F(p[2]), F(p[4]), F(p[6])), max = new Vector3(F(p[3]), F(p[5]), F(p[7]));
+                        var zoneBounds = new Bounds();
+                        zoneBounds.SetMinMax(Vector3.Min(min, max), Vector3.Max(min, max));
+                        data.zones.Add(new Zone
+                        {
+                            name = p[1],
+                            bounds = zoneBounds,
+                            ambient = new Color(F(p[8]), F(p[9]), F(p[10])),
+                            fog = new Color(F(p[11]), F(p[12]), F(p[13])),
+                            density = F(p[14]),
+                            sound = p[15],
+                            dark = p[16] == "1",
+                        });
+                        break;
+                    case "k":
+                        if (!AtmosphereRules.TryParse(p[2], p[3], out KineticMotion motion, out KineticPower power))
+                            throw new FormatException("unknown motion " + p[2] + " " + p[3]);
+                        data.kinetics.Add(new Kinetic
+                        {
+                            id = int.Parse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            motion = motion,
+                            power = power,
+                            pivot = new Vector3(F(p[4]), F(p[5]), F(p[6])),
+                            axis = new Vector3(F(p[7]), F(p[8]), F(p[9])),
+                            speed = F(p[10]),
+                            amount = F(p[11]),
+                            phase = F(p[12]),
+                        });
+                        break;
+                    case "x":
+                        if (!materialIndex.TryGetValue(p[2], out int partMaterial))
+                            throw new FormatException("unknown material " + p[2]);
+                        data.kineticParts.Add(new KineticPart
+                        {
+                            group = int.Parse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            material = partMaterial,
+                            center = new Vector3(F(p[3]), F(p[4]), F(p[5])),
+                            size = new Vector3(F(p[6]), F(p[7]), F(p[8])),
+                            yaw = p.Length > 9 ? F(p[9]) : 0f,
+                        });
                         break;
                     case "g":
                         data.cellSize = F(p[1]);
