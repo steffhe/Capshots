@@ -6,7 +6,8 @@ using UnityEngine;
 // Checks the generated Outbreak map Containment 09 (Assets/Resources/Maps/Containment 09.txt, from
 // Tools/ContainmentMap/generate.py): squad spawns in the Landing Bay, infected spawns in every section, the
 // scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals,
-// the boss's landing point, and the turned boxes and door lines the format gained for it
+// the boss's landing point in the sunken Vault, the Hub's balconies and the powered tunnels below
+// the ground floor, and the turned boxes and door lines the format gained for it
 public class ContainmentMapTests
 {
     private const float HalfX = 70f;
@@ -116,7 +117,7 @@ public class ContainmentMapTests
     }
 
     [Test]
-    public void HubTraversal_HasCrawlTunnelJumpPadsAndOneWayDrops()
+    public void HubTraversal_HasJumpPadsOneWayDrops_AndPoweredTunnels()
     {
         Assert.AreEqual(2, Data.launchPads.Count);
         foreach (OfficeMapData.LaunchPad launchPad in Data.launchPads)
@@ -125,18 +126,23 @@ public class ContainmentMapTests
             AssertStandsClear(launchPad.landing, "a Hub launch-pad landing");
             Assert.Greater(launchPad.velocity.y, 0f, "launch pads must propel players upward");
             Assert.Greater(Vector3.Distance(launchPad.position, launchPad.landing), 10f,
-                "launch pads must bridge the catwalk gap");
+                "launch pads must bridge the gap between the balconies");
         }
 
-        Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.max.y + 2.5f) < 0.01f
-            && b.Bounds.min.x <= 22f && b.Bounds.max.x >= 22f
-            && b.Bounds.min.z <= -16f && b.Bounds.max.z >= -16f), "the lower tunnel floor");
-        Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.min.y + 0.75f) < 0.01f
-            && b.Bounds.min.x <= 22f && b.Bounds.max.x >= 22f
-            && b.Bounds.min.z <= -16f && b.Bounds.max.z >= -16f), "the low tunnel ceiling");
+        AssertStandsClear(new Vector3(-2.5f, 5f, -9f), "the balcony drop");
+        AssertStandsClear(new Vector3(-2.5f, 0f, -11f), "the balcony drop landing");
 
-        AssertStandsClear(new Vector3(8.5f, 2.5f, -4.2f), "the catwalk drop");
-        AssertStandsClear(new Vector3(8.5f, 0f, -3.5f), "the catwalk drop landing");
+        // Tunnels 10 and 11 run under the ground floor, each behind its own powered doors
+        foreach (float x in new[] { -43f, 43f })
+        {
+            Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.max.y + 4f) < 0.01f
+                && b.Bounds.min.x <= x && b.Bounds.max.x >= x
+                && b.Bounds.min.z <= -30f && b.Bounds.max.z >= -30f), "the tunnel floor at x " + x);
+        }
+        foreach (int id in new[] { 10, 11 })
+            Assert.IsTrue(Data.doors.Exists(d => d.id == id && d.effect == "powered"), "tunnel door " + id);
+        Assert.IsTrue(Data.infectedSpawns.Exists(s => s.door == 10 && s.position.y < 0f), "tunnel 10 spawns underground");
+        Assert.IsTrue(Data.infectedSpawns.Exists(s => s.door == 11 && s.position.y < 0f), "tunnel 11 spawns underground");
     }
 
     [Test]
@@ -182,7 +188,7 @@ public class ContainmentMapTests
             Bounds b = box.Bounds;
             Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), HalfX + 1.6f, "box at " + box.center + " sticks out in x");
             Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)), HalfZ + 1.6f, "box at " + box.center + " sticks out in z");
-            Assert.That(b.min.y, Is.GreaterThanOrEqualTo(-2.71f));
+            Assert.That(b.min.y, Is.GreaterThanOrEqualTo(-5.01f));
         }
     }
 

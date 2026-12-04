@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the ten-area, 140 x 120 m Containment 09 map and its top-down preview.
+"""Generates the ten-area, 140 x 120 m, three-level Containment 09 map and its top-down preview.
 
 The facility layout lives in facility.py and uses kit.py and props.py. validate.py checks bounds,
 spawn points and progressive traversal. The map is written in OfficeMap's format plus Outbreak
@@ -102,7 +102,30 @@ MATERIALS = {
     # Slowly breathing glows (OfficeMap pulses them): the reactor core and restored power
     "pulse_warm": m(P.LAMP_WARM, kind="pulse", smooth=0.0),
     "pulse_mint": m(P.NEON_MINT, kind="pulse", smooth=0.0),
+    "moss": m(P.MOSS, "tile", 1.0, 0.05),
+    "leaf": m(P.LEAF, "none", 1.0, 0.1),
+    "leaf_dark": m(P.LEAF_DARK, "none", 1.0, 0.1),
+    "bark": m(P.BARK, "tile", 1.0, 0.1),
 }
+
+# Each area's palette (base, accent, light) -> {area}_floor, _wall, _accent and _glow
+AREAS = {
+    "landing": ("#6B7A8F", "#C0935B", "#D8DEE6"),
+    "workshop": ("#47525C", "#D4A456", "#7899A8"),
+    "crew": ("#4F6460", "#E39B7B", "#9FD9C9"),
+    "hub": ("#55606E", "#63D6C1", "#DCE6EF"),
+    "labs": ("#573B6B", "#A97BE0", "#8FD1A5"),
+    "reactor": ("#222B38", "#EBA33F", "#F07D59"),
+    "biodome": ("#2A5E48", "#6BA957", "#BCE09A"),
+    "observatory": ("#1E2E52", "#6CC8E8", "#AFBBEE"),
+    "cargo": ("#545B6B", "#A9B6D0", "#D9BCA1"),
+    "vault": ("#321A36", "#B83A6E", "#E37A92"),
+}
+for _area, (_base, _accent, _light) in AREAS.items():
+    MATERIALS[_area + "_floor"] = m(mix(_base, P.DEEP, 0.5), "tile", 2.0, 0.15)
+    MATERIALS[_area + "_wall"] = m(mix(_base, P.HAZE, 0.45), "panels", 3.0, 0.1)
+    MATERIALS[_area + "_accent"] = m(_accent, "tile", 1.0, 0.25)
+    MATERIALS[_area + "_glow"] = m(_light, kind="glow", smooth=0.0)
 
 # Preview colours for kinds of thing the top-down view should show
 PREVIEW_SKIP = ("glow_", "pulse_")
