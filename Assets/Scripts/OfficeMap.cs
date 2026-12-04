@@ -8,9 +8,9 @@ using UnityEngine.Rendering;
 // from a layout traced off the floor plan; change the layout there and run the script again.
 // The Prototype map is built by it too, from Assets/Resources/Maps/Prototype.txt (made by
 // Tools/PrototypeMap/generate.py): set as its layout on the Arena object in Prototype.unity. So is
-// Containment 09 (Tools/ContainmentMap), whose Outbreak doors, infected spawns, Workshop terminals
-// and boss landing point are handed to the Manager (Manager.CoopMap.cs opens the doors), with the
-// detail that follows each door (status lights, restored power, the moving door leaves). Boxes can
+// Containment 09 (Tools/ContainmentMap), whose Outbreak doors, spawns and interaction points are
+// handed to the Manager (Manager.CoopMap.cs opens the doors), while its deterministic traversal pads
+// are built locally. Door detail includes status lights, restored power and moving door leaves. Boxes can
 // be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
 // materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
 // here, and only on maps that have them.
@@ -571,10 +571,12 @@ public class OfficeMap : MonoBehaviour
 
     // Outbreak's doors (each a solid block with its name and price on both faces, under an unscaled
     // root that the door's leaf detail moves with), the detail shown by door state, the infected spawn
-    // points and the Workshop terminals and boss landing point, for the Manager
+    // points, Workshop, Reactor objective points and boss landing point, for the Manager
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
     {
-        if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.workshops.Count == 0 && !data.hasArena) return;
+        if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.launchPads.Count == 0 && data.traps.Count == 0
+            && data.workshops.Count == 0
+            && data.coolingTerminals.Count == 0 && !data.hasPowerConsole && !data.hasAmmoStation && !data.hasArena) return;
         Transform parent = new GameObject("Outbreak").transform;
         parent.SetParent(transform, false);
         if (materials == null) materials = new Material[data.materials.Count];
@@ -625,8 +627,8 @@ public class OfficeMap : MonoBehaviour
             });
         }
 
-        // Door detail: merged per door, state and material. Leaf parts go under the door block they
-        // touch, so they move with it.
+        // Door and objective detail: merged per state and material. Leaf parts go under the door block
+        // they touch, so they move with it.
         var visuals = new List<CoopMapDoorVisual>();
         var groups = new Dictionary<(int door, string state, int material, int leaf), MeshBuilder>();
         foreach (OfficeMapData.DoorVisual visual in data.doorVisuals)
@@ -671,8 +673,58 @@ public class OfficeMap : MonoBehaviour
             go.transform.position = data.infectedSpawns[i].position;
             infected.Add(new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door });
         }
+        for (int i = 0; i < data.launchPads.Count; i++)
+        {
+            OfficeMapData.LaunchPad launchPad = data.launchPads[i];
+            var go = new GameObject("Launch Pad (" + i + ")") { layer = gameObject.layer };
+            go.transform.SetParent(parent, false);
+            go.transform.position = launchPad.position;
+            BoxCollider trigger = go.AddComponent<BoxCollider>();
+            trigger.isTrigger = true;
+            trigger.center = Vector3.up * 0.5f;
+            trigger.size = new Vector3(3f, 1f, 3f);
+            go.AddComponent<OutbreakLaunchPad>().LaunchVelocity = launchPad.velocity;
+        }
+        var traps = new List<CoopMapTrap>();
+        int warningMaterial = data.materials.FindIndex(m => m.name == "glow_warm");
+        int activeMaterial = data.materials.FindIndex(m => m.name == "glow_red");
+        if (data.traps.Count > 0 && (warningMaterial < 0 || activeMaterial < 0))
+            throw new System.InvalidOperationException("Outbreak traps require glow_warm and glow_red materials.");
+        for (int i = 0; i < data.traps.Count; i++)
+        {
+            OfficeMapData.Trap trap = data.traps[i];
+            var root = new GameObject("Arc Trap (" + i + ")") { layer = gameObject.layer };
+            root.transform.SetParent(parent, false);
+            root.transform.position = trap.center;
+            GameObject warning = CreateTrapVisual(root.transform, "Warning", Get(warningMaterial));
+            GameObject active = CreateTrapVisual(root.transform, "Energized", Get(activeMaterial));
+            warning.SetActive(false);
+            active.SetActive(false);
+            traps.Add(new CoopMapTrap
+            {
+                bounds = new Bounds(trap.center, trap.size),
+                phaseOffsetTicks = trap.phaseOffsetTicks,
+                warningVisual = warning,
+                activeVisual = active,
+            });
+        }
         if (manager != null)
-            manager.SetCoopMap(doors, visuals, infected, data.workshops, data.hasArena ? data.arena : (Vector3?)null);
+            manager.SetCoopMap(doors, visuals, infected, traps, data.workshops, data.coolingTerminals,
+                data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
+                data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
+    }
+
+    private GameObject CreateTrapVisual(Transform parent, string name, Material material)
+    {
+        GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        visual.name = name;
+        visual.layer = gameObject.layer;
+        visual.transform.SetParent(parent, false);
+        visual.transform.localPosition = Vector3.down * 0.85f;
+        visual.transform.localScale = new Vector3(3.6f, 0.06f, 3.6f);
+        visual.GetComponent<Collider>().enabled = false;
+        visual.GetComponent<MeshRenderer>().sharedMaterial = material;
+        return visual;
     }
 
     #endregion

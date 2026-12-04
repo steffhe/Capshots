@@ -1,25 +1,10 @@
 #!/usr/bin/env python3
-"""Generates Containment 09, the Outbreak map: Assets/Resources/Maps/Containment 09.txt (and
-preview.png with --preview).
+"""Generates the ten-area, 140 x 120 m Containment 09 map and its top-down preview.
 
-A lunar research facility in a 3 x 3 grid of sections round a central Hub, where the squad spawns:
-
-    Research (NW)        Extraction (N)    Reactor (NE)
-    Containment A (W)    Hub               Containment B (E)
-    Cell Block A (SW)    Workshop (S)      Cell Block B (SE)
-
-The Hub, Workshop, both containment labs and both cell blocks are open from the start and make a
-loop. The Reactor (250 scrap) and Research (350 scrap, restores power: upgrades cost less) are behind
-scrap doors any survivor can unlock. Extraction is the boss arena: its three blast doors open when
-the first boss wave starts, which closes the north loop.
-
-The map is built from a small kit (kit.py: boxes that can turn about y, n-sided prisms and rings,
-stairs, decks, railings, pipes, beams), the facility's shell (architecture.py: panelled walls,
-framed openings and doors, ceilings, floors), props (props.py) and the nine rooms (rooms.py).
-validate.py checks it. Everything is written in the Office map format, built by OfficeMap when the
-scene loads, plus Outbreak lines: d (door), v (a box shown by a door's state, or moving with it),
-e (infected spawn, with the door that opens its section), w (Workshop terminal) and a (where
-Patient Zero lands).
+The facility layout lives in facility.py and uses kit.py and props.py. validate.py checks bounds,
+spawn points and progressive traversal. The map is written in OfficeMap's format plus Outbreak
+lines: d (door), v (door-state detail), e (infected spawn by door), w (Workshop terminal), q/r
+(Reactor objective), n (energy refill), j (launch pad) and a (Patient Zero's arena).
 
 Standard library only. Run from the repository root:
     python3 Tools/ContainmentMap/generate.py --preview
@@ -35,21 +20,29 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "MapPalette"))
 sys.path.insert(0, HERE)
 import palette as P  # noqa: E402
 import kit  # noqa: E402
-import architecture  # noqa: E402
-import rooms  # noqa: E402
+import facility  # noqa: E402
 import validate  # noqa: E402
-from kit import HALF, OPENING, f  # noqa: E402
+from kit import f  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "Assets", "Resources", "Maps", "Containment 09.txt")
 PREVIEW = os.path.join(HERE, "preview.png")
 
-# Door ids (bit in Manager.OpenDoors) and what opening them does
-REACTOR, RESEARCH, EXTRACTION = rooms.REACTOR, rooms.RESEARCH, rooms.EXTRACTION
+# Door ids (bits in Manager.OpenDoors) and what opening them does
 DOORS = {
-    REACTOR: (250, "route", "REACTOR"),
-    RESEARCH: (350, "power", "RESEARCH"),
-    EXTRACTION: (0, "boss", "EXTRACTION"),
+    1: (300, "route", "ENGINEERING"),
+    2: (300, "route", "CREW QUARTERS"),
+    3: (400, "route", "CENTRAL HUB"),
+    4: (600, "route", "RESEARCH LAB"),
+    5: (600, "route", "REACTOR"),
+    6: (750, "powered", "BIODOME"),
+    7: (750, "powered", "CARGO YARD"),
+    8: (900, "route", "OBSERVATORY"),
+    9: (0, "boss", "CONTAINMENT VAULT"),
+    10: (400, "powered", "LABORATORY ACCESS"),
+    11: (400, "powered", "REACTOR ACCESS"),
+    12: (300, "powered", "HUB TRANSIT"),
+    13: (900, "route", "OBSERVATORY EAST"),
 }
 
 
@@ -116,20 +109,11 @@ PREVIEW_SKIP = ("glow_", "pulse_")
 
 
 def layout():
-    architecture.DOOR_EFFECT.update({d: e for d, (_, e, _) in DOORS.items()})
-    rooms.layout()
-    architecture.shell(REACTOR, RESEARCH, EXTRACTION)
-    architecture.ceilings()
-    architecture.floors()
-    for axis, at, centre, width in (("x", -13, -6, 5), ("x", -13, 6, 5), ("x", 13, -6, 5), ("x", 13, 6, 5), ("z", -13, 0, 6),
-                                    ("z", -13, -26, 5), ("z", -13, 26, 5), ("x", -13, -26, 5), ("x", 13, -26, 5)):
-        architecture.threshold(axis, at, centre, width)
-    architecture.beams("conta", "z", (-26.5,))
-    architecture.beams("contb", "x", (-6.5, 6.5))
-    architecture.beams("cella", "x", (-26.5,))
-    architecture.beams("cellb", "z", (25.5,))
-    architecture.beams("workshop", "z", (-4.5, 4.5))
-    architecture.beams("research", "x", (22.0,))
+    facility.layout(DOORS)
+    validate.HALF = facility.X_HALF
+    validate.X_HALF = facility.X_HALF
+    validate.Z_HALF = facility.Z_HALF
+    validate.MAX_HEIGHT = facility.WALL_HEIGHT + 8.5
 
 
 # ---------------------------------------------------------------- preview
@@ -148,45 +132,50 @@ def write_png(path, width, height, pixels):
 
 def preview(path, scale=8):
     """Top down: what stands below the lintels, shaded by height"""
-    size = int((2 * HALF + 2) * scale)
-    pixels = bytearray(size * size * 3)
-    top = [-2.0] * (size * size)
+    width = int((2 * facility.X_HALF + 2) * scale)
+    height = int((2 * facility.Z_HALF + 2) * scale)
+    pixels = bytearray(width * height * 3)
+    top = [-2.0] * (width * height)
     shown = [b for b in kit.boxes if b.material != "-"] + [d for _, d in kit.doors]
     for b in sorted(shown, key=lambda b: b.y1):
-        if b.material.startswith(PREVIEW_SKIP) or b.y0 >= OPENING - 0.01:
+        if b.material.startswith(PREVIEW_SKIP) or b.y0 >= facility.OPENING_HEIGHT - 0.01:
             continue
         r, g, bl = MATERIALS[b.material][:3]
         shade = min(1.0, 0.72 + b.y1 * 0.06)
         colour = bytes(int(min(255, c * shade * 255)) for c in (r, g, bl))
-        for py in range(max(0, int((HALF + 1 - b.z1) * scale)), min(size, int(math.ceil((HALF + 1 - b.z0) * scale)))):
-            for px in range(max(0, int((b.x0 + HALF + 1) * scale)), min(size, int(math.ceil((b.x1 + HALF + 1) * scale)))):
-                i = py * size + px
-                if b.y1 >= top[i] and (not b.yaw or b.covers(px / scale - HALF - 1, HALF + 1 - py / scale)):
+        for py in range(max(0, int((facility.Z_HALF + 1 - b.z1) * scale)), min(height, int(math.ceil((facility.Z_HALF + 1 - b.z0) * scale)))):
+            for px in range(max(0, int((b.x0 + facility.X_HALF + 1) * scale)), min(width, int(math.ceil((b.x1 + facility.X_HALF + 1) * scale)))):
+                i = py * width + px
+                if b.y1 >= top[i] and (not b.yaw or b.covers(px / scale - facility.X_HALF - 1, facility.Z_HALF + 1 - py / scale)):
                     top[i] = b.y1
                     pixels[i * 3:i * 3 + 3] = colour
 
     def dot(x, z, colour, radius=5):
-        cx, cy = (x + HALF + 1) * scale, (HALF + 1 - z) * scale
+        cx, cy = (x + facility.X_HALF + 1) * scale, (facility.Z_HALF + 1 - z) * scale
         for py in range(int(cy - radius), int(cy + radius + 1)):
             for px in range(int(cx - radius), int(cx + radius + 1)):
                 d = math.hypot(px - cx, py - cy)
-                if 0 <= px < size and 0 <= py < size and d <= radius:
-                    pixels[(py * size + px) * 3:(py * size + px) * 3 + 3] = bytes((255, 255, 255) if d > radius - 1.5 else colour)
+                if 0 <= px < width and 0 <= py < height and d <= radius:
+                    pixels[(py * width + px) * 3:(py * width + px) * 3 + 3] = bytes((255, 255, 255) if d > radius - 1.5 else colour)
     for x, _, z, _ in kit.spawns:
         dot(x, z, (112, 203, 255))
     for x, _, z, d in kit.infected:
         dot(x, z, (255, 166, 108) if d == 0 else (180, 90, 60))
     for x, _, z in kit.workshops:
         dot(x, z, (117, 223, 202), 7)
+    for x, _, z in kit.cooling_terminals:
+        dot(x, z, (255, 190, 110), 6)
+    if kit.power_console is not None:
+        dot(kit.power_console[0], kit.power_console[2], (255, 100, 100), 7)
     for x, _, z in kit.arena:
         dot(x, z, (240, 140, 160), 8)
-    write_png(path, size, size, pixels)
+    write_png(path, width, height, pixels)
 
 
 # ---------------------------------------------------------------- output
 
 # The map view: outside the south-west corner, looking north-east across the Hub to the reactor and hangar
-CAMERA = (-36.0, 27.0, -58.0, 24.0, 32.0)
+CAMERA = (-78.0, 55.0, -92.0, 24.0, 38.0)
 
 
 def main():
@@ -206,6 +195,15 @@ def main():
     lines += ["s %s %s %s %s" % (f(x), f(y), f(z), f(yaw)) for x, y, z, yaw in kit.spawns]
     lines += ["e %s %s %s %d" % (f(x), f(y), f(z), d) for x, y, z, d in kit.infected]
     lines += ["w %s %s %s" % (f(x), f(y), f(z)) for x, y, z in kit.workshops]
+    lines += ["q %s %s %s" % (f(x), f(y), f(z)) for x, y, z in kit.cooling_terminals]
+    if kit.power_console is not None:
+        lines.append("r %s %s %s" % tuple(f(v) for v in kit.power_console))
+    if kit.ammo_station is not None:
+        lines.append("n %s %s %s" % tuple(f(v) for v in kit.ammo_station))
+    for position, velocity, landing in kit.launch_pads:
+        lines.append("j %s" % " ".join(f(v) for v in position + velocity + landing))
+    for center, size, phase in kit.traps:
+        lines.append("t %s %d" % (" ".join(f(v) for v in center + size), phase))
     for x, y, z in kit.arena:
         lines.append("a %s %s %s" % (f(x), f(y), f(z)))
     lines.append("c %s %s %s %s %s" % tuple(f(v) for v in CAMERA))

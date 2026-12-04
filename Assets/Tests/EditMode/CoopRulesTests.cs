@@ -237,7 +237,7 @@ public class CoopRulesTests
     [Test]
     public void DoorsOpenOnceAndCostScrap()
     {
-        byte open = 0;
+        ushort open = 0;
         Assert.IsTrue(CoopRules.IsDoorOpen(open, 0), "Sections behind no door are always open");
         Assert.IsFalse(CoopRules.IsDoorOpen(open, 1));
         Assert.IsFalse(CoopRules.CanBuyDoor(249, 250, open, 1));
@@ -249,6 +249,9 @@ public class CoopRulesTests
         Assert.IsFalse(CoopRules.CanBuyDoor(1000, 0, open, 3), "Blast doors aren't for sale");
         Assert.IsFalse(CoopRules.CanBuyDoor(1000, 100, open, CoopRules.MaxDoorId + 1));
         Assert.AreEqual(open, CoopRules.OpenDoor(open, CoopRules.MaxDoorId + 1));
+        open = CoopRules.OpenDoor(open, CoopRules.MaxDoorId);
+        Assert.IsTrue(CoopRules.IsDoorOpen(open, CoopRules.MaxDoorId), "the highest Containment door fits in the mask");
+        Assert.IsTrue(CoopRules.IsDoorOpen(open, 1), "opening a high-id door preserves earlier doors");
     }
 
     [Test]

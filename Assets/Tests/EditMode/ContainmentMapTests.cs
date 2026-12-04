@@ -1,15 +1,16 @@
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
 // Checks the generated Outbreak map Containment 09 (Assets/Resources/Maps/Containment 09.txt, from
-// Tools/ContainmentMap/generate.py): squad spawns in the Hub, infected spawns in every section, the
-// scrap and blast doors with the detail that follows them, the Workshop terminal, the boss's landing
-// point, and the turned boxes and door lines the format gained for it
+// Tools/ContainmentMap/generate.py): squad spawns in the Landing Bay, infected spawns in every section, the
+// scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals,
+// the boss's landing point, and the turned boxes and door lines the format gained for it
 public class ContainmentMapTests
 {
-    private const float Half = 40f;
-    private const float Hub = 13f;
+    private const float HalfX = 70f;
+    private const float HalfZ = 60f;
     private static OfficeMapData data;
 
     private static OfficeMapData Data
@@ -24,8 +25,8 @@ public class ContainmentMapTests
     private static void AssertStandsClear(Vector3 feetPosition, string what)
     {
         Vector3 p = feetPosition;
-        Assert.Less(Mathf.Abs(p.x), Half - 1f, what + " is outside the map");
-        Assert.Less(Mathf.Abs(p.z), Half - 1f, what + " is outside the map");
+        Assert.Less(Mathf.Abs(p.x), HalfX - 1f, what + " is outside the map");
+        Assert.Less(Mathf.Abs(p.z), HalfZ - 1f, what + " is outside the map");
         Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.max.y - p.y) < 0.01f
             && b.Bounds.min.x <= p.x && p.x <= b.Bounds.max.x && b.Bounds.min.z <= p.z && p.z <= b.Bounds.max.z), what + " stands on nothing");
         var player = new Bounds(new Vector3(p.x, p.y + 1.05f, p.z), new Vector3(1f, 1.9f, 1f));
@@ -34,14 +35,14 @@ public class ContainmentMapTests
     }
 
     [Test]
-    public void SquadSpawns_AreInTheHub_InTheClear()
+    public void SquadSpawns_AreInTheLandingBay_InTheClear()
     {
-        Assert.AreEqual(8, Data.spawns.Count);
+        Assert.AreEqual(4, Data.spawns.Count);
         Assert.IsTrue(Data.hasCamera);
         foreach (OfficeMapData.Spawn spawn in Data.spawns)
         {
-            Assert.Less(Mathf.Abs(spawn.position.x), Hub, "squad spawn outside the Hub");
-            Assert.Less(Mathf.Abs(spawn.position.z), Hub, "squad spawn outside the Hub");
+            Assert.Less(Mathf.Abs(spawn.position.x), 29f, "squad spawn outside the Landing Bay");
+            Assert.That(spawn.position.z, Is.InRange(-59f, -31f), "squad spawn outside the Landing Bay");
             AssertStandsClear(spawn.position - Vector3.up * 1.2f, "spawn at " + spawn.position);
         }
     }
@@ -54,7 +55,8 @@ public class ContainmentMapTests
         {
             AssertStandsClear(spawn.position - Vector3.up * 1.2f, "infected spawn at " + spawn.position);
             Assert.IsTrue(spawn.door == 0 || Data.doors.Exists(d => d.id == spawn.door), "infected spawn behind a door that doesn't exist");
-            Assert.IsFalse(Mathf.Abs(spawn.position.x) < Hub && Mathf.Abs(spawn.position.z) < Hub, "infected spawn in the Hub");
+            Assert.IsFalse(Mathf.Abs(spawn.position.x) < 29f && spawn.position.z > -29f && spawn.position.z < -1f,
+                "infected spawn in the Hub");
         }
         foreach (OfficeMapData.Door door in Data.doors)
             Assert.IsTrue(Data.infectedSpawns.Exists(s => s.door == door.id), "door " + door.id + " opens no spawns");
@@ -64,8 +66,13 @@ public class ContainmentMapTests
     public void Doors_AreForSaleOrForTheBoss_AndFitTheirIds()
     {
         Assert.IsTrue(Data.doors.Exists(d => d.effect == "route" && d.cost > 0), "a scrap door to more map");
-        Assert.IsTrue(Data.doors.Exists(d => d.effect == "power" && d.cost > 0), "the power door");
+        Assert.IsTrue(Data.doors.Exists(d => d.name == "RESEARCH LAB" && d.effect == "route" && d.cost > 0), "the Research route door");
+        Assert.IsTrue(Data.doors.Where(d => d.id == 6 || d.id == 7 || d.id == 10 || d.id == 11 || d.id == 12)
+            .All(d => d.effect == "powered"), "late areas and shortcuts require reactor power");
+        Assert.IsTrue(Data.doors.Exists(d => d.id == 8) && Data.doors.Exists(d => d.id == 13),
+            "Observatory entrances have separate door IDs");
         Assert.IsTrue(Data.doors.Exists(d => d.effect == "boss" && d.cost == 0), "the arena's blast doors");
+        Assert.AreEqual(13, Data.doors.ConvertAll(d => d.id).Distinct().Count(), "all thirteen route IDs are present");
         foreach (OfficeMapData.Door door in Data.doors)
         {
             Assert.That(door.id, Is.InRange(1, CoopRules.MaxDoorId));
@@ -80,12 +87,70 @@ public class ContainmentMapTests
     [Test]
     public void WorkshopAndArena_StandClear()
     {
-        Assert.AreEqual(1, Data.workshops.Count);
-        AssertStandsClear(Data.workshops[0], "the Workshop terminal");
+        Assert.AreEqual(5, Data.workshops.Count);
+        foreach (Vector3 workshop in Data.workshops)
+            AssertStandsClear(workshop, "a Workshop terminal");
+        Assert.IsTrue(Data.hasAmmoStation);
+        AssertStandsClear(Data.ammoStation, "the ammunition station");
         Assert.IsTrue(Data.hasArena);
         AssertStandsClear(Data.arena, "the boss's landing point");
         // The arena is behind the blast doors
-        Assert.Greater(Data.arena.z, Hub);
+        Assert.Greater(Data.arena.z, 30f);
+    }
+
+    [Test]
+    public void ReactorPowerObjective_HasThreeReachableCoolingTerminalsAndPowerLinkedVisuals()
+    {
+        Assert.AreEqual(3, Data.coolingTerminals.Count);
+        Assert.IsTrue(Data.hasPowerConsole);
+        foreach (Vector3 terminal in Data.coolingTerminals)
+        {
+            AssertStandsClear(terminal, "a Reactor cooling terminal");
+        }
+        Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == -1 && v.state == "open"), "restored-power visuals");
+        AssertStandsClear(Data.powerConsole, "the Reactor power console");
+        for (int id = -2; id >= -4; id--)
+        {
+            Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == id && v.state == "open"), "cooling terminal visual " + id);
+        }
+    }
+
+    [Test]
+    public void HubTraversal_HasCrawlTunnelJumpPadsAndOneWayDrops()
+    {
+        Assert.AreEqual(2, Data.launchPads.Count);
+        foreach (OfficeMapData.LaunchPad launchPad in Data.launchPads)
+        {
+            AssertStandsClear(launchPad.position, "a Hub launch pad");
+            AssertStandsClear(launchPad.landing, "a Hub launch-pad landing");
+            Assert.Greater(launchPad.velocity.y, 0f, "launch pads must propel players upward");
+            Assert.Greater(Vector3.Distance(launchPad.position, launchPad.landing), 10f,
+                "launch pads must bridge the catwalk gap");
+        }
+
+        Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.max.y + 2.5f) < 0.01f
+            && b.Bounds.min.x <= 22f && b.Bounds.max.x >= 22f
+            && b.Bounds.min.z <= -16f && b.Bounds.max.z >= -16f), "the lower tunnel floor");
+        Assert.IsTrue(Data.boxes.Exists(b => b.collider && Mathf.Abs(b.Bounds.min.y + 0.75f) < 0.01f
+            && b.Bounds.min.x <= 22f && b.Bounds.max.x >= 22f
+            && b.Bounds.min.z <= -16f && b.Bounds.max.z >= -16f), "the low tunnel ceiling");
+
+        AssertStandsClear(new Vector3(8.5f, 2.5f, -4.2f), "the catwalk drop");
+        AssertStandsClear(new Vector3(8.5f, 0f, -3.5f), "the catwalk drop landing");
+    }
+
+    [Test]
+    public void CargoYardArcTraps_AreClearAndBehindPoweredAccess()
+    {
+        Assert.AreEqual(3, Data.traps.Count);
+        Assert.IsTrue(Data.doors.Exists(d => d.id == 7 && d.effect == "powered"),
+            "the Cargo Yard and its traps require restored power");
+        CollectionAssert.AreEquivalent(new[] { 0, 106, 213 }, Data.traps.ConvertAll(t => t.phaseOffsetTicks));
+        foreach (OfficeMapData.Trap trap in Data.traps)
+        {
+            AssertStandsClear(new Vector3(trap.center.x, 0f, trap.center.z), "an arc trap");
+            Assert.AreEqual(new Vector3(4f, 1.8f, 4f), trap.size);
+        }
     }
 
     [Test]
@@ -93,7 +158,8 @@ public class ContainmentMapTests
     {
         foreach (OfficeMapData.DoorVisual visual in Data.doorVisuals)
         {
-            Assert.IsTrue(Data.doors.Exists(d => d.id == visual.door), "detail for a door that doesn't exist");
+            bool objectiveVisual = visual.door >= -4 && visual.door <= -1;
+            Assert.IsTrue(objectiveVisual || Data.doors.Exists(d => d.id == visual.door), "detail for a door or objective that doesn't exist");
             Assert.IsTrue(visual.state == "open" || visual.state == "closed" || visual.state == "leaf", "unknown door state " + visual.state);
             Assert.That(visual.material, Is.InRange(0, Data.materials.Count - 1));
         }
@@ -114,8 +180,9 @@ public class ContainmentMapTests
         foreach (OfficeMapData.Box box in Data.boxes)
         {
             Bounds b = box.Bounds;
-            Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x), Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)), Half + 1.6f, "box at " + box.center + " sticks out");
-            Assert.That(b.min.y, Is.GreaterThanOrEqualTo(-1.01f));
+            Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), HalfX + 1.6f, "box at " + box.center + " sticks out in x");
+            Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)), HalfZ + 1.6f, "box at " + box.center + " sticks out in z");
+            Assert.That(b.min.y, Is.GreaterThanOrEqualTo(-2.71f));
         }
     }
 
@@ -136,5 +203,18 @@ public class ContainmentMapTests
         Assert.AreEqual("closed", map.doorVisuals[0].state);
         Assert.AreEqual(1, map.doorVisuals[0].material);
         Assert.AreEqual(45f, map.doorVisuals[1].yaw);
+        OfficeMapData objective = OfficeMapData.Parse("q 1 0 2\nr 3 0 4\nn 5 0 6\nj -8 2.5 -10 13 8 0 8 2.5 -10\n" +
+                                                        "t 43 0.9 42 4 1.8 4 106\n");
+        Assert.AreEqual(new Vector3(1, 0, 2), objective.coolingTerminals[0]);
+        Assert.IsTrue(objective.hasPowerConsole);
+        Assert.AreEqual(new Vector3(3, 0, 4), objective.powerConsole);
+        Assert.IsTrue(objective.hasAmmoStation);
+        Assert.AreEqual(new Vector3(5, 0, 6), objective.ammoStation);
+        Assert.AreEqual(new Vector3(-8, 2.5f, -10), objective.launchPads[0].position);
+        Assert.AreEqual(new Vector3(13, 8, 0), objective.launchPads[0].velocity);
+        Assert.AreEqual(new Vector3(8, 2.5f, -10), objective.launchPads[0].landing);
+        Assert.AreEqual(new Vector3(43, 0.9f, 42), objective.traps[0].center);
+        Assert.AreEqual(new Vector3(4, 1.8f, 4), objective.traps[0].size);
+        Assert.AreEqual(106, objective.traps[0].phaseOffsetTicks);
     }
 }

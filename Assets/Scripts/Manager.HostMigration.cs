@@ -32,8 +32,12 @@ public partial class Manager
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
         public float coopPreparationLeft;
-        // Containment 09's opened doors (Manager.OpenDoors)
-        public byte coopDoors;
+        // Containment 09's opened doors and contributed Scrap (Manager.CoopMap.cs)
+        public ushort coopDoors;
+        public int[] coopDoorContributions;
+        public byte coopCoolingTerminals;
+        public bool coopPowerDefenseStarted, coopPowerRestored;
+        public int coopPowerDefenseTicks;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;

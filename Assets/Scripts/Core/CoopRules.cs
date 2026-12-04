@@ -74,8 +74,8 @@ public static class CoopRules
     public const float WorkshopReach = 4f;
     public const float ReachSlack = 1.5f;
     public const float PoweredCostScale = 0.8f;
-    // Door ids are bits of a byte (Manager.OpenDoors)
-    public const int MaxDoorId = 7;
+    // Door ids are bits of a ushort (Manager.OpenDoors)
+    public const int MaxDoorId = 13;
     // Infected entrances: never closer to a survivor than this; best from IdealNear to IdealFar away,
     // and out of every survivor's sight (worth more than any distance)
     public const float InfectedSpawnMinDistance = 4f;
@@ -141,12 +141,12 @@ public static class CoopRules
         return score + (seen ? 0f : InfectedSpawnHiddenBonus) + (jitter & 31) * 0.25f;
     }
 
-    public static bool IsDoorOpen(byte open, int door) => door <= 0 || (door <= MaxDoorId && (open & (1 << door)) != 0);
+    public static bool IsDoorOpen(ushort open, int door) => door <= 0 || (door <= MaxDoorId && (open & (1 << door)) != 0);
 
-    public static byte OpenDoor(byte open, int door) => door < 1 || door > MaxDoorId ? open : (byte)(open | (1 << door));
+    public static ushort OpenDoor(ushort open, int door) => door < 1 || door > MaxDoorId ? open : (ushort)(open | (1 << door));
 
     // A scrap door can be bought by a survivor who has the scrap, once
-    public static bool CanBuyDoor(int scrap, int cost, byte open, int door) =>
+    public static bool CanBuyDoor(int scrap, int cost, ushort open, int door) =>
         cost > 0 && door >= 1 && door <= MaxDoorId && !IsDoorOpen(open, door) && scrap >= cost;
 
     public static int Level(long packed, CoopUpgrade upgrade)

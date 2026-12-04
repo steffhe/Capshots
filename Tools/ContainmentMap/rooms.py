@@ -5,12 +5,15 @@ the door that opens their section; the Hub has none."""
 import math
 from kit import (Local, box, deco, glow, obox, ngon, ring, vertex, stairs, deck, railing, pipe, vpipe, ibeam,
                  column, stripes, chevron, state_box, state_obox, state_ngon, sign, clear_rect,
-                 spawns, infected, workshops, arena, SPAWN_LIFT, DECK, LOW, HALF)
+                 spawns, infected, workshops, cooling_terminals, arena, SPAWN_LIFT, DECK, LOW, HALF)
+import kit
 from props import (crate, crate_stack, console, server_row, lockers, lab_table, energy_cell, tank, drone_shell,
                    charging_rack, robot_arm, floor_arm, warning_panel, vent, debris, scorch, bay,
                    LAMP, WARM, MINT, RED_TEXT)
 
 REACTOR, RESEARCH, EXTRACTION = 1, 2, 3
+POWER_VISUAL = -1
+COOLING_VISUAL_START = -2
 
 
 def barrier(x, z, yaw, length=4.0, accent="glow_white", material="cover"):
@@ -105,15 +108,15 @@ def hub():
 
 
 def power_panel(x, z, yaw, y, text):
-    """A status board whose bar turns from emergency red to mint when Research's power is restored"""
+    """A status board whose bar turns from emergency red to mint when Reactor power is restored"""
     L = Local(x, z, yaw, y)
     L.clear(-1.5, 1.5, -0.5, 0.3)
     L.box("trim", -1.1, 1.1, 0, 0.9, 0, 0.06)
     L.box("dark_glass", -1.02, 1.02, 0.08, 0.82, 0.06, 0.08)
     for lx in (-0.9, 0.9):
         cx, cz = L.at(lx * 0.5, 0.095)
-        state_obox(RESEARCH, "closed", "glow_red", cx, y + 0.16, cz, 0.9, 0.08, 0.02, L.yaw)
-        state_obox(RESEARCH, "open", "glow_mint", cx, y + 0.16, cz, 0.9, 0.08, 0.02, L.yaw)
+        state_obox(POWER_VISUAL, "closed", "glow_red", cx, y + 0.16, cz, 0.9, 0.08, 0.02, L.yaw)
+        state_obox(POWER_VISUAL, "open", "glow_mint", cx, y + 0.16, cz, 0.9, 0.08, 0.02, L.yaw)
     L.sign(0, 0.52, 0.1, 0.26, LAMP, text)
 
 
@@ -338,9 +341,9 @@ def workshop():
     deco("dark_glass", -2.6, 2.6, 2.75, 4.15, -37.32, -37.26)
     glow("glow_mint", -2.5, 2.5, 2.8, 2.86, -37.26, -37.24)
     sign(0, 3.5, -37.2, 180, 0.8, MINT, "UPGRADES")
-    # The power indicator: discounts once Research's power is restored
-    state_box(RESEARCH, "closed", "glow_red", -1.2, 1.2, 4.0, 4.08, -37.26, -37.22)
-    state_box(RESEARCH, "open", "glow_mint", -1.2, 1.2, 4.0, 4.08, -37.26, -37.22)
+    # The power indicator: discounts once the Reactor is restored
+    state_box(POWER_VISUAL, "closed", "glow_red", -1.2, 1.2, 4.0, 4.08, -37.26, -37.22)
+    state_box(POWER_VISUAL, "open", "glow_mint", -1.2, 1.2, 4.0, 4.08, -37.26, -37.22)
     # The calibration cradle with a gun on it
     deco("frame", -1.6, 1.6, 1.3, 1.45, -37.3, -36.7, True)
     deco("trim", -1.4, 1.4, 1.45, 1.5, -37.25, -36.8)
@@ -450,6 +453,26 @@ def reactor():
     vent(21.5, HALF, 180, 3.3)
     vent(30.5, HALF, 180, 3.3)
     vent(HALF, 21.5, 270, 3.3)
+    # Three cooling stations feed the core. Their interaction anchors are in front of the consoles.
+    stations = (
+        (20.4, 17.0, 180, 20.4, 18.3),
+        (34.0, 23.5, 90, 32.7, 23.5),
+        (16.5, 30.0, 180, 16.5, 31.2),
+    )
+    for i, (x, z, yaw, px, pz) in enumerate(stations):
+        console(x, z, yaw, 2.2, "glow_red", "steel", low=False)
+        visual = COOLING_VISUAL_START - i
+        state_box(visual, "closed", "glow_red", x - 0.55, x + 0.55, 1.72, 1.78, z - 0.34, z - 0.3)
+        state_box(visual, "open", "glow_mint", x - 0.55, x + 0.55, 1.72, 1.78, z - 0.34, z - 0.3)
+        sign(x, 2.15, z - 0.7, 0, 0.2, WARM, "COOLING TERMINAL %d" % (i + 1))
+        cooling_terminals.append((px, 0, pz))
+    # Defend this console after all three cooling circuits are online.
+    console(cx, 17.0, 0, 3.2, "glow_red", "steel", low=False)
+    kit.power_console = (cx, 0, 15.8)
+    state_box(POWER_VISUAL, "closed", "glow_red", cx - 0.8, cx + 0.8, 2.52, 2.58, 16.55, 16.6)
+    state_box(POWER_VISUAL, "open", "glow_mint", cx - 0.8, cx + 0.8, 2.52, 2.58, 16.55, 16.6)
+    sign(cx, 2.6, 16.35, 0, 0.25, WARM, "REACTOR CONTROL")
+
     # Electrical cabinets and safety markings
     lockers(13.5, 32.5, 90, 6, "reactor", "HIGH VOLTAGE")
     for z in (30.6, 34.4):
@@ -475,8 +498,8 @@ def research():
     deco("trim", gx - 2.1, gx + 2.1, 4.4, 4.6, gz - 2.1, gz + 2.1, True)
     deco("research", gx - 1.6, gx + 1.6, 4.6, 5.4, gz - 1.6, gz + 1.6, True)
     deco("dark_glass", gx - 1.3, gx + 1.3, 1.2, 3.6, gz - 2.04, gz - 2.0)
-    state_box(RESEARCH, "open", "pulse_mint", gx - 1.15, gx + 1.15, 1.35, 3.45, gz - 2.07, gz - 2.04)
-    state_box(RESEARCH, "closed", "glow_red", gx - 0.6, gx + 0.6, 3.25, 3.4, gz - 2.07, gz - 2.04)
+    state_box(POWER_VISUAL, "open", "pulse_mint", gx - 1.15, gx + 1.15, 1.35, 3.45, gz - 2.07, gz - 2.04)
+    state_box(POWER_VISUAL, "closed", "glow_red", gx - 0.6, gx + 0.6, 3.25, 3.4, gz - 2.07, gz - 2.04)
     sign(gx, 4.0, gz - 2.12, 0, 0.3, LAMP, "GENERATOR")
     for s in (-1, 1):
         cx = gx + s * 4.2
@@ -486,17 +509,17 @@ def research():
         vpipe("steel", cx, gz, 5.3, 5.95, 0.3)
         for y in (1.2, 2.4, 3.6):
             ngon("trim", cx, gz, y - 0.06, y + 0.21, 1.46, 8, 22.5)
-            state_ngon(RESEARCH, "open", "pulse_mint", cx, gz, y, y + 0.15, 1.5, 8, 22.5)
-            state_ngon(RESEARCH, "closed", "trim", cx, gz, y, y + 0.15, 1.49, 8, 22.5)
+            state_ngon(POWER_VISUAL, "open", "pulse_mint", cx, gz, y, y + 0.15, 1.5, 8, 22.5)
+            state_ngon(POWER_VISUAL, "closed", "trim", cx, gz, y, y + 0.15, 1.49, 8, 22.5)
         box("frame", min(cx, gx) + (0 if s > 0 else 1.4), max(cx, gx) - (1.4 if s > 0 else 0), 1.0, 1.6, gz - 0.4, gz + 0.4)
     # Power conduits along the ceiling: dark until the power is back
     for axis, a0, a1, p in (("z", 13.5, gz - 2.0, -26.5), ("x", gx + 2.0, -13.5, 33.5)):
         pipe("steel", axis, a0, a1, p, 5.45, 0.22)
         if axis == "z":
-            state_box(RESEARCH, "open", "glow_mint", p - 0.05, p + 0.05, 5.18, 5.22, a0, a1)
-            state_box(RESEARCH, "closed", "glow_red", p - 0.05, p + 0.05, 5.18, 5.22, a0, a0 + 0.6)
+            state_box(POWER_VISUAL, "open", "glow_mint", p - 0.05, p + 0.05, 5.18, 5.22, a0, a1)
+            state_box(POWER_VISUAL, "closed", "glow_red", p - 0.05, p + 0.05, 5.18, 5.22, a0, a0 + 0.6)
         else:
-            state_box(RESEARCH, "open", "glow_mint", a0, a1, 5.18, 5.22, p - 0.05, p + 0.05)
+            state_box(POWER_VISUAL, "open", "glow_mint", a0, a1, 5.18, 5.22, p - 0.05, p + 0.05)
     # Server banks: one along the north wall, one free-standing row
     server_row(-24, -15, 39.5, 180, "glow_mint")
     server_row(-19.4, -15.4, 33.5, 180, "glow_mint")

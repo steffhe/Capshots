@@ -113,6 +113,16 @@ public class Weapon : NetworkBehaviour
     [Networked] private float Energy { get; set; }
     // The energy pool with Outbreak's Supercapacitor (CoopRules); maxEnergy everywhere else
     private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades);
+
+    internal bool CanRefillOutbreakEnergy => Energy < MaxEnergyNow;
+
+    internal void RefillOutbreakEnergy()
+    {
+        if (!HasStateAuthority) return;
+        Energy = MaxEnergyNow;
+        ReloadTimer = TickTimer.None;
+        ReloadQueued = false;
+    }
     private long CoopUpgrades => player != null ? player.Upgrades : 0;
     [Networked] private TickTimer RegenDelay { get; set; }
     // Running while the gun changes form

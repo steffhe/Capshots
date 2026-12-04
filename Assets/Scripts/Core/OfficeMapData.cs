@@ -8,8 +8,8 @@ using UnityEngine;
 // scene from it. Other generated maps use the same format; Containment 09 (Tools/ContainmentMap)
 // adds boxes turned about y (an optional yaw after a box's flags), slowly pulsing glow materials
 // ("pulse"), and Outbreak lines: scrap and blast doors, boxes shown by a door's state or moving with
-// it, infected spawns by section, Workshop terminals and the boss's landing point. Parsing lives
-// here, with no scene access, so the EditMode tests can check it.
+// it, infected spawns by section, Workshop and energy-refill terminals, Reactor cooling terminals and console, launch pads, and the
+// boss's landing point. Parsing lives here, with no scene access, so EditMode tests can check it.
 public class OfficeMapData
 {
     public enum MaterialKind { Opaque, Glass, Glow }
@@ -84,7 +84,7 @@ public class OfficeMapData
         public int team;
     }
 
-    // A door that blocks an opening until Outbreak opens it: bought with scrap ("route", "power") or
+    // A door that blocks an opening until Outbreak opens it: bought with scrap ("route", "powered", "power") or
     // opened by the first boss wave ("boss"). Boxes with the same id open together.
     public struct Door
     {
@@ -97,8 +97,8 @@ public class OfficeMapData
         public Bounds Bounds => new Bounds(center, size);
     }
 
-    // Detail that follows a door: shown only while it's closed ("closed") or open ("open"), or part of
-    // its moving leaf ("leaf"). No collider: the door block alone decides whether the way is open.
+    // Detail that follows door state, or an Outbreak objective state (negative id). No collider:
+    // door blocks alone decide whether a route is open.
     public struct DoorVisual
     {
         public int door;
@@ -116,11 +116,34 @@ public class OfficeMapData
         public int door;
     }
 
+    // A deterministic launch impulse and the intended landing point for an Outbreak traversal pad
+    public struct LaunchPad
+    {
+        public Vector3 position;
+        public Vector3 velocity;
+        public Vector3 landing;
+    }
+
+    // A periodically energized floor trap, gated by restored Outbreak power
+    public struct Trap
+    {
+        public Vector3 center, size;
+        public int phaseOffsetTicks;
+    }
+
     public readonly List<Door> doors = new List<Door>();
     public readonly List<DoorVisual> doorVisuals = new List<DoorVisual>();
     public readonly List<InfectedSpawn> infectedSpawns = new List<InfectedSpawn>();
+    public readonly List<LaunchPad> launchPads = new List<LaunchPad>();
+    public readonly List<Trap> traps = new List<Trap>();
     // Outbreak upgrade terminals: on a map with any, scrap upgrades are bought there
     public readonly List<Vector3> workshops = new List<Vector3>();
+    // Outbreak Reactor objective interaction points
+    public readonly List<Vector3> coolingTerminals = new List<Vector3>();
+    public bool hasPowerConsole;
+    public Vector3 powerConsole;
+    public bool hasAmmoStation;
+    public Vector3 ammoStation;
     public bool hasArena;
     // Where Patient Zero comes in
     public Vector3 arena;
@@ -244,6 +267,33 @@ public class OfficeMapData
                         break;
                     case "w":
                         data.workshops.Add(new Vector3(F(p[1]), F(p[2]), F(p[3])));
+                        break;
+                    case "q":
+                        data.coolingTerminals.Add(new Vector3(F(p[1]), F(p[2]), F(p[3])));
+                        break;
+                    case "r":
+                        data.hasPowerConsole = true;
+                        data.powerConsole = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                        break;
+                    case "n":
+                        data.hasAmmoStation = true;
+                        data.ammoStation = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                        break;
+                    case "j":
+                        data.launchPads.Add(new LaunchPad
+                        {
+                            position = new Vector3(F(p[1]), F(p[2]), F(p[3])),
+                            velocity = new Vector3(F(p[4]), F(p[5]), F(p[6])),
+                            landing = new Vector3(F(p[7]), F(p[8]), F(p[9])),
+                        });
+                        break;
+                    case "t":
+                        data.traps.Add(new Trap
+                        {
+                            center = new Vector3(F(p[1]), F(p[2]), F(p[3])),
+                            size = new Vector3(F(p[4]), F(p[5]), F(p[6])),
+                            phaseOffsetTicks = int.Parse(p[7], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                        });
                         break;
                     case "a":
                         data.hasArena = true;

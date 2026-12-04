@@ -221,14 +221,14 @@ public class Pause : MonoBehaviour
             upgradeButton = upgrade.gameObject;
         }
 
-        // Outbreak on Containment 09: the scrap door in reach (touch players have no Ready key)
+        // Outbreak on Containment 09: the nearby interaction (touch players have no Ready key)
         UnityEngine.UI.Button door = CopyMenuButton(buttons, "Unlock Door", resume.GetSiblingIndex() + 1, out doorLabel);
         if (door != null)
         {
             UITheme.StyleButton(door, UITheme.ButtonStyle.Primary, 20);
             door.onClick.AddListener(() =>
             {
-                if (Manager.Instance != null) Manager.Instance.UnlockPromptDoor();
+                if (Manager.Instance != null) Manager.Instance.InteractWithOutbreakPrompt();
                 if (paused) TogglePause();
             });
             doorButton = door.gameObject;
@@ -257,7 +257,7 @@ public class Pause : MonoBehaviour
         }
         bool canUpgrade = m != null && m.IsCoop && m.LocalUpgradeAvailable;
         if (upgradeButton != null && upgradeButton.activeSelf != canUpgrade) upgradeButton.SetActive(canUpgrade);
-        string doorText = m != null && m.IsCoop ? m.LocalDoorLabel : null;
+        string doorText = m != null && m.IsCoop ? m.LocalOutbreakActionLabel : null;
         if (doorButton != null && doorButton.activeSelf != (doorText != null)) doorButton.SetActive(doorText != null);
         if (doorText != null && doorLabel != null && doorLabel.text != doorText) doorLabel.text = doorText;
         bool canStart = inLobby && m.CanForceStart;
