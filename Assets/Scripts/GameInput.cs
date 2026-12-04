@@ -61,9 +61,12 @@ public static class GameInput
         Jump = Button("Jump", "<Keyboard>/space", "<Gamepad>/buttonSouth");
         Sprint = Button("Sprint", "<Keyboard>/leftShift", "<Gamepad>/leftStickPress");
         Sprint.AddBinding("<Keyboard>/rightShift", groups: KeyboardMouseGroup);
-        // In a browser, Ctrl+W closes the tab and a web page can't stop it, so crouch isn't on Ctrl there
-        Crouch = Button("Crouch", Browser.IsBrowser ? "<Keyboard>/z" : "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
-        Slide = Button("Slide", "<Keyboard>/c", "<Gamepad>/rightStickPress");
+        // Crouch also slides while sprinting (PlayerInputData). In a browser, Ctrl+W closes the tab and a
+        // web page can't stop it, so crouch is on C there; elsewhere on Ctrl, with C as well.
+        Crouch = Button("Crouch", Browser.IsBrowser ? "<Keyboard>/c" : "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
+        if (!Browser.IsBrowser) Crouch.AddBinding("<Keyboard>/c", groups: KeyboardMouseGroup);
+        // An extra slide-only button on a controller
+        Slide = Button("Slide", null, "<Gamepad>/rightStickPress");
         Reload = Button("Reload", "<Keyboard>/r", "<Gamepad>/buttonWest");
         Grenade = Button("Grenade", "<Keyboard>/g", "<Gamepad>/buttonNorth");
         Snatch = Button("Snatch", "<Keyboard>/v", "<Gamepad>/dpad/right");
@@ -89,8 +92,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("SNATCH / SHOVE", Snatch));
         Rebindable.Add(new KeyValuePair<string, InputAction>("JUMP", Jump));
         Rebindable.Add(new KeyValuePair<string, InputAction>("SPRINT", Sprint));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("CROUCH", Crouch));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("SLIDE", Slide));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("CROUCH / SLIDE", Crouch));
         Rebindable.Add(new KeyValuePair<string, InputAction>("WEAPON 1", Weapon1));
         Rebindable.Add(new KeyValuePair<string, InputAction>("WEAPON 2", Weapon2));
         Rebindable.Add(new KeyValuePair<string, InputAction>("WEAPON 3", Weapon3));

@@ -405,7 +405,7 @@ public class CustomizeMenu : MenuPanel
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
         for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
-        if (inMainMenu) MenuScenery.HatsTabSelected = currentTab == HatsTab;
+        if (inMainMenu) MenuScenery.CosmeticTabSelected = currentTab == HatsTab || currentTab == FacesTab;
         Refresh();
     }
 

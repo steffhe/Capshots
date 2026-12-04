@@ -34,7 +34,9 @@ public class MenuScenery : MonoBehaviour
     private Light sun, rim, fill;
     private float sunShadowStrength;
     private bool inspectingHat;
-    internal static bool HatsTabSelected { get; set; }
+    // Eases the camera between its drifting and still (inspecting) poses, so switching tabs doesn't jump
+    private float inspectBlend;
+    internal static bool CosmeticTabSelected { get; set; }
     private Quaternion modelRotation;
     private Vector3 modelPosition;
     private float modelYaw;
@@ -232,7 +234,7 @@ public class MenuScenery : MonoBehaviour
 
     private void Update()
     {
-        bool inspect = Turnable && HatsTabSelected;
+        bool inspect = Turnable && CosmeticTabSelected;
         if (inspect != inspectingHat)
         {
             inspectingHat = inspect;
@@ -256,7 +258,8 @@ public class MenuScenery : MonoBehaviour
         }
         lean = Vector2.Lerp(lean, mouse, 1f - Mathf.Exp(-dt * 2.5f));
         // Reduced motion: a still camera (no drift, lean or settle); the model still turns in Customize
-        float motion = GameSettings.ReducedMotion || inspectingHat ? 0f : 1f;
+        inspectBlend = Mathf.MoveTowards(inspectBlend, inspectingHat ? 1f : 0f, dt * 2.5f);
+        float motion = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, inspectBlend);
 
         // Ease in from a little further back as the menu opens
         fadeIn = Mathf.MoveTowards(fadeIn, 1f, dt * 0.6f);
@@ -333,7 +336,7 @@ public class MenuScenery : MonoBehaviour
     private void OnDestroy()
     {
         Turnable = false;
-        HatsTabSelected = false;
+        CosmeticTabSelected = false;
         if (sun != null) sun.shadowStrength = sunShadowStrength;
         GameSettings.StartingGunChanged -= HoldStartingGun;
         if (volume != null)

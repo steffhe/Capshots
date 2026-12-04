@@ -1,4 +1,4 @@
-// Menu-only Outbreak entry points: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves
+// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves
 // or Endless), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
@@ -21,65 +21,119 @@ public partial class Launcher
     private bool selectedCoopEndless;
     private int selectedCoopMap;
 
+    // The Outbreak tab: built in code on first open, a panel docked on the left like the create tab
+    // (DockLeft), with the run's options, host / solo / join and the player's records
+    private GameObject tabCoop;
+    private RectTransform coopPanel;
+    private Text coopRecordsText;
+    private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopHostButton;
+
     private void OpenCoop()
     {
         selectedCoopDifficulty = CoopDifficulty.Normal;
         selectedCoopEndless = false;
         selectedCoopMap = 0;
+        if (tabCoop == null) BuildCoopTab();
+        TabCloseAll();
+        tabCoop.SetActive(true);
         OutbreakRecords records = myProfile != null && myProfile.outbreak != null ? myProfile.outbreak : new OutbreakRecords();
-        MenuDialog dialog = null;
-        dialog = MenuDialog.Open("CO-OP / OUTBREAK",
-            "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES\n"
-            + $"BEST: NORMAL WAVE {records.bestWaveNormal}  ·  HARD WAVE {records.bestWaveHard}  ·  ENDLESS WAVE {records.bestEndlessWave}",
-            CoopHostLabel(), UITheme.ButtonStyle.Primary,
-            () => StartCoop(false, selectedCoopDifficulty, selectedCoopEndless, selectedCoopMap), "BACK");
-        Button map = null, difficulty = null, length = null;
-        map = UITheme.NewButton(dialog.Content, CoopMapLabel(), UITheme.ButtonStyle.Secondary, () =>
-        {
-            selectedCoopMap = (selectedCoopMap + 1) % coopMaps.GetLength(0);
-            RefreshCoopDialog(dialog, map, difficulty, length);
-        }, UITheme.MenuBodySize, 56f);
-        difficulty = UITheme.NewButton(dialog.Content, CoopDifficultyLabel(), UITheme.ButtonStyle.Secondary, () =>
-        {
-            selectedCoopDifficulty = selectedCoopDifficulty == CoopDifficulty.Normal ? CoopDifficulty.Hard : CoopDifficulty.Normal;
-            RefreshCoopDialog(dialog, map, difficulty, length);
-        }, UITheme.MenuBodySize, 56f);
-        length = UITheme.NewButton(dialog.Content, CoopLengthLabel(), UITheme.ButtonStyle.Secondary, () =>
-        {
-            selectedCoopEndless = !selectedCoopEndless;
-            RefreshCoopDialog(dialog, map, difficulty, length);
-        }, UITheme.MenuBodySize, 56f);
-        UITheme.NewButton(dialog.Content, "PLAY SOLO (OFFLINE)", UITheme.ButtonStyle.Secondary,
-            () =>
-            {
-                CoopDifficulty choice = selectedCoopDifficulty;
-                bool endless = selectedCoopEndless;
-                int mapChoice = selectedCoopMap;
-                dialog.Close();
-                StartCoop(true, choice, endless, mapChoice);
-            },
-            UITheme.MenuBodySize, 56f);
-        UITheme.NewButton(dialog.Content, "JOIN CO-OP / ROOM CODE", UITheme.ButtonStyle.Secondary,
-            () =>
-            {
-                dialog.Close();
-                TabOpenRooms();
-                browsingCoop = true;
-                if (roomList != null) OnRoomListUpdate(roomList);
-            }, UITheme.MenuBodySize, 56f);
+        coopRecordsText.text = $"BEST  ·  NORMAL WAVE {records.bestWaveNormal}  ·  HARD WAVE {records.bestWaveHard}  ·  ENDLESS WAVE {records.bestEndlessWave}";
+        RefreshCoopTab();
+        MenuNavigation.Focus(coopHostButton);
     }
 
-    private string CoopMapLabel() => $"MAP: {coopMaps[selectedCoopMap, 1].ToUpperInvariant()}";
-    private string CoopDifficultyLabel() => $"DIFFICULTY: {selectedCoopDifficulty.ToString().ToUpperInvariant()}";
-    private string CoopLengthLabel() => selectedCoopEndless ? "RUN: ENDLESS" : $"RUN: {WaveRules.FinalWave} WAVES";
+    private void BuildCoopTab()
+    {
+        Transform canvas = tabCreate.transform.parent;
+        tabCoop = new GameObject("TabCoop", typeof(RectTransform));
+        RectTransform root = (RectTransform)tabCoop.transform;
+        root.SetParent(canvas, false);
+        root.SetSiblingIndex(tabCreate.transform.GetSiblingIndex() + 1);
+        root.anchorMin = Vector2.zero;
+        root.anchorMax = Vector2.one;
+        root.offsetMin = root.offsetMax = Vector2.zero;
+
+        const float width = 620f;
+        Image panel = UITheme.NewImage("Outbreak Setup", root, UITheme.Panel, UITheme.PanelRadius);
+        coopPanel = panel.rectTransform;
+        coopPanel.sizeDelta = new Vector2(width + CreatePadding * 2f, 400f);
+        MakeDockedPanel(coopPanel);
+        VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.spacing = UITheme.Space2;
+        stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
+        stack.childAlignment = TextAnchor.UpperLeft;
+        stack.childControlWidth = stack.childControlHeight = true;
+        stack.childForceExpandWidth = true;
+        stack.childForceExpandHeight = false;
+        ContentSizeFitter fit = panel.gameObject.AddComponent<ContentSizeFitter>();
+        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        Text title = UITheme.NewText("Title", coopPanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        title.text = "CO-OP / OUTBREAK";
+        UITheme.Size(title, 44f);
+        Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        blurb.text = "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES";
+        UITheme.Size(blurb, 20f);
+        coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+        UITheme.Size(coopRecordsText, 20f);
+
+        CoopCaption("RUN");
+        coopMapButton = CoopSelector(() =>
+        {
+            selectedCoopMap = (selectedCoopMap + 1) % coopMaps.GetLength(0);
+            RefreshCoopTab();
+        });
+        coopDifficultyButton = CoopSelector(() =>
+        {
+            selectedCoopDifficulty = selectedCoopDifficulty == CoopDifficulty.Normal ? CoopDifficulty.Hard : CoopDifficulty.Normal;
+            RefreshCoopTab();
+        });
+        coopLengthButton = CoopSelector(() =>
+        {
+            selectedCoopEndless = !selectedCoopEndless;
+            RefreshCoopTab();
+        });
+
+        CoopCaption("PLAY");
+        coopHostButton = UITheme.NewButton(coopPanel, CoopHostLabel(), UITheme.ButtonStyle.Primary,
+            () => StartCoop(false, selectedCoopDifficulty, selectedCoopEndless, selectedCoopMap), 22, 56f);
+        UITheme.NewButton(coopPanel, "PLAY SOLO (OFFLINE)", UITheme.ButtonStyle.Secondary,
+            () => StartCoop(true, selectedCoopDifficulty, selectedCoopEndless, selectedCoopMap), UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(coopPanel, "JOIN CO-OP / ROOM CODE", UITheme.ButtonStyle.Secondary, () =>
+        {
+            TabOpenRooms();
+            browsingCoop = true;
+            if (roomList != null) OnRoomListUpdate(roomList);
+        }, UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(coopPanel, "BACK", UITheme.ButtonStyle.Ghost, TabOpenMain, UITheme.MenuBodySize, 48f);
+        tabCoop.SetActive(false);
+    }
+
+    private void CoopCaption(string caption)
+    {
+        Text text = UITheme.NewText(caption, coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
+        UITheme.SectionHeader(text, caption);
+        UITheme.Size(text, 26f);
+    }
+
+    private Button CoopSelector(UnityEngine.Events.UnityAction onClick)
+    {
+        Button button = UITheme.NewButton(coopPanel, "", UITheme.ButtonStyle.Secondary, onClick, UITheme.MenuBodySize, 52f);
+        UITheme.StyleSelector(button);
+        return button;
+    }
+
+    private string CoopMapLabel() => UITheme.Option("MAP", coopMaps[selectedCoopMap, 1].ToUpperInvariant());
+    private string CoopDifficultyLabel() => UITheme.Option("DIFFICULTY", selectedCoopDifficulty.ToString().ToUpperInvariant());
+    private string CoopLengthLabel() => UITheme.Option("RUN", selectedCoopEndless ? "ENDLESS" : $"{WaveRules.FinalWave} WAVES");
     private string CoopHostLabel() => $"HOST {selectedCoopDifficulty.ToString().ToUpperInvariant()}{(selectedCoopEndless ? " ENDLESS" : "")} OUTBREAK";
 
-    private void RefreshCoopDialog(MenuDialog dialog, Button map, Button difficulty, Button length)
+    private void RefreshCoopTab()
     {
-        SetButtonText(map, CoopMapLabel());
-        SetButtonText(difficulty, CoopDifficultyLabel());
-        SetButtonText(length, CoopLengthLabel());
-        if (dialog != null) SetButtonText(dialog.Confirm, CoopHostLabel());
+        SetButtonText(coopMapButton, CoopMapLabel());
+        SetButtonText(coopDifficultyButton, CoopDifficultyLabel());
+        SetButtonText(coopLengthButton, CoopLengthLabel());
+        SetButtonText(coopHostButton, CoopHostLabel());
     }
 
     private static void SetButtonText(Button button, string text)

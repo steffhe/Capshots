@@ -214,14 +214,14 @@ public partial class Launcher
         shownScreen = -2;
     }
 
-    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms or create tab
+    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms, create or co-op tab
     private int MenuScreen()
     {
         if (welcome != null || LoadingScreen.Visible) return -1;
         if (customizeMenu != null && customizeMenu.IsOpen) return 1;
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
         if (tabMain != null && tabMain.activeSelf) return 0;
-        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf)) return 3;
+        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf) || (tabCoop != null && tabCoop.activeSelf)) return 3;
         return -1;
     }
 
@@ -499,6 +499,7 @@ public partial class Launcher
 
         if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
+        if (coopPanel != null && tabCoop.activeInHierarchy) DockLeft(coopPanel);
 
         // The rejoin offer runs out while the menu is open
         if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);

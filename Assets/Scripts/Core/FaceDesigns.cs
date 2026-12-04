@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // How a drone is feeling, which changes its face for a moment (or, for Tired, while it lasts):
-// Hurt when hit, Happy after a kill, Tired while badly hurt
-public enum FaceMood { Normal, Hurt, Happy, Tired }
+// Hurt when hit, Surprised when hit out of the blue at full health, Happy after a kill, Tired while
+// badly hurt. Only a look, never saved or sent; new moods go at the end all the same.
+public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised }
 
 // What a face shape is drawn in: the eyes' glow, the face screen's own dark (to cut into a glowing
 // shape), or the pink of a blush
@@ -219,6 +220,15 @@ public static class FaceDesigns
             Mouth(b, face, mood);
         }
 
+        // The faces drawn whole by their own methods keep their normal look when surprised, with a
+        // glowing "!" popping up in the screen's upper corner
+        if (mood == FaceMood.Surprised && IsDrawnWhole(face))
+        {
+            b.Group(0.55f, 0.1f, false, 0f);
+            b.Bar(0f, 0.04f, 0.05f, 0.13f);
+            b.Oval(0f, -0.07f, 0.05f, 0.05f);
+        }
+
         // Pink cheeks under the eyes, in every mood
         if (Faces.HasCheeks(face))
         {
@@ -230,6 +240,9 @@ public static class FaceDesigns
         }
         return b.shapes;
     }
+
+    private static bool IsDrawnWhole(int face) => face == Faces.Shades || face == Faces.Scanner || face == Faces.Dizzy
+        || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle;
 
     // One eye (and what goes with it: a brow, a floating twinkle) of the faces with two
     private static void TwoEyed(Builder b, int face, FaceMood mood, float side)
@@ -298,6 +311,39 @@ public static class FaceDesigns
                     // Smiling closed eyes; the happy face's own smile gets wider
                     b.Group(x, -0.02f, true);
                     b.Chevron(face == Faces.Happy ? 1.15f : dots);
+                    return;
+            }
+        }
+
+        if (mood == FaceMood.Surprised)
+        {
+            // Startled: eyes popped wide open
+            switch (face)
+            {
+                case Faces.Hearts:
+                    b.Group(x, -0.03f, false);
+                    b.Heart(1.15f);
+                    return;
+                case Faces.Stars:
+                    b.Group(x, -0.04f, false);
+                    b.StarEye(1.1f);
+                    return;
+                case Faces.Dots:
+                    b.Group(x, -0.02f, false);
+                    b.Oval(0f, 0f, 0.15f, 0.16f);
+                    return;
+                case Faces.Angry:
+                    // The brows fly up and the cut eyes open round
+                    b.Group(x, -0.07f, false);
+                    b.Oval(0f, 0f, 0.23f, 0.28f);
+                    Brow(b, side, 0.2f, -0.07f, -12f);
+                    return;
+                default:
+                    // A glowing ring round a small glowing pupil
+                    b.Group(x, -0.05f, false);
+                    b.Oval(0f, 0f, 0.24f, 0.34f);
+                    b.DarkOval(0f, 0f, 0.17f, 0.27f);
+                    b.Oval(0f, 0f, 0.07f, 0.09f, 2, 0f, 1.1f);
                     return;
             }
         }
@@ -418,12 +464,13 @@ public static class FaceDesigns
                 // A smirk up to one side
                 b.Bar(0.02f, 0.01f, 0.045f, 0.16f, 78f);
             }
+            else if (mood == FaceMood.Surprised) b.Oh();
             else b.Frown();
         }
         else if (face == Faces.Dots)
         {
             b.MouthGroup(-0.25f);
-            if (mood == FaceMood.Hurt) b.Oh();
+            if (mood == FaceMood.Hurt || mood == FaceMood.Surprised) b.Oh();
             else if (mood == FaceMood.Happy) b.Smile(1.2f);
             else b.Bar(0f, 0f, 0.035f, mood == FaceMood.Tired ? 0.1f : 0.14f, 90f);
         }
@@ -431,6 +478,12 @@ public static class FaceDesigns
         {
             b.MouthGroup(-0.3f);
             b.Smile();
+        }
+        else if (mood == FaceMood.Surprised)
+        {
+            // Every other two-eyed face gasps
+            b.MouthGroup(-0.33f);
+            b.Oh();
         }
     }
 
@@ -455,6 +508,11 @@ public static class FaceDesigns
                 b.Line(new Vector2(-0.34f, -0.08f), new Vector2(-0.12f, 0.02f), 0.09f);
                 b.Line(new Vector2(-0.12f, 0.02f), new Vector2(0.12f, 0.02f), 0.09f);
                 b.Line(new Vector2(0.12f, 0.02f), new Vector2(0.34f, -0.08f), 0.09f);
+                break;
+            case FaceMood.Surprised:
+                // The bar flares tall
+                b.Group(0f, -0.06f, false);
+                b.Bar(0f, 0f, 0.2f, 0.6f, 90f);
                 break;
             case FaceMood.Tired:
                 // Dimmed to a thin, lower line
@@ -484,6 +542,14 @@ public static class FaceDesigns
                 // One big smiling closed eye
                 b.Group(0f, -0.04f, true);
                 b.Chevron(1.9f, 0.02f, 0.085f);
+                break;
+            case FaceMood.Surprised:
+                // The lens wide open, its iris shrunk to a pinprick
+                b.Group(0f, -0.07f, false, 0.55f);
+                b.Oval(0f, 0f, 0.48f, 0.48f);
+                b.DarkOval(0f, 0f, 0.38f, 0.38f);
+                b.Oval(0f, 0f, 0.14f, 0.14f, 2, 0f, 0.85f);
+                b.DarkOval(0f, 0f, 0.05f, 0.05f, 3, 1.1f);
                 break;
             case FaceMood.Tired:
                 // The lens half shut: flattened and low, under a heavy lid, its iris sunk low

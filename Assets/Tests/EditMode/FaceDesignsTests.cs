@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class FaceDesignsTests
 {
-    private static readonly FaceMood[] Moods = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired };
+    private static readonly FaceMood[] Moods = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised };
 
     private static IEnumerable<TestCaseData> Every()
     {
@@ -117,7 +117,7 @@ public class FaceDesignsTests
         for (int face = 0; face < Faces.Count; face++)
         {
             int normal = FaceDesigns.Design(face, FaceMood.Normal, false).Count;
-            foreach (FaceMood mood in new[] { FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired })
+            foreach (FaceMood mood in new[] { FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised })
             {
                 List<FaceShape> a = FaceDesigns.Design(face, FaceMood.Normal, false), b = FaceDesigns.Design(face, mood, false);
                 bool same = a.Count == b.Count;
