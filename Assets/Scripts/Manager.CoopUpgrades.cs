@@ -1,7 +1,7 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
 // boss free picks, Chain Reaction bursts, upgrade effects on damage against infected and the one solo
-// self-revive. Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
+// self-revive (drone modification stations and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
 // Workshop terminal on maps that have one, Manager.CoopMap.cs), scrap and
 // chain feedback, and saved Outbreak records and challenges. Scrap and upgrades live in PlayerStats, so
 // they follow rejoining and host migration; chain and multi-kill windows are host-local and restart.
@@ -45,6 +45,7 @@ public partial class Manager
         stats.Revives = 0;
         stats.Downs = 0;
         stats.ScrapEarned = 0;
+        stats.Mods = 0;
     }
 
     // The run upgrades of a player (0 outside Outbreak). Read by Player and Weapon in prediction too:
@@ -53,6 +54,13 @@ public partial class Manager
     {
         if (!IsCoop || Object == null || !Object.IsValid) return 0;
         return Stats.TryGet(player, out PlayerStats stats) ? stats.Upgrades : 0;
+    }
+
+    // The station modifications of a player (StationRules; 0 outside Outbreak), read the same way
+    public int CoopModsOf(PlayerRef player)
+    {
+        if (!IsCoop || Object == null || !Object.IsValid) return 0;
+        return Stats.TryGet(player, out PlayerStats stats) ? stats.Mods : 0;
     }
 
     public bool CanSelfRevive => IsCoop && Object != null && Object.IsValid && Stats.Count == 1 && !SoloReviveUsed;
@@ -126,13 +134,15 @@ public partial class Manager
     }
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
-    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, out int chain)
+    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain)
     {
         chain = 0;
         if (!Stats.TryGet(attacker, out PlayerStats stats)) return 0;
         coopStreaks.TryGetValue(attacker, out CoopStreak streak);
         float since = streak.lastTick == 0 ? float.MaxValue : (Runner.Tick.Raw - streak.lastTick) * Runner.DeltaTime;
-        streak.chain = CoopRules.NextChain(streak.chain, since, capshot);
+        if (!keepChain)
+            streak.chain = CoopRules.NextChain(streak.chain, since, capshot,
+                CoopRules.ChainWindow + StationRules.ChainWindowBonus(stats.Mods));
         streak.multi = CoopRules.NextMultiKill(streak.multi, since);
         streak.lastTick = Runner.Tick.Raw;
         coopStreaks[attacker] = streak;
@@ -165,7 +175,7 @@ public partial class Manager
     private void ChainReaction(PlayerRef attacker, Vector3 position)
     {
         RPC_ChainBurst(position);
-        float radius = CoopRules.ChainReactionRadius;
+        float radius = CoopRules.ChainReactionRadius + StationRules.BurstRadiusBonus(CoopModsOf(attacker));
         InfectedDrone[] nearby = InfectedDrone.All.ToArray();
         foreach (InfectedDrone enemy in nearby)
         {
@@ -176,9 +186,11 @@ public partial class Manager
         }
     }
 
-    // Host: damage against infected after the attacker's upgrades
-    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage)
+    // Host: damage against infected after the attacker's upgrades and stations (Cap Amplifier on gun
+    // capshots, the Overcharger's sustained machine gun fire)
+    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot)
     {
+        damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
         if (packed == 0) return damage;
         CoopUpgrade? form = null;
@@ -254,7 +266,7 @@ public partial class Manager
                 : "PRESS " + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready));
             ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
-        if (available && promptDoor == null && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+        if (available && promptDoor == null && promptStation == null && promptTrap == null && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
     // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.

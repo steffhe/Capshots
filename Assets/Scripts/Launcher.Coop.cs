@@ -1,5 +1,5 @@
-// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves
-// or Endless), a four-player online lobby or offline solo, and the player's Outbreak records.
+// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves,
+// 20 on Containment 09, or Endless), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -125,7 +125,7 @@ public partial class Launcher
 
     private string CoopMapLabel() => UITheme.Option("MAP", coopMaps[selectedCoopMap, 1].ToUpperInvariant());
     private string CoopDifficultyLabel() => UITheme.Option("DIFFICULTY", selectedCoopDifficulty.ToString().ToUpperInvariant());
-    private string CoopLengthLabel() => UITheme.Option("RUN", selectedCoopEndless ? "ENDLESS" : $"{WaveRules.FinalWave} WAVES");
+    private string CoopLengthLabel() => UITheme.Option("RUN", selectedCoopEndless ? "ENDLESS" : $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES");
     private string CoopHostLabel() => $"HOST {selectedCoopDifficulty.ToString().ToUpperInvariant()}{(selectedCoopEndless ? " ENDLESS" : "")} OUTBREAK";
 
     private void RefreshCoopTab()

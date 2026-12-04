@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 // in rings out to 900 m (fine near the station, coarse far away), flat just under the station's
 // deck, rolling further out, pitted with craters and rising to ridges at the horizon. Grey regolith
 // with a generated grain texture. Seeded, so it is the same every time; scenery only (no collider,
-// so bots' navigation and shots ignore it), local on every peer.
+// so bots' navigation and shots ignore it), local on every peer. A map with rooms below ground
+// (Containment 09) leaves a rectangle under itself out of the mesh, so the surface doesn't cover its pits.
 public static class MoonSurface
 {
     private const float Inner = 25f, Outer = 900f;
@@ -23,8 +24,9 @@ public static class MoonSurface
 
     public static void Build(Scene scene) => Build(scene, Vector3.zero);
 
-    // Centred on position instead of the station's origin (the main menu's backdrop, MenuStation)
-    public static GameObject Build(Scene scene, Vector3 position)
+    // Centred on position instead of the station's origin (the main menu's backdrop, MenuStation);
+    // quads wholly inside |x| < hole.x and |z| < hole.y are left out
+    public static GameObject Build(Scene scene, Vector3 position, Vector2 hole = default)
     {
         Crater[] craters = MakeCraters();
 
@@ -44,19 +46,21 @@ public static class MoonSurface
             }
         }
 
-        int[] triangles = new int[Rings * Segments * 6];
-        int t = 0;
+        var triangles = new System.Collections.Generic.List<int>(Rings * Segments * 6);
         for (int ring = 0; ring < Rings; ring++)
         {
             for (int s = 0; s < Segments; s++)
             {
                 int a = ring * columns + s, b = a + 1, c = a + columns, d = c + 1;
-                triangles[t++] = a; triangles[t++] = b; triangles[t++] = c;
-                triangles[t++] = b; triangles[t++] = d; triangles[t++] = c;
+                if (InHole(vertices[a], hole) && InHole(vertices[b], hole) && InHole(vertices[c], hole) && InHole(vertices[d], hole))
+                    continue;
+                triangles.Add(a); triangles.Add(b); triangles.Add(c);
+                triangles.Add(b); triangles.Add(d); triangles.Add(c);
             }
         }
 
-        Mesh mesh = new Mesh { name = "Moon Surface", vertices = vertices, uv = uvs, triangles = triangles };
+        Mesh mesh = new Mesh { name = "Moon Surface", vertices = vertices, uv = uvs };
+        mesh.SetTriangles(triangles, 0);
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         mesh.UploadMeshData(true);
@@ -71,6 +75,8 @@ public static class MoonSurface
         go.transform.position = position;
         return go;
     }
+
+    private static bool InHole(Vector3 v, Vector2 hole) => Mathf.Abs(v.x) < hole.x && Mathf.Abs(v.z) < hole.y;
 
     private static float Height(float x, float z, Crater[] craters)
     {

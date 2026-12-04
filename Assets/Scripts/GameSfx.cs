@@ -3,8 +3,9 @@ using UnityEngine;
 
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
-// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors and
-// restored power, and the loading screen's loop.
+// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors,
+// restored power, modification stations and electrical arcs, the loading screen's loop, and Containment
+// 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere).
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
 // PlayAt places a sound in the world with the same soft fall-off as PlayerSounds' foley, scaled to a
 // chosen range. Clips are made on first use, so no audio files need to be imported.
@@ -177,7 +178,7 @@ public static class GameSfx
             () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
-            () => Leave, () => ReadyOn, () => ReadyOff, () => Award,
+            () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
         };
         foreach (System.Func<AudioClip> make in all)
         {
@@ -192,7 +193,9 @@ public static class GameSfx
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
-    private static AudioClip doorOpen, powerRestored;
+    private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
+    private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
+    private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
 
     // Match flow
     public static AudioClip Tick => tick ??= Make("Countdown Tick", 0.07f, t => Tone(t, 1250f) * Decay(t, 70f) + Tone(t, 2500f) * Decay(t, 140f) * 0.3f);
@@ -336,6 +339,20 @@ public static class GameSfx
         float hum = (Buzz(t, 50f + 70f * rise * rise, 0.4f) * 0.5f + Tone(t, 2f * (50f + 70f * rise * rise)) * 0.2f) * rise * Mathf.Clamp01((1.4f - t) / 0.5f);
         return hum + Note(t, 0.72f, 880f, 7f) + Note(t, 0.86f, 1318.5f, 5f);
     });
+    // An Outbreak station installing a modification: a charging hum under a rising four-note arpeggio
+    // (played pitched per station)
+    public static AudioClip StationInstall => stationInstall ??= Make("Station Install", 0.75f, t =>
+    {
+        float hum = Buzz(t, 90f + 60f * Mathf.Clamp01(t / 0.4f), 0.35f) * 0.25f * Mathf.Clamp01((0.75f - t) / 0.3f);
+        return hum + Note(t, 0f, 523.25f, 18f) * 0.7f + Note(t, 0.07f, 659.25f, 16f) * 0.7f
+            + Note(t, 0.14f, 783.99f, 12f) * 0.75f + Note(t, 0.22f, 1046.5f, 6f) * 0.8f;
+    });
+    // An electrical arc: a crackle of filtered noise over a buzzing snap (Overcharger arcs, arc traps)
+    public static AudioClip ArcZap => arcZap ??= MakeNoisy("Arc Zap", 0.32f, 73, (t, n, f) =>
+    {
+        float crackle = f.Band(n, 0.35f, 0.1f) * 3f * Decay(t, 14f) * (0.6f + 0.4f * Mathf.Sign(Tone(t, 61f)));
+        return crackle + Buzz(t, 140f, 0.5f) * 0.45f * Decay(t, 18f) + Tone(t, 2400f) * 0.15f * Decay(t, 60f);
+    });
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {
         float v = 0f;
@@ -357,6 +374,90 @@ public static class GameSfx
         float pad = Tone(t, 110f) * 0.35f + Tone(t, 110.25f) * 0.25f + Tone(t, 164.75f) * 0.2f + Tone(t, 220f) * 0.18f + Tone(t, 261.75f) * 0.14f * (0.5f + 0.5f * Tone(t, 0.25f)) + Tone(t, 329.5f) * 0.1f * (0.5f - 0.5f * Tone(t, 0.25f));
         return pad * breathe;
     }, edges: false);
+
+    // Containment 09's facility PA: a three-note public-address chime before the announcement
+    public static AudioClip PaChime => paChime ??= Make("PA Chime", 1.5f, t =>
+        Note(t, 0f, 659.25f, 3.5f) + Note(t, 0.28f, 523.25f, 3.5f) + Note(t, 0.56f, 392f, 2.5f));
+
+    // A Containment 09 area's background loop by kind (a "z" line's sound), or null for none. Four
+    // seconds each; every tone fits whole cycles into that, and the noise is crossfaded round the loop.
+    public static AudioClip Ambience(string kind)
+    {
+        if (string.IsNullOrEmpty(kind)) return null;
+        if (ambience.TryGetValue(kind, out AudioClip clip)) return clip;
+        const float L = 4f;
+        switch (kind)
+        {
+            // Wind moaning through an empty hangar, a hull creak now and then
+            case "hangar":
+                clip = MakeLoop("Ambience Hangar", L, 81, (t, n, f) =>
+                    f.Band(n, 0.012f, 0.002f) * 7f * (0.6f + 0.4f * Tone(t, 0.25f))
+                    + Buzz(t, 73.5f, 0.3f) * 0.12f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
+                break;
+            // A humming workshop with a press clanking every second
+            case "machinery":
+                clip = MakeLoop("Ambience Machinery", L, 82, (t, n, f) =>
+                    Buzz(t, 50f, 0.5f) * 0.25f + f.Band(n, 0.08f, 0.01f) * 1.5f + Thump(t % 1f, 0f, 0.55f)
+                    + Tone(t % 1f, 1760f) * Decay(t % 1f, 40f) * 0.12f);
+                break;
+            // Quiet ventilation and a faint mains hum
+            case "quarters":
+                clip = MakeLoop("Ambience Quarters", L, 83, (t, n, f) =>
+                    f.Low(n, 0.03f) * 2.2f * (0.85f + 0.15f * Tone(t, 0.5f)) + Tone(t, 60f) * 0.08f);
+                break;
+            // Air handlers and a terminal chirping
+            case "hub":
+                clip = MakeLoop("Ambience Hub", L, 84, (t, n, f) =>
+                    f.Band(n, 0.05f, 0.006f) * 2f + Tone(t, 120f) * 0.1f
+                    + Beep(t, 1.2f, 0.06f, 1320f) * 0.25f + Beep(t, 1.32f, 0.06f, 1760f) * 0.2f);
+                break;
+            // Bubbling tanks under an uneasy, beating high tone
+            case "labs":
+                clip = MakeLoop("Ambience Labs", L, 85, (t, n, f) =>
+                    f.Band(n, 0.2f, 0.05f) * 2.5f * Mathf.Max(0f, Tone(t, 3f)) * Mathf.Max(0f, Tone(t, 0.75f))
+                    + (Tone(t, 440f) + Tone(t, 443.25f)) * 0.07f + Tone(t, 110f) * 0.12f);
+                break;
+            // The core's deep, throbbing hum
+            case "reactor":
+                clip = MakeLoop("Ambience Reactor", L, 86, (t, n, f) =>
+                    Buzz(t, 55f, 0.6f) * 0.45f * (0.65f + 0.35f * Tone(t, 1f)) + Tone(t, 110f) * 0.15f
+                    + f.Band(n, 0.02f, 0.003f) * 5f);
+                break;
+            // Damp air, dripping and insects in the infected plants
+            case "biodome":
+                clip = MakeLoop("Ambience Biodome", L, 87, (t, n, f) =>
+                {
+                    float drip = 0f;
+                    foreach (float at in Drips)
+                        drip += t >= at ? Tone(t - at, 1400f + 600f * Decay(t - at, 30f)) * Decay(t - at, 35f) * 0.3f : 0f;
+                    float insects = Tone(t, 4200f) * 0.04f * Mathf.Max(0f, Tone(t, 12f)) * (0.5f + 0.5f * Tone(t, 0.5f));
+                    return f.Low(n, 0.02f) * 2f + drip + insects;
+                });
+                break;
+            // Cold lunar wind with a thin whistle
+            case "cargo":
+                clip = MakeLoop("Ambience Cargo", L, 88, (t, n, f) =>
+                    f.Band(n, 0.04f, 0.004f) * 4f * (0.55f + 0.45f * Tone(t, 0.25f))
+                    + Tone(t, 880f) * 0.04f * (0.5f + 0.5f * Tone(t, 0.5f)));
+                break;
+            // A clean, shimmering pad under the dome
+            case "observatory":
+                clip = MakeLoop("Ambience Observatory", L, 89, (t, n, f) =>
+                    (Tone(t, 523.25f) * (0.5f + 0.5f * Tone(t, 0.25f)) + Tone(t, 659.25f) * (0.5f - 0.5f * Tone(t, 0.25f))
+                    + Tone(t, 783.75f) * 0.6f + Tone(t, 261.75f) * 0.8f) * 0.15f + f.Low(n, 0.01f) * 0.5f);
+                break;
+            // A sour, beating drone with a slow heartbeat
+            case "vault":
+                clip = MakeLoop("Ambience Vault", L, 90, (t, n, f) =>
+                    (Buzz(t, 41.25f, 0.5f) + Buzz(t, 43.5f, 0.5f)) * 0.3f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
+                    + f.Band(n, 0.015f, 0.003f) * 4f);
+                break;
+            default:
+                return null;
+        }
+        ambience[kind] = clip;
+        return clip;
+    }
 
     #endregion
 
@@ -406,6 +507,37 @@ public static class GameSfx
         }
         AudioClip clip = AudioClip.Create(name, samples, 1, Rate, false);
         clip.SetData(data, 0);
+        return clip;
+    }
+
+    // A seamless loop for sounds with noise in: made half a second longer, with that tail faded into
+    // the head, so the end runs on into the start without a click
+    private static AudioClip MakeLoop(string name, float length, int seed, System.Func<float, float, Filters, float> wave)
+    {
+        int samples = Mathf.CeilToInt(length * Rate), fade = Rate / 2;
+        float[] data = new float[samples + fade];
+        System.Random rng = new System.Random(seed);
+        Filters filters = new Filters();
+        for (int i = 0; i < data.Length; i++)
+        {
+            float noise = (float)rng.NextDouble() * 2f - 1f;
+            data[i] = (float)System.Math.Tanh(wave((float)i / Rate % length, noise, filters));
+        }
+        float peak = 0f;
+        float[] loop = new float[samples];
+        for (int i = 0; i < samples; i++)
+        {
+            float w = i < fade ? (float)i / fade : 1f;
+            loop[i] = i < fade ? data[i] * w + data[samples + i] * (1f - w) : data[i];
+            peak = Mathf.Max(peak, Mathf.Abs(loop[i]));
+        }
+        if (peak > 0f)
+        {
+            float gain = 0.9f / peak;
+            for (int i = 0; i < samples; i++) loop[i] *= gain;
+        }
+        AudioClip clip = AudioClip.Create(name, samples, 1, Rate, false);
+        clip.SetData(loop, 0);
         return clip;
     }
 

@@ -213,6 +213,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Hard)
             : CoopDifficulty.Normal;
         OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0;
+        OutbreakFinalWave = WaveRules.FinalWaveFor(NetworkSession.MapName(properties));
         // A match needs some way to end
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;
         // Gun Game always ends at the top of the ladder (and maybe on time as well)

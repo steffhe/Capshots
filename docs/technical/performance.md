@@ -22,6 +22,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - URP Forward rendering (`Assets/Settings/ForwardRenderer.asset`, `m_RenderingMode: 0`): with one sun and a few short-lived effect lights, Forward+'s per-pixel light clusters cost more on WebGL than they save.
 
 - **Synthesized audio is made off the hot path:** `GameSfx.Prewarm` makes the match's effect clips one a frame when the map loads; `TensionMusic` is built and mixed in slices during the warmup (`MatchMusic.PrepareTension`), so the final minute never stalls on it; the menu and victory loops were already built a step a frame.
+- **Containment 09 moods without lights:** area moods are ambient and fog changes (`ContainmentAtmosphere`), not real-time lights; moving machinery is about 25 merged meshes with no shadows or colliders, and the ambience loops are made once when the map is built.
 - **Warp lights capped:** at most two `WarpFlash` point lights at once (everyone warps in together at the match start).
 
 ## Input latency (verified by reading the code; not measured)

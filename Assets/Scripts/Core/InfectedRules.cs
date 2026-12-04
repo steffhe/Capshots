@@ -1,6 +1,7 @@
 // Pure Outbreak enemy definitions, difficulty scaling, deterministic wave composition, the boss
-// (Patient Zero, every fifth wave, with breakable armour), the Overloader and Corruptor, and Endless
-// scaling past the standard final wave.
+// (Patient Zero, every fifth wave, with breakable armour), the Overloader and Corruptor, tougher waves
+// after Containment 09's containment failure (Reactor power restored), and Endless scaling past the
+// standard final wave.
 using System;
 using System.Collections.Generic;
 
@@ -225,11 +226,17 @@ public static class InfectedRules
         return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
     }
 
-    public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty)
+    // Containment failure (waves that start with Reactor power restored): kinds arrive this many waves
+    // early and the roll leans this far towards the dangerous ones
+    public const int PoweredUnlockWaves = 3;
+    public const int PoweredRollBoost = 10;
+
+    public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false)
     {
         int remaining = WaveRules.Budget(wave, survivors);
         if (difficulty == CoopDifficulty.Hard) remaining = (int)Math.Ceiling(remaining * 1.25f);
 
+        int tier = powered ? wave + PoweredUnlockWaves : wave;
         List<InfectedKind> composition = new List<InfectedKind>();
         // A boss wave opens with Patient Zero and brings half the usual escort
         if (IsBossWave(wave))
@@ -241,13 +248,14 @@ public static class InfectedRules
         {
             int spawnIndex = composition.Count;
             int roll = (wave * 31 + survivors * 13 + spawnIndex * 37) % 100;
+            if (powered) roll = Math.Min(99, roll + PoweredRollBoost);
             InfectedKind kind = InfectedKind.Standard;
             // New kinds take rolls that fall back to what earlier waves already had
-            if (roll >= 95 && wave >= Definition(InfectedKind.Corruptor).UnlockWave) kind = InfectedKind.Corruptor;
-            else if (roll >= 90 && wave >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
-            else if (roll >= 82 && wave >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
-            else if (roll >= 75 && wave >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
-            else if (roll >= 50 && wave >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
+            if (roll >= 95 && tier >= Definition(InfectedKind.Corruptor).UnlockWave) kind = InfectedKind.Corruptor;
+            else if (roll >= 90 && tier >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
+            else if (roll >= 82 && tier >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
+            else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
+            else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
 
             int cost = Definition(kind).ThreatCost;
             if (cost > remaining)

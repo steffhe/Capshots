@@ -19,11 +19,16 @@ public class Player : NetworkBehaviour, IDamageTarget
     public float jumpForce;
     public int maxHealth;
     public int CombatMaxHealth => MaxHealthNow;
-    // Maximum health with Outbreak's Reinforced Shell (CoopRules); maxHealth everywhere else
-    public int MaxHealthNow => manager != null && manager.IsCoop && !IsBot ? CoopRules.MaxHealth(maxHealth, Upgrades) : maxHealth;
+    // Maximum health with Outbreak's Reinforced Shell (CoopRules) and Shield+ station (StationRules);
+    // maxHealth everywhere else
+    public int MaxHealthNow => manager != null && manager.IsCoop && !IsBot
+        ? StationRules.MaxHealth(CoopRules.MaxHealth(maxHealth, Upgrades), Mods)
+        : maxHealth;
     // This drone's Outbreak run upgrades (0 outside Outbreak): networked in Manager.Stats, so the
     // owner's prediction and the host agree
     public long Upgrades => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopUpgradesOf(Owner) : 0;
+    // This drone's Outbreak station modifications (StationRules; 0 outside Outbreak), networked the same way
+    public int Mods => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopModsOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
     public GameObject cameraParent;
@@ -629,6 +634,8 @@ public class Player : NetworkBehaviour, IDamageTarget
     private const float ReviveRange = 3f;
     private const float ReviveDuration = 3f;
     private const float BleedOutDuration = 20f;
+    // The Reboot station lengthens it
+    private float BleedOutSecondsNow => BleedOutDuration * StationRules.BleedOutScale(Mods);
 
     internal bool HasDownedAllyInRange()
     {
@@ -682,7 +689,7 @@ public class Player : NetworkBehaviour, IDamageTarget
                 || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
             if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
             {
-                float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades);
+                float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades) * StationRules.ReviveTimeScale(player.Mods);
                 if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
                 reviveSeconds = seconds;
                 reviver = player.Owner;
@@ -730,7 +737,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         Downed = false;
         DownedTimer = TickTimer.None;
         ReviveProgress = 0f;
-        Health = Mathf.Max(1, MaxHealthNow / 2);
+        Health = Mathf.Max(1, Mathf.RoundToInt(MaxHealthNow * StationRules.RevivedHealthShare(Mods)));
         if (manager != null) manager.PlayerRevived(Owner, reviver);
     }
 
@@ -789,7 +796,8 @@ public class Player : NetworkBehaviour, IDamageTarget
         Vector3 velocity = Velocity;
         // Heavier guns, and aiming, slow you down
         long upgrades = Upgrades;
-        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades);
+        int mods = Mods;
+        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades) * StationRules.SpeedScale(mods);
 
         //Crouching (standing up only where there's room)
         if (isCrouching)
@@ -847,10 +855,10 @@ public class Player : NetworkBehaviour, IDamageTarget
             // Carry the sprint's actual travel direction into the slide, even during a turn.
             Vector2 entryDirection = horizontal.magnitude > crouchSpeed ? horizontal.normalized : wish;
             SlideDirection = new Vector3(entryDirection.x, 0f, entryDirection.y);
-            SlideTimer = TickTimer.CreateFromSeconds(Runner, lengthOfSlide * CoopRules.SlideLengthScale(upgrades));
+            SlideTimer = TickTimer.CreateFromSeconds(Runner, lengthOfSlide * CoopRules.SlideLengthScale(upgrades) * StationRules.SlideLengthScale(mods));
             if (!Crouched) SetCrouch(true);
             // A burst: at least the slide's own speed (with this gun), or faster if already going faster
-            float slideStart = speed * slideModifier * LegacyStep * gunMultiplier * CoopRules.SlideSpeedScale(upgrades);
+            float slideStart = speed * slideModifier * LegacyStep * gunMultiplier * CoopRules.SlideSpeedScale(upgrades) * StationRules.SlideSpeedScale(mods);
             horizontal = entryDirection * Mathf.Max(horizontal.magnitude, slideStart);
         }
 
@@ -925,6 +933,7 @@ public class Player : NetworkBehaviour, IDamageTarget
 
     private OutbreakLaunchPad FindLaunchPad()
     {
+        if (manager != null && !manager.LaunchPadsPowered) return null;
         Vector3 feet = transform.position + Vector3.up * bodyBottom;
         int count = Physics.OverlapSphereNonAlloc(feet + Vector3.up * 0.3f, 0.8f, launchPadOverlaps,
             WorldMask, QueryTriggerInteraction.Collide);
@@ -1399,7 +1408,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             prompt = $"HOLD {key} TO SELF-REVIVE  ·  ONCE PER RUN";
         }
         else prompt = "HANG ON  ·  A SQUADMATE CAN REVIVE YOU";
-        FeedbackUI.Downed(DownedTimeLeft, BleedOutDuration, ReviveProgress, prompt);
+        FeedbackUI.Downed(DownedTimeLeft, BleedOutSecondsNow, ReviveProgress, prompt);
     }
 
     void RefreshHealthBar()
@@ -1470,7 +1479,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             }
             damage = maxHealth;
         }
-        RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay);
+        RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay * StationRules.RegenDelayScale(Mods));
         RegenBuffer = 0f;
         Health = Mathf.Max(0, Health - damage);
 
@@ -1501,7 +1510,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager != null && manager.CoopCombatActive && !bleedingOut && CanBeRevived())
         {
             Downed = true;
-            DownedTimer = TickTimer.CreateFromSeconds(Runner, BleedOutDuration);
+            DownedTimer = TickTimer.CreateFromSeconds(Runner, BleedOutSecondsNow);
             ReviveProgress = 0f;
             ReviveTargetActor = -1;
             Sliding = false;

@@ -56,6 +56,11 @@ public static class CoopRules
     public const int SnatchScrap = 30;
     public const int EliteScrap = 50;
     public const int BossScrap = 150;
+    // Containment 09's door economy also pays for damage (one Scrap per this much health taken off an
+    // infected) and for objectives (to every player in the run)
+    public const int DamageScrapHealth = 100;
+    public const int CoolingTerminalScrap = 100;
+    public const int PowerRestoredScrap = 300;
     public const int MultiKillBonus = 10;
     public const int MaxMultiKillBonus = 30;
     public const float MultiKillWindow = 1.5f;
@@ -215,11 +220,12 @@ public static class CoopRules
 
     private static int Weight(UpgradeRarity rarity) => rarity == UpgradeRarity.Epic ? 1 : rarity == UpgradeRarity.Rare ? 3 : 6;
 
-    // A capshot elimination inside the window extends the chain; any other elimination breaks it
-    public static int NextChain(int chain, float secondsSinceLastKill, bool capshot)
+    // A capshot elimination inside the window (ChainWindow, plus the Cap Amplifier's bonus) extends the
+    // chain; any other elimination breaks it
+    public static int NextChain(int chain, float secondsSinceLastKill, bool capshot, float window = ChainWindow)
     {
         if (!capshot) return 0;
-        return chain > 0 && secondsSinceLastKill <= ChainWindow ? chain + 1 : 1;
+        return chain > 0 && secondsSinceLastKill <= window ? chain + 1 : 1;
     }
 
     public static int ChainMultiplier(int chain) => Math.Max(1, Math.Min(MaxChainMultiplier, chain));
@@ -227,6 +233,12 @@ public static class CoopRules
     public static int NextMultiKill(int count, float secondsSinceLastKill)
     {
         return count > 0 && secondsSinceLastKill <= MultiKillWindow ? count + 1 : 1;
+    }
+
+    // Scrap for a hit: the health steps it crosses, so an enemy pays the same in total however it's hit
+    public static int DamageScrap(int healthBefore, int healthAfter)
+    {
+        return Math.Max(0, Math.Max(0, healthBefore) / DamageScrapHealth - Math.Max(0, healthAfter) / DamageScrapHealth);
     }
 
     public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel || kind == InfectedKind.Corruptor;

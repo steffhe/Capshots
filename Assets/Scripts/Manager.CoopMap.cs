@@ -1,7 +1,10 @@
 // Outbreak on sectioned maps (Containment 09, built by OfficeMap, which hands the layout over in
-// SetCoopMap): team-funded scrap doors, blast doors that open when the first boss wave starts,
-// infected coming in only at spawn points in open sections, Patient Zero landing in the boss arena,
-// Workshop terminals, a weapon-energy refill, the Reactor cooling/defense objective and powered arc traps.
+// SetCoopMap): team-funded scrap doors (with Scrap for damage and objectives), blast doors that open
+// when the first boss wave starts, infected coming in only at spawn points in open sections, Patient
+// Zero landing in the boss arena, Workshop terminals, a weapon-energy refill, the Reactor
+// cooling/defense objective and what restored power switches on: powered doors, arc traps, launch
+// pads and the containment failure's tougher waves. Stations, the Weapon Overcharger and bought trap
+// discharges are in Manager.CoopStations.cs.
 // Host validates and owns progress; networked objective and door state is carried through migration.
 // Everyone follows synced door blocks, prompts and power indicators. A door's collider goes the
 // moment it opens; its sinking animation and sounds, and the objective visuals, are cosmetic.
@@ -31,6 +34,9 @@ public class CoopMapDoor
     public const string PoweredEffect = "powered";
     public const int PowerVisualId = -1;
     public const int CoolingVisualStartId = -2;
+    // Containment 09's spreading corruption: shown ("open") from infection stage 1, 2 and 3
+    // (AtmosphereRules.InfectionStage) for ids -10, -11 and -12
+    public const int InfectionVisualStartId = -10;
 }
 
 // Detail shown while a door is closed (status lights, emergency power) or once it's open
@@ -52,6 +58,8 @@ public class CoopMapTrap
 {
     public Bounds bounds;
     public int phaseOffsetTicks;
+    // Only discharges once bought (Manager.CoopStations.cs); otherwise on its periodic cycle too
+    public bool paidOnly;
     public GameObject warningVisual;
     public GameObject activeVisual;
 }
@@ -104,6 +112,7 @@ public partial class Manager
     private ushort appliedDoors;
     private byte appliedCoolingTerminals;
     private bool appliedPowerRestored;
+    private int appliedInfectionStage;
     private bool coopMapStateApplied;
     private CoopMapDoor promptDoor;
     private byte? promptCoolingTerminal;
@@ -112,15 +121,19 @@ public partial class Manager
     private Text coopPrompt;
 
     public bool HasWorkshop => coopWorkshops.Count > 0;
+    // The map sells doors: damage and objectives pay Scrap too (CoopRules.DamageScrap)
+    private bool hasScrapDoors;
+    private readonly List<PlayerRef> scrapRecipients = new List<PlayerRef>();
     private bool HasReactorPowerSystem =>
         coopCoolingTerminals.Count == RequiredCoolingTerminals && coopPowerConsole.HasValue;
 
     internal void SetCoopMap(List<CoopMapDoor> doors, List<CoopMapDoorVisual> visuals, List<CoopMapSpawn> infected,
-        List<CoopMapTrap> traps, List<Vector3> workshops, List<Vector3> coolingTerminals, Vector3? powerConsole,
+        List<CoopMapTrap> traps, List<CoopMapStation> stations, List<Vector3> workshops, List<Vector3> coolingTerminals, Vector3? powerConsole,
         Vector3? ammoStation, Vector3? arena)
     {
         coopDoors.Clear();
         coopDoors.AddRange(doors);
+        hasScrapDoors = coopDoors.Exists(door => door.ForSale);
         coopDoorVisuals.Clear();
         coopDoorVisuals.AddRange(visuals);
         coopDoorsShown = false;
@@ -128,6 +141,7 @@ public partial class Manager
         coopInfectedSpawns.AddRange(infected);
         coopTraps.Clear();
         coopTraps.AddRange(traps);
+        SetCoopStations(stations);
         coopWorkshops.Clear();
         coopWorkshops.AddRange(workshops);
         coopCoolingTerminals.Clear();
@@ -157,6 +171,9 @@ public partial class Manager
         }
     }
 
+    // Launch pads run on Reactor power where the map has it
+    public bool LaunchPadsPowered => !HasReactorPowerSystem || PowerRestored;
+
     private byte RequiredCoolingMask => (byte)((1 << coopCoolingTerminals.Count) - 1);
     private int ReactorDefenseTicksRequired => Mathf.CeilToInt(ReactorDefenseSeconds / Runner.DeltaTime);
     private int ReactorDefenseSecondsRemaining => Mathf.CeilToInt(
@@ -182,6 +199,7 @@ public partial class Manager
         ProcessCoopDoorRequests();
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
+        ProcessCoopStationRequests();
         if (State != GameState.Playing || CoopMigrationPaused || !HasReactorPowerSystem
             || PowerRestored || !PowerDefenseStarted) return;
 
@@ -215,20 +233,27 @@ public partial class Manager
         {
             CoopPowerRestored = true;
             PowerConsoleContested = false;
+            AwardTeamScrap(CoopRules.PowerRestoredScrap);
             RPC_ReactorPowerRestored();
         }
     }
 
     // Traps use the shared simulation tick for phase, so the warning and discharge match on every peer.
-    // Only the host applies damage; no trigger callbacks or local timers decide gameplay.
+    // Only the host applies damage; no trigger callbacks or local timers decide gameplay. A bought trap
+    // (Manager.CoopStations.cs) discharges every TrapBoostPeriodTicks instead, harder against infected;
+    // a paid-only trap discharges only then.
     private void TickCoopTraps()
     {
-        if (!HasStateAuthority || !Runner.IsForward || State != GameState.Playing || CoopMigrationPaused
-            || OutbreakPhase != CoopPhase.WaveActive || !PowerRestored) return;
+        if (!HasStateAuthority || !Runner.IsForward || State != GameState.Playing || CoopMigrationPaused) return;
+        TickCoopTrapTimers();
+        if (OutbreakPhase != CoopPhase.WaveActive || !PowerRestored) return;
 
-        foreach (CoopMapTrap trap in coopTraps)
+        for (int i = 0; i < coopTraps.Count; i++)
         {
-            if (TrapPhase(trap) != TrapWarningTicks) continue;
+            CoopMapTrap trap = coopTraps[i];
+            bool boosted = TrapBoosted(i);
+            if (boosted ? Runner.Tick.Raw % StationRules.TrapBoostPeriodTicks != 0
+                : trap.paidOnly || TrapPhase(trap) != TrapWarningTicks) continue;
             foreach (Player player in Player.All)
             {
                 if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned
@@ -236,10 +261,11 @@ public partial class Manager
                 player.TakeDamage(TrapPlayerDamage, PlayerRef.None, TrapWeaponName, false,
                     default, default, trap.bounds.center);
             }
-            foreach (InfectedDrone infected in InfectedDrone.All)
+            int infectedDamage = boosted ? StationRules.TrapBoostInfectedDamage : TrapInfectedDamage;
+            foreach (InfectedDrone infected in InfectedDrone.All.ToArray())
             {
                 if (infected == null || infected.IsDead || !trap.bounds.Contains(infected.transform.position)) continue;
-                infected.TakeDamage(TrapInfectedDamage, PlayerRef.None, TrapWeaponName, false,
+                infected.TakeDamage(infectedDamage, PlayerRef.None, TrapWeaponName, false,
                     default, default, trap.bounds.center);
             }
         }
@@ -255,11 +281,25 @@ public partial class Manager
     {
         bool live = State == GameState.Playing && !CoopMigrationPaused
             && OutbreakPhase == CoopPhase.WaveActive && PowerRestored;
-        foreach (CoopMapTrap trap in coopTraps)
+        if (trapWasActive.Length != coopTraps.Count) trapWasActive = new bool[coopTraps.Count];
+        for (int i = 0; i < coopTraps.Count; i++)
         {
-            int phase = TrapPhase(trap);
-            bool warning = live && phase < TrapWarningTicks;
-            bool active = live && phase >= TrapWarningTicks && phase < TrapWarningTicks + TrapActiveTicks;
+            CoopMapTrap trap = coopTraps[i];
+            bool warning, active;
+            if (live && TrapBoosted(i))
+            {
+                // Bought: a crackling discharge every TrapBoostPeriodTicks, armed in between
+                active = Runner.Tick.Raw % StationRules.TrapBoostPeriodTicks < TrapBoostActiveTicks;
+                warning = !active;
+                if (active && !trapWasActive[i]) GameSfx.PlayAt(GameSfx.ArcZap, trap.bounds.center, 0.6f, 30f, Random.Range(0.85f, 1.1f));
+            }
+            else
+            {
+                int phase = TrapPhase(trap);
+                warning = live && !trap.paidOnly && phase < TrapWarningTicks;
+                active = live && !trap.paidOnly && phase >= TrapWarningTicks && phase < TrapWarningTicks + TrapActiveTicks;
+            }
+            trapWasActive[i] = active;
             if (trap.warningVisual != null && trap.warningVisual.activeSelf != warning)
                 trap.warningVisual.SetActive(warning);
             if (trap.activeVisual != null && trap.activeVisual.activeSelf != active)
@@ -290,9 +330,35 @@ public partial class Manager
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
             CoolingTerminalsActivated |= (byte)(1 << action.terminal);
+            AwardTeamScrap(CoopRules.CoolingTerminalScrap);
             RPC_CoolingTerminalActivated(action.terminal, CoolingTerminalsActivated);
         }
         pendingPowerRequests.Clear();
+    }
+
+    // Host: an objective's Scrap, to every player in the run
+    private void AwardTeamScrap(int scrap)
+    {
+        scrapRecipients.Clear();
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats) scrapRecipients.Add(entry.Key);
+        foreach (PlayerRef player in scrapRecipients)
+        {
+            if (!Stats.TryGet(player, out PlayerStats stats)) continue;
+            stats.Scrap += scrap;
+            stats.ScrapEarned += scrap;
+            Stats.Set(player, stats);
+        }
+    }
+
+    // Host, from InfectedDrone.TakeDamage: Scrap for the health a survivor's hit took off
+    internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter)
+    {
+        if (!hasScrapDoors || !HasStateAuthority) return;
+        int scrap = CoopRules.DamageScrap(healthBefore, healthAfter);
+        if (scrap <= 0 || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        stats.Scrap += scrap;
+        stats.ScrapEarned += scrap;
+        Stats.Set(attacker, stats);
     }
 
     private void ProcessCoopAmmoRequests()
@@ -417,7 +483,9 @@ public partial class Manager
         bool doorsChanged = !coopMapStateApplied || appliedDoors != OpenDoors;
         byte terminals = CoolingTerminalsActivated;
         bool powered = PowerRestored;
-        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered) return;
+        int infection = AtmosphereRules.InfectionStage(OutbreakWave);
+        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered
+            && appliedInfectionStage == infection) return;
         ushort open = OpenDoors;
         ushort cued = 0;
         if (doorsChanged)
@@ -468,6 +536,9 @@ public partial class Manager
                 int terminal = CoopMapDoor.CoolingVisualStartId - visual.id;
                 isOpen = (terminals & (1 << terminal)) != 0;
             }
+            else if (visual.id <= CoopMapDoor.InfectionVisualStartId
+                && visual.id > CoopMapDoor.InfectionVisualStartId - AtmosphereRules.MaxInfectionStage)
+                isOpen = infection >= CoopMapDoor.InfectionVisualStartId - visual.id + 1;
             else isOpen = CoopRules.IsDoorOpen(open, visual.id);
             bool show = isOpen == visual.whenOpen;
             if (visual.body != null && visual.body.activeSelf != show) visual.body.SetActive(show);
@@ -475,6 +546,7 @@ public partial class Manager
         appliedDoors = open;
         appliedCoolingTerminals = terminals;
         appliedPowerRestored = powered;
+        appliedInfectionStage = infection;
         coopMapStateApplied = true;
     }
 
@@ -589,8 +661,8 @@ public partial class Manager
             if ((activated & (1 << i)) != 0) total++;
         }
         ShowMessage(total == RequiredCoolingTerminals
-            ? $"COOLING SYSTEMS ONLINE  /  DEFEND THE REACTOR CONSOLE"
-            : $"COOLING TERMINAL {terminal + 1} ONLINE  /  {total}/{RequiredCoolingTerminals}");
+            ? $"COOLING SYSTEMS ONLINE  /  DEFEND THE REACTOR CONSOLE  /  +{CoopRules.CoolingTerminalScrap} SCRAP"
+            : $"COOLING TERMINAL {terminal + 1} ONLINE  /  {total}/{RequiredCoolingTerminals}  /  +{CoopRules.CoolingTerminalScrap} SCRAP");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -606,7 +678,8 @@ public partial class Manager
     private void RPC_ReactorPowerRestored()
     {
         GameSfx.Play2D(GameSfx.PowerRestored, 0.65f);
-        ShowMessage($"REACTOR POWER RESTORED  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER",
+        ShowMessage("WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);
+        ShowMessage($"REACTOR POWER RESTORED  /  +{CoopRules.PowerRestoredScrap} SCRAP  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER  /  LAUNCH PADS ONLINE",
             PopupQueue.Kind.Urgent);
     }
 
@@ -729,6 +802,7 @@ public partial class Manager
             }
             else text = "WEAPON ENERGY FULL";
         }
+        text = UpdateCoopStations(me, able, text);
         if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.Preparing && AtWorkshop(Runner.LocalPlayer, 0f))
         {
             text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE"
@@ -743,6 +817,7 @@ public partial class Manager
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
         else if (promptAmmoStation) RPC_RequestAmmo();
+        else InteractWithStationPrompt();
     }
 
     private static string InteractKey() => TouchControls.UsingTouch ? "MENU:"
@@ -759,7 +834,7 @@ public partial class Manager
                 return $"ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
             if (promptPowerConsole && !PowerDefenseStarted) return "START REACTOR DEFENSE";
             if (promptAmmoStation) return "REFILL WEAPON ENERGY";
-            return null;
+            return LocalStationActionLabel;
         }
     }
 
@@ -770,6 +845,7 @@ public partial class Manager
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
         else if (promptAmmoStation) RPC_RequestAmmo();
+        else InteractWithStationPrompt();
     }
 
     private void SetCoopPrompt(string text)

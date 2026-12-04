@@ -735,7 +735,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!HasStateAuthority || !Runner.IsForward || IsDead || damage <= 0) return false;
         Manager match = Manager.Instance;
         if (match == null || !match.CoopCombatActive) return false;
-        damage = match.CoopOutgoingDamage(attacker, weaponName, damage);
+        damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot);
         bool snatched = weaponName == Manager.SnatchWeaponName;
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
         if (IsBoss)
@@ -755,7 +755,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             // The boss loses a share of its health to a snatch instead of dying outright
             if (snatched) damage = Mathf.Min(damage, Mathf.CeilToInt(CombatMaxHealth * InfectedRules.BossSnatchShare));
         }
+        int before = Health;
         Health = Mathf.Max(0, Health - damage);
+        match.InfectedDamaged(attacker, before, Health);
+        // The attacker's Weapon Overcharger arcs, pierces or bursts on from this hit (Manager.CoopStations.cs)
+        match.Overcharge(attacker, weaponName, headshot, this, bulletDirection, damage);
         if (Health > 0) return false;
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
         match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position);

@@ -90,7 +90,8 @@ public class Weapon : NetworkBehaviour
     public Gun CurrentGun => loadout != null && EquippedIndex >= 0 && EquippedIndex < loadout.Length ? loadout[EquippedIndex] : null;
     // Not while swapping the energy cell (the gun is tipped over) or changing form
     public bool isAiming => Object != null && Object.IsValid && Aiming && !ReloadTimer.IsRunning && !MorphTimer.IsRunning;
-    public float CellSwapTime => cellSwapTime;
+    // Swapping the energy cell, with Outbreak's QuickCharge station
+    public float CellSwapTime => cellSwapTime * StationRules.ChargeTimeScale(CoopMods);
     public bool RevealedOnMinimap => Object != null && Object.IsValid && !MinimapReveal.ExpiredOrNotRunning(Runner);
 
     // How far through a reload this player is (0 to 1), or -1 when not reloading. For the reload animation.
@@ -100,8 +101,9 @@ public class Weapon : NetworkBehaviour
         {
             if (Object == null || !Object.IsValid || !ReloadTimer.IsRunning) return -1f;
             float? remaining = ReloadTimer.RemainingTime(Runner);
-            if (cellSwapTime <= 0f || remaining == null) return -1f;
-            return Mathf.Clamp01(1f - remaining.Value / cellSwapTime);
+            float swap = CellSwapTime;
+            if (swap <= 0f || remaining == null) return -1f;
+            return Mathf.Clamp01(1f - remaining.Value / swap);
         }
     }
     #endregion
@@ -111,8 +113,8 @@ public class Weapon : NetworkBehaviour
     [Networked, OnChangedRender(nameof(OnEquippedChanged))] private int Equipped { get; set; }
     // The shared energy pool, 0 to maxEnergy
     [Networked] private float Energy { get; set; }
-    // The energy pool with Outbreak's Supercapacitor (CoopRules); maxEnergy everywhere else
-    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades);
+    // The energy pool with Outbreak's Supercapacitor (CoopRules) and Ammo Forge (StationRules); maxEnergy everywhere else
+    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades) * StationRules.EnergyScale(CoopMods);
 
     internal bool CanRefillOutbreakEnergy => Energy < MaxEnergyNow;
 
@@ -124,6 +126,9 @@ public class Weapon : NetworkBehaviour
         ReloadQueued = false;
     }
     private long CoopUpgrades => player != null ? player.Upgrades : 0;
+    private int CoopMods => player != null ? player.Mods : 0;
+    // Changing form, with Outbreak's QuickCharge station
+    private float MorphSeconds => morphTime * StationRules.ChargeTimeScale(CoopMods);
     [Networked] private TickTimer RegenDelay { get; set; }
     // Running while the gun changes form
     [Networked] private TickTimer MorphTimer { get; set; }
@@ -288,7 +293,7 @@ public class Weapon : NetworkBehaviour
             ReloadQueued = false;
             BurstLeft = 0;
             FireQueue = TickTimer.None;
-            MorphTimer = change == GunTransform.Change.Instant ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, morphTime);
+            MorphTimer = change == GunTransform.Change.Instant ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, MorphSeconds);
             // Outbreak's Adaptive Core: a form change (not the automatic starting pick) restores energy
             float adaptive = change == GunTransform.Change.Instant ? 0f : CoopRules.AdaptiveEnergy(CoopUpgrades);
             if (adaptive > 0f) Energy = Mathf.Min(MaxEnergyNow, Energy + MaxEnergyNow * adaptive);
@@ -518,7 +523,7 @@ public class Weapon : NetworkBehaviour
         get
         {
             if (Object == null || !Object.IsValid || !MorphTimer.IsRunning || MorphTimer.Expired(Runner)) return -1f;
-            return GunTransform.Progress(MorphTimer.RemainingTime(Runner), morphTime);
+            return GunTransform.Progress(MorphTimer.RemainingTime(Runner), MorphSeconds);
         }
     }
 
@@ -579,13 +584,13 @@ public class Weapon : NetworkBehaviour
     {
         if (ReloadTimer.IsRunning || MorphTimer.IsRunning || Energy >= MaxEnergyNow) return;
 
-        ReloadTimer = TickTimer.CreateFromSeconds(Runner, cellSwapTime);
+        ReloadTimer = TickTimer.CreateFromSeconds(Runner, CellSwapTime);
 
         // Everyone nearby hears the swap: the player straight away, others through the host
         if (Runner.IsForward)
         {
-            if (HasInputAuthority) PlayReloadSound(cellSwapTime);
-            if (HasStateAuthority) RPC_ReloadSound(cellSwapTime);
+            if (HasInputAuthority) PlayReloadSound(CellSwapTime);
+            if (HasStateAuthority) RPC_ReloadSound(CellSwapTime);
         }
     }
 
@@ -1226,11 +1231,13 @@ public class Weapon : NetworkBehaviour
     }
 
     // The colour this player's shots glow in: the team colour in Team Deathmatch, otherwise the player's
-    // own colour (the same as their cap), lightened so it reads as light
+    // own colour (the same as their cap), lightened so it reads as light. Outbreak's Weapon Overcharger
+    // pulls it towards its electric cyan, further with each tier.
     Color ShotColor()
     {
-        Color c = PlayerCap.ColorFor(player != null ? player.ActorId : 0);
-        return TracerColor(c);
+        Color c = TracerColor(PlayerCap.ColorFor(player != null ? player.ActorId : 0));
+        int tier = StationRules.OverchargeTier(CoopMods);
+        return tier > 0 ? Color.Lerp(c, Manager.StationColor(CoopMod.Overcharger), 0.3f + 0.2f * tier) : c;
     }
 
     internal static Color TracerColor(Color playerColor) => Color.Lerp(playerColor, Color.white, 0.35f);
@@ -1241,7 +1248,7 @@ public class Weapon : NetworkBehaviour
         // gun's animation is timed to end exactly as it can fire again; others' play whole.
         bool morphing = MorphTimer.IsRunning && !MorphTimer.Expired(Runner);
         float? remaining = morphing ? MorphTimer.RemainingTime(Runner) : null;
-        float seconds = GunTransform.AnimationSeconds(remaining, morphTime, HasInputAuthority);
+        float seconds = GunTransform.AnimationSeconds(remaining, MorphSeconds, HasInputAuthority);
         ShowGun(Equipped, morphing && seconds > 0f, seconds);
     }
 
@@ -1272,7 +1279,7 @@ public class Weapon : NetworkBehaviour
         currentWeapon = newWeapon;
         if (oldWeapon != null)
         {
-            if (animate) GunMorph.Begin(newWeapon, oldWeapon, seconds > 0f ? seconds : morphTime);
+            if (animate) GunMorph.Begin(newWeapon, oldWeapon, seconds > 0f ? seconds : MorphSeconds);
             Destroy(oldWeapon);
         }
         // The gun's own line is only a template for the laser beams (see ShotLine)

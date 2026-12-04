@@ -35,6 +35,8 @@ public static class MapLook
         public bool orbit;
         // A rocket launch complex in the backdrop (LaunchSite): the full one, or a distant rocket
         public bool launchSite, distantRocket;
+        // Half-size of a rectangle round the origin left out of the lunar surface (map pits below ground)
+        public Vector2 surfaceHole;
     }
 
     // The shared day: palette sky (Haze horizon, muted blue top, Slate below), a warm-neutral sun
@@ -129,6 +131,8 @@ public static class MapLook
                 preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
                 preset.sunIntensity = 1.45f;
                 preset.exposure = 0.15f;
+                // The Reactor pit, the sunken Vault and the tunnel stairwells go below the surface mesh
+                preset.surfaceHole = new Vector2(70f, 60f);
                 return true;
             default:
                 preset = default;
@@ -196,7 +200,7 @@ public static class MapLook
         }
         ApplySky(p, sun);
         CreateVolume(scene, p.exposure);
-        if (buildSurface) MoonSurface.Build(scene);
+        if (buildSurface) MoonSurface.Build(scene, Vector3.zero, p.surfaceHole);
         if (p.orbit) OrbitalPlatform.Build(scene);
         // Test Site 07: on its own flats, as it is. Downtown: out of town to the east, turned so the
         // gantry stands beside the rocket rather than in front of it

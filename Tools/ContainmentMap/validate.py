@@ -6,7 +6,7 @@ from kit import HALF, SPAWN_LIFT, f
 
 X_HALF, Z_HALF = 40.0, 40.0
 MAX_HEIGHT = 7.6
-PLAYER_RADIUS, PLAYER_HEIGHT, CROUCH_HEIGHT, CLIMB = 0.5, 2.0, 1.5, 0.3
+PLAYER_RADIUS, PLAYER_HEIGHT, CLIMB = 0.5, 2.0, 0.3
 CELL = 0.25
 
 
@@ -24,13 +24,14 @@ def blocked(solid, x, feet, z):
 def points():
     out = [("spawn", x, y - SPAWN_LIFT, z, -1) for x, y, z, _ in kit.spawns]
     out += [("infected spawn", x, y - SPAWN_LIFT, z, d) for x, y, z, d in kit.infected]
-    workshop_doors = (1, 2, 4, 6, 12)
+    workshop_doors = (1, 2, 4, 6)
     out += [("workshop", x, y, z, workshop_doors[i]) for i, (x, y, z) in enumerate(kit.workshops)]
-    out += [("hub catwalk", -10, 2.5, -10, 3), ("hub catwalk", 10, 2.5, -10, 3)]
+    out += [("hub balcony", 0, 5, -29, 3), ("hub balcony", 0, 5, -7, 3)]
     for position, _, landing in kit.launch_pads:
         out.append(("launch pad", position[0], position[1], position[2], 3))
         out.append(("launch landing", landing[0], landing[1], landing[2], 3))
-    out += [("arc trap", center[0], 0, center[2], 7) for center, _, _ in kit.traps]
+    out += [("arc trap", center[0], 0, center[2], door) for center, _, _, _, door in kit.traps]
+    out += [("station %d" % kind, x, y, z, door) for kind, door, (x, y, z), _ in kit.stations]
     out += [("cooling terminal", x, y, z, 5) for x, y, z in kit.cooling_terminals]
     if kit.power_console is not None:
         x, y, z = kit.power_console
@@ -59,22 +60,35 @@ def check(materials, door_ids):
     for x, y, z, _ in kit.infected:
         if abs(x) < 29 and -29 < z < -1:
             problems.append("infected spawn (%s, %s) is in the Hub" % (f(x), f(z)))
-    every = kit.boxes + [d for _, d in kit.doors] + [b for _, _, b in kit.door_visuals]
+    every = kit.boxes + [d for _, d in kit.doors] + [b for _, _, b in kit.door_visuals] + [b for _, b in kit.parts]
     for b in every:
         if b.material != "-" and b.material not in materials:
             problems.append("unknown material " + b.material)
         if (b.x0 < -X_HALF - 1.6 or b.x1 > X_HALF + 1.6 or b.z0 < -Z_HALF - 1.6
-                or b.z1 > Z_HALF + 1.6 or b.y0 < -2.71 or b.y1 > MAX_HEIGHT):
+                or b.z1 > Z_HALF + 1.6 or b.y0 < -5.01 or b.y1 > MAX_HEIGHT):
             problems.append("a %s box at (%s, %s, %s) is outside the map" % (b.material, f(b.cx), f(b.cy), f(b.cz)))
     for d in door_ids:
         if not any(i == d for i, _ in kit.doors):
             problems.append("door %d has no boxes" % d)
         if not any(s[3] == d for s in kit.infected):
             problems.append("door %d opens no infected spawns" % d)
-    visual_ids = set(door_ids) | {-1, -2, -3, -4}
+    # -1 power, -2..-4 cooling terminals, -10..-12 infection stages 1..3
+    visual_ids = set(door_ids) | {-1, -2, -3, -4, -10, -11, -12}
     for d, state, _ in kit.door_visuals:
         if d not in visual_ids or state not in ("open", "closed", "leaf"):
             problems.append("door visual for unknown door %d or state %s" % (d, state))
+    group_ids = {k[0] for k in kit.kinetics}
+    for k in kit.kinetics:
+        if k[1] not in ("spin", "swing", "bob") or k[2] not in ("always", "powered", "faulty"):
+            problems.append("kinetic group %d has an unknown motion %s %s" % (k[0], k[1], k[2]))
+        if not any(g == k[0] for g, _ in kit.parts):
+            problems.append("kinetic group %d has no parts" % k[0])
+    for g, b in kit.parts:
+        if g not in group_ids:
+            problems.append("a %s part belongs to no kinetic group" % b.material)
+    for name, (x0, x1, y0, y1, z0, z1), _, _, density, sound, _ in kit.zones:
+        if not (x0 < x1 and y0 < y1 and z0 < z1) or not 0 <= density <= 0.05 or not sound:
+            problems.append("atmosphere zone %s is malformed" % name)
     if len(kit.cooling_terminals) != 3 or kit.power_console is None:
         problems.append("Reactor requires three cooling terminals and a power console")
     problems += connectivity(door_ids)
@@ -83,7 +97,7 @@ def check(materials, door_ids):
 
 # ---------------------------------------------------------------- walking
 
-def _surfaces(solid, player_height=PLAYER_HEIGHT):
+def _surfaces(solid):
     """For each grid cell, the heights a player can stand at there (the floor, or the top of a solid
     box below head height), and the cells kept clear of each"""
     n = int(2 * HALF / CELL)
@@ -115,7 +129,7 @@ def _surfaces(solid, player_height=PLAYER_HEIGHT):
             for h in heights:
                 # The capsule's round foot rides over low things close by: only what's above the knee
                 # counts at full radius
-                if any(b.y0 < h + player_height and b.y1 > h + CLIMB and b.covers(x, z, PLAYER_RADIUS - 0.1 if b.y1 > h + 0.9 else 0.1)
+                if any(b.y0 < h + PLAYER_HEIGHT and b.y1 > h + CLIMB and b.covers(x, z, PLAYER_RADIUS - 0.1 if b.y1 > h + 0.9 else 0.1)
                        for b in near):
                     continue
                 ok.append(h)
@@ -152,9 +166,9 @@ def connectivity(door_ids):
     sx, _, sz, _ = kit.spawns[0]
     targets = points()
 
-    def walk(open_doors, player_height=PLAYER_HEIGHT):
+    def walk(open_doors):
         solid = base + [b for d, b in kit.doors if d not in open_doors]
-        nodes = _surfaces(solid, player_height)
+        nodes = _surfaces(solid)
         start = _node(nodes, sx, 0.0, sz)
         return nodes, (_reach(nodes, start) if start else set())
 
@@ -165,7 +179,7 @@ def connectivity(door_ids):
         open_now = kind in ("spawn", "ammo station") or (kind == "infected spawn" and d == 0)
         if open_now and not inside:
             problems.append("%s (%s, %s) can't be walked to from the Landing Bay at the start" % (kind, f(x), f(z)))
-    hub = (0, 0, -8)
+    hub = (0, 0, -12)
     if _node(nodes, *hub) in reached:
         problems.append("the Hub can be reached without opening a branch")
     for branch in (1, 2):
@@ -175,14 +189,12 @@ def connectivity(door_ids):
         nodes, reached = walk({branch, 3})
         if _node(nodes, *hub) not in reached:
             problems.append("branch %d cannot reach the Hub after its gate opens" % branch)
-    crawl_nodes, crawl_reached = walk({1, 3}, CROUCH_HEIGHT)
-    tunnel = _node(crawl_nodes, 22, -2.5, -16)
-    if tunnel is None or tunnel not in crawl_reached:
-        problems.append("the Hub maintenance tunnel cannot be reached while crouching")
-    standing_nodes, standing_reached = walk({1, 3})
-    standing_tunnel = _node(standing_nodes, 22, -2.5, -16)
-    if standing_tunnel is not None and standing_tunnel in standing_reached:
-        problems.append("the Hub maintenance tunnel doesn't require crouching")
+    # The tunnels below the ground floor open only with their own power doors
+    everything = set(door_ids)
+    for door, tunnel in ((10, (-43, -4.0, -30)), (11, (43, -4.0, -30))):
+        nodes, reached = walk(everything - {door})
+        if _node(nodes, *tunnel) in reached:
+            problems.append("tunnel %d can be reached without opening its door" % door)
     opened = set()
     progression = (1, 3, 4, 5, 2, 6, 7, 12, 8, 10, 11, 13, 9)
     for door in progression:

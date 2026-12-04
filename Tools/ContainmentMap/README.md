@@ -1,7 +1,8 @@
 # Containment 09 map generator
 
 Containment 09 is the dedicated Outbreak map: a lunar survival facility rebuilt as a 140 × 120 m
-greybox in the resized Containment scene. It keeps the Moon look (`MapLook`, `MoonSurface`) and
+greybox on three levels (ground y=0, Hub balconies y=5, underground y=-4) in the resized Containment
+scene. Each area has its own room shape and palette (`generate.py` `AREAS`). It keeps the Moon look (`MapLook`, `MoonSurface`) and
 uses the existing host-authoritative Outbreak doors and Reactor objective.
 
 ![Top-down: squad spawns blue, infected spawns orange (dark: behind a door), Workshop mint, boss pad pink](preview.png)
@@ -10,31 +11,33 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 
 | Area | Where | Access and landmarks |
 | --- | --- | --- |
-| Landing Bay | South centre | Start area with shuttle wreckage, free weapon-energy refill console and cover. |
-| Engineering Workshop | South-west | Door 1 (300 Scrap); upgrade terminal, lab bench and robotic arm. |
-| Crew Quarters | South-east | Door 2 (300 Scrap); lockers, medical storage and upgrade terminal. |
-| Central Hub | Centre | Door 3 (400 Scrap) from either early branch; octagonal console, hologram, raised catwalks, jump pads and a crawl tunnel. |
-| Research Laboratories | West centre | Door 4 (600 Scrap) from the Hub and door 10 (400 Scrap) from Engineering; specimen tanks, bench and upgrade terminal. |
-| Reactor Core | East centre | Door 5 (600 Scrap) from the Hub and door 11 (400 Scrap) from Crew Quarters; catwalk, three cooling terminals and defended power console. |
-| Biodome | North-west | Door 6 (750 Scrap, power required) from Research and door 8 (900 Scrap) to the Observatory; central greenhouse feature, perimeter walk and workshop terminal. |
-| External Cargo Yard | North-east | Door 7 (750 Scrap, power required) from the Reactor and door 13 (900 Scrap) to the Observatory; cargo stacks and marked machinery. |
-| Observatory | North centre | Door 12 (300 Scrap, power required) from the Hub; decorative overcharger console and the stair to the Vault. |
-| Containment Vault | Upper level | Door 9 opens for the first boss wave; Patient Zero's pad and containment-breach landmarks. |
+| Landing Bay | South centre | Chamfered hangar round a crashed shuttle (solid hull cover); free weapon-energy refill console and crate cover. |
+| Engineering Workshop | South-west | Door 1 (750 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
+| Crew Quarters | South-east | Door 2 (750 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
+| Central Hub | Centre | Door 3 (1000 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies and a hologram plinth. |
+| Research Laboratories | West centre | Door 4 (1250 Scrap) from the Hub and door 10 (500 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
+| Reactor Core | East centre | Door 5 (1250 Scrap) from the Hub and door 11 (500 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
+| Biodome | North-west | Door 6 (1500 Scrap, power required) from Research and door 8 (2000 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
+| External Cargo Yard | North-east | Door 7 (1500 Scrap, power required) from the Reactor and door 13 (2000 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges and a gantry crane. |
+| Observatory | North centre | Door 12 (500 Scrap, power required) from the Hub; tiered telescope platform, overcharger console and the Vault's blast doors. |
+| Containment Vault | North, sunken | Door 9 opens for the first boss wave; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform and pillars. |
 
 Doors 1–8 and 10–13 are team-funded routes. The two Hub entrance gates share door 3, so buying the
 Hub opens both; the Observatory's two side gates are separate purchases. Shortcuts 10–12 require
 power. Prices are provisional. A solo Normal run earns approximately 310 Scrap through wave 3 and
 770 through wave 5 from kills alone, assuming each enemy is credited without capshots or other bonuses;
-actual play, upgrade spending and squad-size scaling need balancing. The Vault occupies the upper level (floor at y=8 m). Its boss door
+actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its boss door
 is event-opened rather than sold, so Patient Zero's existing wave behavior is preserved. The
 generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls and floor match it.
 
-The outer walls are 6 m high, the upper Vault walls reach y=14 m, and the Observatory stair rises
-to the Vault. The Hub has linked catwalks and stairs, two deterministic jump pads across the upper
-catwalk gap, marked one-way drops, and a 1.75 m-clearance maintenance tunnel below the Hub floor.
-The tunnel is reachable only after entering the Hub and requires crouching; it does not bypass a
-progression gate. The Reactor catwalk is 2.5 m high. Decorative panels have no collider; floors,
-barriers, doors, stairs, catwalks and selected machinery do.
+Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's
+south and north balconies (y=5 m) are joined by stairs and by two deterministic launch pads across
+the atrium (red and inactive until Reactor power is restored); a marked gap in the north railing is a one-way drop to the floor. Tunnels 10 and 11 run
+under the ground floor (floor y=-4 m, 3 m clearance under the slab) from hatch houses in Engineering
+and Crew Quarters to the Labs and the Reactor pit; each is closed by its own powered door blocks.
+The Reactor pit and the Vault are holes in the ground slab; `MapLook` leaves the lunar surface mesh
+out under the map so it doesn't cover them. Decorative panels have no collider; floors, barriers,
+doors, stairs, balconies and selected machinery do.
 The powered Cargo Yard contains three staggered arc-grid floor traps. Once Reactor power is restored,
 they warn for 1.5 seconds, discharge for one second, and repeat every eight seconds during active waves.
 Each discharge deals 25 damage to survivors and 40 to infected inside the marked floor area.
@@ -42,7 +45,7 @@ Each discharge deals 25 damage to survivors and 40 to infected inside the marked
 ## Files
 
 - `generate.py`: materials, door costs, the output and top-down preview.
-- `facility.py`: the ten named areas, boundaries, gates, landmarks and objectives.
+- `facility.py`: the ten named areas on three levels, boundaries, gates, landmarks and objectives.
 - `kit.py`: boxes (optionally turned about y), n-sided prisms and rings, stairs, posted decks,
   railings, pipes, I-beams, columns, stripes and floor arrows; the lists everything goes into.
 - `props.py`: crates, consoles, server racks, lockers, lab tables, energy cells, containment tanks,
@@ -75,10 +78,28 @@ Outbreak lines:
 - `n x y z`: the free weapon-energy refill station.
 - `j x y z vx vy vz lx ly lz`: a launch pad at `x y z`, with deterministic launch velocity `vx vy vz`
   and expected landing point `lx ly lz`.
-- `t x y z sx sy sz phase`: a power-gated arc trap volume and its phase offset in simulation ticks.
+- `t x y z sx sy sz phase [paid]`: a power-gated arc trap volume and its phase offset in simulation
+  ticks. With `paid` it only discharges once a survivor pays Scrap to activate it.
+- `u kind x y z ex ey ez`: an Outbreak machine (`CoopMod` value: a modification station or the
+  Weapon Overcharger), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
+  material `station_<kind>`.
 - `a x y z`: where Patient Zero lands.
+- `z name x0 x1 y0 y1 z0 z1 ar ag ab fr fg fb density sound dark`: an atmosphere zone. Ambient
+  light, fog colour and density and an ambience loop (`GameSfx.Ambience(sound)`) for an area; `dark`
+  1 runs it dim and emergency-red until Reactor power is restored. The smallest zone round the
+  camera wins. Moods are in generate.py's `ATMOSPHERE`, rectangles in facility.py's `ZONES`.
+- `k id motion power px py pz ax ay az speed amount phase`: a kinetic group. `spin` (speed turns a
+  second), `swing` (amount degrees each way) about the axis through the pivot, or `bob` (amount
+  metres along it); `always`, `powered` (still until power, then spins up) or `faulty` (twitches
+  until power). Made with `kit.kinetic(...)`.
+- `x id material x y z sx sy sz [yaw]`: a box moving with kinetic group `id` (no collider, no
+  shadow).
 
-`OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers. `Player.Move`
+Door-detail ids -10, -11 and -12 are the infection's growths (`props.growth`), shown ("open") from
+infection stage 1, 2 and 3 (waves 5, 10 and 15).
+
+`OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers, and the kinetic
+groups and `ContainmentAtmosphere` (cosmetic and local: zone moods, motion, ambience, the PA). `Player.Move`
 applies pad impulses during predicted and host simulation; the pad's per-player latch is networked
 so resimulation cannot retrigger it.
 Trap phases are derived from Fusion ticks on every peer; only the host applies their damage.
@@ -97,8 +118,8 @@ Trap phases are derived from Fusion ticks on every peer; only the host applies t
    - an infected spawn is in the Hub, or a door opens no spawns;
    - a material is unknown or a box sticks out of the map;
    - walking on a 0.25 m grid with the player's size and 0.3 m step, from the Landing Bay, can't
-     reach the open spawns, Hub catwalks or newly opened sections through the planned progression;
-   - the tunnel is reachable with crouch clearance after the Hub opens, and each jump pad and
+     reach the open spawns, Hub balconies or newly opened sections through the planned progression;
+   - a tunnel (10 or 11) is reachable with every other door open but its own; each jump pad and
      landing point is reachable through normal map routes;
    - each arc trap stands clear and is reachable only after the powered Cargo Yard door opens;
    - either early branch cannot reach the Hub through its gate, or the Hub is reachable without one.

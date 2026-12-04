@@ -1,11 +1,13 @@
 """The construction kit for Containment 09: boxes (optionally turned about y), and the shapes the
 rooms are built from: n-sided prisms and rings, stairs, decks, railings, pipes, beams and the
 section walls with their panelling, door frames and signs. Everything lands in the module-level
-lists below, which generate.py writes out.
+lists below, which generate.py writes out. Boxes made inside a kinetic() block become the moving
+parts of a kinetic group instead (no colliders); zones are the areas' atmosphere.
 
 Units are metres: x west to east, z south to north, y up. Yaw is in degrees, as Unity's: a box
 turned by yaw has its local x along (cos, -sin) and its local z along (sin, cos) in world (x, z).
 """
+import contextlib
 import math
 
 HALF = 40.0        # the playable square (the scene's boundary walls and MoonSurface match it)
@@ -29,8 +31,13 @@ cooling_terminals = []  # Reactor cooling terminal interaction points (x, y, z)
 power_console = None    # Reactor console objective point (x, y, z)
 ammo_station = None     # Landing Bay energy refill point (x, y, z)
 launch_pads = []         # (position, velocity, landing): deterministic Outbreak traversal pads
-traps = []               # (center, size, phase offset ticks): power-gated arc-floor hazards
+traps = []               # (center, size, phase offset ticks, paid only, door id): power-gated arc-floor hazards
+stations = []            # (CoopMod kind, door id, interaction (x, y, z), emblem (x, y, z)): Outbreak machines
 arena = []          # [(x, y, z)]: where Patient Zero lands
+kinetics = []       # (id, motion, power, pivot (x, y, z), axis (x, y, z), speed, amount, phase): moving prop groups
+parts = []          # (group id, Box): boxes that move with a kinetic group (never colliders)
+zones = []          # (name, (x0, x1, y0, y1, z0, z1), ambient rgb, fog rgb, fog density, sound, dark before power)
+_group = None
 CLEAR = []          # (x0, x1, z0, z1): wall space taken by props, kept free of pilasters
 
 
@@ -88,11 +95,44 @@ def _aa(material, x0, x1, y0, y1, z0, z1, collider, shadows):
     return Box(material, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, collider, shadows)
 
 
+def _add(b):
+    if _group is None:
+        boxes.append(b)
+    else:
+        b.collider = False
+        b.shadows = False
+        parts.append((_group, b))
+    return b
+
+
+@contextlib.contextmanager
+def kinetic(motion, power="always", pivot=(0.0, 0.0, 0.0), axis=(0.0, 1.0, 0.0), speed=0.1, amount=0.0, phase=0.0):
+    """Boxes made inside move together (OfficeMap/ContainmentAtmosphere, cosmetic): "spin" (speed turns a
+    second), "swing" (amount degrees each way) about axis through pivot, or "bob" (amount metres along
+    axis). power: "always", "powered" (still until Reactor power) or "faulty" (twitching until then).
+    motion None: an ordinary, static block."""
+    global _group
+    if motion is None:
+        yield None
+        return
+    assert _group is None, "kinetic groups don't nest"
+    gid = len(kinetics) + 1
+    kinetics.append((gid, motion, power, tuple(pivot), tuple(axis), speed, amount, phase))
+    _group = gid
+    try:
+        yield gid
+    finally:
+        _group = None
+
+
+def zone(name, x0, x1, y0, y1, z0, z1, ambient, fog, density, sound, dark):
+    zones.append((name, (min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), min(z0, z1), max(z0, z1)),
+                  ambient, fog, density, sound, dark))
+
+
 def box(material, x0, x1, y0, y1, z0, z1, solid=True, shadows=True):
     """A solid box (the usual: walls, cover, floors)"""
-    b = _aa(material, x0, x1, y0, y1, z0, z1, solid, shadows)
-    boxes.append(b)
-    return b
+    return _add(_aa(material, x0, x1, y0, y1, z0, z1, solid, shadows))
 
 
 def deco(material, x0, x1, y0, y1, z0, z1, shadows=False):
@@ -110,9 +150,7 @@ def collider_only(x0, x1, y0, y1, z0, z1):
 
 
 def obox(material, cx, cy, cz, sx, sy, sz, yaw, solid=False, shadows=False):
-    b = Box(material, cx, cy, cz, sx, sy, sz, solid, shadows, yaw)
-    boxes.append(b)
-    return b
+    return _add(Box(material, cx, cy, cz, sx, sy, sz, solid, shadows, yaw))
 
 
 def state_box(door, state, material, x0, x1, y0, y1, z0, z1):

@@ -89,7 +89,7 @@ public partial class Manager
             leftSide.root.gameObject.SetActive(true);
             rightSide.root.gameObject.SetActive(true);
             if (OutbreakEndless) FillSide(leftSide, "ENDLESS WAVE", OutbreakWave.ToString(), UITheme.HudAccent, 0, 0);
-            else FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{WaveRules.FinalWave}", UITheme.HudAccent, OutbreakWave, WaveRules.FinalWave);
+            else FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{OutbreakFinalWave}", UITheme.HudAccent, OutbreakWave, OutbreakFinalWave);
             FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn).ToString(), UITheme.HudMuted, 0, 0);
             scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
             scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);

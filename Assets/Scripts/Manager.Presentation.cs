@@ -68,7 +68,7 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(0.8f);
 
         string goal;
-        if (IsCoop) goal = OutbreakEndless ? "ENDLESS: SURVIVE AS LONG AS YOU CAN" : $"SURVIVE {WaveRules.FinalWave} WAVES TOGETHER";
+        if (IsCoop) goal = OutbreakEndless ? "ENDLESS: SURVIVE AS LONG AS YOU CAN" : $"SURVIVE {OutbreakFinalWave} WAVES TOGETHER";
         else if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
         else if (HasKillLimit) goal = IsTeamMode ? $"FIRST TEAM TO {killcount} {ScoreWord}" : $"FIRST TO {killcount} {ScoreWord}";
         else goal = $"MOST {ScoreWord} IN {Mathf.Max(1, matchlength / 60)} MIN";
@@ -394,7 +394,7 @@ public partial class Manager
                 subtitle = $"SURVIVED {Mathf.Max(0, OutbreakWave - 1)} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
                 return;
             }
-            subtitle = won ? $"ALL {WaveRules.FinalWave} WAVES CLEARED" : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}";
+            subtitle = won ? $"ALL {OutbreakFinalWave} WAVES CLEARED" : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}";
             return;
         }
 

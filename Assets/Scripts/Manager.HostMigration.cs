@@ -36,8 +36,10 @@ public partial class Manager
         public ushort coopDoors;
         public int[] coopDoorContributions;
         public byte coopCoolingTerminals;
-        public bool coopPowerDefenseStarted, coopPowerRestored;
+        public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave;
         public int coopPowerDefenseTicks;
+        // Bought arc trap discharge cycles and their cooldowns, in ticks (Manager.CoopStations.cs)
+        public int[] coopTrapBoost, coopTrapCooldown;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;

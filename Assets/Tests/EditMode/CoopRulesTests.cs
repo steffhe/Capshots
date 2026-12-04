@@ -196,6 +196,33 @@ public class CoopRulesTests
     }
 
     [Test]
+    public void ContainmentFailure_BringsDangerousKindsEarly()
+    {
+        for (int squad = 1; squad <= 4; squad++)
+        {
+            CollectionAssert.DoesNotContain(InfectedRules.BuildWave(4, squad, CoopDifficulty.Normal), InfectedKind.Sentinel);
+            CollectionAssert.Contains(InfectedRules.BuildWave(4, squad, CoopDifficulty.Normal, true), InfectedKind.Sentinel);
+            CollectionAssert.DoesNotContain(InfectedRules.BuildWave(6, squad, CoopDifficulty.Normal), InfectedKind.Corruptor);
+            CollectionAssert.Contains(InfectedRules.BuildWave(6, squad, CoopDifficulty.Normal, true), InfectedKind.Corruptor);
+        }
+    }
+
+    [Test]
+    public void DamageScrap_PaysTheSameTotalHoweverAnEnemyIsHit()
+    {
+        int health = 600, total = 0;
+        foreach (int hit in new[] { 35, 120, 7, 260, 500 })
+        {
+            int after = System.Math.Max(0, health - hit);
+            total += CoopRules.DamageScrap(health, after);
+            health = after;
+        }
+        Assert.AreEqual(600 / CoopRules.DamageScrapHealth, total);
+        Assert.AreEqual(0, CoopRules.DamageScrap(590, 510));
+        Assert.AreEqual(0, CoopRules.DamageScrap(100, 120));
+    }
+
+    [Test]
     public void BossArmor_HalvesHullDamage_ThenTheCoreTakesExtraFromCapshots()
     {
         Assert.AreEqual(50, InfectedRules.BossHullDamage(100, 2, false));
