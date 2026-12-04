@@ -236,9 +236,9 @@ public static class FaceDesigns
         // glowing "!" popping up in the screen's upper corner
         if (mood == FaceMood.Surprised && IsDrawnWhole(face))
         {
-            b.Group(0.55f, 0.1f, false, 0f);
-            b.Bar(0f, 0.04f, 0.05f, 0.13f);
-            b.Oval(0f, -0.07f, 0.05f, 0.05f);
+            b.Group(0.5f, 0.06f, false, 0f);
+            b.Bar(0f, 0.035f, 0.045f, 0.11f);
+            b.Oval(0f, -0.065f, 0.045f, 0.045f);
         }
         // ...a twinkle in each upper corner for a win...
         if (mood == FaceMood.Win && IsDrawnWhole(face))
