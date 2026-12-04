@@ -125,18 +125,21 @@ public static class GameSettings
     public static event System.Action StartingGunChanged;
 
     // The hat to wear (see Hats), saved in the profile. Reads as the cap while the hat picked is
-    // still locked at the player's level; setting a locked hat is ignored.
+    // still locked at the player's level (or, if exclusive, not earned yet); setting a locked hat is ignored.
     public static int Hat
     {
-        get => Hats.Wearable(Launcher.myProfile.hat, Launcher.myProfile.level);
+        get => Hats.Wearable(Launcher.myProfile.hat, Launcher.myProfile.level, ExclusiveHatsEarned);
         set
         {
-            if (!Hats.IsUnlocked(value, Launcher.myProfile.level) || value == Launcher.myProfile.hat) return;
+            if (!Hats.IsUnlocked(value, Launcher.myProfile.level, ExclusiveHatsEarned) || value == Launcher.myProfile.hat) return;
             Launcher.myProfile.hat = value;
             Data.SaveProfile(Launcher.myProfile);
             HatChanged?.Invoke();
         }
     }
+
+    // Whether this profile has earned the exclusive hats (Containment 09's main quest)
+    public static bool ExclusiveHatsEarned => Launcher.myProfile.outbreak != null && Launcher.myProfile.outbreak.PatientZeroCrownEarned;
 
     // The main menu's player model, or your drone in a match, puts the new hat on at once
     public static event System.Action HatChanged;

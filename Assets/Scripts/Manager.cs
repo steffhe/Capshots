@@ -237,6 +237,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The map camera shows while the local player is dead or the match is over, once the death
         // camera has finished lingering on the body
         bool alive = Player.Local != null;
+        // Outbreak's last stand: your body stays down while the infected crowd round it
+        if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
         bool showMap = !alive && !DeathCam.Active;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
@@ -595,7 +597,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         username = TextRules.CleanName(username);
         stats.Username = username.Length == 0 ? "PLAYER " + player.PlayerId : username;
         stats.Level = Mathf.Max(1, level);
-        stats.Hat = (byte)Hats.Wearable(hat, level);
+        // Exclusive hats are earned in the sender's own profile (like RPC_SetHat, taken on trust)
+        stats.Hat = (byte)Hats.Wearable(hat, level, Hats.IsExclusive(hat));
         stats.Face = (byte)Faces.Wearable(face, level);
         RestoreReturningPlayer(ref stats, oldActor, player);
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
@@ -764,8 +767,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             if (State == GameState.Playing)
             {
+                Player fallen = Player.FindPlayer(victim);
+                if (fallen != null && CoopCombatActive) CoopFallPosition = fallen.transform.position;
                 ChangeStats(victim, 0, 1);
-                RPC_CoopDeath(victim);
+                RPC_CoopDeath(victim, CoopCombatActive && LivingSurvivors() == 0);
             }
             if (!CoopCombatActive) ScheduleSpawn(victim, true);
             return;
@@ -942,7 +947,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SendAwards();
         ScheduleResults();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? KillReplayClip.FinalDuration - lastKillReplay.FinalStart : 0f));
+        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (HasFinalReplay ? lastKillReplay.FinalLength - lastKillReplay.FinalStart : 0f));
     }
 
     // A copy of the keys, so Stats can be changed while going through them

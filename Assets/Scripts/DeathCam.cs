@@ -7,6 +7,7 @@ using UnityEngine.UI;
 // knocked it off) for a moment. Then it fades through black to your killer: over their shoulder,
 // looking where they aim, until you respawn (SPECTATING and their name at the bottom). Without a
 // killer to watch (a fall, your own grenade, or they died too), it fades to the map view instead.
+// When Outbreak's last survivor falls it stays on the body, further back, while the infected swarm it.
 // Purely local presentation; nothing here is networked.
 //
 // Two things start it, in either order (which one arrives first depends on the network): the local
@@ -257,7 +258,8 @@ public class DeathCam : MonoBehaviour
 
         // Fade to black, then cut to the killer, or hand over to the map view (which shows once this
         // camera is gone)
-        float linger = manager.HasPendingDeathReplay ? BeforeReplayLingerTime : LingerTime;
+        // Outbreak's last stand: stay on the body while the infected swarm it, until the run is lost
+        float linger = manager.CoopOverrun ? float.PositiveInfinity : manager.HasPendingDeathReplay ? BeforeReplayLingerTime : LingerTime;
         if (!fadingOut && age >= linger) fadingOut = true;
         if (fadingOut)
         {
@@ -290,7 +292,7 @@ public class DeathCam : MonoBehaviour
             orbiting = true;
         }
 
-        float wantedDistance = new Vector2(Distance, Height).magnitude;
+        float wantedDistance = new Vector2(Distance, Height).magnitude * (manager.CoopOverrun ? 1.7f : 1f);
         chosenDirection = ChooseDirection(pivot, chosenDirection, wantedDistance);
         orbitDirection = Vector3.Slerp(orbitDirection, chosenDirection, 1f - Mathf.Exp(-3f * dt)).normalized;
 

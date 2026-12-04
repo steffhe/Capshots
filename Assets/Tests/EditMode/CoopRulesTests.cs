@@ -293,4 +293,37 @@ public class CoopRulesTests
         Assert.Greater(CoopRules.InfectedSpawnScore(20f, true, 0), float.MinValue);
         Assert.AreEqual(CoopRules.InfectedSpawnScore(15f, false, 3), CoopRules.InfectedSpawnScore(15f, false, 35));
     }
+
+    [Test]
+    public void GlitchDashes_BelongToTheirKinds_AndNeverOvershoot()
+    {
+        Assert.AreEqual(2, (int)InfectedMove.Dash);
+        foreach (InfectedKind none in new[] { InfectedKind.PatientZero, InfectedKind.Overloader, InfectedKind.Corruptor, InfectedKind.EnergyNode })
+            Assert.IsFalse(InfectedRules.TryDash(none, out _), none.ToString());
+        Assert.IsTrue(InfectedRules.TryDash(InfectedKind.Sentinel, out DashDefinition evade));
+        Assert.IsTrue(evade.Away);
+        Assert.Less(evade.MaxRange, InfectedRules.Definition(InfectedKind.Sentinel).MinimumRange, "it blinks away from anyone inside its minimum range");
+        foreach (InfectedKind kind in new[] { InfectedKind.Standard, InfectedKind.Rusher, InfectedKind.Brute })
+        {
+            Assert.IsTrue(InfectedRules.TryDash(kind, out DashDefinition dash));
+            Assert.IsFalse(dash.Away);
+            for (float distance = dash.MinRange; distance <= dash.MaxRange; distance += 0.5f)
+                Assert.LessOrEqual(InfectedRules.DashSeconds(dash, distance) * dash.Speed, distance - dash.StopShort + 1e-3f, kind + " overshoots at " + distance);
+            Assert.Less(InfectedRules.DashCooldown(dash, CoopDifficulty.Hard), InfectedRules.DashCooldown(dash, CoopDifficulty.Normal));
+            Assert.Less(InfectedRules.DashTell(dash, CoopDifficulty.Hard), InfectedRules.DashTell(dash, CoopDifficulty.Normal));
+        }
+    }
+
+    [Test]
+    public void Weaving_IsForTheChasers_AndSwingsBothWays()
+    {
+        Assert.AreEqual(0f, InfectedRules.Weave(InfectedKind.Brute, 1.3f, 0.2f));
+        Assert.AreEqual(0f, InfectedRules.Weave(InfectedKind.Sentinel, 1.3f, 0.2f));
+        float period = 1f / InfectedRules.WeaveFrequency(InfectedKind.Rusher);
+        Assert.Greater(InfectedRules.Weave(InfectedKind.Rusher, period * 0.25f, 0f), 0f);
+        Assert.Less(InfectedRules.Weave(InfectedKind.Rusher, period * 0.75f, 0f), 0f);
+        Assert.LessOrEqual(System.Math.Abs(InfectedRules.Weave(InfectedKind.Standard, 0.37f, 0.4f)), InfectedRules.WeaveAmount(InfectedKind.Standard) + 1e-5f);
+        Assert.Greater(InfectedRules.StutterInterval(InfectedKind.Rusher), 0f);
+        Assert.AreEqual(0f, InfectedRules.StutterInterval(InfectedKind.Brute));
+    }
 }

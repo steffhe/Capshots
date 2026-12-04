@@ -180,8 +180,8 @@ public class ContainmentAtmosphere : MonoBehaviour
         announcedWave = wave;
         int next = wave + 1;
         string message = AtmosphereRules.PaMessage(next, powered, AtmosphereRules.InfectionStage(next),
-            manager.OutbreakEndless ? 0 : manager.OutbreakFinalWave, WaveRules.BossInterval);
-        GameSfx.Play2D(GameSfx.PaChime, 0.35f);
-        FeedbackUI.Callout("FACILITY PA", message, 0, gold: false, sound: false);
+            manager.OutbreakHasFinalWave ? manager.OutbreakFinalWave : 0, WaveRules.BossInterval);
+        GameSfx.Play2D(GameSfx.PaChime, 0.45f);
+        manager.ShowFacilityPa(message);
     }
 }

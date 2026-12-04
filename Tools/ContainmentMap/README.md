@@ -19,15 +19,17 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 | Reactor Core | East centre | Door 5 (1250 Scrap) from the Hub and door 11 (500 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
 | Biodome | North-west | Door 6 (1500 Scrap, power required) from Research and door 8 (2000 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
 | External Cargo Yard | North-east | Door 7 (1500 Scrap, power required) from the Reactor and door 13 (2000 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges and a gantry crane. |
-| Observatory | North centre | Door 12 (500 Scrap, power required) from the Hub; tiered telescope platform, overcharger console and the Vault's blast doors. |
-| Containment Vault | North, sunken | Door 9 opens for the first boss wave; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform and pillars. |
+| Observatory | North centre | Door 12 (500 Scrap, power required) from the Hub; tiered telescope platform (the quest's transmission decoder on its top deck), overcharger console and the Vault's blast doors. |
+| Containment Vault | North, sunken | Door 9 (2000 Scrap), sealed until the main quest decodes the transmission; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform and pillars. |
 
 Doors 1–8 and 10–13 are team-funded routes. The two Hub entrance gates share door 3, so buying the
 Hub opens both; the Observatory's two side gates are separate purchases. Shortcuts 10–12 require
 power. Prices are provisional. A solo Normal run earns approximately 310 Scrap through wave 3 and
 770 through wave 5 from kills alone, assuming each enemy is credited without capshots or other bonuses;
-actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its boss door
-is event-opened rather than sold, so Patient Zero's existing wave behavior is preserved. The
+actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its door
+(effect `vault`) is sold like the others but stays sealed until Operation: Patient Zero decodes the
+transmission (`Manager.CoopQuest.cs`); `facility.py`'s `_quest` places the quest's three research logs,
+three research terminals, the containment device, the decoder and the extraction point. The
 generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls and floor match it.
 
 Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's
@@ -37,7 +39,23 @@ under the ground floor (floor y=-4 m, 3 m clearance under the slab) from hatch h
 and Crew Quarters to the Labs and the Reactor pit; each is closed by its own powered door blocks.
 The Reactor pit and the Vault are holes in the ground slab; `MapLook` leaves the lunar surface mesh
 out under the map so it doesn't cover them. Decorative panels have no collider; floors, barriers,
-doors, stairs, balconies and selected machinery do.
+doors, stairs, balconies, roofs and selected machinery do.
+
+Every building is roofed (`_roof`: a ceiling slab on the walls with beams and light strips under it
+and air handlers, vent stacks and an aerial on top). Roofs have colliders, so the map and death
+cameras stop under them, but cast no shadow, so the rooms are lit as before. Special roofs: the
+Landing Bay's is torn open over the crashed shuttle (`BREACH`), the Reactor's core rises through a
+collared vent (`REACTOR_VENT`), the Hub, Biodome and Observatory have glazed lanterns (the Hub's at
+11.2 m, above the launch pads' arcs, which peak just under 10 m), and the Vault has a sealed
+containment cap. Only the Cargo Yard is open to the sky. Outside, the regolith carries solar
+fields, a comms mast, a tank farm, a spare landing pad, a coolant line, boulders and a wrecked
+rover, none reachable. Signs given a width (`kit.sign(..., width)`, `_label`, the props' panels)
+shrink to fit it, measured with the world font's advances (`kit.ADVANCE`, Barlow Medium).
+
+Faces sharing a plane flicker (z-fighting), so the kit avoids them: chamfered corners of floors and
+roofs are stepped slices tucked under the chamfer wall rather than overlapping turned strips, caps and
+bands stand a little proud of what they wrap, and `OfficeMap` gives the tops and bottoms of turned
+boxes world-space UVs, so where prisms and rings overlap themselves they draw identical pixels.
 The powered Cargo Yard contains three staggered arc-grid floor traps. Once Reactor power is restored,
 they warn for 1.5 seconds, discharge for one second, and repeat every eight seconds during active waves.
 Each discharge deals 25 damage to survivors and 40 to infected inside the marked floor area.
@@ -66,8 +84,8 @@ On top of the Office map format (see `Core/OfficeMapData`), which Containment 09
 
 Outbreak lines:
 
-- `d id cost effect material x y z sx sy sz NAME`: a door block. Effects are `route`, `powered` and `boss`
-  (older maps may use `power`). Blocks with the same id open together.
+- `d id cost effect material x y z sx sy sz NAME`: a door block. Effects are `route`, `powered`, `vault`
+  (sold once the main quest unseals it) and `boss` (older maps may use `power`). Blocks with the same id open together.
 - `v id state material x y z sx sy sz [yaw]`: detail that follows door `id`, with no collider:
   `closed` (shown while locked), `open` (shown once open) or `leaf` (moves with the door block it
   touches).
@@ -84,6 +102,8 @@ Outbreak lines:
   Weapon Overcharger), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
   material `station_<kind>`.
 - `a x y z`: where Patient Zero lands.
+- `o kind x y z`: a main-quest location (`QuestRules`): `log`, `calibrate`, `device`, `decode` or
+  `extract`, standing at `x y z`. OfficeMap floats a holographic marker over each.
 - `z name x0 x1 y0 y1 z0 z1 ar ag ab fr fg fb density sound dark`: an atmosphere zone. Ambient
   light, fog colour and density and an ambience loop (`GameSfx.Ambience(sound)`) for an area; `dark`
   1 runs it dim and emergency-red until Reactor power is restored. The smallest zone round the
@@ -114,7 +134,8 @@ Trap phases are derived from Fusion ticks on every peer; only the host applies t
    python3 Tools/ContainmentMap/thumbnail.py
    ```
    It writes `Containment 09.txt` and redraws `preview.png`. It reports a problem if:
-   - a spawn, Workshop, cooling terminal or arena point stands on nothing, is blocked or is outside the map;
+   - a spawn, Workshop, cooling terminal, quest location or arena point stands on nothing, is blocked or is outside the map;
+   - a sign can't fit the width it's given without going below 0.12 m;
    - an infected spawn is in the Hub, or a door opens no spawns;
    - a material is unknown or a box sticks out of the map;
    - walking on a 0.25 m grid with the player's size and 0.3 m step, from the Landing Bay, can't

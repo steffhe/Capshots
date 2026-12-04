@@ -309,7 +309,9 @@ public partial class Manager
 
     // Room the chips take under the score strip: FeedbackUI hangs the callouts, the countdown and the
     // XP popup below them instead of over them
-    public static float TopHudClearance => Instance != null && Instance.pointChips != null ? Instance.pointChips.sizeDelta.y + 12f : 0f;
+    // (and Outbreak's boss panel and facility PA: CoopTopClearance)
+    public static float TopHudClearance => Instance == null ? 0f
+        : (Instance.pointChips != null ? Instance.pointChips.sizeDelta.y + 12f : 0f) + Instance.CoopTopClearance;
 
     // The A/B/C chips under the goal line
     private void CreatePointChips()

@@ -7,7 +7,7 @@ using UnityEngine;
 // Tools/ContainmentMap/generate.py): squad spawns in the Landing Bay, infected spawns in every section, the
 // scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals, the
 // modification stations and Weapon Overcharger, the periodic and Scrap-activated arc traps,
-// the boss's landing point in the sunken Vault, the Hub's balconies and the powered tunnels below
+// the boss's landing point in the sunken Vault, the main quest's locations, the Hub's balconies and the powered tunnels below
 // the ground floor, the visual identity (atmosphere zones, moving machinery, the infection's growths),
 // and the turned boxes, door, zone and kinetic lines the format gained for it
 public class ContainmentMapTests
@@ -74,7 +74,8 @@ public class ContainmentMapTests
             .All(d => d.effect == "powered"), "late areas and shortcuts require reactor power");
         Assert.IsTrue(Data.doors.Exists(d => d.id == 8) && Data.doors.Exists(d => d.id == 13),
             "Observatory entrances have separate door IDs");
-        Assert.IsTrue(Data.doors.Exists(d => d.effect == "boss" && d.cost == 0), "the arena's blast doors");
+        Assert.IsTrue(Data.doors.Exists(d => d.id == 9 && d.effect == "vault" && d.cost > 0 && d.material == "blast"),
+            "the Vault's blast doors, sealed until the main quest");
         Assert.AreEqual(13, Data.doors.ConvertAll(d => d.id).Distinct().Count(), "all thirteen route IDs are present");
         foreach (OfficeMapData.Door door in Data.doors)
         {
@@ -240,6 +241,42 @@ public class ContainmentMapTests
     }
 
     [Test]
+    public void MainQuest_HasEveryLocation_StandingClear()
+    {
+        var points = Data.questPoints;
+        Assert.AreEqual(QuestRules.LogCount, points.Count(p => p.kind == QuestPointKind.Log));
+        Assert.AreEqual(QuestRules.CalibrationCount, points.Count(p => p.kind == QuestPointKind.Calibration));
+        foreach (QuestPointKind single in new[] { QuestPointKind.Device, QuestPointKind.Decoder, QuestPointKind.Extraction })
+            Assert.AreEqual(1, points.Count(p => p.kind == single), single + " point");
+        foreach (OfficeMapData.QuestPoint point in points)
+            AssertStandsClear(point.position, "quest " + point.kind);
+        // Extraction is at the Landing Bay shuttle; the decoder is in the Observatory, outside the Vault
+        Vector3 extraction = points.First(p => p.kind == QuestPointKind.Extraction).position;
+        Assert.Less(Mathf.Abs(extraction.x), 16f);
+        Assert.Less(extraction.z, -36f);
+        Vector3 decoder = points.First(p => p.kind == QuestPointKind.Decoder).position;
+        Assert.That(decoder.z, Is.InRange(2f, 30f));
+        Assert.IsFalse(QuestRules.InVault(decoder, Data.arena));
+        Assert.IsTrue(QuestRules.InVault(Data.arena, Data.arena));
+    }
+
+    [Test]
+    public void Interiors_AreRoofed()
+    {
+        // The map and death cameras stop under a ceiling collider; open sky is only over the Cargo Yard
+        var inside = Data.spawns.ConvertAll(s => s.position);
+        inside.AddRange(Data.workshops);
+        inside.AddRange(Data.coolingTerminals);
+        inside.Add(Data.arena);
+        foreach (Vector3 point in inside)
+        {
+            Assert.IsTrue(Data.boxes.Exists(b => b.collider && b.Bounds.min.y > point.y + 3f && b.Bounds.min.y < point.y + 16f
+                && b.Bounds.min.x <= point.x && point.x <= b.Bounds.max.x && b.Bounds.min.z <= point.z && point.z <= b.Bounds.max.z),
+                "no roof over " + point);
+        }
+    }
+
+    [Test]
     public void Geometry_StaysInsideTheMap()
     {
         foreach (OfficeMapData.Box box in Data.boxes)
@@ -270,7 +307,11 @@ public class ContainmentMapTests
         Assert.AreEqual(45f, map.doorVisuals[1].yaw);
         OfficeMapData objective = OfficeMapData.Parse("q 1 0 2\nr 3 0 4\nn 5 0 6\nj -8 2.5 -10 13 8 0 8 2.5 -10\n" +
                                                         "t 43 0.9 42 4 1.8 4 106\nt 1 0.9 2 4 1.8 4 0 paid\n" +
-                                                        "u 6 10 0 12 12 2.9 12\n");
+                                                        "u 6 10 0 12 12 2.9 12\no decode 0 0.75 13\no log -1 -4 2\n");
+        Assert.AreEqual(QuestPointKind.Decoder, objective.questPoints[0].kind);
+        Assert.AreEqual(new Vector3(0, 0.75f, 13), objective.questPoints[0].position);
+        Assert.AreEqual(QuestPointKind.Log, objective.questPoints[1].kind);
+        Assert.Throws<System.FormatException>(() => OfficeMapData.Parse("o shrine 0 0 0\n"));
         Assert.AreEqual(new Vector3(1, 0, 2), objective.coolingTerminals[0]);
         Assert.IsTrue(objective.hasPowerConsole);
         Assert.AreEqual(new Vector3(3, 0, 4), objective.powerConsole);

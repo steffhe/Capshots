@@ -1,6 +1,7 @@
 // Outbreak on sectioned maps (Containment 09, built by OfficeMap, which hands the layout over in
 // SetCoopMap): team-funded scrap doors (with Scrap for damage and objectives), blast doors that open
-// when the first boss wave starts, infected coming in only at spawn points in open sections, Patient
+// when the first boss wave starts, the Vault's door sealed until the main quest unseals it
+// (Manager.CoopQuest.cs), infected coming in only at spawn points in open sections, Patient
 // Zero landing in the boss arena, Workshop terminals, a weapon-energy refill, the Reactor
 // cooling/defense objective and what restored power switches on: powered doors, arc traps, launch
 // pads and the containment failure's tougher waves. Stations, the Weapon Overcharger and bought trap
@@ -17,7 +18,8 @@ public class CoopMapDoor
 {
     public int id;
     public int cost;
-    // "route", "powered" (requires Reactor power), legacy "power", or "boss"
+    // "route", "powered" (requires Reactor power), "vault" (sealed until the main quest decodes the
+    // transmission, Manager.CoopQuest.cs), legacy "power", or "boss"
     public string effect;
     public string name;
     public Bounds bounds;
@@ -32,6 +34,7 @@ public class CoopMapDoor
     public const string BossEffect = "boss";
     public const string PowerEffect = "power";
     public const string PoweredEffect = "powered";
+    public const string VaultEffect = "vault";
     public const int PowerVisualId = -1;
     public const int CoolingVisualStartId = -2;
     // Containment 09's spreading corruption: shown ("open") from infection stage 1, 2 and 3
@@ -200,6 +203,7 @@ public partial class Manager
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
         ProcessCoopStationRequests();
+        ProcessCoopQuestRequests();
         if (State != GameState.Playing || CoopMigrationPaused || !HasReactorPowerSystem
             || PowerRestored || !PowerDefenseStarted) return;
 
@@ -437,7 +441,7 @@ public partial class Manager
         foreach (Player player in Player.All)
         {
             if (player == null || player.IsDead || player.IsDowned) continue;
-            if (BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath, out bool complete) && complete)
+            if (BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete)
             {
                 position = ground + Vector3.up * 0.1f;
                 return true;
@@ -591,6 +595,7 @@ public partial class Manager
         CoopMapDoor door = DoorWithId(id);
         if (door == null || !door.ForSale || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (door.effect == CoopMapDoor.PoweredEffect && !PowerRestored) return;
+        if (door.effect == CoopMapDoor.VaultEffect && !VaultUnsealed) return;
         if (CoopRules.IsDoorOpen(OpenDoors, door.id)) return;
         int contributed = DoorContribution(door);
         int remaining = door.cost - contributed;
@@ -712,6 +717,7 @@ public partial class Manager
         string who = opener == Runner.LocalPlayer ? "YOU" : Stats.TryGet(opener, out PlayerStats stats) ? stats.Username.ToString() : "A SQUADMATE";
         string effect = door.effect == CoopMapDoor.PowerEffect
             ? $"  /  POWER RESTORED: UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER"
+            : door.effect == CoopMapDoor.VaultEffect ? "  /  PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS INSIDE DURING A PREPARATION"
             : "";
         ShowMessage($"{door.name} UNLOCKED BY {who}{effect}");
     }
@@ -748,6 +754,10 @@ public partial class Manager
                 if (nearest.effect == CoopMapDoor.PoweredEffect && !PowerRestored)
                 {
                     text = $"{nearest.name}  ·  RESTORE REACTOR POWER";
+                }
+                else if (nearest.effect == CoopMapDoor.VaultEffect && !VaultUnsealed)
+                {
+                    text = $"{nearest.name}  ·  SEALED  ·  THE LOCK WAITS FOR A SIGNAL";
                 }
                 else
                 {
@@ -791,6 +801,7 @@ public partial class Manager
                         : $"DEFEND REACTOR CONSOLE  ·  {ReactorDefenseSecondsRemaining}s";
             }
         }
+        text = UpdateCoopQuest(me, able, text);
         if (text == null && able && coopAmmoStation.HasValue
             && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach))
         {
@@ -816,6 +827,7 @@ public partial class Manager
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
+        else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
         else if (promptAmmoStation) RPC_RequestAmmo();
         else InteractWithStationPrompt();
     }
@@ -833,6 +845,7 @@ public partial class Manager
             if (promptCoolingTerminal.HasValue)
                 return $"ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
             if (promptPowerConsole && !PowerDefenseStarted) return "START REACTOR DEFENSE";
+            if (LocalQuestActionLabel != null) return LocalQuestActionLabel;
             if (promptAmmoStation) return "REFILL WEAPON ENERGY";
             return LocalStationActionLabel;
         }
@@ -844,22 +857,31 @@ public partial class Manager
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
+        else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
         else if (promptAmmoStation) RPC_RequestAmmo();
         else InteractWithStationPrompt();
     }
+
+    // The interaction prompt: a combat panel sized to its text, under the crosshair above the HUD panels
+    private RectTransform coopPromptPanel;
 
     private void SetCoopPrompt(string text)
     {
         if (coopPrompt == null)
         {
             if (text == null || coopHudLayer == null) return;
-            coopPrompt = UITheme.CreateHudLabel(coopHudLayer, "Prompt", "", UITheme.HudCaptionSize + 4, UITheme.HudText, TextAnchor.MiddleCenter);
+            Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Prompt", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
+            coopPromptPanel = panel.rectTransform;
+            UITheme.Place(coopPromptPanel, new Vector2(0.5f, 0f), new Vector2(0f, 222f), new Vector2(320f, 44f));
+            coopPrompt = UITheme.CreateHudLabel(coopPromptPanel, "Text", "", UITheme.HudLabelSize, UITheme.HudText, TextAnchor.MiddleCenter);
             UITheme.SetFont(coopPrompt, UITheme.FontRole.Data);
-            UITheme.Place(coopPrompt.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 230f), new Vector2(720f, 34f));
-            UITheme.AddCombatOutline(coopPrompt);
+            coopPrompt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UITheme.Stretch(coopPrompt.rectTransform);
         }
         bool show = text != null;
-        if (coopPrompt.gameObject.activeSelf != show) coopPrompt.gameObject.SetActive(show);
-        if (show && coopPrompt.text != text) coopPrompt.text = text;
+        if (coopPromptPanel.gameObject.activeSelf != show) coopPromptPanel.gameObject.SetActive(show);
+        if (!show || coopPrompt.text == text) return;
+        coopPrompt.text = text;
+        coopPromptPanel.sizeDelta = new Vector2(Mathf.Min(coopPrompt.preferredWidth, 900f) + UITheme.HudPadding * 3f, 44f);
     }
 }

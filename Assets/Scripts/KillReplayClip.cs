@@ -98,6 +98,23 @@ internal sealed class KillReplayClip
         return Mathf.Min(Duration, HoldStart + (elapsed - RampIn) * SlowMotionSpeed);
     }
 
+    // A cap snatch plays on until the snatched cap has been tossed and flipped in the killer's hand
+    // (DroneHands: the grab starts KillReplayView.GrabLead before the kill and lasts SnatchTime)
+    public const float SnatchAftermath = 1.1f;
+    // The final kill cam plays that extra part at this speed after its slow-motion hold
+    private const float FlipPlaybackSpeed = 0.45f;
+
+    internal float AftermathLength => Snatched ? SnatchAftermath : Aftermath;
+    internal float ClipDuration => LeadIn + AftermathLength;
+    // How long the final kill cam lasts (from its start at 0), and the clip time it shows after elapsed
+    internal float FinalLength => FinalDuration + (ClipDuration - Duration) / FlipPlaybackSpeed;
+
+    internal float FinalPlayback(float elapsed)
+    {
+        if (elapsed <= FinalDuration || ClipDuration <= Duration) return Mathf.Min(FinalPlaybackTime(elapsed), ClipDuration);
+        return Mathf.Min(ClipDuration, Duration + (elapsed - FinalDuration) * FlipPlaybackSpeed);
+    }
+
     private static float RampDistance(float elapsed, float length, float fromSpeed, float toSpeed)
     {
         // Integrate a smoothstep speed curve to get continuous position and speed at each boundary.

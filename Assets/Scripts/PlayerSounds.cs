@@ -336,6 +336,16 @@ public class PlayerSounds : MonoBehaviour
         return ShotKind.Pistol;
     }
 
+    // The kill cam's killer (no Player): its cell swaps, form locks and grabs, heard as if from the camera
+    internal void EnableReplaySources()
+    {
+        if (reloadSource != null) return;
+        reloadSource = MakeSource();
+        morphSource = MakeSource();
+        grabSource = MakeSource();
+        reloadSource.spatialBlend = morphSource.spatialBlend = grabSource.spatialBlend = 0f;
+    }
+
     // Called on every client for each shot this player fires
     internal void SpatializeReplayShots()
     {

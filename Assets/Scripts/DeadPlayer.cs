@@ -5,7 +5,7 @@ using UnityEngine;
 // locally, so nothing is synced over the network and the body never gets pulled back to where the
 // player died. On death the head comes off and flies separately, harder on a headshot, which also
 // knocks the cap off the head; the broken neck, on the body and on the head, sparks as it shorts out
-// (NeckSparks).
+// (NeckSparks). Outbreak's quest finale plays Patient Zero's body in slow motion (PlaySlowMotion).
 public class DeadPlayer : MonoBehaviour
 {
     // For Launch: a head with no hat (in Cap Grab the cap has dropped as a pickup instead)
@@ -23,6 +23,9 @@ public class DeadPlayer : MonoBehaviour
     private Vector3 bodyScale, headScale, capScale;
     private float age;
     private bool manualPhysics;
+    // PlaySlowMotion: how much longer, and the speed everything moves at meanwhile
+    private float slowMotionLeft;
+    private float slowSpeed = 1f;
     private const float CollisionGrace = 0.25f;
     private readonly System.Collections.Generic.List<(Collider[] First, Collider[] Second)> replayIgnored = new();
 
@@ -281,6 +284,55 @@ public class DeadPlayer : MonoBehaviour
     {
         // A knocked-off cap that has started falling catches the air and flutters down.
         if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+    }
+
+    // Keeps the body from shrinking away for now (called every frame for as long as it should stay)
+    public void Hold()
+    {
+        lifetime = Mathf.Max(lifetime, age + shrinkTime + 1f);
+    }
+
+    // Call after Launch: the body, head and cap tumble at speed (a fraction) for seconds, then carry
+    // on at full speed. Only this copy slows (velocities and gravity scaled down), so it stays local
+    // and never touches Time.timeScale, which the simulation shares.
+    public void PlaySlowMotion(float seconds, float speed)
+    {
+        if (manualPhysics || slowMotionLeft > 0f || speed <= 0f || speed >= 1f) return;
+        slowSpeed = speed;
+        slowMotionLeft = seconds;
+        lifetime += seconds;
+        foreach (Rigidbody part in Parts())
+        {
+            part.linearVelocity *= speed;
+            part.angularVelocity *= speed;
+            part.useGravity = false;
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        if (slowMotionLeft <= 0f) return;
+        slowMotionLeft -= Time.fixedDeltaTime;
+        bool done = slowMotionLeft <= 0f;
+        foreach (Rigidbody part in Parts())
+        {
+            if (!done)
+            {
+                part.AddForce(Physics.gravity * (slowSpeed * slowSpeed), ForceMode.Acceleration);
+                continue;
+            }
+            part.useGravity = true;
+            part.linearVelocity /= slowSpeed;
+            part.angularVelocity /= slowSpeed;
+        }
+    }
+
+    private System.Collections.Generic.IEnumerable<Rigidbody> Parts()
+    {
+        if (body != null) yield return body;
+        Rigidbody headBody = head != null ? head.GetComponent<Rigidbody>() : null;
+        if (headBody != null) yield return headBody;
+        if (capBody != null) yield return capBody;
     }
 
     internal void ShowInReplay()

@@ -218,6 +218,7 @@ public class PlayerCap : MonoBehaviour
             case Hats.Satellite: BuildSatellite(r); break;
             case Hats.RingedPlanet: BuildRingedPlanet(r); break;
             case Hats.GoldenCap: BuildGoldenCap(r); break;
+            case Hats.PatientZeroCrown: BuildPatientZeroCrown(r); break;
             default: BuildCap(r, 1f); break;
         }
     }
@@ -795,6 +796,37 @@ public class PlayerCap : MonoBehaviour
     // A royal crown: a velvet cap bulging up inside a tall metal band with a rolled rim at the top
     // and bottom and square gems round it, and flat points splaying out from its top edge: broad
     // blades with an oval gem and a three-lobed tip, between tall thin spikes
+    // Patient Zero's crown (exclusive: Operation: Patient Zero): a cracked charcoal band with jagged,
+    // uneven spikes, corruption flickering up their faces and a core gem pulsing at the front
+    private void BuildPatientZeroCrown(float r)
+    {
+        const float bottom = 0.3f, height = 0.3f, radius = 0.98f;
+        surface = Surface.Metal;
+        Generated("Band", Frustum(1.04f, false), Shade.Charcoal, new Vector3(0f, bottom * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true);
+        Generated("Rim", Torus(0.05f), Shade.Dark, new Vector3(0f, (bottom + height) * r, 0f), Vector3.one * (radius * 1.04f * r), Vector3.zero, false);
+        float[] tall = { 0.62f, 0.34f, 0.5f, 0.26f, 0.7f, 0.3f, 0.46f };
+        for (int i = 0; i < tall.Length; i++)
+        {
+            float angle = 360f * i / tall.Length + (i % 2 == 0 ? 6f : -9f);
+            Quaternion around = Quaternion.Euler(0f, angle, 0f);
+            Quaternion tilt = around * Quaternion.Euler(10f + 6f * (i % 3), 0f, i % 2 == 0 ? 7f : -11f);
+            Vector3 basePoint = around * Vector3.forward * (radius * 1.02f * r) + Vector3.up * ((bottom + height - 0.03f) * r);
+            surface = Surface.Metal;
+            Generated("Spike", Frustum(0.12f, false), Shade.Charcoal, basePoint, new Vector3(0.13f * r, tall[i] * r, 0.08f * r), tilt.eulerAngles, true);
+            surface = Surface.Glow;
+            glowBoost = 0.9f;
+            Vector3 up = tilt * Vector3.up, front = tilt * Vector3.forward;
+            Renderer crack = Primitive("Crack", PrimitiveType.Cube, Shade.Light, basePoint + up * (tall[i] * 0.35f * r) + front * (0.045f * r),
+                new Vector3(0.025f * r, tall[i] * 0.5f * r, 0.02f * r), tilt.eulerAngles, false);
+            HatMotion.Add(crack.gameObject, HatMotion.Kind.Flicker, Vector3.up, 4f + i, 0.35f);
+        }
+        surface = Surface.Glow;
+        glowBoost = 1.4f;
+        Renderer core = Primitive("Core", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, (bottom + height * 0.5f) * r, radius * 1.04f * r),
+            new Vector3(0.2f * r, 0.2f * r, 0.1f * r), Vector3.zero, false);
+        HatMotion.Add(core.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1.1f, 0.5f);
+    }
+
     private void BuildCrown(float r)
     {
         const float bottom = 0.3f, height = 0.38f, radius = 0.98f, flare = 1.03f;

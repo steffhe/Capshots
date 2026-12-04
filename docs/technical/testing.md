@@ -15,7 +15,7 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 | Guns | `GunTests`, `GunBalanceTests`, `GunFormsTests`, `GunEnergyTests`, `GunTransformTests`, `GunDesignTests`, `GunSatelliteLayoutTests`, `ShotRulesTests` |
 | Network config | `NetworkConfigTests` (40 Hz tick, fire rates fit ticks, ≥ 400 ms hitbox buffer), `HitboxLayoutTests`, `InputRulesTests` |
 | Match | `DominationRulesTests`, `QuickPlayRulesTests`, `ChallengesTests`, `GunGameRulesTests`, `KillStreaksTests`, `LobbyRulesTests`, `MatchAwardsTests`, `ModeOrderTests`, `RoomCodesTests`, `CapFlightTests`, `PlasmaGrenadeRulesTests` |
-| Outbreak | `WaveRulesTests` (budgets, Endless, final wave), `CoopRulesTests` (scrap table, Capshot Chains, upgrade packing, seeded offers, effects, records, Patient Zero waves, health, attacks and armour, Overloader/Corruptor unlocks, shields, co-op awards) |
+| Outbreak | `WaveRulesTests` (budgets, Endless, final wave), `CoopRulesTests` (scrap table, Capshot Chains, upgrade packing, seeded offers, effects, records, Patient Zero waves, health, attacks and armour, Overloader/Corruptor unlocks, shields, co-op awards), `QuestRulesTests` (Containment 09's main quest steps, cores, Vault/extraction checks, the quest boss's phases, damage and encounter) |
 | Bots / input | `BotLogicTests`, `AimAssistTests` |
 | Profile / cosmetics | `ProfileDataTests`, `HatsTests`, `FacesTests`, `FaceDesignsTests`, `SurfacePrintTests` |
 | Maps | `OfficeMapTests`, `PrototypeMapTests`, `ContainmentMapTests`, `BoundaryLayoutTests` |

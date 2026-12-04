@@ -16,7 +16,8 @@ internal sealed class ReplayGunClock
 }
 
 // Reconstructs a kill with a first-person camera and a cosmetic victim. Live simulation keeps running.
-// Live effects are hidden from the replay camera while it draws; live audio is ducked under the replay's own.
+// Live effects are hidden from the replay camera while it draws; live audio is ducked under the replay's own,
+// and the replay camera listens itself when no live camera does. A cap snatch plays on until the cap's flip.
 internal sealed class KillReplayView : MonoBehaviour
 {
     private KillReplayClip clip;
@@ -56,7 +57,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private Camera replayCamera;
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
-    private AudioListener liveListener;
+    private AudioListener liveListener, ownListener;
     private AudioSource blastSound, hitSound;
     private bool attackerReloading;
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
@@ -100,7 +101,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public float AppliedVolume;
     }
     private float startedAt;
-    private bool final, impactPlayed, grabPlayed;
+    private bool final, impactPlayed, grabPlayed, grabImpactPlayed;
     private const float GrabLead = 0.15f;
 
     private static KillReplayView current;
@@ -242,6 +243,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         // The killer's gun sounds (shots, cell swaps, form locks through GunModel) and the hit sounds
         gunSounds = gameObject.AddComponent<PlayerSounds>();
+        gunSounds.EnableReplaySources();
         hitSound = gameObject.AddComponent<AudioSource>();
         hitSound.playOnAwake = false;
         hitSound.spatialBlend = 0f;
@@ -581,7 +583,7 @@ internal sealed class KillReplayView : MonoBehaviour
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
         progress = Bar("Elapsed", track, new Color(0.42f, 0.76f, 1f));
-        float hit = Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, KillReplayClip.LeadIn);
+        float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, KillReplayClip.LeadIn);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
@@ -674,18 +676,33 @@ internal sealed class KillReplayView : MonoBehaviour
     private void Update()
     {
         float elapsed = Time.unscaledTime - startedAt;
-        if (!final && (elapsed + startOffset >= KillReplayClip.Duration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
+        if (!final && (elapsed + startOffset >= clip.ClipDuration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
         {
             Close();
             return;
         }
         if (!final) RefreshRespawnLabel();
-        Draw(final ? KillReplayClip.FinalPlaybackTime(startOffset + elapsed) : startOffset + elapsed);
+        Draw(final ? clip.FinalPlayback(startOffset + elapsed) : startOffset + elapsed);
     }
 
     private void LateUpdate()
     {
+        EnsureListener();
         UpdateReplayAudio();
+    }
+
+    // Nothing is heard without an enabled AudioListener: the final kill cam can play with no live
+    // camera listening (the map camera stays off when the match ended), so the replay camera listens then
+    private void EnsureListener()
+    {
+        foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+        {
+            if (listener == ownListener || !listener.isActiveAndEnabled) continue;
+            if (ownListener != null) ownListener.enabled = false;
+            return;
+        }
+        if (ownListener == null) ownListener = gameObject.AddComponent<AudioListener>();
+        ownListener.enabled = true;
     }
 
     private void PositionReturnFire()
@@ -812,7 +829,7 @@ internal sealed class KillReplayView : MonoBehaviour
         attacker.Clock.Delta = defender.Clock.Delta = Mathf.Max(0f, elapsed - previousDrawTime);
         attacker.Clock.Time = defender.Clock.Time = elapsed;
         previousDrawTime = elapsed;
-        float played = Mathf.InverseLerp(clip.StartTime, KillReplayClip.Duration, elapsed);
+        float played = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, elapsed);
         progress.anchorMax = new Vector2(played, 1f);
         Place(playhead, new Vector2(played, 0.5f), new Vector2(played, 0.5f),
             new Vector2(-5f, -5f), new Vector2(5f, 5f));
@@ -840,7 +857,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         Player.AdvanceStance(ref stanceProgress, ref slideProgress, crouched, sliding, defender.Clock.Delta);
         float crouch = Mathf.SmoothStep(0f, 1f, stanceProgress);
-        float aftermath = Mathf.Clamp01((elapsed - KillReplayClip.LeadIn) / KillReplayClip.Aftermath);
+        float deathTime = Mathf.Clamp(elapsed - KillReplayClip.LeadIn, 0f, clip.AftermathLength);
         firstDraw = false;
         int frameEnd = (first + 1) * KillReplayClip.SampleTicks;
         int frameStart = Mathf.Max(first * KillReplayClip.SampleTicks, clip.VictimStart);
@@ -884,6 +901,12 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             grabPlayed = true;
             attacker.Hands.Grab(clip.Snatched ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove, true, victimHat, PlayerCap.ColorFor(clip.Victim));
+            if (gunSounds != null) gunSounds.PlaySwipe();
+        }
+        if (clip.Grabbed && !grabImpactPlayed && elapsed >= KillReplayClip.LeadIn && gunSounds != null)
+        {
+            grabImpactPlayed = true;
+            gunSounds.PlayGrabImpact((int)(clip.Snatched ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove));
         }
         if (elapsed >= KillReplayClip.LeadIn && !impactPlayed)
         {
@@ -903,7 +926,6 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             // Step in replay time only. The live physics world keeps its own clock.
             const float step = 0.01f;
-            float deathTime = aftermath * KillReplayClip.Aftermath;
             if (replayCap != null) replayCap.ReplayFlight(deathTime);
             while (deathSimulated + step <= deathTime)
             {
@@ -912,7 +934,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 deathSimulated += step;
             }
 
-            if (final && (clip.Headshot || clip.CapDrops))
+            if (final && !clip.Snatched && (clip.Headshot || clip.CapDrops))
             {
                 Vector3 capPosition = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 Vector3 direction = capPosition - eye;

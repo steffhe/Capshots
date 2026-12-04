@@ -1,0 +1,128 @@
+// Pure rules for Containment 09's optional main quest, Operation: Patient Zero (Manager.CoopQuest.cs):
+// the steps in order, research logs, corrupted cores dropped by special infected, calibration, charging
+// the containment device, decoding the transmission, who counts as inside the Vault and gathered for
+// extraction, and the Scrap each step pays the squad. Shared by the host (which validates and owns
+// every step), every client's tracker and prompts, the map format ("o" lines) and EditMode tests.
+// Steps are derived from networked state, never sent.
+using System;
+using UnityEngine;
+
+public enum QuestStep : byte
+{
+    RestorePower,
+    RecoverLogs,
+    CollectCores,
+    Calibrate,
+    ChargeDevice,
+    DecodeTransmission,
+    OpenVault,
+    DefeatPatientZero,
+    Complete
+}
+
+// A quest location on the map ("o kind x y z")
+public enum QuestPointKind : byte
+{
+    Log,
+    Calibration,
+    Device,
+    Decoder,
+    Extraction
+}
+
+public static class QuestRules
+{
+    public const int LogCount = 3;
+    public const int CoreCount = 3;
+    public const int CalibrationCount = 3;
+    // Eliminations near the containment device it takes to charge it
+    public const int ChargeRequired = 25;
+    public const float ChargeRadius = 10f;
+    public const float InteractReach = 2.5f;
+    public const float CorePickupReach = 2f;
+    public const float CoreLifetime = 40f;
+    // Percent chance that a special infected killed after power is restored drops a core
+    public const int CoreDropChance = 35;
+    // Scrap to every player in the run, per step
+    public const int LogScrap = 50;
+    public const int CoreScrap = 50;
+    public const int CalibrationScrap = 100;
+    public const int DecodeScrap = 250;
+    // The Vault: inside this far (horizontally) from the arena point and below the ledge
+    public const float VaultRadius = 11.5f;
+    public const float VaultHeadroom = 2.5f;
+    // Extraction: the squad gathers this close to the shuttle for this long
+    public const float ExtractionRadius = 7f;
+    public const float ExtractionSeconds = 10f;
+
+    private const int AllThree = (1 << 3) - 1;
+
+    public static int Count(int mask)
+    {
+        int count = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            if ((mask & (1 << i)) != 0) count++;
+        }
+        return count;
+    }
+
+    public static bool AllLogs(int logs) => (logs & AllThree) == AllThree;
+
+    public static bool AllCalibrated(int calibrated) => (calibrated & AllThree) == AllThree;
+
+    public static bool CanCalibrate(bool powered, int logs, int cores) => powered && AllLogs(logs) && cores >= CoreCount;
+
+    public static bool CanCharge(int calibrated, int charge) => AllCalibrated(calibrated) && charge < ChargeRequired;
+
+    public static bool CanDecode(int charge, bool decoded) => charge >= ChargeRequired && !decoded;
+
+    // The first step not done yet (logs can be found before power; the tracker still shows power first)
+    public static QuestStep Step(bool powered, int logs, int cores, int calibrated, int charge, bool decoded,
+        bool vaultOpen, bool complete)
+    {
+        if (complete) return QuestStep.Complete;
+        if (!powered) return QuestStep.RestorePower;
+        if (!AllLogs(logs)) return QuestStep.RecoverLogs;
+        if (cores < CoreCount) return QuestStep.CollectCores;
+        if (!AllCalibrated(calibrated)) return QuestStep.Calibrate;
+        if (charge < ChargeRequired) return QuestStep.ChargeDevice;
+        if (!decoded) return QuestStep.DecodeTransmission;
+        if (!vaultOpen) return QuestStep.OpenVault;
+        return QuestStep.DefeatPatientZero;
+    }
+
+    // Rushers, Brutes, Sentinels, Overloaders and Corruptors carry corrupted cores
+    public static bool IsSpecial(InfectedKind kind) =>
+        kind == InfectedKind.Rusher || kind == InfectedKind.Brute || kind == InfectedKind.Sentinel
+        || kind == InfectedKind.Overloader || kind == InfectedKind.Corruptor;
+
+    // roll: 0..99. One core lies on the floor at a time, and only while more are needed.
+    public static bool DropsCore(InfectedKind kind, bool powered, int cores, bool coreOnFloor, int roll) =>
+        powered && IsSpecial(kind) && !coreOnFloor && cores < CoreCount && roll >= 0 && roll < CoreDropChance;
+
+    public static bool InVault(Vector3 position, Vector3 arena)
+    {
+        float dx = position.x - arena.x, dz = position.z - arena.z;
+        return dx * dx + dz * dz <= VaultRadius * VaultRadius && position.y < arena.y + VaultHeadroom;
+    }
+
+    public static bool AtExtraction(Vector3 position, Vector3 shuttle)
+    {
+        float dx = position.x - shuttle.x, dz = position.z - shuttle.z;
+        return Math.Abs(position.y - shuttle.y) < 3f && dx * dx + dz * dz <= ExtractionRadius * ExtractionRadius;
+    }
+
+    public static bool TryParsePoint(string name, out QuestPointKind kind)
+    {
+        switch (name)
+        {
+            case "log": kind = QuestPointKind.Log; return true;
+            case "calibrate": kind = QuestPointKind.Calibration; return true;
+            case "device": kind = QuestPointKind.Device; return true;
+            case "decode": kind = QuestPointKind.Decoder; return true;
+            case "extract": kind = QuestPointKind.Extraction; return true;
+            default: kind = QuestPointKind.Log; return false;
+        }
+    }
+}

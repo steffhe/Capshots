@@ -299,6 +299,10 @@ public class OutbreakRecords
     public int bossesDefeated;
     public int wavesCleared;
     public int mostScrap;
+    // Containment 09's main quest completions (Operation: Patient Zero); any earns the Patient Zero Crown
+    public int patientZeroOperations;
+
+    public bool PatientZeroCrownEarned => patientZeroOperations > 0;
 
     public int Best(CoopDifficulty difficulty, bool endless)
     {

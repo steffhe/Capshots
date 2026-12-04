@@ -1,0 +1,624 @@
+// Containment 09's optional main quest, Operation: Patient Zero (Core/QuestRules). Research logs hidden
+// round the facility can be recovered at any time; once Reactor power is restored, special infected
+// sometimes drop corrupted cores. With all three of each, terminals in the Labs, Reactor and Biodome
+// can be calibrated, which brings the Labs' containment device online: eliminations near it charge it.
+// The charged device lets the Observatory decode the transmission, which unseals the Containment
+// Vault's door (team Scrap, Manager.CoopMap.cs). When every living survivor is inside the Vault during
+// a preparation, the encounter wave starts: the quest's four-phase Patient Zero (InfectedDrone), its
+// energy nodes and summons. Destroying it completes the operation: the other infected collapse, everyone
+// in the run unlocks the Patient Zero Crown, and extraction opens at the Landing Bay shuttle (the
+// squad gathers there to win), or the run keeps going with no final wave.
+// Host: validates interactions (queued from RPCs and handled in TickCoopPower, like doors), drops and
+// collects cores, counts device charge and owns the extraction; quest progress and the encounter
+// flag are carried through host migration (a core on the floor and a running extraction aren't).
+// Everyone: markers, prompts, the tracker and messages follow networked state and RPCs (cosmetic).
+using System.Collections.Generic;
+using Fusion;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class CoopQuestPoint
+{
+    public QuestPointKind kind;
+    public Vector3 position;
+    // The floating marker (cosmetic, no collider), tinted by the Manager
+    public Transform marker;
+    public Renderer glow;
+    public Vector3 markerRest;
+}
+
+public partial class Manager
+{
+    private enum QuestEvent : byte
+    {
+        Log,
+        CoreDropped,
+        CoreCollected,
+        CoreLost,
+        Calibrated,
+        Charge,
+        Charged,
+        Decoded,
+        EncounterStarting,
+        ExtractionCalled,
+    }
+
+    // Recovered research logs and calibrated terminals: bit n for the n-th point of that kind
+    [Networked] private byte QuestLogs { get; set; }
+    [Networked] private byte QuestCores { get; set; }
+    [Networked] private byte QuestCalibrated { get; set; }
+    [Networked] private int QuestCharge { get; set; }
+    [Networked] private NetworkBool QuestDecoded { get; set; }
+    [Networked] private NetworkBool QuestComplete { get; set; }
+    // The wave being prepared or fought is the Vault encounter (opened by the quest's Patient Zero)
+    [Networked] private NetworkBool CoopQuestWave { get; set; }
+    // A corrupted core lying where a special infected fell, until collected or it dissolves
+    [Networked] private NetworkBool QuestCoreDropped { get; set; }
+    [Networked] private Vector3 QuestCorePosition { get; set; }
+    [Networked] private TickTimer QuestCoreTimer { get; set; }
+    // Extraction: called at the shuttle; counts while the whole squad is gathered there
+    [Networked] private NetworkBool ExtractionStarted { get; set; }
+    [Networked] private int ExtractionTicks { get; set; }
+    [Networked] private NetworkBool CoopExtracted { get; set; }
+
+    private static readonly Color QuestColor = new Color(0.45f, 0.92f, 1f);
+    private static readonly Color QuestDoneColor = new Color(0.43f, 0.94f, 0.56f);
+    private static readonly Color QuestIdleColor = new Color(0.95f, 0.22f, 0.35f);
+    private static readonly Color QuestReadyColor = new Color(1f, 0.76f, 0.3f);
+    private static readonly string[] ResearchLogs =
+    {
+        "\"SUBJECT ZERO ANSWERED THE CAP SIGNAL. IT WASN'T SUPPOSED TO ANSWER.\"",
+        "\"THE CORES SPREAD IT DRONE TO DRONE. WE SEALED IT IN THE VAULT AND CUT THE RELAY.\"",
+        "\"IF YOU HEAR THIS, THE VAULT ONLY OPENS TO THE OBSERVATORY'S CODE. DON'T OPEN IT.\"",
+    };
+
+    private readonly List<CoopQuestPoint> questPoints = new List<CoopQuestPoint>();
+    private readonly List<int> questLogPoints = new List<int>();
+    private readonly List<int> questCalibrationPoints = new List<int>();
+    private int questDevicePoint = -1, questDecoderPoint = -1, questExtractionPoint = -1;
+    private readonly Dictionary<PlayerRef, byte> pendingQuestRequests = new Dictionary<PlayerRef, byte>();
+    private int promptQuest = -1;
+    private Text questTracker;
+    private Transform questCoreVisual;
+    private MaterialPropertyBlock questBlock;
+
+    // The map has every quest location, the Reactor objective and the Vault
+    private bool HasQuest => questLogPoints.Count == QuestRules.LogCount && questCalibrationPoints.Count == QuestRules.CalibrationCount
+        && questDevicePoint >= 0 && questDecoderPoint >= 0 && questExtractionPoint >= 0 && coopArena.HasValue && HasReactorPowerSystem;
+
+    // The Vault's door can be bought once the transmission is decoded (or at once on a map without the quest)
+    private bool VaultUnsealed => !HasQuest || QuestDecoded;
+
+    private bool VaultOpen
+    {
+        get
+        {
+            foreach (CoopMapDoor door in coopDoors)
+            {
+                if (door.effect == CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id)) return false;
+            }
+            return true;
+        }
+    }
+
+    private QuestStep CurrentQuestStep => QuestRules.Step(PowerRestored, QuestLogs, QuestCores, QuestCalibrated,
+        QuestCharge, QuestDecoded, VaultOpen, QuestComplete);
+
+    // Whether the run still ends at OutbreakFinalWave: not in Endless, nor once the operation is complete
+    public bool OutbreakHasFinalWave => !OutbreakEndless && !(Object != null && Object.IsValid && QuestComplete);
+
+    internal void SetCoopQuest(List<CoopQuestPoint> points)
+    {
+        questPoints.Clear();
+        questLogPoints.Clear();
+        questCalibrationPoints.Clear();
+        questDevicePoint = questDecoderPoint = questExtractionPoint = -1;
+        if (points != null)
+        {
+            foreach (CoopQuestPoint point in points)
+            {
+                int index = questPoints.Count;
+                if (point.marker != null) point.markerRest = point.marker.position;
+                questPoints.Add(point);
+                switch (point.kind)
+                {
+                    case QuestPointKind.Log: questLogPoints.Add(index); break;
+                    case QuestPointKind.Calibration: questCalibrationPoints.Add(index); break;
+                    case QuestPointKind.Device: questDevicePoint = index; break;
+                    case QuestPointKind.Decoder: questDecoderPoint = index; break;
+                    case QuestPointKind.Extraction: questExtractionPoint = index; break;
+                }
+            }
+        }
+        pendingQuestRequests.Clear();
+        promptQuest = -1;
+    }
+
+    #region Host
+
+    private void ProcessCoopQuestRequests()
+    {
+        foreach (KeyValuePair<PlayerRef, byte> request in pendingQuestRequests)
+            QuestInteract(request.Key, request.Value);
+        pendingQuestRequests.Clear();
+    }
+
+    private void QuestInteract(PlayerRef player, byte index)
+    {
+        if (!HasQuest || !CoopPurchasesOpen || index >= questPoints.Count) return;
+        CoopQuestPoint point = questPoints[index];
+        if (!PlayerNearObjective(player, point.position, QuestRules.InteractReach + CoopRules.ReachSlack)) return;
+        switch (point.kind)
+        {
+            case QuestPointKind.Log:
+            {
+                int bit = 1 << questLogPoints.IndexOf(index);
+                if ((QuestLogs & bit) != 0) return;
+                QuestLogs |= (byte)bit;
+                AwardTeamScrap(QuestRules.LogScrap);
+                RPC_QuestEvent((byte)QuestEvent.Log, (byte)questLogPoints.IndexOf(index), player);
+                break;
+            }
+            case QuestPointKind.Calibration:
+            {
+                int bit = 1 << questCalibrationPoints.IndexOf(index);
+                if ((QuestCalibrated & bit) != 0 || !QuestRules.CanCalibrate(PowerRestored, QuestLogs, QuestCores)) return;
+                QuestCalibrated |= (byte)bit;
+                AwardTeamScrap(QuestRules.CalibrationScrap);
+                RPC_QuestEvent((byte)QuestEvent.Calibrated, (byte)QuestRules.Count(QuestCalibrated), player);
+                break;
+            }
+            case QuestPointKind.Decoder:
+                if (!QuestRules.CanDecode(QuestCharge, QuestDecoded)) return;
+                QuestDecoded = true;
+                AwardTeamScrap(QuestRules.DecodeScrap);
+                RPC_QuestEvent((byte)QuestEvent.Decoded, 0, player);
+                break;
+            case QuestPointKind.Extraction:
+                if (!QuestComplete || ExtractionStarted) return;
+                ExtractionStarted = true;
+                ExtractionTicks = 0;
+                RPC_QuestEvent((byte)QuestEvent.ExtractionCalled, 0, player);
+                break;
+        }
+    }
+
+    // Host tick: cores dissolve or are picked up, the Vault encounter starts once the squad is inside
+    // it during a preparation, and extraction counts while everyone is at the shuttle
+    private void TickCoopQuest()
+    {
+        if (!HasStateAuthority || !Runner.IsForward || !HasQuest || State != GameState.Playing || CoopMigrationPaused) return;
+        if (OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        if (QuestCoreDropped)
+        {
+            if (QuestCoreTimer.Expired(Runner))
+            {
+                QuestCoreDropped = false;
+                RPC_QuestEvent((byte)QuestEvent.CoreLost, QuestCores, PlayerRef.None);
+            }
+            else
+            {
+                foreach (Player player in Player.All)
+                {
+                    if (player == null || player.IsBot || player.IsDead || player.IsDowned
+                        || !NearObjective(player.transform.position, QuestCorePosition, QuestRules.CorePickupReach)) continue;
+                    QuestCoreDropped = false;
+                    QuestCores = (byte)Mathf.Min(QuestRules.CoreCount, QuestCores + 1);
+                    AwardTeamScrap(QuestRules.CoreScrap);
+                    RPC_QuestEvent((byte)QuestEvent.CoreCollected, QuestCores, player.Owner);
+                    break;
+                }
+            }
+        }
+
+        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen
+            && SquadCount(position => QuestRules.InVault(position, coopArena.Value), out int alive) == alive && alive > 0)
+        {
+            CoopQuestWave = true;
+            CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
+            RPC_QuestEvent((byte)QuestEvent.EncounterStarting, 0, PlayerRef.None);
+        }
+
+        if (!ExtractionStarted) return;
+        Vector3 shuttle = questPoints[questExtractionPoint].position;
+        if (SquadCount(position => QuestRules.AtExtraction(position, shuttle), out int squad) != squad || squad == 0) return;
+        ExtractionTicks++;
+        if (ExtractionTicks < TicksFor(QuestRules.ExtractionSeconds)) return;
+        CoopExtracted = true;
+        OutbreakPhase = CoopPhase.Victory;
+    }
+
+    // How many survivors still in the run (not eliminated) are where the test says, out of them all
+    private int SquadCount(System.Func<Vector3, bool> test, out int alive)
+    {
+        alive = 0;
+        int count = 0;
+        foreach (Player player in Player.All)
+        {
+            if (player == null || player.Object == null || !player.Object.IsValid || player.IsBot || player.IsDead) continue;
+            alive++;
+            if (test(player.transform.position)) count++;
+        }
+        return count;
+    }
+
+    // Host, from InfectedKilled (any elimination in combat, credited or not): device charge nearby and
+    // the chance of a corrupted core
+    private void QuestInfectedKilled(InfectedKind kind, Vector3 position)
+    {
+        if (!HasQuest || !HasStateAuthority) return;
+        if (QuestRules.CanCharge(QuestCalibrated, QuestCharge) && kind != InfectedKind.EnergyNode
+            && NearObjective(position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
+        {
+            QuestCharge++;
+            if (QuestCharge >= QuestRules.ChargeRequired) RPC_QuestEvent((byte)QuestEvent.Charged, 0, PlayerRef.None);
+            else if (QuestCharge % 5 == 0) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
+        }
+        int roll = Mathf.Abs(unchecked(Runner.Tick.Raw * 7919 + QuestCores * 104729 + Mathf.RoundToInt(position.x * 13f + position.z * 7f))) % 100;
+        if (!QuestRules.DropsCore(kind, PowerRestored, QuestCores, QuestCoreDropped, roll)) return;
+        QuestCorePosition = BotNavigation.Snap(position, 3f, out Vector3 ground) ? ground : position;
+        QuestCoreDropped = true;
+        QuestCoreTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.CoreLifetime);
+        RPC_QuestEvent((byte)QuestEvent.CoreDropped, QuestCores, PlayerRef.None);
+    }
+
+    // Host: the quest's Patient Zero is down. The operation is complete and everything left collapses.
+    private void QuestBossDefeated()
+    {
+        QuestComplete = true;
+        InfectedToSpawn = 0;
+        foreach (InfectedDrone enemy in InfectedDrone.All.ToArray())
+        {
+            if (enemy != null && !enemy.IsDead) enemy.Collapse();
+        }
+        RPC_QuestComplete();
+    }
+
+    // Host, as the quest boss overloads: its energy nodes round the arena
+    internal void SpawnBossNodes(Vector3 bossPosition)
+    {
+        if (!HasStateAuthority) return;
+        Vector3 center = coopArena ?? bossPosition;
+        int health = InfectedRules.EnergyNodeHealth(CoopSquadSize, OutbreakDifficulty);
+        for (int i = 0; i < InfectedRules.EnergyNodes; i++)
+        {
+            float angle = (45f + 360f * i / InfectedRules.EnergyNodes) * Mathf.Deg2Rad;
+            Vector3 point = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * InfectedRules.EnergyNodeRadius;
+            Vector3 position = BotNavigation.Snap(point, 4f, out Vector3 ground) ? ground : point;
+            SpawnInfected(InfectedKind.EnergyNode, position + Vector3.up * 0.1f, health);
+        }
+    }
+
+    // Host: the quest boss calls infected up round itself (while there's room)
+    internal void SummonInfected(Vector3 near, int count)
+    {
+        if (!HasStateAuthority) return;
+        for (int i = 0; i < count && InfectedDrone.All.Count < InfectedRules.MaxActive(OutbreakDifficulty); i++)
+        {
+            float angle = (Runner.Tick.Raw * 37 + i * 360f / count) * Mathf.Deg2Rad;
+            Vector3 point = near + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3.5f;
+            if (!BotNavigation.Snap(point, 3f, out Vector3 ground)) continue;
+            InfectedKind kind = i % 2 == 1 && OutbreakWave >= InfectedRules.Definition(InfectedKind.Rusher).UnlockWave
+                ? InfectedKind.Rusher : InfectedKind.Standard;
+            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
+        }
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_QuestInteract(byte index, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!CoopPurchasesOpen || index >= questPoints.Count) return;
+        pendingQuestRequests[player] = index;
+    }
+
+    private void SaveCoopQuest(MigrationCarry saved)
+    {
+        saved.questLogs = QuestLogs;
+        saved.questCores = QuestCores;
+        saved.questCalibrated = QuestCalibrated;
+        saved.questCharge = QuestCharge;
+        saved.questDecoded = QuestDecoded;
+        saved.questComplete = QuestComplete;
+        saved.questWave = CoopQuestWave;
+    }
+
+    private void RestoreCoopQuest(MigrationCarry saved)
+    {
+        QuestLogs = saved.questLogs;
+        QuestCores = saved.questCores;
+        QuestCalibrated = saved.questCalibrated;
+        QuestCharge = saved.questCharge;
+        QuestDecoded = saved.questDecoded;
+        QuestComplete = saved.questComplete;
+        CoopQuestWave = saved.questWave;
+        QuestCoreDropped = false;
+        ExtractionStarted = false;
+        ExtractionTicks = 0;
+    }
+
+    #endregion
+
+    #region Everyone
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_QuestEvent(byte questEvent, byte value, PlayerRef player)
+    {
+        string who = player == Runner.LocalPlayer ? "YOU" : Stats.TryGet(player, out PlayerStats stats) ? stats.Username.ToString() : "A SQUADMATE";
+        switch ((QuestEvent)questEvent)
+        {
+            case QuestEvent.Log:
+                GameSfx.Play2D(GameSfx.PaChime, 0.5f);
+                ShowMessage($"{who} RECOVERED RESEARCH LOG {value + 1}  ·  {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  +{QuestRules.LogScrap} SCRAP");
+                if (value < ResearchLogs.Length) FeedbackUI.AddKillFeedNote($"LOG {value + 1}: {ResearchLogs[value]}");
+                break;
+            case QuestEvent.CoreDropped:
+                FeedbackUI.AddKillFeedNote("A CORRUPTED CORE FELL FROM THE INFECTED  ·  PICK IT UP");
+                break;
+            case QuestEvent.CoreCollected:
+                GameSfx.Play2D(GameSfx.CapCollected, 0.6f);
+                ShowMessage($"{who} COLLECTED A CORRUPTED CORE  ·  {value}/{QuestRules.CoreCount}  ·  +{QuestRules.CoreScrap} SCRAP");
+                break;
+            case QuestEvent.CoreLost:
+                FeedbackUI.AddKillFeedNote("THE CORRUPTED CORE DISSOLVED");
+                break;
+            case QuestEvent.Calibrated:
+                GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
+                ShowMessage(value >= QuestRules.CalibrationCount
+                    ? "RESEARCH EQUIPMENT CALIBRATED  /  CONTAINMENT DEVICE ONLINE: ELIMINATE INFECTED NEAR IT IN THE LABS"
+                    : $"{who} CALIBRATED A RESEARCH TERMINAL  ·  {value}/{QuestRules.CalibrationCount}  ·  +{QuestRules.CalibrationScrap} SCRAP");
+                break;
+            case QuestEvent.Charge:
+                FeedbackUI.AddKillFeedNote($"CONTAINMENT DEVICE {value * 100 / QuestRules.ChargeRequired}%");
+                break;
+            case QuestEvent.Charged:
+                GameSfx.Play2D(GameSfx.PowerRestored, 0.5f, 1.3f);
+                ShowMessage("CONTAINMENT DEVICE CHARGED  /  THE OBSERVATORY IS RECEIVING A TRANSMISSION", PopupQueue.Kind.Urgent);
+                break;
+            case QuestEvent.Decoded:
+                GameSfx.Play2D(GameSfx.PaChime, 0.7f, 0.8f);
+                ShowMessage($"TRANSMISSION DECODED  /  PATIENT ZERO IS IN THE CONTAINMENT VAULT  /  +{QuestRules.DecodeScrap} SCRAP", PopupQueue.Kind.Urgent);
+                ShowMessage("THE VAULT DOOR IS UNSEALED  /  ENTER TOGETHER DURING A PREPARATION");
+                break;
+            case QuestEvent.EncounterStarting:
+                GameSfx.Play2D(GameSfx.Alert, 0.7f);
+                ShowMessage("THE SQUAD IS IN THE VAULT  /  PATIENT ZERO AWAKENS", PopupQueue.Kind.Urgent);
+                break;
+            case QuestEvent.ExtractionCalled:
+                GameSfx.Play2D(GameSfx.Alert, 0.6f);
+                ShowMessage($"{who} CALLED EXTRACTION  /  THE WHOLE SQUAD TO THE SHUTTLE", PopupQueue.Kind.Urgent);
+                break;
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_QuestComplete()
+    {
+        ShowMessage("OPERATION: PATIENT ZERO COMPLETE  /  CONTAINMENT RESTORED", PopupQueue.Kind.Urgent);
+        ShowMessage("EXTRACT AT THE LANDING BAY SHUTTLE, OR KEEP SURVIVING WITH NO FINAL WAVE");
+        if (InRange || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        bool first = !Profile.outbreak.PatientZeroCrownEarned;
+        Profile.outbreak.patientZeroOperations++;
+        Data.SaveProfile(Launcher.myProfile);
+        if (first) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
+    }
+
+    // Local, every frame in Outbreak (from UpdateCoopMap): markers and the tracker follow quest state;
+    // returns the prompt for the nearest quest location (or the text it was given)
+    private string UpdateCoopQuest(Player me, bool able, string text)
+    {
+        promptQuest = -1;
+        if (!HasQuest) return text;
+        UpdateQuestMarkers();
+        UpdateQuestTracker();
+        if (text != null || !able) return text;
+        Vector3 position = me.transform.position;
+        int nearest = -1;
+        float best = float.MaxValue;
+        for (int i = 0; i < questPoints.Count; i++)
+        {
+            CoopQuestPoint point = questPoints[i];
+            if (point.kind == QuestPointKind.Extraction && !QuestComplete) continue;
+            if (point.kind == QuestPointKind.Log && (QuestLogs & (1 << questLogPoints.IndexOf(i))) != 0) continue;
+            float reach = point.kind == QuestPointKind.Device ? QuestRules.ChargeRadius * 0.5f : QuestRules.InteractReach;
+            if (!NearObjective(position, point.position, reach)) continue;
+            float distance = (position - point.position).sqrMagnitude;
+            if (distance >= best) continue;
+            best = distance;
+            nearest = i;
+        }
+        if (nearest >= 0) return QuestPrompt(nearest);
+        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && VaultOpen && QuestRules.InVault(position, coopArena.Value))
+        {
+            int inside = SquadCount(p => QuestRules.InVault(p, coopArena.Value), out int alive);
+            return CoopQuestWave ? "THE VAULT IS SEALING  ·  PATIENT ZERO AWAKENS"
+                : $"PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS IN THE VAULT  ·  {inside}/{alive}";
+        }
+        return null;
+    }
+
+    private string QuestPrompt(int index)
+    {
+        CoopQuestPoint point = questPoints[index];
+        switch (point.kind)
+        {
+            case QuestPointKind.Log:
+                promptQuest = index;
+                return $"{InteractKey()}  RECOVER RESEARCH LOG";
+            case QuestPointKind.Calibration:
+                if ((QuestCalibrated & (1 << questCalibrationPoints.IndexOf(index))) != 0) return "RESEARCH TERMINAL  ·  CALIBRATED";
+                if (!PowerRestored) return "RESEARCH TERMINAL  ·  NO POWER";
+                if (!QuestRules.CanCalibrate(true, QuestLogs, QuestCores))
+                    return $"RESEARCH TERMINAL  ·  AWAITING DATA  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORES {QuestCores}/{QuestRules.CoreCount}";
+                promptQuest = index;
+                return $"{InteractKey()}  CALIBRATE RESEARCH TERMINAL";
+            case QuestPointKind.Device:
+                return QuestRules.AllCalibrated(QuestCalibrated)
+                    ? QuestCharge >= QuestRules.ChargeRequired ? "CONTAINMENT DEVICE  ·  CHARGED"
+                    : $"CONTAINMENT DEVICE  ·  {QuestCharge}/{QuestRules.ChargeRequired}  ·  ELIMINATE INFECTED NEARBY"
+                    : "CONTAINMENT DEVICE  ·  OFFLINE";
+            case QuestPointKind.Decoder:
+                if (QuestDecoded) return "OBSERVATORY RECEIVER  ·  PATIENT ZERO: CONTAINMENT VAULT";
+                if (!QuestRules.CanDecode(QuestCharge, QuestDecoded)) return "OBSERVATORY RECEIVER  ·  NO SIGNAL";
+                promptQuest = index;
+                return $"{InteractKey()}  DECODE THE TRANSMISSION";
+            case QuestPointKind.Extraction:
+                if (!ExtractionStarted)
+                {
+                    promptQuest = index;
+                    return $"{InteractKey()}  CALL EXTRACTION";
+                }
+                return ExtractionStatus();
+        }
+        return null;
+    }
+
+    private string ExtractionStatus()
+    {
+        Vector3 shuttle = questPoints[questExtractionPoint].position;
+        int gathered = SquadCount(p => QuestRules.AtExtraction(p, shuttle), out int alive);
+        int seconds = Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ExtractionSeconds) - ExtractionTicks) * Runner.DeltaTime);
+        return gathered == alive ? $"EXTRACTING  ·  {seconds}s" : $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
+    }
+
+    private string LocalQuestActionLabel
+    {
+        get
+        {
+            if (promptQuest < 0 || promptQuest >= questPoints.Count) return null;
+            switch (questPoints[promptQuest].kind)
+            {
+                case QuestPointKind.Log: return "RECOVER RESEARCH LOG";
+                case QuestPointKind.Calibration: return "CALIBRATE RESEARCH TERMINAL";
+                case QuestPointKind.Decoder: return "DECODE THE TRANSMISSION";
+                case QuestPointKind.Extraction: return "CALL EXTRACTION";
+            }
+            return null;
+        }
+    }
+
+    // The markers: logs until recovered, terminals red, amber when they can be used and green once
+    // used, the device brightening as it charges, the extraction beacon once the operation is complete;
+    // and the dropped core
+    private void UpdateQuestMarkers()
+    {
+        if (questBlock == null) questBlock = new MaterialPropertyBlock();
+        float time = Time.time;
+        bool canCalibrate = QuestRules.CanCalibrate(PowerRestored, QuestLogs, QuestCores);
+        for (int i = 0; i < questPoints.Count; i++)
+        {
+            CoopQuestPoint point = questPoints[i];
+            if (point.marker == null) continue;
+            bool show = true;
+            Color color = QuestColor;
+            float glow = 2.5f;
+            switch (point.kind)
+            {
+                case QuestPointKind.Log:
+                    show = (QuestLogs & (1 << questLogPoints.IndexOf(i))) == 0;
+                    glow = 1.5f + Mathf.Sin(time * 3f) * 0.6f;
+                    break;
+                case QuestPointKind.Calibration:
+                    bool calibrated = (QuestCalibrated & (1 << questCalibrationPoints.IndexOf(i))) != 0;
+                    color = calibrated ? QuestDoneColor : canCalibrate ? QuestReadyColor : QuestIdleColor;
+                    break;
+                case QuestPointKind.Device:
+                    float charge = (float)QuestCharge / QuestRules.ChargeRequired;
+                    color = QuestRules.AllCalibrated(QuestCalibrated) ? Color.Lerp(QuestReadyColor, QuestDoneColor, charge) : QuestIdleColor;
+                    glow = 1f + 4f * charge;
+                    break;
+                case QuestPointKind.Decoder:
+                    color = QuestDecoded ? QuestDoneColor : QuestCharge >= QuestRules.ChargeRequired ? QuestReadyColor : QuestIdleColor;
+                    break;
+                case QuestPointKind.Extraction:
+                    show = QuestComplete;
+                    color = QuestDoneColor;
+                    glow = 3f + Mathf.Sin(time * 2f);
+                    break;
+            }
+            if (point.marker.gameObject.activeSelf != show) point.marker.gameObject.SetActive(show);
+            if (!show) continue;
+            if (point.kind != QuestPointKind.Extraction)
+            {
+                point.marker.rotation = Quaternion.Euler(45f, time * 70f + i * 40f, 45f);
+                point.marker.position = point.markerRest + Vector3.up * (Mathf.Sin(time * 1.6f + i) * 0.1f);
+            }
+            if (point.glow == null) continue;
+            questBlock.SetColor("_BaseColor", color);
+            questBlock.SetColor("_Color", color);
+            questBlock.SetColor("_EmissionColor", color * glow);
+            point.glow.SetPropertyBlock(questBlock);
+        }
+
+        bool core = QuestCoreDropped && State == GameState.Playing;
+        if (core && questCoreVisual == null)
+        {
+            GameObject made = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            made.name = "Corrupted Core";
+            Destroy(made.GetComponent<Collider>());
+            Renderer renderer = made.GetComponent<Renderer>();
+            renderer.sharedMaterial = DroneBody.GlowMaterial;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Color corruption = InfectedDrone.CorruptionColor;
+            questBlock.SetColor("_BaseColor", corruption);
+            questBlock.SetColor("_Color", corruption);
+            questBlock.SetColor("_EmissionColor", corruption * 4f);
+            renderer.SetPropertyBlock(questBlock);
+            made.transform.localScale = Vector3.one * 0.35f;
+            questCoreVisual = made.transform;
+        }
+        if (questCoreVisual == null) return;
+        if (questCoreVisual.gameObject.activeSelf != core) questCoreVisual.gameObject.SetActive(core);
+        if (!core) return;
+        questCoreVisual.SetPositionAndRotation(QuestCorePosition + Vector3.up * (0.8f + Mathf.Sin(time * 3f) * 0.12f),
+            Quaternion.Euler(45f, time * 120f, 45f));
+    }
+
+    // The objective in the corner, once the operation has been discovered (power, or a log found)
+    private void UpdateQuestTracker()
+    {
+        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0);
+        if (questTracker == null)
+        {
+            if (!show) return;
+            // A combat panel above the teammates: the operation's name in its colour over the objective
+            Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Quest Tracker", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
+            const float width = UITheme.HudClusterWidth, height = 76f;
+            UITheme.Place(panel.rectTransform, new Vector2(0f, 0.5f),
+                new Vector2(UITheme.HudMargin + width / 2f, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
+            Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
+            UITheme.SetFont(kicker, UITheme.FontRole.Data);
+            UITheme.Place(kicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(UITheme.HudInnerWidth, 18f));
+            questTracker = UITheme.CreateHudLabel(panel.transform, "Objective", "", UITheme.HudLabelSize - 2, UITheme.HudText, TextAnchor.UpperLeft);
+            UITheme.SetFont(questTracker, UITheme.FontRole.Data);
+            questTracker.horizontalOverflow = HorizontalWrapMode.Wrap;
+            questTracker.verticalOverflow = VerticalWrapMode.Truncate;
+            questTracker.resizeTextForBestFit = true;
+            questTracker.resizeTextMinSize = 12;
+            questTracker.resizeTextMaxSize = UITheme.HudLabelSize - 2;
+            UITheme.Place(questTracker.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(UITheme.HudInnerWidth, 34f));
+        }
+        GameObject trackerPanel = questTracker.transform.parent.gameObject;
+        if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
+        if (!show) return;
+        string objective;
+        switch (CurrentQuestStep)
+        {
+            case QuestStep.RestorePower: objective = $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}"; break;
+            case QuestStep.RecoverLogs:
+            case QuestStep.CollectCores:
+                objective = $"FIND RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORRUPTED CORES {QuestCores}/{QuestRules.CoreCount}"; break;
+            case QuestStep.Calibrate: objective = $"CALIBRATE RESEARCH TERMINALS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}"; break;
+            case QuestStep.ChargeDevice: objective = $"CHARGE THE LABS' CONTAINMENT DEVICE {QuestCharge}/{QuestRules.ChargeRequired}"; break;
+            case QuestStep.DecodeTransmission: objective = "DECODE THE TRANSMISSION IN THE OBSERVATORY"; break;
+            case QuestStep.OpenVault: objective = "OPEN THE CONTAINMENT VAULT"; break;
+            case QuestStep.DefeatPatientZero:
+                objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "DEFEAT PATIENT ZERO" : "ENTER THE VAULT TOGETHER DURING A PREPARATION"; break;
+            default: objective = ExtractionStarted ? ExtractionStatus() : "EXTRACT AT THE LANDING BAY SHUTTLE, OR KEEP SURVIVING"; break;
+        }
+        string text = objective;
+        if (questTracker.text != text) questTracker.text = text;
+    }
+
+    #endregion
+}

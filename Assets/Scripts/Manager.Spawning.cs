@@ -175,7 +175,11 @@ public partial class Manager
             // Snatched: the cap stays on until the snatcher's hand gets there (DroneHands.SnatchReach)
             if (snatched) dead.LoseCap(DroneHands.SnatchReach - 0.06f, 0.08f);
             // Your own body: the death camera watches it fly
-            if (actor == LocalActor) DeathCam.Follow(dead.FocusPoint);
+            if (actor == LocalActor)
+            {
+                DeathCam.Follow(dead.FocusPoint);
+                localDeadBody = dead;
+            }
         }
 
         // An ordinary kill shorts the drone out where the bullet hit; a cap shot has its own, bigger burst

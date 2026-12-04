@@ -15,7 +15,7 @@ using UnityEngine.UI;
 //    then a second row (AnnounceSecondRow): Domination's capture status, with objective feedback such
 //    as a cap collected under it while that shows (FeedbackUI.ObjectiveTop), in its place otherwise;
 //  - mode HUD under the score strip (Domination's A/B/C chips) pushes the top column down by its
-//    height (FeedbackUI.TopClearance).
+//    height (FeedbackUI.TopClearance), as does Outbreak's column (boss panel, facility PA card).
 // The map intro, death card, kill cam and match end are separate presentation states, not regions.
 public static partial class UITheme
 {

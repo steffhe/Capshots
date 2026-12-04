@@ -179,6 +179,7 @@ public static class GameSfx
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
             () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
+            () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
         };
         foreach (System.Func<AudioClip> make in all)
         {
@@ -194,6 +195,7 @@ public static class GameSfx
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
     private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
+    private static AudioClip infectedChatter, infectedScreech, infectedBlink;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
 
@@ -352,6 +354,36 @@ public static class GameSfx
     {
         float crackle = f.Band(n, 0.35f, 0.1f) * 3f * Decay(t, 14f) * (0.6f + 0.4f * Mathf.Sign(Tone(t, 61f)));
         return crackle + Buzz(t, 140f, 0.5f) * 0.45f * Decay(t, 18f) + Tone(t, 2400f) * 0.15f * Decay(t, 60f);
+    });
+
+    // Outbreak's infected (played pitched per kind). Chatter: a broken voice chip, stuttering through
+    // random pitches in short gated bursts
+    public static AudioClip InfectedChatter => infectedChatter ??= MakeNoisy("Infected Chatter", 0.62f, 79, (t, n, f) =>
+    {
+        int step = Mathf.FloorToInt(t * 26f);
+        float hash = Mathf.Repeat(Mathf.Sin(step * 12.9898f) * 43758.55f, 1f);
+        float gate = hash > 0.3f ? 1f : 0f;
+        float pitch = 180f + 620f * hash;
+        float voice = Buzz(t, pitch, 0.6f) * 0.55f + Tone(t, pitch * 1.5f) * 0.15f;
+        float crush = Mathf.Round(voice * 5f) / 5f;
+        float hiss = f.Band(n, 0.4f, 0.1f) * 1.6f * (1f - gate);
+        return (crush * gate + hiss) * Mathf.Clamp01(t / 0.01f) * Mathf.Clamp01((0.62f - t) / 0.08f);
+    });
+    // Winding up an attack: a distorted howl bending down, with grit under it
+    public static AudioClip InfectedScreech => infectedScreech ??= MakeNoisy("Infected Screech", 0.7f, 83, (t, n, f) =>
+    {
+        float bend = 520f - 300f * Mathf.Clamp01(t / 0.6f) + 25f * Mathf.Sin(t * 70f);
+        float howl = Mathf.Clamp(Buzz(t, bend, 0.8f) * 1.8f, -0.8f, 0.8f) + Tone(t, bend * 0.5f) * 0.3f;
+        float grit = f.Band(n, 0.25f, 0.05f) * 2.2f;
+        return (howl * 0.6f + grit * 0.35f) * Mathf.Clamp01(t / 0.03f) * Mathf.Clamp01((0.7f - t) / 0.2f);
+    });
+    // A glitch blink: a digital tear, a fizz of static and a rising chirp
+    public static AudioClip InfectedBlink => infectedBlink ??= MakeNoisy("Infected Blink", 0.3f, 89, (t, n, f) =>
+    {
+        float tear = Mathf.Sign(Tone(t, 90f + 900f * t)) * 0.3f * Decay(t, 10f);
+        float fizz = (n - f.Low(n, 0.3f)) * 1.2f * Decay(t, 16f);
+        float chirp = Tone(t, 700f + 2600f * t) * 0.35f * Decay(t, 9f);
+        return tear + fizz + chirp;
     });
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {

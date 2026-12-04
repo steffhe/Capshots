@@ -10,7 +10,7 @@ using UnityEngine;
 // ("pulse"), and Outbreak lines: scrap and blast doors, boxes shown by a door's state or moving with
 // it, infected spawns by section, Workshop and energy-refill terminals, Reactor cooling terminals and console, launch pads,
 // arc traps, modification stations and the Weapon Overcharger, the
-// boss's landing point, and its visual identity: atmosphere zones (ambient light, fog and ambience per
+// boss's landing point, the main quest's locations ("o", QuestRules), and its visual identity: atmosphere zones (ambient light, fog and ambience per
 // area) and kinetic prop groups (parts with no colliders that spin, swing or bob, see AtmosphereRules). Parsing lives here, with no scene access, so EditMode tests can check it.
 public class OfficeMapData
 {
@@ -174,6 +174,15 @@ public class OfficeMapData
         public float yaw;
     }
 
+    // A main-quest location (QuestRules, Manager.CoopQuest.cs): research logs, calibration terminals,
+    // the containment device, the transmission decoder and the extraction point, in file order
+    public struct QuestPoint
+    {
+        public QuestPointKind kind;
+        public Vector3 position;
+    }
+
+    public readonly List<QuestPoint> questPoints = new List<QuestPoint>();
     public readonly List<Zone> zones = new List<Zone>();
     public readonly List<Kinetic> kinetics = new List<Kinetic>();
     public readonly List<KineticPart> kineticParts = new List<KineticPart>();
@@ -354,6 +363,11 @@ public class OfficeMapData
                     case "a":
                         data.hasArena = true;
                         data.arena = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                        break;
+                    case "o":
+                        if (!QuestRules.TryParsePoint(p[1], out QuestPointKind questKind))
+                            throw new FormatException("unknown quest point " + p[1]);
+                        data.questPoints.Add(new QuestPoint { kind = questKind, position = new Vector3(F(p[2]), F(p[3]), F(p[4])) });
                         break;
                     case "z":
                         Vector3 min = new Vector3(F(p[2]), F(p[4]), F(p[6])), max = new Vector3(F(p[3]), F(p[5]), F(p[7]));
