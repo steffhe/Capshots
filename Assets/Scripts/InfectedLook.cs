@@ -23,6 +23,7 @@ public class InfectedLook : MonoBehaviour
         public Vector3[] sparks;
     }
 
+    private static int built;
     private static readonly Dictionary<InfectedKind, Meshes> cache = new Dictionary<InfectedKind, Meshes>();
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -70,14 +71,14 @@ public class InfectedLook : MonoBehaviour
     private void Setup(Transform shell, Transform headVisual, InfectedKind kind, IEnumerable<Transform> bodyParts)
     {
         int layer = gameObject.layer;
-        seed = (GetInstanceID() & 1023) * 0.731f;
-        Random.State saved = Random.state;
-        Random.InitState(GetInstanceID());
-        nextTwitch = Time.time + Random.Range(0.2f, 1.2f);
-        nextGlitch = Time.time + Random.Range(1f, 4f);
-        nextSpark = Time.time + Random.Range(0.5f, 2f);
-        nextBlackout = Time.time + Random.Range(2f, 6f);
-        Random.state = saved;
+        // Each one out of step with the others
+        int number = ++built;
+        seed = (number * 37 & 1023) * 0.731f;
+        float offset = (number * 0.618034f) % 1f;
+        nextTwitch = Time.time + 0.2f + offset;
+        nextGlitch = Time.time + 1f + 3f * offset;
+        nextSpark = Time.time + 0.5f + 1.5f * offset;
+        nextBlackout = Time.time + 2f + 4f * offset;
 
         // The body's frame: the shell and everything worn on it wobble together
         frame = new GameObject("Infected Frame") { layer = layer }.transform;
