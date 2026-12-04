@@ -91,6 +91,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     private HitboxRoot hitboxRoot;
     private Hitbox[] standingHitboxes = new Hitbox[0];
     private Hitbox[] crouchingHitboxes = new Hitbox[0];
+    private readonly Collider[] launchPadOverlaps = new Collider[16];
     private float baseFOV;
     // Degrees added to the field of view at full sprinting speed, and while sliding (CAMERA EFFECTS
     // setting). Added rather than multiplied, so a wide field of view setting doesn't balloon.
@@ -193,6 +194,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     [Networked] private Vector3 SlideDirection { get; set; }
     [Networked] private Vector3 Velocity { get; set; }
     [Networked] private NetworkBool Grounded { get; set; }
+    [Networked] private NetworkBool LaunchPadLatched { get; set; }
     // The last tick the body stood on something, and the last tick jump was pressed (0 = none, or used
     // up by a jump): coyote time and the jump buffer
     [Networked] private int LastGroundedTick { get; set; }
@@ -904,7 +906,34 @@ public class Player : NetworkBehaviour, IDamageTarget
             velocity.z = horizontal.y;
         }
 
+        OutbreakLaunchPad launchPad = FindLaunchPad();
+        if (launchPad == null)
+        {
+            LaunchPadLatched = false;
+        }
+        else if (controller.isGrounded && !LaunchPadLatched)
+        {
+            velocity = launchPad.LaunchVelocity;
+            Sliding = false;
+            LastGroundedTick = 0;
+            Grounded = false;
+            LaunchPadLatched = true;
+        }
+
         Velocity = velocity;
+    }
+
+    private OutbreakLaunchPad FindLaunchPad()
+    {
+        Vector3 feet = transform.position + Vector3.up * bodyBottom;
+        int count = Physics.OverlapSphereNonAlloc(feet + Vector3.up * 0.3f, 0.8f, launchPadOverlaps,
+            WorldMask, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < count; i++)
+        {
+            OutbreakLaunchPad launchPad = launchPadOverlaps[i].GetComponent<OutbreakLaunchPad>();
+            if (launchPad != null) return launchPad;
+        }
+        return null;
     }
 
     // Standing on something: the controller touched ground on its last move, or there's ground just

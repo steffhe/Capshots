@@ -96,10 +96,16 @@ public class DeadPlayer : MonoBehaviour
     // that is simulated or decided by the host: on the Ragdoll layer it doesn't block players
     // (Player.LetPlayersPassThrough), and shots, ground checks and grenades leave the layer out. It
     // still tumbles against the world and other bodies. (This also stops the dying player's own
-    // object, still there for a moment on other clients, from shoving it away.)
+    // object, still there for a moment on other clients, from shoving it away.) Renderers also use
+    // that layer so the replay camera can exclude the live body, including detached head and cap.
     private void PutOnRagdollLayer()
     {
         foreach (Collider part in AllColliders()) part.gameObject.layer = Layers.Ragdoll;
+        foreach (Renderer part in GetComponentsInChildren<Renderer>(true)) part.gameObject.layer = Layers.Ragdoll;
+        if (head != null)
+            foreach (Renderer part in head.GetComponentsInChildren<Renderer>(true)) part.gameObject.layer = Layers.Ragdoll;
+        if (cap != null)
+            foreach (Renderer part in cap.GetComponentsInChildren<Renderer>(true)) part.gameObject.layer = Layers.Ragdoll;
     }
 
     // Every collider of the ragdoll: body, head and (when knocked off) cap

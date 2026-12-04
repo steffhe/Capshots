@@ -52,7 +52,8 @@ public class DeathCam : MonoBehaviour
     private string killerName;
     private bool spectating;
     private float fadeInAge;
-    private Text spectateLabel;
+    private GameObject spectateCard;
+    private Text spectateName;
 
     // The local player's body just went away. eyes: its camera, for where to start from.
     public static void Begin(Camera eyes)
@@ -115,7 +116,7 @@ public class DeathCam : MonoBehaviour
         cam.enabled = false;
         AudioListener listener = GetComponent<AudioListener>();
         if (listener != null) Destroy(listener);
-        if (spectateLabel != null) spectateLabel.enabled = false;
+        if (spectateCard != null) spectateCard.SetActive(false);
         overlay.enabled = true;
         fade.color = Color.black;
     }
@@ -159,6 +160,10 @@ public class DeathCam : MonoBehaviour
         overlay = canvasObject.GetComponent<Canvas>();
         overlay.renderMode = RenderMode.ScreenSpaceOverlay;
         overlay.sortingOrder = 50;
+        CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
         GameObject fadeObject = new GameObject("Fade", typeof(RectTransform), typeof(Image));
         fadeObject.transform.SetParent(canvasObject.transform, false);
         RectTransform rect = (RectTransform)fadeObject.transform;
@@ -169,16 +174,26 @@ public class DeathCam : MonoBehaviour
         fade.color = new Color(0f, 0f, 0f, 0f);
         fade.raycastTarget = false;
 
-        // SPECTATING and the killer's name, low in the middle, shown while watching them
-        spectateLabel = UITheme.NewText("Spectating", canvasObject.transform, 30, Color.white, TextAnchor.MiddleCenter);
-        RectTransform label = spectateLabel.rectTransform;
-        label.anchorMin = label.anchorMax = label.pivot = new Vector2(0.5f, 0f);
-        label.anchoredPosition = new Vector2(0f, 120f);
-        label.sizeDelta = new Vector2(900f, 50f);
-        spectateLabel.supportRichText = true;
-        spectateLabel.gameObject.SetActive(false);
+        Image card = UITheme.NewAnnounceCard("Spectating", canvasObject.transform, UITheme.HudAccent);
+        UITheme.StyleCombatPanel(card);
+        UITheme.Place(card.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 100f), new Vector2(340f, 86f));
+        spectateCard = card.gameObject;
+        Text heading = UITheme.NewText("Heading", card.transform, UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
+        UITheme.SetFont(heading, UITheme.FontRole.Data);
+        heading.text = "SPECTATING";
+        UITheme.Place(heading.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(300f, 20f));
+        spectateName = UITheme.NewText("Killer", card.transform, 26, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(spectateName, UITheme.FontRole.Display);
+        spectateName.supportRichText = false;
+        spectateName.resizeTextForBestFit = true;
+        spectateName.resizeTextMinSize = 14;
+        spectateName.resizeTextMaxSize = 26;
+        spectateName.horizontalOverflow = HorizontalWrapMode.Wrap;
+        spectateName.verticalOverflow = VerticalWrapMode.Truncate;
+        UITheme.Place(spectateName.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(300f, 34f));
+        spectateCard.SetActive(false);
         // Under the fade, so it goes black with the picture
-        spectateLabel.transform.SetAsFirstSibling();
+        spectateCard.transform.SetAsFirstSibling();
     }
 
     // The killer's body, if they're still alive to watch
@@ -220,7 +235,7 @@ public class DeathCam : MonoBehaviour
         if (manager.MatchOver)
         {
             fade.color = Color.clear;
-            spectateLabel.gameObject.SetActive(false);
+            spectateCard.SetActive(false);
             return;
         }
 
@@ -378,8 +393,8 @@ public class DeathCam : MonoBehaviour
         fadingOut = false;
         fadeOutAge = 0f;
         fadeInAge = 0f;
-        spectateLabel.text = "SPECTATING  <color=#ff5a4a>" + (string.IsNullOrEmpty(killerName) ? "KILLER" : TextRules.Escape(killerName.ToUpper())) + "</color>";
-        spectateLabel.gameObject.SetActive(true);
+        spectateName.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
+        spectateCard.SetActive(true);
         // Straight to the spot behind them, under cover of the black
         Vector3 position, aimAt;
         SpectatePose(body, out position, out aimAt);

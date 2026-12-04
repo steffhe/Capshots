@@ -79,6 +79,8 @@ public partial class Manager
         }
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
+        TickCoopPower();
+        TickCoopTraps();
         if (OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat)
         {
             EndMatch();
@@ -381,6 +383,13 @@ public partial class Manager
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPreparationLeft = CoopDeadline.RemainingTime(Runner) ?? 0f;
         saved.coopDoors = OpenDoors;
+        saved.coopDoorContributions = new int[CoopRules.MaxDoorId + 1];
+        for (int door = 0; door < saved.coopDoorContributions.Length; door++)
+            saved.coopDoorContributions[door] = DoorContributions[door];
+        saved.coopCoolingTerminals = CoolingTerminalsActivated;
+        saved.coopPowerDefenseStarted = PowerDefenseStarted;
+        saved.coopPowerDefenseTicks = PowerDefenseTicks;
+        saved.coopPowerRestored = CoopPowerRestored;
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
@@ -424,6 +433,18 @@ public partial class Manager
         CoopSquadSize = saved.coopSquadSize;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, saved.coopPreparationLeft);
         OpenDoors = saved.coopDoors;
+        for (int door = 0; door <= CoopRules.MaxDoorId; door++)
+        {
+            int contribution = saved.coopDoorContributions != null && door < saved.coopDoorContributions.Length
+                ? Mathf.Max(0, saved.coopDoorContributions[door])
+                : 0;
+            DoorContributions.Set(door, contribution);
+        }
+        CoolingTerminalsActivated = saved.coopCoolingTerminals;
+        PowerDefenseStarted = saved.coopPowerDefenseStarted;
+        PowerDefenseTicks = saved.coopPowerDefenseTicks;
+        CoopPowerRestored = saved.coopPowerRestored;
+        PowerConsoleContested = false;
         pendingInfectedRestore = saved.infected;
         returningSurvivors = saved.coopSurvivors;
         returningCoopPlayers = saved.coopPlayers;
