@@ -53,4 +53,15 @@ public class WaveRulesTests
         Assert.IsFalse(WaveRules.IsFinalWave(WaveRules.FinalWave, true));
         Assert.IsFalse(WaveRules.IsFinalWave(50, true));
     }
+
+    [Test]
+    public void FinalWave_ContainmentRunsTwentyWaves_OtherMapsTen()
+    {
+        Assert.AreEqual(20, WaveRules.FinalWaveFor("Containment 09"));
+        Assert.AreEqual(WaveRules.FinalWave, WaveRules.FinalWaveFor("Test Site 07"));
+        Assert.AreEqual(WaveRules.FinalWave, WaveRules.FinalWaveFor(null));
+        Assert.IsFalse(WaveRules.IsFinalWave(WaveRules.FinalWave, false, 20));
+        Assert.IsTrue(WaveRules.IsFinalWave(20, false, 20));
+        Assert.IsFalse(WaveRules.IsFinalWave(20, true, 20));
+    }
 }

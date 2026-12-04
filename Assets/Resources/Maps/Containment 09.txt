@@ -1201,11 +1201,9 @@ b frame 15.75 5.5 -9.5 0.1 1 0.1 ns
 b frame 17.5 5.5 -9.5 0.1 1 0.1 ns
 b hazard -2.5 4.998 -9.3 3 0.015 0.4 ns
 b hub_accent 13 5.015 -29 2.8 0.03 2.8 ns
-b glow_warm 13 5.045 -29 2.2 0.03 2.2 ns
 b trim 12.775 5.069 -29.225 0.14 0.012 0.648 ns 45
 b trim 13.225 5.069 -29.225 0.14 0.012 0.648 ns 315
 b hub_accent -13 5.015 -7 2.8 0.03 2.8 ns
-b glow_warm -13 5.045 -7 2.2 0.03 2.2 ns
 b trim -12.775 5.069 -6.775 0.14 0.012 0.648 ns 225
 b trim -13.225 5.069 -6.775 0.14 0.012 0.648 ns 135
 b frame 0 0.15 -18 2.899 0.3 7 -
@@ -3393,22 +3391,22 @@ l 34 2.6 33 0 0.24 1 0.902 0.722 POWERED ARC GRID
 l 49 2.6 33 0 0.24 1 0.902 0.722 POWERED ARC GRID
 l 65 2.6 33 0 0.24 1 0.902 0.722 POWERED ARC GRID
 l 0 2.52 59.4 0 0.26 0.941 0.549 0.627 CONTAINMENT BREACH
-d 1 300 route door -16 2.25 -50 1.2 4.5 5 ENGINEERING
-d 2 300 route door 16 2.25 -50 1.2 4.5 5 CREW QUARTERS
-d 10 400 powered door -43 1.5 -50.6 4 3 1.2 LABORATORY ACCESS
-d 11 400 powered door 43 1.5 -50.6 4 3 1.2 REACTOR ACCESS
-d 12 300 powered door 0 2.25 -4 5 4.5 1.2 HUB TRANSIT
-d 3 400 route door -18 2.25 -22 1.2 4.5 5 CENTRAL HUB
-d 4 600 route door -18 2.25 -11 1.2 4.5 5 RESEARCH LAB
-d 3 400 route door 18 2.25 -22 1.2 4.5 5 CENTRAL HUB
-d 5 600 route door 18 2.25 -11 1.2 4.5 5 REACTOR
-d 6 750 powered door -44 2.25 8 5 4.5 1.2 BIODOME
-d 10 400 powered door -43 1.5 -5.4 4 3 1.2 LABORATORY ACCESS
-d 11 400 powered door 43 -2.5 -10.6 4 3 1.2 REACTOR ACCESS
-d 7 750 powered door 44 2.25 12 5 4.5 1.2 CARGO YARD
+d 1 750 route door -16 2.25 -50 1.2 4.5 5 ENGINEERING
+d 2 750 route door 16 2.25 -50 1.2 4.5 5 CREW QUARTERS
+d 10 500 powered door -43 1.5 -50.6 4 3 1.2 LABORATORY ACCESS
+d 11 500 powered door 43 1.5 -50.6 4 3 1.2 REACTOR ACCESS
+d 12 500 powered door 0 2.25 -4 5 4.5 1.2 HUB TRANSIT
+d 3 1000 route door -18 2.25 -22 1.2 4.5 5 CENTRAL HUB
+d 4 1250 route door -18 2.25 -11 1.2 4.5 5 RESEARCH LAB
+d 3 1000 route door 18 2.25 -22 1.2 4.5 5 CENTRAL HUB
+d 5 1250 route door 18 2.25 -11 1.2 4.5 5 REACTOR
+d 6 1500 powered door -44 2.25 8 5 4.5 1.2 BIODOME
+d 10 500 powered door -43 1.5 -5.4 4 3 1.2 LABORATORY ACCESS
+d 11 500 powered door 43 -2.5 -10.6 4 3 1.2 REACTOR ACCESS
+d 7 1500 powered door 44 2.25 12 5 4.5 1.2 CARGO YARD
 d 9 0 boss blast 0 2.25 30 6 4.5 1.2 CONTAINMENT VAULT
-d 8 900 route door -14 2.25 24 1.2 4.5 5 OBSERVATORY
-d 13 900 route door 14 2.25 24 1.2 4.5 5 OBSERVATORY EAST
+d 8 2000 route door -14 2.25 24 1.2 4.5 5 OBSERVATORY
+d 13 2000 route door 14 2.25 24 1.2 4.5 5 OBSERVATORY EAST
 v 1 closed glow_red -16.615 3.95 -50 0.07 0.4 0.9
 v 1 open glow_mint -16.615 3.95 -50 0.07 0.4 0.9
 v 1 closed glow_red -15.385 3.95 -50 0.07 0.4 0.9
@@ -3454,6 +3452,10 @@ v 5 open glow_mint 17.385 3.95 -11 0.07 0.4 0.9
 v 5 closed glow_red 18.615 3.95 -11 0.07 0.4 0.9
 v 5 open glow_mint 18.615 3.95 -11 0.07 0.4 0.9
 v 5 leaf hazard 18 2.07 -11 1.24 0.36 5
+v -1 open glow_warm 13 5.045 -29 2.2 0.03 2.2
+v -1 closed glow_red 13 5.045 -29 2.2 0.03 2.2
+v -1 open glow_warm -13 5.045 -7 2.2 0.03 2.2
+v -1 closed glow_red -13 5.045 -7 2.2 0.03 2.2
 v 6 closed glow_red -44 3.95 7.385 0.9 0.4 0.07
 v 6 open glow_mint -44 3.95 7.385 0.9 0.4 0.07
 v 6 closed glow_red -44 3.95 8.615 0.9 0.4 0.07

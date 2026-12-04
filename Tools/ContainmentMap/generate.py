@@ -30,19 +30,19 @@ PREVIEW = os.path.join(HERE, "preview.png")
 
 # Door ids (bits in Manager.OpenDoors) and what opening them does
 DOORS = {
-    1: (300, "route", "ENGINEERING"),
-    2: (300, "route", "CREW QUARTERS"),
-    3: (400, "route", "CENTRAL HUB"),
-    4: (600, "route", "RESEARCH LAB"),
-    5: (600, "route", "REACTOR"),
-    6: (750, "powered", "BIODOME"),
-    7: (750, "powered", "CARGO YARD"),
-    8: (900, "route", "OBSERVATORY"),
+    1: (750, "route", "ENGINEERING"),
+    2: (750, "route", "CREW QUARTERS"),
+    3: (1000, "route", "CENTRAL HUB"),
+    4: (1250, "route", "RESEARCH LAB"),
+    5: (1250, "route", "REACTOR"),
+    6: (1500, "powered", "BIODOME"),
+    7: (1500, "powered", "CARGO YARD"),
+    8: (2000, "route", "OBSERVATORY"),
     9: (0, "boss", "CONTAINMENT VAULT"),
-    10: (400, "powered", "LABORATORY ACCESS"),
-    11: (400, "powered", "REACTOR ACCESS"),
-    12: (300, "powered", "HUB TRANSIT"),
-    13: (900, "route", "OBSERVATORY EAST"),
+    10: (500, "powered", "LABORATORY ACCESS"),
+    11: (500, "powered", "REACTOR ACCESS"),
+    12: (500, "powered", "HUB TRANSIT"),
+    13: (2000, "route", "OBSERVATORY EAST"),
 }
 
 

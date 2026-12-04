@@ -56,6 +56,11 @@ public static class CoopRules
     public const int SnatchScrap = 30;
     public const int EliteScrap = 50;
     public const int BossScrap = 150;
+    // Containment 09's door economy also pays for damage (one Scrap per this much health taken off an
+    // infected) and for objectives (to every player in the run)
+    public const int DamageScrapHealth = 100;
+    public const int CoolingTerminalScrap = 100;
+    public const int PowerRestoredScrap = 300;
     public const int MultiKillBonus = 10;
     public const int MaxMultiKillBonus = 30;
     public const float MultiKillWindow = 1.5f;
@@ -227,6 +232,12 @@ public static class CoopRules
     public static int NextMultiKill(int count, float secondsSinceLastKill)
     {
         return count > 0 && secondsSinceLastKill <= MultiKillWindow ? count + 1 : 1;
+    }
+
+    // Scrap for a hit: the health steps it crosses, so an enemy pays the same in total however it's hit
+    public static int DamageScrap(int healthBefore, int healthAfter)
+    {
+        return Math.Max(0, Math.Max(0, healthBefore) / DamageScrapHealth - Math.Max(0, healthAfter) / DamageScrapHealth);
     }
 
     public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel || kind == InfectedKind.Corruptor;

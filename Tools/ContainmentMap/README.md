@@ -12,14 +12,14 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 | Area | Where | Access and landmarks |
 | --- | --- | --- |
 | Landing Bay | South centre | Chamfered hangar round a crashed shuttle (solid hull cover); free weapon-energy refill console and crate cover. |
-| Engineering Workshop | South-west | Door 1 (300 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
-| Crew Quarters | South-east | Door 2 (300 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
-| Central Hub | Centre | Door 3 (400 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies and a hologram plinth. |
-| Research Laboratories | West centre | Door 4 (600 Scrap) from the Hub and door 10 (400 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
-| Reactor Core | East centre | Door 5 (600 Scrap) from the Hub and door 11 (400 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
-| Biodome | North-west | Door 6 (750 Scrap, power required) from Research and door 8 (900 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
-| External Cargo Yard | North-east | Door 7 (750 Scrap, power required) from the Reactor and door 13 (900 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges and a gantry crane. |
-| Observatory | North centre | Door 12 (300 Scrap, power required) from the Hub; tiered telescope platform, overcharger console and the Vault's blast doors. |
+| Engineering Workshop | South-west | Door 1 (750 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
+| Crew Quarters | South-east | Door 2 (750 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
+| Central Hub | Centre | Door 3 (1000 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies and a hologram plinth. |
+| Research Laboratories | West centre | Door 4 (1250 Scrap) from the Hub and door 10 (500 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
+| Reactor Core | East centre | Door 5 (1250 Scrap) from the Hub and door 11 (500 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
+| Biodome | North-west | Door 6 (1500 Scrap, power required) from Research and door 8 (2000 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
+| External Cargo Yard | North-east | Door 7 (1500 Scrap, power required) from the Reactor and door 13 (2000 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges and a gantry crane. |
+| Observatory | North centre | Door 12 (500 Scrap, power required) from the Hub; tiered telescope platform, overcharger console and the Vault's blast doors. |
 | Containment Vault | North, sunken | Door 9 opens for the first boss wave; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform and pillars. |
 
 Doors 1–8 and 10–13 are team-funded routes. The two Hub entrance gates share door 3, so buying the
@@ -32,7 +32,7 @@ generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls an
 
 Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's
 south and north balconies (y=5 m) are joined by stairs and by two deterministic launch pads across
-the atrium; a marked gap in the north railing is a one-way drop to the floor. Tunnels 10 and 11 run
+the atrium (red and inactive until Reactor power is restored); a marked gap in the north railing is a one-way drop to the floor. Tunnels 10 and 11 run
 under the ground floor (floor y=-4 m, 3 m clearance under the slab) from hatch houses in Engineering
 and Crew Quarters to the Labs and the Reactor pit; each is closed by its own powered door blocks.
 The Reactor pit and the Vault are holes in the ground slab; `MapLook` leaves the lunar surface mesh

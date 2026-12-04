@@ -36,7 +36,7 @@ public partial class Manager
         public ushort coopDoors;
         public int[] coopDoorContributions;
         public byte coopCoolingTerminals;
-        public bool coopPowerDefenseStarted, coopPowerRestored;
+        public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave;
         public int coopPowerDefenseTicks;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;

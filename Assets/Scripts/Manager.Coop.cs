@@ -15,6 +15,8 @@ public partial class Manager
     public CoopDifficulty OutbreakDifficulty { get; private set; }
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
+    // The standard run's length on this map (WaveRules.FinalWaveFor, from the room's map)
+    public int OutbreakFinalWave { get; private set; } = WaveRules.FinalWave;
 
     [Networked] public CoopPhase OutbreakPhase { get; set; }
     [Networked] public int OutbreakWave { get; set; }
@@ -22,6 +24,8 @@ public partial class Manager
     [Networked] private int InfectedAlive { get; set; }
     [Networked] private int InfectedSpawnIndex { get; set; }
     [Networked] private int CoopSquadSize { get; set; }
+    // The wave started after Containment 09's Reactor power came back: its composition is the tougher one
+    [Networked] private NetworkBool CoopPoweredWave { get; set; }
     [Networked] private TickTimer CoopDeadline { get; set; }
     [Networked] private TickTimer InfectedSpawnTimer { get; set; }
 
@@ -99,7 +103,8 @@ public partial class Manager
             if (LivingSurvivors() == 0) return;
             OutbreakWave++;
             CoopSquadSize = Mathf.Clamp(Stats.Count, 1, WaveRules.MaxSurvivors);
-            InfectedToSpawn = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty).Count;
+            CoopPoweredWave = CoopPowerRestored;
+            InfectedToSpawn = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave).Count;
             InfectedSpawnIndex = 0;
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
@@ -118,7 +123,7 @@ public partial class Manager
         }
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
-            if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless))
+            if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless, OutbreakFinalWave))
             {
                 OutbreakPhase = CoopPhase.Victory;
                 EndMatch();
@@ -129,7 +134,7 @@ public partial class Manager
         if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
         InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty));
         int count = InfectedRules.SpawnCount(InfectedToSpawn, InfectedAlive, OutbreakDifficulty);
-        List<InfectedKind> composition = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty);
+        List<InfectedKind> composition = InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave);
         for (int i = 0; i < count; i++)
         {
             InfectedKind kind = InfectedSpawnIndex < composition.Count
@@ -381,6 +386,7 @@ public partial class Manager
         saved.coopRemaining = InfectedToSpawn;
         saved.coopSpawnIndex = InfectedSpawnIndex;
         saved.coopSquadSize = CoopSquadSize;
+        saved.coopPoweredWave = CoopPoweredWave;
         saved.coopPreparationLeft = CoopDeadline.RemainingTime(Runner) ?? 0f;
         saved.coopDoors = OpenDoors;
         saved.coopDoorContributions = new int[CoopRules.MaxDoorId + 1];
@@ -431,6 +437,7 @@ public partial class Manager
         InfectedToSpawn = saved.coopRemaining;
         InfectedSpawnIndex = saved.coopSpawnIndex;
         CoopSquadSize = saved.coopSquadSize;
+        CoopPoweredWave = saved.coopPoweredWave;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, saved.coopPreparationLeft);
         OpenDoors = saved.coopDoors;
         for (int door = 0; door <= CoopRules.MaxDoorId; door++)

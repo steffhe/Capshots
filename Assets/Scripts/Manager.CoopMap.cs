@@ -1,7 +1,9 @@
 // Outbreak on sectioned maps (Containment 09, built by OfficeMap, which hands the layout over in
-// SetCoopMap): team-funded scrap doors, blast doors that open when the first boss wave starts,
-// infected coming in only at spawn points in open sections, Patient Zero landing in the boss arena,
-// Workshop terminals, a weapon-energy refill, the Reactor cooling/defense objective and powered arc traps.
+// SetCoopMap): team-funded scrap doors (with Scrap for damage and objectives), blast doors that open
+// when the first boss wave starts, infected coming in only at spawn points in open sections, Patient
+// Zero landing in the boss arena, Workshop terminals, a weapon-energy refill, the Reactor
+// cooling/defense objective and what restored power switches on: powered doors, arc traps, launch
+// pads and the containment failure's tougher waves.
 // Host validates and owns progress; networked objective and door state is carried through migration.
 // Everyone follows synced door blocks, prompts and power indicators. A door's collider goes the
 // moment it opens; its sinking animation and sounds, and the objective visuals, are cosmetic.
@@ -112,6 +114,9 @@ public partial class Manager
     private Text coopPrompt;
 
     public bool HasWorkshop => coopWorkshops.Count > 0;
+    // The map sells doors: damage and objectives pay Scrap too (CoopRules.DamageScrap)
+    private bool hasScrapDoors;
+    private readonly List<PlayerRef> scrapRecipients = new List<PlayerRef>();
     private bool HasReactorPowerSystem =>
         coopCoolingTerminals.Count == RequiredCoolingTerminals && coopPowerConsole.HasValue;
 
@@ -121,6 +126,7 @@ public partial class Manager
     {
         coopDoors.Clear();
         coopDoors.AddRange(doors);
+        hasScrapDoors = coopDoors.Exists(door => door.ForSale);
         coopDoorVisuals.Clear();
         coopDoorVisuals.AddRange(visuals);
         coopDoorsShown = false;
@@ -156,6 +162,9 @@ public partial class Manager
             return false;
         }
     }
+
+    // Launch pads run on Reactor power where the map has it
+    public bool LaunchPadsPowered => !HasReactorPowerSystem || PowerRestored;
 
     private byte RequiredCoolingMask => (byte)((1 << coopCoolingTerminals.Count) - 1);
     private int ReactorDefenseTicksRequired => Mathf.CeilToInt(ReactorDefenseSeconds / Runner.DeltaTime);
@@ -215,6 +224,7 @@ public partial class Manager
         {
             CoopPowerRestored = true;
             PowerConsoleContested = false;
+            AwardTeamScrap(CoopRules.PowerRestoredScrap);
             RPC_ReactorPowerRestored();
         }
     }
@@ -290,9 +300,35 @@ public partial class Manager
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
             CoolingTerminalsActivated |= (byte)(1 << action.terminal);
+            AwardTeamScrap(CoopRules.CoolingTerminalScrap);
             RPC_CoolingTerminalActivated(action.terminal, CoolingTerminalsActivated);
         }
         pendingPowerRequests.Clear();
+    }
+
+    // Host: an objective's Scrap, to every player in the run
+    private void AwardTeamScrap(int scrap)
+    {
+        scrapRecipients.Clear();
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats) scrapRecipients.Add(entry.Key);
+        foreach (PlayerRef player in scrapRecipients)
+        {
+            if (!Stats.TryGet(player, out PlayerStats stats)) continue;
+            stats.Scrap += scrap;
+            stats.ScrapEarned += scrap;
+            Stats.Set(player, stats);
+        }
+    }
+
+    // Host, from InfectedDrone.TakeDamage: Scrap for the health a survivor's hit took off
+    internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter)
+    {
+        if (!hasScrapDoors || !HasStateAuthority) return;
+        int scrap = CoopRules.DamageScrap(healthBefore, healthAfter);
+        if (scrap <= 0 || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        stats.Scrap += scrap;
+        stats.ScrapEarned += scrap;
+        Stats.Set(attacker, stats);
     }
 
     private void ProcessCoopAmmoRequests()
@@ -589,8 +625,8 @@ public partial class Manager
             if ((activated & (1 << i)) != 0) total++;
         }
         ShowMessage(total == RequiredCoolingTerminals
-            ? $"COOLING SYSTEMS ONLINE  /  DEFEND THE REACTOR CONSOLE"
-            : $"COOLING TERMINAL {terminal + 1} ONLINE  /  {total}/{RequiredCoolingTerminals}");
+            ? $"COOLING SYSTEMS ONLINE  /  DEFEND THE REACTOR CONSOLE  /  +{CoopRules.CoolingTerminalScrap} SCRAP"
+            : $"COOLING TERMINAL {terminal + 1} ONLINE  /  {total}/{RequiredCoolingTerminals}  /  +{CoopRules.CoolingTerminalScrap} SCRAP");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -606,7 +642,8 @@ public partial class Manager
     private void RPC_ReactorPowerRestored()
     {
         GameSfx.Play2D(GameSfx.PowerRestored, 0.65f);
-        ShowMessage($"REACTOR POWER RESTORED  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER",
+        ShowMessage("WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);
+        ShowMessage($"REACTOR POWER RESTORED  /  +{CoopRules.PowerRestoredScrap} SCRAP  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER  /  LAUNCH PADS ONLINE",
             PopupQueue.Kind.Urgent);
     }
 

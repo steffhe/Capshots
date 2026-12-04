@@ -383,10 +383,11 @@ def _hub():
     railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-14.5, -11.5), (-4, -1), (11, 14)), glow_mat="hub_glow")
     deco("hazard", -4, -1, BALCONY - 0.01, BALCONY + 0.005, -9.5, -9.1)
     _label(-2.5, BALCONY + 1.5, -9.3, 180, 0.3, WARM, "ONE-WAY DROP")
-    # Launch pads: across the atrium between the balconies
+    # Launch pads: across the atrium between the balconies, dark red until Reactor power is restored
     for x, z, vz, land in ((13, -29, 24, -7), (-13, -7, -24, -29)):
         deco("hub_accent", x - 1.4, x + 1.4, BALCONY, BALCONY + 0.03, z - 1.4, z + 1.4)
-        glow("glow_warm", x - 1.1, x + 1.1, BALCONY + 0.03, BALCONY + 0.06, z - 1.1, z + 1.1)
+        for state, light in (("open", "glow_warm"), ("closed", "glow_red")):
+            kit.state_box(-1, state, light, x - 1.1, x + 1.1, BALCONY + 0.03, BALCONY + 0.06, z - 1.1, z + 1.1)
         kit.chevron("trim", x, z, 0 if vz > 0 else 180, 0.9, BALCONY + 0.075)
         kit.launch_pads.append(((x, BALCONY, z), (0, 11, vz), (x, BALCONY, land)))
         _label(x, BALCONY + 2.6, -31.45 if vz > 0 else -4.55, 0 if vz > 0 else 180, 0.28, WARM, "LAUNCH PAD")
