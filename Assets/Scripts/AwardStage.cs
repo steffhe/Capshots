@@ -53,6 +53,8 @@ public class AwardStage : MonoBehaviour
         public Transform root;
         public Vector3 home;
         public float yaw, phase, scale;
+        // Feet to the top of its hat at scale 1, measured once it's dressed
+        public float top = DroneTop;
         public float shownAt = -1f;
     }
 
@@ -135,10 +137,10 @@ public class AwardStage : MonoBehaviour
             Vector3 feet = FeetOver(cardRects[i]);
             floor = feet;
             float wanted = entries.Count == 1 ? 1.12f : entries.Count == 3 ? (i == 0 ? 1.04f : 0.9f) : entries.Count >= 4 ? 0.9f : 1f;
-            // Never so big (or so high) that its hat reaches the title band: a drone's own jump on
-            // your card and the hover take room above it too
-            float room = CeilingY(feet) - feet.y - HoverHeight - (entries[i].mine ? JumpHeight : 0.1f);
-            drone.scale = Mathf.Clamp(room / DroneTop, 0.55f, wanted);
+            // Never so big (or so high) that its hat reaches the title band at rest (your own drone's
+            // jump may rise past it for a moment rather than shrinking it)
+            float room = CeilingY(feet) - feet.y - HoverHeight - 0.1f;
+            drone.scale = Mathf.Clamp(room / drone.top, 0.55f, wanted);
             drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
             // Turned a little towards the middle, so the guns don't point straight out of the screen
             float side = feet.x - transform.position.x;
@@ -433,6 +435,7 @@ public class AwardStage : MonoBehaviour
             GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
         }
 
+        drone.top = MeasureTop(drone.root);
         drone.root.gameObject.SetActive(false);
         return drone;
     }
@@ -484,10 +487,23 @@ public class AwardStage : MonoBehaviour
         glow.range = 2.5f;
     }
 
-    // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres), and
-    // how high your own drone jumps on your card
+    // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres): the
+    // fallback when a drone can't be measured
     private const float DroneTop = 2.9f;
-    private static float JumpHeight => JumpSpeed * JumpSpeed / (2f * JumpGravity) + 0.1f;
+
+    // Feet to the top of this drone's own body, hat and gun at scale 1, so a short hat doesn't leave
+    // it smaller than it need be
+    private static float MeasureTop(Transform root)
+    {
+        float highest = float.NegativeInfinity;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
+        {
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+            highest = Mathf.Max(highest, r.bounds.max.y);
+        }
+        if (float.IsInfinity(highest)) return DroneTop;
+        return Mathf.Clamp(highest - root.position.y + FeetToRoot, 1.6f, DroneTop);
+    }
 
     // The height, on the plane the drones stand in above these feet, of the title band's bottom edge
     private float CeilingY(Vector3 feet)
