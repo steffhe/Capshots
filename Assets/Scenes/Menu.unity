@@ -8608,13 +8608,13 @@ MonoBehaviour:
   tabCreate: {fileID: 238817615}
   buttontRooms: {fileID: 3504429796427397827, guid: 92c0a473552c12f4481d805668592807, type: 3}
   maps:
-  - name: Proving Ground
+  - name: Orbit
     scene: 1
     enabled: 1
   - name: Downtown
     scene: 2
     enabled: 1
-  - name: Prototype
+  - name: Lunar Outpost
     scene: 3
     enabled: 1
   - name: Office
