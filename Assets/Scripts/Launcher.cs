@@ -126,6 +126,7 @@ public partial class Launcher : MonoBehaviour
 
     private void Start()
     {
+        StartUpdateCheck();
         string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
         bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
         bool offerRange = inviteCode == null && !myProfile.completedRangeDrill &&

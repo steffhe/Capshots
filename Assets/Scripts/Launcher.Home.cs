@@ -7,7 +7,8 @@ using UnityEngine.UI;
 //  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CUSTOMIZE /
 //    SETTINGS tabs, with a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
-//    on the right; input hints and the build's version along the bottom.
+//    on the right; input hints and the build's version along the bottom, and above them the update
+//    banner when a newer release is out (Launcher.UpdateCheck).
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
 //    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
 //    a browser by MainMenu).
@@ -210,6 +211,8 @@ public partial class Launcher
         string number = Application.version;
         version.text = string.IsNullOrEmpty(number) ? "" : char.IsDigit(number[0]) ? "v" + number : number;
 
+        BuildUpdateBanner(chrome);
+
         RefreshProfileCard();
         shownScreen = -2;
     }
@@ -247,6 +250,7 @@ public partial class Launcher
         bool home = screen == 0;
         if (topNav != null) topNav.Select(screen == 3 ? 0 : screen, false);
         if (profileCard != null) profileCard.gameObject.SetActive(home);
+        RefreshUpdateBanner();
         if (unlockChip != null) unlockChip.gameObject.SetActive(home && unlockText != null && unlockText.text.Length > 0);
         if (challengesCard != null)
         {
