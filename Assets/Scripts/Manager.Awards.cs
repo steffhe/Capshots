@@ -109,6 +109,7 @@ public partial class Manager
                 weapon = weapon,
                 teamMode = IsTeamMode,
                 mine = first.actor == me,
+                won = IsMatchWinner(first.actor),
             };
             foreach (MatchAwards.Award award in group)
             {

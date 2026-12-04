@@ -246,10 +246,35 @@ public static class GameInput
         PlayerPrefs.Save();
     }
 
+    // The saved overrides' shape (InputActionMap.SaveBindingOverridesAsJson), for KeepOldSlideKey
+    [System.Serializable]
+    private class SavedOverride { public string action; public string path; }
+    [System.Serializable]
+    private class SavedOverrides { public List<SavedOverride> bindings; }
+
+    // Slide used to have its own key (C by default), now Crouch's job. A player who had moved it
+    // keeps that key as an extra slide-only key. Before the map is enabled.
+    private static void KeepOldSlideKey(string json)
+    {
+        SavedOverrides saved;
+        try { saved = JsonUtility.FromJson<SavedOverrides>(json); }
+        catch (System.Exception) { return; }
+        if (saved == null || saved.bindings == null) return;
+        foreach (SavedOverride entry in saved.bindings)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.path) || entry.action == null || !entry.action.EndsWith("/Slide")) continue;
+            if (!entry.path.StartsWith("<Keyboard>") && !entry.path.StartsWith("<Mouse>")) continue;
+            bool known = false;
+            foreach (InputBinding b in Slide.bindings) known |= b.path == entry.path;
+            if (!known) Slide.AddBinding(entry.path, groups: KeyboardMouseGroup);
+        }
+    }
+
     private static void LoadBindings()
     {
         string json = PlayerPrefs.GetString(OverridesKey, "");
         if (string.IsNullOrEmpty(json)) return;
+        KeepOldSlideKey(json);
 
         try
         {
@@ -281,9 +306,27 @@ public static class GameInput
             .WithControlsExcluding("<Mouse>/scroll")
             .WithCancelingThrough("<Keyboard>/escape")
             .OnMatchWaitForAnother(0.1f)
-            .OnComplete(operation => FinishRebind(operation, onDone))
+            .OnComplete(operation =>
+            {
+                DropExtraKeys(action, bindingIndex);
+                FinishRebind(operation, onDone);
+            })
             .OnCancel(operation => FinishRebind(operation, onDone))
             .Start();
+    }
+
+    // Crouch (C as well as Ctrl on desktop) and Sprint (both Shifts) have a second default key the
+    // settings don't show: once the shown one is changed, the hidden one stops working too, so the
+    // action is only on the key that was picked. RESET restores both.
+    private static void DropExtraKeys(InputAction action, int keptIndex)
+    {
+        if (action != Crouch && action != Sprint) return;
+        for (int i = 0; i < action.bindings.Count; i++)
+        {
+            InputBinding b = action.bindings[i];
+            if (i == keptIndex || b.isComposite || b.isPartOfComposite || b.groups == null || !b.groups.Contains(KeyboardMouseGroup)) continue;
+            action.ApplyBindingOverride(i, "");
+        }
     }
 
     // Waits for a controller button (not a stick direction, which steer and aim) and binds it.

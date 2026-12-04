@@ -166,12 +166,13 @@ public partial class Launcher
             ["mode"] = (int)MatchMode.Outbreak,
             ["coop"] = 1,
             ["map"] = map,
-            ["mapname"] = mapName,
             ["title"] = title,
             ["coopdifficulty"] = (int)difficulty,
             ["coopendless"] = endless ? 1 : 0,
             ["lobby"] = solo ? 0 : 1,
         };
+        // Named by its number if it's on the menu's map list, otherwise by name (NetworkSession.MapName)
+        if (map < 0) properties["mapname"] = mapName;
         LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "HOSTING OUTBREAK", mapName, title);
         StartGameResult result = solo
             ? await NetworkSession.Practice(properties, scene)

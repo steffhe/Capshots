@@ -124,7 +124,7 @@ public class PlayerCap : MonoBehaviour
             if (locked) c.a = LockedAlpha;
             else if (kind == Surface.Glass) c.a = GlassAlpha;
             renderers[i].GetPropertyBlock(block);
-            if (!locked && (Hat == Hats.KnightHelm || Hat == Hats.VikingHelmet) && kind == Surface.Hammered)
+            if (!locked && Hat == Hats.VikingHelmet && kind == Surface.Hammered)
             {
                 block.SetFloat("_Smoothness", 0.38f);
             }

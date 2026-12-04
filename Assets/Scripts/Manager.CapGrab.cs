@@ -134,15 +134,22 @@ public partial class Manager
 
         int me = LocalActor;
         bool counts = state == GameState.Playing && !matchEnded;
-        // The cap's owner, if they're back in play, looks crestfallen; whoever grabbed it is pleased
+        // The cap's owner looks crestfallen (now if they're back in play, else when they respawn);
+        // whoever grabbed it is pleased
         if (!denied && takerActor != ownerActor)
         {
+            bool shown = false;
             foreach (Player p in Player.All)
             {
                 if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
-                if (p.ActorId == ownerActor) p.LoseCap();
+                if (p.ActorId == ownerActor)
+                {
+                    p.LoseCap();
+                    shown = true;
+                }
                 else if (p.ActorId == takerActor) p.Celebrate();
             }
+            if (!shown && !matchEnded) capLostPending.Add(ownerActor);
         }
         if (takerActor == me)
         {
@@ -171,6 +178,12 @@ public partial class Manager
             GameSfx.Play2D(GameSfx.CapSaved, 0.038f);
         }
     }
+
+    // Players whose cap was grabbed while they were down: they look crestfallen when they respawn
+    private readonly HashSet<int> capLostPending = new HashSet<int>();
+
+    // A new body: whether it should start crestfallen (its cap was grabbed while it was down)
+    public bool TakeCapLost(int actor) => capLostPending.Remove(actor);
 
     // Everyone's own game, from the kill feed: a cap snatched from behind (scores at once in Cap Grab)
     private void CapSnatched(int killer, int victim, bool counts)

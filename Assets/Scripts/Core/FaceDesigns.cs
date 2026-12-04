@@ -176,10 +176,10 @@ public static class FaceDesigns
             Bar(0.045f * size, 0f, 0.045f, 0.13f * size, -68f);
         }
         // A small frown: two short bars meeting at the top
-        public void Frown()
+        public void Frown(float size = 1f)
         {
-            Bar(-0.045f, 0f, 0.045f, 0.13f, -68f);
-            Bar(0.045f, 0f, 0.045f, 0.13f, 68f);
+            Bar(-0.045f * size, 0f, 0.045f, 0.13f * size, -68f);
+            Bar(0.045f * size, 0f, 0.045f, 0.13f * size, 68f);
         }
         // A wide open grin: the lower half of a glowing oval
         public void Grin()
@@ -561,7 +561,7 @@ public static class FaceDesigns
             }
             else if (mood == FaceMood.Surprised) b.Oh();
             else if (mood == FaceMood.Win) b.Grin();
-            else b.Frown();
+            else b.Frown(1.3f);
         }
         else if (face == Faces.Dots)
         {
@@ -749,8 +749,8 @@ public static class FaceDesigns
         {
             float side = i == 0 ? -1f : 1f;
             b.Group(side * 0.2f, y, false, 0.2f);
-            b.Bar(0f, 0f, 0.03f, 0.34f, 90f);
-            b.Oval(side * 0.17f, 0f, 0.05f, 0.09f);
+            b.Bar(0f, 0f, 0.045f, 0.34f, 90f);
+            b.Oval(side * 0.17f, 0f, 0.06f, 0.11f);
         }
         b.Group(0f, y, true, 2.2f);
         switch (mood)
@@ -771,7 +771,7 @@ public static class FaceDesigns
                 b.Oval(0f, 0f, 0.1f, 0.05f, 1);
                 break;
             default:
-                b.Oval(0f, 0f, 0.22f, 0.12f, 1);
+                b.Oval(0f, 0f, 0.26f, 0.15f, 1);
                 break;
         }
     }
@@ -847,7 +847,7 @@ public static class FaceDesigns
         }
         // The raised brow, over the open eye; it sinks when tired
         b.Group(-EyeX, -0.06f, false, 0.6f);
-        b.Bar(0f, mood == FaceMood.Tired ? 0.08f : 0.17f, 0.05f, 0.22f, mood == FaceMood.Tired ? 90f : 78f);
+        b.Bar(0f, mood == FaceMood.Tired ? 0.08f : 0.15f, 0.055f, 0.22f, mood == FaceMood.Tired ? 90f : 72f);
         b.MouthGroup();
         if (mood == FaceMood.Hurt) b.Frown();
         else if (mood == FaceMood.Tired) b.Bar(0f, 0f, 0.035f, 0.12f, 90f);
@@ -934,9 +934,8 @@ public static class FaceDesigns
                 default:
                     b.Group(side * EyeX, -0.06f + 0.015f * side, true);
                     b.Oval(0f, 0f, 0.2f, 0.3f);
-                    b.DarkBox(0f, 0.06f, 0.3f, 0.025f);
-                    b.DarkBox(0f, -0.07f, 0.3f, 0.02f);
-                    b.Box(side * 0.05f, 0.01f, 0.16f, 0.05f, 0f, 2);
+                    b.DarkBox(0f, 0.02f, 0.3f, 0.035f, 12f * side);
+                    b.Box(side * 0.05f, 0.03f, 0.16f, 0.05f, 12f * side, 2);
                     b.Box(side * 0.16f, 0.12f, 0.05f, 0.05f);
                     break;
             }

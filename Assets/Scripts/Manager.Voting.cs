@@ -146,7 +146,8 @@ public partial class Manager
             foreach (KeyValuePair<string, SessionProperty> entry in current) properties[entry.Key] = entry.Value;
         }
         properties["map"] = map;
-        properties["mapname"] = maps[map].name;
+        // A listed map is named by its number (NetworkSession.MapName)
+        properties.Remove("mapname");
         // Everyone is already here: the next map starts as soon as enough are in, without the lobby
         properties["lobby"] = 0;
         NetworkSession.UpdateMatchProperties(Runner, properties);

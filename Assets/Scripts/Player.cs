@@ -442,6 +442,8 @@ public class Player : NetworkBehaviour, IDamageTarget
         };
         // You don't see your own body, so its damage sparks would only show in front of your eyes
         foreach (DroneBody drone in drones) if (drone != null) drone.showSparks = !IsLocal;
+        // Its cap was grabbed while it was down: it comes back crestfallen
+        if (manager != null && manager.TakeCapLost(ActorId)) LoseCap();
         // Floating hand-orbs that hold the gun
         if (hands == null) hands = DroneHands.Attach(this, capColor);
         // Pieces floating round the gun, arranged for its form

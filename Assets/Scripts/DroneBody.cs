@@ -659,6 +659,13 @@ public class DroneBody : MonoBehaviour
     // A crestfallen face for a moment: someone grabbed this drone's dropped cap
     public void LoseCap() => React(FaceMood.CapLost, CapLostTime);
 
+    // Customize's reaction preview: holds a mood on the menu model until another (Normal: none)
+    public void PreviewReaction(FaceMood mood)
+    {
+        reaction = mood;
+        reactionUntil = mood == FaceMood.Normal ? 0f : float.PositiveInfinity;
+    }
+
     private void React(FaceMood mood, float seconds)
     {
         if (dead) return;

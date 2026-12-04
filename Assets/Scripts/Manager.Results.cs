@@ -119,21 +119,25 @@ public partial class Manager
     // scorer) beam until they're removed. Nobody wins a draw or a co-op run.
     private void ShowWinnerFaces()
     {
-        if (IsCoop) return;
-        int team = IsTeamMode ? WinningTeam() : -1;
-        int actor = -1;
-        if (!IsTeamMode)
-        {
-            List<PlayerInfo> sorted = SortPlayers(playerInfo);
-            if (ResultWinner(sorted) == null) return;
-            actor = sorted[0].actor;
-        }
-        else if (team < 0) return;
         foreach (Player p in Player.All)
         {
             if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
-            if (IsTeamMode ? GetTeam(p.ActorId) == team : p.ActorId == actor) p.Triumph();
+            if (IsMatchWinner(p.ActorId)) p.Triumph();
         }
+    }
+
+    // Whether this player won the match: on the winning team, or its sole top scorer (as the results
+    // banner says). Nobody wins a draw or a co-op run.
+    private bool IsMatchWinner(int actor)
+    {
+        if (IsCoop) return false;
+        if (IsTeamMode)
+        {
+            int team = WinningTeam();
+            return team >= 0 && GetTeam(actor) == team;
+        }
+        List<PlayerInfo> sorted = SortPlayers(playerInfo);
+        return ResultWinner(sorted) != null && sorted[0].actor == actor;
     }
 
     private string ResultWinner(List<PlayerInfo> sorted)

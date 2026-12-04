@@ -201,6 +201,17 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
+    // Holds a reaction on the menu's player model's face (Customize's reaction preview; Normal: none)
+    public static void PreviewReaction(FaceMood mood)
+    {
+        foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null || t.parent == null) continue;
+            DroneBody drone = t.parent.GetComponent<DroneBody>();
+            if (drone != null) drone.PreviewReaction(mood);
+        }
+    }
+
     // Joins the session lobby so the room list fills in. The app version (set from the release
     // tag by GitHub Actions) keeps players on different builds apart.
     public void Connect ()
@@ -300,11 +311,11 @@ public partial class Launcher : MonoBehaviour
         Dictionary<string, SessionProperty> properties = new Dictionary<string, SessionProperty>();
         properties.Add("map", currentmap);
         // Only the limit the match is won on: a match won on kills has no clock, one won on time no
-        // kill limit (Manager.ReadMatchSettings reads the missing one as 0). Sending one keeps a
-        // hosted lobby within Fusion's 10 custom session properties (with "lobby", "coop" and "web").
+        // kill limit (Manager.ReadMatchSettings reads the missing one as 0). That, and leaving the map
+        // name to "map" (NetworkSession.MapName), keeps a hosted lobby well within Fusion's 10 custom
+        // session properties (9, with "lobby", "coop" and "web").
         if (currentWinBy == WinByTime) properties.Add("matchlength", matchMinutes * 60);
         else properties.Add("killcount", killsToWin);
-        properties.Add("mapname", maps[currentmap].name);
         properties.Add("mode", currentmode);
         properties.Add("coop", 0);
         properties.Add("bots", currentbots);
@@ -705,10 +716,11 @@ public partial class Launcher : MonoBehaviour
             if (coop != browsingCoop) continue;
 
             string roomMap = "-----";
-            SessionProperty map, mode;
-            if (a.Properties != null && a.Properties.TryGetValue("map", out map) && (int)map >= 0 && (int)map < maps.Length)
+            SessionProperty mode;
+            string listedMap = NetworkSession.MapName(a.Properties);
+            if (listedMap != null)
             {
-                roomMap = maps[(int)map].name;
+                roomMap = listedMap;
                 if (a.Properties.TryGetValue("mode", out mode)) roomMap += "  ·  " + modeShortNames[(int)mode % modeShortNames.Length];
                 string goal = MatchGoal(a);
                 if (goal != null) roomMap += "  ·  " + goal;

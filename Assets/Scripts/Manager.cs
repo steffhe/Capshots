@@ -1027,12 +1027,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private string CurrentMapName()
     {
         if (!string.IsNullOrEmpty(NextMapName)) return NextMapName;
-        SessionProperty mapName;
-        var properties = NetworkSession.MatchProperties(Runner);
-        if (properties != null && properties.TryGetValue("mapname", out mapName))
-        {
-            return (string)mapName;
-        }
+        string mapName = NetworkSession.MapName(NetworkSession.MatchProperties(Runner));
+        if (mapName != null) return mapName;
         return SceneManager.GetActiveScene().name;
     }
 
