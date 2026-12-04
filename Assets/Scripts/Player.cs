@@ -622,6 +622,8 @@ public class Player : NetworkBehaviour, IDamageTarget
         }
     }
 
+    // How far the local player's view sinks while downed
+    private const float DownedCameraDrop = 0.55f;
     private const float ReviveRange = 3f;
     private const float ReviveDuration = 3f;
     private const float BleedOutDuration = 20f;
@@ -701,6 +703,24 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         if (DownedTimer.Expired(Runner) || transform.position.y <= (manager != null ? manager.killHeight : float.MinValue))
             BleedOut();
+        // Nobody left who could revive it (the last teammate went down or was eliminated): no point waiting.
+        // Not while a new host is still gathering everyone after a migration.
+        else if (manager != null && !manager.CoopMigrationPaused && !CanBeRevived())
+            BleedOut();
+    }
+
+    // Host: whether this downed (or about to be) drone could still be revived: another survivor is up
+    // (not downed, not eliminated), or it's a solo run with its self-revive unused
+    private bool CanBeRevived()
+    {
+        if (manager == null) return false;
+        if (manager.CanSelfRevive) return true;
+        foreach (Player player in All)
+        {
+            if (player == null || player == this || player.IsBot || player.Object == null || !player.Object.IsValid) continue;
+            if (!player.IsDead && !player.IsDowned) return true;
+        }
+        return false;
     }
 
     private void ReviveFromTeammate(PlayerRef reviver)
@@ -1131,7 +1151,10 @@ public class Player : NetworkBehaviour, IDamageTarget
         Vector3 camTarget = origin;
         if (Sliding) camTarget += Vector3.down * slideAmount;
         else if (Crouched) camTarget += Vector3.down * crouchAmount;
-        normalCam.transform.localPosition = Vector3.Lerp(normalCam.transform.localPosition, camTarget, 1f - Mathf.Exp(-t / 0.05f));
+        // Downed: the view sinks towards the floor with the slumped body (HoverVisuals), more slowly
+        bool downed = IsDowned;
+        if (downed) camTarget += Vector3.down * DownedCameraDrop;
+        normalCam.transform.localPosition = Vector3.Lerp(normalCam.transform.localPosition, camTarget, 1f - Mathf.Exp(-t / (downed ? 0.25f : 0.05f)));
 
         // Scoped guns also zoom the gun model, so the scope comes up to the eye while aiming
         if (viewmodelCam != null)
@@ -1425,7 +1448,9 @@ public class Player : NetworkBehaviour, IDamageTarget
             return false;
         }
 
-        if (manager != null && manager.CoopCombatActive && !bleedingOut)
+        // Downed only if someone could bring it back: a teammate still up, or the solo self-revive.
+        // Otherwise it's simply eliminated.
+        if (manager != null && manager.CoopCombatActive && !bleedingOut && CanBeRevived())
         {
             Downed = true;
             DownedTimer = TickTimer.CreateFromSeconds(Runner, BleedOutDuration);

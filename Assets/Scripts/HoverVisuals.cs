@@ -7,6 +7,9 @@ using UnityEngine;
 //    it steady). It leans into the direction it moves on a spring, so it tips into a start, and rocks
 //    back a little when it brakes, like a drone.
 //  - Hits rock it on the same spring (Jolt, from Player when its health drops).
+//  - Downed in Outbreak (Player.IsDowned): it drops out of its hover, slumps over onto its side and
+//    lies there wobbling, now and then sputtering up a few centimetres as if trying to take off, its
+//    jets dead and its glow flickering. It rights itself when revived.
 //  - A hover cushion: the body sinks on landing and dips as it lifts off, then springs back
 //    (Suspension; Player also lets the local player's gun ride it).
 //  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust).
@@ -66,6 +69,12 @@ public class HoverVisuals : MonoBehaviour
 
     private static Material glowMaterial;
     private static bool glowMaterialLooked;
+
+    // How far into the downed slump it is (0 up, 1 lying on its side), how far it drops, how far it
+    // tips over (degrees), and which way (by player, so not every downed drone falls the same way)
+    private float downed;
+    private const float DownedDrop = 0.32f, DownedTilt = 62f;
+    private float DownedSide => (player.ActorId & 1) == 0 ? 1f : -1f;
 
     // body: the model to float and lean. feetHeight: where the bottom of the body is, relative to the player.
     // layer: the body's layer, so the glow is hidden from the player's own camera like the rest of the body.
@@ -212,6 +221,9 @@ public class HoverVisuals : MonoBehaviour
         if (drones.Length == 0) return;
         float lift = Mathf.Max(Mathf.Clamp01((verticalSpeed - 1f) / 6f), player.IsGrounded ? 0f : 0.25f);
         float push = Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude);
+        // A downed drone's jets are out
+        lift *= 1f - downed;
+        push *= 1f - downed;
         foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(lift, push);
     }
 
@@ -257,6 +269,9 @@ public class HoverVisuals : MonoBehaviour
 
         phase += dt * bobSpeed * Mathf.PI * 2f;
         float bob = Mathf.Sin(phase);
+        // Drops quickly when downed, gets back up a little more slowly when revived
+        downed = Mathf.MoveTowards(downed, player.IsDowned ? 1f : 0f, dt * (player.IsDowned ? 2.2f : 1.4f));
+        float slump = Mathf.SmoothStep(0f, 1f, downed);
 
         if (body != null)
         {
@@ -267,14 +282,28 @@ public class HoverVisuals : MonoBehaviour
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);
             lean.y = Mathf.Clamp(lean.y, -maxLean * 1.25f, maxLean * 1.25f);
-            body.localRotation = bodyRotation * Quaternion.Euler(lean.x, 0f, lean.y);
-
+            Quaternion upright = Quaternion.Euler(lean.x, 0f, lean.y);
             float bobAmount = bobHeight * Mathf.Lerp(1f, movingBob, moving);
-            body.localPosition = bodyPosition + Vector3.up * (lift + bob * bobAmount + cushion);
+            Vector3 hover = Vector3.up * (lift + bob * bobAmount + cushion);
+            if (slump > 0f)
+            {
+                // Lying on its side, rocking a little, and every couple of seconds a weak sputter up
+                float time = Time.time + phase;
+                float motion = GameSettings.ReducedMotion ? 0f : 1f;
+                float rock = Mathf.Sin(time * 2.3f) * 4f * motion;
+                float sputter = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(time * 2.9f)), 12f) * 0.045f * motion;
+                Quaternion lying = Quaternion.Euler(14f + rock * 0.5f, 0f, DownedSide * (DownedTilt + rock));
+                upright = Quaternion.Slerp(upright, lying, slump);
+                hover = Vector3.Lerp(hover, Vector3.up * (sputter - DownedDrop), slump);
+            }
+            body.localRotation = bodyRotation * upright;
+            body.localPosition = bodyPosition + hover;
         }
 
         // Brighter while moving, and a little smaller and fainter at the top of each bob
         float strength = Mathf.Lerp(0.55f, 1f, moving) * (1f - 0.15f * bob);
+        // A downed drone's glow sputters
+        if (slump > 0f) strength *= Mathf.Lerp(1f, 0.35f + 0.25f * Mathf.PerlinNoise(Time.time * 7f, phase), slump);
         float spread = 1f;
         float stretch = player.RenderedSlideAmount * moving;
         if (glow != null)
