@@ -9,9 +9,13 @@ using UnityEngine.Rendering;
 // The Prototype map is built by it too, from Assets/Resources/Maps/Prototype.txt (made by
 // Tools/PrototypeMap/generate.py): set as its layout on the Arena object in Prototype.unity. So is
 // Containment 09 (Tools/ContainmentMap), whose Outbreak doors, infected spawns, Workshop terminals
-// and boss landing point are handed to the Manager (Manager.CoopMap.cs opens the doors).
+// and boss landing point are handed to the Manager (Manager.CoopMap.cs opens the doors), with the
+// detail that follows each door (status lights, restored power, the moving door leaves). Boxes can
+// be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
+// materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
+// here, and only on maps that have them.
 //
-// Boxes with the same material are merged into one mesh per 24 m square, with UVs from world
+// Boxes with the same material are merged into one mesh per 32 m square (or the layout's own size, "g"), with UVs from world
 // position so floor and wall patterns line up and keep their scale. Colliders are plain box
 // colliders: on the Ground layer, or on the Glass layer for glass, which blocks players but lets
 // shots through (Weapon.canBeShot leaves it out). Every player builds the same map from the same
@@ -43,6 +47,9 @@ public class OfficeMap : MonoBehaviour
     private const int CollidersPerObject = 256;
 
     private static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
+    // Pulsing glow materials and their full emission colour
+    private readonly List<(Material material, Color emission)> pulsing = new List<(Material, Color)>();
+    private const float PulsePeriod = 3.2f;
 
     private void Awake()
     {
@@ -88,6 +95,14 @@ public class OfficeMap : MonoBehaviour
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
         BuildCoopMap(data, built);
+        if (built != null)
+        {
+            for (int i = 0; i < data.materials.Count; i++)
+            {
+                if (data.materials[i].pulse && built[i] != null && built[i].HasProperty("_EmissionColor")) pulsing.Add((built[i], built[i].GetColor("_EmissionColor")));
+            }
+        }
+        enabled = pulsing.Count > 0;
 
         if (data.hasCamera && manager != null && manager.mapcam != null)
         {
@@ -109,6 +124,13 @@ public class OfficeMap : MonoBehaviour
         BuildSigns(data, root);
         if (forAssets) textures.Clear();
         return materials;
+    }
+
+    // Slow breathing, never a flash: from 65% to full over a few seconds (local, cosmetic)
+    private void Update()
+    {
+        float k = 0.825f + 0.175f * Mathf.Sin(Time.time * (2f * Mathf.PI / PulsePeriod));
+        foreach (var (material, emission) in pulsing) material.SetColor("_EmissionColor", emission * k);
     }
 
     private static Material MaterialNamed(OfficeMapData data, Material[] materials, string name)
@@ -346,15 +368,15 @@ public class OfficeMap : MonoBehaviour
 
     private void BuildMeshes(OfficeMapData data, Material[] materials, Transform root, bool upload)
     {
-        // Merge boxes by material, shadow casting and 24 m square
+        // Merge boxes by material, shadow casting and square
         var groups = new Dictionary<(int material, bool shadows, bool far, int cx, int cz), MeshBuilder>();
         foreach (OfficeMapData.Box box in data.boxes)
         {
             if (box.material < 0) continue;
-            float cell = box.far ? FarCellSize : CellSize;
+            float cell = box.far ? FarCellSize : data.cellSize > 0f ? data.cellSize : CellSize;
             var key = (box.material, box.castShadows, box.far, Mathf.FloorToInt(box.center.x / cell), Mathf.FloorToInt(box.center.z / cell));
             if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = new MeshBuilder();
-            AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop);
+            AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
         }
 
         Transform parent = new GameObject("Meshes").transform;
@@ -398,6 +420,20 @@ public class OfficeMap : MonoBehaviour
         AddFace(b, Vector3.back, new Vector3(min.x, min.y, min.z), Vector3.right * s.x, Vector3.up * s.y, tile);
         AddFace(b, Vector3.right, new Vector3(max.x, min.y, min.z), Vector3.forward * s.z, Vector3.up * s.y, tile);
         AddFace(b, Vector3.left, new Vector3(min.x, min.y, max.z), Vector3.back * s.z, Vector3.up * s.y, tile);
+    }
+
+    // The same, turned by yaw degrees about y round its centre (UVs from the unturned box)
+    internal static void AddBox(MeshBuilder b, Vector3 c, Vector3 s, float tile, bool bottom, bool top, float yaw)
+    {
+        int start = b.vertices.Count;
+        AddBox(b, c, s, tile, bottom, top);
+        if (yaw == 0f) return;
+        Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+        for (int i = start; i < b.vertices.Count; i++)
+        {
+            b.vertices[i] = c + turn * (b.vertices[i] - c);
+            b.normals[i] = turn * b.normals[i];
+        }
     }
 
     private static void AddFace(MeshBuilder b, Vector3 normal, Vector3 origin, Vector3 u, Vector3 v, float tile)
@@ -456,6 +492,15 @@ public class OfficeMap : MonoBehaviour
             {
                 if (solid == null || solidCount++ % CollidersPerObject == 0) solid = Holder(parent, "Solid", gameObject.layer);
                 holder = solid;
+            }
+            if (box.yaw != 0f)
+            {
+                // A turned box needs a turned transform of its own
+                var turned = new GameObject("Turned") { layer = holder.layer, isStatic = true };
+                turned.transform.SetParent(parent, false);
+                turned.transform.SetPositionAndRotation(box.center, Quaternion.Euler(0f, box.yaw, 0f));
+                turned.AddComponent<BoxCollider>().size = box.size;
+                continue;
             }
             BoxCollider collider = holder.AddComponent<BoxCollider>();
             collider.center = box.center;
@@ -524,35 +569,40 @@ public class OfficeMap : MonoBehaviour
         if (manager != null && points.Length > 0) manager.spawnPoints = points;
     }
 
-    // Outbreak's doors (each a solid block with its name and price on both faces), the infected
-    // spawn points and the Workshop terminals and boss landing point, for the Manager
+    // Outbreak's doors (each a solid block with its name and price on both faces, under an unscaled
+    // root that the door's leaf detail moves with), the detail shown by door state, the infected spawn
+    // points and the Workshop terminals and boss landing point, for the Manager
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
     {
         if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.workshops.Count == 0 && !data.hasArena) return;
         Transform parent = new GameObject("Outbreak").transform;
         parent.SetParent(transform, false);
+        if (materials == null) materials = new Material[data.materials.Count];
+        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index]);
+
         var doors = new List<CoopMapDoor>();
         foreach (OfficeMapData.Door door in data.doors)
         {
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.name = "Door " + door.name;
-            body.layer = gameObject.layer;
-            body.transform.SetParent(parent, false);
-            body.transform.SetPositionAndRotation(door.center, Quaternion.identity);
-            body.transform.localScale = door.size;
-            Material material = materials != null ? MaterialNamed(data, materials, door.material) : null;
-            if (material != null) body.GetComponent<MeshRenderer>().sharedMaterial = material;
+            var root = new GameObject("Door " + door.name) { layer = gameObject.layer };
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(door.center, Quaternion.identity);
+            GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = "Block";
+            block.layer = gameObject.layer;
+            block.transform.SetParent(root.transform, false);
+            block.transform.localScale = door.size;
+            int materialIndex = data.materials.FindIndex(m => m.name == door.material);
+            if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
             string label = door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
-            // Text on the long faces, facing out both ways, unscaled by the block
+            // Text on the long faces, facing out both ways
             bool alongX = door.size.x >= door.size.z;
             for (int side = -1; side <= 1; side += 2)
             {
                 var go = new GameObject("Label");
-                go.transform.SetParent(body.transform, true);
+                go.transform.SetParent(root.transform, false);
                 Vector3 normal = alongX ? new Vector3(0f, 0f, side) : new Vector3(side, 0f, 0f);
-                float depth = (alongX ? door.size.z : door.size.x) / 2f + 0.02f;
+                float depth = (alongX ? door.size.z : door.size.x) / 2f + 0.06f;
                 go.transform.SetPositionAndRotation(door.center + normal * depth + Vector3.up * 0.6f, Quaternion.LookRotation(-normal));
-                go.transform.localScale = Vector3.one;
                 TextMeshPro text = go.AddComponent<TextMeshPro>();
                 UITheme.SetWorldFont(text);
                 text.text = label;
@@ -569,10 +619,50 @@ public class OfficeMap : MonoBehaviour
                 effect = door.effect,
                 name = door.name,
                 bounds = door.Bounds,
-                body = body,
-                collider = body.GetComponent<Collider>(),
+                body = root,
+                collider = block.GetComponent<Collider>(),
+                restPosition = door.center,
             });
         }
+
+        // Door detail: merged per door, state and material. Leaf parts go under the door block they
+        // touch, so they move with it.
+        var visuals = new List<CoopMapDoorVisual>();
+        var groups = new Dictionary<(int door, string state, int material, int leaf), MeshBuilder>();
+        foreach (OfficeMapData.DoorVisual visual in data.doorVisuals)
+        {
+            int leaf = -1;
+            if (visual.state == "leaf")
+            {
+                for (int i = 0; i < doors.Count; i++)
+                {
+                    Bounds near = doors[i].bounds;
+                    near.Expand(0.5f);
+                    if (doors[i].id == visual.door && near.Contains(visual.center)) leaf = i;
+                }
+                if (leaf < 0) continue;
+            }
+            var key = (visual.door, visual.state, visual.material, leaf);
+            if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = new MeshBuilder();
+            Vector3 origin = leaf >= 0 ? doors[leaf].restPosition : Vector3.zero;
+            AddBox(builder, visual.center - origin, visual.size, data.materials[visual.material].tile, true, true, visual.yaw);
+        }
+        foreach (var entry in groups)
+        {
+            var go = new GameObject($"Door {entry.Key.door} {entry.Key.state}") { layer = gameObject.layer };
+            go.transform.SetParent(entry.Key.leaf >= 0 ? doors[entry.Key.leaf].body.transform : parent, false);
+            var mesh = new Mesh { name = go.name };
+            entry.Value.Fill(mesh);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = Get(entry.Key.material);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (entry.Key.state == "leaf") continue;
+            bool whenOpen = entry.Key.state == "open";
+            go.SetActive(!whenOpen);
+            visuals.Add(new CoopMapDoorVisual { id = entry.Key.door, whenOpen = whenOpen, body = go });
+        }
+
         var infected = new List<CoopMapSpawn>();
         for (int i = 0; i < data.infectedSpawns.Count; i++)
         {
@@ -582,7 +672,7 @@ public class OfficeMap : MonoBehaviour
             infected.Add(new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door });
         }
         if (manager != null)
-            manager.SetCoopMap(doors, infected, data.workshops, data.hasArena ? data.arena : (Vector3?)null);
+            manager.SetCoopMap(doors, visuals, infected, data.workshops, data.hasArena ? data.arena : (Vector3?)null);
     }
 
     #endregion

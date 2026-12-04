@@ -3,7 +3,8 @@ using UnityEngine;
 
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
-// blips (chat, players joining, ready), awards, impacts and near misses, and the loading screen's loop.
+// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors and
+// restored power, and the loading screen's loop.
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
 // PlayAt places a sound in the world with the same soft fall-off as PlayerSounds' foley, scaled to a
 // chosen range. Clips are made on first use, so no audio files need to be imported.
@@ -191,6 +192,7 @@ public static class GameSfx
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
+    private static AudioClip doorOpen, powerRestored;
 
     // Match flow
     public static AudioClip Tick => tick ??= Make("Countdown Tick", 0.07f, t => Tone(t, 1250f) * Decay(t, 70f) + Tone(t, 2500f) * Decay(t, 140f) * 0.3f);
@@ -319,6 +321,21 @@ public static class GameSfx
     public static AudioClip ReadyOn => readyOn ??= Make("Ready", 0.2f, t => Note(t, 0f, 1046.5f, 30f) + Note(t, 0.06f, 1568f, 18f));
     public static AudioClip ReadyOff => readyOff ??= Make("Not Ready", 0.2f, t => Note(t, 0f, 783.99f, 30f) + Note(t, 0.06f, 587.33f, 18f));
     // An award card: a bright bell chord with a sparkle running up over it
+    // A heavy door unlocking and sinking away: a clunk, a hiss of pressure, a low grinding rumble
+    public static AudioClip DoorOpen => doorOpen ??= MakeNoisy("Door Open", 1.3f, 71, (t, n, f) =>
+    {
+        float clunk = Thump(t, 0f, 1f) + Thump(t, 0.09f, 0.6f);
+        float hiss = (n - f.Low(n, 0.35f)) * Mathf.Clamp01((t - 0.08f) / 0.05f) * Decay(Mathf.Max(0f, t - 0.08f), 9f) * 0.5f;
+        float rumble = f.Band(n, 0.02f, 0.004f) * 9f * Mathf.Clamp01((t - 0.15f) / 0.2f) * Mathf.Clamp01((1.3f - t) / 0.35f);
+        return clunk + hiss + rumble + Tone(t, 55f + 10f * t) * 0.25f * Mathf.Clamp01((t - 0.15f) / 0.2f) * Mathf.Clamp01((1.3f - t) / 0.4f);
+    });
+    // Power back on: a hum rising to pitch, then two bright notes
+    public static AudioClip PowerRestored => powerRestored ??= Make("Power Restored", 1.4f, t =>
+    {
+        float rise = Mathf.Clamp01(t / 0.7f);
+        float hum = (Buzz(t, 50f + 70f * rise * rise, 0.4f) * 0.5f + Tone(t, 2f * (50f + 70f * rise * rise)) * 0.2f) * rise * Mathf.Clamp01((1.4f - t) / 0.5f);
+        return hum + Note(t, 0.72f, 880f, 7f) + Note(t, 0.86f, 1318.5f, 5f);
+    });
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {
         float v = 0f;

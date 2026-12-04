@@ -76,6 +76,12 @@ public static class CoopRules
     public const float PoweredCostScale = 0.8f;
     // Door ids are bits of a byte (Manager.OpenDoors)
     public const int MaxDoorId = 7;
+    // Infected entrances: never closer to a survivor than this; best from IdealNear to IdealFar away,
+    // and out of every survivor's sight (worth more than any distance)
+    public const float InfectedSpawnMinDistance = 4f;
+    public const float InfectedSpawnIdealNear = 12f;
+    public const float InfectedSpawnIdealFar = 30f;
+    public const float InfectedSpawnHiddenBonus = 40f;
 
     private static readonly UpgradeDefinition[] upgrades =
     {
@@ -121,6 +127,19 @@ public static class CoopRules
 
     public static int Cost(CoopUpgrade upgrade, bool powered) =>
         powered ? (int)Math.Round(Cost(upgrade) * PoweredCostScale) : Cost(upgrade);
+
+    // How good a spawn point is for the next infected, from the distance to the nearest survivor,
+    // whether any survivor can see it and a little seeded jitter (0-31) so ties vary. Higher is
+    // better. Seen points still score, so a wave never stalls when every entrance is in sight.
+    public static float InfectedSpawnScore(float nearestDistance, bool seen, int jitter)
+    {
+        float d = nearestDistance;
+        float score;
+        if (d < InfectedSpawnIdealNear) score = 2f * d - InfectedSpawnIdealNear;
+        else if (d <= InfectedSpawnIdealFar) score = InfectedSpawnIdealNear + (d - InfectedSpawnIdealNear) * 0.25f;
+        else score = InfectedSpawnIdealNear + (InfectedSpawnIdealFar - InfectedSpawnIdealNear) * 0.25f - (d - InfectedSpawnIdealFar) * 0.5f;
+        return score + (seen ? 0f : InfectedSpawnHiddenBonus) + (jitter & 31) * 0.25f;
+    }
 
     public static bool IsDoorOpen(byte open, int door) => door <= 0 || (door <= MaxDoorId && (open & (1 << door)) != 0);
 

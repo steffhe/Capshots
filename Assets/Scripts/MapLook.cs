@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 // the sun's colour and strength, trilight ambient, fog, the procedural sky (Resources/Sky.shader)
 // and a global volume with neutral tone mapping and the map's exposure. The Earth maps share one
 // clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
-// Prototype (and Containment 09, the Outbreak map) is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
+// Prototype (and Containment 09, the Outbreak map, a little brighter inside) is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
 // round, a huge Earth high in the sky on the side away from the sun, earthshine from below, and the
 // platform's structure built round the arena (OrbitalPlatform). Test Site 07 keeps the day, with a
@@ -119,8 +119,16 @@ public static class MapLook
                 preset = Day(0.3f, 1.2f);
                 return true;
             case "Prototype":
-            case "Containment 09":
                 preset = Moon();
+                return true;
+            case "Containment 09":
+                // The station's rooms are half roofed (ceiling bands round each section): a little
+                // more ambient and exposure so the shaded edges stay readable, a softer sun
+                preset = Moon();
+                preset.ambientSky = new Color(0.30f, 0.34f, 0.42f);
+                preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
+                preset.sunIntensity = 1.45f;
+                preset.exposure = 0.15f;
                 return true;
             default:
                 preset = default;

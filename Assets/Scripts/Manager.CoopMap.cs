@@ -3,8 +3,11 @@
 // infected coming in only at spawn points in open sections, Patient Zero landing in the boss arena,
 // Workshop terminals where scrap upgrades are bought, and the Research door's restored power (cheaper
 // upgrades). Host: buys and opens doors (OpenDoors is networked and carried through host migration).
-// Everyone: shows or hides the door blocks from OpenDoors, and the local door / Workshop prompt (Ready
-// key, or the pause menu on touch). Maps without these lines play as before.
+// Everyone: the door blocks, their status lights and the restored-power detail follow OpenDoors (so a
+// late joiner or a new host sees them right). A door's collider goes the moment it opens; when it
+// opens while you watch, its block sinks into the floor with a sound (cosmetic only), and the power
+// coming back plays a cue. Also the local door / Workshop prompt (Ready key, or the pause menu on
+// touch). Maps without these lines play as before.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -18,11 +21,24 @@ public class CoopMapDoor
     public string effect;
     public string name;
     public Bounds bounds;
+    // The door's unscaled root (block, labels and leaf detail) and where it stands when closed
     public GameObject body;
     public Collider collider;
+    public Vector3 restPosition;
+    // Sinking into the floor (cosmetic), run by this Manager
+    public bool opening;
+    public MonoBehaviour sinker;
     public bool ForSale => cost > 0 && effect != BossEffect;
     public const string BossEffect = "boss";
     public const string PowerEffect = "power";
+}
+
+// Detail shown while a door is closed (status lights, emergency power) or once it's open
+public class CoopMapDoorVisual
+{
+    public int id;
+    public bool whenOpen;
+    public GameObject body;
 }
 
 public struct CoopMapSpawn
@@ -37,7 +53,11 @@ public partial class Manager
     // Doors opened so far: bit n for door id n (CoopRules.IsDoorOpen)
     [Networked] public byte OpenDoors { get; set; }
 
+    private const float DoorSinkSeconds = 1.1f;
     private readonly List<CoopMapDoor> coopDoors = new List<CoopMapDoor>();
+    private readonly List<CoopMapDoorVisual> coopDoorVisuals = new List<CoopMapDoorVisual>();
+    // Whether the doors have been shown once: later changes are seen happening, so they animate
+    private bool coopDoorsShown;
     private readonly List<CoopMapSpawn> coopInfectedSpawns = new List<CoopMapSpawn>();
     private readonly List<Vector3> coopWorkshops = new List<Vector3>();
     private readonly List<Transform> infectedSpawnCandidates = new List<Transform>();
@@ -48,10 +68,13 @@ public partial class Manager
 
     public bool HasWorkshop => coopWorkshops.Count > 0;
 
-    internal void SetCoopMap(List<CoopMapDoor> doors, List<CoopMapSpawn> infected, List<Vector3> workshops, Vector3? arena)
+    internal void SetCoopMap(List<CoopMapDoor> doors, List<CoopMapDoorVisual> visuals, List<CoopMapSpawn> infected, List<Vector3> workshops, Vector3? arena)
     {
         coopDoors.Clear();
         coopDoors.AddRange(doors);
+        coopDoorVisuals.Clear();
+        coopDoorVisuals.AddRange(visuals);
+        coopDoorsShown = false;
         coopInfectedSpawns.Clear();
         coopInfectedSpawns.AddRange(infected);
         coopWorkshops.Clear();
@@ -156,19 +179,78 @@ public partial class Manager
         return null;
     }
 
-    // Everyone: the door blocks follow OpenDoors. On the host, opened doors leave the navigation mesh.
+    // Everyone: the door blocks and door detail follow OpenDoors. A door's collider follows it at once;
+    // only the block's sinking is animated, and only for a change seen happening (not the state found
+    // on joining). On the host, opened doors leave the navigation mesh.
     private void ApplyCoopDoors()
     {
-        if (coopDoors.Count == 0 || Object == null || !Object.IsValid || appliedDoors == OpenDoors) return;
+        if (coopDoors.Count == 0 || Object == null || !Object.IsValid) return;
+        bool animate = coopDoorsShown;
+        coopDoorsShown = true;
+        if (appliedDoors == OpenDoors) return;
         byte open = OpenDoors;
+        byte cued = 0;
         foreach (CoopMapDoor door in coopDoors)
         {
             if (door.body == null) continue;
             bool isOpen = CoopRules.IsDoorOpen(open, door.id);
-            if (door.body.activeSelf == isOpen) door.body.SetActive(!isOpen);
+            if (door.collider != null) door.collider.enabled = !isOpen;
+            // (A sink left unfinished by a Manager that's gone, after host migration, is finished here)
+            if (isOpen && door.body.activeSelf && (!door.opening || door.sinker != this))
+            {
+                if (animate)
+                {
+                    StartCoroutine(SinkDoor(door));
+                    GameSfx.PlayAt(GameSfx.DoorOpen, door.restPosition, 0.8f, 45f);
+                    bool newlyOpen = !CoopRules.IsDoorOpen(appliedDoors, door.id);
+                    if (newlyOpen && door.effect == CoopMapDoor.PowerEffect && !CoopRules.IsDoorOpen(cued, door.id))
+                    {
+                        cued = CoopRules.OpenDoor(cued, door.id);
+                        GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
+                    }
+                }
+                else
+                {
+                    door.opening = false;
+                    door.body.transform.position = door.restPosition;
+                    door.body.SetActive(false);
+                }
+            }
+            else if (!isOpen && (!door.body.activeSelf || door.opening))
+            {
+                // Closed again (a new run): back in place
+                door.opening = false;
+                door.body.transform.position = door.restPosition;
+                door.body.SetActive(true);
+            }
             if (isOpen && HasStateAuthority) BotNavigation.RemoveObstacle(door.collider);
         }
+        foreach (CoopMapDoorVisual visual in coopDoorVisuals)
+        {
+            bool show = CoopRules.IsDoorOpen(open, visual.id) == visual.whenOpen;
+            if (visual.body != null && visual.body.activeSelf != show) visual.body.SetActive(show);
+        }
         appliedDoors = open;
+    }
+
+    // Cosmetic: the opened block sinks into the floor, then is hidden. Its collider is already off.
+    private System.Collections.IEnumerator SinkDoor(CoopMapDoor door)
+    {
+        door.opening = true;
+        door.sinker = this;
+        Transform t = door.body.transform;
+        float depth = door.bounds.size.y + 0.1f;
+        for (float time = 0f; time < DoorSinkSeconds; time += Time.deltaTime)
+        {
+            if (!door.opening || t == null) yield break;
+            float k = Mathf.SmoothStep(0f, 1f, time / DoorSinkSeconds);
+            t.position = door.restPosition + Vector3.down * depth * k;
+            yield return null;
+        }
+        if (!door.opening || t == null) yield break;
+        door.opening = false;
+        door.body.SetActive(false);
+        t.position = door.restPosition;
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

@@ -1,7 +1,8 @@
 // Dedicated Outbreak enemy: the host simulates distinct infected attacks in network ticks, including
 // Patient Zero's two-phase boss attacks and breakable armour, Overloader blasts (chain reactions
 // included), Corruptor shields and the attackers' upgrades. Clients interpolate its
-// NetworkTransform and build the familiar drone and cap locally.
+// NetworkTransform and build the familiar drone and cap locally, made broken and twitching by
+// InfectedLook (cosmetic, per peer).
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -14,8 +15,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     public static readonly Color CorruptionColor = new Color(0.95f, 0.22f, 0.35f);
     public static readonly List<InfectedDrone> All = new List<InfectedDrone>();
     private static Material attackWarningMaterial;
-    private static readonly Dictionary<InfectedKind, Mesh> armorMeshes = new Dictionary<InfectedKind, Mesh>();
-    private static readonly Dictionary<InfectedKind, Mesh> corruptionMeshes = new Dictionary<InfectedKind, Mesh>();
+    // Per kind: body plates, body cracks, head plates, head cracks (null when a kind has none)
+    private static readonly Dictionary<InfectedKind, Mesh[]> armorMeshes = new Dictionary<InfectedKind, Mesh[]>();
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -51,7 +52,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private Transform shell;
     private Transform head;
     private LineRenderer attackWarning;
-    private Renderer corruptionLights;
+    private Renderer corruptionLights, headCorruptionLights;
+    private readonly List<Transform> bodyArmor = new List<Transform>();
+    private InfectedLook look;
     private MaterialPropertyBlock corruptionBlock;
     private bool shownTelegraph;
     private Player target;
@@ -87,6 +90,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         PlayerCap.Attach(head, accent);
         BuildCorruptedArmor(accent);
         if (IsBoss) BuildBossPlates();
+        foreach (Renderer plate in bossPlates) bodyArmor.Add(plate.transform);
+        look = InfectedLook.Build(transform, shell, head, Kind, bodyArmor);
         BuildAttackWarning();
         WarpFlash.Spawn(transform.position, accent, true);
     }
@@ -110,6 +115,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         UpdateAttackWarning(accent);
         UpdateShieldRing();
         if (IsBoss) UpdateBossPlates();
+        if (look != null) look.SetState(accent, Telegraphing, (float)Health / Mathf.Max(1, CombatMaxHealth));
     }
 
     public override void FixedUpdateNetwork()
@@ -407,18 +413,20 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void BuildCorruptedArmor(Color accent)
     {
         if (shell == null || head == null) return;
-        if (!armorMeshes.TryGetValue(Kind, out Mesh armor) || armor == null
-            || !corruptionMeshes.TryGetValue(Kind, out Mesh lights) || lights == null)
+        if (!armorMeshes.TryGetValue(Kind, out Mesh[] meshes) || meshes[0] == null)
         {
+            // Head parts are built round the head's centre so they turn with it (InfectedLook twitches it)
             var plates = new List<CombineInstance>();
             var cracks = new List<CombineInstance>();
+            var headPlates = new List<CombineInstance>();
+            var headCracks = new List<CombineInstance>();
             Vector3 body = shell.localPosition;
-            Vector3 face = head.localPosition;
+            Vector3 face = Vector3.zero;
             for (int side = -1; side <= 1; side += 2)
             {
                 AddArmorPart(plates, body + new Vector3(side * 0.22f, 0.10f, 0.21f),
                     new Vector3(0.15f, 0.38f, 0.10f), new Vector3(0f, side * 25f, side * 18f));
-                AddArmorPart(plates, face + new Vector3(side * 0.18f, 0.12f, 0.29f),
+                AddArmorPart(headPlates, face + new Vector3(side * 0.18f, 0.12f, 0.29f),
                     new Vector3(0.25f, 0.045f, 0.07f), new Vector3(0f, side * 12f, -side * 18f));
                 AddArmorPart(cracks, body + new Vector3(side * 0.19f, -0.06f, 0.29f),
                     new Vector3(0.025f, 0.25f, 0.018f), new Vector3(0f, 0f, side * 20f));
@@ -439,7 +447,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 {
                     AddArmorPart(plates, body + new Vector3(side * 0.32f, 0.30f, 0f),
                         new Vector3(0.22f, 0.32f, 0.44f), new Vector3(0f, 0f, -side * 16f));
-                    AddArmorPart(plates, face + new Vector3(side * 0.14f, 0.30f, 0f),
+                    AddArmorPart(headPlates, face + new Vector3(side * 0.14f, 0.30f, 0f),
                         new Vector3(0.06f, 0.26f, 0.06f), new Vector3(0f, 0f, -side * 22f));
                     AddArmorPart(cracks, body + new Vector3(0f, 0.05f, side * 0.30f),
                         new Vector3(0.18f, 0.18f, 0.02f), new Vector3(0f, 0f, 45f));
@@ -453,9 +461,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 }
                 else if (Kind == InfectedKind.Corruptor)
                 {
-                    AddArmorPart(plates, face + new Vector3(side * 0.12f, 0.36f, -0.04f),
+                    AddArmorPart(headPlates, face + new Vector3(side * 0.12f, 0.36f, -0.04f),
                         new Vector3(0.04f, 0.34f, 0.04f), new Vector3(0f, 0f, -side * 14f));
-                    AddArmorPart(cracks, face + new Vector3(side * 0.16f, 0.55f, -0.04f),
+                    AddArmorPart(headCracks, face + new Vector3(side * 0.16f, 0.55f, -0.04f),
                         new Vector3(0.07f, 0.07f, 0.07f), new Vector3(45f, 45f, 0f));
                 }
                 else if (Kind == InfectedKind.Sentinel)
@@ -466,15 +474,27 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                         new Vector3(0.025f, 0.38f, 0.018f), new Vector3(0f, 0f, -side * 8f));
                 }
             }
-            armor = MergeArmorParts("Infected Armor", plates);
-            lights = MergeArmorParts("Corruption Cracks", cracks);
-            armorMeshes[Kind] = armor;
-            corruptionMeshes[Kind] = lights;
+            meshes = new[]
+            {
+                MergeArmorParts("Infected Armor", plates), MergeArmorParts("Corruption Cracks", cracks),
+                MergeArmorParts("Infected Head Armor", headPlates), MergeArmorParts("Head Corruption Cracks", headCracks),
+            };
+            armorMeshes[Kind] = meshes;
         }
 
-        CreateArmorRenderer("Corrupted Armor", armor, GunParts.MaterialOf(GunDesign.Finish.Graphite));
-        corruptionLights = CreateArmorRenderer("Corruption Cracks", lights, DroneBody.GlowMaterial);
+        Material graphite = GunParts.MaterialOf(GunDesign.Finish.Graphite);
+        // The head's parts sit under a child that undoes the head's scale
+        var headArmor = new GameObject("Head Armor") { layer = gameObject.layer }.transform;
+        headArmor.SetParent(head, false);
+        Vector3 hs = head.localScale;
+        headArmor.localScale = new Vector3(1f / hs.x, 1f / hs.y, 1f / hs.z);
+        bodyArmor.Add(CreateArmorRenderer("Corrupted Armor", meshes[0], graphite, transform).transform);
+        corruptionLights = CreateArmorRenderer("Corruption Cracks", meshes[1], DroneBody.GlowMaterial, transform);
         corruptionLights.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        bodyArmor.Add(corruptionLights.transform);
+        CreateArmorRenderer("Corrupted Head Armor", meshes[2], graphite, headArmor);
+        headCorruptionLights = CreateArmorRenderer("Head Corruption Cracks", meshes[3], DroneBody.GlowMaterial, headArmor);
+        if (headCorruptionLights != null) headCorruptionLights.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         corruptionBlock = new MaterialPropertyBlock();
         PaintCorruptionLights(accent, Telegraphing);
     }
@@ -490,16 +510,18 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private static Mesh MergeArmorParts(string name, List<CombineInstance> parts)
     {
+        if (parts.Count == 0) return null;
         Mesh mesh = new Mesh { name = name };
         mesh.CombineMeshes(parts.ToArray(), true, true);
         return mesh;
     }
 
-    private Renderer CreateArmorRenderer(string name, Mesh mesh, Material material)
+    private Renderer CreateArmorRenderer(string name, Mesh mesh, Material material, Transform parent)
     {
+        if (mesh == null) return null;
         GameObject part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
         part.layer = gameObject.layer;
-        part.transform.SetParent(transform, false);
+        part.transform.SetParent(parent, false);
         part.GetComponent<MeshFilter>().sharedMesh = mesh;
         MeshRenderer renderer = part.GetComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
@@ -514,6 +536,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         corruptionBlock.SetColor(ColorId, color);
         corruptionBlock.SetColor(EmissionColorId, color * 3f);
         corruptionLights.SetPropertyBlock(corruptionBlock);
+        if (headCorruptionLights != null) headCorruptionLights.SetPropertyBlock(corruptionBlock);
     }
 
     private void BuildAttackWarning()
@@ -664,6 +687,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Color core = Color.Lerp(AccentColor(Kind), Color.white, 0.4f);
             corruptionBlock.SetColor(EmissionColorId, core * 6f);
             corruptionLights.SetPropertyBlock(corruptionBlock);
+            if (headCorruptionLights != null) headCorruptionLights.SetPropertyBlock(corruptionBlock);
         }
     }
 

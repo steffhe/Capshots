@@ -4,7 +4,8 @@ using UnityEngine;
 
 // Checks the generated Outbreak map Containment 09 (Assets/Resources/Maps/Containment 09.txt, from
 // Tools/ContainmentMap/generate.py): squad spawns in the Hub, infected spawns in every section, the
-// scrap and blast doors, the Workshop terminal and the boss's landing point
+// scrap and blast doors with the detail that follows them, the Workshop terminal, the boss's landing
+// point, and the turned boxes and door lines the format gained for it
 public class ContainmentMapTests
 {
     private const float Half = 40f;
@@ -85,5 +86,55 @@ public class ContainmentMapTests
         AssertStandsClear(Data.arena, "the boss's landing point");
         // The arena is behind the blast doors
         Assert.Greater(Data.arena.z, Hub);
+    }
+
+    [Test]
+    public void DoorDetail_FollowsRealDoors_WithStatusLights()
+    {
+        foreach (OfficeMapData.DoorVisual visual in Data.doorVisuals)
+        {
+            Assert.IsTrue(Data.doors.Exists(d => d.id == visual.door), "detail for a door that doesn't exist");
+            Assert.IsTrue(visual.state == "open" || visual.state == "closed" || visual.state == "leaf", "unknown door state " + visual.state);
+            Assert.That(visual.material, Is.InRange(0, Data.materials.Count - 1));
+        }
+        foreach (OfficeMapData.Door door in Data.doors)
+        {
+            Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == door.id && v.state == "closed"), "door " + door.id + " shows nothing while locked");
+            Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == door.id && v.state == "open"), "door " + door.id + " shows nothing once open");
+            // Every block has a leaf moving with it
+            Bounds near = door.Bounds;
+            near.Expand(0.5f);
+            Assert.IsTrue(Data.doorVisuals.Exists(v => v.door == door.id && v.state == "leaf" && near.Contains(v.center)), "door block " + door.center + " has no leaf");
+        }
+    }
+
+    [Test]
+    public void Geometry_StaysInsideTheMap()
+    {
+        foreach (OfficeMapData.Box box in Data.boxes)
+        {
+            Bounds b = box.Bounds;
+            Assert.LessOrEqual(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x), Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)), Half + 1.6f, "box at " + box.center + " sticks out");
+            Assert.That(b.min.y, Is.GreaterThanOrEqualTo(-1.01f));
+        }
+    }
+
+    [Test]
+    public void Format_ReadsTurnedBoxes_PulsingGlows_AndDoorDetail()
+    {
+        OfficeMapData map = OfficeMapData.Parse("m a 1 1 1 1 none 1 0 opaque\nm p 1 1 1 1 none 1 0 pulse\n" +
+                                                "b a 0 0.5 0 2 1 1 -\nb a 0 0.5 0 2 1 1 - 90\n" +
+                                                "d 1 250 route a 0 2 0 4 4 1 REACTOR\nv 1 closed p 0 1 0 1 1 1\nv 1 leaf a 0 1 0.6 1 1 0.1 45\n");
+        Assert.AreEqual(0f, map.boxes[0].yaw);
+        Assert.AreEqual(90f, map.boxes[1].yaw);
+        // A box turned a quarter has its bounds turned with it
+        Assert.AreEqual(1f, map.boxes[1].Bounds.size.x, 1e-4f);
+        Assert.AreEqual(2f, map.boxes[1].Bounds.size.z, 1e-4f);
+        Assert.IsTrue(map.materials[1].pulse);
+        Assert.AreEqual(OfficeMapData.MaterialKind.Glow, map.materials[1].kind);
+        Assert.AreEqual(2, map.doorVisuals.Count);
+        Assert.AreEqual("closed", map.doorVisuals[0].state);
+        Assert.AreEqual(1, map.doorVisuals[0].material);
+        Assert.AreEqual(45f, map.doorVisuals[1].yaw);
     }
 }
