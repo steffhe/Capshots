@@ -196,9 +196,16 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (properties == null) return;
 
         SessionProperty value;
-        if (properties.TryGetValue("killcount", out value)) killcount = (int)value;
+        // A room sends only the limit it's won on: the other one is off. (With neither, the
+        // Inspector defaults stand.)
+        bool hasKills = properties.TryGetValue("killcount", out SessionProperty kills);
+        bool hasLength = properties.TryGetValue("matchlength", out SessionProperty length);
+        if (hasKills || hasLength)
+        {
+            killcount = hasKills ? (int)kills : 0;
+            matchlength = hasLength ? (int)length : 0;
+        }
         if (properties.TryGetValue("mode", out value)) mode = (MatchMode)(int)value;
-        if (properties.TryGetValue("matchlength", out value)) matchlength = (int)value;
         if (properties.TryGetValue("bots", out value)) botSetting = (int)value;
         if (properties.TryGetValue("lobby", out value)) IsLobby = (int)value != 0 && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
         if (properties.TryGetValue("botskill", out value)) BotSkill = Mathf.Clamp((int)value, BotLogic.Easy, BotLogic.Hard);

@@ -244,8 +244,8 @@ public partial class Launcher : MonoBehaviour
         const int capshotMode = 2;
         properties["mode"] = capshotMode;
         properties["botskill"] = BotLogic.Easy;
+        properties.Remove("matchlength");
         properties["killcount"] = 10;
-        properties["matchlength"] = 0;
         int sceneIndex = maps[currentmap].scene;
         if (range)
         {
@@ -299,9 +299,11 @@ public partial class Launcher : MonoBehaviour
     {
         Dictionary<string, SessionProperty> properties = new Dictionary<string, SessionProperty>();
         properties.Add("map", currentmap);
-        // 0 means no limit: a match won on kills has no clock, one won on time no kill limit
-        properties.Add("killcount", currentWinBy == WinByKills ? killsToWin : 0);
-        properties.Add("matchlength", currentWinBy == WinByTime ? matchMinutes * 60 : 0);
+        // Only the limit the match is won on: a match won on kills has no clock, one won on time no
+        // kill limit (Manager.ReadMatchSettings reads the missing one as 0). Sending one keeps a
+        // hosted lobby within Fusion's 10 custom session properties (with "lobby", "coop" and "web").
+        if (currentWinBy == WinByTime) properties.Add("matchlength", matchMinutes * 60);
+        else properties.Add("killcount", killsToWin);
         properties.Add("mapname", maps[currentmap].name);
         properties.Add("mode", currentmode);
         properties.Add("coop", 0);
