@@ -1,0 +1,309 @@
+"""Props, each a main shape with a few secondary parts: crates, consoles, server racks, lockers,
+lab tables, energy cells, containment tanks, drone shells, charging racks, robotic arms, warning
+panels, and the infected spawn bays. Each is written in a Local frame (+z its front), so it can be
+placed and turned anywhere. Colliders are kept to the main shapes; small parts have none, so
+nothing small catches a slide."""
+import math
+from kit import Local, ngon, ring, vertex, deco, box, sign, infected, SPAWN_LIFT
+import palette as P
+
+RED_TEXT = P.rgb(P.NEON_ROSE)
+LAMP = P.rgb(P.LAMP)
+WARM = P.rgb(P.LAMP_WARM)
+MINT = P.rgb(P.NEON_MINT)
+
+
+def crate(x, z, w=1.4, h=1.2, d=1.4, yaw=0.0, material="crate", y=0.0, solid=True):
+    """A cargo crate with banded edges"""
+    L = Local(x, z, yaw, y)
+    L.box(material, -w / 2, w / 2, 0, h, -d / 2, d / 2, solid, True)
+    e = 0.05
+    for y0, y1 in ((0, 0.12), (h - 0.12, h)):
+        L.box("trim", -w / 2 - e, w / 2 + e, y0, y1, -d / 2 - e, d / 2 + e)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            L.box("trim", sx * w / 2 - 0.08, sx * w / 2 + 0.08, 0.12, h - 0.12, sz * d / 2 - 0.08, sz * d / 2 + 0.08)
+    L.box("hazard", -w * 0.3, w * 0.3, h * 0.55, h * 0.7, d / 2, d / 2 + 0.02)
+
+
+def crate_stack(x, z, yaw=0.0, layout=((0, 0, 0), (1.5, 0, 0), (0.7, 1.2, 0.1))):
+    for dx, dy, dz in layout:
+        L = Local(x, z, yaw)
+        cx, cz = L.at(dx, dz)
+        crate(cx, cz, yaw=yaw + (dy * 9), y=dy, solid=True)
+
+
+def console(x, z, yaw, width=2.2, screen="glow_white", material="steel", low=True, y=0.0):
+    """A desk console: a cabinet with a kick plate, a stepped top, a tilted screen bank and a lit edge"""
+    L = Local(x, z, yaw, y)
+    w = width / 2
+    L.box(material, -w, w, 0.08, 0.95, -0.45, 0.45, True, True)
+    L.box("trim", -w + 0.05, w - 0.05, 0, 0.08, -0.4, 0.4)
+    L.box("trim", -w - 0.04, w + 0.04, 0.95, 1.02, -0.5, 0.5)
+    L.box("frame", -w + 0.1, w - 0.1, 1.02, 1.12, -0.2, 0.45)
+    L.box("dark_glass", -w + 0.15, w - 0.15, 1.12, 1.62, -0.42, -0.3)
+    L.glow(screen, -w + 0.25, w - 0.25, 1.2, 1.55, -0.3, -0.28)
+    L.glow(screen, -w, w, 0.9, 0.93, 0.5, 0.52)
+    if not low:
+        L.box("frame", -0.1, 0.1, 1.62, 2.3, -0.4, -0.3)
+        L.box("dark_glass", -0.7, 0.7, 2.0, 2.6, -0.44, -0.34)
+        L.glow(screen, -0.6, 0.6, 2.08, 2.52, -0.34, -0.32)
+
+
+def server_rack(x, z, yaw, width=0.9, height=2.4, lit="glow_white"):
+    """A rack of servers: dark body, framed front, rows of status lights"""
+    L = Local(x, z, yaw)
+    w = width / 2
+    L.box("server", -w, w, 0, height, -0.5, 0.5, True, True)
+    L.box("trim", -w - 0.03, w + 0.03, height - 0.12, height + 0.04, -0.53, 0.53)
+    L.box("frame", -w - 0.02, -w + 0.06, 0.05, height - 0.12, 0.5, 0.54)
+    L.box("frame", w - 0.06, w + 0.02, 0.05, height - 0.12, 0.5, 0.54)
+    for k in range(5):
+        y = 0.35 + k * 0.4
+        L.box("dark_glass", -w + 0.1, w - 0.1, y, y + 0.28, 0.5, 0.52)
+        L.glow(lit if k % 2 == 0 else "glow_mint", -w + 0.14, -w + 0.14 + (0.25 if k % 3 else 0.45), y + 0.1, y + 0.16, 0.52, 0.53)
+
+
+def server_row(x0, x1, z, yaw, lit="glow_white"):
+    n = int((x1 - x0) / 0.95)
+    for i in range(n):
+        server_rack(x0 + 0.475 + i * 0.95, z, yaw, lit=lit)
+
+
+def lockers(x, z, yaw, count=4, material="locker", label=None):
+    """A bank of tall lockers against a wall (back at local z = 0)"""
+    L = Local(x, z, yaw)
+    w = count * 0.7
+    L.clear(-w / 2 - 0.4, w / 2 + 0.4, -0.5, 0.7)
+    L.box(material, -w / 2, w / 2, 0.15, 2.3, 0, 0.6, True, True)
+    L.box("trim", -w / 2, w / 2, 0, 0.15, 0.02, 0.56)
+    L.box("trim", -w / 2 - 0.03, w / 2 + 0.03, 2.3, 2.4, 0, 0.64)
+    for i in range(count):
+        u = -w / 2 + 0.7 * i
+        L.box("trim", u + 0.68, u + 0.72, 0.2, 2.25, 0.6, 0.62)
+        L.box("trim", u + 0.12, u + 0.56, 1.9, 1.98, 0.6, 0.62)
+        L.box("trim", u + 0.12, u + 0.56, 1.7, 1.78, 0.6, 0.62)
+        L.box("steel", u + 0.55, u + 0.6, 1.0, 1.3, 0.6, 0.64)
+    if label:
+        L.sign(0, 2.6, 0.05, 0.22, LAMP, label)
+
+
+def lab_table(x, z, yaw, length=3.0, material="centre", equipment=True):
+    """A lab bench (low cover) with instruments on top"""
+    L = Local(x, z, yaw)
+    h = length / 2
+    L.box("frame", -h + 0.1, h - 0.1, 0, 0.9, -0.4, 0.4, True, True)
+    L.box(material, -h, h, 0.9, 1.0, -0.55, 0.55, True, True)
+    L.box("trim", -h + 0.2, h - 0.2, 0.0, 0.1, -0.35, 0.35)
+    if equipment:
+        L.box("steel", -h + 0.3, -h + 0.9, 1.0, 1.35, -0.3, 0.2)
+        L.box("dark_glass", -h + 0.35, -h + 0.85, 1.12, 1.3, 0.2, 0.22)
+        L.ngon("glass", 0.2, 0, 1.0, 1.4, 0.15, 8)
+        L.ngon("glass", 0.6, 0.1, 1.0, 1.3, 0.12, 8)
+        L.box("frame", h - 0.9, h - 0.3, 1.0, 1.08, -0.35, 0.35)
+        L.box("frame", h - 0.65, h - 0.55, 1.08, 1.7, -0.05, 0.05)
+        L.box("glow_teal", h - 0.85, h - 0.35, 1.7, 1.74, -0.1, 0.1)
+
+
+def energy_cell(x, z, r=0.35, h=1.0, lit="glow_mint", y=0.0, solid=False):
+    ngon("steel", x, z, y, y + h, r, 8, 22.5, solid, True)
+    ngon(lit, x, z, y + h * 0.35, y + h * 0.65, r + 0.03, 8, 22.5)
+    ngon("trim", x, z, y + h, y + h + 0.08, r * 0.7, 8, 22.5)
+
+
+def tank(x, z, broken=False, lit="glow_teal", label=None):
+    """A containment tank: plinth, glazed chamber with frame posts and bands, a mechanical crown and
+    a feed pipe to the ceiling; broken ones have panes missing and glass on the floor"""
+    a = 1.55
+    ngon("frame", x, z, 0, 0.25, a + 0.45, 8, 0, True, True)
+    ngon("tank", x, z, 0.25, 0.75, a + 0.3, 8, 0, True, True)
+    ngon("trim", x, z, 0.75, 0.85, a + 0.35, 8)
+    skip = (1, 2) if broken else ()
+    ring("glass", x, z, 0.85, 3.45, a, 0.08, 8, 0, True, True, skip=skip)
+    # The specimen column inside (dark and empty when broken)
+    ngon("trim" if broken else lit, x, z, 0.85, 3.45, 0.45, 8)
+    for k in range(8):
+        vx, vz = vertex(x, z, a + 0.02, 8, k)
+        box("steel", vx - 0.1, vx + 0.1, 0.85, 3.45, vz - 0.1, vz + 0.1, False, True)
+    ring("tank", x, z, 2.1, 2.25, a + 0.04, 0.12, 8, skip=skip)
+    ngon("steel", x, z, 3.45, 4.0, a + 0.3, 8, 0, True, True)
+    ngon(lit, x, z, 3.55, 3.65, a + 0.33, 8)
+    ngon("tank", x, z, 4.0, 4.5, a - 0.25, 8, 0, False, True)
+    ngon("frame", x, z, 4.5, 4.75, 0.6, 8)
+    ngon("steel", x, z, 4.75, 5.95, 0.28, 8)
+    ngon("trim", x, z, 5.5, 5.6, 0.36, 8)
+    if broken:
+        L = Local(x, z, 30)
+        for i, (lx, lz, yw) in enumerate(((1.9, 0.6, 20), (2.4, -0.3, 75), (1.6, -1.2, 130), (2.9, 0.9, 45))):
+            L.box("glass", lx - 0.35, lx + 0.35, 0, 0.05, lz - 0.2, lz + 0.2, yaw=yw)
+        L.box("glow_red", 1.3, 2.6, 0, 0.012, -0.05, 0.05, yaw=25)
+    if label:
+        sign(x, 4.2, z - a - 0.32, 0, 0.24, LAMP, label)
+
+
+def drone_shell(x, y, z, yaw=0.0, scale=1.0, lit="glow_white", broken=False):
+    """A drone body: an octagonal hull, a lens, four arms with rotor rings (no collider)"""
+    L = Local(x, z, yaw, y)
+    s = scale
+    L.ngon("hull", 0, 0, 0, 0.35 * s, 0.45 * s, 8)
+    L.ngon("steel", 0, 0, 0.35 * s, 0.5 * s, 0.3 * s, 8)
+    L.ngon("trim", 0, 0, -0.08 * s, 0, 0.32 * s, 8)
+    L.box(lit, -0.12 * s, 0.12 * s, 0.1 * s, 0.25 * s, 0.4 * s, 0.47 * s)
+    for k, ang in enumerate((45, 135, 225, 315)):
+        if broken and k == 1:
+            continue
+        r = math.radians(ang)
+        ax, az = math.sin(r) * 0.75 * s, math.cos(r) * 0.75 * s
+        L.box("frame", ax / 2 - 0.05, ax / 2 + 0.05, 0.12 * s, 0.2 * s, az / 2 - 0.4 * s, az / 2 + 0.4 * s, yaw=ang)
+        cx, cz = L.at(ax, az)
+        ring("steel", cx, cz, y + 0.14 * s, y + 0.22 * s, 0.28 * s, 0.05 * s, 8)
+
+
+def charging_rack(x, z, yaw, bays=3, lit="glow_white"):
+    """Wall rack of charging cradles (back at local z = 0), drones hanging in them"""
+    L = Local(x, z, yaw)
+    w = bays * 1.6
+    L.clear(-w / 2 - 0.4, w / 2 + 0.4, -0.5, 1.2)
+    L.box("frame", -w / 2, w / 2, 0, 0.5, 0, 0.9, True, True)
+    L.box("trim", -w / 2, w / 2, 0.5, 0.58, 0, 0.95)
+    L.box("frame", -w / 2, w / 2, 3.3, 3.6, 0, 1.1, False, True)
+    for i in range(bays + 1):
+        u = -w / 2 + 1.6 * i
+        L.box("steel", u - 0.1, u + 0.1, 0.5, 3.3, 0.05, 0.4, True, True)
+    for i in range(bays):
+        u = -w / 2 + 0.8 + 1.6 * i
+        L.box("trim", u - 0.04, u + 0.04, 2.6, 3.3, 0.5, 0.58)
+        L.glow(lit, u - 0.35, u + 0.35, 3.25, 3.3, 0.7, 1.0)
+        cx, cz = L.at(u, 0.6)
+        drone_shell(cx, 2.1, cz, yaw + 180, 0.85, "glow_mint" if i % 2 == 0 else lit)
+        L.glow("glow_mint", u - 0.25, u + 0.25, 0.58, 0.62, 0.3, 0.6)
+
+
+def robot_arm(x, z, yaw, mount=5.9, reach=2.2, drop=2.4, material="steel", claw=True):
+    """A ceiling-mounted arm: turret, upper arm out, forearm down, a two-finger claw (no collider)"""
+    L = Local(x, z, yaw)
+    L.ngon("frame", 0, 0, mount - 0.35, mount, 0.55, 8)
+    L.ngon(material, 0, 0, mount - 0.9, mount - 0.35, 0.32, 8)
+    L.box(material, -0.18, 0.18, mount - 1.25, mount - 0.85, -0.2, reach)
+    L.box("hazard", -0.19, 0.19, mount - 1.1, mount - 1.0, 0.3, 0.6)
+    L.ngon("frame", 0, reach, mount - 1.35, mount - 0.75, 0.28, 8)
+    L.box(material, -0.14, 0.14, mount - 1.25 - drop, mount - 1.25, reach - 0.14, reach + 0.14)
+    L.ngon("trim", 0, reach, mount - 1.4 - drop, mount - 1.25 - drop, 0.22, 8)
+    if claw:
+        for s in (-1, 1):
+            L.box("frame", s * 0.12 - 0.04, s * 0.12 + 0.04, mount - 1.85 - drop, mount - 1.4 - drop, reach - 0.06, reach + 0.06)
+            L.box("frame", s * 0.08 - 0.04, s * 0.08 + 0.04, mount - 1.95 - drop, mount - 1.8 - drop, reach - 0.06, reach + 0.06)
+
+
+def floor_arm(x, z, yaw, reach=1.8, material="steel", y=0.0):
+    """A floor-standing assembly arm: a solid base with the arm reaching over a workpiece"""
+    L = Local(x, z, yaw, y)
+    L.ngon("frame", 0, 0, 0, 0.3, 0.6, 8, 0, True, True)
+    L.ngon(material, 0, 0, 0.3, 1.6, 0.3, 8, 0, True, True)
+    L.ngon("frame", 0, 0, 1.5, 1.9, 0.38, 8)
+    L.box(material, -0.15, 0.15, 1.7, 2.0, 0, reach)
+    L.ngon("frame", 0, reach, 1.6, 2.05, 0.2, 8)
+    L.box(material, -0.1, 0.1, 1.1, 1.7, reach - 0.1, reach + 0.1)
+    L.box("hazard", -0.11, 0.11, 1.45, 1.55, reach - 0.11, reach + 0.11)
+    for s in (-1, 1):
+        L.box("trim", s * 0.1 - 0.03, s * 0.1 + 0.03, 0.85, 1.12, reach - 0.04, reach + 0.04)
+
+
+def warning_panel(x, z, yaw, y=2.9, text="UNAUTHORIZED ACCESS", lit="glow_red", width=2.6, colour=None):
+    """A wall panel (back at local z = 0) with a lit bar and a short message"""
+    L = Local(x, z, yaw, y)
+    L.clear(-width / 2 - 0.4, width / 2 + 0.4, -0.5, 0.3)
+    L.box("trim", -width / 2, width / 2, 0, 0.9, 0, 0.06)
+    L.box("dark_glass", -width / 2 + 0.08, width / 2 - 0.08, 0.08, 0.82, 0.06, 0.08)
+    L.glow(lit, -width / 2 + 0.12, width / 2 - 0.12, 0.12, 0.2, 0.08, 0.1)
+    L.sign(0, 0.52, 0.1, 0.26, colour or (RED_TEXT if lit == "glow_red" else LAMP), text)
+
+
+def vent(x, z, yaw, y=3.2, w=2.4, h=1.6):
+    """A wall ventilation unit with louvres (back at local z = 0)"""
+    L = Local(x, z, yaw, y)
+    L.clear(-w / 2 - 0.4, w / 2 + 0.4, -0.5, 0.5)
+    L.box("frame", -w / 2, w / 2, 0, h, 0, 0.35, False, True)
+    L.box("trim", -w / 2 + 0.12, w / 2 - 0.12, 0.12, h - 0.12, 0.35, 0.37)
+    n = int(h / 0.22)
+    for k in range(n - 1):
+        yy = 0.2 + k * 0.22
+        L.box("steel", -w / 2 + 0.14, w / 2 - 0.14, yy, yy + 0.07, 0.37, 0.45)
+
+
+def debris(x, z, seed=0, material="steel", count=5, spread=1.2):
+    """Flat scattered parts on the floor (no collider)"""
+    for i in range(count):
+        a = (seed * 37 + i * 71) % 360
+        r = spread * (0.3 + ((seed * 13 + i * 29) % 10) / 14.0)
+        px, pz = x + r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a))
+        s = 0.2 + ((seed + i * 7) % 5) * 0.08
+        m = material if i % 3 else "trim"
+        Local(px, pz, a * 1.7).box(m, -s, s, 0, 0.06 + (i % 2) * 0.06, -s * 0.6, s * 0.6)
+
+
+def scorch(x0, x1, y0, y1, z0, z1):
+    """A burn mark on a wall: a dark patch with a darker core"""
+    deco("scorch", x0, x1, y0, y1, z0, z1)
+
+
+def bay(x, z, yaw, kind, door, y=0.0, label=None):
+    """An infected entrance against a wall (its back at local z = 0, open along +z): fins, a header
+    and a roof round a 3.2 m wide, 2.6 m deep recess, dressed by kind ("chamber": a broken
+    containment chamber, "hatch": a maintenance tunnel, "dock": a drone deployment bay, "airlock",
+    "cargo": a cargo transfer opening). The spawn point stands inside."""
+    L = Local(x, z, yaw, y)
+    w, d = 1.6, 2.6
+    L.clear(-w - 0.9, w + 0.9, -0.5, d)
+    for s in (-1, 1):
+        L.box("frame", s * w, s * (w + 0.5), 0, 4.2, 0, d, True, True)
+        L.box("trim", s * (w - 0.02), s * (w + 0.52), 0, 0.3, d - 0.1, d + 0.06)
+    L.box("frame", -w - 0.5, w + 0.5, 3.6, 4.2, d - 0.5, d, True, True)
+    L.box("ceiling", -w, w, 4.0, 4.2, 0, d - 0.5)
+    L.box("trim", -w, w, 0.0, 3.6, 0, 0.12)
+    L.box("bay_floor", -w, w, 0, 0.015, 0, d)
+    stripes_local(L, -w, w, d - 0.35, d, 0.018)
+    if kind == "chamber":
+        L.box("glass", -w, -w + 0.5, 0.3, 3.6, d - 0.25, d - 0.15)
+        L.box("glass", w - 0.3, w, 0.3, 1.4, d - 0.25, d - 0.15)
+        L.box("glass", w - 0.9, w - 0.3, 0, 0.05, d + 0.3, d + 0.8, yaw=30)
+        L.box("glass", -0.4, 0.3, 0, 0.05, d + 0.6, d + 1.0, yaw=-20)
+        L.glow("glow_red", -w + 0.2, w - 0.2, 3.2, 3.3, 0.12, 0.16)
+        L.box("tank", -w + 0.1, w - 0.1, 0, 0.25, 0.15, 1.0)
+    elif kind == "hatch":
+        L.box("dark_glass", -w + 0.25, w - 0.25, 0.3, 3.0, 0.12, 0.14)
+        L.box("frame", -w + 0.15, w - 0.15, 3.0, 3.2, 0.12, 0.3)
+        for s in (-1, 1):
+            for k in range(6):
+                L.box("hazard" if k % 2 == 0 else "trim", s * w, s * (w + 0.5), 0.4 + k * 0.5, 0.9 + k * 0.5, d, d + 0.03)
+        L.glow("glow_warm", -0.4, 0.4, 3.45, 3.55, d - 0.52, d - 0.5)
+    elif kind == "dock":
+        L.box("frame", -w, w, 2.9, 3.05, 0.1, 1.1)
+        L.box("steel", -0.08, 0.08, 2.6, 2.9, 0.5, 0.7)
+        cx, cz = L.at(0, 0.6)
+        drone_shell(cx, y + 2.3, cz, yaw + 180, 0.8, "glow_red", broken=True)
+        L.glow("glow_mint", -w + 0.2, w - 0.2, 3.3, 3.35, 0.12, 0.16)
+        L.box("steel", -w + 0.05, -w + 0.3, 0.3, 2.6, 0.12, 0.4)
+    elif kind == "airlock":
+        L.box("blast", -w, w, 3.0, 3.6, d - 0.6, d - 0.1)
+        for s in (-1, 1):
+            L.box("steel", s * (w + 0.1) - 0.15, s * (w + 0.1) + 0.15, 4.2, 5.0, d - 0.3, d)
+            L.box("hazard", s * w - 0.04, s * w + 0.04, 0.3, 3.6, d - 0.45, d - 0.05)
+        L.glow("glow_red", -0.5, 0.5, 3.7, 3.85, d + 0.0, d + 0.04)
+    elif kind == "cargo":
+        L.box("crate", -w + 0.1, -w + 1.0, 0, 0.9, 0.2, 1.1, True, True)
+        L.box("trim", -w + 0.05, -w + 1.05, 0.9, 0.98, 0.15, 1.15)
+        L.box("frame", -w, w, 3.1, 3.3, 0.1, 0.4)
+        L.glow("glow_warm", -w + 0.2, w - 0.2, 3.32, 3.38, 0.2, 0.3)
+    if label:
+        L.sign(0, 4.55, d + 0.04, 0.26, RED_TEXT, label)
+    sx, sz = L.at(0.35 if kind == "cargo" else 0, 1.6 if kind != "cargo" else 1.75)
+    infected.append((sx, y + SPAWN_LIFT, sz, door))
+
+
+def stripes_local(L, a0, a1, b0, b1, y):
+    count = max(1, int(round((a1 - a0) / 0.4)))
+    for i in range(count):
+        u0 = a0 + (a1 - a0) * i / count
+        L.box("hazard" if i % 2 == 0 else "trim", u0, u0 + (a1 - a0) / count, y - 0.012, y, b0, b1)
+

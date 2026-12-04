@@ -250,4 +250,17 @@ public class CoopRulesTests
         Assert.IsFalse(CoopRules.CanBuyDoor(1000, 100, open, CoopRules.MaxDoorId + 1));
         Assert.AreEqual(open, CoopRules.OpenDoor(open, CoopRules.MaxDoorId + 1));
     }
+
+    [Test]
+    public void InfectedSpawnScore_PrefersHiddenEntrances_AtAMiddleDistance()
+    {
+        // Hidden beats seen at any distance, so a seen entrance is only a fallback
+        Assert.Greater(CoopRules.InfectedSpawnScore(CoopRules.InfectedSpawnMinDistance, false, 0), CoopRules.InfectedSpawnScore(20f, true, 31));
+        // Right on top of the squad and across the map both lose to the middle
+        Assert.Greater(CoopRules.InfectedSpawnScore(18f, false, 0), CoopRules.InfectedSpawnScore(6f, false, 31));
+        Assert.Greater(CoopRules.InfectedSpawnScore(18f, false, 0), CoopRules.InfectedSpawnScore(70f, false, 31));
+        // Seen points still get a score, so a wave never stalls
+        Assert.Greater(CoopRules.InfectedSpawnScore(20f, true, 0), float.MinValue);
+        Assert.AreEqual(CoopRules.InfectedSpawnScore(15f, false, 3), CoopRules.InfectedSpawnScore(15f, false, 35));
+    }
 }

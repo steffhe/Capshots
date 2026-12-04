@@ -1,5 +1,6 @@
 // Outbreak phases, difficulty, standard (10-wave) or Endless runs, deterministic enemy composition
-// with Patient Zero every fifth wave, and survivor recovery. Run progression (scrap, upgrades) is in
+// with Patient Zero every fifth wave, infected entrances chosen out of the survivors' sight at a
+// middle distance where possible (CoopRules.InfectedSpawnScore), and survivor recovery. Run progression (scrap, upgrades) is in
 // Manager.CoopUpgrades.cs; sectioned maps' doors, section spawns, Workshop and boss arena in
 // Manager.CoopMap.cs. Enemies have their own network prefab and never consume player or bot slots.
 using System.Collections.Generic;
@@ -202,18 +203,22 @@ public partial class Manager
                 }
             }
             if (occupied) continue;
-            bool reachable = false;
+            bool reachable = false, seen = false;
             float nearest = float.MaxValue;
+            Vector3 body = ground + Vector3.up * 1.3f;
             foreach (Player player in Player.All)
             {
                 if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                 nearest = Mathf.Min(nearest, (player.transform.position - ground).sqrMagnitude);
                 if (!reachable)
                     reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath, out bool complete) && complete;
+                if (!seen) seen = !Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore);
             }
-            if (!reachable || nearest < 4f * 4f) continue;
-            // Break distance ties deterministically.
-            float score = nearest + ((Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31) & 31);
+            float min = CoopRules.InfectedSpawnMinDistance;
+            if (!reachable || nearest < min * min) continue;
+            // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
+            int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
+            float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
             if (score <= best) continue;
             best = score;
             position = ground + Vector3.up * 0.1f;

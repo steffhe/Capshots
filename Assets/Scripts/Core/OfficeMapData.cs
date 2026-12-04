@@ -6,8 +6,10 @@ using UnityEngine;
 // The Office map as data: the boxes, materials, signs and spawn points that
 // Tools/OfficeMap/generate.py writes to Assets/Resources/Maps/Office.txt. OfficeMap builds the
 // scene from it. Other generated maps use the same format; Containment 09 (Tools/ContainmentMap)
-// adds Outbreak lines: scrap and blast doors, infected spawns by section, Workshop terminals and the
-// boss's landing point. Parsing lives here, with no scene access, so the EditMode tests can check it.
+// adds boxes turned about y (an optional yaw after a box's flags), slowly pulsing glow materials
+// ("pulse"), and Outbreak lines: scrap and blast doors, boxes shown by a door's state or moving with
+// it, infected spawns by section, Workshop terminals and the boss's landing point. Parsing lives
+// here, with no scene access, so the EditMode tests can check it.
 public class OfficeMapData
 {
     public enum MaterialKind { Opaque, Glass, Glow }
@@ -26,6 +28,8 @@ public class OfficeMapData
         public float tile;
         public float smoothness;
         public MaterialKind kind;
+        // A glow that slowly brightens and dims ("pulse" in the file)
+        public bool pulse;
     }
 
     public struct Box
@@ -42,7 +46,17 @@ public class OfficeMapData
         public bool drawBottom, drawTop;
         // Scenery far from the play area: merged into bigger meshes
         public bool far;
-        public Bounds Bounds => new Bounds(center, size);
+        // Degrees turned about y (0 for most boxes)
+        public float yaw;
+        // World-space bounds, round the turned box if it's turned
+        public Bounds Bounds => TurnedBounds(center, size, yaw);
+    }
+
+    public static Bounds TurnedBounds(Vector3 center, Vector3 size, float yaw)
+    {
+        if (yaw == 0f) return new Bounds(center, size);
+        float r = yaw * Mathf.Deg2Rad, c = Mathf.Abs(Mathf.Cos(r)), s = Mathf.Abs(Mathf.Sin(r));
+        return new Bounds(center, new Vector3(c * size.x + s * size.z, size.y, s * size.x + c * size.z));
     }
 
     // A glass pane that cracks when shot and shatters on the second hit
@@ -83,6 +97,18 @@ public class OfficeMapData
         public Bounds Bounds => new Bounds(center, size);
     }
 
+    // Detail that follows a door: shown only while it's closed ("closed") or open ("open"), or part of
+    // its moving leaf ("leaf"). No collider: the door block alone decides whether the way is open.
+    public struct DoorVisual
+    {
+        public int door;
+        public string state;
+        public int material;
+        public Vector3 center, size;
+        public float yaw;
+        public Bounds Bounds => TurnedBounds(center, size, yaw);
+    }
+
     // Where infected may come in, and the door that opens its section (0: open from the start)
     public struct InfectedSpawn
     {
@@ -91,6 +117,7 @@ public class OfficeMapData
     }
 
     public readonly List<Door> doors = new List<Door>();
+    public readonly List<DoorVisual> doorVisuals = new List<DoorVisual>();
     public readonly List<InfectedSpawn> infectedSpawns = new List<InfectedSpawn>();
     // Outbreak upgrade terminals: on a map with any, scrap upgrades are bought there
     public readonly List<Vector3> workshops = new List<Vector3>();
@@ -102,6 +129,9 @@ public class OfficeMapData
     public readonly List<Pane> panes = new List<Pane>();
     public readonly List<Sign> signs = new List<Sign>();
     public readonly List<Spawn> spawns = new List<Spawn>();
+    // Size of the squares boxes are merged in (0: OfficeMap's default); "g" in the file. A small, dense
+    // map draws fewer meshes with bigger squares.
+    public float cellSize;
     public bool hasCamera;
     public Vector3 cameraPosition;
     public float cameraPitch, cameraYaw;
@@ -129,7 +159,8 @@ public class OfficeMapData
                             texture = p[6],
                             tile = Mathf.Max(0.01f, F(p[7])),
                             smoothness = F(p[8]),
-                            kind = p[9] == "glass" ? MaterialKind.Glass : p[9] == "glow" ? MaterialKind.Glow : MaterialKind.Opaque,
+                            kind = p[9] == "glass" ? MaterialKind.Glass : p[9] == "glow" || p[9] == "pulse" ? MaterialKind.Glow : MaterialKind.Opaque,
+                            pulse = p[9] == "pulse",
                         });
                         break;
                     case "b":
@@ -149,6 +180,7 @@ public class OfficeMapData
                             drawBottom = !flags.Contains("b"),
                             drawTop = !flags.Contains("t"),
                             far = flags.Contains("f"),
+                            yaw = p.Length > 9 ? F(p[9]) : 0f,
                         });
                         break;
                     case "p":
@@ -190,6 +222,19 @@ public class OfficeMapData
                             name = string.Join(" ", p, 11, p.Length - 11),
                         });
                         break;
+                    case "v":
+                        if (!materialIndex.TryGetValue(p[3], out int visualMaterial))
+                            throw new FormatException("unknown material " + p[3]);
+                        data.doorVisuals.Add(new DoorVisual
+                        {
+                            door = int.Parse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            state = p[2],
+                            material = visualMaterial,
+                            center = new Vector3(F(p[4]), F(p[5]), F(p[6])),
+                            size = new Vector3(F(p[7]), F(p[8]), F(p[9])),
+                            yaw = p.Length > 10 ? F(p[10]) : 0f,
+                        });
+                        break;
                     case "e":
                         data.infectedSpawns.Add(new InfectedSpawn
                         {
@@ -203,6 +248,9 @@ public class OfficeMapData
                     case "a":
                         data.hasArena = true;
                         data.arena = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+                        break;
+                    case "g":
+                        data.cellSize = F(p[1]);
                         break;
                     case "c":
                         data.hasCamera = true;
