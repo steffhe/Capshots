@@ -3,8 +3,9 @@ using UnityEngine;
 
 // How a drone is feeling, which changes its face for a moment (or, for Tired, while it lasts):
 // Hurt when hit, Surprised when hit out of the blue at full health, Happy after a kill, Tired while
-// badly hurt. Only a look, never saved or sent; new moods go at the end all the same.
-public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised }
+// badly hurt, Win for the match's winners once it ends, CapLost when someone grabs the drone's
+// dropped cap. Only a look, never saved or sent; new moods go at the end all the same.
+public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised, Win, CapLost }
 
 // What a face shape is drawn in: the eyes' glow, the face screen's own dark (to cut into a glowing
 // shape), or the pink of a blush
@@ -180,6 +181,12 @@ public static class FaceDesigns
             Bar(-0.045f, 0f, 0.045f, 0.13f, -68f);
             Bar(0.045f, 0f, 0.045f, 0.13f, 68f);
         }
+        // A wide open grin: the lower half of a glowing oval
+        public void Grin()
+        {
+            Oval(0f, 0f, 0.26f, 0.16f);
+            DarkBox(0f, 0.05f, 0.3f, 0.1f);
+        }
         // A little open mouth, "oh"
         public void Oh()
         {
@@ -207,13 +214,18 @@ public static class FaceDesigns
 
         if (face == Faces.Visor) Visor(b, mood);
         else if (face == Faces.Cyclops) Cyclops(b, mood);
-        else if (face == Faces.Shades) Shades(b, mood);
-        else if (face == Faces.Scanner) Scanner(b, mood);
-        else if (face == Faces.Dizzy) Dizzy(b, mood);
-        else if (face == Faces.Smirk) Smirk(b, mood);
-        else if (face == Faces.Pixel) Pixel(b, mood);
-        else if (face == Faces.Glitch) Glitch(b, mood);
-        else if (face == Faces.Monocle) Monocle(b, mood);
+        else if (IsDrawnWhole(face))
+        {
+            // These keep their own happy look for a win and tired look for a lost cap (marked below)
+            FaceMood drawn = mood == FaceMood.Win ? FaceMood.Happy : mood == FaceMood.CapLost ? FaceMood.Tired : mood;
+            if (face == Faces.Shades) Shades(b, drawn);
+            else if (face == Faces.Scanner) Scanner(b, drawn);
+            else if (face == Faces.Dizzy) Dizzy(b, drawn);
+            else if (face == Faces.Smirk) Smirk(b, drawn);
+            else if (face == Faces.Pixel) Pixel(b, drawn);
+            else if (face == Faces.Glitch) Glitch(b, drawn);
+            else Monocle(b, drawn);
+        }
         else
         {
             for (int i = 0; i < 2; i++) TwoEyed(b, face, mood, i == 0 ? -1f : 1f);
@@ -227,6 +239,22 @@ public static class FaceDesigns
             b.Group(0.55f, 0.1f, false, 0f);
             b.Bar(0f, 0.04f, 0.05f, 0.13f);
             b.Oval(0f, -0.07f, 0.05f, 0.05f);
+        }
+        // ...a twinkle in each upper corner for a win...
+        if (mood == FaceMood.Win && IsDrawnWhole(face))
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                b.Group(i == 0 ? -0.55f : 0.55f, 0.08f, false, 0f);
+                b.Twinkle(0f, 0f, 0.13f, 0);
+            }
+        }
+        // ...and a bead of sweat for a lost cap
+        if (mood == FaceMood.CapLost && IsDrawnWhole(face))
+        {
+            b.Group(0.55f, 0.08f, false, 0f);
+            b.Oval(0f, -0.02f, 0.07f, 0.1f);
+            b.Box(0f, 0.03f, 0.05f, 0.05f, 45f);
         }
 
         // Pink cheeks under the eyes, in every mood
@@ -312,6 +340,73 @@ public static class FaceDesigns
                     b.Group(x, -0.02f, true);
                     b.Chevron(face == Faces.Happy ? 1.15f : dots);
                     return;
+            }
+        }
+
+        if (mood == FaceMood.Win)
+        {
+            // Triumphant: the happy look, bigger, with a twinkle off each eye
+            switch (face)
+            {
+                case Faces.Hearts:
+                    b.Group(x, -0.04f, true);
+                    b.Heart(1.3f);
+                    break;
+                case Faces.Stars:
+                    b.Group(x, -0.05f, true);
+                    b.StarEye(1.3f, 0f, 15f * side);
+                    break;
+                case Faces.Dots:
+                    b.Group(x, -0.02f, true);
+                    b.Chevron(0.7f);
+                    break;
+                case Faces.Angry:
+                    // Even the angry face beams, its brows lifted level
+                    b.Group(x, -0.04f, true);
+                    b.Chevron(1.1f);
+                    Brow(b, side, 0.17f, -0.06f, 8f);
+                    break;
+                default:
+                    b.Group(x, -0.03f, true);
+                    b.Chevron(1.2f);
+                    break;
+            }
+            b.Group(side * 0.47f, 0.1f, false, 0.2f);
+            b.Twinkle(0f, 0f, 0.11f, 0);
+            return;
+        }
+
+        if (mood == FaceMood.CapLost)
+        {
+            // Crestfallen: the eyes droop at their outer corners under worried brows
+            switch (face)
+            {
+                case Faces.Hearts:
+                    b.Group(x, -0.06f, true);
+                    b.BrokenHeart();
+                    return;
+                case Faces.Stars:
+                    b.Group(x, -0.08f, true);
+                    b.StarEye(0.6f, 0f, 20f * side);
+                    return;
+                case Faces.Angry:
+                {
+                    // Fuming: narrower eyes under steeper brows
+                    b.Group(x, -0.09f, true);
+                    b.Oval(0f, 0f, 0.21f, 0.2f);
+                    b.DarkBox(inner * 0.06f, 0.09f, 0.36f, 0.14f, -inner * 40f);
+                    Brow(b, side, 0.08f, -0.09f, 40f);
+                    return;
+                }
+                default:
+                {
+                    float size = face == Faces.Dots ? 0.6f : 1f;
+                    b.Group(x, -0.09f, true);
+                    b.Oval(0f, 0f, 0.2f * size, 0.26f * size);
+                    b.DarkBox(-inner * 0.06f * size, 0.1f * size, 0.36f * size, 0.14f * size, inner * 25f);
+                    if (face != Faces.Dots) Brow(b, side, 0.17f, -0.09f, -20f);
+                    return;
+                }
             }
         }
 
@@ -465,6 +560,7 @@ public static class FaceDesigns
                 b.Bar(0.02f, 0.01f, 0.045f, 0.16f, 78f);
             }
             else if (mood == FaceMood.Surprised) b.Oh();
+            else if (mood == FaceMood.Win) b.Grin();
             else b.Frown();
         }
         else if (face == Faces.Dots)
@@ -472,6 +568,8 @@ public static class FaceDesigns
             b.MouthGroup(-0.25f);
             if (mood == FaceMood.Hurt || mood == FaceMood.Surprised) b.Oh();
             else if (mood == FaceMood.Happy) b.Smile(1.2f);
+            else if (mood == FaceMood.Win) b.Grin();
+            else if (mood == FaceMood.CapLost) b.Frown();
             else b.Bar(0f, 0f, 0.035f, mood == FaceMood.Tired ? 0.1f : 0.14f, 90f);
         }
         else if (face == Faces.Happy && mood == FaceMood.Happy)
@@ -484,6 +582,16 @@ public static class FaceDesigns
             // Every other two-eyed face gasps
             b.MouthGroup(-0.33f);
             b.Oh();
+        }
+        else if (mood == FaceMood.Win)
+        {
+            b.MouthGroup(-0.31f);
+            b.Grin();
+        }
+        else if (mood == FaceMood.CapLost)
+        {
+            b.MouthGroup(-0.33f);
+            b.Frown();
         }
     }
 
@@ -503,6 +611,7 @@ public static class FaceDesigns
                 }
                 break;
             case FaceMood.Happy:
+            case FaceMood.Win:
                 // An arch, like a smiling closed eye stretched across the face
                 b.Group(0f, -0.04f, true);
                 b.Line(new Vector2(-0.34f, -0.08f), new Vector2(-0.12f, 0.02f), 0.09f);
@@ -515,6 +624,7 @@ public static class FaceDesigns
                 b.Bar(0f, 0f, 0.2f, 0.6f, 90f);
                 break;
             case FaceMood.Tired:
+            case FaceMood.CapLost:
                 // Dimmed to a thin, lower line
                 b.Group(0f, -0.12f, true);
                 b.Bar(0f, 0f, 0.05f, 0.6f, 90f);
@@ -523,6 +633,17 @@ public static class FaceDesigns
                 b.Group(0f, -0.06f, true);
                 b.Bar(0f, 0f, 0.12f, 0.72f, 90f);
                 break;
+        }
+        // A grin under the arch for a win, a frown under the dimmed bar for a lost cap
+        if (mood == FaceMood.Win)
+        {
+            b.MouthGroup(-0.31f);
+            b.Grin();
+        }
+        else if (mood == FaceMood.CapLost)
+        {
+            b.MouthGroup(-0.33f);
+            b.Frown();
         }
     }
 
@@ -539,6 +660,7 @@ public static class FaceDesigns
                 b.Bar(0f, 0f, 0.05f, 0.3f, 90f, 2);
                 break;
             case FaceMood.Happy:
+            case FaceMood.Win:
                 // One big smiling closed eye
                 b.Group(0f, -0.04f, true);
                 b.Chevron(1.9f, 0.02f, 0.085f);
@@ -552,6 +674,7 @@ public static class FaceDesigns
                 b.DarkOval(0f, 0f, 0.05f, 0.05f, 3, 1.1f);
                 break;
             case FaceMood.Tired:
+            case FaceMood.CapLost:
                 // The lens half shut: flattened and low, under a heavy lid, its iris sunk low
                 b.Group(0f, -0.11f, true, 0.55f);
                 b.Oval(0f, 0f, 0.46f, 0.28f);
@@ -573,8 +696,18 @@ public static class FaceDesigns
                 break;
         }
         // The sight marks stay in every mood, so it's always the cyclops
-        b.Group(0f, mood == FaceMood.Tired ? -0.11f : -0.07f, false, 0.3f);
+        b.Group(0f, mood == FaceMood.Tired || mood == FaceMood.CapLost ? -0.11f : -0.07f, false, 0.3f);
         for (int mark = -1; mark <= 1; mark += 2) b.Bar(mark * 0.32f, 0f, 0.035f, 0.1f, 90f);
+        if (mood == FaceMood.Win)
+        {
+            b.MouthGroup(-0.36f);
+            b.Grin();
+        }
+        else if (mood == FaceMood.CapLost)
+        {
+            b.MouthGroup(-0.38f);
+            b.Frown();
+        }
     }
 
     // Sunglasses: two wide glowing lenses with a dark glint slanting across each, joined by a

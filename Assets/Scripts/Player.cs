@@ -1655,6 +1655,18 @@ public class Player : NetworkBehaviour, IDamageTarget
         foreach (DroneBody drone in drones) if (drone != null) drone.Celebrate();
     }
 
+    // A triumphant face from the end of a match on, for its winners (seen by everyone)
+    public void Triumph()
+    {
+        foreach (DroneBody drone in drones) if (drone != null) drone.Triumph(float.PositiveInfinity);
+    }
+
+    // A crestfallen face for a moment: someone grabbed this player's dropped cap (seen by everyone)
+    public void LoseCap()
+    {
+        foreach (DroneBody drone in drones) if (drone != null) drone.LoseCap();
+    }
+
     // Changes the face when it changes: a new pick in the pause menu, or the host's list arriving
     // after this player spawned
     private void RefreshFace()

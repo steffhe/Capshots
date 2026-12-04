@@ -961,6 +961,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         CaptureAwardWeapons();
         TrackMatchFinished(AwardMatchXp());
+        ShowWinnerFaces();
 
         // Show the authoritative final clock during the last play.
         currentMatchTime = MatchTime;

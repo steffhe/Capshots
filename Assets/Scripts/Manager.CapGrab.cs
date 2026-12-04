@@ -134,6 +134,16 @@ public partial class Manager
 
         int me = LocalActor;
         bool counts = state == GameState.Playing && !matchEnded;
+        // The cap's owner, if they're back in play, looks crestfallen; whoever grabbed it is pleased
+        if (!denied && takerActor != ownerActor)
+        {
+            foreach (Player p in Player.All)
+            {
+                if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
+                if (p.ActorId == ownerActor) p.LoseCap();
+                else if (p.ActorId == takerActor) p.Celebrate();
+            }
+        }
         if (takerActor == me)
         {
             FeedbackUI.Pickup();

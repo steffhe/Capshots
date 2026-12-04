@@ -574,7 +574,7 @@ public class DroneBody : MonoBehaviour
     // Longest edge between two points of a shape's mesh, in head radii, so it hugs the curve
     private const float FaceMeshStep = 0.025f;
     // How long a reaction shows (seconds)
-    private const float HurtTime = 0.5f, HappyTime = 1.6f, SurpriseTime = 0.7f;
+    private const float HurtTime = 0.5f, HappyTime = 1.6f, SurpriseTime = 0.7f, CapLostTime = 2f;
     // How far away the eyes notice other drones (and the camera), and how far round to the side
     private const float LookRange = 14f, LookCone = 0.35f;
 
@@ -612,7 +612,7 @@ public class DroneBody : MonoBehaviour
     private readonly Dictionary<FaceMood, MoodParts> moodParts = new Dictionary<FaceMood, MoodParts>();
     private MoodParts shown;
     private FaceMood shownMood = FaceMood.Normal;
-    // A reaction to something (Hurt, Surprised or Happy) and when it ends
+    // A reaction to something (Hurt, Surprised, Happy, Win or CapLost) and when it ends
     private FaceMood reaction = FaceMood.Normal;
     private float reactionUntil;
     // This blink is switching moods
@@ -653,6 +653,12 @@ public class DroneBody : MonoBehaviour
     // A happy face for a moment (after a kill), or for as long as seconds
     public void Celebrate(float seconds = HappyTime) => React(FaceMood.Happy, seconds);
 
+    // A triumphant face for the match's winners, for as long as seconds
+    public void Triumph(float seconds) => React(FaceMood.Win, seconds);
+
+    // A crestfallen face for a moment: someone grabbed this drone's dropped cap
+    public void LoseCap() => React(FaceMood.CapLost, CapLostTime);
+
     private void React(FaceMood mood, float seconds)
     {
         if (dead) return;
@@ -690,7 +696,7 @@ public class DroneBody : MonoBehaviour
         // them all
         if (!dead)
         {
-            foreach (FaceMood mood in new[] { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised }) moodParts[mood] = BuildMood(mood);
+            foreach (FaceMood mood in new[] { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised, FaceMood.Win, FaceMood.CapLost }) moodParts[mood] = BuildMood(mood);
         }
         ShowMood(WantedMood(Time.time));
     }
