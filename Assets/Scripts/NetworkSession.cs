@@ -236,6 +236,18 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return r.SessionInfo.IsValid ? r.SessionInfo.Properties : null;
     }
 
+    // The match's map name: "mapname" where the room has one (a map off the menu's list: Outbreak's
+    // own maps, the range), otherwise the name of map number "map" on the list. Rooms on listed maps
+    // leave "mapname" out, to stay within Fusion's 10 custom session properties.
+    public static string MapName(IReadOnlyDictionary<string, SessionProperty> properties)
+    {
+        if (properties == null) return null;
+        if (properties.TryGetValue("mapname", out SessionProperty name)) return (string)name;
+        MapData[] maps = Launcher.Maps;
+        if (maps != null && properties.TryGetValue("map", out SessionProperty map) && (int)map >= 0 && (int)map < maps.Length) return maps[(int)map].name;
+        return null;
+    }
+
     // Changes the match's settings (the next map after a vote)
     public static void UpdateMatchProperties(NetworkRunner r, Dictionary<string, SessionProperty> properties)
     {

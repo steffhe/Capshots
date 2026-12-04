@@ -65,7 +65,8 @@ public class InputCollector
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
         // Keeps a toggled sprint up to date every frame, so its presses are never missed
         _ = GameInput.SprintWanted;
-        if (GameInput.Pressed(GameInput.Crouch)) crouch = true;
+        // One button for both: the player slides if sprinting, else crouches (Player.Move picks)
+        if (GameInput.Pressed(GameInput.Crouch)) crouch = slide = true;
         if (GameInput.Pressed(GameInput.Slide)) slide = true;
         if (GameInput.Pressed(GameInput.Fire)) fire = true;
         if (GameInput.Pressed(GameInput.Reload)) reload = true;

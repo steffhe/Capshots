@@ -115,6 +115,31 @@ public partial class Manager
         group.transform.localScale = Vector3.one;
     }
 
+    // Everyone's own game, as the match ends: the winners' drones (the winning team, or the sole top
+    // scorer) beam until they're removed. Nobody wins a draw or a co-op run.
+    private void ShowWinnerFaces()
+    {
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
+            if (IsMatchWinner(p.ActorId)) p.Triumph();
+        }
+    }
+
+    // Whether this player won the match: on the winning team, or its sole top scorer (as the results
+    // banner says). Nobody wins a draw or a co-op run.
+    private bool IsMatchWinner(int actor)
+    {
+        if (IsCoop) return false;
+        if (IsTeamMode)
+        {
+            int team = WinningTeam();
+            return team >= 0 && GetTeam(actor) == team;
+        }
+        List<PlayerInfo> sorted = SortPlayers(playerInfo);
+        return ResultWinner(sorted) != null && sorted[0].actor == actor;
+    }
+
     private string ResultWinner(List<PlayerInfo> sorted)
     {
         if (IsCoop) return null;

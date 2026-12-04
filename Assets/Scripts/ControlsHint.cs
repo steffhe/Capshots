@@ -66,7 +66,7 @@ public class ControlsHint : MonoBehaviour
                 $"{Key(GameInput.Grenade)}  GRENADE (HOLD TO COOK, LET GO TO THROW)",
                 $"{Key(GameInput.Snatch)}  SNATCH CAP (FROM BEHIND) / SHOVE",
                 $"{Key(GameInput.Weapon1)}-{Key(GameInput.Weapon4)} OR WHEEL  CHANGE GUN FORM",
-                $"{Key(GameInput.Crouch)}  CROUCH   ·   {Key(GameInput.Slide)}  SLIDE (WHILE SPRINTING)",
+                $"{Key(GameInput.Crouch)}  CROUCH   ·   SLIDE WHILE SPRINTING",
                 $"{Key(GameInput.Scoreboard)}  SCOREBOARD   ·   {Key(GameInput.Chat)}  CHAT   ·   ESC  PAUSE",
             };
 

@@ -7,7 +7,8 @@ using UnityEngine.UI;
 //  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CUSTOMIZE /
 //    SETTINGS tabs, with a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
-//    on the right; input hints and the build's version along the bottom.
+//    on the right; input hints and the build's version along the bottom, and above them the update
+//    banner when a newer release is out (Launcher.UpdateCheck).
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
 //    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
 //    a browser by MainMenu).
@@ -210,18 +211,20 @@ public partial class Launcher
         string number = Application.version;
         version.text = string.IsNullOrEmpty(number) ? "" : char.IsDigit(number[0]) ? "v" + number : number;
 
+        BuildUpdateBanner(chrome);
+
         RefreshProfileCard();
         shownScreen = -2;
     }
 
-    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms or create tab
+    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms, create or co-op tab
     private int MenuScreen()
     {
         if (welcome != null || LoadingScreen.Visible) return -1;
         if (customizeMenu != null && customizeMenu.IsOpen) return 1;
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
         if (tabMain != null && tabMain.activeSelf) return 0;
-        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf)) return 3;
+        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf) || (tabCoop != null && tabCoop.activeSelf)) return 3;
         return -1;
     }
 
@@ -247,6 +250,7 @@ public partial class Launcher
         bool home = screen == 0;
         if (topNav != null) topNav.Select(screen == 3 ? 0 : screen, false);
         if (profileCard != null) profileCard.gameObject.SetActive(home);
+        RefreshUpdateBanner();
         if (unlockChip != null) unlockChip.gameObject.SetActive(home && unlockText != null && unlockText.text.Length > 0);
         if (challengesCard != null)
         {
@@ -499,6 +503,7 @@ public partial class Launcher
 
         if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
+        if (coopPanel != null && tabCoop.activeInHierarchy) DockLeft(coopPanel);
 
         // The rejoin offer runs out while the menu is open
         if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);

@@ -57,6 +57,12 @@ public class CustomizeMenu : MenuPanel
     // In the main menu: a hint under the model saying it can be turned (see MenuScenery.Turnable)
     private Text turnHint;
     private Text previewLabel;
+    // In the main menu, on the Faces tab: steps the model's face through its reactions, so they can be
+    // seen without a match (back to normal when leaving the tab or closing)
+    private Button reactionButton;
+    private int previewedReaction;
+    private static readonly FaceMood[] Reactions = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Surprised, FaceMood.Happy, FaceMood.Win, FaceMood.CapLost, FaceMood.Tired };
+    private static readonly string[] ReactionNames = { "NORMAL", "HURT", "SURPRISED", "HAPPY (KILL)", "WIN", "CAP LOST", "TIRED (LOW HEALTH)" };
 
     private static readonly string[] TabNames = { "HATS", "FACES", "WEAPON" };
     private const int HatsTab = 0, FacesTab = 1, WeaponTab = 2;
@@ -172,6 +178,11 @@ public class CustomizeMenu : MenuPanel
         if (inMainMenu) MenuScenery.Turnable = false;
         if (turnHint != null) turnHint.gameObject.SetActive(false);
         if (previewLabel != null) previewLabel.gameObject.SetActive(false);
+        if (reactionButton != null)
+        {
+            PreviewReaction(0);
+            reactionButton.gameObject.SetActive(false);
+        }
         if (mainButtons != null) mainButtons.SetActive(true);
         MenuNavigation.Focus(returnTo);
     }
@@ -305,6 +316,11 @@ public class CustomizeMenu : MenuPanel
             UITheme.Place(turnHint.rectTransform, new Vector2(0.7f, 0f), new Vector2(0f, 56f), new Vector2(420f, 24f));
             turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
+            // Above the label, under the model
+            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => PreviewReaction(previewedReaction + 1), UITheme.MenuLabelSize, 40f);
+            UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
+            ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
+            reactionButton.gameObject.SetActive(false);
         }
         ShowTab(currentTab);
     }
@@ -399,13 +415,27 @@ public class CustomizeMenu : MenuPanel
         return sprite;
     }
 
+    // Shows reaction i (wrapping round) on the menu model's face
+    private void PreviewReaction(int i)
+    {
+        previewedReaction = (i % Reactions.Length + Reactions.Length) % Reactions.Length;
+        Launcher.PreviewReaction(Reactions[previewedReaction]);
+        if (reactionButton != null) UITheme.SetLabel(reactionButton, UITheme.Option("REACTION", ReactionNames[previewedReaction]) + "  \u203A");
+    }
+
     private void ShowTab(int index)
     {
         if (pages.Count == 0) return;
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
         for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
-        if (inMainMenu) MenuScenery.HatsTabSelected = currentTab == HatsTab;
+        if (inMainMenu) MenuScenery.CosmeticTabSelected = currentTab == HatsTab || currentTab == FacesTab;
+        if (reactionButton != null)
+        {
+            bool faces = currentTab == FacesTab && panel != null && panel.activeSelf;
+            if (!faces || !reactionButton.gameObject.activeSelf) PreviewReaction(0);
+            reactionButton.gameObject.SetActive(faces);
+        }
         Refresh();
     }
 

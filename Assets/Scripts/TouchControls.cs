@@ -247,7 +247,7 @@ public class TouchControls : MonoBehaviour
         aimButton.toggle = true;
         AddButton("JUMP", new[] { GameInput.Jump }, new Vector2(1f, 0f), new Vector2(-120f, 170f), 70f);
         // Crouches when standing, slides when sprinting (the player only does the one that fits)
-        AddButton("CROUCH", new[] { GameInput.Crouch, GameInput.Slide }, new Vector2(1f, 0f), new Vector2(-310f, 140f), 60f);
+        AddButton("CROUCH", new[] { GameInput.Crouch }, new Vector2(1f, 0f), new Vector2(-310f, 140f), 60f);
         AddButton("RELOAD", new[] { GameInput.Reload }, new Vector2(1f, 0f), new Vector2(-120f, 510f), 55f);
         AddButton("SWAP", new[] { GameInput.WeaponNext }, new Vector2(1f, 0f), new Vector2(-440f, 480f), 55f);
         grenadeButton = AddButton("NADE", new[] { GameInput.Grenade }, new Vector2(1f, 0f), new Vector2(-280f, 560f), 50f);

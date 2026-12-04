@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 // Combat feedback for the local player: damage flash, damage direction, hit confirmation, kill
@@ -21,6 +23,9 @@ using UnityEngine.UI;
 //    respawn countdown with a progress bar. Hidden while the kill cam plays (its overlay has the same
 //    card) and gone once the new body is back.
 //  - Damage: outlined chevrons point towards incoming hits, and a short red flash hugs the screen edges.
+//  - Downed (Outbreak): the world drains to black and white behind a dark red vignette that pulses
+//    with a heartbeat sound, quickening as the bleed-out runs down; under the crosshair the seconds
+//    left, a draining bar, the self-revive key prompt and the revive progress (Downed).
 //  - Match end: ClearCombat takes every combat notification away before the final replay.
 public class FeedbackUI : MonoBehaviour
 {
@@ -57,6 +62,16 @@ public class FeedbackUI : MonoBehaviour
     private float lowHealthAmount, lowHealthShown;
     private int lowHealthFrame = -1;
     private float pulsePhase;
+
+    // Downed (Outbreak): fed every frame by the local player while downed (Downed), gone when it isn't
+    private RectTransform downedPanel;
+    private CanvasGroup downedGroup;
+    private Image downedEdge, downedTimeFill, downedReviveTrack, downedReviveFill;
+    private Text downedCount, downedPrompt;
+    private Volume downedVolume;
+    private VolumeProfile downedProfile;
+    private float downedLeft, downedTotal = 1f, downedRevive, downedShown, downedPhase;
+    private int downedFrame = -1;
 
     // One chevron per incoming direction (see Damaged)
     private class DamageIndicator
@@ -166,6 +181,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == this) Instance = null;
         GameSettings.HudChanged -= ApplyHudSettings;
+        if (downedProfile != null) Destroy(downedProfile);
     }
 
     // SHOW KILL FEED off hides the feed; its rows still age and go as usual
@@ -185,6 +201,13 @@ public class FeedbackUI : MonoBehaviour
         Stretch(lowHealthEdge.rectTransform);
         // Full-screen and see-through nearly all the time: skip drawing it while its alpha is 0
         lowHealthEdge.canvasRenderer.cullTransparentMesh = true;
+
+        // Downed: a dark red vignette, and the world drained to black and white (a global volume)
+        downedEdge = NewImage("Downed Edge", root, new Color(0.45f, 0f, 0f, 0f));
+        downedEdge.sprite = EdgeSprite();
+        Stretch(downedEdge.rectTransform);
+        downedEdge.canvasRenderer.cullTransparentMesh = true;
+        BuildDowned();
 
         // A red flash at the screen's edges when taking damage, leaving the middle (where you aim) clear
         damageFlash = NewImage("Damage Flash", root, new Color(0.85f, 0.02f, 0f, 0f));
@@ -345,6 +368,115 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || Instance.combatSuppressed) return;
         Instance.lowHealthAmount = fraction > 0f && fraction < LowHealthThreshold ? 1f - fraction / LowHealthThreshold : 0f;
         Instance.lowHealthFrame = Time.frameCount;
+    }
+
+    // The local player is downed (Outbreak), every frame: seconds left of the bleed-out out of total,
+    // revive progress 0 to 1, and the line under the countdown (the self-revive key prompt)
+    public static void Downed(float timeLeft, float total, float revive, string prompt)
+    {
+        if (Instance == null || Instance.combatSuppressed) return;
+        FeedbackUI ui = Instance;
+        ui.downedLeft = Mathf.Max(0f, timeLeft);
+        ui.downedTotal = Mathf.Max(0.01f, total);
+        ui.downedRevive = Mathf.Clamp01(revive);
+        ui.downedFrame = Time.frameCount;
+        if (ui.downedPrompt.text != prompt) ui.downedPrompt.text = prompt;
+    }
+
+    private void BuildDowned()
+    {
+        GameObject volumeObject = new GameObject("Downed Look");
+        volumeObject.transform.SetParent(transform, false);
+        downedVolume = volumeObject.AddComponent<Volume>();
+        downedVolume.isGlobal = true;
+        downedVolume.priority = 90f;
+        downedVolume.weight = 0f;
+        downedProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+        ColorAdjustments color = downedProfile.Add<ColorAdjustments>(true);
+        color.saturation.Override(-100f);
+        color.postExposure.Override(-0.4f);
+        color.contrast.Override(15f);
+        Vignette vignette = downedProfile.Add<Vignette>(true);
+        vignette.intensity.Override(0.5f);
+        vignette.smoothness.Override(0.6f);
+        vignette.color.Override(new Color(0.25f, 0f, 0f));
+        downedVolume.sharedProfile = downedProfile;
+        volumeObject.SetActive(false);
+
+        GameObject panel = new GameObject("Downed", typeof(RectTransform), typeof(CanvasGroup));
+        downedPanel = (RectTransform)panel.transform;
+        downedPanel.SetParent(root, false);
+        UITheme.Place(downedPanel, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(320f, 160f));
+        downedPanel.pivot = new Vector2(0.5f, 1f);
+        downedGroup = panel.GetComponent<CanvasGroup>();
+        downedGroup.interactable = downedGroup.blocksRaycasts = false;
+
+        downedCount = UITheme.NewText("Seconds", downedPanel, 52, UITheme.Danger, TextAnchor.MiddleCenter);
+        UITheme.SetFont(downedCount, UITheme.FontRole.Display);
+        UITheme.Place(downedCount.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(160f, 72f));
+        downedCount.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+
+        Text heading = UITheme.NewText("Heading", downedPanel, 15, UITheme.Danger, TextAnchor.MiddleCenter);
+        UITheme.SetFont(heading, UITheme.FontRole.Data);
+        heading.text = "DOWNED  ·  BLEEDING OUT";
+        UITheme.Place(heading.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(320f, 20f));
+
+        Image timeTrack = NewImage("Bleed Track", downedPanel, new Color(UITheme.Danger.r, UITheme.Danger.g, UITheme.Danger.b, 0.2f));
+        UITheme.Place(timeTrack.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(220f, 4f));
+        downedTimeFill = NewImage("Bleed Fill", timeTrack.rectTransform, UITheme.Danger);
+        Stretch(downedTimeFill.rectTransform);
+
+        downedPrompt = UITheme.NewText("Prompt", downedPanel, 17, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(downedPrompt, UITheme.FontRole.Data);
+        UITheme.Place(downedPrompt.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -114f), new Vector2(320f, 24f));
+
+        downedReviveTrack = NewImage("Revive Track", downedPanel, new Color(UITheme.HudAccent.r, UITheme.HudAccent.g, UITheme.HudAccent.b, 0.2f));
+        UITheme.Place(downedReviveTrack.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -144f), new Vector2(220f, 6f));
+        downedReviveFill = NewImage("Revive Fill", downedReviveTrack.rectTransform, UITheme.HudAccent);
+        Stretch(downedReviveFill.rectTransform);
+        panel.SetActive(false);
+    }
+
+    // Downed: the heartbeat quickens from about 70 to 170 a minute as the bleed-out runs down
+    private void UpdateDowned()
+    {
+        bool live = downedFrame >= Time.frameCount - 1 && !combatSuppressed;
+        downedShown = Mathf.MoveTowards(downedShown, live ? 1f : 0f, Time.deltaTime * (live ? 2.5f : 4f));
+        bool showing = downedShown > 0f;
+        if (downedPanel.gameObject.activeSelf != showing) downedPanel.gameObject.SetActive(showing);
+        if (downedVolume.gameObject.activeSelf != showing) downedVolume.gameObject.SetActive(showing);
+        if (!showing)
+        {
+            if (downedEdge.color.a > 0f) downedEdge.color = new Color(downedEdge.color.r, downedEdge.color.g, downedEdge.color.b, 0f);
+            return;
+        }
+
+        float left01 = Mathf.Clamp01(downedLeft / downedTotal);
+        float urgency = 1f - left01;
+        // A revive under way calms everything a little
+        float calm = downedRevive * 0.5f;
+        float before = downedPhase;
+        downedPhase += Time.deltaTime * Mathf.Lerp(1.15f, 2.85f, urgency) * (1f - calm * 0.5f);
+        // Lub-dub: a strong beat then a weaker one, the sound just ahead of the first
+        if (live && Mathf.Floor(before - 0.04f) != Mathf.Floor(downedPhase - 0.04f))
+            Play(GameSfx.Heartbeat, 0.35f + 0.45f * urgency);
+        float f = downedPhase - Mathf.Floor(downedPhase);
+        float beat = Mathf.Max(Mathf.Exp(-Mathf.Pow((f - 0.08f) / 0.05f, 2f)), 0.6f * Mathf.Exp(-Mathf.Pow((f - 0.28f) / 0.05f, 2f)));
+
+        downedGroup.alpha = downedShown;
+        downedVolume.weight = downedShown * Mathf.Lerp(0.6f, 1f, urgency) * (1f - calm);
+        Color edge = downedEdge.color;
+        edge.a = downedShown * (Mathf.Lerp(0.35f, 0.7f, urgency) + 0.25f * beat) * (1f - calm);
+        downedEdge.color = edge;
+
+        downedCount.rectTransform.localScale = Vector3.one * (1f + 0.06f * beat);
+        string seconds = Mathf.CeilToInt(downedLeft).ToString();
+        if (downedCount.text != seconds) downedCount.text = seconds;
+        downedTimeFill.rectTransform.anchorMax = new Vector2(left01, 1f);
+
+        bool reviving = downedRevive > 0f;
+        if (downedReviveTrack.gameObject.activeSelf != reviving) downedReviveTrack.gameObject.SetActive(reviving);
+        if (reviving) downedReviveFill.rectTransform.anchorMax = new Vector2(downedRevive, 1f);
     }
 
     // The host confirmed the local player hurt someone (Weapon.RPC_HitConfirm): headshot means a cap
@@ -568,6 +700,9 @@ public class FeedbackUI : MonoBehaviour
         ui.flashAlpha = 0f;
         ui.lowHealthAmount = ui.lowHealthShown = 0f;
         ui.lowHealthFrame = -1;
+        ui.downedFrame = -1;
+        ui.downedShown = 0f;
+        ui.UpdateDowned();
         Color flash = ui.damageFlash.color;
         flash.a = 0f;
         ui.damageFlash.color = flash;
@@ -1063,6 +1198,7 @@ public class FeedbackUI : MonoBehaviour
             lowHealthEdge.color = edge;
         }
 
+        UpdateDowned();
         UpdateDamageIndicators();
         UpdateEliminated();
         UpdateAnnouncements();

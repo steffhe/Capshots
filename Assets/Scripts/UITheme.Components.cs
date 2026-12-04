@@ -559,6 +559,8 @@ public static partial class UITheme
         if (typed)
         {
             Image box = NewImage("Value Box", slot, Track, 6f);
+            // NewImage makes images ignore the pointer: the box has to take clicks to be typed in
+            box.raycastTarget = true;
             RectTransform b = box.rectTransform;
             b.anchorMin = new Vector2(1f, 0.5f);
             b.anchorMax = new Vector2(1f, 0.5f);
@@ -569,6 +571,7 @@ public static partial class UITheme
             Stretch(readout.rectTransform);
             readout.alignment = TextAnchor.MiddleCenter;
             readout.supportRichText = false;
+            readout.horizontalOverflow = HorizontalWrapMode.Wrap;
             field = box.gameObject.AddComponent<InputField>();
             field.textComponent = readout;
             field.targetGraphic = box;

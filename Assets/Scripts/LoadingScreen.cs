@@ -94,7 +94,7 @@ public class LoadingScreen : MonoBehaviour
         if (instance == null || runner == null) return;
         var properties = NetworkSession.MatchProperties(runner);
         if (properties == null) return;
-        string map = properties.TryGetValue("mapname", out SessionProperty m) ? (string)m : null;
+        string map = NetworkSession.MapName(properties);
         string mode = properties.TryGetValue("mode", out SessionProperty md) ? ModeName((int)md) : null;
         instance.SetMatchText(map, mode);
     }
