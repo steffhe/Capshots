@@ -275,9 +275,8 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopDowned(PlayerRef player)
     {
-        if (player == Runner.LocalPlayer)
-            ShowMessage(CanSelfRevive ? "DOWNED / HOLD SNATCH TO SELF-REVIVE (ONCE PER RUN)" : "DOWNED / HOLD SNATCH NEAR A TEAMMATE");
-        else ShowMessage("SQUADMATE DOWNED / HOLD SNATCH TO REVIVE");
+        // The local player's own prompt and countdown are on the downed overlay (FeedbackUI.Downed)
+        if (player != Runner.LocalPlayer) ShowMessage("SQUADMATE DOWNED / HOLD SNATCH TO REVIVE");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

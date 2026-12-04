@@ -1105,6 +1105,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         UpdateCamera(isSprinting);
 
         //UI Refreshes
+        RefreshDownedOverlay();
         RefreshHealthBar();
         weapon.RefreshAmmo(uiAmmo);
     }
@@ -1351,7 +1352,25 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         float fraction = MaxHealthNow > 0 ? (float)health / MaxHealthNow : 1f;
         foreach (DroneBody drone in drones) if (drone != null) drone.SetHealth(fraction);
-        if (IsLocal) FeedbackUI.LowHealth(fraction);
+        if (IsLocal && !IsDowned) FeedbackUI.LowHealth(fraction);
+    }
+
+    // The local player's downed overlay (FeedbackUI.Downed): bleed-out countdown, revive progress and
+    // what can still save it: the self-revive key (Snatch), or a squadmate
+    private void RefreshDownedOverlay()
+    {
+        if (!IsDowned) return;
+        string prompt;
+        if (ReviveProgress > 0f) prompt = "REVIVING...";
+        else if (manager != null && manager.CanSelfRevive)
+        {
+            string key = TouchControls.UsingTouch ? "GRAB"
+                : "[" + GameInput.BindingText(GameInput.Snatch, MenuNavigation.UsingGamepad
+                    ? GameInput.GamepadBindingIndex(GameInput.Snatch) : GameInput.KeyboardBindingIndex(GameInput.Snatch)) + "]";
+            prompt = $"HOLD {key} TO SELF-REVIVE  ·  ONCE PER RUN";
+        }
+        else prompt = "HANG ON  ·  A SQUADMATE CAN REVIVE YOU";
+        FeedbackUI.Downed(DownedTimeLeft, BleedOutDuration, ReviveProgress, prompt);
     }
 
     void RefreshHealthBar()
