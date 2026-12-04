@@ -54,9 +54,9 @@ public class ControlsHint : MonoBehaviour
                 "LEFT STICK  MOVE   ·   RIGHT STICK  LOOK",
                 "RT  FIRE   ·   LT  AIM   ·   X  SWAP CELL",
                 "Y  GRENADE (HOLD TO COOK, LET GO TO THROW)",
-                "D-PAD RIGHT  SNATCH CAP (FROM BEHIND) / SHOVE",
+                "R3  SNATCH CAP (FROM BEHIND) / SHOVE",
                 "BUMPERS  CHANGE GUN FORM",
-                "A  JUMP   ·   B  CROUCH   ·   L3  SPRINT   ·   R3  SLIDE",
+                "A  JUMP   ·   B  CROUCH   ·   L3  SPRINT   ·   D-PAD RIGHT  SLIDE",
                 "VIEW  SCOREBOARD   ·   MENU  PAUSE",
             }
             : new[]

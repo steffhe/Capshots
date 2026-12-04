@@ -100,7 +100,7 @@ internal sealed class KillReplayClip
 
     // A cap snatch plays on until the snatched cap has been tossed and flipped in the killer's hand
     // (DroneHands: the grab starts KillReplayView.GrabLead before the kill and lasts SnatchTime)
-    public const float SnatchAftermath = 1.1f;
+    public const float SnatchAftermath = 0.7f;
     // The final kill cam plays that extra part at this speed after its slow-motion hold
     private const float FlipPlaybackSpeed = 0.45f;
 
