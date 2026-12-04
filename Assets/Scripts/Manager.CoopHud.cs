@@ -74,9 +74,9 @@ public partial class Manager
         paGroup.interactable = false;
         paKicker = UITheme.CreateHudLabel(paBanner, "Kicker", "FACILITY PA  ·  ALL SECTIONS", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
         UITheme.SetFont(paKicker, UITheme.FontRole.Data);
-        UITheme.Place(paKicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(PaWidth - 80f, 20f));
+        UITheme.Place(paKicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(PaWidth - 80f, 20f));
         paLight = UITheme.NewImage("Light", paBanner, UITheme.Warning, 5f);
-        UITheme.Place(paLight.rectTransform, new Vector2(0.5f, 1f), new Vector2(-138f, -22f), new Vector2(10f, 10f));
+        UITheme.Place(paLight.rectTransform, new Vector2(0.5f, 1f), new Vector2(-138f, -15f), new Vector2(10f, 10f));
         Image divider = UITheme.NewImage("Divider", paBanner, UITheme.AnnounceDivider, 0f);
         UITheme.Place(divider.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(PaWidth - 80f, 1f));
         paMessage = UITheme.CreateHudLabel(paBanner, "Message", "", UITheme.HudClockSize, UITheme.HudText, TextAnchor.MiddleCenter);
@@ -114,6 +114,16 @@ public partial class Manager
         paGroup.alpha = alpha;
         paLight.color = new Color(UITheme.Warning.r, UITheme.Warning.g, UITheme.Warning.b, Mathf.Repeat(t, 0.8f) < 0.4f || !motion ? 1f : 0.25f);
         paJitter = motion && Mathf.PerlinNoise(0.7f, t * 11f) > 0.9f ? Random.Range(-2f, 2f) : 0f;
+    }
+
+    // A single-line label that shrinks (down to min) rather than spilling out of its panel
+    private static void FitHudText(Text text, int min)
+    {
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = min;
+        text.resizeTextMaxSize = text.fontSize;
     }
 
     // Stacks the boss panel and the PA card under the score strip, below its goal line as actually drawn
@@ -203,6 +213,7 @@ public partial class Manager
         bossStatus = UITheme.CreateHudLabel(bossBar, "Status", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
         UITheme.SetFont(bossStatus, UITheme.FontRole.Data);
         UITheme.Place(bossStatus.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(inner, 20f));
+        FitHudText(bossStatus, 10);
         bossBar.gameObject.SetActive(false);
 
         // Teammates: one row each, down the left edge
@@ -211,16 +222,18 @@ public partial class Manager
         {
             TeammateRow row = new TeammateRow();
             row.root = UITheme.NewRect("Teammate " + i, coopHudLayer);
-            UITheme.Place(row.root, new Vector2(0f, 0.5f), new Vector2(UITheme.HudMargin + TeammateRowWidth / 2f, 120f - i * (TeammateRowHeight + UITheme.HudGap)),
+            UITheme.Place(row.root, new Vector2(0f, 0.5f), new Vector2(UITheme.HudMargin, 120f - i * (TeammateRowHeight + UITheme.HudGap)),
                 new Vector2(TeammateRowWidth, TeammateRowHeight));
             Image back = UITheme.StyleCombatPanel(UITheme.NewImage("Back", row.root, UITheme.HudSurface, UITheme.HudPanelRadius));
             UITheme.Stretch(back.rectTransform);
             row.name = UITheme.CreateHudLabel(row.root, "Name", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleLeft);
             UITheme.SetFont(row.name, UITheme.FontRole.Data);
-            UITheme.Place(row.name.rectTransform, new Vector2(0f, 1f), new Vector2(TeammateRowWidth * 0.3f + 12f, -14f), new Vector2(TeammateRowWidth * 0.6f, 20f));
+            UITheme.Place(row.name.rectTransform, new Vector2(0f, 1f), new Vector2(12f, -8f), new Vector2(TeammateRowWidth * 0.5f - 12f, 20f));
+            FitHudText(row.name, 10);
             row.status = UITheme.CreateHudLabel(row.root, "Status", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleRight);
             UITheme.SetFont(row.status, UITheme.FontRole.Data);
-            UITheme.Place(row.status.rectTransform, new Vector2(1f, 1f), new Vector2(-TeammateRowWidth * 0.2f - 12f, -14f), new Vector2(TeammateRowWidth * 0.4f, 20f));
+            UITheme.Place(row.status.rectTransform, new Vector2(1f, 1f), new Vector2(-12f, -8f), new Vector2(TeammateRowWidth * 0.5f - 12f, 20f));
+            FitHudText(row.status, 10);
             Image barTrack = UITheme.NewImage("Track", row.root, UITheme.HudTrack, UITheme.HudMeterRadius);
             UITheme.Place(barTrack.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(TeammateRowWidth - 24f, 6f));
             row.fillImage = UITheme.NewImage("Fill", barTrack.rectTransform, UITheme.HudAccent, UITheme.HudMeterRadius);
