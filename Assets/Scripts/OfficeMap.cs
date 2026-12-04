@@ -426,7 +426,10 @@ public class OfficeMap : MonoBehaviour
         AddFace(b, Vector3.left, new Vector3(min.x, min.y, max.z), Vector3.back * s.z, Vector3.up * s.y, tile);
     }
 
-    // The same, turned by yaw degrees about y round its centre (UVs from the unturned box)
+    // The same, turned by yaw degrees about y round its centre. Side faces keep UVs from the unturned
+    // box, so patterns line up with its edges; tops and bottoms take them from world position like
+    // unturned boxes, so where turned pieces overlap on a plane (prisms, rings, chamfered corners) they
+    // draw the same pattern and their depth fight can't be seen
     internal static void AddBox(MeshBuilder b, Vector3 c, Vector3 s, float tile, bool bottom, bool top, float yaw)
     {
         int start = b.vertices.Count;
@@ -437,6 +440,7 @@ public class OfficeMap : MonoBehaviour
         {
             b.vertices[i] = c + turn * (b.vertices[i] - c);
             b.normals[i] = turn * b.normals[i];
+            if (tile > 0f && Mathf.Abs(b.normals[i].y) > 0.5f) b.uvs[i] = new Vector2(b.vertices[i].x, b.vertices[i].z) / tile;
         }
     }
 
@@ -575,12 +579,12 @@ public class OfficeMap : MonoBehaviour
 
     // Outbreak's doors (each a solid block with its name and price on both faces, under an unscaled
     // root that the door's leaf detail moves with), the detail shown by door state, the infected spawn
-    // points, arc traps, modification stations' emblems, Workshop, Reactor objective points and boss
-    // landing point, for the Manager
+    // points, arc traps, modification stations' emblems, Workshop, Reactor objective points, boss
+    // landing point and main-quest markers, for the Manager
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
     {
         if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.launchPads.Count == 0 && data.traps.Count == 0
-            && data.workshops.Count == 0 && data.stations.Count == 0
+            && data.workshops.Count == 0 && data.stations.Count == 0 && data.questPoints.Count == 0
             && data.coolingTerminals.Count == 0 && !data.hasPowerConsole && !data.hasAmmoStation && !data.hasArena) return;
         Transform parent = new GameObject("Outbreak").transform;
         parent.SetParent(transform, false);
@@ -600,23 +604,28 @@ public class OfficeMap : MonoBehaviour
             block.transform.localScale = door.size;
             int materialIndex = data.materials.FindIndex(m => m.name == door.material);
             if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
-            string label = door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
-            // Text on the long faces, facing out both ways
+            string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {door.cost} SCRAP</size>"
+                : door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
+            // Text on the long faces, facing out both ways, sized to fit the face (wrapping if it must)
             bool alongX = door.size.x >= door.size.z;
+            float faceWidth = Mathf.Max(door.size.x, door.size.z);
             for (int side = -1; side <= 1; side += 2)
             {
                 var go = new GameObject("Label");
                 go.transform.SetParent(root.transform, false);
                 Vector3 normal = alongX ? new Vector3(0f, 0f, side) : new Vector3(side, 0f, 0f);
                 float depth = (alongX ? door.size.z : door.size.x) / 2f + 0.06f;
-                go.transform.SetPositionAndRotation(door.center + normal * depth + Vector3.up * 0.6f, Quaternion.LookRotation(-normal));
+                go.transform.SetPositionAndRotation(door.center + normal * depth + Vector3.up * door.size.y * 0.2f, Quaternion.LookRotation(-normal));
                 TextMeshPro text = go.AddComponent<TextMeshPro>();
                 UITheme.SetWorldFont(text);
                 text.text = label;
-                text.fontSize = 8f;
                 text.color = new Color(0.12f, 0.16f, 0.21f);
                 text.alignment = TextAlignmentOptions.Center;
-                text.rectTransform.sizeDelta = new Vector2(Mathf.Max(door.size.x, door.size.z), 2f);
+                text.rectTransform.sizeDelta = new Vector2(Mathf.Max(0.5f, faceWidth - 0.7f), Mathf.Max(0.5f, door.size.y * 0.36f));
+                text.textWrappingMode = TextWrappingModes.Normal;
+                text.enableAutoSizing = true;
+                text.fontSizeMin = 2f;
+                text.fontSizeMax = 8f;
                 text.overflowMode = TextOverflowModes.Overflow;
             }
             doors.Add(new CoopMapDoor
@@ -732,10 +741,41 @@ public class OfficeMap : MonoBehaviour
             if (glow >= 0) emblemRenderer.sharedMaterial = Get(glow);
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
         }
+        // The main quest's locations: a floating holographic marker each (no collider), which the
+        // Manager tints and hides by quest state
+        var quest = new List<CoopQuestPoint>();
+        int questGlow = data.materials.FindIndex(m => m.name == "glow_white");
+        foreach (OfficeMapData.QuestPoint point in data.questPoints)
+        {
+            GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            marker.name = "Quest " + point.kind;
+            marker.layer = gameObject.layer;
+            marker.transform.SetParent(parent, false);
+            Collider markerCollider = marker.GetComponent<Collider>();
+            markerCollider.enabled = false;
+            float height, size;
+            switch (point.kind)
+            {
+                case QuestPointKind.Log: height = 1.0f; size = 0.22f; break;
+                case QuestPointKind.Device: height = 1.6f; size = 0.7f; break;
+                case QuestPointKind.Extraction: height = 3.5f; size = 0.35f; break;
+                default: height = 2.1f; size = 0.38f; break;
+            }
+            marker.transform.SetPositionAndRotation(point.position + Vector3.up * height, Quaternion.Euler(45f, 0f, 45f));
+            marker.transform.localScale = point.kind == QuestPointKind.Extraction ? new Vector3(size, 7f, size) : Vector3.one * size;
+            MeshRenderer markerRenderer = marker.GetComponent<MeshRenderer>();
+            markerRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            markerRenderer.sharedMaterial = questGlow >= 0 ? Get(questGlow) : DroneBody.GlowMaterial;
+            if (point.kind == QuestPointKind.Extraction) marker.transform.rotation = Quaternion.identity;
+            quest.Add(new CoopQuestPoint { kind = point.kind, position = point.position, marker = marker.transform, glow = markerRenderer });
+        }
         if (manager != null)
+        {
             manager.SetCoopMap(doors, visuals, infected, traps, stations, data.workshops, data.coolingTerminals,
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
+            manager.SetCoopQuest(quest);
+        }
     }
 
     // Containment 09's visual identity: the kinetic groups (merged per material under a pivot each, no

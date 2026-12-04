@@ -40,6 +40,7 @@ def points():
         x, y, z = kit.ammo_station
         out.append(("ammo station", x, y, z, 0))
     out += [("arena", x, y, z, 9) for x, y, z in kit.arena]
+    out += [("quest " + kind, x, y, z, door) for kind, x, y, z, door in kit.quest]
     return out
 
 
@@ -91,6 +92,7 @@ def check(materials, door_ids):
             problems.append("atmosphere zone %s is malformed" % name)
     if len(kit.cooling_terminals) != 3 or kit.power_console is None:
         problems.append("Reactor requires three cooling terminals and a power console")
+    problems += kit.sign_problems
     problems += connectivity(door_ids)
     return problems
 

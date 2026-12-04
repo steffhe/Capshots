@@ -815,7 +815,7 @@ public class FeedbackUI : MonoBehaviour
     public static Sprite CapshotIcon => UITheme.Sparkle;
     // The callout's place, from the top of the screen: below the timer (and the touch SCORE and II
     // buttons beside it). CalloutBottom is where the XP popup's space starts.
-    private const float CalloutTop = 128f;
+    internal const float CalloutTop = 128f;
     private const float CalloutHeight = 90f;
     // Where the XP popup's space starts, below any mode HUD under the score strip (TopClearance)
     public static float CalloutBottom => CalloutTop + TopClearance + CalloutHeight;

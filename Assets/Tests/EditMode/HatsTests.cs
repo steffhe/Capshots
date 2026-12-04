@@ -52,7 +52,21 @@ public class HatsTests
     {
         Assert.AreEqual(Hats.Headset, Hats.NextUnlock(0));
         Assert.AreEqual(Hats.BirthdayCake, Hats.NextUnlock(12));
-        Assert.AreEqual(-1, Hats.NextUnlock(Hats.UnlockLevel(Hats.Count - 1)));
+        Assert.AreEqual(-1, Hats.NextUnlock(Hats.UnlockLevel(Hats.GoldenCap)));
+    }
+
+    [Test]
+    public void PatientZeroCrown_IsEarnedNotLevelled()
+    {
+        Assert.IsTrue(Hats.IsExclusive(Hats.PatientZeroCrown));
+        Assert.IsFalse(Hats.IsExclusive(Hats.GoldenCap));
+        Assert.IsFalse(Hats.IsUnlocked(Hats.PatientZeroCrown, 1000));
+        Assert.IsTrue(Hats.IsUnlocked(Hats.PatientZeroCrown, 0, true));
+        Assert.AreEqual(Hats.Cap, Hats.Wearable(Hats.PatientZeroCrown, 1000));
+        Assert.AreEqual(Hats.PatientZeroCrown, Hats.Wearable(Hats.PatientZeroCrown, 0, true));
+        // Earning it doesn't unlock level hats early
+        Assert.IsFalse(Hats.IsUnlocked(Hats.GoldenCap, 0, true));
+        CollectionAssert.DoesNotContain(Hats.UnlockedBetween(0, 1000), Hats.PatientZeroCrown);
     }
 
     [Test]

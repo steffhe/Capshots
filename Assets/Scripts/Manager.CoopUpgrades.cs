@@ -266,7 +266,7 @@ public partial class Manager
                 : "PRESS " + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready));
             ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
-        if (available && promptDoor == null && promptStation == null && promptTrap == null && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+        if (available && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
     // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.

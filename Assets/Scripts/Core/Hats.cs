@@ -2,6 +2,8 @@ using System.Collections.Generic;
 
 // The hats players can wear, and the level each one unlocks at. A hat is unlocked once the player's
 // level reaches it, so nothing about unlocks is saved: only which hat is picked (ProfileData.hat).
+// Exclusive hats don't unlock by level: the Patient Zero Crown is earned by completing Containment 09's
+// main quest (OutbreakRecords.patientZeroOperations), so callers pass whether it's earned.
 // A hat's number is its place in this list, which is what's saved and sent over the network: hats
 // are kept in unlock order, so adding one before a saved hat changes which hat that save picks.
 // Every hat is drawn in the player's (or their team's) colour by PlayerCap.
@@ -12,7 +14,11 @@ public static class Hats
         MilitaryBeret = 11, PropellerBeanie = 12, BirthdayCake = 13, CowboyHat = 14, Siren = 15, TopHat = 16,
         RadarDish = 17, Sombrero = 18, JesterHat = 19, VikingHelmet = 20, PirateHat = 21,
         PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
-        AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36;
+        AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36,
+        PatientZeroCrown = 37;
+
+    // The "unlock level" of an exclusive hat: never reached by levelling
+    public const int Exclusive = int.MaxValue;
 
     private static readonly string[] names =
     {
@@ -22,6 +28,7 @@ public static class Hats
         "RADAR DISH", "SOMBRERO", "JESTER HAT", "VIKING HELMET", "PIRATE HAT",
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
         "ASTRONAUT HELMET", "CHEF HAT", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
+        "PATIENT ZERO CROWN",
     };
 
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
@@ -33,6 +40,7 @@ public static class Hats
         17, 18, 19, 20, 21,
         22, 23, 24, 25, 26, 27, 28, 29,
         30, 31, 32, 33, 34, 35, 40,
+        Exclusive,
     };
 
     // Bots wear one of the hats unlocked by level 9, so they look like players who've played a little
@@ -42,14 +50,18 @@ public static class Hats
 
     public static bool IsValid(int hat) => hat >= 0 && hat < names.Length;
 
+    public static bool IsExclusive(int hat) => IsValid(hat) && unlockLevels[hat] == Exclusive;
+
     public static string Name(int hat) => IsValid(hat) ? names[hat] : names[Cap];
 
     public static int UnlockLevel(int hat) => IsValid(hat) ? unlockLevels[hat] : int.MaxValue;
 
-    public static bool IsUnlocked(int hat, int level) => IsValid(hat) && level >= unlockLevels[hat];
+    // earned: the player has completed what unlocks the exclusive hats
+    public static bool IsUnlocked(int hat, int level, bool earned = false) =>
+        IsValid(hat) && (IsExclusive(hat) ? earned : level >= unlockLevels[hat]);
 
     // The hat to actually wear: the one picked if it's unlocked at this level, otherwise the cap
-    public static int Wearable(int hat, int level) => IsUnlocked(hat, level) ? hat : Cap;
+    public static int Wearable(int hat, int level, bool earned = false) => IsUnlocked(hat, level, earned) ? hat : Cap;
 
     // The hats unlocked by going from one level to another, in unlock order
     public static List<int> UnlockedBetween(int oldLevel, int newLevel)
@@ -72,12 +84,12 @@ public static class Hats
         return false;
     }
 
-    // The next hat still to unlock at this level, or -1 if they're all unlocked
+    // The next hat still to unlock by levelling at this level, or -1 if they're all unlocked
     public static int NextUnlock(int level)
     {
         for (int i = 0; i < names.Length; i++)
         {
-            if (unlockLevels[i] > level) return i;
+            if (unlockLevels[i] > level && unlockLevels[i] != Exclusive) return i;
         }
         return -1;
     }

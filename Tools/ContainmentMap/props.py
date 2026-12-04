@@ -20,7 +20,7 @@ def crate(x, z, w=1.4, h=1.2, d=1.4, yaw=0.0, material="crate", y=0.0, solid=Tru
     L = Local(x, z, yaw, y)
     L.box(material, -w / 2, w / 2, 0, h, -d / 2, d / 2, solid, True)
     e = 0.05
-    for y0, y1 in ((0, 0.12), (h - 0.12, h)):
+    for y0, y1 in ((0, 0.12), (h - 0.12, h + 0.015)):
         L.box("trim", -w / 2 - e, w / 2 + e, y0, y1, -d / 2 - e, d / 2 + e)
     for sx in (-1, 1):
         for sz in (-1, 1):
@@ -67,7 +67,7 @@ def mod_station(x, z, yaw, kind, name):
         L.glow(pulse_mat, sx * 0.68 - 0.04, sx * 0.68 + 0.04, 0.2, 2.2, 0.35, 0.4)
     L.box("frame", -0.55, 0.55, 0.85, 0.95, 0.35, 0.65)
     L.glow(glow_mat, -0.5, 0.5, 0.12, 0.16, 0.35, 0.37)
-    L.sign(0, 3.5, -0.47, 0.26, LAMP, name)
+    L.sign(0, 3.5, -0.47, 0.26, LAMP, name, 2.6)
     L.clear(-1.1, 1.1, -0.5, 0.5)
     ix, iz = L.at(0, 1.7)
     hx, hz = L.at(0, 0)
@@ -145,8 +145,8 @@ def tank(x, z, broken=False, lit="glow_teal", label=None):
     skip = (1, 2) if broken else ()
     ring("glass", x, z, 0.85, 3.45, a, 0.08, 8, 0, True, True, skip=skip)
     if broken:
-        # The empty specimen column
-        ngon("trim", x, z, 0.85, 3.45, 0.45, 8)
+        # The empty specimen column (solid: the broken panes let survivors in)
+        ngon("trim", x, z, 0.85, 3.45, 0.45, 8, 0, True, True)
     else:
         # A glowing pool, and an infected drone drifting in it behind the glass
         ngon(lit, x, z, 0.85, 1.0, a - 0.1, 8)
@@ -168,7 +168,8 @@ def tank(x, z, broken=False, lit="glow_teal", label=None):
             L.box("glass", lx - 0.35, lx + 0.35, 0, 0.05, lz - 0.2, lz + 0.2, yaw=yw)
         L.box("glow_red", 1.3, 2.6, 0, 0.012, -0.05, 0.05, yaw=25)
     if label:
-        sign(x, 4.2, z - a - 0.32, 0, 0.24, LAMP, label)
+        # On the crown's front face
+        sign(x, 3.72, z - a - 0.33, 0, 0.22, LAMP, label, 2 * (a + 0.3) * math.tan(math.pi / 8) - 0.1)
 
 
 def drone_shell(x, y, z, yaw=0.0, scale=1.0, lit="glow_white", broken=False):
@@ -233,12 +234,26 @@ def floor_arm(x, z, yaw, reach=1.8, material="steel", y=0.0):
     L.ngon("frame", 0, 0, 0, 0.3, 0.6, 8, 0, True, True)
     L.ngon(material, 0, 0, 0.3, 1.6, 0.3, 8, 0, True, True)
     L.ngon("frame", 0, 0, 1.5, 1.9, 0.38, 8)
-    L.box(material, -0.15, 0.15, 1.7, 2.0, 0, reach)
-    L.ngon("frame", 0, reach, 1.6, 2.05, 0.2, 8)
-    L.box(material, -0.1, 0.1, 1.1, 1.7, reach - 0.1, reach + 0.1)
+    L.box(material, -0.15, 0.15, 1.7, 2.0, 0, reach, True, True)
+    L.ngon("frame", 0, reach, 1.6, 2.05, 0.2, 8, 0, True, True)
+    L.box(material, -0.1, 0.1, 1.1, 1.7, reach - 0.1, reach + 0.1, True, True)
     L.box("hazard", -0.11, 0.11, 1.45, 1.55, reach - 0.11, reach + 0.11)
     for s in (-1, 1):
         L.box("trim", s * 0.1 - 0.03, s * 0.1 + 0.03, 0.85, 1.12, reach - 0.04, reach + 0.04)
+
+
+def sign_post(x, z, yaw, text, lit="glow_warm", colour=None, width=2.6):
+    """A free-standing sign on two posts, readable from both sides (front: local +z)"""
+    L = Local(x, z, yaw)
+    for s in (-1, 1):
+        L.box("frame", s * width / 2 - 0.07, s * width / 2 + 0.07, 0, 2.3, -0.07, 0.07, True, True)
+        L.box("trim", s * width / 2 - 0.14, s * width / 2 + 0.14, 0, 0.12, -0.14, 0.14)
+    L.box("trim", -width / 2, width / 2, 1.6, 2.24, -0.05, 0.05, False, True)
+    for side in (1, -1):
+        F = Local(x, z, yaw + (0 if side > 0 else 180))
+        F.box("dark_glass", -width / 2 + 0.08, width / 2 - 0.08, 1.66, 2.18, 0.05, 0.06)
+        F.glow(lit, -width / 2 + 0.1, width / 2 - 0.1, 1.66, 1.7, 0.06, 0.07)
+        F.sign(0, 1.95, 0.08, 0.24, colour or WARM, text, width - 0.3)
 
 
 def warning_panel(x, z, yaw, y=2.9, text="UNAUTHORIZED ACCESS", lit="glow_red", width=2.6, colour=None):
@@ -248,7 +263,7 @@ def warning_panel(x, z, yaw, y=2.9, text="UNAUTHORIZED ACCESS", lit="glow_red", 
     L.box("trim", -width / 2, width / 2, 0, 0.9, 0, 0.06)
     L.box("dark_glass", -width / 2 + 0.08, width / 2 - 0.08, 0.08, 0.82, 0.06, 0.08)
     L.glow(lit, -width / 2 + 0.12, width / 2 - 0.12, 0.12, 0.2, 0.08, 0.1)
-    L.sign(0, 0.52, 0.1, 0.26, colour or (RED_TEXT if lit == "glow_red" else LAMP), text)
+    L.sign(0, 0.52, 0.1, 0.26, colour or (RED_TEXT if lit == "glow_red" else LAMP), text, width - 0.3)
 
 
 def vent(x, z, yaw, y=3.2, w=2.4, h=1.6, fan=None):
@@ -329,6 +344,49 @@ def floating_debris(cx, cz, y, radius, count=9, power="always", speed=0.012, see
                 kit.obox("glow_red", px, py + s * 0.32, pz, s * 0.3, 0.04, s * 0.3, 0)
 
 
+def solar_array(x, z, yaw, cols=4, rows=2):
+    """A field frame of solar panels on posts, low over the regolith (no colliders)"""
+    L = Local(x, z, yaw)
+    pw, pd = 1.9, 1.2
+    w, d = cols * (pw + 0.15), rows * (pd + 0.15)
+    for sx in (-w / 2 + 0.3, w / 2 - 0.3):
+        for sz in (-d / 2 + 0.3, d / 2 - 0.3):
+            L.box("frame", sx - 0.06, sx + 0.06, 0, 1.05, sz - 0.06, sz + 0.06, False, True)
+    L.box("frame", -w / 2, w / 2, 1.05, 1.12, -d / 2, d / 2, False, True)
+    for i in range(cols):
+        for j in range(rows):
+            px = -w / 2 + (i + 0.5) * (pw + 0.15)
+            pz = -d / 2 + (j + 0.5) * (pd + 0.15)
+            L.box("solar", px - pw / 2, px + pw / 2, 1.12, 1.17, pz - pd / 2, pz + pd / 2)
+            L.box("glow_teal", px - 0.02, px + 0.02, 1.17, 1.175, pz - pd / 2 + 0.05, pz + pd / 2 - 0.05)
+
+
+def comms_mast(x, z, height=12.0):
+    """A lattice mast with a dish near the top and a beacon on it"""
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        px, pz = x + 0.45 * math.cos(a), z + 0.45 * math.sin(a)
+        ngon("steel", px, pz, 0, height, 0.06, 8)
+    for y in range(1, int(height), 2):
+        ngon("frame", x, z, y - 0.05, y + 0.05, 0.55, 8)
+    ngon("trim", x, z, 0, 0.3, 1.0, 8, 0, True, True)
+    L = Local(x, z, 210, height - 2.5)
+    L.box("frame", -0.1, 0.1, -0.1, 0.1, 0, 0.9)
+    for r, t in ((1.3, 0.5), (1.0, 0.75), (0.6, 0.95)):
+        L.box("hull", -r, r, -r, r, t, t + 0.12)
+    L.box("frame", -0.05, 0.05, -0.05, 0.05, 0.95, 2.0)
+    beacon(x, z, height, "glow_red", speed=0.3)
+
+
+def rock(x, z, size=1.0, seed=0):
+    """A lunar boulder: a few overlapping turned blocks"""
+    for i in range(3):
+        a = math.radians(seed * 47 + i * 120)
+        s = size * (0.9 - 0.2 * i)
+        kit.obox("regolith_dark", x + 0.3 * size * math.cos(a), s * 0.32, z + 0.3 * size * math.sin(a),
+                 s * 1.3, s * 0.65, s, (seed * 31 + i * 57) % 180, False, True)
+
+
 def growth(stage, x, z, size=1.0, y=0.0, seed=0, lit="corruption_glow", flesh="corruption"):
     """The infection spreading across a floor: shown from infection stage 1..3 (door visuals -10..-12),
     flat creeping blobs, a few spines and glowing pustules (no collider)"""
@@ -383,8 +441,8 @@ def bay(x, z, yaw, kind, door, y=0.0, label=None):
     L.box("bay_floor", -w, w, 0, 0.015, 0, d)
     stripes_local(L, -w, w, d - 0.35, d, 0.018)
     if kind == "chamber":
-        L.box("glass", -w, -w + 0.5, 0.3, 3.6, d - 0.25, d - 0.15)
-        L.box("glass", w - 0.3, w, 0.3, 1.4, d - 0.25, d - 0.15)
+        L.box("glass", -w, -w + 0.5, 0.3, 3.6, d - 0.25, d - 0.15, True)
+        L.box("glass", w - 0.3, w, 0.3, 1.4, d - 0.25, d - 0.15, True)
         L.box("glass", w - 0.9, w - 0.3, 0, 0.05, d + 0.3, d + 0.8, yaw=30)
         L.box("glass", -0.4, 0.3, 0, 0.05, d + 0.6, d + 1.0, yaw=-20)
         L.glow("glow_red", -w + 0.2, w - 0.2, 3.2, 3.3, 0.12, 0.16)
@@ -402,7 +460,7 @@ def bay(x, z, yaw, kind, door, y=0.0, label=None):
         cx, cz = L.at(0, 0.6)
         drone_shell(cx, y + 2.3, cz, yaw + 180, 0.8, "glow_red", broken=True)
         L.glow("glow_mint", -w + 0.2, w - 0.2, 3.3, 3.35, 0.12, 0.16)
-        L.box("steel", -w + 0.05, -w + 0.3, 0.3, 2.6, 0.12, 0.4)
+        L.box("steel", -w + 0.05, -w + 0.3, 0.3, 2.6, 0.12, 0.4, True, True)
     elif kind == "airlock":
         L.box("blast", -w, w, 3.0, 3.6, d - 0.6, d - 0.1)
         for s in (-1, 1):
@@ -415,7 +473,7 @@ def bay(x, z, yaw, kind, door, y=0.0, label=None):
         L.box("frame", -w, w, 3.1, 3.3, 0.1, 0.4)
         L.glow("glow_warm", -w + 0.2, w - 0.2, 3.32, 3.38, 0.2, 0.3)
     if label:
-        L.sign(0, 4.55, d + 0.04, 0.26, RED_TEXT, label)
+        L.sign(0, 4.55, d + 0.04, 0.26, RED_TEXT, label, 2 * w + 0.8)
     sx, sz = L.at(0.35 if kind == "cargo" else 0, 1.6 if kind != "cargo" else 1.75)
     infected.append((sx, y + SPAWN_LIFT, sz, door))
 

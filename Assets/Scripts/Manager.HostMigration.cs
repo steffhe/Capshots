@@ -6,7 +6,7 @@ using UnityEngine;
 // instead and everyone reconnects to them (NetworkSession.OnHostMigration). The map reloads and the
 // match carries on where it was: the clock, everyone's kills, deaths and team, the bots and the
 // broken glass, Domination's points and team score, an Outbreak run (wave, enemies, downed
-// survivors, everyone's scrap and upgrades), and the scores of players who had left (so they
+// survivors, everyone's scrap and upgrades, Containment 09's doors, power and main quest), and the scores of players who had left (so they
 // get them back if they rejoin). Everyone respawns at a spawn point.
 //
 // Fusion's snapshot of the old host's objects isn't used: players get new PlayerRefs from the new
@@ -40,6 +40,10 @@ public partial class Manager
         public int coopPowerDefenseTicks;
         // Bought arc trap discharge cycles and their cooldowns, in ticks (Manager.CoopStations.cs)
         public int[] coopTrapBoost, coopTrapCooldown;
+        // Containment 09's main quest (Manager.CoopQuest.cs)
+        public byte questLogs, questCores, questCalibrated;
+        public int questCharge;
+        public bool questDecoded, questComplete, questWave;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;

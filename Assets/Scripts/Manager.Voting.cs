@@ -22,7 +22,7 @@ public partial class Manager
 
     private void ScheduleResults()
     {
-        float replay = HasFinalReplay ? KillReplayClip.FinalDuration - lastKillReplay.FinalStart : 0f;
+        float replay = HasFinalReplay ? lastKillReplay.FinalLength - lastKillReplay.FinalStart : 0f;
         float awards = AwardCards > 0 ? AwardStage.Duration(AwardCards) + AwardsFadeIn + CutFadeTime : 0f;
         float finishView = FinalPlayTime + replay + BannerTime;
         FinishViewDeadline = TickTimer.CreateFromSeconds(Runner, finishView);

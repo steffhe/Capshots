@@ -456,15 +456,18 @@ public class CustomizeMenu : MenuPanel
 
     #region Picking
 
-    private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level);
+    private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level, GameSettings.ExclusiveHatsEarned);
 
     // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
     private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
     {
         if (equipped) return "  ·  EQUIPPED";
         if (unlocked) return "  ·  PREVIEW";
-        return $"  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED PREVIEW  ·  LVL {unlockLevel}</color>";
+        return $"  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED PREVIEW  ·  {UnlockText(unlockLevel)}</color>";
     }
+
+    // How a locked cosmetic unlocks: its level, or the secret an exclusive hat needs
+    private static string UnlockText(int unlockLevel) => unlockLevel == Hats.Exclusive ? "SECRET" : "LVL " + unlockLevel;
 
     // An unlocked hat is put on; a locked one is previewed (in the main menu), and stays previewed
     private void ClickHat(int hat)
@@ -554,7 +557,7 @@ public class CustomizeMenu : MenuPanel
         foreach (Card card in hatCards)
         {
             int unlock = Hats.UnlockLevel(card.index);
-            bool unlocked = Hats.IsUnlocked(card.index, level);
+            bool unlocked = IsUnlocked(card.index);
             ShowState(card, unlocked, card.index == worn, card.index == previewing, MenuRules.IsNew(unlock, seenLevel, level), unlock);
         }
         int face = GameSettings.Face;
@@ -626,10 +629,10 @@ public class CustomizeMenu : MenuPanel
         }
         else if (state == MenuRules.CardState.Locked)
         {
-            label = previewingThis ? "PREVIEW" : "LVL " + unlockLevel;
+            label = previewingThis ? "PREVIEW" : UnlockText(unlockLevel);
             fill = previewingThis ? UITheme.Border : UITheme.Track;
             ink = previewingThis ? UITheme.TextColor : UITheme.MutedText;
-            card.description.text = "Unlocks at level " + unlockLevel;
+            card.description.text = unlockLevel == Hats.Exclusive ? "Complete a secret Outbreak operation" : "Unlocks at level " + unlockLevel;
         }
         else if (isNew)
         {

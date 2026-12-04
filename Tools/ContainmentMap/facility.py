@@ -13,13 +13,18 @@ import kit
 from kit import box, deco, glow, obox, ngon, ring, stairs, deck, railing, sign, stripes, column, collider_only, kinetic
 from props import (crate, crate_stack, console, lab_table, lockers, drone_shell, robot_arm, floor_arm,
                    warning_panel, tank, bay, vent, debris, mod_station, ceiling_fan, beacon, abandoned_cap,
-                   scratched_warning, floating_debris, growth, LAMP, WARM, RED_TEXT)
+                   scratched_warning, floating_debris, growth, sign_post, solar_array, comms_mast, rock,
+                   LAMP, WARM, RED_TEXT)
 
 X_HALF, Z_HALF = 70.0, 60.0
 WALL_HEIGHT, WALL_THICKNESS, OPENING_HEIGHT = 6.0, 1.0, 4.5
 LOWER = -4.0            # the underground floor
 HATCH_HEIGHT = 3.0      # tunnel and hatch gates
 BALCONY = 5.0           # the Hub's upper level
+# Where the crashed shuttle broke through the Landing Bay's roof (x0, x1, z0, z1)
+BREACH = (-6.0, 6.0, -55.5, -46.5)
+# The opening in the Reactor's roof the core rises through
+REACTOR_VENT = (39.8, 48.2, -6.2, 2.2)
 door_effects = {}
 
 # Atmosphere zones (x0, x1, z0, z1[, y0, y1]): where each area's mood holds. The smallest zone
@@ -71,15 +76,130 @@ def _rects_minus(x0, x1, z0, z1, holes):
     return [(xa, xb, c0, c1) for xa, xb, spans in strips for c0, c1 in spans]
 
 
-def _tint(material, x0, x1, z0, z1, y=0.0):
-    """A floor finish (no collider) that leaves the slab's holes open"""
-    for xa, xb, za, zb in _rects_minus(x0, x1, z0, z1, HOLES):
-        deco(material, xa, xb, y + 0.004, y + 0.018, za, zb)
+def _tint(material, x0, x1, z0, z1, y=0.0, chamfers=None):
+    """A floor finish (no collider) that leaves the slab's holes open and chamfered corners out"""
+    _fill(material, x0, x1, z0, z1, y + 0.004, y + 0.018, chamfers, HOLES, inside=True)
+
+
+def _fill(material, x0, x1, z0, z1, y0, y1, chamfers=None, holes=(), solid=False, shadows=False, inside=False):
+    """A slab over x0..x1, z0..z1 less the holes, its corners cut off along the diagonals by chamfers
+    ({"sw": size, ...}, sizes measured on this rectangle). The cut is a staircase of slices that never
+    overlap (overlaps on one plane flicker); inside: the steps reach out past the diagonal (a floor
+    measured on the walls' inner faces) rather than stopping short of it (a roof on their outer faces),
+    so either way the steps are hidden under the chamfer wall"""
+    chamfers = {k: v for k, v in (chamfers or {}).items() if v > 0}
+    corners = []
+    for corner, s in chamfers.items():
+        cx0 = x0 if corner[1] == "w" else x1 - s
+        cz0 = z0 if corner[0] == "s" else z1 - s
+        corners.append((cx0, cx0 + s, cz0, cz0 + s))
+    for xa, xb, za, zb in _rects_minus(x0, x1, z0, z1, list(holes) + corners):
+        box(material, xa, xb, y0, y1, za, zb, solid, shadows)
+    for corner, s in chamfers.items():
+        steps = max(1, int(math.ceil(s / 0.5)))
+        d = s / steps
+        west, south = corner[1] == "w", corner[0] == "s"
+        for k in range(steps):
+            # u: across the corner square from its corner; the diagonal keeps u + v >= s
+            u0, u1 = k * d, (k + 1) * d
+            v0 = max(0.0, s - (u1 if inside else u0))
+            if v0 >= s - 1e-6:
+                continue
+            xa, xb = (x0 + u0, x0 + u1) if west else (x1 - u1, x1 - u0)
+            za, zb = (z0 + v0, z0 + s) if south else (z1 - s, z1 - v0)
+            for ra, rb, rc, rd in _rects_minus(xa, xb, za, zb, list(holes)):
+                box(material, ra, rb, y0, y1, rc, rd, solid, shadows)
+
+
+def _span(a0, a1, b0, b1, p, chamfers, along):
+    """Where a line at p (x if along == "z", else z) crosses the chamfered rectangle: its ends along
+    the other axis. Chamfer sizes are measured on this rectangle."""
+    c = lambda k: chamfers.get(k, 0.0)
+    if along == "z":
+        dw, de = p - a0, a1 - p
+        lo = b0 + max(0.0, c("sw") - dw, c("se") - de)
+        hi = b1 - max(0.0, c("nw") - dw, c("ne") - de)
+    else:
+        ds, dn = p - b0, b1 - p
+        lo = a0 + max(0.0, c("sw") - ds, c("nw") - dn)
+        hi = a1 - max(0.0, c("se") - ds, c("ne") - dn)
+    return lo, hi
+
+
+def _ribs(material, x0, x1, z0, z1, y0, y1, chamfers=None, holes=(), spacing=6.0, width=0.3, lit=None, along=None):
+    """Parallel ribs under a ceiling (beams, glazing bars), across the shorter side unless along is
+    given, broken round the holes; lit hangs a light strip under each"""
+    chamfers = chamfers or {}
+    if along is None:
+        along = "z" if x1 - x0 >= z1 - z0 else "x"
+    a0, a1 = (x0, x1) if along == "z" else (z0, z1)
+    n = max(1, int((a1 - a0) / spacing))
+    for i in range(n):
+        p = a0 + (a1 - a0) * (i + 0.5) / n
+        lo, hi = _span(x0, x1, z0, z1, p, chamfers, along)
+        if along == "z":
+            rect = (p - width / 2, p + width / 2, lo, hi)
+        else:
+            rect = (lo, hi, p - width / 2, p + width / 2)
+        for xa, xb, za, zb in _rects_minus(*rect, list(holes)):
+            if max(xb - xa, zb - za) < 1.0:
+                continue
+            deco(material, xa, xb, y0, y1, za, zb)
+            if lit:
+                if along == "z":
+                    glow(lit, xa + 0.08, xb - 0.08, y0 - 0.04, y0, za + 0.4, zb - 0.4)
+                else:
+                    glow(lit, xa + 0.4, xb - 0.4, y0 - 0.04, y0, za + 0.08, zb - 0.08)
+
+
+def _roof(area, x0, x1, z0, z1, height, chamfers=None, holes=(), seed=0, plant=True):
+    """A room's roof on its walls (solid, so cameras and grenades stop under it; it casts no shadow,
+    which keeps the rooms lit as they were), beams with light strips underneath, and plant on top"""
+    chamfers = chamfers or {}
+    outer = {k: v + 0.29 for k, v in chamfers.items()}
+    inner = {k: v - 0.29 for k, v in chamfers.items()}
+    _fill("ceiling", x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5, height, height + 0.25, outer, holes, True)
+    _fill("roof", x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5, height + 0.25, height + 0.27, outer, holes)
+    _ribs("frame", x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, height - 0.4, height, inner, holes, lit=area + "_glow")
+    if plant:
+        _rooftop(x0, x1, z0, z1, height + 0.25, seed, holes)
+
+
+def _rooftop(x0, x1, z0, z1, top, seed, holes=()):
+    """Plant on a roof: air handlers with fans, vent stacks and an aerial with a blinking light"""
+    def clear(x, z, r):
+        return all(not (h[0] - r < x < h[1] + r and h[2] - r < z < h[3] + r) for h in holes)
+    w, d = x1 - x0, z1 - z0
+    spots = ((0.27, 0.32), (0.7, 0.68), (0.32, 0.74), (0.74, 0.28))
+    for i, (u, v) in enumerate(spots[:2 + seed % 3]):
+        x, z = x0 + w * u, z0 + d * v
+        if not clear(x, z, 2.5):
+            continue
+        L = kit.Local(x, z, 90 * ((seed + i) % 2), top)
+        L.box("steel_cool", -1.3, 1.3, 0, 1.2, -0.8, 0.8, False, True)
+        L.box("trim", -1.35, 1.35, 1.2, 1.3, -0.85, 0.85)
+        L.box("frame", -1.35, 1.35, 0, 0.12, -0.85, 0.85)
+        for s in (-0.6, 0.6):
+            L.ngon("trim", s, 0, 1.3, 1.38, 0.5, 8)
+            L.ngon("scorch", s, 0, 1.38, 1.4, 0.42, 8)
+        L.box("frame", -1.2, 1.2, 0.25, 0.95, 0.8, 0.84)
+        for k in range(4):
+            L.box("steel", -1.15, 1.15, 0.32 + k * 0.17, 0.4 + k * 0.17, 0.84, 0.88)
+    for i in range(1 + seed % 2):
+        x, z = x0 + w * (0.52 + 0.12 * i), z0 + d * (0.48 - 0.15 * i)
+        if clear(x, z, 1.0):
+            kit.vpipe("steel", x, z, top, top + 1.6 + 0.4 * i, 0.22)
+            ngon("trim", x, z, top + 1.6 + 0.4 * i, top + 1.75 + 0.4 * i, 0.34, 8)
+    ax, az = x0 + 1.6, z1 - 1.6
+    if clear(ax, az, 1.0):
+        ngon("frame", ax, az, top, top + 0.2, 0.35, 8)
+        ngon("steel", ax, az, top + 0.2, top + 3.2, 0.06, 8)
+        beacon(ax, az, top + 3.2, "glow_red", speed=0.4 + 0.05 * (seed % 4))
 
 
 def _gate(axis, at, center, width, door_id, y=0.0, height=OPENING_HEIGHT):
     """A door block in an opening of a wall on axis ("x": the wall runs along z at x = at)"""
-    material = "blast" if door_effects[door_id] == "boss" else "door"
+    material = "blast" if door_effects[door_id] in ("boss", "vault") else "door"
     if axis == "x":
         body = kit.Box(material, at, y + height / 2, center, 1.2, height, width, True, True)
     else:
@@ -121,6 +241,11 @@ def _wall(axis, at, a0, a1, openings=(), y0=0.0, y1=WALL_HEIGHT, material="wall"
             d0, d1 = sorted((inner * t, inner * (t + 0.04)))
             put(accent, u0, u1, y0 + 2.9, y0 + 3.05, d0, d1, False)
             put("trim", u0, u1, y0, y0 + 0.22, d0, d1, False)
+            # Outside: a plinth and a coping band, so the facade isn't a bare slab
+            o0, o1 = sorted((-inner * t, -inner * (t + 0.06)))
+            put("trim", u0, u1, y0, y0 + 0.45, o0, o1, False)
+            put("frame", u0, u1, y1 - 0.4, y1, o0, o1, False)
+            put(accent, u0, u1, y1 - 0.55, y1 - 0.45, o0, o1, False)
 
     cur = a0
     for center, width, door_id in sorted(openings, key=lambda o: o[0]):
@@ -136,15 +261,16 @@ def _wall(axis, at, a0, a1, openings=(), y0=0.0, y1=WALL_HEIGHT, material="wall"
     segment(cur, a1)
 
 
-def _label(x, y, z, facing, height, colour, text):
-    """Text readable from the facing direction (degrees: 0 = +z, 90 = +x)"""
-    sign(x, y, z, facing + 180.0, height, colour, text)
+def _label(x, y, z, facing, height, colour, text, width=None):
+    """Text readable from the facing direction (degrees: 0 = +z, 90 = +x), shrunk to fit width"""
+    sign(x, y, z, facing + 180.0, height, colour, text, width)
 
 
 def _room(area, x0, x1, z0, z1, name, openings=None, chamfers=None, height=WALL_HEIGHT, skip=(),
-          name_side="n", floor=True, ceiling=True):
+          name_side="n", floor=True, ceiling=True, roof=True, roof_holes=(), seed=0):
     """A room whose walls stand on the lines x0, x1, z0 and z1, corners cut by chamfers
-    ({"sw": size, ...}), sides in skip left for the caller"""
+    ({"sw": size, ...}), sides in skip left for the caller. roof: a roof on the walls (less
+    roof_holes), with beams and lights under it and plant on it"""
     openings, chamfers = openings or {}, chamfers or {}
     c = lambda k: chamfers.get(k, 0.0)
     wall, accent = area + "_wall", area + "_accent"
@@ -163,9 +289,11 @@ def _room(area, x0, x1, z0, z1, name, openings=None, chamfers=None, height=WALL_
         obox(wall, cx, height / 2, cz, size * math.sqrt(2) + 1, height, 1, yaw, True, True)
         obox(accent, cx, 2.975, cz, size * math.sqrt(2) - 0.4, 0.15, 1.08, yaw)
     if floor:
-        _tint(area + "_floor", x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5)
+        _tint(area + "_floor", x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 0.0, {k: v - 0.29 for k, v in chamfers.items()})
         for xx in (x0 + 1.4, x1 - 1.4):
             _tint(accent, xx - 0.1, xx + 0.1, z0 + 1.4 + c("s" + ("w" if xx < 0 else "e")), z1 - 1.4, 0.016)
+    if roof:
+        _roof(area, x0, x1, z0, z1, height, chamfers, roof_holes, seed)
     if ceiling:
         band = 2.2
         deco("ceiling", x0 + 0.5, x1 - 0.5, height - 0.3, height - 0.1, z0 + 0.5, z0 + 0.5 + band)
@@ -176,14 +304,16 @@ def _room(area, x0, x1, z0, z1, name, openings=None, chamfers=None, height=WALL_
             glow(area + "_glow", x0 + 0.5 + band, x1 - 0.5 - band, height - 0.34, height - 0.3, zz - 0.08, zz + 0.08)
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
     y = min(height - 0.9, 5.3)
+    span_x = x1 - x0 - 2 - max(c("sw"), c("nw"), c("se"), c("ne"))
+    span_z = z1 - z0 - 2 - max(c("sw"), c("nw"), c("se"), c("ne"))
     if name_side == "n":
-        _label(cx, y, z1 - 0.56, 180, 0.5, LAMP, name)
+        _label(cx, y, z1 - 0.56, 180, 0.5, LAMP, name, span_x)
     elif name_side == "s":
-        _label(cx, y, z0 + 0.56, 0, 0.5, LAMP, name)
+        _label(cx, y, z0 + 0.56, 0, 0.5, LAMP, name, span_x)
     elif name_side == "w":
-        _label(x0 + 0.56, y, cz, 90, 0.5, LAMP, name)
+        _label(x0 + 0.56, y, cz, 90, 0.5, LAMP, name, span_z)
     else:
-        _label(x1 - 0.56, y, cz, 270, 0.5, LAMP, name)
+        _label(x1 - 0.56, y, cz, 270, 0.5, LAMP, name, span_z)
 
 
 def _corridor(area, axis, a0, a1, c0, c1, height=WALL_HEIGHT, openings=None):
@@ -199,6 +329,13 @@ def _corridor(area, axis, a0, a1, c0, c1, height=WALL_HEIGHT, openings=None):
         x0, x1, z0, z1 = c0 + 0.5, c1 - 0.5, a0, a1
     _tint(area + "_floor", x0, x1, z0, z1)
     deco("ceiling", x0, x1, 4.6, 4.8, z0, z1)
+    # The roof on the corridor's walls
+    if axis == "x":
+        box("ceiling", a0, a1, height, height + 0.25, c0 - 0.5, c1 + 0.5, True, False)
+        deco("roof", a0, a1, height + 0.25, height + 0.27, c0 - 0.5, c1 + 0.5)
+    else:
+        box("ceiling", c0 - 0.5, c1 + 0.5, height, height + 0.25, a0, a1, True, False)
+        deco("roof", c0 - 0.5, c1 + 0.5, height + 0.25, height + 0.27, a0, a1)
     if axis == "x":
         glow(area + "_glow", x0, x1, 4.56, 4.6, (z0 + z1) / 2 - 0.12, (z0 + z1) / 2 + 0.12)
         deco(area + "_accent", x0, x1, 0.018, 0.03, z0, z0 + 0.15)
@@ -247,7 +384,7 @@ def _hatch(sx0, sx1, sz0, sz1, gate_side, door_id, area, label):
     glow("glow_warm", sx0 - 0.6, sx1 + 0.6, 3.46, 3.5, zlo - 0.12, zlo - 0.06)
     glow("glow_warm", sx0 - 0.6, sx1 + 0.6, 3.46, 3.5, zhi + 0.06, zhi + 0.12)
     facing = 180 if gate_side == "s" else 0
-    _label((sx0 + sx1) / 2, 3.25, zlo - 0.02 if gate_side == "s" else zhi + 0.02, facing, 0.24, WARM, label)
+    _label((sx0 + sx1) / 2, 3.25, zlo - 0.02 if gate_side == "s" else zhi + 0.02, facing, 0.24, WARM, label, sx1 - sx0 + 0.8)
 
 
 def _tunnel(x0, x1, z0, z1, close=("s", "n")):
@@ -292,26 +429,54 @@ def _paid_trap(x, z, lit, label_x, facing, door):
     deco("hazard", x - 2.4, x + 2.4, 0.008, 0.035, z - 2, z + 2)
     for dz in (-1.2, 0, 1.2):
         glow(lit, x - 2.2, x + 2.2, 0.036, 0.055, z + dz - 0.08, z + dz + 0.08)
-    _label(label_x, 2.6, z, facing, 0.24, WARM, "ARC TRAP  /  SCRAP ACTIVATED")
+    _label(label_x, 2.6, z, facing, 0.24, WARM, "ARC TRAP  /  SCRAP ACTIVATED", 5.4)
     kit.traps.append(((x, 0.9, z), (4.8, 1.8, 4), 0, True, door))
 
 
 def _reset():
     for values in (kit.boxes, kit.doors, kit.door_visuals, kit.signs, kit.spawns, kit.infected,
                    kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.stations, kit.arena,
-                   kit.kinetics, kit.parts, kit.zones):
+                   kit.quest, kit.kinetics, kit.parts, kit.zones):
         values.clear()
     kit.power_console = None
     kit.ammo_station = None
+    kit.sign_problems.clear()
     kit.CLEAR.clear()
 
 
 # ---------------------------------------------------------------- areas
 
+def _breach():
+    """Where the shuttle came through the Landing Bay's roof: torn plates sagging round the hole, a
+    snapped beam, scorching under the edge and cables hanging down, sparking"""
+    x0, x1, z0, z1 = BREACH
+    top = 7.0
+    for x, z, sx, sz, yaw, drop in ((-4.6, -46.9, 3.0, 1.6, 14, 0.25), (2.2, -47.0, 2.6, 1.4, -22, 0.4),
+                                    (5.6, -50.2, 1.3, 3.2, 8, 0.3), (-5.5, -53.8, 1.5, 2.4, -30, 0.55),
+                                    (0.8, -55.1, 3.4, 1.2, 18, 0.35), (-1.8, -47.2, 1.2, 1.0, 40, 0.7)):
+        obox("ceiling", x, top - drop, z, sx, 0.2, sz, yaw, False, True)
+        obox("scorch", x, top - drop - 0.11, z, sx * 0.9, 0.02, sz * 0.9, yaw)
+    for a0, a1, b0, b1 in ((x0 - 1.0, x1 + 1.0, z0 - 1.0, z0), (x0 - 1.0, x1 + 1.0, z1, z1 + 1.0),
+                           (x0 - 1.0, x0, z0, z1), (x1, x1 + 1.0, z0, z1)):
+        deco("scorch", a0, a1, top - 0.03, top - 0.01, b0, b1)
+    # The beam across the hole, snapped: two stubs hanging at angles
+    for x, z, yaw in ((-6.8, -51, 0), (6.8, -51, 0)):
+        obox("frame", x, top - 0.3, z, 1.8, 0.45, 0.3, yaw, False, True)
+    obox("frame", -4.9, top - 0.9, -51.2, 2.4, 0.4, 0.3, 25, False, True)
+    obox("frame", 5.1, top - 1.2, -50.7, 2.0, 0.4, 0.3, -35, False, True)
+    for x, z, length in ((-5.2, -48.0, 2.4), (-3.0, -54.6, 1.6), (4.6, -54.2, 2.8), (5.4, -47.8, 1.2), (0.5, -46.9, 2.0)):
+        deco("trim", x - 0.03, x + 0.03, top - length, top, z - 0.03, z + 0.03)
+        glow("glow_warm", x - 0.06, x + 0.06, top - length - 0.08, top - length, z - 0.06, z + 0.06)
+    # Open to the sky, but not a way out: from the wreck a drone could jump through onto the roof
+    collider_only(x0 - 0.3, x1 + 0.3, top - 0.05, top + 0.6, z0 - 0.3, z1 + 0.3)
+
+
 def _landing_bay():
     """Squad start: a hangar round a crashed shuttle; branches west (Engineering) and east (Crew)"""
     _room("landing", -16, 16, -60, -36, "LANDING BAY  /  SHUTTLE ARRIVAL",
-          {"w": [(-50, 5, 1)], "e": [(-50, 5, 2)]}, {"nw": 5, "ne": 5}, 7.0, ceiling=False)
+          {"w": [(-50, 5, 1)], "e": [(-50, 5, 2)]}, {"nw": 5, "ne": 5}, 7.0, ceiling=False,
+          roof_holes=(BREACH,), seed=1)
+    _breach()
     # Landing pad markings round the wreck
     ring("landing_accent", 0, -51, 0.018, 0.03, 7.5, 0.35, 16)
     ring("landing_glow", 0, -51, 0.02, 0.032, 8.2, 0.08, 16)
@@ -327,8 +492,8 @@ def _landing_bay():
     nose.box("frame", -6.4, -5.5, 0.3, 2.4, -1.8, 1.8, True, True)
     for s in (-1, 1):
         nose.glow("landing_glow", -6.5, -6.4, 0.7, 1.4, s * 1.2 - 0.4, s * 1.2 + 0.4)
-    nose.box("frame", -2.0, 2.5, 0.9, 1.1, 2.1, 6.0, shadows=True)
-    nose.box("frame", -1.5, 1.0, 0.0, 0.25, -6.5, -2.1, yaw=-20)
+    nose.box("frame", -2.0, 2.5, 0.9, 1.1, 2.1, 6.0, True, True)
+    nose.box("frame", -1.5, 1.0, 0.0, 0.25, -6.5, -2.1, True, True, yaw=-20)
     nose.box("landing_accent", -4.8, -3.0, 2.6, 4.6, -0.15, 0.15, True, True)
     debris(-6, -55, 3, "hull", 6, 1.6)
     debris(6, -46.5, 5, "steel", 5, 1.2)
@@ -342,7 +507,7 @@ def _landing_bay():
     for x in (-9, 9):
         deco("frame", x - 0.3, x + 0.3, 5.0, 5.15, -59.5, -58.9)
         beacon(x, -59.2, 5.15, "glow_red", speed=0.6)
-    scratched_warning(-15.45, -41, 90, 2.4, "QUARANTINE  -  DO NOT OPEN")
+    scratched_warning(-15.45, -44.25, 90, 2.4, "QUARANTINE  -  DO NOT OPEN", width=4.4)
     # Cover between the spawns and the wreck, and stacks by the walls
     crate_stack(-8.5, -46, 0)
     crate_stack(6.5, -46, 180)
@@ -350,7 +515,7 @@ def _landing_bay():
     crate(13.5, -40.5, 1.6, 1.3, 1.6, -15)
     # Basic ammunition at the north wall
     console(0, -37.2, 180, 2.4, "glow_warm", "steel", low=False)
-    _label(0, 3.4, -36.45, 180, 0.32, WARM, "BASIC AMMUNITION")
+    _label(0, 3.4, -36.45, 180, 0.32, WARM, "BASIC AMMUNITION", 5.0)
     kit.ammo_station = (0, 0, -39.5)
     kit.spawns.extend(((-7, kit.SPAWN_LIFT, -42, 180), (-3, kit.SPAWN_LIFT, -43, 180),
                        (3, kit.SPAWN_LIFT, -43, 180), (7, kit.SPAWN_LIFT, -42, 180)))
@@ -360,7 +525,7 @@ def _landing_bay():
     bay(15.5, -56, 270, "dock", 0)
     kit.infected.extend(((-12.5, kit.SPAWN_LIFT, -44, 0), (12.5, kit.SPAWN_LIFT, -44, 0),
                          (-4.5, kit.SPAWN_LIFT, -57.5, 0), (4.5, kit.SPAWN_LIFT, -57.5, 0),
-                         (0, kit.SPAWN_LIFT, -58, 0)))
+                         (1.5, kit.SPAWN_LIFT, -58, 0)))
     growth(3, 11, -57, 1.3, seed=1)
     growth(3, -13, -47.5, 1.0, seed=2)
     _corridor("landing", "x", -22, -16, -53, -47)
@@ -370,7 +535,7 @@ def _landing_bay():
 def _workshop():
     """Engineering: fabrication benches, the first Workshop and the hatch down to tunnel 10"""
     _room("workshop", -48, -22, -60, -40, "ENGINEERING WORKSHOP",
-          {"e": [(-50, 5, None)], "n": [(-27, 5, None)]}, {"se": 4}, name_side="s")
+          {"e": [(-50, 5, None)], "n": [(-27, 5, None)]}, {"se": 4}, name_side="s", seed=2)
     lab_table(-34, -50, 90, 5.0, "workshop_accent")
     lab_table(-29, -50, 90, 5.0, "steel_cool", False)
     robot_arm(-31.5, -53, 0, 5.6, 2.0, 1.6, power="faulty", amount=40)
@@ -380,7 +545,7 @@ def _workshop():
     vent(-30, -59.5, 0, 3.2, fan="powered")
     growth(3, -44, -45, 1.1, seed=3)
     console(-36, -41, 180, 2.6, "workshop_glow", "steel_cool", low=False)
-    _label(-36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
+    _label(-36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS", 4.4)
     kit.workshops.append((-36, 0, -43.5))
     _station(QUICKCHARGE, 1, -31.5, -41, 180, "QUICKCHARGE")
     _station(AMMO_FORGE, 1, -47, -53, 90, "AMMO FORGE")
@@ -397,7 +562,7 @@ def _workshop():
 def _crew_quarters():
     """Crew Quarters: bunks, lockers and medical bay, the second Workshop and tunnel 11's hatch"""
     _room("crew", 22, 48, -60, -40, "CREW QUARTERS",
-          {"w": [(-50, 5, None)], "n": [(27, 5, None)]}, {"sw": 4}, name_side="s")
+          {"w": [(-50, 5, None)], "n": [(27, 5, None)]}, {"sw": 4}, name_side="s", seed=3)
     lockers(47.45, -54, 270, 6, "locker", "CREW")
     lockers(47.45, -46, 270, 4, "hull", "MEDICAL")
     for i, x in enumerate((30, 34)):
@@ -411,12 +576,12 @@ def _crew_quarters():
     for x, speed in ((30, 0.55), (40, 0.5)):
         ceiling_fan(x, -50, 5.7, 1.2, "powered", speed)
     abandoned_cap(33.5, -52, 140, "hull")
-    scratched_warning(43, -40.55, 180, 2.4, "LOCKDOWN IN EFFECT", "glow_warm", 2.4)
+    scratched_warning(43, -40.55, 180, 2.4, "LOCKDOWN IN EFFECT", "glow_warm", 3.6)
     growth(3, 26, -52, 1.1, seed=4)
     growth(3, 44, -43, 0.9, seed=5)
     lab_table(30, -45, 90, 3.0, "hull", True)
     console(36, -41, 180, 2.6, "crew_glow", "steel_cool", low=False)
-    _label(36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
+    _label(36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS", 4.4)
     kit.workshops.append((36, 0, -43.5))
     _station(SHIELD_PLUS, 2, 31.5, -41, 180, "SHIELD+")
     _station(OVERDRIVE, 2, 23, -54.5, 90, "OVERDRIVE")
@@ -430,11 +595,51 @@ def _crew_quarters():
     _corridor("crew", "x", 18, 24, -25, -19)
 
 
+def _lantern(material, x0, x1, z0, z1, y0, y1, frame, bay=3.0):
+    """A glazed lantern standing on a roof round its opening: glass sides and top, mullions, a
+    ridge frame and glazing bars"""
+    t = 0.06
+    for z in (z0, z1):
+        box(material, x0, x1, y0, y1, z - t, z + t, True, False)
+    for x in (x0, x1):
+        box(material, x - t, x + t, y0, y1, z0, z1, True, False)
+    box(material, x0, x1, y1, y1 + 0.08, z0, z1, True, False)
+    for a0, a1, b0, b1 in ((x0 - 0.12, x1 + 0.12, z0 - 0.12, z0 + 0.12), (x0 - 0.12, x1 + 0.12, z1 - 0.12, z1 + 0.12),
+                           (x0 - 0.12, x0 + 0.12, z0, z1), (x1 - 0.12, x1 + 0.12, z0, z1)):
+        deco(frame, a0, a1, y1 - 0.1, y1 + 0.16, b0, b1, True)
+        deco(frame, a0, a1, y0, y0 + 0.18, b0, b1)
+    n = max(1, int(round((x1 - x0) / bay)))
+    for i in range(1, n):
+        x = x0 + (x1 - x0) * i / n
+        for z in (z0, z1):
+            deco(frame, x - 0.07, x + 0.07, y0, y1, z - 0.1, z + 0.1)
+        deco(frame, x - 0.07, x + 0.07, y1 + 0.08, y1 + 0.2, z0, z1)
+    n = max(1, int(round((z1 - z0) / bay)))
+    for i in range(1, n):
+        z = z0 + (z1 - z0) * i / n
+        for x in (x0, x1):
+            deco(frame, x - 0.1, x + 0.1, y0, y1, z - 0.07, z + 0.07)
+
+
+def _hub_roof():
+    """The Hub's roof at 9 m over the balconies and a glazed lantern 11.2 m up over the atrium
+    (above the launch pads' arcs, which peak a little under 10 m)"""
+    hole = (-18.5, 18.5, -27.0, -9.0)
+    _fill("ceiling", -18.5, 18.5, -32.5, -3.5, 9.0, 9.25, None, (hole,), True)
+    _fill("roof", -18.5, 18.5, -32.5, -3.5, 9.25, 9.27, None, (hole,))
+    _lantern("glass", -18.0, 18.0, -27.0, -9.0, 9.0, 11.2, "hub_accent")
+    for z in (-27.0, -9.0):
+        glow("hub_glow", -18.0, 18.0, 8.92, 8.98, z - 0.06, z + 0.06)
+    _rooftop(-18, 18, -32, -27.5, 9.27, 5)
+    _rooftop(-18, 18, -8.5, -4, 9.27, 6, ((-6, 6, -8, -4),))
+
+
 def _hub():
     """The Central Hub: a two-storey atrium with balconies, launch pads, a one-way drop and the hologram"""
     _room("hub", -18, 18, -32, -4, "CENTRAL HUB",
           {"w": [(-22, 5, 3), (-11, 5, 4)], "e": [(-22, 5, 3), (-11, 5, 5)], "n": [(0, 5, 12)]},
-          height=9.0, name_side="s", ceiling=False)
+          height=9.0, name_side="s", ceiling=False, roof=False)
+    _hub_roof()
     deco("ceiling", -17.5, 17.5, 8.7, 8.9, -31.5, -29.5)
     deco("ceiling", -17.5, 17.5, 8.7, 8.9, -6.5, -4.5)
     glow("hub_glow", -17.5, 17.5, 8.66, 8.7, -29.6, -29.4)
@@ -452,7 +657,13 @@ def _hub():
             glow_mat="hub_glow")
     railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-14.5, -11.5), (-4, -1), (11, 14)), glow_mat="hub_glow")
     deco("hazard", -4, -1, BALCONY - 0.01, BALCONY + 0.005, -9.5, -9.1)
-    _label(-2.5, BALCONY + 1.5, -9.3, 180, 0.3, WARM, "ONE-WAY DROP")
+    # A gantry over the gap, carrying the warning
+    for x in (-4.1, -0.9):
+        deco("frame", x - 0.08, x + 0.08, BALCONY, BALCONY + 2.6, -9.38, -9.22, True)
+    deco("hazard", -4.2, -0.8, BALCONY + 2.25, BALCONY + 2.75, -9.36, -9.24)
+    deco("trim", -4.2, -0.8, BALCONY + 2.3, BALCONY + 2.7, -9.4, -9.36)
+    _label(-2.5, BALCONY + 2.5, -9.42, 180, 0.3, WARM, "ONE-WAY DROP", 3.0)
+    _label(-2.5, BALCONY + 2.5, -9.18, 0, 0.3, WARM, "ONE-WAY DROP", 3.0)
     # Launch pads: across the atrium between the balconies, dark red until Reactor power is restored
     for x, z, vz, land in ((13, -29, 24, -7), (-13, -7, -24, -29)):
         deco("hub_accent", x - 1.4, x + 1.4, BALCONY, BALCONY + 0.03, z - 1.4, z + 1.4)
@@ -460,7 +671,7 @@ def _hub():
             kit.state_box(-1, state, light, x - 1.1, x + 1.1, BALCONY + 0.03, BALCONY + 0.06, z - 1.1, z + 1.1)
         kit.chevron("trim", x, z, 0 if vz > 0 else 180, 0.9, BALCONY + 0.075)
         kit.launch_pads.append(((x, BALCONY, z), (0, 11, vz), (x, BALCONY, land)))
-        _label(x, BALCONY + 2.6, -31.45 if vz > 0 else -4.55, 0 if vz > 0 else 180, 0.28, WARM, "LAUNCH PAD")
+        _label(x, BALCONY + 2.6, -31.45 if vz > 0 else -4.55, 0 if vz > 0 else 180, 0.28, WARM, "LAUNCH PAD", 3.0)
     # The plinth and its hologram of the facility
     ngon("frame", 0, -18, 0, 0.3, 3.5, 8, 0, True, True)
     ngon("hub_wall", 0, -18, 0.3, 1.0, 2.8, 8, 0, True, True)
@@ -478,8 +689,8 @@ def _hub():
             obox("pulse_mint", 2.95 * math.cos(a), 3.225, -18 + 2.95 * math.sin(a), 0.18, 0.12, 0.18, 0)
     with kinetic("spin", "powered", (0, 2.42, -18), (0, -1, 0), 0.12):
         ring("pulse_mint", 0, -18, 2.4, 2.44, 0.68, 0.05, 16, 0, skip=(), materials=None)
-    warning_panel(-17.45, -16, 90, 2.0, "SECTOR STATUS", "hub_glow", colour=LAMP)
-    warning_panel(17.45, -16, 270, 2.0, "TRANSIT OFFLINE", "glow_red")
+    warning_panel(-17.45, -16, 90, 2.0, "SECTOR STATUS", "hub_glow", 3.0, colour=LAMP)
+    warning_panel(17.45, -16, 270, 2.0, "TRANSIT OFFLINE", "glow_red", 3.2)
     crate(-12.5, -16.5, 1.5, 1.1, 1.5, 20, "cover")
     crate(10.5, -23.5, 1.5, 1.1, 1.5, -20, "cover")
     growth(2, -6, -14, 1.2, seed=6)
@@ -492,19 +703,19 @@ def _hub():
 def _labs():
     """Research Laboratories: specimen tanks, benches, the third Workshop; north to the Biodome"""
     _room("labs", -54, -30, -16, 8, "RESEARCH LABORATORIES",
-          {"e": [(-11, 5, None)], "n": [(-44, 5, 6)]}, {"ne": 5, "sw": 4}, name_side="w")
+          {"e": [(-11, 5, None)], "n": [(-44, 5, 6)]}, {"ne": 5, "sw": 4}, name_side="w", seed=4)
     for x, z, broken, label in ((-36, 1.5, False, "SUBJECT 01"), (-36, -4.5, True, "SUBJECT 02"),
                                 (-50, -10, True, "SUBJECT 03")):
         tank(x, z, broken, "labs_glow", label)
     lab_table(-49, -2, 0, 4.0, "labs_accent")
     lab_table(-49, 2.5, 0, 3.0, "centre")
     robot_arm(-38, 5, 180, 5.6, 1.8, 1.8, power="faulty", amount=30, phase=120)
-    scratched_warning(-53.45, -7, 90, 2.4, "SUBJECT 03  -  CONTAINMENT FAILED", width=3.0)
+    scratched_warning(-53.45, -7, 90, 2.4, "SUBJECT 03  -  CONTAINMENT FAILED", width=4.6)
     abandoned_cap(-41, -10, 250, "labs_accent")
     growth(1, -44, -12, 1.2, seed=8)
     growth(1, -33, 6, 1.0, seed=9)
     console(-52.9, 4, 90, 2.4, "labs_glow", "steel_cool", low=False)
-    _label(-53.44, 3.3, 4, 90, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
+    _label(-53.44, 3.3, 4, 90, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS", 4.4)
     kit.workshops.append((-50.4, 0, 4))
     _station(CAP_AMPLIFIER, 4, -31, -3, 270, "CAP AMPLIFIER")
     bay(-36, -15.5, 0, "chamber", 4)
@@ -512,6 +723,24 @@ def _labs():
     _hatch(-45, -41, -14, -6, "n", 10, "labs", "TUNNEL 10  /  ENGINEERING")
     _corridor("labs", "x", -30, -18, -14, -8)
     _corridor("labs", "z", 8, 14, -47, -41)
+
+
+def _quest():
+    """Operation: Patient Zero's locations (Manager.CoopQuest.cs): three research logs hidden in a
+    bunk corner, the tunnel under Engineering and on the Biodome's walkway; research terminals in the
+    Labs, by the Reactor and in the Biodome; the containment device in the Labs; the transmission
+    decoder on the Observatory's telescope deck; extraction at the Landing Bay shuttle"""
+    kit.quest.extend((
+        ("log", 32, 0, -54.5, 2),
+        ("log", -43, LOWER, -20, 10),
+        ("log", -51, 2.5, 44.5, 6),
+        ("calibrate", -42, 0, 1, 4),
+        ("calibrate", 55, 0, -6, 5),
+        ("calibrate", -41, 0, 24, 6),
+        ("device", -36, 0, -10, 4),
+        ("decode", 0, 0.75, 13, 12),
+        ("extract", 0, 0, -42.5, 0),
+    ))
 
 
 def _tunnels():
@@ -524,14 +753,37 @@ def _tunnels():
     _gate("z", -10.6, 43, 4, 11, LOWER, HATCH_HEIGHT)
     kit.infected.append((-43, LOWER + kit.SPAWN_LIFT, -28, 10))
     kit.infected.append((43, LOWER + kit.SPAWN_LIFT, -30, 11))
-    _label(-43, LOWER + 2.6, -41.9, 0, 0.24, WARM, "TUNNEL 10")
-    _label(43, LOWER + 2.6, -41.9, 0, 0.24, WARM, "TUNNEL 11  /  REACTOR")
+    # Headers under the slab's edge at the stairs' feet, carrying the tunnel names
+    for x in (-43, 43):
+        deco("frame", x - 2, x + 2, LOWER + 2.35, LOWER + 2.95, -42.05, -41.95, True)
+        glow("glow_warm", x - 2, x + 2, LOWER + 2.31, LOWER + 2.35, -42.05, -41.95)
+    _label(-43, LOWER + 2.65, -41.93, 0, 0.24, WARM, "TUNNEL 10", 3.6)
+    _label(43, LOWER + 2.65, -41.93, 0, 0.24, WARM, "TUNNEL 11  /  REACTOR", 3.6)
+
+
+def _reactor_vent():
+    """The Reactor's core rises through an opening in the roof: a collar round it, lit inside, and
+    heat stacks either side"""
+    x0, x1, z0, z1 = REACTOR_VENT
+    top = 7.25
+    for a0, a1, b0, b1 in ((x0 - 0.5, x1 + 0.5, z0 - 0.5, z0), (x0 - 0.5, x1 + 0.5, z1, z1 + 0.5),
+                           (x0 - 0.5, x0, z0, z1), (x1, x1 + 0.5, z0, z1)):
+        box("reactor_wall", a0, a1, top, top + 0.9, b0, b1, False, True)
+        deco("hazard", a0, a1, top + 0.9, top + 0.98, b0, b1)
+    for a0, a1, b0, b1 in ((x0, x1, z0, z0 + 0.04), (x0, x1, z1 - 0.04, z1), (x0, x0 + 0.04, z0, z1), (x1 - 0.04, x1, z0, z1)):
+        glow("reactor_glow", a0, a1, top + 0.3, top + 0.42, b0, b1)
+    for x, z in ((x0 - 2.5, z0 - 3.0), (x1 + 2.5, z1 + 3.0)):
+        kit.vpipe("reactor_accent", x, z, top, top + 3.5, 0.45)
+        ngon("scorch", x, z, top + 3.5, top + 3.55, 0.38, 8)
+        beacon(x, z, top + 3.55, "glow_red", speed=0.5)
 
 
 def _reactor():
     """The Reactor Core: a pit round the core with three cooling terminals, the power console on the ledge"""
     _room("reactor", 30, 58, -16, 12, "REACTOR CORE",
-          {"w": [(-11, 5, None)], "n": [(44, 5, 7)]}, {"se": 5, "ne": 5}, 7.0, name_side="e")
+          {"w": [(-11, 5, None)], "n": [(44, 5, 7)]}, {"se": 5, "ne": 5}, 7.0, name_side="e",
+          roof_holes=(REACTOR_VENT,), seed=7)
+    _reactor_vent()
     _corridor("reactor", "x", 18, 30, -14, -8)
     _corridor("reactor", "z", 12, 18, 41, 47)
     # The pit: floor, retaining walls under the slab's edge, railings round the ledge, two stairs
@@ -576,7 +828,9 @@ def _reactor():
         lx1, lz1 = L.at(0.55, 0.36)
         for state, light in (("closed", "glow_red"), ("open", "glow_mint")):
             kit.state_box(-2 - i, state, light, lx0, lx1, LOWER + 1.7, LOWER + 1.78, lz0, lz1)
-        L.sign(0, 2.85, 0.1, 0.2, WARM, "COOLING TERMINAL %d" % (i + 1))
+        L.box("trim", -1.35, 1.35, 2.66, 3.06, -0.47, -0.39, False, True)
+        L.glow("glow_warm", -1.3, 1.3, 2.66, 2.7, -0.39, -0.37)
+        L.sign(0, 2.88, -0.37, 0.2, WARM, "COOLING TERMINAL %d" % (i + 1), 2.55)
     # The power console on the west ledge, looking over the pit
     console(31.2, -2, 90, 3.0, "glow_red", "steel", low=False)
     kit.power_console = (33.2, 0, -2)
@@ -584,8 +838,8 @@ def _reactor():
         kit.state_box(-1, state, light, 31.7, 31.78, 2.4, 2.5, -2.8, -0.8)
     kit.state_box(-1, "open", "pulse_mint", cx - 2.0, cx + 2.0, 9.4, 9.5, cz - 2.0, cz + 2.0)
     kit.state_box(-1, "closed", "glow_red", cx - 2.0, cx + 2.0, 9.4, 9.5, cz - 2.0, cz + 2.0)
-    _label(30.56, 3.6, -2, 90, 0.3, WARM, "REACTOR POWER CONTROL")
-    warning_panel(57.45, -8, 270, 2.8, "COOLANT PRESSURE LOW", "glow_warm", colour=WARM)
+    _label(30.56, 3.6, -2, 90, 0.3, WARM, "REACTOR POWER CONTROL", 4.6)
+    warning_panel(57.45, -8, 270, 2.8, "COOLANT PRESSURE LOW", "glow_warm", 4.0, colour=WARM)
     for x, z, bx0, bx1 in ((31.1, -15, 30.5, 31.5), (56.9, 0, 56.5, 57.5)):
         deco("frame", bx0, bx1, 6.45, 6.6, z - 0.3, z + 0.3)
         beacon(x, z, 6.6, "glow_warm", "faulty", 0.7)
@@ -601,7 +855,7 @@ def _biodome():
     """The Biodome: a ring path round the central tree, hydroponic planters and a raised walkway"""
     _room("biodome", -69, -34, 14, 47, "BIODOME",
           {"s": [(-44, 5, None)], "e": [(24, 5, None)]}, {"sw": 6, "se": 6, "ne": 6, "nw": 6}, 7.0,
-          name_side="n", ceiling=False)
+          name_side="n", ceiling=False, roof=False)
     cx, cz = -51.5, 30.5
     ring("walkway", cx, cz, 0.018, 0.032, 9.0, 1.6, 16)
     ring("biodome_glow", cx, cz, 0.02, 0.034, 9.85, 0.08, 16)
@@ -628,15 +882,16 @@ def _biodome():
     stairs("grate", -61, -57, 42, 46.5, 2.5, "+x", trim="biodome_accent")
     stairs("grate", -46, -41, 42, 46.5, 2.5, "-x", trim="biodome_accent")
     railing(-57, 42, -46, 42, 2.5, glow_mat="biodome_glow")
-    # The dome's ribs overhead (no colliders)
-    ring("biodome_accent", cx, cz, 11.0, 11.3, 6.0, 0.35, 16)
-    for k in range(8):
-        a = math.radians(45 * k)
-        r0, r1 = 6.0, 15.5
-        mx, mz = cx + (r0 + r1) / 2 * math.cos(a), cz + (r0 + r1) / 2 * math.sin(a)
-        obox("biodome_accent", mx, 9.2, mz, 0.3, 0.3, r1 - r0, 90 - math.degrees(a))
+    # The glasshouse roof: glazing on the walls with bars under it, and a tall lantern over the tree
+    lantern = (cx - 6.6, cx + 6.6, cz - 6.6, cz + 6.6)
+    _fill("glass", -69.5, -33.5, 13.5, 47.5, 7.0, 7.1, {k: 6.29 for k in ("sw", "se", "ne", "nw")}, (lantern,), True)
+    inner = {k: 5.71 for k in ("sw", "se", "ne", "nw")}
+    _ribs("biodome_accent", -68.5, -34.5, 14.5, 46.5, 6.8, 7.0, inner, (lantern,), 4.4, 0.22, along="z")
+    _ribs("biodome_accent", -68.5, -34.5, 14.5, 46.5, 6.8, 7.0, inner, (lantern,), 4.4, 0.22, along="x")
+    _lantern("glass", *lantern, 7.0, 10.6, "biodome_accent", 3.3)
+    glow("biodome_glow", lantern[0], lantern[1], 10.52, 10.56, cz - 0.08, cz + 0.08)
     console(-56, 15, 0, 2.4, "biodome_glow", "steel_cool", low=False)
-    _label(-56, 3.3, 14.56, 0, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
+    _label(-56, 3.3, 14.56, 0, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS", 4.4)
     kit.workshops.append((-56, 0, 17.5))
     abandoned_cap(-47, 37.5, 60, "biodome_accent")
     growth(1, -60.5, 30, 1.4, seed=12)
@@ -651,8 +906,14 @@ def _observatory():
     the Vault's blast doors"""
     _room("observatory", -14, 14, 2, 30, "OBSERVATORY",
           {"s": [(0, 5, None)], "w": [(24, 5, 8)], "e": [(24, 5, 13)], "n": [(0, 6, 9)]},
-          {"sw": 5, "se": 5}, 8.0, name_side="s", ceiling=False)
+          {"sw": 5, "se": 5}, 8.0, name_side="s", ceiling=False, roof=False)
     cx, cz = 0, 16
+    # The roof, open over the telescope deck under a glazed lantern: the panoramic sky view
+    lantern = (cx - 9.5, cx + 9.5, cz - 9.5, cz + 9.5)
+    _fill("ceiling", -14.5, 14.5, 1.5, 30.5, 8.0, 8.25, {"sw": 5.29, "se": 5.29}, (lantern,), True)
+    _fill("roof", -14.5, 14.5, 1.5, 30.5, 8.25, 8.27, {"sw": 5.29, "se": 5.29}, (lantern,))
+    _lantern("glass", *lantern, 8.0, 10.4, "observatory_accent", 3.2)
+    _rooftop(-14, 14, 26, 30, 8.27, 8, ((-4, 4, 25, 31),))
     for apothem, y in ((6.5, 0.25), (5.0, 0.5), (3.5, 0.75)):
         ngon("observatory_wall", cx, cz, y - 0.25, y, apothem, 8, 0, True, True)
         ring("observatory_glow", cx, cz, y - 0.02, y + 0.005, apothem - 0.06, 0.08, 8)
@@ -677,11 +938,11 @@ def _observatory():
     L = kit.Local(12.9, 12, 270)
     for sx in (-1, 1):
         L.glow("station_pulse_%d" % OVERCHARGER, sx * 1.58 - 0.05, sx * 1.58 + 0.05, 0.1, 2.6, -0.42, -0.3)
-    _label(13.44, 3.5, 12, 270, 0.3, LAMP, "WEAPON OVERCHARGER")
+    _label(13.44, 3.5, 12, 270, 0.3, LAMP, "WEAPON OVERCHARGER", 4.2)
     hx, hz = L.at(0, 0.4)
     kit.stations.append((OVERCHARGER, 12, (10.4, 0, 12), (hx, 2.95, hz)))
     stripes("x", -3, 3, 28.6, 29.4, 0.018, 0.03)
-    _label(0, 5.4, 29.44, 180, 0.4, RED_TEXT, "CONTAINMENT VAULT  /  PATIENT ZERO")
+    _label(0, 5.4, 29.44, 180, 0.4, RED_TEXT, "CONTAINMENT VAULT  /  PATIENT ZERO", 8.0)
     growth(2, -9, 8, 1.1, seed=14)
     growth(2, 8, 24, 1.0, seed=15)
     kit.infected.extend(((-5, kit.SPAWN_LIFT, 6, 12), (-10, kit.SPAWN_LIFT, 19, 8), (10, kit.SPAWN_LIFT, 26, 13)))
@@ -690,7 +951,7 @@ def _observatory():
 def _cargo_yard():
     """The External Cargo Yard: two container islands make a figure eight; arc traps in each lane"""
     _room("cargo", 30, 69.5, 18, 59.5, "EXTERNAL CARGO YARD",
-          {"s": [(44, 5, None)], "w": [(24, 5, None)]}, skip=("n", "e"), name_side="w", ceiling=False)
+          {"s": [(44, 5, None)], "w": [(24, 5, None)]}, skip=("n", "e"), name_side="w", ceiling=False, roof=False)
     for z0, z1, x0, x1 in ((59, 60, 30, 70), ):
         box("cargo_wall", x0, x1, 0, 1.2, z0, z1)
         collider_only(x0, x1, 1.2, 6, z0, z1)
@@ -707,7 +968,7 @@ def _cargo_yard():
             m = ("cargo_accent", "cargo_wall", "ochre", "steel_cool")[(i + int(x0)) % 4]
             box(m, x0 + 0.05, x1 - 0.05, 0, 2.8, z0 + 0.05, z1 - 0.05, True, True)
             for x in (x0 + 0.05, x1 - 0.05):
-                deco("trim", x - 0.06, x + 0.06, 0, 2.8, z0 + 0.05, z1 - 0.05)
+                deco("trim", x - 0.06, x + 0.06, 0, 2.79, z0 + 0.05, z1 - 0.05)
             for k in (2, 4, 6):
                 deco("trim", x0 + k - 0.03, x0 + k + 0.03, 0.2, 2.6, z0, z0 + 0.08)
             if i in (1, 2):
@@ -715,7 +976,7 @@ def _cargo_yard():
     for (x, z), phase in zip(((34, 35), (49, 35), (65, 35)), (0, 106, 213)):
         deco("hazard", x - 2, x + 2, 0.008, 0.035, z - 2, z + 2)
         glow("cargo_glow", x - 1.4, x + 1.4, 0.036, 0.055, z - 1.4, z + 1.4)
-        _label(x, 2.6, z - 2.0, 180, 0.24, WARM, "POWERED ARC GRID")
+        sign_post(x, z - 2.6, 180, "POWERED ARC GRID")
         kit.traps.append(((x, 0.9, z), (4, 1.8, 4), phase, False, 7))
     # A gantry crane across the yard
     for x in (33, 66.5):
@@ -766,18 +1027,79 @@ def _vault():
     floating_debris(cx, cz, 5.6, 8.5, 10, seed=3)
     for k in range(4):
         a = math.radians(45 + 90 * k)
-        beacon(cx + 15 * math.cos(a), cz + 15 * math.sin(a), 6.0, "glow_red", speed=0.35 + 0.05 * k)
+        # Beacons on brackets just under the roof
+        bx, bz = cx + 13.4 * math.cos(a), cz + 13.4 * math.sin(a)
+        obox("frame", cx + 13.95 * math.cos(a), 5.29, cz + 13.95 * math.sin(a), 0.25, 0.12, 1.2, 90 - math.degrees(a))
+        beacon(bx, bz, 5.35, "glow_red", speed=0.35 + 0.05 * k)
     growth(1, -5, 49, 1.4, LOWER, seed=18)
     growth(1, 7, 39, 1.2, LOWER, seed=19)
     growth(1, -12.8, 45, 1.0, 0.015, seed=20)
     for k in range(4):
         a = math.radians(45 + 90 * k)
-        obox("frame", cx + 10 * math.cos(a), 7.2, cz + 10 * math.sin(a), 0.3, 0.3, 9, 90 - math.degrees(a))
-    warning_panel(0, 59.5, 180, 2.0, "CONTAINMENT BREACH")
+        obox("frame", cx + 7.6 * math.cos(a), 7.2, cz + 7.6 * math.sin(a), 0.3, 0.3, 3.4, 90 - math.degrees(a))
+    # The containment cap: a roof ring on the wall, a drum and a sealed cap with red seams
+    ring("ceiling", cx, cz, 6.0, 6.3, 12.5, 6.0, 16, 0, True, False)
+    ring("roof", cx, cz, 6.3, 6.32, 12.5, 6.0, 16)
+    ring("vault_wall", cx, cz, 6.0, 11.2, 9.25, 0.5, 16, 0, True, False)
+    ngon("vault_wall", cx, cz, 11.2, 11.5, 9.5, 16, 0, True, False)
+    for y in (7.4, 9.4):
+        ring("glow_red", cx, cz, y, y + 0.08, 8.98, 0.04, 16)
+    ring("vault_accent", cx, cz, 11.5, 11.6, 7.0, 1.0, 16)
+    ring("glow_red", cx, cz, 11.6, 11.63, 5.2, 0.12, 16)
+    ring("glow_red", cx, cz, 11.1, 11.2, 6.0, 0.2, 16)
+    warning_panel(0, 59.5, 180, 2.0, "CONTAINMENT BREACH", width=3.8)
     kit.arena.append((cx, LOWER, cz - 1))
     kit.infected.extend(((-6, LOWER + kit.SPAWN_LIFT, 40, 9), (6, LOWER + kit.SPAWN_LIFT, 40, 9)))
 
 
+
+
+def _exterior():
+    """Outside the buildings, seen from the Cargo Yard, the skybridges and the map camera: solar
+    fields, a comms mast, a fuel tank farm and a spare landing pad between the wings, a coolant
+    line from the Reactor and boulders (no colliders; none of it is reachable)"""
+    for x in (-63.5, -54.0):
+        for z in (-55, -49, -43, -37, -31, -25):
+            solar_array(x, z, 0)
+    for x in (56.5, 65.5):
+        for z in (-55, -49, -43, -37, -31, -25):
+            solar_array(x, z, 0)
+    comms_mast(-24, 10)
+    # A drone landing pad between Engineering and the Labs
+    ngon("pad", -38, -28, 0, 0.06, 4.2, 8, 22.5)
+    ring("glow_mint", -38, -28, 0.06, 0.08, 3.9, 0.12, 8, 22.5)
+    for k in range(4):
+        kit.chevron("hazard", -38 + 2.2 * math.cos(math.radians(90 * k)), -28 + 2.2 * math.sin(math.radians(90 * k)),
+                    90 * k, 0.6, 0.07)
+    for k in range(8):
+        a = math.radians(22.5 + 45 * k)
+        ngon("glow_warm", -38 + 4.6 * math.cos(a), -28 + 4.6 * math.sin(a), 0, 0.25, 0.12, 8)
+    # Fuel tanks between Crew Quarters and the Reactor
+    for x, z, r, h in ((36, -30, 1.6, 4.2), (40.5, -30, 1.6, 4.2), (38.2, -25.5, 1.3, 3.4), (44, -24, 1.0, 2.6)):
+        ngon("frame", x, z, 0, 0.4, r + 0.25, 8, 22.5, False, True)
+        ngon("hull", x, z, 0.4, h, r, 8, 22.5, False, True)
+        ngon("hull", x, z, h, h + 0.35, r * 0.7, 8, 22.5, False, True)
+        for y in (1.4, h - 0.8):
+            ngon("hazard", x, z, y, y + 0.2, r + 0.03, 8, 22.5)
+        glow("glow_red", x - 0.1, x + 0.1, h + 0.35, h + 0.45, z - 0.1, z + 0.1)
+    kit.pipe("steel_cool", "x", 36, 40.5, -30, 2.6, 0.22)
+    kit.pipe("steel_cool", "z", -57.0, -16.8, 51, 0.6, 0.32)
+    for z in range(-56, -17, 4):
+        deco("frame", 50.75, 51.25, 0, 0.3, z - 0.15, z + 0.15)
+    for x, z, size, seed in ((-66, -12, 1.4, 1), (-60, -3, 0.9, 2), (-65, 7, 1.1, 3), (-25, 40, 1.6, 4),
+                             (-29, 52, 1.0, 5), (-20, 56, 0.8, 6), (-27, 30, 0.7, 7), (64, -1, 1.3, 8),
+                             (62, 13, 0.9, 9), (24, 12, 1.0, 10), (19, 2, 0.7, 11), (-36, -20, 0.8, 12)):
+        rock(x, z, size, seed)
+    # An abandoned rover by the Vault, half buried
+    L = kit.Local(-23, 47, 25)
+    L.box("hull", -1.4, 1.4, 0.5, 1.4, -2.2, 2.2, False, True)
+    L.box("dark_glass", -1.2, 1.2, 1.4, 2.0, -0.4, 1.4, False, True)
+    L.box("frame", -1.25, 1.25, 2.0, 2.1, -0.5, 1.5)
+    for sx in (-1, 1):
+        for sz in (-1.5, 1.5):
+            L.box("trim", sx * 1.4, sx * 1.75, 0, 0.9, sz - 0.45, sz + 0.45, False, True)
+    L.glow("glow_red", -0.9, 0.9, 1.0, 1.1, 2.2, 2.24)
+    debris(-21, 44, 21, "hull", 4, 1.6)
 
 
 def layout(door_definitions):
@@ -787,7 +1109,7 @@ def layout(door_definitions):
     door_effects.update({door_id: effect for door_id, (_, effect, _) in door_definitions.items()})
 
     for x0, x1, z0, z1 in _rects_minus(-X_HALF - 1, X_HALF + 1, -Z_HALF - 1, Z_HALF + 1, HOLES):
-        box("floor", x0, x1, -1, 0, z0, z1)
+        box("regolith", x0, x1, -1, 0, z0, z1)
 
     _landing_bay()
     _workshop()
@@ -800,3 +1122,5 @@ def layout(door_definitions):
     _observatory()
     _cargo_yard()
     _vault()
+    _exterior()
+    _quest()

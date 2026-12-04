@@ -53,7 +53,7 @@ public class MenuRulesTests
     public void NextCosmeticUnlockLevel_IsTheSoonestHatOrFace()
     {
         Assert.AreEqual(1, MenuRules.NextCosmeticUnlockLevel(0));
-        Assert.AreEqual(Hats.UnlockLevel(Hats.Count - 1), MenuRules.NextCosmeticUnlockLevel(Hats.UnlockLevel(Hats.Count - 1) - 1));
+        Assert.AreEqual(Hats.UnlockLevel(Hats.GoldenCap), MenuRules.NextCosmeticUnlockLevel(Hats.UnlockLevel(Hats.GoldenCap) - 1));
         Assert.AreEqual(-1, MenuRules.NextCosmeticUnlockLevel(1000));
     }
 

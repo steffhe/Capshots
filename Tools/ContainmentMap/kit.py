@@ -34,6 +34,7 @@ launch_pads = []         # (position, velocity, landing): deterministic Outbreak
 traps = []               # (center, size, phase offset ticks, paid only, door id): power-gated arc-floor hazards
 stations = []            # (CoopMod kind, door id, interaction (x, y, z), emblem (x, y, z)): Outbreak machines
 arena = []          # [(x, y, z)]: where Patient Zero lands
+quest = []          # (kind, x, y, z, door id): main-quest locations ("log", "calibrate", "device", "decode", "extract")
 kinetics = []       # (id, motion, power, pivot (x, y, z), axis (x, y, z), speed, amount, phase): moving prop groups
 parts = []          # (group id, Box): boxes that move with a kinetic group (never colliders)
 zones = []          # (name, (x0, x1, y0, y1, z0, z1), ambient rgb, fog rgb, fog density, sound, dark before power)
@@ -172,7 +173,31 @@ def clear_rect(x0, x1, z0, z1):
     CLEAR.append((min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1)))
 
 
-def sign(x, y, z, yaw, height, colour, text):
+# Advance widths of the world font (Barlow Medium, UITheme.SetWorldFont) in ems; OfficeMap sets a
+# sign's font size so one em is 1.3 times the sign's height
+ADVANCE = {
+    'A': .63, 'B': .624, 'C': .607, 'D': .618, 'E': .598, 'F': .565, 'G': .613, 'H': .645, 'I': .26, 'J': .579,
+    'K': .616, 'L': .57, 'M': .715, 'N': .673, 'O': .622, 'P': .593, 'Q': .582, 'R': .613, 'S': .588, 'T': .574,
+    'U': .641, 'V': .601, 'W': .878, 'X': .604, 'Y': .585, 'Z': .551, '0': .566, '1': .352, '2': .544, '3': .524,
+    '4': .57, '5': .523, '6': .523, '7': .481, '8': .527, '9': .525, ' ': .2, '/': .426, '-': .4, '.': .275,
+    '+': .495, ':': .348, "'": .145, '!': .328, ',': .264,
+}
+SIGN_EM = 1.3
+MIN_SIGN = 0.12
+sign_problems = []
+
+
+def text_width(text, height):
+    """How wide a sign's text is drawn, in metres"""
+    return sum(ADVANCE.get(c, 0.65) for c in text) * SIGN_EM * height
+
+
+def sign(x, y, z, yaw, height, colour, text, width=None):
+    """Text at (x, y, z) facing along yaw. width: the space it's on; the text shrinks to fit inside it"""
+    if width is not None:
+        height = min(height, 0.94 * width / max(0.01, text_width(text, 1.0)))
+        if height < MIN_SIGN:
+            sign_problems.append("sign %r doesn't fit in %s m" % (text, f(width)))
     signs.append((x, y, z, yaw, height, colour, text))
 
 
@@ -202,10 +227,10 @@ class Local:
         x, z = self.at(lx, lz)
         return ngon(material, x, z, self.y + y0, self.y + y1, apothem, n, rot + self.yaw, solid, shadows)
 
-    def sign(self, lx, y, lz, height, colour, text):
-        """Text on a face looking along local +z (read from in front)"""
+    def sign(self, lx, y, lz, height, colour, text, width=None):
+        """Text on a face looking along local +z (read from in front), shrunk to fit width"""
         x, z = self.at(lx, lz)
-        sign(x, self.y + y, z, self.yaw + 180.0, height, colour, text)
+        sign(x, self.y + y, z, self.yaw + 180.0, height, colour, text, width)
 
 
 def ngon(material, cx, cz, y0, y1, apothem, n=8, rot=0.0, solid=False, shadows=False):
@@ -356,7 +381,8 @@ def column(material, x, z, y0, y1, half=0.4, base="trim", cap="trim", solid=True
     """An n-sided column with a wider foot and capital"""
     ngon(material, x, z, y0, y1, half, n, 0, solid, True)
     ngon(base, x, z, y0, y0 + 0.35, half + 0.12, n)
-    ngon(cap, x, z, y1 - 0.3, y1, half + 0.1, n)
+    # The capital stands a little proud of the shaft, so their tops never share a plane
+    ngon(cap, x, z, y1 - 0.3, y1 + 0.02, half + 0.1, n)
 
 
 def stripes(axis, a0, a1, fixed0, fixed1, y0, y1, mats=("hazard", "trim"), width=0.4):

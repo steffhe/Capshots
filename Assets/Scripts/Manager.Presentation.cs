@@ -223,7 +223,7 @@ public partial class Manager
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
-        float replayLength = clip != null ? KillReplayClip.FinalDuration - clip.FinalStart : 0f;
+        float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayTime);
         if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
@@ -387,6 +387,12 @@ public partial class Manager
             kicker = "OUTBREAK";
             title = won ? "VICTORY" : "DEFEAT";
             color = won ? win : lose;
+            if (CoopExtracted)
+            {
+                title = "EXTRACTED";
+                subtitle = $"OPERATION: PATIENT ZERO COMPLETE  ·  WAVE {OutbreakWave}";
+                return;
+            }
             if (OutbreakEndless)
             {
                 title = "ENDLESS";

@@ -1,8 +1,10 @@
 // Dedicated Outbreak enemy: the host simulates distinct infected attacks in network ticks, including
-// Patient Zero's two-phase boss attacks and breakable armour, Overloader blasts (chain reactions
-// included), Corruptor shields and the attackers' upgrades. Clients interpolate its
-// NetworkTransform and build the familiar drone and cap locally, made broken and twitching by
-// InfectedLook (cosmetic, per peer).
+// Patient Zero's two-phase boss attacks and breakable armour, the main quest's four-phase Patient Zero
+// (Armored with summons, Overload behind its energy nodes, Exposed cap, Final breach that only a
+// capshot finishes) and its stationary energy nodes, Overloader blasts (chain reactions included),
+// Corruptor shields and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
+// familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
+// InfectedLook (cosmetic, per peer); a quest boss finished by a capshot tumbles in slow motion.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -36,11 +38,25 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Networked] public int PlateHealth { get; set; }
     // Inside a living Corruptor's field: takes less damage and moves faster (set by the host)
     [Networked] public NetworkBool Shielded { get; set; }
+    // The main quest's Patient Zero (Manager.CoopQuest.cs) and its phase (1-4, InfectedRules.NextQuestBossPhase)
+    [Networked] public NetworkBool QuestBoss { get; set; }
+    [Networked] public byte BossPhase { get; set; }
+    [Networked] private TickTimer SummonTimer { get; set; }
+    // Overload can't end before its nodes have had a tick to appear
+    [Networked] private TickTimer PhaseGrace { get; set; }
+    // A glitch dash (InfectedRules.TryDash): the tell, then the burst along MoveDirection. Not carried
+    // through host migration (a restored infected starts without one).
+    [Networked] public InfectedMove Move { get; set; }
+    [Networked] private TickTimer MoveTimer { get; set; }
+    [Networked] private Vector3 MoveDirection { get; set; }
 
     public bool IsDead => Object == null || !Object.IsValid || Health <= 0;
     public bool IsProtected => false;
     public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty);
     private bool IsBoss => Kind == InfectedKind.PatientZero;
+    private bool IsNode => Kind == InfectedKind.EnergyNode;
+    private Renderer nodeGlow;
+    private int shownPhase;
     private readonly List<Renderer> bossPlates = new List<Renderer>();
     private int shownPlates = -1;
     private LineRenderer shieldRing;
@@ -58,11 +74,18 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private MaterialPropertyBlock corruptionBlock;
     private bool shownTelegraph;
     private Player target;
-    private readonly NavMeshPath path = new NavMeshPath();
+    private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
     private int corner;
     private TickTimer decisionTimer;
     private TickTimer strandedTimer;
+    // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
+    // its stutter-steps (the next one, the freeze, the lurch after it)
+    private TickTimer dashCooldown, stutterNext, stutterHold, stutterBurst;
+    private float dashSeconds;
+    // Everyone: the move and telegraph last shown, for their one-off effects and sounds
+    private InfectedMove shownMove;
+    private bool heardTelegraph;
     private Vector3 lastPosition;
     private float verticalSpeed;
     private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
@@ -80,9 +103,18 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             decisionTimer = TickTimer.CreateFromSeconds(Runner, (Object.Id.Raw % 10) * Runner.DeltaTime);
             strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
             lastPosition = transform.position;
+            // Out of step with each other from the start
+            dashCooldown = TickTimer.CreateFromSeconds(Runner, 2f + (Object.Id.Raw % 7) * 0.6f);
+            stutterNext = TickTimer.CreateFromSeconds(Runner, 1.5f + (Object.Id.Raw % 5) * 0.7f);
         }
         shell = transform.Find("Body");
         head = transform.Find("Head");
+        if (IsNode)
+        {
+            BuildEnergyNode();
+            WarpFlash.Spawn(transform.position, AccentColor(Kind), true);
+            return;
+        }
         if (IsBoss) ResizeBoss();
         ApplyVisualShape();
         Color accent = AccentColor(Kind);
@@ -103,6 +135,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     public override void Render()
     {
+        if (IsNode)
+        {
+            RenderEnergyNode();
+            return;
+        }
         if (drone == null) return;
         Color accent = AccentColor(Kind);
         // Shielded by a Corruptor: tinted towards its green
@@ -115,7 +152,45 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         UpdateAttackWarning(accent);
         UpdateShieldRing();
         if (IsBoss) UpdateBossPlates();
-        if (look != null) look.SetState(accent, Telegraphing, (float)Health / Mathf.Max(1, CombatMaxHealth));
+        if (QuestBoss && BossPhase != shownPhase) ShowBossPhase();
+        RenderMoveAndVoice(accent);
+        float progress = 0f;
+        if (Telegraphing)
+        {
+            float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty)
+                * (QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f);
+            progress = 1f - Mathf.Clamp01((AttackTimer.RemainingTime(Runner) ?? 0f) / Mathf.Max(0.01f, duration));
+        }
+        if (look != null) look.SetState(accent, Telegraphing, (float)Health / Mathf.Max(1, CombatMaxHealth), progress, Move);
+    }
+
+    // Everyone, cosmetic: a screech as an attack winds up, and the dash's glitch: a tear in the air
+    // where it vanishes and where it lands, with a crackle (only near the camera)
+    private void RenderMoveAndVoice(Color accent)
+    {
+        Camera view = Camera.main;
+        bool near = view != null && (view.transform.position - transform.position).sqrMagnitude < 40f * 40f;
+        float pitch = Kind == InfectedKind.Brute ? 0.7f : Kind == InfectedKind.Rusher ? 1.3f : Kind == InfectedKind.Sentinel ? 1.15f
+            : IsBoss ? 0.55f : Kind == InfectedKind.Overloader ? 1.45f : 1f;
+        bool telegraph = Telegraphing;
+        if (telegraph && !heardTelegraph && near)
+            GameSfx.PlayAt(GameSfx.InfectedScreech, transform.position + Vector3.up, IsBoss ? 0.5f : 0.3f, 35f, pitch * Random.Range(0.93f, 1.07f));
+        heardTelegraph = telegraph;
+        InfectedMove move = Move;
+        if (move == shownMove) return;
+        if (near)
+        {
+            if (move == InfectedMove.Tell)
+                GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 30f, pitch * 1.2f);
+            else if (move == InfectedMove.Dash)
+            {
+                WarpFlash.Spawn(transform.position, accent, false);
+                GameSfx.PlayAt(GameSfx.InfectedBlink, transform.position + Vector3.up, 0.4f, 35f, pitch);
+            }
+            else if (shownMove == InfectedMove.Dash)
+                WarpFlash.Spawn(transform.position, accent, true);
+        }
+        shownMove = move;
     }
 
     public override void FixedUpdateNetwork()
@@ -129,6 +204,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Runner.Despawn(Object);
             return;
         }
+        // Energy nodes just stand there until they're destroyed
+        if (IsNode) return;
 
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         int wave = CurrentWave;
@@ -139,13 +216,24 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Shielded = Kind != InfectedKind.Corruptor && InCorruptorField();
             target = NearestSurvivor();
             corners = null;
-            if (target != null && BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path, out _))
+            if (target != null && BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path ??= new NavMeshPath(), out _))
+            {
+                corners = path.corners;
+                corner = corners.Length > 1 ? 1 : 0;
+            }
+            else if (target == null && match.CoopOverrun && BotNavigation.FindPath(transform.position, match.CoopFallPosition, path ??= new NavMeshPath(), out _))
             {
                 corners = path.corners;
                 corner = corners.Length > 1 ? 1 : 0;
             }
         }
-        if (target == null || target.IsDead || target.IsDowned) return;
+        if (QuestBoss) TickQuestBoss(match);
+        if (target == null || target.IsDead || target.IsDowned)
+        {
+            if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
+            if (target == null && match.CoopOverrun) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty));
+            return;
+        }
 
         Vector3 delta = target.transform.position - transform.position;
         Vector3 flat = Vector3.ProjectOnPlane(delta, Vector3.up);
@@ -153,15 +241,24 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat);
         InfectedAttack bossChoice = InfectedAttack.Shockwave;
         bool inRange = IsBoss
-            ? InfectedRules.BossAttack((float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
+            ? QuestBoss
+                ? InfectedRules.QuestBossAttack(BossPhase, distance, out bossChoice)
+                : InfectedRules.BossAttack((float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
             : distance <= definition.AttackRange && distance >= definition.MinimumRange;
         bool visible = inRange && HasLineOfSight(target);
         bool canAttack = inRange && visible;
         bool support = definition.Attack == InfectedAttack.Support;
         bool isRanged = !IsBoss && (definition.Attack == InfectedAttack.Ranged || support);
         float speed = InfectedRules.Speed(Kind, wave, difficulty);
-        if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
+        float tempo = QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f;
+        if (QuestBoss) speed *= InfectedRules.QuestBossSpeedScale(BossPhase);
+        else if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
         if (Shielded) speed *= InfectedRules.ShieldedSpeedScale;
+
+        // A glitch dash holds it (the tell) or carries it (the burst) instead of walking or attacking
+        Vector3 dashMove = Vector3.zero;
+        bool dashing = !IsBoss && TickDash(flat, distance, difficulty, wave, out dashMove);
+        if (dashing) canAttack = false;
 
         if (Telegraphing)
         {
@@ -173,7 +270,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (AttackTimer.Expired(Runner))
             {
                 Telegraphing = false;
-                AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.RecoverySeconds(Kind, wave, difficulty));
+                AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.RecoverySeconds(Kind, wave, difficulty) * tempo);
                 ResolveAttack(definition, wave, difficulty);
             }
         }
@@ -182,11 +279,15 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Telegraphing = true;
             if (IsBoss) BossAttack = bossChoice;
             TelegraphTargetPosition = target.transform.position;
-            AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.TelegraphSeconds(Kind, wave, difficulty));
+            AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.TelegraphSeconds(Kind, wave, difficulty) * tempo);
         }
 
         Vector3 movement = Vector3.zero;
-        if (Telegraphing && definition.Attack == InfectedAttack.Lunge)
+        if (dashing)
+        {
+            movement = dashMove;
+        }
+        else if (Telegraphing && definition.Attack == InfectedAttack.Lunge)
         {
             movement = flat.normalized * InfectedRules.LungeSpeed(Kind, wave, difficulty);
         }
@@ -214,14 +315,23 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             }
             if (movement == Vector3.zero && !(isRanged && distance <= definition.AttackRange && visible)
                 && !(support && distance >= definition.MinimumRange && distance <= definition.MinimumRange + 5f))
-                movement = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).normalized * speed;
+            {
+                Vector3 heading = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).normalized;
+                // Weaving while closing in on open ground (not round corners or right on top of you)
+                float weave = InfectedRules.Weave(Kind, Runner.Tick.Raw * Runner.DeltaTime, (Object.Id.Raw % 10) * 0.1f);
+                if (weave != 0f && distance > 4f && Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).sqrMagnitude > 6f)
+                    heading = (heading + Vector3.Cross(Vector3.up, heading) * weave).normalized;
+                movement = heading * speed * StutterScale(InfectedRules.StutterInterval(Kind));
+            }
         }
         verticalSpeed = controller.isGrounded ? -2f : Mathf.Max(-30f, verticalSpeed - 22f * Runner.DeltaTime);
+        if (!dashing && !IsBoss) movement += Separation();
         controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime);
         PushVelocity = Vector3.MoveTowards(PushVelocity, Vector3.zero, 25f * Runner.DeltaTime);
 
         // Recycle unreachable enemies without paying a kill, so a trapped spawn cannot stall a wave.
-        if (strandedTimer.Expired(Runner))
+        // The quest's Patient Zero stays: it holds still on purpose while overloaded.
+        if (!QuestBoss && strandedTimer.Expired(Runner))
         {
             if (!canAttack && (transform.position - lastPosition).sqrMagnitude < 1f)
             {
@@ -232,6 +342,134 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             lastPosition = transform.position;
             strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
         }
+    }
+
+    // Host: the glitch dash. Holds still through the tell, then bursts along a straight line it checked
+    // was walkable (no blinking through walls or off ledges); starts one when the target is in the
+    // kind's range and in sight. True while it's telling or dashing; move is the dash's velocity.
+    private bool TickDash(Vector3 flat, float distance, CoopDifficulty difficulty, int wave, out Vector3 move)
+    {
+        move = Vector3.zero;
+        if (!InfectedRules.TryDash(Kind, out DashDefinition dash))
+        {
+            Move = InfectedMove.None;
+            return false;
+        }
+        if (Move == InfectedMove.Tell)
+        {
+            if (!MoveTimer.Expired(Runner)) return true;
+            Move = InfectedMove.Dash;
+            MoveTimer = TickTimer.CreateFromSeconds(Runner, dashSeconds);
+        }
+        if (Move == InfectedMove.Dash)
+        {
+            if (!MoveTimer.Expired(Runner))
+            {
+                move = MoveDirection * dash.Speed;
+                return true;
+            }
+            Move = InfectedMove.None;
+            dashCooldown = TickTimer.CreateFromSeconds(Runner, InfectedRules.DashCooldown(dash, difficulty) * (0.8f + ((Runner.Tick.Raw + Object.Id.Raw) % 5) * 0.1f));
+            return false;
+        }
+        if (Telegraphing || wave < dash.UnlockWave || !dashCooldown.ExpiredOrNotRunning(Runner)) return false;
+        if (distance < dash.MinRange || distance > dash.MaxRange || flat.sqrMagnitude < 0.01f || !HasLineOfSight(target)) return false;
+        float seconds = InfectedRules.DashSeconds(dash, distance);
+        if (seconds < 0.08f) return false;
+        Vector3 toward = flat.normalized;
+        Vector3 direction = toward;
+        Vector3 from = transform.position;
+        bool clear;
+        if (dash.Away)
+        {
+            // Back and to one side, or the other if that's blocked
+            float side = (Object.Id.Raw + Runner.Tick.Raw / 40) % 2 == 0 ? 1f : -1f;
+            direction = Quaternion.Euler(0f, side * 55f, 0f) * -toward;
+            clear = BotNavigation.CanWalkStraight(from, from + direction * dash.Speed * seconds);
+            if (!clear)
+            {
+                direction = Quaternion.Euler(0f, -side * 55f, 0f) * -toward;
+                clear = BotNavigation.CanWalkStraight(from, from + direction * dash.Speed * seconds);
+            }
+        }
+        else clear = BotNavigation.CanWalkStraight(from, from + direction * dash.Speed * seconds);
+        if (!clear)
+        {
+            dashCooldown = TickTimer.CreateFromSeconds(Runner, 1f);
+            return false;
+        }
+        Move = InfectedMove.Tell;
+        MoveDirection = direction;
+        dashSeconds = seconds;
+        MoveTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.DashTell(dash, difficulty));
+        return true;
+    }
+
+    // Host: the squad is overrun. Crowd round where the last survivor fell, each at its own distance,
+    // facing the body (the death cameras are watching)
+    private void Swarm(Vector3 point, float speed)
+    {
+        Vector3 goal = point;
+        if (corners != null && corners.Length > 0)
+        {
+            while (corner < corners.Length - 1 && Vector3.ProjectOnPlane(corners[corner] - transform.position, Vector3.up).sqrMagnitude < 0.5f)
+                corner++;
+            goal = corners[corner];
+        }
+        Vector3 toBody = Vector3.ProjectOnPlane(point - transform.position, Vector3.up);
+        float ring = (IsBoss ? 3.2f : 1.3f) + (Object.Id.Raw % 4) * 0.4f;
+        Vector3 movement = Vector3.zero;
+        if (toBody.magnitude > ring)
+        {
+            Vector3 heading = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up);
+            if (heading.sqrMagnitude > 0.01f) movement = heading.normalized * speed;
+        }
+        if (toBody.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(toBody);
+        if (!IsBoss) movement += Separation();
+        verticalSpeed = controller.isGrounded ? -2f : Mathf.Max(-30f, verticalSpeed - 22f * Runner.DeltaTime);
+        controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime);
+        PushVelocity = Vector3.MoveTowards(PushVelocity, Vector3.zero, 25f * Runner.DeltaTime);
+    }
+
+    // Host: steering apart from other infected that overlap it (their bodies don't collide with each
+    // other), harder the deeper the overlap; two in the very same spot part along an id-based direction
+    private const float SeparationSpeed = 4.5f;
+
+    private Vector3 Separation()
+    {
+        Vector3 push = Vector3.zero;
+        float radius = SpacingRadius;
+        foreach (InfectedDrone other in All)
+        {
+            if (other == this || other == null || other.IsDead || other.controller == null) continue;
+            Vector3 away = Vector3.ProjectOnPlane(transform.position - other.transform.position, Vector3.up);
+            float spacing = radius + other.SpacingRadius;
+            float distance = away.magnitude;
+            if (distance >= spacing || Mathf.Abs(transform.position.y - other.transform.position.y) > 2f) continue;
+            if (distance < 0.01f) away = Quaternion.Euler(0f, (Object.Id.Raw * 47) % 360, 0f) * Vector3.forward;
+            push += away.normalized * ((spacing - distance) / spacing);
+        }
+        return push.sqrMagnitude > 1f ? push.normalized * SeparationSpeed : push * SeparationSpeed;
+    }
+
+    private float SpacingRadius => controller.radius * transform.lossyScale.x + 0.05f;
+
+    // Host: the speed share for a stutter-step right now (0 frozen, more in the lurch after, else 1)
+    private float StutterScale(float interval)
+    {
+        if (interval <= 0f) return 1f;
+        if (stutterHold.IsRunning)
+        {
+            if (!stutterHold.Expired(Runner)) return 0f;
+            stutterHold = TickTimer.None;
+            stutterBurst = TickTimer.CreateFromSeconds(Runner, InfectedRules.StutterBurstSeconds);
+        }
+        if (stutterBurst.IsRunning && !stutterBurst.Expired(Runner)) return InfectedRules.StutterBurstScale;
+        if (!stutterNext.ExpiredOrNotRunning(Runner)) return 1f;
+        float jitter = ((Object.Id.Raw * 31 + Runner.Tick.Raw) % 100) / 100f;
+        stutterHold = TickTimer.CreateFromSeconds(Runner, InfectedRules.StutterSeconds);
+        stutterNext = TickTimer.CreateFromSeconds(Runner, interval * (0.7f + 0.6f * jitter));
+        return 0f;
     }
 
     private Player NearestSurvivor()
@@ -247,6 +485,107 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             nearest = player;
         }
         return nearest;
+    }
+
+    // Host, every tick of the quest boss: moves through its phases (Overload calls up the energy
+    // nodes; Exposed sheds the armour), stays shielded while overloaded, and summons infected in the
+    // Armored and Final breach phases
+    private void TickQuestBoss(Manager match)
+    {
+        if (BossPhase == 0) BossPhase = 1;
+        bool overloadSettling = BossPhase == 2 && !PhaseGrace.ExpiredOrNotRunning(Runner);
+        byte next = overloadSettling ? BossPhase : InfectedRules.NextQuestBossPhase(BossPhase, Health, CombatMaxHealth, LivingNodes());
+        if (next != BossPhase)
+        {
+            BossPhase = next;
+            Telegraphing = false;
+            AttackTimer = TickTimer.CreateFromSeconds(Runner, 1f);
+            PhaseGrace = TickTimer.CreateFromSeconds(Runner, 1f);
+            SummonTimer = TickTimer.None;
+            if (next == 2) match.SpawnBossNodes(transform.position);
+            if (next == 3)
+            {
+                ArmorPlates = 0;
+                PlateHealth = 0;
+            }
+        }
+        Shielded = BossPhase == 2;
+        float summon = InfectedRules.QuestBossSummonSeconds(BossPhase);
+        if (summon <= 0f || !SummonTimer.ExpiredOrNotRunning(Runner)) return;
+        if (SummonTimer.IsRunning) match.SummonInfected(transform.position, InfectedRules.QuestBossSummonCount(BossPhase, Player.All.Count));
+        SummonTimer = TickTimer.CreateFromSeconds(Runner, summon);
+    }
+
+    private static int LivingNodes()
+    {
+        int nodes = 0;
+        foreach (InfectedDrone other in All)
+        {
+            if (other != null && !other.IsDead && other.Kind == InfectedKind.EnergyNode) nodes++;
+        }
+        return nodes;
+    }
+
+    // Everyone: a phase change seen happening is announced (one found on joining just shows)
+    private void ShowBossPhase()
+    {
+        bool first = shownPhase == 0;
+        shownPhase = BossPhase;
+        if (first || BossPhase <= 1) return;
+        Color accent = AccentColor(Kind);
+        PlasmaBlast.Spawn(transform.position + Vector3.up * 1.5f, BossPhase == 2 ? AccentColor(InfectedKind.EnergyNode) : accent);
+        GameSfx.PlayAt(GameSfx.ArcZap, transform.position, 1f, 60f, 0.6f);
+        switch (BossPhase)
+        {
+            case 2: FeedbackUI.Callout("PATIENT ZERO OVERLOADS", "DESTROY THE ENERGY NODES", 2, false); break;
+            case 3: FeedbackUI.Callout("SHIELD DOWN  ·  CAP EXPOSED", "CAPSHOTS DEAL FAR MORE", 2, false); break;
+            case 4: FeedbackUI.Callout("FINAL BREACH", "FINISH IT WITH A CAPSHOT", 3, true); break;
+        }
+    }
+
+    // Host: the quest is won; whatever infected are left collapse (no Scrap)
+    internal void Collapse()
+    {
+        if (!HasStateAuthority || IsDead) return;
+        Health = 0;
+        Telegraphing = false;
+        RPC_Death(Vector3.up, Vector3.zero, false, false);
+        Runner.Despawn(Object);
+    }
+
+    // An energy node: a glowing crystal on a dark base where the drone would be (its hitboxes stay)
+    private void BuildEnergyNode()
+    {
+        foreach (Renderer part in GetComponentsInChildren<Renderer>(true)) part.enabled = false;
+        Material graphite = GunParts.MaterialOf(GunDesign.Finish.Graphite);
+        Mesh cube = GunParts.MeshOf(GunDesign.Shape.Box);
+        CreateNodePart("Node Base", cube, graphite, new Vector3(0f, 0.2f, 0f), new Vector3(1.1f, 0.4f, 1.1f), Quaternion.identity);
+        CreateNodePart("Node Collar", cube, graphite, new Vector3(0f, 1.9f, 0f), new Vector3(0.8f, 0.15f, 0.8f), Quaternion.Euler(0f, 45f, 0f));
+        nodeGlow = CreateNodePart("Node Crystal", cube, DroneBody.GlowMaterial, new Vector3(0f, 1.1f, 0f), new Vector3(0.5f, 1.5f, 0.5f), Quaternion.Euler(0f, 45f, 0f));
+        nodeGlow.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        corruptionBlock = new MaterialPropertyBlock();
+    }
+
+    private Renderer CreateNodePart(string name, Mesh mesh, Material material, Vector3 position, Vector3 scale, Quaternion rotation)
+    {
+        Renderer part = CreateArmorRenderer(name, mesh, material, transform);
+        part.transform.localPosition = position;
+        part.transform.localRotation = rotation;
+        part.transform.localScale = scale;
+        return part;
+    }
+
+    // The crystal turns and breathes, dimming as it's damaged
+    private void RenderEnergyNode()
+    {
+        if (nodeGlow == null) return;
+        float health = (float)Health / Mathf.Max(1, CombatMaxHealth);
+        Color color = AccentColor(Kind) * (0.6f + 2.6f * health * (0.75f + 0.25f * Mathf.Sin(Time.time * 4f)));
+        corruptionBlock.SetColor(BaseColorId, AccentColor(Kind));
+        corruptionBlock.SetColor(ColorId, AccentColor(Kind));
+        corruptionBlock.SetColor(EmissionColorId, color);
+        nodeGlow.SetPropertyBlock(corruptionBlock);
+        nodeGlow.transform.localRotation = Quaternion.Euler(0f, 45f + Time.time * 40f, 0f);
     }
 
     private bool InCorruptorField()
@@ -406,6 +745,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             case InfectedKind.PatientZero: return new Color(0.68f, 0.24f, 1f);
             case InfectedKind.Overloader: return new Color(1f, 0.86f, 0.12f);
             case InfectedKind.Corruptor: return new Color(0.3f, 1f, 0.5f);
+            case InfectedKind.EnergyNode: return new Color(0.45f, 0.92f, 1f);
             default: return CorruptionColor;
         }
     }
@@ -583,7 +923,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         else if (CurrentAttack == InfectedAttack.Shockwave)
         {
-            float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty);
+            float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty)
+                * (QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f);
             float remaining = AttackTimer.RemainingTime(Runner) ?? 0f;
             float progress = 1f - Mathf.Clamp01(remaining / Mathf.Max(0.01f, duration));
             center = transform.position + Vector3.up * 0.08f;
@@ -740,7 +1081,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
         if (IsBoss)
         {
-            int plates = ArmorPlates;
+            // The quest boss sheds its plates for good after Armored, and nothing gets through while it's overloaded
+            int plates = QuestBoss && BossPhase > 1 ? 0 : ArmorPlates;
+            if (QuestBoss && BossPhase == 2) return false;
             // Plates soak the hit at full strength while the hull takes half; a snatch skips them
             if (plates > 0 && !snatched)
             {
@@ -751,18 +1094,22 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                     PlateHealth = ArmorPlates > 0 ? InfectedRules.BossPlateHealth(CombatMaxHealth) : 0;
                 }
             }
-            damage = InfectedRules.BossHullDamage(damage, plates, headshot);
+            damage = QuestBoss
+                ? InfectedRules.QuestBossDamage(damage, BossPhase, plates, headshot)
+                : InfectedRules.BossHullDamage(damage, plates, headshot);
             // The boss loses a share of its health to a snatch instead of dying outright
             if (snatched) damage = Mathf.Min(damage, Mathf.CeilToInt(CombatMaxHealth * InfectedRules.BossSnatchShare));
         }
         int before = Health;
-        Health = Mathf.Max(0, Health - damage);
+        Health = QuestBoss
+            ? InfectedRules.QuestBossHealthAfter(Health, damage, CombatMaxHealth, BossPhase, headshot || snatched)
+            : Mathf.Max(0, Health - damage);
         match.InfectedDamaged(attacker, before, Health);
         // The attacker's Weapon Overcharger arcs, pierces or bursts on from this hit (Manager.CoopStations.cs)
         match.Overcharge(attacker, weaponName, headshot, this, bulletDirection, damage);
         if (Health > 0) return false;
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
-        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position);
+        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss);
         if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
         Runner.Despawn(Object);
         return true;
@@ -770,16 +1117,22 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     public void Push(Vector3 velocity)
     {
-        // Patient Zero can't be shoved off its attacks
-        if (!HasStateAuthority || !Runner.IsForward || IsDead || IsBoss) return;
+        // Patient Zero and energy nodes can't be shoved
+        if (!HasStateAuthority || !Runner.IsForward || IsDead || IsBoss || IsNode) return;
         PushVelocity = velocity;
         Telegraphing = false;
+        Move = InfectedMove.None;
         AttackTimer = TickTimer.CreateFromSeconds(Runner, 0.9f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_Death(Vector3 direction, Vector3 offset, NetworkBool capshot, NetworkBool snatched)
     {
+        if (IsNode)
+        {
+            PlasmaBlast.Spawn(transform.position + Vector3.up * 1.1f, AccentColor(Kind));
+            return;
+        }
         GameObject prefab = Resources.Load<GameObject>("Dead Player");
         if (prefab == null)
         {
@@ -792,9 +1145,20 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Debug.LogError("Outbreak: Dead Player resource has no DeadPlayer component.");
             return;
         }
-        dead.Dress(CorruptionColor, true);
-        dead.Launch(Vector3.zero, direction, offset, 4f, capshot, CorruptionColor,
+        // The body (and its cap and sparks) keeps its kind's colour
+        Color accent = AccentColor(Kind);
+        dead.Dress(accent, true);
+        bool finale = QuestBoss && capshot;
+        // The quest's Patient Zero leaves a body its own size
+        if (QuestBoss) dead.transform.localScale *= 1.6f;
+        dead.Launch(Vector3.zero, direction, offset, finale ? 9f : 4f, capshot, accent,
             snatched ? DeadPlayer.NoHat : Hats.Cap, unchecked((int)Object.Id.Raw * 397 ^ Runner.Tick.Raw));
-        if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, CorruptionColor);
+        if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, accent);
+        if (!finale) return;
+        // The finishing capshot: the body and cap tumble in slow motion
+        dead.PlaySlowMotion(2.5f, 0.2f);
+        PlasmaBlast.Spawn(transform.position + Vector3.up * 1.8f, AccentColor(Kind));
+        GameSfx.PlayAt(GameSfx.PowerRestored, transform.position, 1f, 80f, 0.55f);
+        FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3);
     }
 }

@@ -39,7 +39,7 @@ DOORS = {
     6: (1500, "powered", "BIODOME"),
     7: (1500, "powered", "CARGO YARD"),
     8: (2000, "route", "OBSERVATORY"),
-    9: (0, "boss", "CONTAINMENT VAULT"),
+    9: (2000, "vault", "CONTAINMENT VAULT"),
     10: (500, "powered", "LABORATORY ACCESS"),
     11: (500, "powered", "REACTOR ACCESS"),
     12: (500, "powered", "HUB TRANSIT"),
@@ -110,6 +110,11 @@ MATERIALS = {
     # The infection's growths (shown from infection stage 1)
     "corruption": m("#4A1640", "tile", 1.0, 0.6),
     "corruption_glow": m("#E0408C", kind="pulse", smooth=0.0),
+    # Outside: the regolith round the buildings, rocks, roof membranes and solar panels
+    "regolith": m("#5E5C59", "gravel", 2.0, 0.05),
+    "regolith_dark": m("#45433F", "gravel", 1.0, 0.05),
+    "roof": m(mix(P.STEEL, P.SLATE, 0.55), "panels", 2.0, 0.2),
+    "solar": m("#1C2C52", "tile", 0.5, 0.75),
 }
 
 # Outbreak machines by CoopMod value (Manager.StationColor matches): a glow and a breathing light each
@@ -238,6 +243,8 @@ def preview(path, scale=8):
         dot(kit.power_console[0], kit.power_console[2], (255, 100, 100), 7)
     for x, _, z in kit.arena:
         dot(x, z, (240, 140, 160), 8)
+    for _, x, _, z, _ in kit.quest:
+        dot(x, z, (115, 235, 255), 4)
     write_png(path, width, height, pixels)
 
 
@@ -277,6 +284,8 @@ def main():
         lines.append("u %d %s" % (kind, " ".join(f(v) for v in position + emblem)))
     for x, y, z in kit.arena:
         lines.append("a %s %s %s" % (f(x), f(y), f(z)))
+    for kind, x, y, z, _ in kit.quest:
+        lines.append("o %s %s %s %s" % (kind, f(x), f(y), f(z)))
     for name, (x0, x1, y0, y1, z0, z1), ambient, fog, density, sound, dark in kit.zones:
         lines.append("z %s %s %s %s %s %s %s %s %s %s %s %d" % (
             name, f(x0), f(x1), f(y0), f(y1), f(z0), f(z1), " ".join(f(v) for v in ambient),
