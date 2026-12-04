@@ -14,7 +14,7 @@ Every player carries **one transforming energy gun** with four forms (shortest r
 | `Core/GunForms.cs` | Loadout index lookups |
 | `GunModel`, `GunParts`, `Core/GunDesign` | The gun's machined body, built in code from shared unit meshes |
 | `GunMorph`, `GunSatellites`, `Core/GunSatelliteLayout` | Form-change animation and floating pieces (looks only) |
-| `ShotEffects`, `BeamFade` | Pooled beams, scorch marks and sparks |
+| `ShotEffects`, `BeamFade` | Pooled beams, scorch marks and sparks. The scorch mark texture (`Textures/Bullethole.png`: a black hole, a heat-scorched lip and soot fading out) is drawn by `Tools/Bullethole/generate.py` |
 | `Manager.Grenades.cs`, `PlasmaGrenade.cs`, `Core/PlasmaGrenadeRules.cs` | Plasma grenade flight, sticking and blast (host decides, clients show copies) |
 
 The shotgun muzzle assembly recoils, the machine gun cycles its side modules, the pistol has a short muzzle stroke and the sniper extends its muzzle along the rail. The morph lock sound uses the same timing as the end of the parts’ travel.
