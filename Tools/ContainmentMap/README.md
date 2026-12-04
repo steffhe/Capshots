@@ -78,7 +78,11 @@ Outbreak lines:
 - `n x y z`: the free weapon-energy refill station.
 - `j x y z vx vy vz lx ly lz`: a launch pad at `x y z`, with deterministic launch velocity `vx vy vz`
   and expected landing point `lx ly lz`.
-- `t x y z sx sy sz phase`: a power-gated arc trap volume and its phase offset in simulation ticks.
+- `t x y z sx sy sz phase [paid]`: a power-gated arc trap volume and its phase offset in simulation
+  ticks. With `paid` it only discharges once a survivor pays Scrap to activate it.
+- `u kind x y z ex ey ez`: an Outbreak machine (`CoopMod` value: a modification station or the
+  Weapon Overcharger), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
+  material `station_<kind>`.
 - `a x y z`: where Patient Zero lands.
 
 `OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers. `Player.Move`

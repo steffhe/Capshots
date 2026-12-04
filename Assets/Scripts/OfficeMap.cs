@@ -571,11 +571,12 @@ public class OfficeMap : MonoBehaviour
 
     // Outbreak's doors (each a solid block with its name and price on both faces, under an unscaled
     // root that the door's leaf detail moves with), the detail shown by door state, the infected spawn
-    // points, Workshop, Reactor objective points and boss landing point, for the Manager
+    // points, arc traps, modification stations' emblems, Workshop, Reactor objective points and boss
+    // landing point, for the Manager
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
     {
         if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.launchPads.Count == 0 && data.traps.Count == 0
-            && data.workshops.Count == 0
+            && data.workshops.Count == 0 && data.stations.Count == 0
             && data.coolingTerminals.Count == 0 && !data.hasPowerConsole && !data.hasAmmoStation && !data.hasArena) return;
         Transform parent = new GameObject("Outbreak").transform;
         parent.SetParent(transform, false);
@@ -704,12 +705,31 @@ public class OfficeMap : MonoBehaviour
             {
                 bounds = new Bounds(trap.center, trap.size),
                 phaseOffsetTicks = trap.phaseOffsetTicks,
+                paidOnly = trap.paidOnly,
                 warningVisual = warning,
                 activeVisual = active,
             });
         }
+        // Each machine's emblem, lit in its own colour (the "station_<kind>" glow), which the Manager spins
+        var stations = new List<CoopMapStation>();
+        foreach (OfficeMapData.Station station in data.stations)
+        {
+            if (!StationRules.IsValid(station.kind)) continue;
+            GameObject emblem = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            emblem.name = "Station Emblem " + (CoopMod)station.kind;
+            emblem.layer = gameObject.layer;
+            emblem.transform.SetParent(parent, false);
+            emblem.transform.SetPositionAndRotation(station.emblem, Quaternion.Euler(45f, 0f, 45f));
+            emblem.transform.localScale = Vector3.one * 0.32f;
+            emblem.GetComponent<Collider>().enabled = false;
+            MeshRenderer emblemRenderer = emblem.GetComponent<MeshRenderer>();
+            emblemRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            int glow = data.materials.FindIndex(m => m.name == "station_" + station.kind);
+            if (glow >= 0) emblemRenderer.sharedMaterial = Get(glow);
+            stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
+        }
         if (manager != null)
-            manager.SetCoopMap(doors, visuals, infected, traps, data.workshops, data.coolingTerminals,
+            manager.SetCoopMap(doors, visuals, infected, traps, stations, data.workshops, data.coolingTerminals,
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
     }

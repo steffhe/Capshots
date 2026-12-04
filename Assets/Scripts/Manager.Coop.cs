@@ -249,7 +249,8 @@ public partial class Manager
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
         CountForAwards(attacker, PlayerRef.None, weapon, capshot, 0, 0, false, false);
-        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, out int chain);
+        // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
+        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, weapon == OverchargeWeaponName, out int chain);
         RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
@@ -339,7 +340,7 @@ public partial class Manager
         Summary.Kill(weapon, capshot);
         FeedbackUI.KillAnnounced("INFECTED", capshot, 0, weapon == SnatchWeaponName);
         if (capshot && chain >= 2)
-            FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow:0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
+            FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow + StationRules.ChainWindowBonus(CoopModsOf(target)):0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -396,6 +397,7 @@ public partial class Manager
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
         saved.coopPowerDefenseTicks = PowerDefenseTicks;
         saved.coopPowerRestored = CoopPowerRestored;
+        SaveCoopTraps(saved);
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
@@ -451,6 +453,7 @@ public partial class Manager
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
         PowerDefenseTicks = saved.coopPowerDefenseTicks;
         CoopPowerRestored = saved.coopPowerRestored;
+        RestoreCoopTraps(saved);
         PowerConsoleContested = false;
         pendingInfectedRestore = saved.infected;
         returningSurvivors = saved.coopSurvivors;

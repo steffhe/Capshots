@@ -74,6 +74,9 @@ public struct PlayerStats : INetworkStruct
     public short Revives;
     public short Downs;
     public int ScrapEarned;
+    // Outbreak, by the host (Manager.CoopStations.cs): the drone modification stations' and Weapon
+    // Overcharger's levels (StationRules, four bits each)
+    public int Mods;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

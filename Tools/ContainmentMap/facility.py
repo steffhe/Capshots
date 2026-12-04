@@ -8,7 +8,7 @@ import math
 import kit
 from kit import box, deco, glow, obox, ngon, ring, stairs, deck, railing, sign, stripes, column, collider_only
 from props import (crate, crate_stack, console, lab_table, lockers, drone_shell, robot_arm, floor_arm,
-                   warning_panel, tank, bay, vent, debris, LAMP, WARM, RED_TEXT)
+                   warning_panel, tank, bay, vent, debris, mod_station, LAMP, WARM, RED_TEXT)
 
 X_HALF, Z_HALF = 70.0, 60.0
 WALL_HEIGHT, WALL_THICKNESS, OPENING_HEIGHT = 6.0, 1.0, 4.5
@@ -256,9 +256,28 @@ def _posts(xs, z, top):
         deco("trim", x - 0.24, x + 0.24, 0, 0.3, z - 0.24, z + 0.24)
 
 
+# CoopMod values (Assets/Scripts/Core/StationRules.cs), written to "u" lines: append only
+SHIELD_PLUS, QUICKCHARGE, REBOOT, OVERDRIVE, CAP_AMPLIFIER, AMMO_FORGE, OVERCHARGER = range(7)
+
+
+def _station(kind, door, x, z, yaw, name):
+    """A drone modification station against a wall (its centre 1 m off the wall line), behind door"""
+    interaction, emblem = mod_station(x, z, yaw, kind, name)
+    kit.stations.append((kind, door, interaction, emblem))
+
+
+def _paid_trap(x, z, lit, label_x, facing, door):
+    """A Scrap-activated arc trap across a 6 m corridor running along z, labelled on one wall"""
+    deco("hazard", x - 2.4, x + 2.4, 0.008, 0.035, z - 2, z + 2)
+    for dz in (-1.2, 0, 1.2):
+        glow(lit, x - 2.2, x + 2.2, 0.036, 0.055, z + dz - 0.08, z + dz + 0.08)
+    _label(label_x, 2.6, z, facing, 0.24, WARM, "ARC TRAP  /  SCRAP ACTIVATED")
+    kit.traps.append(((x, 0.9, z), (4.8, 1.8, 4), 0, True, door))
+
+
 def _reset():
     for values in (kit.boxes, kit.doors, kit.door_visuals, kit.signs, kit.spawns, kit.infected,
-                   kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.arena):
+                   kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.stations, kit.arena):
         values.clear()
     kit.power_console = None
     kit.ammo_station = None
@@ -327,11 +346,14 @@ def _workshop():
     console(-36, -41, 180, 2.6, "workshop_glow", "steel_cool", low=False)
     _label(-36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((-36, 0, -43.5))
+    _station(QUICKCHARGE, 1, -31.5, -41, 180, "QUICKCHARGE")
+    _station(AMMO_FORGE, 1, -47, -53, 90, "AMMO FORGE")
     bay(-36, -59.5, 0, "hatch", 1)
     kit.infected.append((-26, kit.SPAWN_LIFT, -44, 1))
     _hatch(-45, -41, -50, -42, "s", 10, "workshop", "TUNNEL 10  /  LABORATORY ACCESS")
     # The west branch north to the Hub
     _corridor("workshop", "z", -40, -19, -30, -24, openings={-24: [(-22, 5, None)]})
+    _paid_trap(-27, -32, "workshop_glow", -29.44, 90, 1)
     _wall("z", -19, -30, -24, (), 0, WALL_HEIGHT, "workshop_wall")
     _corridor("workshop", "x", -24, -18, -25, -19)
 
@@ -352,10 +374,14 @@ def _crew_quarters():
     console(36, -41, 180, 2.6, "crew_glow", "steel_cool", low=False)
     _label(36, 3.3, -40.45, 180, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((36, 0, -43.5))
+    _station(SHIELD_PLUS, 2, 31.5, -41, 180, "SHIELD+")
+    _station(OVERDRIVE, 2, 23, -54.5, 90, "OVERDRIVE")
+    _station(REBOOT, 2, 44.5, -59, 0, "REBOOT")
     bay(39, -59.5, 0, "chamber", 2)
     kit.infected.append((26, kit.SPAWN_LIFT, -44, 2))
     _hatch(41, 45, -50, -42, "s", 11, "crew", "TUNNEL 11  /  REACTOR ACCESS")
     _corridor("crew", "z", -40, -19, 24, 30, openings={24: [(-22, 5, None)]})
+    _paid_trap(27, -32, "crew_glow", 29.44, 270, 2)
     _wall("z", -19, 24, 30, (), 0, WALL_HEIGHT, "crew_wall")
     _corridor("crew", "x", 18, 24, -25, -19)
 
@@ -425,6 +451,7 @@ def _labs():
     console(-52.9, 4, 90, 2.4, "labs_glow", "steel_cool", low=False)
     _label(-53.44, 3.3, 4, 90, 0.3, LAMP, "WORKSHOP  /  MODIFICATIONS")
     kit.workshops.append((-50.4, 0, 4))
+    _station(CAP_AMPLIFIER, 4, -31, -3, 270, "CAP AMPLIFIER")
     bay(-36, -15.5, 0, "chamber", 4)
     kit.infected.append((-50.5, kit.SPAWN_LIFT, 0.25, 4))
     _hatch(-45, -41, -14, -6, "n", 10, "labs", "TUNNEL 10  /  ENGINEERING")
@@ -573,9 +600,14 @@ def _observatory():
         obox("observatory_accent", cx + 5 * math.cos(a), 8.6, cz + 5 * math.sin(a), 0.25, 0.25, 10, 90 - math.degrees(a))
     deco("dark_glass", -13.5, -13.46, 1.2, 5.5, 8, 20)
     deco("dark_glass", 13.46, 13.5, 1.2, 5.5, 8, 20)
-    console(12.9, 12, 270, 3.0, "observatory_glow", "steel_cool", low=False)
+    # The Weapon Overcharger: the strongest machine, its console lit in the overcharge colour
+    console(12.9, 12, 270, 3.0, "station_%d" % OVERCHARGER, "steel_cool", low=False)
+    L = kit.Local(12.9, 12, 270)
+    for sx in (-1, 1):
+        L.glow("station_pulse_%d" % OVERCHARGER, sx * 1.58 - 0.05, sx * 1.58 + 0.05, 0.1, 2.6, -0.42, -0.3)
     _label(13.44, 3.5, 12, 270, 0.3, LAMP, "WEAPON OVERCHARGER")
-    kit.workshops.append((10.4, 0, 12))
+    hx, hz = L.at(0, 0.4)
+    kit.stations.append((OVERCHARGER, 12, (10.4, 0, 12), (hx, 2.95, hz)))
     stripes("x", -3, 3, 28.6, 29.4, 0.018, 0.03)
     _label(0, 5.4, 29.44, 180, 0.4, RED_TEXT, "CONTAINMENT VAULT  /  PATIENT ZERO")
     kit.infected.extend(((-5, kit.SPAWN_LIFT, 6, 12), (-10, kit.SPAWN_LIFT, 19, 8), (10, kit.SPAWN_LIFT, 26, 13)))
@@ -610,7 +642,7 @@ def _cargo_yard():
         deco("hazard", x - 2, x + 2, 0.008, 0.035, z - 2, z + 2)
         glow("cargo_glow", x - 1.4, x + 1.4, 0.036, 0.055, z - 1.4, z + 1.4)
         _label(x, 2.6, z - 2.0, 180, 0.24, WARM, "POWERED ARC GRID")
-        kit.traps.append(((x, 0.9, z), (4, 1.8, 4), phase))
+        kit.traps.append(((x, 0.9, z), (4, 1.8, 4), phase, False, 7))
     # A gantry crane across the yard
     for x in (33, 66.5):
         column("cargo_accent", x, 47, 0, 9.0, 0.45)

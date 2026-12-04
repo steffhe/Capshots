@@ -45,6 +45,20 @@ m moss 0.455 0.525 0.416 1 tile 1 0.05 opaque
 m leaf 0.42 0.498 0.345 1 none 1 0.1 opaque
 m leaf_dark 0.31 0.388 0.278 1 none 1 0.1 opaque
 m bark 0.373 0.306 0.263 1 tile 1 0.1 opaque
+m station_0 0.353 0.706 1 1 none 1 0 glow
+m station_pulse_0 0.353 0.706 1 1 none 1 0 pulse
+m station_1 1 0.835 0.29 1 none 1 0 glow
+m station_pulse_1 1 0.835 0.29 1 none 1 0 pulse
+m station_2 0.431 0.941 0.557 1 none 1 0 glow
+m station_pulse_2 0.431 0.941 0.557 1 none 1 0 pulse
+m station_3 1 0.557 0.235 1 none 1 0 glow
+m station_pulse_3 1 0.557 0.235 1 none 1 0 pulse
+m station_4 1 0.388 0.847 1 none 1 0 glow
+m station_pulse_4 1 0.388 0.847 1 none 1 0 pulse
+m station_5 0.753 0.549 1 1 none 1 0 glow
+m station_pulse_5 0.753 0.549 1 1 none 1 0 pulse
+m station_6 0.486 0.957 1 1 none 1 0 glow
+m station_pulse_6 0.486 0.957 1 1 none 1 0 pulse
 m landing_floor 0.302 0.356 0.429 1 tile 2 0.15 opaque
 m landing_wall 0.575 0.623 0.686 1 panels 3 0.1 opaque
 m landing_accent 0.753 0.576 0.357 1 tile 1 0.25 opaque
@@ -697,6 +711,24 @@ b workshop_glow -36 0.915 -41.51 2.6 0.03 0.02 ns
 b frame -36 1.96 -40.65 0.2 0.68 0.1 ns
 b dark_glass -36 2.3 -40.61 1.4 0.6 0.1 ns
 b workshop_glow -36 2.3 -40.67 1.2 0.44 0.02 ns
+b steel_cool -31.5 1.2 -40.95 1.4 2.2 0.8 -
+b trim -31.5 0.05 -40.95 1.5 0.1 0.9 ns
+b trim -31.5 2.35 -40.95 1.5 0.1 0.9 ns
+b dark_glass -31.5 1.425 -41.375 1 0.85 0.05 ns
+b station_1 -31.5 1.425 -41.41 0.84 0.69 0.02 ns
+b station_pulse_1 -30.82 1.2 -41.375 0.08 2 0.05 ns
+b station_pulse_1 -32.18 1.2 -41.375 0.08 2 0.05 ns
+b frame -31.5 0.9 -41.5 1.1 0.1 0.3 ns
+b station_1 -31.5 0.14 -41.36 1 0.04 0.02 ns
+b steel_cool -47.05 1.2 -53 0.8 2.2 1.4 -
+b trim -47.05 0.05 -53 0.9 0.1 1.5 ns
+b trim -47.05 2.35 -53 0.9 0.1 1.5 ns
+b dark_glass -46.625 1.425 -53 0.05 0.85 1 ns
+b station_5 -46.59 1.425 -53 0.02 0.69 0.84 ns
+b station_pulse_5 -46.625 1.2 -52.32 0.05 2 0.08 ns
+b station_pulse_5 -46.625 1.2 -53.68 0.05 2 0.08 ns
+b frame -46.5 0.9 -53 0.3 0.1 1.1 ns
+b station_5 -46.64 0.14 -53 0.02 0.04 1 ns
 b frame -37.85 2.1 -58.2 0.5 4.2 2.6 -
 b trim -37.85 0.15 -56.92 0.54 0.3 0.16 ns
 b frame -34.15 2.1 -58.2 0.5 4.2 2.6 -
@@ -748,6 +780,10 @@ b ceiling -27 4.7 -29.5 5 0.2 21 ns
 b workshop_glow -27 4.58 -29.5 0.24 0.04 21 ns
 b workshop_accent -29.425 0.024 -29.5 0.15 0.012 21 ns
 b workshop_accent -24.575 0.024 -29.5 0.15 0.012 21 ns
+b hazard -27 0.022 -32 4.8 0.027 4 ns
+b workshop_glow -27 0.045 -33.2 4.4 0.019 0.16 ns
+b workshop_glow -27 0.045 -32 4.4 0.019 0.16 ns
+b workshop_glow -27 0.045 -30.8 4.4 0.019 0.16 ns
 b workshop_wall -27 3 -19 6 6 1 -
 b workshop_wall -21 3 -25 6 6 1 -
 b workshop_wall -21 3 -19 6 6 1 -
@@ -877,6 +913,33 @@ b crew_glow 36 0.915 -41.51 2.6 0.03 0.02 ns
 b frame 36 1.96 -40.65 0.2 0.68 0.1 ns
 b dark_glass 36 2.3 -40.61 1.4 0.6 0.1 ns
 b crew_glow 36 2.3 -40.67 1.2 0.44 0.02 ns
+b steel_cool 31.5 1.2 -40.95 1.4 2.2 0.8 -
+b trim 31.5 0.05 -40.95 1.5 0.1 0.9 ns
+b trim 31.5 2.35 -40.95 1.5 0.1 0.9 ns
+b dark_glass 31.5 1.425 -41.375 1 0.85 0.05 ns
+b station_0 31.5 1.425 -41.41 0.84 0.69 0.02 ns
+b station_pulse_0 32.18 1.2 -41.375 0.08 2 0.05 ns
+b station_pulse_0 30.82 1.2 -41.375 0.08 2 0.05 ns
+b frame 31.5 0.9 -41.5 1.1 0.1 0.3 ns
+b station_0 31.5 0.14 -41.36 1 0.04 0.02 ns
+b steel_cool 22.95 1.2 -54.5 0.8 2.2 1.4 -
+b trim 22.95 0.05 -54.5 0.9 0.1 1.5 ns
+b trim 22.95 2.35 -54.5 0.9 0.1 1.5 ns
+b dark_glass 23.375 1.425 -54.5 0.05 0.85 1 ns
+b station_3 23.41 1.425 -54.5 0.02 0.69 0.84 ns
+b station_pulse_3 23.375 1.2 -53.82 0.05 2 0.08 ns
+b station_pulse_3 23.375 1.2 -55.18 0.05 2 0.08 ns
+b frame 23.5 0.9 -54.5 0.3 0.1 1.1 ns
+b station_3 23.36 0.14 -54.5 0.02 0.04 1 ns
+b steel_cool 44.5 1.2 -59.05 1.4 2.2 0.8 -
+b trim 44.5 0.05 -59.05 1.5 0.1 0.9 ns
+b trim 44.5 2.35 -59.05 1.5 0.1 0.9 ns
+b dark_glass 44.5 1.425 -58.625 1 0.85 0.05 ns
+b station_2 44.5 1.425 -58.59 0.84 0.69 0.02 ns
+b station_pulse_2 43.82 1.2 -58.625 0.08 2 0.05 ns
+b station_pulse_2 45.18 1.2 -58.625 0.08 2 0.05 ns
+b frame 44.5 0.9 -58.5 1.1 0.1 0.3 ns
+b station_2 44.5 0.14 -58.64 1 0.04 0.02 ns
 b frame 37.15 2.1 -58.2 0.5 4.2 2.6 -
 b trim 37.15 0.15 -56.92 0.54 0.3 0.16 ns
 b frame 40.85 2.1 -58.2 0.5 4.2 2.6 -
@@ -919,6 +982,10 @@ b ceiling 27 4.7 -29.5 5 0.2 21 ns
 b crew_glow 27 4.58 -29.5 0.24 0.04 21 ns
 b crew_accent 24.575 0.024 -29.5 0.15 0.012 21 ns
 b crew_accent 29.425 0.024 -29.5 0.15 0.012 21 ns
+b hazard 27 0.022 -32 4.8 0.027 4 ns
+b crew_glow 27 0.045 -33.2 4.4 0.019 0.16 ns
+b crew_glow 27 0.045 -32 4.4 0.019 0.16 ns
+b crew_glow 27 0.045 -30.8 4.4 0.019 0.16 ns
 b crew_wall 27 3 -19 6 6 1 -
 b crew_wall 21 3 -25 6 6 1 -
 b crew_wall 21 3 -19 6 6 1 -
@@ -1715,6 +1782,15 @@ b labs_glow -52.39 0.915 4 0.02 0.03 2.4 ns
 b frame -53.25 1.96 4 0.1 0.68 0.2 ns
 b dark_glass -53.29 2.3 4 0.1 0.6 1.4 ns
 b labs_glow -53.23 2.3 4 0.02 0.44 1.2 ns
+b steel_cool -30.95 1.2 -3 0.8 2.2 1.4 -
+b trim -30.95 0.05 -3 0.9 0.1 1.5 ns
+b trim -30.95 2.35 -3 0.9 0.1 1.5 ns
+b dark_glass -31.375 1.425 -3 0.05 0.85 1 ns
+b station_4 -31.41 1.425 -3 0.02 0.69 0.84 ns
+b station_pulse_4 -31.375 1.2 -3.68 0.05 2 0.08 ns
+b station_pulse_4 -31.375 1.2 -2.32 0.05 2 0.08 ns
+b frame -31.5 0.9 -3 0.3 0.1 1.1 ns
+b station_4 -31.36 0.14 -3 0.02 0.04 1 ns
 b frame -37.85 2.1 -14.2 0.5 4.2 2.6 -
 b trim -37.85 0.15 -12.92 0.54 0.3 0.16 ns
 b frame -34.15 2.1 -14.2 0.5 4.2 2.6 -
@@ -2762,11 +2838,13 @@ b trim 12.9 0.04 12 0.8 0.08 2.9 ns
 b trim 12.9 0.985 12 1 0.07 3.08 ns
 b frame 12.775 1.07 12 0.65 0.1 2.8 ns
 b dark_glass 13.26 1.37 12 0.12 0.5 2.7 ns
-b observatory_glow 13.19 1.375 12 0.02 0.35 2.5 ns
-b observatory_glow 12.39 0.915 12 0.02 0.03 3 ns
+b station_6 13.19 1.375 12 0.02 0.35 2.5 ns
+b station_6 12.39 0.915 12 0.02 0.03 3 ns
 b frame 13.25 1.96 12 0.1 0.68 0.2 ns
 b dark_glass 13.29 2.3 12 0.1 0.6 1.4 ns
-b observatory_glow 13.23 2.3 12 0.02 0.44 1.2 ns
+b station_6 13.23 2.3 12 0.02 0.44 1.2 ns
+b station_pulse_6 13.26 1.35 10.42 0.12 2.5 0.1 ns
+b station_pulse_6 13.26 1.35 13.58 0.12 2.5 0.1 ns
 b hazard -2.8 0.024 29 0.4 0.012 0.8 ns
 b trim -2.4 0.024 29 0.4 0.012 0.8 ns
 b hazard -2 0.024 29 0.4 0.012 0.8 ns
@@ -3355,12 +3433,19 @@ l 0 5.3 -36.56 0 0.5 0.957 0.973 0.988 LANDING BAY  /  SHUTTLE ARRIVAL
 l 0 3.4 -36.45 0 0.32 1 0.902 0.722 BASIC AMMUNITION
 l -35 5.1 -59.44 180 0.5 0.957 0.973 0.988 ENGINEERING WORKSHOP
 l -36 3.3 -40.45 0 0.3 0.957 0.973 0.988 WORKSHOP  /  MODIFICATIONS
+l -31.5 3.5 -40.53 0 0.26 0.957 0.973 0.988 QUICKCHARGE
+l -47.47 3.5 -53 270 0.26 0.957 0.973 0.988 AMMO FORGE
 l -43 3.25 -51.22 0 0.24 1 0.902 0.722 TUNNEL 10  /  LABORATORY ACCESS
+l -29.44 2.6 -32 270 0.24 1 0.902 0.722 ARC TRAP  /  SCRAP ACTIVATED
 l 35 5.1 -59.44 180 0.5 0.957 0.973 0.988 CREW QUARTERS
 l 47.4 2.6 -54 90 0.22 0.957 0.973 0.988 CREW
 l 47.4 2.6 -46 90 0.22 0.957 0.973 0.988 MEDICAL
 l 36 3.3 -40.45 0 0.3 0.957 0.973 0.988 WORKSHOP  /  MODIFICATIONS
+l 31.5 3.5 -40.53 0 0.26 0.957 0.973 0.988 SHIELD+
+l 22.53 3.5 -54.5 270 0.26 0.957 0.973 0.988 OVERDRIVE
+l 44.5 3.5 -59.47 180 0.26 0.957 0.973 0.988 REBOOT
 l 43 3.25 -51.22 0 0.24 1 0.902 0.722 TUNNEL 11  /  REACTOR ACCESS
+l 29.44 2.6 -32 90 0.24 1 0.902 0.722 ARC TRAP  /  SCRAP ACTIVATED
 l 0 5.3 -31.44 180 0.5 0.957 0.973 0.988 CENTRAL HUB
 l -2.5 6.5 -9.3 0 0.3 1 0.902 0.722 ONE-WAY DROP
 l 13 7.6 -31.45 180 0.28 1 0.902 0.722 LAUNCH PAD
@@ -3372,6 +3457,7 @@ l -36 4.2 -0.37 0 0.24 0.957 0.973 0.988 SUBJECT 01
 l -36 4.2 -6.37 0 0.24 0.957 0.973 0.988 SUBJECT 02
 l -50 4.2 -11.87 0 0.24 0.957 0.973 0.988 SUBJECT 03
 l -53.44 3.3 4 270 0.3 0.957 0.973 0.988 WORKSHOP  /  MODIFICATIONS
+l -30.53 3.5 -3 90 0.26 0.957 0.973 0.988 CAP AMPLIFIER
 l -43 3.25 -4.78 180 0.24 1 0.902 0.722 TUNNEL 10  /  ENGINEERING
 l -43 -1.4 -41.9 180 0.24 1 0.902 0.722 TUNNEL 10
 l 43 -1.4 -41.9 180 0.24 1 0.902 0.722 TUNNEL 11  /  REACTOR
@@ -3541,7 +3627,6 @@ w -36 0 -43.5
 w 36 0 -43.5
 w -50.4 0 4
 w -56 0 17.5
-w 10.4 0 12
 q 39.5 -4 -6
 q 48.8 -4 2
 q 44 -4 3.1
@@ -3549,9 +3634,18 @@ r 33.2 0 -2
 n 0 0 -39.5
 j 13 5 -29 0 11 24 13 5 -7
 j -13 5 -7 0 11 -24 -13 5 -29
+t -27 0.9 -32 4.8 1.8 4 0 paid
+t 27 0.9 -32 4.8 1.8 4 0 paid
 t 34 0.9 35 4 1.8 4 0
 t 49 0.9 35 4 1.8 4 106
 t 65 0.9 35 4 1.8 4 213
+u 1 -31.5 0 -42.7 -31.5 2.8 -41
+u 5 -45.3 0 -53 -47 2.8 -53
+u 0 31.5 0 -42.7 31.5 2.8 -41
+u 3 24.7 0 -54.5 23 2.8 -54.5
+u 2 44.5 0 -57.3 44.5 2.8 -59
+u 4 -32.7 0 -3 -31 2.8 -3
+u 6 10.4 0 12 12.5 2.95 12
 a 0 -4 44
 c -78 55 -92 24 38
 g 48

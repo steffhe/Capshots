@@ -29,7 +29,8 @@ cooling_terminals = []  # Reactor cooling terminal interaction points (x, y, z)
 power_console = None    # Reactor console objective point (x, y, z)
 ammo_station = None     # Landing Bay energy refill point (x, y, z)
 launch_pads = []         # (position, velocity, landing): deterministic Outbreak traversal pads
-traps = []               # (center, size, phase offset ticks): power-gated arc-floor hazards
+traps = []               # (center, size, phase offset ticks, paid only, door id): power-gated arc-floor hazards
+stations = []            # (CoopMod kind, door id, interaction (x, y, z), emblem (x, y, z)): Outbreak machines
 arena = []          # [(x, y, z)]: where Patient Zero lands
 CLEAR = []          # (x0, x1, z0, z1): wall space taken by props, kept free of pilasters
 

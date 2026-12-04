@@ -8,7 +8,8 @@ using UnityEngine;
 // scene from it. Other generated maps use the same format; Containment 09 (Tools/ContainmentMap)
 // adds boxes turned about y (an optional yaw after a box's flags), slowly pulsing glow materials
 // ("pulse"), and Outbreak lines: scrap and blast doors, boxes shown by a door's state or moving with
-// it, infected spawns by section, Workshop and energy-refill terminals, Reactor cooling terminals and console, launch pads, and the
+// it, infected spawns by section, Workshop and energy-refill terminals, Reactor cooling terminals and console, launch pads,
+// arc traps, modification stations and the Weapon Overcharger, and the
 // boss's landing point. Parsing lives here, with no scene access, so EditMode tests can check it.
 public class OfficeMapData
 {
@@ -124,11 +125,21 @@ public class OfficeMapData
         public Vector3 landing;
     }
 
-    // A periodically energized floor trap, gated by restored Outbreak power
+    // A floor trap gated by restored Outbreak power: periodically energized, or ("paid") only once a
+    // survivor buys a discharge cycle; any trap can be bought into that faster, deadlier cycle
     public struct Trap
     {
         public Vector3 center, size;
         public int phaseOffsetTicks;
+        public bool paidOnly;
+    }
+
+    // An Outbreak machine (StationRules): the kind (a CoopMod), where a survivor stands to use it and
+    // where its spinning emblem floats
+    public struct Station
+    {
+        public int kind;
+        public Vector3 position, emblem;
     }
 
     public readonly List<Door> doors = new List<Door>();
@@ -136,6 +147,7 @@ public class OfficeMapData
     public readonly List<InfectedSpawn> infectedSpawns = new List<InfectedSpawn>();
     public readonly List<LaunchPad> launchPads = new List<LaunchPad>();
     public readonly List<Trap> traps = new List<Trap>();
+    public readonly List<Station> stations = new List<Station>();
     // Outbreak upgrade terminals: on a map with any, scrap upgrades are bought there
     public readonly List<Vector3> workshops = new List<Vector3>();
     // Outbreak Reactor objective interaction points
@@ -293,6 +305,15 @@ public class OfficeMapData
                             center = new Vector3(F(p[1]), F(p[2]), F(p[3])),
                             size = new Vector3(F(p[4]), F(p[5]), F(p[6])),
                             phaseOffsetTicks = int.Parse(p[7], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            paidOnly = p.Length > 8 && p[8] == "paid",
+                        });
+                        break;
+                    case "u":
+                        data.stations.Add(new Station
+                        {
+                            kind = int.Parse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture),
+                            position = new Vector3(F(p[2]), F(p[3]), F(p[4])),
+                            emblem = new Vector3(F(p[5]), F(p[6]), F(p[7])),
                         });
                         break;
                     case "a":

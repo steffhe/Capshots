@@ -24,13 +24,14 @@ def blocked(solid, x, feet, z):
 def points():
     out = [("spawn", x, y - SPAWN_LIFT, z, -1) for x, y, z, _ in kit.spawns]
     out += [("infected spawn", x, y - SPAWN_LIFT, z, d) for x, y, z, d in kit.infected]
-    workshop_doors = (1, 2, 4, 6, 12)
+    workshop_doors = (1, 2, 4, 6)
     out += [("workshop", x, y, z, workshop_doors[i]) for i, (x, y, z) in enumerate(kit.workshops)]
     out += [("hub balcony", 0, 5, -29, 3), ("hub balcony", 0, 5, -7, 3)]
     for position, _, landing in kit.launch_pads:
         out.append(("launch pad", position[0], position[1], position[2], 3))
         out.append(("launch landing", landing[0], landing[1], landing[2], 3))
-    out += [("arc trap", center[0], 0, center[2], 7) for center, _, _ in kit.traps]
+    out += [("arc trap", center[0], 0, center[2], door) for center, _, _, _, door in kit.traps]
+    out += [("station %d" % kind, x, y, z, door) for kind, door, (x, y, z), _ in kit.stations]
     out += [("cooling terminal", x, y, z, 5) for x, y, z in kit.cooling_terminals]
     if kit.power_console is not None:
         x, y, z = kit.power_console

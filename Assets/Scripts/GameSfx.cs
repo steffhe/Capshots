@@ -3,8 +3,8 @@ using UnityEngine;
 
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
-// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors and
-// restored power, and the loading screen's loop.
+// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors,
+// restored power, modification stations and electrical arcs, and the loading screen's loop.
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
 // PlayAt places a sound in the world with the same soft fall-off as PlayerSounds' foley, scaled to a
 // chosen range. Clips are made on first use, so no audio files need to be imported.
@@ -177,7 +177,7 @@ public static class GameSfx
             () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
-            () => Leave, () => ReadyOn, () => ReadyOff, () => Award,
+            () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
         };
         foreach (System.Func<AudioClip> make in all)
         {
@@ -192,7 +192,7 @@ public static class GameSfx
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
-    private static AudioClip doorOpen, powerRestored;
+    private static AudioClip doorOpen, powerRestored, stationInstall, arcZap;
 
     // Match flow
     public static AudioClip Tick => tick ??= Make("Countdown Tick", 0.07f, t => Tone(t, 1250f) * Decay(t, 70f) + Tone(t, 2500f) * Decay(t, 140f) * 0.3f);
@@ -335,6 +335,20 @@ public static class GameSfx
         float rise = Mathf.Clamp01(t / 0.7f);
         float hum = (Buzz(t, 50f + 70f * rise * rise, 0.4f) * 0.5f + Tone(t, 2f * (50f + 70f * rise * rise)) * 0.2f) * rise * Mathf.Clamp01((1.4f - t) / 0.5f);
         return hum + Note(t, 0.72f, 880f, 7f) + Note(t, 0.86f, 1318.5f, 5f);
+    });
+    // An Outbreak station installing a modification: a charging hum under a rising four-note arpeggio
+    // (played pitched per station)
+    public static AudioClip StationInstall => stationInstall ??= Make("Station Install", 0.75f, t =>
+    {
+        float hum = Buzz(t, 90f + 60f * Mathf.Clamp01(t / 0.4f), 0.35f) * 0.25f * Mathf.Clamp01((0.75f - t) / 0.3f);
+        return hum + Note(t, 0f, 523.25f, 18f) * 0.7f + Note(t, 0.07f, 659.25f, 16f) * 0.7f
+            + Note(t, 0.14f, 783.99f, 12f) * 0.75f + Note(t, 0.22f, 1046.5f, 6f) * 0.8f;
+    });
+    // An electrical arc: a crackle of filtered noise over a buzzing snap (Overcharger arcs, arc traps)
+    public static AudioClip ArcZap => arcZap ??= MakeNoisy("Arc Zap", 0.32f, 73, (t, n, f) =>
+    {
+        float crackle = f.Band(n, 0.35f, 0.1f) * 3f * Decay(t, 14f) * (0.6f + 0.4f * Mathf.Sign(Tone(t, 61f)));
+        return crackle + Buzz(t, 140f, 0.5f) * 0.45f * Decay(t, 18f) + Tone(t, 2400f) * 0.15f * Decay(t, 60f);
     });
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {

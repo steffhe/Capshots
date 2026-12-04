@@ -220,11 +220,12 @@ public static class CoopRules
 
     private static int Weight(UpgradeRarity rarity) => rarity == UpgradeRarity.Epic ? 1 : rarity == UpgradeRarity.Rare ? 3 : 6;
 
-    // A capshot elimination inside the window extends the chain; any other elimination breaks it
-    public static int NextChain(int chain, float secondsSinceLastKill, bool capshot)
+    // A capshot elimination inside the window (ChainWindow, plus the Cap Amplifier's bonus) extends the
+    // chain; any other elimination breaks it
+    public static int NextChain(int chain, float secondsSinceLastKill, bool capshot, float window = ChainWindow)
     {
         if (!capshot) return 0;
-        return chain > 0 && secondsSinceLastKill <= ChainWindow ? chain + 1 : 1;
+        return chain > 0 && secondsSinceLastKill <= window ? chain + 1 : 1;
     }
 
     public static int ChainMultiplier(int chain) => Math.Max(1, Math.Min(MaxChainMultiplier, chain));

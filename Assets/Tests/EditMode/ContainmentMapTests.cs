@@ -5,7 +5,8 @@ using UnityEngine;
 
 // Checks the generated Outbreak map Containment 09 (Assets/Resources/Maps/Containment 09.txt, from
 // Tools/ContainmentMap/generate.py): squad spawns in the Landing Bay, infected spawns in every section, the
-// scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals,
+// scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals, the
+// modification stations and Weapon Overcharger, the periodic and Scrap-activated arc traps,
 // the boss's landing point in the sunken Vault, the Hub's balconies and the powered tunnels below
 // the ground floor, and the turned boxes and door lines the format gained for it
 public class ContainmentMapTests
@@ -88,7 +89,7 @@ public class ContainmentMapTests
     [Test]
     public void WorkshopAndArena_StandClear()
     {
-        Assert.AreEqual(5, Data.workshops.Count);
+        Assert.AreEqual(4, Data.workshops.Count);
         foreach (Vector3 workshop in Data.workshops)
             AssertStandsClear(workshop, "a Workshop terminal");
         Assert.IsTrue(Data.hasAmmoStation);
@@ -148,15 +149,41 @@ public class ContainmentMapTests
     [Test]
     public void CargoYardArcTraps_AreClearAndBehindPoweredAccess()
     {
-        Assert.AreEqual(3, Data.traps.Count);
+        Assert.AreEqual(3, Data.traps.Count(t => !t.paidOnly));
         Assert.IsTrue(Data.doors.Exists(d => d.id == 7 && d.effect == "powered"),
             "the Cargo Yard and its traps require restored power");
-        CollectionAssert.AreEquivalent(new[] { 0, 106, 213 }, Data.traps.ConvertAll(t => t.phaseOffsetTicks));
+        CollectionAssert.AreEquivalent(new[] { 0, 106, 213 }, Data.traps.Where(t => !t.paidOnly).Select(t => t.phaseOffsetTicks));
         foreach (OfficeMapData.Trap trap in Data.traps)
         {
             AssertStandsClear(new Vector3(trap.center.x, 0f, trap.center.z), "an arc trap");
-            Assert.AreEqual(new Vector3(4f, 1.8f, 4f), trap.size);
+            if (!trap.paidOnly) Assert.AreEqual(new Vector3(4f, 1.8f, 4f), trap.size);
         }
+    }
+
+    [Test]
+    public void ScrapArcTraps_GuardTheWorkshopAndCrewCorridors()
+    {
+        var paid = Data.traps.Where(t => t.paidOnly).ToList();
+        Assert.AreEqual(2, paid.Count);
+        foreach (float x in new[] { -27f, 27f })
+            Assert.IsTrue(paid.Exists(t => Mathf.Abs(t.center.x - x) < 0.01f && t.center.z > -40f && t.center.z < -19f), "the corridor trap at x " + x);
+    }
+
+    [Test]
+    public void ModificationStations_OnePerMod_StandClear_WithEmblemsAbove()
+    {
+        CollectionAssert.AreEquivalent(Enumerable.Range(0, StationRules.ModCount), Data.stations.Select(s => s.kind));
+        foreach (OfficeMapData.Station station in Data.stations)
+        {
+            string what = StationRules.Definition((CoopMod)station.kind).Name + " station";
+            AssertStandsClear(station.position, what);
+            Assert.Greater(station.emblem.y, station.position.y + 2f, what + "'s emblem");
+            Assert.Less(Vector3.Distance(new Vector3(station.position.x, 0f, station.position.z), new Vector3(station.emblem.x, 0f, station.emblem.z)),
+                StationRules.StationReach + 0.5f, what + "'s emblem is far from where it's used");
+            Assert.IsTrue(Data.materials.Exists(m => m.name == "station_" + station.kind), what + " has no colour");
+        }
+        // The Overcharger replaces the Observatory's Workshop terminal
+        Assert.IsTrue(Data.stations.Exists(s => s.kind == (int)CoopMod.Overcharger && s.position.x > 0f && s.position.z > 0f));
     }
 
     [Test]
@@ -210,7 +237,8 @@ public class ContainmentMapTests
         Assert.AreEqual(1, map.doorVisuals[0].material);
         Assert.AreEqual(45f, map.doorVisuals[1].yaw);
         OfficeMapData objective = OfficeMapData.Parse("q 1 0 2\nr 3 0 4\nn 5 0 6\nj -8 2.5 -10 13 8 0 8 2.5 -10\n" +
-                                                        "t 43 0.9 42 4 1.8 4 106\n");
+                                                        "t 43 0.9 42 4 1.8 4 106\nt 1 0.9 2 4 1.8 4 0 paid\n" +
+                                                        "u 6 10 0 12 12 2.9 12\n");
         Assert.AreEqual(new Vector3(1, 0, 2), objective.coolingTerminals[0]);
         Assert.IsTrue(objective.hasPowerConsole);
         Assert.AreEqual(new Vector3(3, 0, 4), objective.powerConsole);
@@ -222,5 +250,10 @@ public class ContainmentMapTests
         Assert.AreEqual(new Vector3(43, 0.9f, 42), objective.traps[0].center);
         Assert.AreEqual(new Vector3(4, 1.8f, 4), objective.traps[0].size);
         Assert.AreEqual(106, objective.traps[0].phaseOffsetTicks);
+        Assert.IsFalse(objective.traps[0].paidOnly);
+        Assert.IsTrue(objective.traps[1].paidOnly);
+        Assert.AreEqual(6, objective.stations[0].kind);
+        Assert.AreEqual(new Vector3(10, 0, 12), objective.stations[0].position);
+        Assert.AreEqual(new Vector3(12, 2.9f, 12), objective.stations[0].emblem);
     }
 }

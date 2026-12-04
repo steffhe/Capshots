@@ -108,6 +108,12 @@ MATERIALS = {
     "bark": m(P.BARK, "tile", 1.0, 0.1),
 }
 
+# Outbreak machines by CoopMod value (Manager.StationColor matches): a glow and a breathing light each
+STATIONS = ("#5AB4FF", "#FFD54A", "#6EF08E", "#FF8E3C", "#FF63D8", "#C08CFF", "#7CF4FF")
+for _kind, _colour in enumerate(STATIONS):
+    MATERIALS["station_%d" % _kind] = m(_colour, kind="glow", smooth=0.0)
+    MATERIALS["station_pulse_%d" % _kind] = m(_colour, kind="pulse", smooth=0.0)
+
 # Each area's palette (base, accent, light) -> {area}_floor, _wall, _accent and _glow
 AREAS = {
     "landing": ("#6B7A8F", "#C0935B", "#D8DEE6"),
@@ -128,7 +134,7 @@ for _area, (_base, _accent, _light) in AREAS.items():
     MATERIALS[_area + "_glow"] = m(_light, kind="glow", smooth=0.0)
 
 # Preview colours for kinds of thing the top-down view should show
-PREVIEW_SKIP = ("glow_", "pulse_")
+PREVIEW_SKIP = ("glow_", "pulse_", "station_")
 
 
 def layout():
@@ -188,6 +194,8 @@ def preview(path, scale=8):
         dot(x, z, (117, 223, 202), 7)
     for x, _, z in kit.cooling_terminals:
         dot(x, z, (255, 190, 110), 6)
+    for kind, _, (x, _, z), _ in kit.stations:
+        dot(x, z, tuple(int(STATIONS[kind][i:i + 2], 16) for i in (1, 3, 5)), 6)
     if kit.power_console is not None:
         dot(kit.power_console[0], kit.power_console[2], (255, 100, 100), 7)
     for x, _, z in kit.arena:
@@ -225,8 +233,10 @@ def main():
         lines.append("n %s %s %s" % tuple(f(v) for v in kit.ammo_station))
     for position, velocity, landing in kit.launch_pads:
         lines.append("j %s" % " ".join(f(v) for v in position + velocity + landing))
-    for center, size, phase in kit.traps:
-        lines.append("t %s %d" % (" ".join(f(v) for v in center + size), phase))
+    for center, size, phase, paid, _ in kit.traps:
+        lines.append("t %s %d%s" % (" ".join(f(v) for v in center + size), phase, " paid" if paid else ""))
+    for kind, _, position, emblem in kit.stations:
+        lines.append("u %d %s" % (kind, " ".join(f(v) for v in position + emblem)))
     for x, y, z in kit.arena:
         lines.append("a %s %s %s" % (f(x), f(y), f(z)))
     lines.append("c %s %s %s %s %s" % tuple(f(v) for v in CAMERA))

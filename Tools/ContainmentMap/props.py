@@ -50,6 +50,28 @@ def console(x, z, yaw, width=2.2, screen="glow_white", material="steel", low=Tru
         L.glow(screen, -0.6, 0.6, 2.08, 2.52, -0.34, -0.32)
 
 
+def mod_station(x, z, yaw, kind, name):
+    """An Outbreak modification station (CoopMod kind): a tall cabinet in its own colour, with a lit
+    screen, breathing light bars down both sides and a ledge; its back stands against a wall. The game
+    spins an emblem above it. Returns the interaction point and the emblem's position."""
+    L = Local(x, z, yaw)
+    glow_mat, pulse_mat = "station_%d" % kind, "station_pulse_%d" % kind
+    L.box("steel_cool", -0.7, 0.7, 0.1, 2.3, -0.45, 0.35, True, True)
+    L.box("trim", -0.75, 0.75, 0, 0.1, -0.5, 0.4)
+    L.box("trim", -0.75, 0.75, 2.3, 2.4, -0.5, 0.4)
+    L.box("dark_glass", -0.5, 0.5, 1.0, 1.85, 0.35, 0.4)
+    L.glow(glow_mat, -0.42, 0.42, 1.08, 1.77, 0.4, 0.42)
+    for sx in (-1, 1):
+        L.glow(pulse_mat, sx * 0.68 - 0.04, sx * 0.68 + 0.04, 0.2, 2.2, 0.35, 0.4)
+    L.box("frame", -0.55, 0.55, 0.85, 0.95, 0.35, 0.65)
+    L.glow(glow_mat, -0.5, 0.5, 0.12, 0.16, 0.35, 0.37)
+    L.sign(0, 3.5, -0.47, 0.26, LAMP, name)
+    L.clear(-1.1, 1.1, -0.5, 0.5)
+    ix, iz = L.at(0, 1.7)
+    hx, hz = L.at(0, 0)
+    return (ix, L.y, iz), (hx, L.y + 2.8, hz)
+
+
 def server_rack(x, z, yaw, width=0.9, height=2.4, lit="glow_white"):
     """A rack of servers: dark body, framed front, rows of status lights"""
     L = Local(x, z, yaw)
