@@ -8,7 +8,8 @@ using UnityEngine;
 // hand pulls the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
 // And the grab (Weapon.Snatch, Grab): the free hand lunges out and back, punches forward for a shove,
-// or pulls the snatched cap back to the left of the gun and flips it.
+// or pulls the snatched cap back to the left of the gun and flips it. On Gun Game's unarmed step both
+// hands float either side of the middle of the view.
 // Drawn on the gun's layer, so other players see them with the gun, and you see your own in first person.
 // Added by Player at runtime; purely cosmetic, so it needs no network traffic. The main menu's
 // player model gets them too (AttachToDisplay), holding the gun it shows.
@@ -34,7 +35,7 @@ public class DroneHands : MonoBehaviour
     private Renderer heldGrenadeRenderer;
     private Vector3[] localGrips = new Vector3[2]; // in the gun model's space: where the hands are now
     private Vector3[] gunGrips = new Vector3[2];   // holding the gun
-    private Vector3[] fistGrips = new Vector3[2];  // empty, raised either side (Gun Game's unarmed step)
+    private Vector3[] fistGrips = new Vector3[2];  // empty (Gun Game's unarmed step): in the gun mount's space
     private Vector3 slot, top;                     // the cell slot under the handle, and the top of the gun
     private Vector3[] positions = new Vector3[2];  // smoothed, in the player's space
     private GameObject shownGun;
@@ -401,9 +402,11 @@ public class DroneHands : MonoBehaviour
             // A pistol: two-handed, the other hand cupped beside the grip
             gunGrips[1] = grip + new Vector3(-0.09f, -0.09f, 0.03f);
         }
-        // Unarmed: no gun to hold, so both hands float apart in front, ready to grab
-        fistGrips[0] = grip + new Vector3(0.12f, 0.06f, 0.2f);
-        fistGrips[1] = grip + new Vector3(-0.24f, 0.06f, 0.2f);
+        // Unarmed: no gun to hold, so both fists float apart in the lower middle of the view, ready to
+        // grab: placed from the eye (the camera, as seen from the gun's mount), not from the gun
+        Vector3 eye = EyeFromMount();
+        fistGrips[0] = eye + new Vector3(FistSpread, -FistDrop, FistDepth);
+        fistGrips[1] = eye + new Vector3(-FistSpread, -FistDrop, FistDepth);
         slot = new Vector3(grip.x, handleBottom, grip.z);
         // The gun's energy core is the cell: it comes out of, and goes back into, the bottom of the core's window
         Transform coreSlot = gunDesign.Find(GunModel.GroupName + "/" + GunModel.CoreSlotName);
@@ -440,6 +443,10 @@ public class DroneHands : MonoBehaviour
         if (gun != null && (gun != tintedGun || tintedTeamsVersion != Manager.TeamsVersion || tintedColor != SightColor())) TintSights(gun);
         if (reticleSpin != null && gun != null && reticleSpin.IsChildOf(gun.transform)) AnimateReticle();
 
+        // A replay drone on Gun Game's unarmed step: the gun stays hidden, parts made later too (the scope reticle's
+        // glow), but not the hands
+        if (ReplayUnarmed && gun != null) HideReplayGun(gun);
+
         bool show = gunDesign != null && (player == null || !player.IsDead);
         for (int i = 0; i < 2; i++) if (hands[i].gameObject.activeSelf != show) hands[i].gameObject.SetActive(show);
         if (!show)
@@ -449,7 +456,11 @@ public class DroneHands : MonoBehaviour
         }
 
         // Gun Game's unarmed step: the gun is hidden (Weapon.ShowUnarmed), so the hands let go of it
-        System.Array.Copy((weapon != null && weapon.Unarmed) || ReplayUnarmed ? fistGrips : gunGrips, localGrips, 2);
+        // and float in the lower middle of the view (fistGrips are in the mount's space)
+        Transform mount = gun.transform.parent != null ? gun.transform.parent : gun.transform;
+        if ((weapon != null && weapon.Unarmed) || ReplayUnarmed)
+            for (int i = 0; i < 2; i++) localGrips[i] = gunDesign.InverseTransformPoint(mount.TransformPoint(fistGrips[i]));
+        else System.Array.Copy(gunGrips, localGrips, 2);
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
@@ -558,9 +569,9 @@ public class DroneHands : MonoBehaviour
 
     public enum GrabKind { Miss = 0, Shove = 1, Snatch = 2 }
     // A swing that finds nothing, or a shove
-    public const float GrabTime = 0.45f;
+    public const float GrabTime = 0.3f;
     // A snatch: out, back to the left of the gun with the cap, a flip of the cap, then back to the gun
-    public const float SnatchTime = 1.35f;
+    public const float SnatchTime = 0.9f;
     // The snatched cap's "head" size in the hand (a player's head is 1)
     private const float HeldCapScale = 0.55f;
     private float grabStart = -10f;
@@ -660,6 +671,33 @@ public class DroneHands : MonoBehaviour
         if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
         return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
+    }
+
+    // The empty fists, from the eye: apart, down and ahead (metres, in the camera's frame)
+    private const float FistSpread = 0.14f, FistDrop = 0.2f, FistDepth = 0.5f;
+    private static bool eyeKnown;
+    private static Vector3 eyeFromMount;
+
+    // Where the camera is, in the gun mount's space (Weapon.weaponParent; the replay mounts its guns the same way)
+    private static Vector3 EyeFromMount()
+    {
+        if (eyeKnown) return eyeFromMount;
+        eyeKnown = true;
+        GameObject prefab = Resources.Load<GameObject>("Player");
+        Player template = prefab != null ? prefab.GetComponent<Player>() : null;
+        Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
+        if (template != null && template.normalCam != null && weapon != null && weapon.weaponParent != null)
+            eyeFromMount = weapon.weaponParent.InverseTransformPoint(template.normalCam.transform.position);
+        return eyeFromMount;
+    }
+
+    // A replay drone on the unarmed step: everything of the gun's but the hands (and the cap they hold) stops drawing
+    private readonly List<Renderer> replayGunRenderers = new List<Renderer>();
+    private void HideReplayGun(GameObject gun)
+    {
+        gun.GetComponentsInChildren(true, replayGunRenderers);
+        foreach (Renderer r in replayGunRenderers) if (!r.transform.IsChildOf(transform)) r.forceRenderingOff = true;
+        replayGunRenderers.Clear();
     }
 
     #endregion

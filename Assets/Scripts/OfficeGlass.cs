@@ -11,7 +11,8 @@ using UnityEngine.Rendering;
 // Manager then calls SetState here, so everyone sees the same broken panes, late joiners too.
 //
 // Panes are drawn merged into one mesh per 24 m square (one for intact glass, one for cracked
-// glass and one for the frosted bands); a square is rebuilt when one of its panes changes.
+// glass and one for the frosted bands); a square is rebuilt when one of its panes changes. Shards
+// are capped (MaxShards) and drawn instanced; the crack and shatter sounds are made when the map loads.
 public class OfficeGlass : MonoBehaviour
 {
     public static OfficeGlass Instance { get; private set; }
@@ -20,7 +21,8 @@ public class OfficeGlass : MonoBehaviour
 
     private const float CellSize = 24f;
     private const int CollidersPerObject = 256;
-    private const int MaxShards = 700;
+    // Each one is a see-through blend; a grenade through a glass wall still leaves plenty
+    private const int MaxShards = 250;
 
     private class Pane
     {
@@ -92,6 +94,10 @@ public class OfficeGlass : MonoBehaviour
         instanceShards = SystemInfo.supportsInstancing;
         shardMaterial.enableInstancing = instanceShards;
         if (shardMaterial.HasProperty("_BaseColor")) shardMaterial.SetColor("_BaseColor", new Color(tint.r, tint.g, tint.b, 0.5f));
+        // Made now, while the map loads, not on the first pane to crack or shatter mid-fight
+        CrackClip();
+        ShatterClip();
+
         shardMesh = new Mesh { name = "Glass shard" };
         builder.Clear();
         OfficeMap.AddBox(builder, Vector3.zero, Vector3.one, 0f);
@@ -216,7 +222,7 @@ public class OfficeGlass : MonoBehaviour
         float width = alongX ? size.x : size.z;
         Vector3 across = alongX ? Vector3.right : Vector3.forward;
         Vector3 normal = alongX ? Vector3.forward : Vector3.right;
-        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 6f), 8, 30);
+        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f), 6, 16);
         for (int i = 0; i < count; i++)
         {
             if (shards.Count >= MaxShards) shards.RemoveAt(0);

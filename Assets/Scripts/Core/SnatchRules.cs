@@ -6,13 +6,13 @@ using UnityEngine;
 public static class SnatchRules
 {
     // How far a grab reaches, from the attacker's body to the target's (metres, flat)
-    public const float Reach = 2.2f;
+    public const float Reach = 2.8f;
     // How far off the attacker's view a target can be and still be grabbed (degrees either side)
     public const float ViewHalfAngle = 50f;
     // The cone behind the target that counts as "from behind" (degrees either side of their back: 120° in all)
     public const float RearHalfAngle = 60f;
-    // Time between grabs, whatever happened (40 Hz: 48 ticks)
-    public const float Cooldown = 1.2f;
+    // Time between grabs, whatever happened (40 Hz: 32 ticks)
+    public const float Cooldown = 0.8f;
     public const int ShoveDamage = 200;
     // The shoved body's push away from the attacker, and up off the ground so it carries (m/s)
     public const float ShoveSpeed = 16f;

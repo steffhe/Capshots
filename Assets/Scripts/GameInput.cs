@@ -66,10 +66,10 @@ public static class GameInput
         Crouch = Button("Crouch", Browser.IsBrowser ? "<Keyboard>/c" : "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
         if (!Browser.IsBrowser) Crouch.AddBinding("<Keyboard>/c", groups: KeyboardMouseGroup);
         // An extra slide-only button on a controller
-        Slide = Button("Slide", null, "<Gamepad>/rightStickPress");
+        Slide = Button("Slide", null, "<Gamepad>/dpad/right");
         Reload = Button("Reload", "<Keyboard>/r", "<Gamepad>/buttonWest");
         Grenade = Button("Grenade", "<Keyboard>/g", "<Gamepad>/buttonNorth");
-        Snatch = Button("Snatch", "<Keyboard>/v", "<Gamepad>/dpad/right");
+        Snatch = Button("Snatch", "<Keyboard>/v", "<Gamepad>/rightStickPress");
         Weapon1 = Button("Weapon1", "<Keyboard>/1", null);
         Weapon2 = Button("Weapon2", "<Keyboard>/2", null);
         Weapon3 = Button("Weapon3", "<Keyboard>/3", null);

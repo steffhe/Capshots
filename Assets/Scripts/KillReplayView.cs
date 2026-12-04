@@ -44,6 +44,8 @@ internal sealed class KillReplayView : MonoBehaviour
         public Color Color;
         public readonly ReplayGunClock Clock = new ReplayGunClock();
         public DroneHands Hands;
+        // Gun Game's unarmed step: only the hands show, like Weapon.ShowUnarmed
+        public bool Unarmed;
     }
     private Color victimColor;
     private bool teamMode;
@@ -233,6 +235,8 @@ internal sealed class KillReplayView : MonoBehaviour
         playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
         attacker = CreateMount(transform, Layers.ReplayGun, killerColor);
         defender = CreateMount(victim, 0, victimColor);
+        attacker.Unarmed = clip.Unarmed;
+        defender.Unarmed = Manager.Instance != null && Manager.Instance.GunGameUnarmed(clip.Victim);
         if (weapon != null) attacker.Clock.CellSwapTime = defender.Clock.CellSwapTime = weapon.CellSwapTime;
         if (playerTemplate != null && weapon != null && weapon.weaponParent != null)
         {
@@ -300,6 +304,7 @@ internal sealed class KillReplayView : MonoBehaviour
             var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor) };
             extra.Gun = CreateMount(extra.Root, 0, color);
             extra.Gun.Mount.localPosition = victimMountPosition;
+            extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
             if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
             Equip(extra.Gun, clip.ExtraGunForm(e));
             extra.Root.gameObject.SetActive(false);
@@ -388,11 +393,11 @@ internal sealed class KillReplayView : MonoBehaviour
         GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
-        // Gun Game's unarmed snatch: only the hands show, like Weapon.ShowUnarmed
-        if (held == attacker && clip.Unarmed)
+        // Gun Game's unarmed step (the killer's snatch, or a victim or bystander with no gun): only the hands show
+        if (held.Unarmed)
         {
+            // (DroneHands hides the model every frame, sparing the hands, which are inside it)
             held.Hands.ReplayUnarmed = true;
-            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
             foreach (Renderer r in parts.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
         }
     }

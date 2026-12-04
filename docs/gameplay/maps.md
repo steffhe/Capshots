@@ -7,9 +7,9 @@
 | Build index | Scene | Menu name |
 | --- | --- | --- |
 | 0 | `Assets/Scenes/Menu.unity` | (main menu, must stay first: `NetworkSession.MenuScene = 0`) |
-| 1 | `Assets/Scenes/Map 2.unity` | Proving Ground |
+| 1 | `Assets/Scenes/Map 2.unity` | Orbit |
 | 2 | `Assets/Scenes/Downtown.unity` | Downtown |
-| 3 | `Assets/Scenes/Prototype.unity` | Prototype |
+| 3 | `Assets/Scenes/Prototype.unity` | Lunar Outpost |
 | 4 | `Assets/Scenes/Office.unity` | Office |
 | 5 | `Assets/Scenes/Test Site 07.unity` | Test Site 07 |
 | 6 | `Assets/Scenes/Shooting Range.unity` | (offline range) |
