@@ -710,33 +710,48 @@ public static class FaceDesigns
         }
     }
 
-    // Sunglasses: two wide glowing lenses with a dark glint slanting across each, joined by a
-    // bridge; knocked crooked when hurt, a grin and a twinkle when happy, slid down when tired
+    // Sunglasses: glowing frames round dark lenses, a thick brow bar along their tops, a bridge,
+    // short arms out to the sides and a glint on each lens. Knocked crooked with an "oh" when hurt,
+    // a bigger glint and a grin when happy, slid down the nose with tired eyes peeking over the top
+    // when tired, and an "oh" when surprised.
     private static void Shades(Builder b, FaceMood mood)
     {
-        float y = mood == FaceMood.Tired ? -0.13f : -0.05f;
-        float tilt = mood == FaceMood.Hurt ? 10f : 0f;
+        bool tired = mood == FaceMood.Tired;
+        float y = tired ? -0.15f : -0.05f;
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
-            b.Group(side * 0.25f, y + (mood == FaceMood.Hurt ? side * 0.03f : 0f), false, 0.25f);
-            b.Box(0f, 0.02f, 0.3f, mood == FaceMood.Tired ? 0.08f : 0.12f, tilt);
-            b.Oval(0f, -0.04f, 0.3f, mood == FaceMood.Tired ? 0.12f : 0.16f, 0, tilt);
-            b.Add(SurfacePrint.Bar(0.035f, 0.2f), 0.03f, -0.01f, FaceInk.Dark, 1, -35f + tilt);
+            float tilt = mood == FaceMood.Hurt ? 12f : 0f;
+            if (tired)
+            {
+                // Eyes peeking over the lowered frames
+                b.Group(side * 0.25f, -0.02f, true, 0.6f);
+                b.Bar(0f, 0f, 0.035f, 0.12f, 90f);
+            }
+            b.Group(side * 0.25f, y + (mood == FaceMood.Hurt ? side * 0.035f : 0f), false, 0.25f);
+            b.Oval(0f, -0.02f, 0.32f, 0.22f, 0, tilt);
+            b.Bar(0f, 0.07f, 0.06f, 0.34f, 90f + tilt);
+            b.Add(SurfacePrint.Ellipse(0.25f, 0.15f), 0f, -0.03f, FaceInk.Dark, 1, tilt);
+            // The glint: a long and a short streak across the lens's upper inner corner
+            float glint = mood == FaceMood.Happy ? 1.3f : 1f;
+            b.Bar(-0.04f * side, -0.01f, 0.025f, 0.08f * glint, -35f * side + tilt, 2);
+            b.Bar(0.005f * side, -0.035f, 0.02f, 0.045f * glint, -35f * side + tilt, 2);
+            // The arm, out to the side of the face
+            b.Bar(side * 0.2f, 0.065f, 0.03f, 0.08f, 90f + tilt);
         }
-        b.Group(0f, y + 0.03f, false, 0.25f);
-        b.Bar(0f, 0f, 0.035f, 0.16f, 90f + tilt);
-        if (mood == FaceMood.Happy)
+        b.Group(0f, y + 0.05f, false, 0.25f);
+        b.Bar(0f, 0f, 0.035f, 0.18f, 90f);
+        switch (mood)
         {
-            b.MouthGroup();
-            b.Smile(1.15f);
-            b.Group(0.44f, 0.1f, false, 0.2f);
-            b.Twinkle(0f, 0f, 0.1f, 0);
-        }
-        else if (mood == FaceMood.Hurt)
-        {
-            b.MouthGroup();
-            b.Oh();
+            case FaceMood.Happy:
+                b.MouthGroup();
+                b.Smile(1.2f);
+                break;
+            case FaceMood.Hurt:
+            case FaceMood.Surprised:
+                b.MouthGroup();
+                b.Oh();
+                break;
         }
     }
 
