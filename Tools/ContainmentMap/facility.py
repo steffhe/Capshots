@@ -525,7 +525,7 @@ def _landing_bay():
     bay(15.5, -56, 270, "dock", 0)
     kit.infected.extend(((-12.5, kit.SPAWN_LIFT, -44, 0), (12.5, kit.SPAWN_LIFT, -44, 0),
                          (-4.5, kit.SPAWN_LIFT, -57.5, 0), (4.5, kit.SPAWN_LIFT, -57.5, 0),
-                         (0, kit.SPAWN_LIFT, -58, 0)))
+                         (1.5, kit.SPAWN_LIFT, -58, 0)))
     growth(3, 11, -57, 1.3, seed=1)
     growth(3, -13, -47.5, 1.0, seed=2)
     _corridor("landing", "x", -22, -16, -53, -47)

@@ -207,7 +207,8 @@ public static class InfectedRules
         return Math.Max(1, (int)Math.Ceiling(Definition(InfectedKind.EnergyNode).Health * squad * scale));
     }
 
-    public static int QuestPhaseThreshold(int maxHealth, float share) => Math.Max(1, (int)Math.Ceiling(maxHealth * share));
+    // Rounded first so a float share (0.3f is 0.30000001) doesn't push an exact threshold up by one
+    public static int QuestPhaseThreshold(int maxHealth, float share) => Math.Max(1, (int)Math.Ceiling(Math.Round(maxHealth * (double)share, 3)));
 
     // The phase after this tick's state (nodesAlive only matters in phase 2)
     public static byte NextQuestBossPhase(byte phase, int health, int maxHealth, int nodesAlive)
