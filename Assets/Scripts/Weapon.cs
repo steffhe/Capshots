@@ -817,6 +817,8 @@ public class Weapon : NetworkBehaviour
             // A cap shot when the head took at least half of this shot's damage (see ShotRules.IsCapshot)
             bool capshot = ShotRules.IsCapshot(h.headDamage, h.damage);
             Vector3 offset = h.point - h.target.CombatTransform.position;
+            // Read before the hit: a killed infected is despawned inside TakeDamage
+            int targetMaxHealth = h.target.CombatMaxHealth;
             bool killed = h.target is Player victim
                 ? victim.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
                     null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim)
@@ -826,7 +828,7 @@ public class Weapon : NetworkBehaviour
             if (player.IsBot) continue;
             if (wasProtected) RPC_ShieldHit();
             // How hard the hit landed (its share of the target's health), for the marker and sound
-            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, h.target.CombatMaxHealth), false);
+            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, targetMaxHealth), false);
         }
         pelletHits.Clear();
 
@@ -977,11 +979,12 @@ public class Weapon : NetworkBehaviour
         Vector3 direction = (position - transform.position).normalized;
         RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove),
             -1, (byte)Hats.Cap, position + Vector3.up * 1.65f);
-        int damage = behind ? best.CombatMaxHealth : SnatchRules.ShoveDamage;
+        int bestMaxHealth = best.CombatMaxHealth;
+        int damage = behind ? bestMaxHealth : SnatchRules.ShoveDamage;
         bool killed = best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName,
             false, direction, Vector3.up * 1.65f);
         if (!behind && !killed) best.Push(SnatchRules.ShoveVelocity(transform.position, position));
-        RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, best.CombatMaxHealth), behind && killed);
+        RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(damage, bestMaxHealth), behind && killed);
     }
 
     // Shots fired close together, for the machine gun's recoil pattern (the shooter's own game only)

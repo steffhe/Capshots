@@ -585,10 +585,11 @@ public partial class Manager
             Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Quest Tracker", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
             const float width = UITheme.HudClusterWidth, height = 76f;
             UITheme.Place(panel.rectTransform, new Vector2(0f, 0.5f),
-                new Vector2(UITheme.HudMargin + width / 2f, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
+                new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
             Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
             UITheme.SetFont(kicker, UITheme.FontRole.Data);
-            UITheme.Place(kicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(UITheme.HudInnerWidth, 18f));
+            UITheme.Place(kicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(UITheme.HudInnerWidth, 18f));
+            FitHudText(kicker, 10);
             questTracker = UITheme.CreateHudLabel(panel.transform, "Objective", "", UITheme.HudLabelSize - 2, UITheme.HudText, TextAnchor.UpperLeft);
             UITheme.SetFont(questTracker, UITheme.FontRole.Data);
             questTracker.horizontalOverflow = HorizontalWrapMode.Wrap;
