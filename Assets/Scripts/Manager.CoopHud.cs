@@ -177,6 +177,74 @@ public partial class Manager
     private readonly Vector3[] goalCorners = new Vector3[4];
     private float placedCoopClearance;
 
+    private RectTransform effectsPanel;
+    private Text effectsDetail;
+    private readonly System.Text.StringBuilder effectsText = new System.Text.StringBuilder(256);
+
+    private void UpdateActiveEffects()
+    {
+        Player body = Player.Local != null ? Player.Local : Player.FindPlayer(spectating);
+        effectsText.Clear();
+        void Add(string text)
+        {
+            if (effectsText.Length > 0) effectsText.Append('\n');
+            effectsText.Append(text);
+        }
+        if (body != null && !body.IsDead && body.Object != null && body.Object.IsValid)
+        {
+            if (CoopRules.Level(body.Upgrades, CoopUpgrade.EmergencyRepair) > 0)
+                Add(body.CoopRepairUsed ? "EMERGENCY REPAIR / USED" : "EMERGENCY REPAIR / READY");
+            if (CoopRules.Level(body.Upgrades, CoopUpgrade.LastStand) > 0)
+            {
+                bool active = false;
+                foreach (Player ally in Player.All)
+                    if (ally != null && ally != body && ally.IsDowned) { active = true; break; }
+                if (active) Add("LAST STAND / +35% DAMAGE");
+            }
+            int charge = StationRules.OverchargeTier(body.Mods);
+            if (charge > 0) Add($"WEAPON OVERCHARGE / TIER {charge}");
+            if (HasQuest)
+            {
+                for (int i = 0; i < facilityUtilities.Count; i++)
+                {
+                    var utility = facilityUtilities[i];
+                    if (!FacilityAccessible(utility.door) || (utility.position - body.transform.position).sqrMagnitude > 144f) continue;
+                    int active = FacilityActive[i], cooldown = FacilityCooldown[i];
+                    if (active <= 0 && cooldown <= 0) continue;
+                    string time = Mathf.CeilToInt((active > 0 ? active : cooldown) * Runner.DeltaTime) + "s";
+                    Add(FacilityRules.Name((FacilityUtility)i) + (active > 0 ? " / ACTIVE " : " / COOLDOWN ") + time);
+                }
+                for (int i = 0; i < coopTraps.Count && i < MaxCoopTraps; i++)
+                {
+                    if (coopTraps[i].bounds.SqrDistance(body.transform.position) > 144f) continue;
+                    int active = TrapBoostTicks[i], cooldown = TrapCooldownTicks[i];
+                    if (active > 0 || cooldown > 0) Add("ARC TRAP / " + (active > 0 ? "ACTIVE " : "COOLDOWN ") + Mathf.CeilToInt((active > 0 ? active : cooldown) * Runner.DeltaTime) + "s");
+                }
+            }
+        }
+        bool show = effectsText.Length > 0;
+        if (effectsPanel == null && show)
+        {
+            Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Active effects", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
+            effectsPanel = panel.rectTransform;
+            Text heading = UITheme.CreateHudLabel(effectsPanel, "Heading", "ACTIVE SYSTEMS", UITheme.HudCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+            UITheme.Place(heading.rectTransform, new Vector2(0,1), new Vector2(12,-6), new Vector2(TeammateRowWidth - 24,18));
+            effectsDetail = UITheme.CreateHudLabel(effectsPanel, "Effects", "", 15, UITheme.HudText, TextAnchor.UpperLeft);
+            effectsDetail.horizontalOverflow = HorizontalWrapMode.Wrap;
+            effectsDetail.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+        if (effectsPanel == null) return;
+        if (effectsPanel.gameObject.activeSelf != show) effectsPanel.gameObject.SetActive(show);
+        if (!show) return;
+        string detail = effectsText.ToString();
+        if (effectsDetail.text != detail) effectsDetail.text = detail;
+        int lines = 1;
+        for (int i = 0; i < detail.Length; i++) if (detail[i] == '\n') lines++;
+        float height = 30f + Mathf.Min(lines, 6) * 19f;
+        UITheme.Place(effectsPanel, new Vector2(0f,.5f), new Vector2(UITheme.HudMargin, -34f - height * .5f), new Vector2(TeammateRowWidth,height));
+        UITheme.Place(effectsDetail.rectTransform, new Vector2(0,1), new Vector2(12,-26), new Vector2(TeammateRowWidth-24,height-30));
+    }
+
     private void LayoutCoopColumn()
     {
         float y = CoopColumnTop;
@@ -241,6 +309,8 @@ public partial class Manager
         {
             ClearFacilityPa();
             if (runJournal != null) runJournal.Close();
+            if (pingWheel != null) pingWheel.Close();
+            pingPressedAt = -1f;
             if (facilityDialog != null) facilityDialog.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
             if (bossIntro != null) bossIntro.gameObject.SetActive(false);
@@ -255,6 +325,7 @@ public partial class Manager
             nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
             UpdateBossBar();
             UpdateTeammates();
+            UpdateActiveEffects();
         }
         UpdateEncounterPresentation();
         UpdateBossIntro();

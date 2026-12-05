@@ -97,7 +97,7 @@ public partial class Manager
             int level = CoopRules.Level(stats.Upgrades, kind);
             if (level <= 0) continue;
             UpgradeDefinition definition = CoopRules.Definition(kind);
-            SetLiveUpgradeEntry(liveWorkshopCards, workshop, definition.Name, level, definition.MaxLevel, workshop % 2, workshop / 2, false);
+            SetLiveUpgradeEntry(liveWorkshopCards, workshop, definition.Name, level, definition.MaxLevel, workshop % 2, workshop / 2, false, i);
             workshop++;
             tiers += level;
         }
@@ -107,7 +107,7 @@ public partial class Manager
             int level = StationRules.Level(stats.Mods, kind);
             if (level <= 0) continue;
             ModDefinition definition = StationRules.Definition(kind);
-            SetLiveUpgradeEntry(liveStationCards, stations, definition.Name, level, definition.MaxLevel, 2, stations, true);
+            SetLiveUpgradeEntry(liveStationCards, stations, definition.Name, level, definition.MaxLevel, 2, stations, true, i);
             stations++;
             tiers += level;
         }
@@ -126,6 +126,10 @@ public partial class Manager
         liveRunContribution.text = $"{stats.DamageDealt:N0} DAMAGE  ·  {stats.ScrapSpent:N0} SPENT  ·  {stats.DoorScrap:N0} GATE SCRAP" + repair;
         if (CoopRules.Level(stats.Upgrades, CoopUpgrade.ChainReaction) > 0 && StationRules.Level(stats.Mods, CoopMod.CapAmplifier) > 0)
             liveUpgradeSummary.text += "  ·  CAP SYNERGY +5%";
+        if (CoopRules.Level(stats.Upgrades, CoopUpgrade.FieldMedic) > 0 && StationRules.Level(stats.Mods, CoopMod.Reboot) > 0)
+            liveUpgradeSummary.text += " · MEDIC SYNERGY";
+        if (CoopRules.Level(stats.Upgrades, CoopUpgrade.Supercapacitor) > 0 && StationRules.Level(stats.Mods, CoopMod.AmmoForge) > 0)
+            liveUpgradeSummary.text += " · ENERGY SYNERGY";
         int rows = Mathf.Max(1, Mathf.Max((workshop + 1) / 2, stations));
         float height = 104f + rows * UpgradeEntryHeight;
         UITheme.Row(liveRunContribution.rectTransform, height - 32f, 24f);
@@ -135,7 +139,7 @@ public partial class Manager
     }
 
     private void SetLiveUpgradeEntry(List<Text> entries, int index, string name, int level, int maxLevel,
-        int column, int row, bool station)
+        int column, int row, bool station, int kind)
     {
         if (entries.Count <= index)
         {
@@ -148,6 +152,16 @@ public partial class Manager
         label.rectTransform.offsetMin += new Vector2(20f, 0f);
         label.rectTransform.offsetMax -= new Vector2(10f, 0f);
         string color = UITheme.Hex(station ? UITheme.Capshot : UITheme.AccentText);
+        Image icon = label.transform.Find("Equipment icon")?.GetComponent<Image>();
+        if (icon == null)
+        {
+            icon = UITheme.NewImage("Equipment icon", label.transform, Color.white, 0f);
+            icon.type = Image.Type.Simple; icon.raycastTarget = false;
+            UITheme.Place(icon.rectTransform, new Vector2(0f,.5f), new Vector2(-25f,0f), new Vector2(18f,18f));
+        }
+        icon.sprite = UITheme.EquipmentIcon(kind, station);
+        icon.color = station ? StationColor((CoopMod)kind) : UITheme.AccentText;
+        label.rectTransform.offsetMin += new Vector2(25f,0f);
         label.text = $"{name}  <color={color}>{level}/{maxLevel}{(level >= maxLevel ? " MAX" : "")}</color>";
         label.gameObject.SetActive(true);
     }

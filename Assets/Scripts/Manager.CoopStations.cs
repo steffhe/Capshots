@@ -356,7 +356,7 @@ public partial class Manager
         WarpFlash.Spawn(station.position, color, true);
         if (station.emblem != null) KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
         string tier = $"{definition.Name} {level}/{definition.MaxLevel}";
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false);
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon((int)station.kind, true));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {tier}");
     }
 
@@ -418,8 +418,12 @@ public partial class Manager
             if (station.emblem.gameObject.activeSelf != lit) station.emblem.gameObject.SetActive(lit);
             if (!lit) continue;
             int level = StationRules.Level(mods, station.kind);
-            station.emblem.Rotate(Vector3.up, (60f + 40f * level) * Time.deltaTime, Space.World);
-            station.emblem.position = station.emblemRest + Vector3.up * (0.08f * Mathf.Sin(Time.time * 2f + (int)station.kind));
+            if (HudFeedback.DecorativeMotion && GameSettings.HudAnimations)
+            {
+                station.emblem.Rotate(Vector3.up, (60f + 40f * level) * Time.deltaTime, Space.World);
+                station.emblem.position = station.emblemRest + Vector3.up * (0.08f * Mathf.Sin(Time.time * 2f + (int)station.kind));
+            }
+            else station.emblem.position = station.emblemRest;
             station.emblem.localScale = Vector3.one * (0.32f + 0.06f * level);
         }
         if (text != null || !able || me == null) return text;

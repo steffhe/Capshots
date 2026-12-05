@@ -807,6 +807,21 @@ public class OfficeMap : MonoBehaviour
             emblemRenderer.shadowCastingMode = ShadowCastingMode.Off;
             int glow = data.materials.FindIndex(m => m.name == "station_" + station.kind);
             if (glow >= 0) emblemRenderer.sharedMaterial = Get(glow);
+            // Use the same equipment silhouette as the purchase cards and personal ledger.
+            // Two opposed sprites remain readable from either side; the old collider is disabled.
+            emblemRenderer.enabled = false;
+            for (int face = 0; face < 2; face++)
+            {
+                GameObject sign = new GameObject("Equipment icon");
+                sign.layer = gameObject.layer;
+                sign.transform.SetParent(emblem.transform, false);
+                sign.transform.localRotation = Quaternion.Euler(-45f, face * 180f, -45f);
+                sign.transform.localScale = Vector3.one * 1.9f;
+                SpriteRenderer sprite = sign.AddComponent<SpriteRenderer>();
+                sprite.sprite = UITheme.EquipmentIcon(station.kind, true);
+                sprite.color = Manager.StationColor((CoopMod)station.kind);
+                sprite.shadowCastingMode = ShadowCastingMode.Off;
+            }
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
         }
         // The main quest's locations: a floating holographic marker each (no collider), which the
