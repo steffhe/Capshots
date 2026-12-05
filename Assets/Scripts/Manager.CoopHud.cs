@@ -36,6 +36,17 @@ public partial class Manager
     private CanvasGroup bossIntroGroup;
     private Text bossIntroTitle, bossIntroSubtitle, bossIntroKicker;
     private float bossIntroAt = -100f;
+    private float encounterIntroDuration;
+    private int encounterIntroPriority;
+    private Image encounterIntroAccent;
+    private RectTransform encounterStatus, encounterStatusFill;
+    private Image encounterStatusAccent, encounterStatusFillImage;
+    private Text encounterStatusTitle, encounterStatusDetail;
+    private const float EncounterStatusHeight = 78f;
+    private bool encounterPresentationSeen, presentedExtraction, presentedTravel, presentedQuest;
+    private CoopPhase presentedPhase;
+    private QuestStep presentedQuestStep;
+    private int presentedWave, lastCountdownSecond = -1;
     private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
@@ -156,6 +167,12 @@ public partial class Manager
             y += BossIntroHeight + UITheme.AnnounceRowGap;
             any = true;
         }
+        if (encounterStatus != null && encounterStatus.gameObject.activeSelf)
+        {
+            encounterStatus.anchoredPosition = new Vector2(0f, -y);
+            y += EncounterStatusHeight + UITheme.AnnounceRowGap;
+            any = true;
+        }
         if (bossBar.gameObject.activeSelf)
         {
             bossBar.anchoredPosition = new Vector2(0f, -y);
@@ -192,10 +209,16 @@ public partial class Manager
         if (!show)
         {
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
+            if (bossIntro != null) bossIntro.gameObject.SetActive(false);
+            if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
+            encounterPresentationSeen = false;
+            lastCountdownSecond = -1;
             return;
         }
         UpdateBossBar();
+        UpdateEncounterPresentation();
         UpdateBossIntro();
+        UpdateEncounterStatus();
         UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
@@ -788,13 +811,18 @@ public partial class Manager
         return true;
     }
 
-    // Brief cinematic title card; gameplay, input and the player's camera remain uninterrupted.
-    private void ShowBossIntro(BossVariant variant, bool quest)
+    // Shared encounter card. Only one is visible; critical encounters supersede routine wave cues.
+    // These are local presentation events, not gameplay timers or input locks.
+    private void ShowEncounterIntro(string kicker, string title, string subtitle, Color accent,
+        float duration, int priority, AudioClip sound = null)
     {
-        if (coopHudLayer == null && !BuildCoopHud()) return;
+        if (coopHudLayer == null || !coopHudLayer.gameObject.activeInHierarchy) return;
+        if (bossIntro != null && bossIntro.gameObject.activeSelf
+            && Time.unscaledTime - bossIntroAt < encounterIntroDuration && priority < encounterIntroPriority) return;
         if (bossIntro == null)
         {
-            bossIntro = UITheme.NewAnnounceCard("Boss introduction", coopHudLayer, UITheme.Warning).rectTransform;
+            bossIntro = UITheme.NewAnnounceCard("Encounter introduction", coopHudLayer, UITheme.Warning).rectTransform;
+            encounterIntroAccent = bossIntro.Find("Accent").GetComponent<Image>();
             UITheme.Place(bossIntro, new Vector2(0.5f, 1f), new Vector2(0f, -CoopColumnTop), new Vector2(760f, BossIntroHeight));
             bossIntro.pivot = new Vector2(0.5f, 1f);
             bossIntroGroup = bossIntro.gameObject.AddComponent<CanvasGroup>();
@@ -810,32 +838,232 @@ public partial class Manager
             UITheme.Place(bossIntroSubtitle.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 9f), new Vector2(710f, 23f));
             FitHudText(bossIntroSubtitle, 10);
         }
-        Color accent = AtmosphereRules.BossAccent(variant);
+        encounterIntroAccent.color = accent;
         bossIntroTitle.color = accent;
         bossIntroKicker.color = accent;
-        bossIntroKicker.text = quest ? "OPERATION: PATIENT ZERO  /  FINAL ENCOUNTER" : $"CONTAINMENT ALERT  /  WAVE {OutbreakWave}";
-        bossIntroTitle.text = InfectedRules.BossName(variant);
-        bossIntroSubtitle.text = AtmosphereRules.BossTactic(variant);
+        bossIntroKicker.text = kicker;
+        bossIntroTitle.text = title;
+        bossIntroSubtitle.text = subtitle;
+        encounterIntroDuration = duration;
+        encounterIntroPriority = priority;
         bossIntroAt = Time.unscaledTime;
-        bossIntroGroup.alpha = 0f;
+        bossIntroGroup.alpha = HudFeedback.DecorativeMotion ? 0f : 1f;
         bossIntro.gameObject.SetActive(true);
-        GameSfx.Play2D(GameSfx.BossAlarm, 0.48f);
-        UpdateBossIntro();
-        LayoutCoopColumn();
+        if (sound != null) GameSfx.Play2D(sound, 0.32f);
     }
 
     private void UpdateBossIntro()
     {
         if (bossIntro == null || !bossIntro.gameObject.activeSelf) return;
         float elapsed = Time.unscaledTime - bossIntroAt;
-        if (elapsed >= 3.5f || OutbreakPhase != CoopPhase.WaveActive)
+        if (elapsed >= encounterIntroDuration || CoopMigrationPaused
+            || (OutbreakPhase != CoopPhase.WaveActive && OutbreakPhase != CoopPhase.Preparing))
         {
             bossIntro.gameObject.SetActive(false);
             return;
         }
         float enter = Mathf.Clamp01(elapsed / 0.22f);
-        bossIntroGroup.alpha = enter * Mathf.Clamp01((3.5f - elapsed) / 0.5f);
+        bossIntroGroup.alpha = HudFeedback.DecorativeMotion
+            ? enter * Mathf.Clamp01((encounterIntroDuration - elapsed) / 0.5f) : 1f;
         bossIntro.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+    }
+
+    // Read edges of replicated state. A newly joined or migrated client starts from the current
+    // snapshot rather than replaying previous wave/milestone sounds or obsolete announcements.
+    private void UpdateEncounterPresentation()
+    {
+        bool quest = HasQuest;
+        QuestStep step = quest ? CurrentQuestStep : QuestStep.RestorePower;
+        bool extraction = quest && ExtractionStarted;
+        bool travel = extraction && EvacuationTravel;
+        CoopPhase phase = OutbreakPhase;
+        int wave = OutbreakWave;
+        bool initial = !encounterPresentationSeen;
+        bool paused = CoopMigrationPaused;
+        if (!initial && !paused)
+        {
+            bool phaseChanged = presentedPhase != phase || presentedWave != wave;
+            if (phaseChanged)
+            {
+                // Old cards must not survive the transition into a new wave or preparation.
+                if (bossIntro != null) bossIntro.gameObject.SetActive(false);
+                lastCountdownSecond = -1;
+                if (phase == CoopPhase.Preparing && !extraction)
+                {
+                    if (wave > 0)
+                        ShowEncounterIntro("OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
+                            "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE", UITheme.HudAccent, 3f, 1, GameSfx.TeamCapture);
+                    else
+                        ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
+                            "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
+                }
+                else if (phase == CoopPhase.WaveActive && !extraction)
+                {
+                    if (DedicatedReactor)
+                        ShowEncounterIntro("REACTOR / CRITICAL EVENT", "REACTOR ASSAULT",
+                            "DEFEND THE CONSOLE  /  KEEP THE COOLANT ONLINE", UITheme.Danger, 3.8f, 3, GameSfx.BossAlarm);
+                    else if (CoopQuestWave || InfectedRules.IsBossWave(wave))
+                    {
+                        BossVariant variant = CoopQuestWave ? BossVariant.PatientZero : OutbreakBossVariant;
+                        ShowEncounterIntro(CoopQuestWave ? "OPERATION: PATIENT ZERO / FINAL ENCOUNTER" : $"CONTAINMENT ALERT / WAVE {wave}",
+                            InfectedRules.BossName(variant), AtmosphereRules.BossTactic(variant),
+                            AtmosphereRules.BossAccent(variant), 4f, 3, GameSfx.BossAlarm);
+                    }
+                    else if (OutbreakEncounter != WaveEncounter.None)
+                        ShowEncounterIntro($"OUTBREAK / WAVE {wave}", InfectedRules.EncounterName(OutbreakEncounter),
+                            InfectedRules.EncounterBlurb(OutbreakEncounter), UITheme.Warning, 3.8f, 2, GameSfx.Go);
+                    else if (OutbreakModifier != WaveModifier.None)
+                        ShowEncounterIntro($"OUTBREAK / WAVE {wave}", InfectedRules.ModifierName(OutbreakModifier),
+                            InfectedRules.ModifierBlurb(OutbreakModifier), UITheme.Warning, 3.8f, 2, GameSfx.Go);
+                    else
+                        ShowEncounterIntro("OUTBREAK / " + OutbreakDifficulty.ToString().ToUpperInvariant(), $"WAVE {wave}",
+                            "INFECTED INBOUND  /  HOLD THE LINE", UITheme.HudText, 2.6f, 1, GameSfx.Go);
+                }
+                else if (phase == CoopPhase.WaveActive && extraction && !travel)
+                    ShowEncounterIntro("EXTRACTION / FINAL DEFENSE", "SECURE THE SHUTTLE",
+                        "KEEP THE SQUAD TOGETHER  /  CLEAR THE BOARDING ZONE", UITheme.Warning, 3.4f, 3);
+            }
+
+            if (extraction && !presentedExtraction)
+                ShowEncounterIntro("OPERATION: PATIENT ZERO / EVACUATION",
+                    travel ? "EMERGENCY EVACUATION" : "EXTRACTION REQUESTED",
+                    travel ? "RETURN TO LANDING BAY BEFORE THE WINDOW CLOSES" : "REGROUP AT THE SHUTTLE AND HOLD THE BOARDING ZONE",
+                    UITheme.Warning, 3.8f, 3);
+            else if (extraction && presentedTravel && !travel)
+                ShowEncounterIntro("EXTRACTION / SQUAD ASSEMBLED", "SECURE THE SHUTTLE",
+                    "DEFEND THE BOARDING ZONE UNTIL DEPARTURE", UITheme.HudAccent, 3.2f, 3);
+            else if (!extraction && presentedExtraction && phase == CoopPhase.WaveActive)
+                ShowEncounterIntro("EXTRACTION / WINDOW MISSED", "EVACUATION EXPIRED",
+                    "SURVIVE AND REQUEST EXTRACTION AT THE LANDING BAY", UITheme.Danger, 3.5f, 3);
+            else if (quest && presentedQuest && (int)step > (int)presentedQuestStep)
+                PresentMissionMilestone(step);
+        }
+        else if (initial && !paused && phase == CoopPhase.Preparing && wave == 0 && !extraction)
+            ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
+                "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
+
+        encounterPresentationSeen = true;
+        presentedPhase = phase; presentedWave = wave;
+        presentedQuest = quest; presentedQuestStep = step;
+        presentedExtraction = extraction; presentedTravel = travel;
+        if (paused) lastCountdownSecond = -1;
+    }
+
+    private void PresentMissionMilestone(QuestStep step)
+    {
+        const string kicker = "OPERATION: PATIENT ZERO / MISSION UPDATE";
+        string title, detail;
+        switch (step)
+        {
+            case QuestStep.RecoverLogs:
+            case QuestStep.CollectCores:
+                if (presentedQuestStep != QuestStep.RestorePower) return;
+                title = "POWER RESTORED"; detail = "RECOVER RESEARCH LOGS AND CORRUPTED CORES"; break;
+            case QuestStep.Calibrate:
+                title = "RESEARCH ACQUIRED"; detail = "CALIBRATE THE THREE RESEARCH TERMINALS"; break;
+            case QuestStep.ChargeDevice:
+                title = "CALIBRATION COMPLETE"; detail = "CHARGE THE CONTAINMENT DEVICE IN THE LABS"; break;
+            case QuestStep.DecodeTransmission:
+                title = "DEVICE CHARGED"; detail = "DECODE THE TRANSMISSION IN THE OBSERVATORY"; break;
+            case QuestStep.OpenVault:
+                title = "VAULT UNSEALED"; detail = "OPEN THE VAULT / ASSEMBLE DURING PREPARATION"; break;
+            case QuestStep.DefeatPatientZero:
+                title = "VAULT OPEN"; detail = "ENTER TOGETHER AND DEFEAT PATIENT ZERO"; break;
+            case QuestStep.Complete:
+                title = "CONTAINMENT RESTORED"; detail = "EXTRACT OR CONTINUE SURVIVING"; break;
+            default: return;
+        }
+        ShowEncounterIntro(kicker, title, detail, UITheme.HudAccent, 3.6f, 2);
+    }
+
+    private void BuildEncounterStatus()
+    {
+        encounterStatus = UITheme.NewAnnounceCard("Encounter status", coopHudLayer, UITheme.Warning).rectTransform;
+        UITheme.Place(encounterStatus, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(600f, EncounterStatusHeight));
+        encounterStatus.pivot = new Vector2(0.5f, 1f);
+        encounterStatusAccent = encounterStatus.Find("Accent").GetComponent<Image>();
+        var group = encounterStatus.gameObject.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false; group.interactable = false;
+        encounterStatusTitle = UITheme.CreateHudLabel(encounterStatus, "Title", "", 23, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(encounterStatusTitle, UITheme.FontRole.Display);
+        UITheme.Place(encounterStatusTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -7f), new Vector2(560f, 29f));
+        FitHudText(encounterStatusTitle, 15);
+        encounterStatusDetail = UITheme.CreateHudLabel(encounterStatus, "Detail", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(encounterStatusDetail, UITheme.FontRole.Data);
+        UITheme.Place(encounterStatusDetail.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(570f, 20f));
+        FitHudText(encounterStatusDetail, 10);
+        Image track = UITheme.NewImage("Track", encounterStatus, UITheme.HudTrack, UITheme.HudMeterRadius);
+        UITheme.Place(track.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(560f, 5f));
+        encounterStatusFillImage = UITheme.NewImage("Fill", track.rectTransform, UITheme.Warning, 0f);
+        encounterStatusFill = encounterStatusFillImage.rectTransform;
+        UITheme.Stretch(encounterStatusFill);
+    }
+
+    // Final five seconds of preparation and the live extraction objective. The displayed values come
+    // from authoritative TickTimers and extraction ticks; this code never advances the encounter.
+    private void UpdateEncounterStatus()
+    {
+        bool preparing = OutbreakPhase == CoopPhase.Preparing;
+        bool extraction = HasQuest && ExtractionStarted && (preparing || OutbreakPhase == CoopPhase.WaveActive);
+        float remaining = preparing ? Mathf.Max(0f, CoopDeadline.RemainingTime(Runner) ?? 0f) : 0f;
+        int seconds = Mathf.CeilToInt(remaining);
+        bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0 && seconds <= 5;
+        bool show = !CoopMigrationPaused && (extraction || countdown);
+        if (!show)
+        {
+            if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
+            if (!countdown) lastCountdownSecond = -1;
+            return;
+        }
+        if (encounterStatus == null) BuildEncounterStatus();
+        encounterStatus.gameObject.SetActive(true);
+        string title, detail;
+        float progress;
+        Color accent = UITheme.Warning;
+        if (extraction)
+        {
+            detail = ExtractionStatus();
+            if (EvacuationTravel)
+            {
+                float left = Mathf.Max(0f, EvacuationDeadline.RemainingTime(Runner) ?? 0f);
+                title = $"EVACUATION WINDOW  /  {Mathf.CeilToInt(left)}s";
+                progress = left / QuestRules.EvacuationTravelSeconds;
+            }
+            else if (preparing)
+            {
+                title = "EXTRACTION / INCOMING BREACH";
+                progress = 0f;
+            }
+            else
+            {
+                title = "SHUTTLE DEFENSE";
+                progress = (float)ExtractionTicks / Mathf.Max(1, TicksFor(QuestRules.ExtractionSeconds));
+                Vector3 shuttle = questPoints[questExtractionPoint].position;
+                accent = ExtractionContested(shuttle) ? UITheme.Danger : UITheme.HudAccent;
+            }
+        }
+        else
+        {
+            title = CoopQuestWave ? $"PATIENT ZERO AWAKENS IN {seconds}" : DedicatedReactor ? $"REACTOR ASSAULT IN {seconds}" : $"WAVE {OutbreakWave + 1} IN {seconds}";
+            if (CanReadyForCoop)
+            {
+                int ready = CoopReadyCount(out int humans);
+                detail = $"SQUAD READY {ready}/{humans}  /  FINAL PREPARATIONS";
+            }
+            else detail = "FINAL PREPARATIONS  /  HOLD YOUR POSITION";
+            progress = remaining / 5f;
+            if (seconds <= 3) accent = UITheme.Danger;
+            if (lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
+                GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
+            lastCountdownSecond = seconds;
+        }
+        // Avoid stacking a routine intro above a critical countdown/evacuation status.
+        if (bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
+            bossIntro.gameObject.SetActive(false);
+        if (encounterStatusTitle.text != title) encounterStatusTitle.text = title;
+        if (encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
+        encounterStatusTitle.color = encounterStatusAccent.color = encounterStatusFillImage.color = accent;
+        encounterStatusFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
     }
 
     private void UpdateBossBar()
