@@ -13,6 +13,7 @@ public partial class Manager
     private RectTransform liveBoard;
     private Text liveBoardContext;
     private RectTransform liveUpgradePanel;
+    private Text liveRunContribution;
     private Text liveUpgradeSummary, liveWorkshopHeading, liveStationHeading, liveWorkshopEmpty, liveStationEmpty;
     private readonly List<Text> liveWorkshopCards = new List<Text>();
     private readonly List<Text> liveStationCards = new List<Text>();
@@ -113,8 +114,12 @@ public partial class Manager
         liveWorkshopEmpty.gameObject.SetActive(workshop == 0);
         liveStationEmpty.gameObject.SetActive(stations == 0);
         liveUpgradeSummary.text = $"{tiers} TIERS  ·  {stats.Scrap} SCRAP" + (stats.FreePicks > 0 ? $"  ·  {stats.FreePicks} FREE PICKS" : "");
+        if (liveRunContribution == null)
+            liveRunContribution = ResultText(liveUpgradePanel, "Run contributions", "", 15, UITheme.MutedText, 0f, 24f, TextAnchor.MiddleCenter);
+        liveRunContribution.text = $"{stats.DamageDealt:N0} DAMAGE  ·  {stats.ScrapSpent:N0} SPENT  ·  {stats.DoorScrap:N0} GATE SCRAP";
         int rows = Mathf.Max(1, Mathf.Max((workshop + 1) / 2, stations));
-        float height = 76f + rows * UpgradeEntryHeight;
+        float height = 104f + rows * UpgradeEntryHeight;
+        UITheme.Row(liveRunContribution.rectTransform, height - 32f, 24f);
         UITheme.Row(liveUpgradePanel, top, height);
         liveUpgradePanel.gameObject.SetActive(true);
         return height + 10f;
