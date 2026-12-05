@@ -524,6 +524,12 @@ public partial class Manager
                 if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
                 { radius = 4f; return true; }
         }
+        if (TryCalibrationPosition(out position))
+        {
+            foreach (Player human in Player.All)
+                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
+                { radius = 4f; return true; }
+        }
         if (questDevicePoint >= 0 && QuestRules.CanCharge(QuestCalibrated, QuestCharge))
         {
             Vector3 device = questPoints[questDevicePoint].position;

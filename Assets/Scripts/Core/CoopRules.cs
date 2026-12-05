@@ -156,10 +156,14 @@ public static class FacilityRules
     public static bool ContractSucceeded(FacilityContract kind, int progress, int holdTicks, int kills) =>
         kind == FacilityContract.Recovery ? progress >= 2 : progress >= holdTicks && (kind != FacilityContract.Lockdown || kills >= LockdownKills);
     public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
-    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner ? 20 : 12;
+    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner || k == FacilityUtility.Turret ? 20 : k == FacilityUtility.Discharge ? 5 : k == FacilityUtility.Crusher ? 8 : 12;
     public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;
     public static float Radius(FacilityUtility k) => k == FacilityUtility.Scanner ? 32f : k == FacilityUtility.Decoy ? 13f : k == FacilityUtility.Turret ? 14f : 7f;
-    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 65 : k == FacilityUtility.Discharge ? 90 : k == FacilityUtility.Crusher ? 120 : 0;
+    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 90 : k == FacilityUtility.Discharge ? 140 : k == FacilityUtility.Crusher ? 120 : 0;
+    public static int PulseTargets(FacilityUtility k) => k == FacilityUtility.Turret ? 1 : k == FacilityUtility.Discharge || k == FacilityUtility.Crusher ? 3 : 0;
+    public const float TeamRepairFraction = 0.40f;
+    public static int RepairedHealth(int health, int maxHealth) => Math.Min(maxHealth, health + (int)Math.Ceiling(maxHealth * TeamRepairFraction));
+    public static bool IsUtilityWeapon(string name) => Array.IndexOf(Names, name) >= 0;
     private static readonly string[] Names = { "DEFENSE TURRET", "EMERGENCY REPAIR", "HOLOGRAPHIC DECOY", "DECONTAMINATION FIELD", "REACTOR DISCHARGE", "CLEANSING FIELD", "CARGO CRUSHER", "INFECTED SCANNER" };
     private static readonly string[] Contracts = { "RECOVER RESEARCH EQUIPMENT", "RESTORE COMMUNICATIONS", "SECURITY LOCKDOWN" };
     public static string Name(FacilityUtility k) => Names[(int)k];

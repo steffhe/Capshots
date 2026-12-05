@@ -17,12 +17,12 @@ public partial class Manager
     private float SaveEncounterTimer(TickTimer timer) => EncounterReliability.TimerRemaining(timer.IsRunning, timer.RemainingTime(Runner) ?? 0f, CoopMigrationGraceLeft);
     private TickTimer RestoreEncounterTimer(float remaining) => remaining < 0f ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, Mathf.Max(Runner.DeltaTime, remaining + CoopMigrationGraceLeft));
     public CoopDifficulty OutbreakDifficulty { get; private set; }
-    public WaveEncounter OutbreakEncounter => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+    public WaveEncounter OutbreakEncounter => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive && !DedicatedReactor && !ExtractionStarted
         ? InfectedRules.EncounterFor(OutbreakWave, OutbreakRunSeed, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopPoweredWave, CoopQuestWave)
         : WaveEncounter.None;
     public BossVariant OutbreakBossVariant => InfectedRules.BossVariantFor(OutbreakWave, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopQuestWave);
     // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
-    public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+    public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive && !DedicatedReactor && !ExtractionStarted
         ? (OutbreakEncounter != WaveEncounter.None ? WaveModifier.None : InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed)) : WaveModifier.None;
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
@@ -634,6 +634,7 @@ public partial class Manager
             int ready = CoopReadyCount(out int humans);
             label += $"  ·  READY {ready}/{humans}";
         }
+        if (DedicatedReactor) label = OutbreakPhase == CoopPhase.Preparing ? "REACTOR ASSAULT INCOMING" : ReactorAssaultActive ? "REACTOR ASSAULT / " + ReactorDefenseSecondsRemaining + "s DEFENSE" : "REACTOR ASSAULT / CLEAR REMAINING INFECTED";
         if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
         if (FacilityContractActive != 0) label += "  ·  CONTRACT ACTIVE";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
@@ -647,6 +648,7 @@ public partial class Manager
         announcedCoopWave = OutbreakWave;
         if (OutbreakPhase == CoopPhase.WaveActive)
         {
+            if (DedicatedReactor) { ShowMessage("REACTOR ASSAULT / DEFEND THE CONSOLE", PopupQueue.Kind.Urgent); return; }
             if (FacilityBalanceEnabled && !ExtractionStarted && (CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave)))
                 ShowBossIntro(CoopQuestWave ? BossVariant.PatientZero : OutbreakBossVariant, CoopQuestWave);
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);

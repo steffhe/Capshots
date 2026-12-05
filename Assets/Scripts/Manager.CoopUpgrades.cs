@@ -248,6 +248,7 @@ public partial class Manager
     // capshots, the Overcharger's sustained machine gun fire)
     internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot)
     {
+        if (FacilityRules.IsUtilityWeapon(weapon)) return damage;
         damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
         if (packed == 0) return damage;

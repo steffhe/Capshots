@@ -35,6 +35,8 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, byte> facilityRequests = new Dictionary<PlayerRef, byte>();
     private readonly List<InfectedDrone> facilityDamageTargets = new List<InfectedDrone>();
     private MaterialPropertyBlock facilityBlock;
+    // Host-only ownership; intentionally reset after migration rather than credit a reused actor ID.
+    private readonly PlayerRef[] facilityOwners = new PlayerRef[FacilityRules.UtilityCount];
 
     // Authoring anchors based on the existing generated facility. No solid geometry is added.
     internal void BuildFacilitySystems(Transform parent, List<OfficeMapData.FacilityAnchor> anchors)
@@ -189,10 +191,11 @@ public partial class Manager
             if (!FacilityAccessible(utility.door) || !PlayerNearObjective(request.Key, utility.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
             if (!FacilityRules.CanActivate(stats.Scrap, kind, PowerRestored, CoopCombatActive, FacilityActive[action], FacilityCooldown[action])) continue;
             Player caller = Player.FindPlayer(request.Key);
-            if (kind == FacilityUtility.Repair && (caller == null || caller.Health >= caller.MaxHealthNow)) continue;
+            if (kind == FacilityUtility.Repair && (caller == null || !RepairSquad(utility.position, false))) continue;
             stats.Scrap -= FacilityRules.Cost(kind); Stats.Set(request.Key, stats);
             FacilityActive.Set(action, TicksFor(FacilityRules.Duration(kind)));
-            if (kind == FacilityUtility.Repair) caller.FillHealth();
+            facilityOwners[action] = request.Key;
+            if (kind == FacilityUtility.Repair) RepairSquad(utility.position, true);
             RPC_FacilityNotice((byte)action, 0);
         }
         facilityRequests.Clear();
@@ -210,12 +213,29 @@ public partial class Manager
         TickFacilityContract();
     }
 
+    private bool RepairSquad(Vector3 center, bool apply)
+    {
+        bool useful = false;
+        foreach (Player survivor in Player.All)
+        {
+            if (survivor == null || survivor.Object == null || !survivor.Object.IsValid || survivor.IsDead || survivor.IsDowned
+                || survivor.Health >= survivor.MaxHealthNow || !NearObjective(survivor.transform.position, center, FacilityRules.Radius(FacilityUtility.Repair))
+                || Physics.Linecast(center + Vector3.up, survivor.transform.position, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            useful = true;
+            if (apply && HasStateAuthority && Runner.IsForward)
+                survivor.Health = FacilityRules.RepairedHealth(survivor.Health, survivor.MaxHealthNow);
+        }
+        return useful;
+    }
+
     private void FacilityPulse(int index)
     {
         FacilityUtility kind = (FacilityUtility)index;
         int damage = FacilityRules.Damage(kind);
         if (damage <= 0) return;
         Vector3 point = facilityUtilities[index].position;
+        PlayerRef owner = facilityOwners[index];
+        if (!owner.IsRealPlayer || !Stats.ContainsKey(owner)) owner = PlayerRef.None;
         facilityDamageTargets.Clear();
         foreach (InfectedDrone enemy in InfectedDrone.All)
         {
@@ -231,7 +251,7 @@ public partial class Manager
             if (nearest != null)
             {
                 Vector3 destination = nearest.transform.position + Vector3.up;
-                nearest.TakeDamage(damage, PlayerRef.None, FacilityRules.Name(kind), false);
+                nearest.TakeDamage(damage, owner, FacilityRules.Name(kind), false);
                 RPC_FacilityPulse((byte)index, destination);
             }
         }
@@ -240,8 +260,8 @@ public partial class Manager
             int hits = 0;
             foreach (var enemy in facilityDamageTargets)
             {
-                if (enemy == null || enemy.IsDead || hits >= 5) continue;
-                enemy.TakeDamage(damage, PlayerRef.None, FacilityRules.Name(kind), false); hits++;
+                if (enemy == null || enemy.IsDead || hits >= FacilityRules.PulseTargets(kind)) continue;
+                enemy.TakeDamage(damage, owner, FacilityRules.Name(kind), false); hits++;
             }
             if (hits > 0) RPC_FacilityPulse((byte)index, point);
         }
@@ -441,7 +461,7 @@ public partial class Manager
             FacilityUtility kind = (FacilityUtility)action;
             if (FacilityActive[action] > 0) return label + " / ACTIVE";
             if (FacilityCooldown[action] > 0) return label + " / RECHARGING " + Mathf.CeilToInt(FacilityCooldown[action] * Runner.DeltaTime) + "s";
-            if (kind == FacilityUtility.Repair && me.Health >= me.MaxHealthNow) return label + " / HEALTH FULL";
+            if (kind == FacilityUtility.Repair && !RepairSquad(facilityUtilities[action].position, false)) return label + " / SQUAD HEALTH FULL OR OUT OF RANGE";
             if (!CoopCombatActive && kind != FacilityUtility.Repair) return label + " / AVAILABLE IN COMBAT";
             if (LocalScrap < FacilityRules.Cost(kind)) return label + " REQUIRED";
         }
@@ -465,6 +485,7 @@ public partial class Manager
             FacilityActive.Set(i, saved.facilityActive != null && i < saved.facilityActive.Length ? saved.facilityActive[i] : 0);
             FacilityCooldown.Set(i, saved.facilityCooldown != null && i < saved.facilityCooldown.Length ? saved.facilityCooldown[i] : 0);
         }
+        System.Array.Clear(facilityOwners, 0, facilityOwners.Length);
         FacilityContractsDone = saved.facilityContractsDone; FacilityContractActive = saved.facilityContractActive;
         FacilityContractProgress = saved.facilityContractProgress; FacilityContractTime = saved.facilityContractTime;
         FacilityContractKills = saved.facilityContractKills;

@@ -699,4 +699,14 @@ public class CoopRulesTests
         Assert.AreEqual(0, BreachStageRules.Advance(-1, 480));
         Assert.Greater(BreachStageRules.Priority(-1), BreachStageRules.Priority(1));
     }
+    [Test]
+    public void UtilityPulseBudgetsAndSquadRepairAreBounded()
+    {
+        Assert.AreEqual(1800, FacilityRules.Duration(FacilityUtility.Turret) * FacilityRules.Damage(FacilityUtility.Turret));
+        Assert.AreEqual(2100, FacilityRules.Duration(FacilityUtility.Discharge) * FacilityRules.Damage(FacilityUtility.Discharge) * FacilityRules.PulseTargets(FacilityUtility.Discharge));
+        Assert.AreEqual(140, FacilityRules.RepairedHealth(60, 200));
+        Assert.AreEqual(200, FacilityRules.RepairedHealth(190, 200));
+        Assert.IsTrue(FacilityRules.IsUtilityWeapon(FacilityRules.Name(FacilityUtility.Turret)));
+        Assert.IsFalse(FacilityRules.IsUtilityWeapon("Pistol"));
+    }
 }
