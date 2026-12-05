@@ -29,6 +29,8 @@ public partial class Manager
         public int[] domination;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
+        public int coopRunSeed;
+        public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
         public float coopPreparationLeft;
@@ -42,7 +44,10 @@ public partial class Manager
         public int[] coopTrapBoost, coopTrapCooldown;
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs, questCores, questCalibrated;
-        public int questCharge;
+        public int questCharge, questCoreMisses, extractionTicks;
+        public bool questCoreDropped, extractionStarted;
+        public Vector3 questCorePosition;
+        public float questCoreLeft;
         public bool questDecoded, questComplete, questWave;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;

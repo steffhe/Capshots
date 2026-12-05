@@ -192,7 +192,7 @@ public static class CoopRules
 
     // Up to three different upgrades the player can still take, weighted towards common ones. The same
     // inputs give the same cards on every machine, so the host can check a pick against the offer.
-    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed)
+    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed, int runSeed = 0)
     {
         List<CoopUpgrade> pool = new List<CoopUpgrade>();
         for (int i = 0; i < upgrades.Length; i++)
@@ -200,7 +200,7 @@ public static class CoopRules
             if (CanTake(packed, (CoopUpgrade)i)) pool.Add((CoopUpgrade)i);
         }
         List<CoopUpgrade> offer = new List<CoopUpgrade>();
-        Random random = new Random(unchecked(wave * 7919 + TotalLevels(packed) * 104729 + nameSeed));
+        Random random = new Random(unchecked(wave * 7919 + TotalLevels(packed) * 104729 + nameSeed + runSeed));
         while (offer.Count < OfferSize && pool.Count > 0)
         {
             int total = 0;

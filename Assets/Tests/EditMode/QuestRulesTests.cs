@@ -138,4 +138,22 @@ public class QuestRulesTests
         Assert.Greater(InfectedRules.QuestBossHealth(18, 2, CoopDifficulty.Normal), InfectedRules.BossHealth(18, 2, CoopDifficulty.Normal));
         Assert.Greater(InfectedRules.EnergyNodeHealth(4, CoopDifficulty.Normal), InfectedRules.EnergyNodeHealth(1, CoopDifficulty.Normal));
     }
+    [Test]
+    public void CorePityGuaranteesThirdEligibleKill()
+    {
+        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Brute, true, 0, false, 99, 1));
+        Assert.IsTrue(QuestRules.DropsCore(InfectedKind.Brute, true, 0, false, 99, 2));
+        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Brute, true, 0, true, 99, 2));
+        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Standard, true, 0, false, 99, 2));
+    }
+
+    [Test]
+    public void ExtractionRequiresGatheredLivingSquadAndClearZone()
+    {
+        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 1, 2, false, true));
+        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 0, 0, false, true));
+        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, true, true));
+        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, false, false));
+        Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, false, true));
+    }
 }

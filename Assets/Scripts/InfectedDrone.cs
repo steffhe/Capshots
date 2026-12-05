@@ -79,6 +79,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private int corner;
     private TickTimer decisionTimer;
     private TickTimer strandedTimer;
+    private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
     // its stutter-steps (the next one, the freeze, the lurch after it)
     private TickTimer dashCooldown, stutterNext, stutterHold, stutterBurst;
@@ -202,8 +203,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (match == null || !match.CoopCombatActive || match.CoopMigrationPaused) return;
         if (transform.position.y < match.killHeight)
         {
-            match.ReplaceStrandedInfected();
-            Runner.Despawn(Object);
+            TryRecover(match);
             return;
         }
         // Energy nodes just stand there until they're destroyed
@@ -218,10 +218,29 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Shielded = Kind != InfectedKind.Corruptor && InCorruptorField();
             target = NearestSurvivor();
             corners = null;
-            if (target != null && BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path ??= new NavMeshPath(), out _))
+            if (target != null)
             {
-                corners = path.corners;
-                corner = corners.Length > 1 ? 1 : 0;
+                path ??= new NavMeshPath();
+                bool found = BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path, out bool complete);
+                if (found) corners = path.corners;
+                // If the nearest target is on an inaccessible deck, try reachable alternatives.
+                if (!found || !complete)
+                {
+                    float best = float.MaxValue;
+                    foreach (Player candidate in Player.All)
+                    {
+                        if (candidate == target || !IsLivingSurvivor(candidate)) continue;
+                        if (!BotNavigation.FindPath(transform.position, PursuitPoint(candidate, definition), path, out bool reachable) || !reachable) continue;
+                        Vector3[] route = path.corners;
+                        float length = 0f;
+                        for (int i = 1; i < route.Length; i++) length += Vector3.Distance(route[i - 1], route[i]);
+                        if (length >= best) continue;
+                        best = length;
+                        target = candidate;
+                        corners = route;
+                    }
+                }
+                if (corners != null) corner = corners.Length > 1 ? 1 : 0;
             }
             else if (target == null && match.CoopOverrun && BotNavigation.FindPath(transform.position, match.CoopFallPosition, path ??= new NavMeshPath(), out _))
             {
@@ -247,6 +266,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 ? InfectedRules.QuestBossAttack(BossPhase, distance, out bossChoice)
                 : InfectedRules.BossAttack((float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
             : distance <= definition.AttackRange && distance >= definition.MinimumRange;
+        if (!IsBoss && definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support && Mathf.Abs(delta.y) > 2.5f) inRange = false;
         bool visible = inRange && HasLineOfSight(target);
         bool canAttack = inRange && visible;
         bool support = definition.Attack == InfectedAttack.Support;
@@ -331,19 +351,44 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime);
         PushVelocity = Vector3.MoveTowards(PushVelocity, Vector3.zero, 25f * Runner.DeltaTime);
 
-        // Recycle unreachable enemies without paying a kill, so a trapped spawn cannot stall a wave.
+        // Recover unreachable enemies without awarding a kill or changing the wave composition.
         // The quest's Patient Zero stays: it holds still on purpose while overloaded.
         if (!QuestBoss && strandedTimer.Expired(Runner))
         {
             if (!canAttack && (transform.position - lastPosition).sqrMagnitude < 1f)
             {
-                match.ReplaceStrandedInfected();
-                Runner.Despawn(Object);
+                TryRecover(match);
                 return;
             }
             lastPosition = transform.position;
             strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
         }
+    }
+
+    // Relocate the existing network object rather than replacing its kind with a Standard.
+    // Boss identity, health, armour and quest state all survive recovery.
+    private void TryRecover(Manager match)
+    {
+        if (!recoveryRetry.ExpiredOrNotRunning(Runner)) return;
+        if (!match.TryRecoverInfected(Kind, out Vector3 position))
+        {
+            recoveryRetry = TickTimer.CreateFromSeconds(Runner, 2f);
+            return;
+        }
+        controller.enabled = false;
+        transform.position = position;
+        controller.enabled = true;
+        verticalSpeed = 0f;
+        PushVelocity = Vector3.zero;
+        Move = InfectedMove.None;
+        MoveTimer = TickTimer.None;
+        Telegraphing = false;
+        AttackTimer = TickTimer.CreateFromSeconds(Runner, 0.5f);
+        corners = null;
+        target = null;
+        decisionTimer = TickTimer.None;
+        lastPosition = position;
+        strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
     }
 
     // Host: the glitch dash. Holds still through the tell, then bursts along a straight line it checked
@@ -481,7 +526,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         foreach (Player player in Player.All)
         {
             if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned) continue;
-            float next = (player.transform.position - transform.position).sqrMagnitude;
+            Vector3 offset = player.transform.position - transform.position;
+            float next = offset.sqrMagnitude + offset.y * offset.y * 3f;
+            if (player == target) next *= 0.8f;
             if (next >= distance) continue;
             distance = next;
             nearest = player;
@@ -625,7 +672,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 if (!IsLivingSurvivor(survivor)) continue;
                 Vector3 toSurvivor = survivor.transform.position - transform.position;
                 float distance = Vector3.ProjectOnPlane(toSurvivor, Vector3.up).magnitude;
-                if (distance > definition.AttackRange || !HasLineOfSight(survivor)) continue;
+                if (distance > definition.AttackRange || Mathf.Abs(toSurvivor.y) > 2.5f || !HasLineOfSight(survivor)) continue;
                 bool protectedSurvivor = survivor.IsProtected;
                 DamageSurvivor(survivor, damage, IsBoss ? "PATIENT ZERO" : "BRUTE SHOCKWAVE", toSurvivor);
                 if (!protectedSurvivor) survivor.Push(toSurvivor.normalized * 4f + Vector3.up * 2f);
@@ -638,6 +685,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             foreach (Player survivor in Player.All)
             {
                 if (!IsLivingSurvivor(survivor) ||
+                    Mathf.Abs(survivor.transform.position.y - TelegraphTargetPosition.y) > 2.5f ||
                     Vector3.ProjectOnPlane(survivor.transform.position - TelegraphTargetPosition, Vector3.up).sqrMagnitude > definition.BlastRadius * definition.BlastRadius ||
                     !HasLineOfSight(survivor)) continue;
                 DamageSurvivor(survivor, damage, IsBoss ? "PATIENT ZERO BOLT" : "SENTINEL BOLT", survivor.transform.position - transform.position);
@@ -648,7 +696,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!IsLivingSurvivor(target) || !HasLineOfSight(target)) return;
         Vector3 flat = Vector3.ProjectOnPlane(target.transform.position - transform.position, Vector3.up);
         float range = definition.Attack == InfectedAttack.Lunge ? 2.7f : definition.AttackRange;
-        if (flat.sqrMagnitude > range * range) return;
+        if (Mathf.Abs(target.transform.position.y - transform.position.y) > 2.5f || flat.sqrMagnitude > range * range) return;
         string attackName = definition.Attack == InfectedAttack.Lunge ? "RUSHER LUNGE" : "CORRUPTED DRONE";
         DamageSurvivor(target, damage, attackName, flat);
     }

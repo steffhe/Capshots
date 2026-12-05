@@ -229,7 +229,7 @@ public partial class Manager
             }
         }
         PowerConsoleContested = contested;
-        if (!defended || contested) return;
+        if (!CoopCombatActive || !defended || contested) return;
 
         int required = ReactorDefenseTicksRequired;
         PowerDefenseTicks = Mathf.Min(required, PowerDefenseTicks + 1);
@@ -589,6 +589,14 @@ public partial class Manager
         pendingDoorRequests.Clear();
     }
 
+    private int AvailableBotDoorScrap()
+    {
+        int scrap = 0;
+        foreach (Player bot in Player.All)
+            if (bot != null && bot.IsBot && !bot.IsDead && !bot.IsDowned && Stats.TryGet(bot.Owner, out PlayerStats stats)) scrap += stats.Scrap;
+        return scrap;
+    }
+
     private void ContributeDoor(PlayerRef player, byte id)
     {
         if (!IsCoop || State != GameState.Playing || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
@@ -600,7 +608,6 @@ public partial class Manager
         int contributed = DoorContribution(door);
         int remaining = door.cost - contributed;
         int amount = Mathf.Min(stats.Scrap, remaining);
-        if (amount <= 0) return;
         Player body = Player.FindPlayer(player);
         if (body == null || body.IsDead || body.IsDowned) return;
         bool near = false;
@@ -612,6 +619,19 @@ public partial class Manager
         stats.Scrap -= amount;
         Stats.Set(player, stats);
         contributed += amount;
+        // The human initiates the door purchase; living AI squadmates can help fund the remainder.
+        foreach (Player bot in Player.All)
+        {
+            if (contributed >= door.cost) break;
+            if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats botStats)) continue;
+            int share = Mathf.Min(botStats.Scrap, door.cost - contributed);
+            if (share <= 0) continue;
+            botStats.Scrap -= share;
+            Stats.Set(bot.Owner, botStats);
+            contributed += share;
+            amount += share;
+        }
+        if (amount <= 0) return;
         DoorContributions.Set(door.id, contributed);
         if (contributed >= door.cost)
         {
@@ -696,7 +716,7 @@ public partial class Manager
         string who = contributor == Runner.LocalPlayer ? "YOU" : Stats.TryGet(contributor, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
-        ShowMessage($"{who} CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}");
+        ShowMessage($"{who} AND SQUAD CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -774,11 +794,11 @@ public partial class Manager
                     int scrap = LocalScrap;
                     int contributed = DoorContribution(nearest);
                     int remaining = nearest.cost - contributed;
-                    int amount = Mathf.Min(scrap, remaining);
+                    int amount = Mathf.Min(scrap + AvailableBotDoorScrap(), remaining);
                     if (amount > 0)
                     {
                         promptDoor = nearest;
-                        text = $"{InteractKey()}  CONTRIBUTE {amount} SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})";
+                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})";
                     }
                     else text = $"{nearest.name}  ·  {remaining} SCRAP REMAINING  ({contributed}/{nearest.cost})";
                 }
@@ -808,6 +828,7 @@ public partial class Manager
                     ? $"{InteractKey()}  START REACTOR DEFENSE"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"
+                        : !CoopCombatActive ? "REACTOR DEFENSE  ·  AWAITING NEXT WAVE"
                         : $"DEFEND REACTOR CONSOLE  ·  {ReactorDefenseSecondsRemaining}s";
             }
         }

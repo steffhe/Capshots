@@ -5,8 +5,8 @@ using UnityEngine;
 // revive a downed squadmate (person or bot) close by, holding Snatch beside them like a person would,
 // unless infected are right on top of it; otherwise it fights the nearest infected in sight with the
 // same aim, reaction and gun-form rules as a competitive bot, and between fights it keeps near the
-// nearest person in the squad (or hunts the infected when no person is up). It doesn't buy upgrades,
-// open doors or use stations.
+// nearest person in the squad (or hunts the infected when no person is up). Manager handles bot purchases
+// and squad contributions to doors.
 public partial class BotBrain
 {
     private InfectedDrone infectedTarget;
@@ -52,7 +52,7 @@ public partial class BotBrain
         if (downed) hasGoal = false;
         else if (ally != null)
         {
-            if (FlatDistance(position, ally.transform.position) <= CoopReviveReach)
+            if (Vector3.Distance(position, ally.transform.position) <= CoopReviveReach)
             {
                 reviving = true;
                 hasGoal = false;
@@ -162,7 +162,7 @@ public partial class BotBrain
         if (now < nextScanAt) return;
         nextScanAt = now + 0.2f;
 
-        if (infectedTarget != null && CanSeeInfected(eye, infectedTarget)) return;
+        InfectedDrone previous = infectedTarget;
         infectedTarget = null;
 
         InfectedDrone best = null;
@@ -171,21 +171,31 @@ public partial class BotBrain
         {
             if (infected == null || infected.IsDead) continue;
             float d = Vector3.Distance(eye, InfectedPoint(infected));
-            if (d >= bestDistance || !CanSeeInfected(eye, infected)) continue;
-            bestDistance = d;
+            float score = d * (infected.Kind == InfectedKind.EnergyNode || infected.Kind == InfectedKind.Corruptor ? 0.55f : 1f);
+            if (infected == previous) score *= 0.8f;
+            if (score >= bestDistance || !CanSeeInfected(eye, infected)) continue;
+            bestDistance = score;
             best = infected;
         }
         if (best == null) return;
 
         infectedTarget = best;
-        targetSince = now;
-        fireAllowedAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
-        nextAimOffsetAt = 0f;
+        if (best != previous)
+        {
+            targetSince = now;
+            fireAllowedAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
+            nextAimOffsetAt = 0f;
+        }
     }
 
     // The middle of an infected's body
     private static Vector3 InfectedPoint(InfectedDrone infected)
     {
+        if (infected.QuestBoss && infected.BossPhase >= 3)
+        {
+            Transform head = infected.transform.Find("Head");
+            if (head != null) return head.position;
+        }
         Collider body = infected.GetComponent<Collider>();
         return body != null ? body.bounds.center : infected.transform.position;
     }
@@ -210,7 +220,7 @@ public partial class BotBrain
         foreach (Player p in Player.All)
         {
             if (p == null || p == player || p.Object == null || !p.Object.IsValid || p.IsDead || !p.IsDowned) continue;
-            float d = FlatDistance(position, p.transform.position);
+            float d = Vector3.Distance(position, p.transform.position);
             if (d >= bestDistance) continue;
             if (threatDistance < CoopDangerClose && d > CoopReviveReach) continue;
             bestDistance = d;
@@ -228,7 +238,7 @@ public partial class BotBrain
         foreach (Player p in Player.All)
         {
             if (p == null || p == player || p.IsBot || p.Object == null || !p.Object.IsValid || p.IsDead || p.IsDowned) continue;
-            float d = FlatDistance(feet, p.transform.position);
+            float d = Vector3.Distance(feet, p.transform.position + Vector3.up * player.bodyBottom);
             if (d < leaderDistance) { leaderDistance = d; leader = p; }
         }
 
@@ -236,7 +246,8 @@ public partial class BotBrain
         if (leader != null)
         {
             // Close enough: wait, until it's drifted out past the far edge
-            if (leaderDistance < FollowNear || (!hasGoal && leaderDistance < FollowFar))
+            bool sameDeck = Mathf.Abs(feet.y - (leader.transform.position.y + player.bodyBottom)) < 1.5f;
+            if (sameDeck && (leaderDistance < FollowNear || (!hasGoal && leaderDistance < FollowFar)))
             {
                 hasGoal = false;
                 return Vector3.zero;

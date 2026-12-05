@@ -239,7 +239,15 @@ public class Pause : MonoBehaviour
         {
             ready.onClick.AddListener(() =>
             {
-                if (Manager.Instance != null) Manager.Instance.ToggleReady();
+                if (Manager.Instance != null)
+                {
+                    if (Manager.Instance.CanReadyForCoop)
+                    {
+                        Manager.Instance.ToggleCoopReady();
+                        if (paused) TogglePause();
+                    }
+                    else Manager.Instance.ToggleReady();
+                }
             });
             readyButton = ready.gameObject;
         }
@@ -252,8 +260,13 @@ public class Pause : MonoBehaviour
         bool inLobby = m != null && m.InLobby;
         if (readyButton != null)
         {
-            if (readyButton.activeSelf != inLobby) readyButton.SetActive(inLobby);
-            if (inLobby && readyLabel != null) readyLabel.text = m.LocalReady ? "CANCEL READY" : "READY UP";
+            bool coopReady = m != null && m.CanReadyForCoop;
+            if (readyButton.activeSelf != (inLobby || coopReady)) readyButton.SetActive(inLobby || coopReady);
+            if (readyLabel != null)
+            {
+                if (coopReady) readyLabel.text = m.LocalCoopReady ? "CANCEL WAVE READY" : "READY FOR NEXT WAVE";
+                else if (inLobby) readyLabel.text = m.LocalReady ? "CANCEL READY" : "READY UP";
+            }
         }
         bool canUpgrade = m != null && m.IsCoop && m.LocalUpgradeAvailable;
         if (upgradeButton != null && upgradeButton.activeSelf != canUpgrade) upgradeButton.SetActive(canUpgrade);

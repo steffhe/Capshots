@@ -53,6 +53,7 @@ public partial class Manager
     // The wave being prepared or fought is the Vault encounter (opened by the quest's Patient Zero)
     [Networked] private NetworkBool CoopQuestWave { get; set; }
     // A corrupted core lying where a special infected fell, until collected or it dissolves
+    [Networked] private int QuestCoreMisses { get; set; }
     [Networked] private NetworkBool QuestCoreDropped { get; set; }
     [Networked] private Vector3 QuestCorePosition { get; set; }
     [Networked] private TickTimer QuestCoreTimer { get; set; }
@@ -178,6 +179,7 @@ public partial class Manager
                 if (!QuestComplete || ExtractionStarted) return;
                 ExtractionStarted = true;
                 ExtractionTicks = 0;
+                if (OutbreakPhase == CoopPhase.Preparing) CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
                 RPC_QuestEvent((byte)QuestEvent.ExtractionCalled, 0, player);
                 break;
         }
@@ -221,11 +223,23 @@ public partial class Manager
 
         if (!ExtractionStarted) return;
         Vector3 shuttle = questPoints[questExtractionPoint].position;
-        if (SquadCount(position => QuestRules.AtExtraction(position, shuttle), out int squad) != squad || squad == 0) return;
-        ExtractionTicks++;
+        if (OutbreakPhase != CoopPhase.WaveActive) return;
+        int gathered = SquadCount(position => QuestRules.AtExtraction(position, shuttle), out int squad);
+        bool contested = ExtractionContested(shuttle);
+        bool humanUp = false;
+        foreach (Player body in Player.All)
+            if (body != null && !body.IsBot && !body.IsDead && !body.IsDowned) { humanUp = true; break; }
+        ExtractionTicks = QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, humanUp);
         if (ExtractionTicks < TicksFor(QuestRules.ExtractionSeconds)) return;
         CoopExtracted = true;
         OutbreakPhase = CoopPhase.Victory;
+    }
+
+    private static bool ExtractionContested(Vector3 shuttle)
+    {
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, shuttle, QuestRules.ExtractionContestRadius)) return true;
+        return false;
     }
 
     // How many survivors still in the run (not eliminated) are where the test says, out of them all
@@ -254,8 +268,14 @@ public partial class Manager
             if (QuestCharge >= QuestRules.ChargeRequired) RPC_QuestEvent((byte)QuestEvent.Charged, 0, PlayerRef.None);
             else if (QuestCharge % 5 == 0) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
         }
-        int roll = Mathf.Abs(unchecked(Runner.Tick.Raw * 7919 + QuestCores * 104729 + Mathf.RoundToInt(position.x * 13f + position.z * 7f))) % 100;
-        if (!QuestRules.DropsCore(kind, PowerRestored, QuestCores, QuestCoreDropped, roll)) return;
+        if (!PowerRestored || !QuestRules.IsSpecial(kind) || QuestCoreDropped || QuestCores >= QuestRules.CoreCount) return;
+        int roll = (int)(unchecked((uint)(Runner.Tick.Raw * 7919 + QuestCores * 104729 + Mathf.RoundToInt(position.x * 13f + position.z * 7f))) % 100u);
+        if (!QuestRules.DropsCore(kind, PowerRestored, QuestCores, QuestCoreDropped, roll, QuestCoreMisses))
+        {
+            QuestCoreMisses++;
+            return;
+        }
+        QuestCoreMisses = 0;
         QuestCorePosition = BotNavigation.Snap(position, 3f, out Vector3 ground) ? ground : position;
         QuestCoreDropped = true;
         QuestCoreTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.CoreLifetime);
@@ -321,6 +341,12 @@ public partial class Manager
         saved.questDecoded = QuestDecoded;
         saved.questComplete = QuestComplete;
         saved.questWave = CoopQuestWave;
+        saved.questCoreMisses = QuestCoreMisses;
+        saved.questCoreDropped = QuestCoreDropped;
+        saved.questCorePosition = QuestCorePosition;
+        saved.questCoreLeft = QuestCoreTimer.RemainingTime(Runner) ?? 0f;
+        saved.extractionStarted = ExtractionStarted;
+        saved.extractionTicks = ExtractionTicks;
     }
 
     private void RestoreCoopQuest(MigrationCarry saved)
@@ -332,9 +358,12 @@ public partial class Manager
         QuestDecoded = saved.questDecoded;
         QuestComplete = saved.questComplete;
         CoopQuestWave = saved.questWave;
-        QuestCoreDropped = false;
-        ExtractionStarted = false;
-        ExtractionTicks = 0;
+        QuestCoreMisses = saved.questCoreMisses;
+        QuestCoreDropped = saved.questCoreDropped;
+        QuestCorePosition = saved.questCorePosition;
+        QuestCoreTimer = TickTimer.CreateFromSeconds(Runner, saved.questCoreLeft);
+        ExtractionStarted = saved.extractionStarted;
+        ExtractionTicks = saved.extractionTicks;
     }
 
     #endregion
@@ -386,7 +415,7 @@ public partial class Manager
                 break;
             case QuestEvent.ExtractionCalled:
                 GameSfx.Play2D(GameSfx.Alert, 0.6f);
-                ShowMessage($"{who} CALLED EXTRACTION  /  THE WHOLE SQUAD TO THE SHUTTLE", PopupQueue.Kind.Urgent);
+                ShowMessage($"{who} CALLED EXTRACTION  /  DEFEND THE SHUTTLE AND REGROUP", PopupQueue.Kind.Urgent);
                 break;
         }
     }
@@ -478,7 +507,9 @@ public partial class Manager
         Vector3 shuttle = questPoints[questExtractionPoint].position;
         int gathered = SquadCount(p => QuestRules.AtExtraction(p, shuttle), out int alive);
         int seconds = Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ExtractionSeconds) - ExtractionTicks) * Runner.DeltaTime);
-        return gathered == alive ? $"EXTRACTING  ·  {seconds}s" : $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
+        if (OutbreakPhase == CoopPhase.Preparing) return "EXTRACTION  ·  INCOMING BREACH";
+        if (gathered != alive || alive == 0) return $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
+        return ExtractionContested(shuttle) ? "EXTRACTION CONTESTED  ·  CLEAR THE SHUTTLE" : $"DEFEND SHUTTLE  ·  {seconds}s CLEAR";
     }
 
     private string LocalQuestActionLabel
