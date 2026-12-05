@@ -681,11 +681,19 @@ public class Player : NetworkBehaviour, IDamageTarget
             if (candidate == null || candidate == this || !candidate.IsDowned || candidate.IsDead
                 || candidate.Object == null || !candidate.Object.IsValid) continue;
             float distance = (candidate.transform.position - transform.position).sqrMagnitude;
-            if (distance > nearestDistance) continue;
+            if (distance > nearestDistance || !CanReachRevive(candidate)) continue;
             nearest = candidate;
             nearestDistance = distance;
         }
         return nearest;
+    }
+
+    internal bool CanReachRevive(Player ally)
+    {
+        if (ally == null) return false;
+        Vector3 offset = ally.transform.position - transform.position;
+        return SquadCombatRules.ReviveReachable(offset.sqrMagnitude, offset.y, ReviveRange,
+            !Physics.Linecast(transform.position, ally.transform.position, WorldMask, QueryTriggerInteraction.Ignore));
     }
 
     private void UpdateReviveTarget(bool holdingSnatch)
@@ -718,7 +726,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         {
             if (player == null || player.IsDead || player.IsDowned
                 || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
-            if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
+            if (player.CanReachRevive(this))
             {
                 float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades) * StationRules.ReviveTimeScale(player.Mods);
                 if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
