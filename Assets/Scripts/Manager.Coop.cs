@@ -274,8 +274,8 @@ public partial class Manager
         {
             extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, EncounterReliability.ExtractionReinforcementSeconds);
             int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
-            int count = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), 2);
-            for (int i = 0; i < count; i++)
+            int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), 2);
+            for (int i = 0; i < reinforcementCount; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
                 InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
