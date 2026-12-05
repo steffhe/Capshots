@@ -420,6 +420,23 @@ public partial class Manager
         }
     }
 
+    private bool TrySpawnGround(Transform marker, out Vector3 ground)
+    {
+        ground = default;
+        if (marker == null) return false;
+        // Containment generator authors every spawn at floor + SPAWN_LIFT (1.2 m).
+        if (FacilityBalanceEnabled)
+            return BotNavigation.SnapOnDeck(marker.position - Vector3.up * 1.2f, 2f, 0.45f, out ground);
+        return BotNavigation.Snap(marker.position, 4f, out ground);
+    }
+
+    private static bool InfectedSpawnOccupied(Vector3 ground)
+    {
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && (enemy.transform.position - ground).sqrMagnitude < 1f) return true;
+        return false;
+    }
+
     private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true, bool fallback = false)
     {
         position = default;
@@ -430,17 +447,7 @@ public partial class Manager
         // Existing spawn markers, snapped to the same walkable mesh used by competitive bots.
         foreach (Transform point in InfectedSpawnPoints())
         {
-            if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
-            bool occupied = false;
-            foreach (InfectedDrone enemy in InfectedDrone.All)
-            {
-                if (enemy != null && !enemy.IsDead && (enemy.transform.position - ground).sqrMagnitude < 1f)
-                {
-                    occupied = true;
-                    break;
-                }
-            }
-            if (occupied) continue;
+            if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
             bool reachable = false, seen = false;
             float nearest = float.MaxValue;
             Vector3 body = ground + Vector3.up * 1.3f;
@@ -473,7 +480,7 @@ public partial class Manager
         {
             foreach (Transform point in spawnPoints)
             {
-                if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
+                if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
                 bool reachable = false, safe = true;
                 foreach (Player player in Player.All)
                 {

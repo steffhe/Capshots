@@ -534,7 +534,7 @@ public partial class Manager
         for (int i = 0; i < facilityEntranceMarks.Count; i++)
         {
             var entry = coopInfectedSpawns[i];
-            facilityEntranceMarks[i].gameObject.SetActive(OnFacilityDeck(entry.point.position) && CoopRules.IsDoorOpen(OpenDoors, entry.door));
+            facilityEntranceMarks[i].gameObject.SetActive(OnFacilityDeck(entry.point.position - Vector3.up * 1.2f) && CoopRules.IsDoorOpen(OpenDoors, entry.door));
             facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
         }
         for (int i = 0; i < facilityUtilityMarks.Count; i++)

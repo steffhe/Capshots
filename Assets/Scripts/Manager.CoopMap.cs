@@ -732,7 +732,14 @@ public partial class Manager
     private bool TryArenaSpawn(out Vector3 position)
     {
         position = default;
-        if (!coopArena.HasValue || !BotNavigation.Snap(coopArena.Value, 4f, out Vector3 ground)) return false;
+        if (!coopArena.HasValue) return false;
+        Vector3 ground;
+        bool snapped = FacilityBalanceEnabled
+            ? BotNavigation.SnapOnDeck(coopArena.Value, 2f, 0.45f, out ground)
+            : BotNavigation.Snap(coopArena.Value, 4f, out ground);
+        if (!snapped || InfectedSpawnOccupied(ground)) return false;
+        foreach (Player player in Player.All)
+            if (player != null && !player.IsDead && (player.transform.position - ground).sqrMagnitude < 6.25f) return false;
         foreach (Player player in Player.All)
         {
             if (player == null || player.IsDead || player.IsDowned) continue;

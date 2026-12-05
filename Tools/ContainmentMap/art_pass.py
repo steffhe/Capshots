@@ -876,3 +876,11 @@ def layout():
     ):
         kit.obox(material, x, y, z, w, h, d, yaw)
 
+    # Lower-deck navigation: paired colour-coded guide rails and distance ticks.
+    # Static, non-colliding floor inlays distinguish the Engineering and Crew tunnels.
+    for x, accent in ((-43, "workshop_glow"), (43, "crew_glow")):
+        for z in (-39, -35, -31, -27, -23, -19, -16):
+            for side in (-1, 1):
+                kit.obox(accent, x + side * 1.25, -3.978, z, 0.09, 0.012, 2.4, 0)
+                kit.obox("light_paint", x + side * 1.25, -3.978, z + 1.38, 0.09, 0.012, 0.16, 0)
+            kit.obox("hazard", x, -3.976, z, 0.62, 0.014, 0.08, 0)
