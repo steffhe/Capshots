@@ -64,6 +64,8 @@ public static class SquadCombatRules
         if (kind == InfectedKind.Corruptor) return 0.55f;
         return shielded ? 1.2f : 1f;
     }
+    public static bool BossWantsSpace(BossVariant variant, float distance) =>
+        (variant == BossVariant.Overseer && distance < 9f) || (variant == BossVariant.HiveMind && distance < 5f);
     public static float DecisionSeconds(InfectedKind kind, int stableId) =>
         (kind == InfectedKind.Rusher || kind == InfectedKind.Overloader ? 0.34f :
          kind == InfectedKind.PatientZero ? 0.40f : 0.48f) + (stableId & 7) * 0.025f;

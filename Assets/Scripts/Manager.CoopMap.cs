@@ -509,7 +509,10 @@ public partial class Manager
         if (FacilityContractActive != 0 && FacilityContractActive != (int)FacilityContract.Recovery + 1
             && TryFacilityContractObjective(out position))
         {
-            radius = 4f; return true;
+            // Don't leave the humans to defend an abandoned optional contract.
+            foreach (Player human in Player.All)
+                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
+                { radius = 4f; return true; }
         }
         if (questDevicePoint >= 0 && QuestRules.CanCharge(QuestCalibrated, QuestCharge))
         {

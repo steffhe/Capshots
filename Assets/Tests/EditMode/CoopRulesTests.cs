@@ -683,5 +683,9 @@ public class CoopRulesTests
         Assert.Greater(SquadCombatRules.PursuitScore(100f, 0f, 4, false, true), SquadCombatRules.PursuitScore(100f, 0f, 0, false, true));
         Assert.Less(SquadCombatRules.PursuitScore(100f, 0f, 0, true, true), 100f);
         Assert.Greater(SquadCombatRules.PursuitScore(100f, 4f, 0, false, true), 100f);
+        Assert.IsTrue(SquadCombatRules.BossWantsSpace(BossVariant.Overseer, 8f));
+        Assert.IsFalse(SquadCombatRules.BossWantsSpace(BossVariant.Overseer, 10f));
+        Assert.IsFalse(SquadCombatRules.BossWantsSpace(BossVariant.Warden, 3f));
+        Assert.IsTrue(SquadCombatRules.BossWantsSpace(BossVariant.HiveMind, 4f));
     }
 }

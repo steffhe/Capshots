@@ -16,10 +16,10 @@ public partial class BotBrain
     private Player reviveCandidate;
     private UnityEngine.AI.NavMeshPath coopTaskPath;
     private bool defendingObjective;
+    private float nextHazardCheckAt;
+    private Vector3 cachedEscape;
     // Goes to revive a downed squadmate this far away at most
     private const float CoopReviveSearch = 25f;
-    // Close enough to hold Snatch and revive (inside Player's revive range)
-    private const float CoopReviveReach = 1.8f;
     // Infected this close leave a revive for later (unless it's already within reach)
     private const float CoopDangerClose = 5f;
     // Keeps this far from the person it follows
@@ -55,8 +55,14 @@ public partial class BotBrain
         bool sprint = false;
         bool reviving = false;
         Player ally = downed ? null : DownedAllyToRevive(now, position, fighting ? distance : float.MaxValue);
-        Vector3 escape = Vector3.zero;
-        bool danger = !downed && TryCoopHazardEscape(feet, out escape);
+        if (now >= nextHazardCheckAt)
+        {
+            nextHazardCheckAt = now + 0.10f + (player.ActorId & 3) * 0.025f;
+            cachedEscape = Vector3.zero;
+            if (!downed) TryCoopHazardEscape(feet, out cachedEscape);
+        }
+        Vector3 escape = cachedEscape;
+        bool danger = !downed && escape.sqrMagnitude > 0.01f;
         defendingObjective = false;
         if (!downed) CheckStuck(now, position);
         if (downed) hasGoal = false;
@@ -122,6 +128,7 @@ public partial class BotBrain
             if (now >= nextAimOffsetAt)
             {
                 float error = BotLogic.AimError(now - targetSince, skill);
+                if (infectedTarget.QuestBoss && infectedTarget.BossPhase >= 3) error *= 0.55f;
                 float metres = Mathf.Tan(error * Mathf.Deg2Rad) * Mathf.Max(distance, 1f);
                 aimOffset = Random.insideUnitSphere * metres;
                 nextAimOffsetAt = now + Random.Range(0.25f, 0.5f);
@@ -164,7 +171,7 @@ public partial class BotBrain
         }
 
         // The odd plasma grenade at a mid-range infected it's looking right at
-        if (fighting && !downed && !reviving && !danger && armed && !eyeInWall && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
+        if (fighting && !downed && !reviving && !danger && armed && !eyeInWall && !(infectedTarget.QuestBoss && infectedTarget.BossPhase == 4) && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
             && distance >= style.grenadeMinRange && distance <= style.grenadeMaxRange)
         {
             Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
@@ -176,7 +183,7 @@ public partial class BotBrain
             }
             else nextGrenadeAt = now + Random.Range(0.8f, 1.6f);
         }
-        if (now < grenadeHeldUntil && !downed && !reviving && !danger)
+        if (now < grenadeHeldUntil && !downed && !reviving && !danger && !(fighting && infectedTarget.QuestBoss && infectedTarget.BossPhase == 4))
         {
             data.Buttons.Set(InputButton.Grenade, true);
             trigger = false;
