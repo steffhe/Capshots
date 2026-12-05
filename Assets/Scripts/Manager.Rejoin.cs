@@ -121,6 +121,8 @@ public partial class Manager
         stats.Revives = old.Revives;
         stats.Downs = old.Downs;
         stats.ScrapEarned = old.ScrapEarned;
+        stats.Mods = old.Mods;
+        stats.DamageDealt = old.DamageDealt; stats.ScrapSpent = old.ScrapSpent; stats.DoorScrap = old.DoorScrap;
         if (IsTeamMode) stats.Team = old.Team;
         RPC_Rejoined(stats.Username.ToString());
     }

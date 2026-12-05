@@ -15,12 +15,19 @@ public partial class Manager
     private const float PingRange = 150f, PingSeconds = 8f, PingCooldown = 0.6f, PingEnemyRadius = 1.6f;
     private const float PingMarkerSize = 26f, PingMarkerMargin = 70f;
 
+    private enum PingCategory : byte { Position, Enemy, Objective, Energy, Door, Assistance, Regroup }
+    private const float PingHoldSeconds = 0.35f;
+    private float pingPressedAt = -1f;
+    private MenuDialog pingWheel;
+    private bool resumeAfterPingWheel;
+
     private class Ping
     {
         public PlayerRef from;
         public Vector3 point;
         public NetworkId target;
         public bool enemy;
+        public PingCategory category;
         public float shownAt;
         public RectTransform root;
         public Image back, arrow;
@@ -40,11 +47,33 @@ public partial class Manager
     // Local, every frame in Outbreak: the Ping key marks an infected near the aim, or the spot looked at
     private void UpdateCoopPingInput()
     {
-        if (!GameInput.Pressed(GameInput.Ping) || MenuDialog.IsOpen || Pause.paused) return;
+        if (resumeAfterPingWheel && !MenuDialog.IsOpen)
+        {
+            resumeAfterPingWheel = false;
+            Pause pause = FindAnyObjectByType<Pause>();
+            if (pause != null && Pause.paused) pause.TogglePause();
+        }
+        if (MenuDialog.IsOpen || Pause.paused || GameInput.Blocked) { pingPressedAt = -1f; return; }
+        if (GameInput.Pressed(GameInput.Ping)) pingPressedAt = Time.unscaledTime;
+        if (pingPressedAt < 0f) return;
+        if (GameInput.Held(GameInput.Ping))
+        {
+            if (Time.unscaledTime - pingPressedAt < PingHoldSeconds) return;
+            pingPressedAt = -1f;
+            OpenPingWheel();
+            return;
+        }
+        pingPressedAt = -1f;
+        PingAimedTarget();
+    }
+
+    private void PingAimedTarget()
+    {
         Player me = Player.Local;
-        if (me == null || me.IsDead || State != GameState.Playing || Object == null || !Object.IsValid) return;
+        if (me == null || me.IsDead || State != GameState.Playing || Object == null || !Object.IsValid || CoopMigrationPaused) return;
         if (Time.unscaledTime - localPingAt < PingCooldown) return;
 
+        if (me.normalCam == null) return;
         Transform view = me.normalCam.transform;
         Vector3 origin = view.position, direction = view.forward;
         int mask = ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Hitbox) | (1 << Layers.Gun)
@@ -69,24 +98,91 @@ public partial class Manager
         if (enemy == null && !hitWorld) return;
 
         localPingAt = Time.unscaledTime;
-        RPC_RequestPing(enemy != null ? enemy.transform.position : hit.point, enemy != null ? enemy.Object.Id : default);
+        RPC_RequestPing(enemy != null ? enemy.transform.position : hit.point, enemy != null ? enemy.Object.Id : default,
+            (byte)(enemy != null ? PingCategory.Enemy : PingCategory.Position));
+    }
+
+    public void OpenPingWheel()
+    {
+        Player me = Player.Local;
+        if (!CanOpenSquadTools || me == null || me.IsDead || pingWheel != null || MenuDialog.IsOpen) return;
+        Pause pause = FindAnyObjectByType<Pause>();
+        if (pause != null && !Pause.paused)
+        {
+            pause.TogglePause();
+            resumeAfterPingWheel = Pause.paused;
+        }
+        pingWheel = MenuDialog.Open("SQUAD PING", "Choose a callout. The marker is shared with your squad.", null,
+            UITheme.ButtonStyle.Primary, null, "CANCEL", null, 760f);
+        RectTransform wheel = UITheme.NewRect("Radial choices", pingWheel.Content);
+        UITheme.Size(wheel, 316f);
+        Image center = UITheme.NewImage("Wheel center", wheel, UITheme.Surface, 48f);
+        UITheme.Place(center.rectTransform, new Vector2(.5f,.5f), Vector2.zero, new Vector2(94f,94f));
+        Text centerLabel = UITheme.CreateHudLabel(center.transform, "Center label", "SQUAD", 18, UITheme.AccentText, TextAnchor.MiddleCenter);
+        UITheme.Stretch(centerLabel.rectTransform);
+        Vector3 here = me.transform.position;
+        Vector3 objective, doorPoint = here;
+        bool hasObjective = TryFacilityGuidance(here, out objective, out _);
+        bool hasDoor = false; float nearest = float.MaxValue;
+        foreach (var door in coopDoors)
+        {
+            if (!door.ForSale || CoopRules.IsDoorOpen(OpenDoors, door.id)) continue;
+            float distance = door.bounds.SqrDistance(here);
+            if (distance >= nearest) continue;
+            nearest = distance; doorPoint = door.bounds.center; hasDoor = true;
+        }
+        // Keep explicit button navigation and touch targets rather than relying on mouse gestures.
+        Button first = null;
+        void Choice(string label, Vector2 position, bool enabled, System.Action send)
+        {
+            Button button = UITheme.NewButton(wheel, label, UITheme.ButtonStyle.Secondary, () =>
+            {
+                send();
+                if (pingWheel != null) pingWheel.Close();
+            }, 18, 52f);
+            UITheme.Place(button.GetComponent<RectTransform>(), new Vector2(.5f,.5f), position, new Vector2(208f,60f));
+            button.interactable = enabled;
+            if (first == null && enabled) first = button;
+        }
+        Choice("OBJECTIVE", new Vector2(0,118), hasObjective, () => SendContextPing(objective, PingCategory.Objective));
+        Choice("ENEMY / AIM", new Vector2(220,62), true, PingAimedTarget);
+        Choice("ENERGY REFILL", new Vector2(220,-62), coopAmmoStation.HasValue, () => SendContextPing(coopAmmoStation.GetValueOrDefault(), PingCategory.Energy));
+        Choice("NEED HELP", new Vector2(0,-118), true, () => SendContextPing(here, PingCategory.Assistance));
+        Choice("REGROUP", new Vector2(-220,-62), true, () => SendContextPing(here, PingCategory.Regroup));
+        Choice("LOCKED GATE", new Vector2(-220,62), hasDoor, () => SendContextPing(doorPoint, PingCategory.Door));
+        if (first != null) MenuNavigation.Focus(first);
+    }
+
+    private void SendContextPing(Vector3 point, PingCategory category)
+    {
+        RPC_RequestPing(point, default, (byte)category);
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    private void RPC_RequestPing(Vector3 point, NetworkId target, RpcInfo info = default)
+    private void RPC_RequestPing(Vector3 point, NetworkId target, byte category, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        if (!IsCoop || State != GameState.Playing) return;
+        if (!IsCoop || State != GameState.Playing || CoopMigrationPaused) return;
         Player body = Player.FindPlayer(player);
-        if (body == null || body.IsDead) return;
+        if (body == null || body.IsDead || !float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) || (point - body.transform.position).sqrMagnitude > PingRange * PingRange) return;
+        if (category > (byte)PingCategory.Regroup) return;
+        if (target.IsValid)
+        {
+            if (!Runner.TryFindObject(target, out NetworkObject obj)) return;
+            InfectedDrone infected = obj.GetComponent<InfectedDrone>();
+            if (infected == null || infected.IsDead || (infected.transform.position - body.transform.position).sqrMagnitude > PingRange * PingRange) return;
+            point = infected.transform.position;
+            category = (byte)PingCategory.Enemy;
+        }
+        else if (category == (byte)PingCategory.Enemy) category = (byte)PingCategory.Position;
         float now = Time.unscaledTime;
         if (lastPingAt.TryGetValue(player, out float at) && now - at < PingCooldown * 0.8f) return;
         lastPingAt[player] = now;
-        RPC_ShowPing(player, point, target);
+        RPC_ShowPing(player, point, target, category);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_ShowPing(PlayerRef from, Vector3 point, NetworkId target)
+    private void RPC_ShowPing(PlayerRef from, Vector3 point, NetworkId target, byte category)
     {
         if (coopHudLayer == null && !BuildCoopHud()) return;
         // One ping per player: a new one replaces their last
@@ -100,12 +196,16 @@ public partial class Manager
         ping.point = point;
         ping.target = target;
         ping.enemy = target.IsValid;
+        ping.category = (PingCategory)category;
         ping.shownAt = Time.unscaledTime;
         ping.shown = null;
         Color color = PlayerCap.ColorFor(from.PlayerId);
-        ping.back.color = ping.enemy ? UITheme.Danger : color;
+        ping.back.color = ping.enemy || ping.category == PingCategory.Assistance ? UITheme.Danger
+            : ping.category == PingCategory.Objective || ping.category == PingCategory.Door ? UITheme.Warning : color;
         ping.arrow.color = ping.back.color;
-        ping.glyph.text = ping.enemy ? "!" : "";
+        ping.glyph.text = ping.enemy ? "!" : ping.category == PingCategory.Assistance ? "+" :
+            ping.category == PingCategory.Energy ? "E" : ping.category == PingCategory.Door ? "D" :
+            ping.category == PingCategory.Objective ? "O" : ping.category == PingCategory.Regroup ? "R" : "";
         GameSfx.Play2D(ping.enemy ? GameSfx.PingEnemy : GameSfx.Ping, 0.045f);
     }
 
@@ -138,7 +238,7 @@ public partial class Manager
             PlaceMarker(coopHudLayer, ping.root, ping.arrow, cam, world, PingMarkerMargin, PingMarkerSize);
             // A pop as it appears, and a fade over its last second
             float pop = 1f + 0.5f * Mathf.Clamp01(1f - age / 0.25f);
-            ping.root.localScale = Vector3.one * pop;
+            ping.root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
             float alpha = Mathf.Clamp01(PingSeconds - age);
             Color back = ping.back.color;
             back.a = alpha;
@@ -146,7 +246,8 @@ public partial class Manager
             ping.info.color = new Color(UITheme.HudText.r, UITheme.HudText.g, UITheme.HudText.b, alpha);
 
             int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, world));
-            string label = $"{(ping.enemy ? "ENEMY" : CoopName(ping.from))}\n{metres} m";
+            string kind = ping.category == PingCategory.Position ? "" : ping.category.ToString().ToUpperInvariant() + " / ";
+            string label = $"{kind}{CoopName(ping.from)}\n{metres} m";
             if (ping.shown != label)
             {
                 ping.shown = label;

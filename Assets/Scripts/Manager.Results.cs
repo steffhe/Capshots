@@ -120,7 +120,7 @@ public partial class Manager
         AddResultMetric(performance, 2, "SQUAD REVIVES", revives.ToString());
         AddResultMetric(performance, 3, "SCRAP EARNED", scrap.ToString(), UITheme.Capshot);
         string personal = local != null
-            ? $"YOUR RUN  ·  {local.kills} KILLS  ·  {local.capshots} CAPSHOTS  ·  {local.revives} REVIVES  ·  {local.downs} DOWNS"
+            ? $"YOUR RUN  ·  {local.damageDealt:N0} DAMAGE  ·  {local.scrapSpent:N0} SPENT  ·  {local.doorScrap:N0} GATE SCRAP  ·  {local.revives} REVIVES"
             : "YOUR RUN  ·  NO PLAYER STATISTICS AVAILABLE";
         ResultText(performance, "Personal", personal, 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
 
@@ -162,16 +162,32 @@ public partial class Manager
         }
 
         RectTransform mission = ResultsPanel("Mission report", 1026f, 324f, 414f, 330f);
-        ResultText(mission, "Heading", HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT", 25, UITheme.AccentText, 9f, 35f);
+        string reportTitle = HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT";
+        int complete = QuestRules.Count(FacilityContractsDone);
+        int archives = QuestRules.Count(SecretArchives);
+        int downs = 0;
+        foreach (PlayerInfo member in squad) downs += member.downs;
+        int contractPoints = Mathf.Clamp(Mathf.RoundToInt(15f * complete / Mathf.Max(1, facilityContracts.Count)), 0, 15);
+        int archivePoints = Mathf.Clamp(Mathf.RoundToInt(10f * archives / Mathf.Max(1, SecretRules.ArchiveCount)), 0, 10);
+        int cachePoints = SecretPuzzleComplete ? 5 : 0;
+        int survivalPoints = Mathf.Clamp(10 - downs * 2, 0, 10);
+        if (HasQuest && CoopExtracted)
+        {
+            // Transparent 100-point rubric; no reward or matchmaking consequences.
+            int score = 60 + contractPoints + archivePoints + cachePoints + survivalPoints;
+            string grade = score >= 95 ? "S" : score >= 85 ? "A" : score >= 70 ? "B" : "C";
+            reportTitle = $"EXTRACTION / {grade} · {score}/100";
+        }
+        ResultText(mission, "Heading", reportTitle, 25, UITheme.AccentText, 9f, 35f);
         if (HasQuest)
         {
             DebriefLine(mission, 0, "REACTOR", PowerRestored ? "ONLINE" : "OFFLINE", PowerRestored);
             DebriefLine(mission, 1, "PATIENT ZERO", QuestComplete ? "CONTAINED" : "INCOMPLETE", QuestComplete);
-            DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS" : "NOT EXTRACTED", CoopExtracted);
-            DebriefLine(mission, 3, "CONTRACTS", $"{QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}", false);
-            DebriefLine(mission, 4, "ARCHIVES", $"{QuestRules.Count(SecretArchives)}/{SecretRules.ArchiveCount}", false);
-            DebriefLine(mission, 5, "CLASSIFIED CACHE", SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
-            DebriefLine(mission, 6, "RUN TIME", HudRules.ClockText(Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime)), false);
+            DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS · 60 PTS" : "NOT EXTRACTED", CoopExtracted);
+            DebriefLine(mission, 3, "CONTRACTS", $"{complete}/{facilityContracts.Count}" + (CoopExtracted ? $" · {contractPoints}/15 PTS" : ""), false);
+            DebriefLine(mission, 4, "ARCHIVES", $"{archives}/{SecretRules.ArchiveCount}" + (CoopExtracted ? $" · {archivePoints}/10 PTS" : ""), false);
+            DebriefLine(mission, 5, "CLASSIFIED CACHE", CoopExtracted ? $"{cachePoints}/5 PTS" : SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
+            DebriefLine(mission, 6, "RUN TIME / SURVIVAL", HudRules.ClockText(Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime)) + (CoopExtracted ? $" · {survivalPoints}/10 PTS" : ""), false);
         }
         else
         {

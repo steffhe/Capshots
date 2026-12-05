@@ -51,10 +51,19 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // connection dropped, which the menu offers to rejoin until RejoinWindow has passed
     private static string currentRoom;
     private static string rejoinRoom;
+    private static bool autoRejoinPending;
+    private static float autoRejoinAt;
     private static float rejoinUntil;
     public const float RejoinWindow = 300f;
     public static string PendingRejoin => rejoinRoom != null && Time.realtimeSinceStartup < rejoinUntil ? rejoinRoom : null;
-    public static void ClearRejoin() => rejoinRoom = null;
+    public static void ClearRejoin() { rejoinRoom = null; autoRejoinPending = false; }
+    // One automatic retry for a dropped Outbreak session. Never auto-create a room or retry forever.
+    public static string TakeAutoRejoin()
+    {
+        if (!autoRejoinPending || LobbyJoining || Time.realtimeSinceStartup < autoRejoinAt) return null;
+        autoRejoinPending = false;
+        return PendingRejoin;
+    }
     public static void RememberRoom(NetworkRunner r) => currentRoom = r != null && r.IsRunning && !r.IsSinglePlayer && r.SessionInfo.IsValid && RoomCodes.IsValid(r.SessionInfo.Name) ? r.SessionInfo.Name : null;
 
     // A session property every host sets: 1 when it runs in a browser, whose players always go through
@@ -298,7 +307,11 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         StartGameResult result = await startRunner.StartGame(args);
-        if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid) RememberRegion(startRunner.SessionInfo.Region);
+        if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid)
+        {
+            RememberRegion(startRunner.SessionInfo.Region);
+            ClearRejoin();
+        }
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't start the session: {result.ShutdownReason} {result.ErrorMessage}");
@@ -313,6 +326,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static void Leave()
     {
         NetworkSession session = instance;
+        ClearRejoin();
         // Fade to the loading screen first, so the match doesn't just cut to the menu
         bool covered = LoadingScreen.Visible;
         LoadingScreen.Show("RETURNING TO MENU");
@@ -375,6 +389,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;
+            autoRejoinPending = Manager.Instance.IsCoop;
+            autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
         currentRoom = null;
 

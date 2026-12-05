@@ -76,7 +76,7 @@ public partial class Manager
     private bool CanPickUpgrade(PlayerRef player, PlayerStats stats, out bool free, float slack, bool checkWorkshop = true)
     {
         free = stats.FreePicks > 0;
-        if (!IsCoop || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
+        if (!IsCoop || CoopMigrationPaused || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
         if (free) return true;
         return stats.UpgradeWave != OutbreakWave + 1 && (!checkWorkshop || AtWorkshop(player, slack));
     }
@@ -140,6 +140,7 @@ public partial class Manager
         int cost = free ? 0 : UpgradeCost(choice);
         if (stats.Scrap < cost) return;
         stats.Scrap -= cost;
+        stats.ScrapSpent += cost;
         if (free) stats.FreePicks--;
         else stats.UpgradeWave = (short)(OutbreakWave + 1);
         stats.Upgrades = CoopRules.AddLevel(stats.Upgrades, choice);
@@ -147,7 +148,7 @@ public partial class Manager
         // Preparation: a new maximum health is filled straight away
         Player body = Player.FindPlayer(player);
         if (body != null) body.FillHealth();
-        RPC_UpgradeTaken(player, upgrade);
+        RPC_UpgradeTaken(player, upgrade, (byte)CoopRules.Level(stats.Upgrades, choice));
     }
 
     // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
@@ -265,7 +266,11 @@ public partial class Manager
         {
             if (player != null && player.Owner != attacker && player.IsDowned) teammateDowned = true;
         }
-        return CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        if (headshot && form.HasValue && CoopRules.Level(packed, CoopUpgrade.ChainReaction) > 0
+            && StationRules.Level(CoopModsOf(attacker), CoopMod.CapAmplifier) > 0)
+            upgraded = Mathf.RoundToInt(upgraded * 1.05f);
+        return upgraded;
     }
 
     #endregion
@@ -273,11 +278,12 @@ public partial class Manager
     #region Everyone
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_UpgradeTaken(PlayerRef player, byte upgrade)
+    private void RPC_UpgradeTaken(PlayerRef player, byte upgrade, byte level)
     {
         if (!CoopRules.IsValid(upgrade)) return;
-        string name = CoopRules.Definition((CoopUpgrade)upgrade).Name;
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout("UPGRADE INSTALLED", name, 1, false);
+        UpgradeDefinition definition = CoopRules.Definition((CoopUpgrade)upgrade);
+        string name = definition.Name;
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout($"{name} {level}/{definition.MaxLevel}", definition.Description, 1, false, icon: UITheme.EquipmentIcon(upgrade, false));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {name}");
     }
 
@@ -325,7 +331,7 @@ public partial class Manager
                 : "PRESS " + KeyFor(GameInput.Ready);
             ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
-        if (available && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+        if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
     // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.
@@ -354,9 +360,8 @@ public partial class Manager
             int level = CoopRules.Level(stats.Upgrades, upgrade);
             int cost = free ? 0 : UpgradeCost(upgrade);
             string price = free ? "FREE" : $"{cost} SCRAP";
-            string rank = level > 0 ? $" {level + 1}" : "";
-            string label = $"{definition.Rarity.ToString().ToUpperInvariant()}  ·  {definition.Name}{rank}  ·  {price}\n"
-                + $"<size={UITheme.MenuBodySize - 4}>{definition.Description}</size>";
+            string label = $"{definition.Name}  ·  {price}\n"
+                + $"<size={UITheme.MenuBodySize - 4}>{definition.Rarity.ToString().ToUpperInvariant()}  ·  LEVEL {level} → {level + 1}/{definition.MaxLevel}\n{definition.Description}</size>";
             UITheme.ButtonStyle style = definition.Rarity == UpgradeRarity.Common ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary;
             CoopUpgrade choice = upgrade;
             Button button = UITheme.NewButton(upgradeDialog.Content, label, style, () =>
@@ -365,8 +370,12 @@ public partial class Manager
                 RPC_ChooseUpgrade((byte)choice);
             }, UITheme.MenuBodySize, 86f);
             Text text = button.GetComponentInChildren<Text>(true);
+            Image icon = UITheme.NewImage("Equipment icon", button.transform, UITheme.AccentText, 0f);
+            icon.sprite = UITheme.EquipmentIcon((int)upgrade, false); icon.type = Image.Type.Simple; icon.raycastTarget = false;
+            UITheme.Place(icon.rectTransform, new Vector2(0f,.5f), new Vector2(16f,0f), new Vector2(36f,36f));
             if (text != null)
             {
+                text.rectTransform.offsetMin += new Vector2(60f, 0f);
                 text.supportRichText = true;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;

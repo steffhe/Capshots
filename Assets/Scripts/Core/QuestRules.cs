@@ -55,9 +55,17 @@ public static class QuestRules
     public static bool CalibrationComplete(int index, int progress, int holdTicks) =>
         index >= 0 && index < CalibrationCount && progress >= CalibrationGoal(index, holdTicks);
     public static int CalibrationHoldProgress(int progress, bool present, bool contested) => present && !contested ? progress + 1 : progress;
-    // Eliminations near the containment device it takes to charge it
+    // Charge units from eliminations near the device; tougher targets contribute more.
     public const int ChargeRequired = 25;
     public const float ChargeRadius = 10f;
+    public static int ChargeGain(InfectedKind kind)
+    {
+        if (kind == InfectedKind.EnergyNode) return 0;
+        if (kind == InfectedKind.PatientZero) return 3;
+        return IsSpecial(kind) ? 2 : 1;
+    }
+    public static int AddCharge(int charge, InfectedKind kind) =>
+        Math.Min(ChargeRequired, Math.Max(0, charge) + ChargeGain(kind));
     public const float InteractReach = 2.5f;
     public const float CorePickupReach = 2f;
     public const float CoreLifetime = 40f;

@@ -595,7 +595,7 @@ public class FeedbackUI : MonoBehaviour
     // over the title and an optional detail line. gold false is the interface's blue, for progress
     // (Gun Game's next form) rather than an achievement. Pops in, holds and fades; a new one replaces
     // the last. sound false: the caller plays its own cue (GameSfx).
-    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true)
+    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true, Sprite icon = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -617,6 +617,7 @@ public class FeedbackUI : MonoBehaviour
                 bool on = i < stars;
                 ui.calloutStars[i].gameObject.SetActive(on);
                 ui.calloutStars[i].color = accent;
+                ui.calloutStars[i].sprite = icon != null ? icon : UITheme.Sparkle;
                 if (on) ui.calloutStars[i].rectTransform.anchoredPosition = new Vector2((i - (stars - 1) / 2f) * 18f, y - 8f);
             }
             y -= 20f;

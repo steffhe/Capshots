@@ -60,6 +60,56 @@ public static partial class UITheme
         Arc(new Vector2(-0.04f, 0f), 0.27f, 0.32f, -50f, 50f, 12),
         Arc(new Vector2(-0.04f, 0f), 0.38f, 0.43f, -40f, 40f, 12)));
 
+    private static readonly Sprite[] workshopIcons = new Sprite[15], stationIcons = new Sprite[7];
+    public static Sprite EquipmentIcon(int kind, bool station)
+    {
+        Sprite[] cache = station ? stationIcons : workshopIcons;
+        if (kind < 0 || kind >= cache.Length) return ShieldIcon;
+        if (cache[kind] != null) return cache[kind];
+        // Each equipment family has a distinct silhouette; use existing cached white sprite rasterizer.
+        Vector2[] bolt = { new Vector2(-.08f,.45f), new Vector2(.30f,.45f), new Vector2(.06f,.06f),
+            new Vector2(.37f,.06f), new Vector2(-.20f,-.45f), new Vector2(-.03f,-.06f), new Vector2(-.32f,-.06f) };
+        Vector2[] chevron = { new Vector2(-.42f,-.16f), new Vector2(0,.24f), new Vector2(.42f,-.16f),
+            new Vector2(.42f,.02f), new Vector2(0,.42f), new Vector2(-.42f,.02f) };
+        Vector2[] diamond = { new Vector2(0,.44f), new Vector2(.38f,0), new Vector2(0,-.44f), new Vector2(-.38f,0) };
+        Vector2[][] shapes;
+        if (station)
+        {
+            switch ((CoopMod)kind)
+            {
+                case CoopMod.ShieldPlus: shapes = new[] { ShieldOutline() }; break;
+                case CoopMod.QuickCharge: shapes = new[] { bolt }; break;
+                case CoopMod.Reboot: shapes = new[] { Arc(Vector2.zero,.30f,.43f,30f,330f,22), Box(-.07f,-.23f,.07f,.23f), Box(-.23f,-.07f,.23f,.07f) }; break;
+                case CoopMod.Overdrive: shapes = new[] { chevron, Box(-.32f,-.37f,.32f,-.25f) }; break;
+                case CoopMod.CapAmplifier: return cache[kind] = Sparkle;
+                case CoopMod.AmmoForge: shapes = new[] { Box(-.36f,-.32f,-.14f,.32f), Box(-.11f,-.32f,.11f,.42f), Box(.14f,-.32f,.36f,.32f) }; break;
+                default: shapes = new[] { bolt, Arc(Vector2.zero,.39f,.47f,0f,360f,32) }; break;
+            }
+        }
+        else
+        {
+            switch ((CoopUpgrade)kind)
+            {
+                case CoopUpgrade.ReinforcedShell: return cache[kind] = ShieldIcon;
+                case CoopUpgrade.Supercapacitor: shapes = new[] { Box(-.35f,-.28f,.35f,.28f), Box(.35f,-.12f,.44f,.12f) }; break;
+                case CoopUpgrade.TurboThrusters: shapes = new[] { chevron }; break;
+                case CoopUpgrade.SlideBoost: shapes = new[] { chevron, Box(-.42f,-.36f,.42f,-.26f) }; break;
+                case CoopUpgrade.FieldMedic: shapes = new[] { Box(-.13f,-.43f,.13f,.43f), Box(-.43f,-.13f,.43f,.13f) }; break;
+                case CoopUpgrade.PlasmaSpecialist: shapes = new[] { Circle(Vector2.zero,.34f,24), Box(.05f,.25f,.27f,.44f) }; break;
+                case CoopUpgrade.ChainReaction: shapes = new[] { diamond, Circle(new Vector2(-.34f,.32f),.10f,12), Circle(new Vector2(.34f,-.32f),.10f,12) }; break;
+                case CoopUpgrade.AdaptiveCore: shapes = new[] { diamond, Arc(Vector2.zero,.41f,.48f,0f,360f,32) }; break;
+                case CoopUpgrade.EmergencyRepair: shapes = new[] { ShieldOutline(), Box(-.08f,-.44f,.08f,.44f) }; break;
+                case CoopUpgrade.LastStand: shapes = new[] { bolt, Box(-.42f,-.43f,.42f,-.33f) }; break;
+                case CoopUpgrade.HeavyPellets: shapes = new[] { Circle(new Vector2(-.25f,0),.16f,16), Circle(new Vector2(.25f,0),.16f,16), Circle(new Vector2(0,.28f),.16f,16), Circle(new Vector2(0,-.28f),.16f,16) }; break;
+                case CoopUpgrade.SustainedFire: shapes = new[] { Box(-.40f,-.28f,-.19f,.28f), Box(-.105f,-.28f,.105f,.28f), Box(.19f,-.28f,.40f,.28f) }; break;
+                case CoopUpgrade.PiercingFocus: shapes = new[] { Arc(Vector2.zero,.30f,.42f,0f,360f,32), Box(-.06f,-.48f,.06f,.48f), Box(-.48f,-.06f,.48f,.06f) }; break;
+                case CoopUpgrade.QuickDraw: shapes = new[] { bolt, Box(-.44f,-.25f,-.24f,-.16f) }; break;
+                default: shapes = new[] { diamond, Box(-.42f,-.40f,.42f,-.30f) }; break;
+            }
+        }
+        return cache[kind] = RasterShapes("Equipment " + station + " " + kind, 64, shapes);
+    }
+
     private static Vector2[] Circle(Vector2 centre, float radius, int points)
     {
         Vector2[] outline = new Vector2[points];

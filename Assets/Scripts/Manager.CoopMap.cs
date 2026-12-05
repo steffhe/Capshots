@@ -471,9 +471,11 @@ public partial class Manager
     // Host, from InfectedDrone.TakeDamage: Scrap for the health a survivor's hit took off
     internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter)
     {
-        if (!hasScrapDoors || !HasStateAuthority) return;
-        int scrap = CoopRules.DamageScrap(healthBefore, healthAfter);
-        if (scrap <= 0 || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        if (!IsCoop || !HasStateAuthority || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        int damage = Mathf.Max(0, healthBefore - Mathf.Max(0, healthAfter));
+        if (damage == 0) return;
+        stats.DamageDealt = (int)System.Math.Min(int.MaxValue, (long)stats.DamageDealt + damage);
+        int scrap = hasScrapDoors ? CoopRules.DamageScrap(healthBefore, healthAfter) : 0;
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
@@ -691,6 +693,7 @@ public partial class Manager
             if (!PlayerNearObjective(request.Key, entry.point.position, CoopRules.BarricadeReach + CoopRules.ReachSlack)) continue;
             if (!CoopRules.CanRepairBarricade(BarricadeIntegrity[index], stats.Scrap, OutbreakPhase == CoopPhase.Preparing)) continue;
             stats.Scrap -= CoopRules.BarricadeRepairCost;
+            stats.ScrapSpent += CoopRules.BarricadeRepairCost;
             Stats.Set(request.Key, stats);
             BarricadeIntegrity.Set(index, (byte)CoopRules.BarricadeMaxIntegrity);
         }
@@ -732,7 +735,14 @@ public partial class Manager
     private bool TryArenaSpawn(out Vector3 position)
     {
         position = default;
-        if (!coopArena.HasValue || !BotNavigation.Snap(coopArena.Value, 4f, out Vector3 ground)) return false;
+        if (!coopArena.HasValue) return false;
+        Vector3 ground;
+        bool snapped = FacilityBalanceEnabled
+            ? BotNavigation.SnapOnDeck(coopArena.Value, 2f, 0.45f, out ground)
+            : BotNavigation.Snap(coopArena.Value, 4f, out ground);
+        if (!snapped || InfectedSpawnOccupied(ground)) return false;
+        foreach (Player player in Player.All)
+            if (player != null && !player.IsDead && (player.transform.position - ground).sqrMagnitude < 6.25f) return false;
         foreach (Player player in Player.All)
         {
             if (player == null || player.IsDead || player.IsDowned) continue;
@@ -927,6 +937,7 @@ public partial class Manager
             // Preserve the original personal-first ordering on other maps.
             int share = FacilityBalance.Contribution(stats.Scrap, remaining);
             stats.Scrap -= share;
+            stats.ScrapSpent += share; stats.DoorScrap += share;
             contributed += share;
             amount += share;
         }
@@ -938,12 +949,14 @@ public partial class Manager
             int share = Mathf.Min(botStats.Scrap, door.cost - contributed);
             if (share <= 0) continue;
             botStats.Scrap -= share;
+            botStats.ScrapSpent += share; botStats.DoorScrap += share;
             Stats.Set(bot.Owner, botStats);
             contributed += share;
             amount += share;
         }
         int personal = FacilityBalance.Contribution(stats.Scrap, door.cost - contributed);
         stats.Scrap -= personal;
+        stats.ScrapSpent += personal; stats.DoorScrap += personal;
         Stats.Set(player, stats);
         contributed += personal;
         amount += personal;
@@ -1061,6 +1074,12 @@ public partial class Manager
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
+    private readonly HashSet<string> facilityTutorialsSeen = new HashSet<string>();
+    private void ShowFacilityContextTip(string id, string tip)
+    {
+        if (facilityTutorialsSeen.Add(id)) ShowMessage(tip);
+    }
+
     private void UpdateCoopMap()
     {
         ApplyCoopDoors();
@@ -1078,7 +1097,7 @@ public partial class Manager
         string text = null;
         Player me = Player.FindPlayer(Runner.LocalPlayer);
         bool able = State == GameState.Playing && me != null && !me.IsDead && !me.IsDowned
-            && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
+            && !CoopMigrationPaused && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
         // A downed teammate in reach comes first: hold Snatch to revive them, with the revive's progress
         float revive = -1f;
         Player downed = able && CoopCombatActive ? me.FindDownedAllyInRange() : null;
@@ -1187,18 +1206,18 @@ public partial class Manager
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
+        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
+        {
+            if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
+            else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
+            else if (HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f)) ShowFacilityContextTip("workshop", "WORKSHOP: ONE PAID UPGRADE EACH PREPARATION / BOSSES GRANT FREE PICKS");
+            else if (CurrentQuestStep == QuestStep.CollectCores) ShowFacilityContextTip("cores", "SPECIAL INFECTED CAN DROP CORES / COLLECT THEM BEFORE THEY EXPIRE");
+        }
         if (text == null) text = CoopSpectatePrompt();
-        SetCoopPrompt(text, revive);
-        if (MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
-        if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
-        else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
-        else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
-        else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
-        else if (promptAmmoStation) RPC_RequestAmmo();
-        else if (promptSecret >= 0) RPC_SecretInteract((byte)promptSecret);
-        else if (promptFacility >= 0) RPC_FacilityInteract((byte)promptFacility);
-        else if (promptBarricade >= 0) RPC_RepairBarricade((byte)promptBarricade);
-        else InteractWithStationPrompt();
+        if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
+        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : text, revive);
+        if (!able || Pause.paused || MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
+        InteractWithOutbreakPrompt();
     }
 
     // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding
@@ -1235,7 +1254,11 @@ public partial class Manager
 
     public void InteractWithOutbreakPrompt()
     {
-        if (Object == null || !Object.IsValid) return;
+        // Explicit pause-menu action remains available for touch; the gameplay shortcut is guarded above.
+        if (Object == null || !Object.IsValid || !IsCoop || State != GameState.Playing || CoopMigrationPaused
+            || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        Player me = Player.FindPlayer(Runner.LocalPlayer);
+        if (me == null || me.IsDead || me.IsDowned) return;
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
@@ -1261,7 +1284,11 @@ public partial class Manager
             UITheme.Place(coopPromptPanel, new Vector2(0.5f, 0f), new Vector2(0f, 222f), new Vector2(320f, 44f));
             coopPrompt = UITheme.CreateHudLabel(coopPromptPanel, "Text", "", UITheme.HudLabelSize, UITheme.HudText, TextAnchor.MiddleCenter);
             UITheme.SetFont(coopPrompt, UITheme.FontRole.Data);
-            coopPrompt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            coopPrompt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            coopPrompt.verticalOverflow = VerticalWrapMode.Truncate;
+            coopPrompt.resizeTextForBestFit = true;
+            coopPrompt.resizeTextMinSize = 12;
+            coopPrompt.resizeTextMaxSize = UITheme.HudLabelSize;
             UITheme.Stretch(coopPrompt.rectTransform);
             Image track = UITheme.NewImage("Progress", coopPromptPanel, new Color(UITheme.HudAccent.r, UITheme.HudAccent.g, UITheme.HudAccent.b, 0.2f), 0f);
             track.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -1283,6 +1310,7 @@ public partial class Manager
         }
         if (!show || coopPrompt.text == text) return;
         coopPrompt.text = text;
-        coopPromptPanel.sizeDelta = new Vector2(Mathf.Min(coopPrompt.preferredWidth, 900f) + UITheme.HudPadding * 3f, 44f);
+        float width = Mathf.Min(900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
+        coopPromptPanel.sizeDelta = new Vector2(width, 58f);
     }
 }

@@ -116,7 +116,8 @@ public class Weapon : NetworkBehaviour
     // The shared energy pool, 0 to maxEnergy
     [Networked] private float Energy { get; set; }
     // The energy pool with Outbreak's Supercapacitor (CoopRules) and Ammo Forge (StationRules); maxEnergy everywhere else
-    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades) * StationRules.EnergyScale(CoopMods);
+    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades) * StationRules.EnergyScale(CoopMods)
+        * (CoopRules.Level(CoopUpgrades, CoopUpgrade.Supercapacitor) > 0 && StationRules.Level(CoopMods, CoopMod.AmmoForge) > 0 ? 1.05f : 1f);
 
     internal bool CanRefillOutbreakEnergy => Energy < MaxEnergyNow;
 
@@ -259,7 +260,7 @@ public class Weapon : NetworkBehaviour
 
         // Guns stay quiet during deployment and after the match.
         Manager manager = Manager.Instance;
-        if (manager != null && (manager.Deploying || manager.Ending))
+        if (manager != null && (manager.Deploying || manager.Ending || manager.CoopMigrationPaused))
         {
             Aiming = false;
             AimStartTick = 0;
