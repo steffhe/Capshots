@@ -13,6 +13,7 @@ public partial class Manager
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
     internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
     public CoopDifficulty OutbreakDifficulty { get; private set; }
+    public BossVariant OutbreakBossVariant => InfectedRules.BossVariantFor(OutbreakWave, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopQuestWave);
     // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
     public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
         ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed) : WaveModifier.None;
@@ -246,7 +247,7 @@ public partial class Manager
             if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position)) break;
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
-                : kind == InfectedKind.PatientZero ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
+                : kind == InfectedKind.PatientZero ? Mathf.RoundToInt(InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(OutbreakBossVariant))
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier);
             if (!SpawnInfected(kind, position, health, questBoss)) break;
             InfectedSpawnIndex++;
@@ -287,7 +288,7 @@ public partial class Manager
             if (kind == InfectedKind.PatientZero)
             {
                 infected.ArmorPlates = InfectedRules.BossArmorPlates;
-                infected.PlateHealth = InfectedRules.BossPlateHealth(health);
+                infected.PlateHealth = Mathf.Max(1, Mathf.RoundToInt(InfectedRules.BossPlateHealth(health) * InfectedRules.BossVariantPlateScale(questBoss ? BossVariant.PatientZero : OutbreakBossVariant)));
                 infected.QuestBoss = questBoss;
                 infected.BossPhase = (byte)(questBoss ? 1 : 0);
             }
@@ -525,7 +526,7 @@ public partial class Manager
         {
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
             else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
-                ? $"BOSS WAVE {OutbreakWave} / PATIENT ZERO IS COMING"
+                ? $"BOSS WAVE {OutbreakWave} / {InfectedRules.BossName(OutbreakBossVariant)} INCOMING"
                 : OutbreakModifier != WaveModifier.None
                     ? $"WAVE {OutbreakWave} / {InfectedRules.ModifierName(OutbreakModifier)} / {InfectedRules.ModifierBlurb(OutbreakModifier)}"
                     : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",

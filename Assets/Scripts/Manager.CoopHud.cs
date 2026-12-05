@@ -390,6 +390,8 @@ public partial class Manager
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
         bossFill.anchorMax = new Vector2(fraction, 1f);
+        string name = boss.BossDisplayName;
+        if (bossLabel.text != name) bossLabel.text = name;
         int plates = boss.ArmorPlates;
         string text;
         if (boss.QuestBoss)
@@ -407,7 +409,10 @@ public partial class Manager
         {
             string armor = plates > 0 ? $"ARMOR {plates}/{InfectedRules.BossArmorPlates}" : "CORE EXPOSED  ·  CAPSHOTS DEAL EXTRA";
             string phase = fraction <= InfectedRules.BossPhaseTwo ? "  ·  ENRAGED" : "";
-            text = armor + phase;
+            string mechanic = boss.Variant == BossVariant.Warden ? "  ·  WIDE SHOCKWAVE"
+                : boss.Variant == BossVariant.Overseer ? "  ·  ENERGY STRIKES"
+                : boss.Variant == BossVariant.HiveMind ? "  ·  SUMMONS INFECTED" : "";
+            text = armor + phase + mechanic;
         }
         if (bossStatus.text != text) bossStatus.text = text;
         string percent = $"{Mathf.CeilToInt(fraction * 100f)}%";

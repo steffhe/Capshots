@@ -51,6 +51,9 @@ public enum InfectedKind : byte
     EnergyNode
 }
 
+// Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
+public enum BossVariant : byte { PatientZero, Warden, Overseer, HiveMind }
+
 public enum InfectedAttack : byte
 {
     Melee,
@@ -190,6 +193,40 @@ public static class InfectedRules
     public static int ShieldedDamage(int damage) => Math.Max(1, (int)Math.Ceiling(damage * ShieldedDamageScale));
 
     public static bool IsBossWave(int wave) => wave > 0 && wave % WaveRules.BossInterval == 0;
+
+    public static BossVariant BossVariantFor(int wave, bool containment, bool questBoss)
+    {
+        if (!containment || questBoss || !IsBossWave(wave)) return BossVariant.PatientZero;
+        return (BossVariant)(1 + (wave / WaveRules.BossInterval - 1) % 3);
+    }
+
+    public static string BossName(BossVariant variant)
+    {
+        switch (variant)
+        {
+            case BossVariant.Warden: return "CONTAINMENT WARDEN";
+            case BossVariant.Overseer: return "SECURITY OVERSEER";
+            case BossVariant.HiveMind: return "HIVE MIND";
+            default: return "PATIENT ZERO";
+        }
+    }
+
+    public static float BossVariantHealthScale(BossVariant variant) => variant == BossVariant.Warden ? 1.15f : variant == BossVariant.Overseer ? 0.85f : 1f;
+    public static float BossVariantPlateScale(BossVariant variant) => variant == BossVariant.Warden ? 1.3f : variant == BossVariant.Overseer ? 0.7f : 1f;
+    public static float BossVariantSpeed(BossVariant variant) => variant == BossVariant.Warden ? 1.15f : variant == BossVariant.Overseer ? 0.85f : 1f;
+    public static float BossVariantTempo(BossVariant variant) => variant == BossVariant.Overseer ? 0.8f : 1f;
+    public static float BossVariantShockwave(BossVariant variant) => variant == BossVariant.Warden ? 1.2f : 1f;
+    public static float BossVariantSummonSeconds(BossVariant variant) => variant == BossVariant.HiveMind ? 12f : 0f;
+
+    public static bool VariantBossAttack(BossVariant variant, float healthFraction, float distance, out InfectedAttack attack)
+    {
+        if (variant == BossVariant.PatientZero) return BossAttack(healthFraction, distance, out attack);
+        attack = InfectedAttack.Shockwave;
+        if (distance <= Definition(InfectedKind.PatientZero).AttackRange * BossVariantShockwave(variant)) return true;
+        if (variant == BossVariant.Warden) return false;
+        attack = InfectedAttack.Ranged;
+        return distance <= BossBoltRange && (variant == BossVariant.Overseer || healthFraction <= BossPhaseTwo);
+    }
 
     #region Difficulty and wave modifiers
 

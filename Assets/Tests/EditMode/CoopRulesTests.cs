@@ -424,4 +424,20 @@ public class CoopRulesTests
             TestContext.WriteLine($"Squad {squad}: wave {wave}, gross {income}, cumulative {cumulative}, mean per player {cumulative / squad}");
         }
     }
+    [Test]
+    public void ContainmentBossRolesRotateAndQuestKeepsPatientZero()
+    {
+        Assert.AreEqual(BossVariant.Warden, InfectedRules.BossVariantFor(5, true, false));
+        Assert.AreEqual(BossVariant.Overseer, InfectedRules.BossVariantFor(10, true, false));
+        Assert.AreEqual(BossVariant.HiveMind, InfectedRules.BossVariantFor(15, true, false));
+        Assert.AreEqual(BossVariant.Warden, InfectedRules.BossVariantFor(20, true, false));
+        Assert.AreEqual(BossVariant.PatientZero, InfectedRules.BossVariantFor(10, true, true));
+        Assert.AreEqual(BossVariant.PatientZero, InfectedRules.BossVariantFor(10, false, false));
+        Assert.IsTrue(InfectedRules.VariantBossAttack(BossVariant.Warden, 1f, 7f, out InfectedAttack attack));
+        Assert.AreEqual(InfectedAttack.Shockwave, attack);
+        Assert.IsFalse(InfectedRules.VariantBossAttack(BossVariant.Warden, 0.2f, 15f, out _));
+        Assert.IsTrue(InfectedRules.VariantBossAttack(BossVariant.Overseer, 1f, 15f, out attack));
+        Assert.AreEqual(InfectedAttack.Ranged, attack);
+        Assert.Greater(InfectedRules.BossVariantSummonSeconds(BossVariant.HiveMind), 0f);
+    }
 }
