@@ -65,6 +65,12 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Facility Systems
+
+Eight powered tactical consoles: Engineering turret, Crew repair, Hub decoy, Labs shield suppression, Reactor discharge, Biodome slowdown, Cargo crusher and Observatory scanner. Personal scrap purchases are validated against host state, distance, door access and power. The scanner reveals infected in range on the facility map. Offensive consoles use capped pulses without harming players or bypassing the Vault boss's damage gates. Console positions and timing are provisional pending runtime validation.
+
+Optional contracts are independent of the main operation: recover equipment in the Research Labs and return to Engineering; hold the Observatory communications console for 25 uncontested combat seconds; or secure Cargo with 25 seconds of defense and eight local kills. Each successful contract rewards 180 scrap to every squad member once per run. Contract time runs during combat only. The active objective, completion flags, progress and utility timers survive host migration. A distinct green waypoint marks the optional objective.
+
 ### Containment 09: Immersion & Exploration
 
 Existing infected spawn markers have animated service hatches with local warning lights and sounds. During preparation, a survivor can reinforce an accessible entrance for 60 scrap, delaying three spawn attempts. Reinforcements do not block NavMesh traversal and their integrity survives host migration.

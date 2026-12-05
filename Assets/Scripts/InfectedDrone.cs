@@ -92,6 +92,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private bool shownTelegraph;
     private Player target;
     private bool followingFacilityDecoy;
+    private TickTimer facilityDecoyRetry;
     private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
     private int corner;
@@ -235,6 +236,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             decisionTimer = TickTimer.CreateFromSeconds(Runner, 0.3f);
             Shielded = Kind != InfectedKind.Corruptor && InCorruptorField() && !match.FacilitySuppressesShield(transform.position);
             followingFacilityDecoy = false;
+            facilityDecoyRetry = TickTimer.None;
             target = NearestSurvivor();
             corners = null;
             if (target != null)
@@ -279,13 +281,15 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         if (!IsBoss && !Telegraphing && Move == InfectedMove.None && match.TryFacilityDecoy(transform.position, out Vector3 decoy))
         {
-            if (!followingFacilityDecoy && decisionTimer.RemainingTime(Runner).GetValueOrDefault() >= 0.3f - Runner.DeltaTime)
+            if (!followingFacilityDecoy && facilityDecoyRetry.ExpiredOrNotRunning(Runner))
             {
+                facilityDecoyRetry = TickTimer.CreateFromSeconds(Runner, 0.3f);
                 followingFacilityDecoy = BotNavigation.FindPath(transform.position, decoy, path ??= new NavMeshPath(), out bool complete) && complete;
                 if (followingFacilityDecoy) { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
             }
             if (followingFacilityDecoy) { Swarm(decoy, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier)); return; }
         }
+        if (followingFacilityDecoy) { corners = null; decisionTimer = TickTimer.None; }
         followingFacilityDecoy = false;
         if (target == null || target.IsDead || target.IsDowned)
         {

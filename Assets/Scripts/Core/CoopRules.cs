@@ -55,7 +55,10 @@ public static class FacilityRules
 {
     public const int UtilityCount = 8, ContractCount = 3;
     public const float Reach = 3.2f, ContractRadius = 9f, ContractSeconds = 25f, ContractTimeout = 75f;
-    public const int ContractReward = 180;
+    public const int ContractReward = 180, LockdownKills = 8;
+    public const float RecoveryTimeout = 150f, RecoveryReach = 3f;
+    public static bool ContractSucceeded(FacilityContract kind, int progress, int holdTicks, int kills) =>
+        kind == FacilityContract.Recovery ? progress >= 2 : progress >= holdTicks && (kind != FacilityContract.Lockdown || kills >= LockdownKills);
     public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
     public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner ? 20 : 12;
     public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;

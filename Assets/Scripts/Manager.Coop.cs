@@ -390,6 +390,7 @@ public partial class Manager
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
+        FacilityContractKill(kind, position);
         if (kind == InfectedKind.PatientZero) BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
         if (questBoss) QuestBossDefeated();
         else QuestInfectedKilled(kind, position);
@@ -518,7 +519,7 @@ public partial class Manager
             int ready = CoopReadyCount(out int humans);
             label += $"  ·  READY {ready}/{humans}";
         }
-        if (FacilityContractActive != 0) label += $"  ·  CONTRACT {Mathf.CeilToInt(Mathf.Max(0, FacilityRules.ContractSeconds - FacilityContractProgress * Runner.DeltaTime))}s";
+        if (FacilityContractActive != 0) label += "  ·  " + FacilityContractStatus();
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
         {

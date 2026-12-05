@@ -479,4 +479,26 @@ public class CoopRulesTests
         Assert.IsFalse(CoopRules.CanRepairBarricade(0, 60, false));
         Assert.IsFalse(CoopRules.CanRepairBarricade(3, 60, true));
     }
+    [Test]
+    public void FacilityUtilitiesAndContractsHaveBoundedRules()
+    {
+        Assert.IsTrue(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(149, FacilityUtility.Turret, true, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, false, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, false, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 1, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 0, 1));
+        Assert.IsTrue(FacilityRules.CanActivate(100, FacilityUtility.Repair, true, false, 0, 0));
+        Assert.IsTrue(FacilityRules.ContractAvailable(0, 0, 1));
+        Assert.IsFalse(FacilityRules.ContractAvailable(2, 0, 1));
+        Assert.IsFalse(FacilityRules.ContractAvailable(0, 1, 1));
+        Assert.AreEqual(11, FacilityRules.ContractProgress(10, true, false, true));
+        Assert.AreEqual(10, FacilityRules.ContractProgress(10, true, true, true));
+        Assert.AreEqual(10, FacilityRules.ContractProgress(10, true, false, false));
+        Assert.IsFalse(FacilityRules.ContractSucceeded(FacilityContract.Recovery, 1, 1000, 0));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Recovery, 2, 1000, 0));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Communications, 1000, 1000, 0));
+        Assert.IsFalse(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 7));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 8));
+    }
 }
