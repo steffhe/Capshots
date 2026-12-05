@@ -49,6 +49,25 @@ public static class AtmosphereRules
         return active ? FacilityMood.Combat : FacilityMood.Quiet;
     }
 
+    public static Color BossAccent(BossVariant variant) => variant switch
+    {
+        BossVariant.Warden => new Color(1f, 0.36f, 0.22f),
+        BossVariant.Overseer => new Color(0.25f, 0.8f, 1f),
+        BossVariant.HiveMind => new Color(0.35f, 1f, 0.55f),
+        _ => new Color(0.84f, 0.49f, 1f)
+    };
+
+    public static string BossTactic(BossVariant variant) => variant switch
+    {
+        BossVariant.Warden => "BREAK ARMOR  /  KEEP CLEAR OF SHOCKWAVES",
+        BossVariant.Overseer => "DODGE ENERGY STRIKES  /  USE COVER",
+        BossVariant.HiveMind => "ELIMINATE SHIELDED ESCORTS  /  CONTROL THE HORDE",
+        _ => "BREAK ARMOR  /  DESTROY NODES  /  FINISH WITH A CAPSHOT"
+    };
+
+    public static float StartupGlow(float secondsSincePower) =>
+        Mathf.Clamp01(secondsSincePower / 0.6f) * Mathf.Clamp01((4f - secondsSincePower) / 2.8f);
+
     public static string BossWarning(BossVariant variant) =>
         InfectedRules.BossName(variant) + " SIGNAL DETECTED. BRACE.";
 

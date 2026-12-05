@@ -178,7 +178,7 @@ public class MatchMusic : MonoBehaviour
             Track.FacilityCombat => facilityCombat,
             _ => null
         };
-        bool inMap = wanted == Track.Range || wanted == Track.Lobby || wanted == Track.Tension || wanted >= Track.FacilityQuiet;
+        bool inMap = wanted == Track.Range || wanted == Track.Lobby || wanted == Track.Tension || (int)wanted >= (int)Track.FacilityQuiet;
         if (wanted == Track.None && playing != Track.None)
         {
             // Out to silence: the playing track becomes the one fading out

@@ -135,6 +135,21 @@ public partial class Manager
             field.enabled = false;
         }
         (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light, field = field, movingPart = movingPart, movingRest = movingPart != null ? movingPart.localPosition : Vector3.zero, lastPulseAt = -100f });
+        // Permanent, readable machine identification. Existing interaction prompts remain authoritative.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var plaque = new GameObject("Utility identification");
+            plaque.transform.SetParent(root.transform, false);
+            plaque.transform.localPosition = new Vector3(0f, 1.65f, side * 0.4f);
+            plaque.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
+            var label = plaque.AddComponent<TMPro.TextMeshPro>();
+            UITheme.SetWorldFont(label);
+            label.text = action >= ContractAction ? FacilityRules.ContractName(action - ContractAction) : FacilityRules.Name((FacilityUtility)action);
+            label.alignment = TMPro.TextAlignmentOptions.Center;
+            label.color = new Color(0.82f, 0.9f, 0.95f);
+            label.rectTransform.sizeDelta = new Vector2(1.8f, 0.45f);
+            label.enableAutoSizing = true; label.fontSizeMin = 1.2f; label.fontSizeMax = 2.8f;
+        }
         root.SetActive(false);
     }
 

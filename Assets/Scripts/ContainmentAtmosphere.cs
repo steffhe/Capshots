@@ -127,6 +127,15 @@ public class ContainmentAtmosphere : MonoBehaviour
             sky = Color.Lerp(sky, alarm, amount); equator = Color.Lerp(equator, alarm * 0.75f, amount);
             ground = Color.Lerp(ground, alarm * 0.45f, amount); fog = Color.Lerp(fog, alarm, amount * 0.6f);
         }
+        // A single, slow startup bloom rather than flickering or camera flashes.
+        float startup = powered ? AtmosphereRules.StartupGlow(Time.time - poweredAt) : 0f;
+        if (startup > 0f)
+        {
+            Color restored = new Color(0.58f, 0.76f, 0.83f);
+            sky = Color.Lerp(sky, restored, 0.18f * startup);
+            equator = Color.Lerp(equator, restored * 0.75f, 0.15f * startup);
+            ground = Color.Lerp(ground, restored * 0.45f, 0.12f * startup);
+        }
         float k = 1f - Mathf.Exp(-Time.deltaTime * BlendRate);
         RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, sky, k);
         RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, equator, k);
