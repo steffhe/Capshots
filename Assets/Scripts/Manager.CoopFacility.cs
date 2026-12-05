@@ -12,6 +12,10 @@ public partial class Manager
         public GameObject root;
         public Transform rotor;
         public Renderer light;
+        public TMPro.TextMeshPro status;
+        public string shownStatus;
+        public bool wasActive;
+        public float activatedAt;
         public LineRenderer field;
         public Transform movingPart;
         public Vector3 movingRest;
@@ -185,6 +189,16 @@ public partial class Manager
             label.rectTransform.sizeDelta = new Vector2(1.8f, 0.45f);
             label.enableAutoSizing = true; label.fontSizeMin = 1.2f; label.fontSizeMax = 2.8f;
         }
+        var statusObject = new GameObject("Machine status");
+        statusObject.transform.SetParent(root.transform, false);
+        statusObject.transform.localPosition = new Vector3(0f, 1.33f, -0.43f);
+        var status = statusObject.AddComponent<TMPro.TextMeshPro>();
+        UITheme.SetWorldFont(status);
+        status.alignment = TMPro.TextAlignmentOptions.Center;
+        status.rectTransform.sizeDelta = new Vector2(1.9f, 0.30f);
+        status.enableAutoSizing = true; status.fontSizeMin = 1.0f; status.fontSizeMax = 2.0f;
+        var list = action >= ContractAction ? facilityContracts : facilityUtilities;
+        list[list.Count - 1].status = status;
         root.SetActive(false);
     }
 
@@ -420,12 +434,22 @@ public partial class Manager
     {
         if (!HasQuest || Object == null || !Object.IsValid) return;
         facilityBlock ??= new MaterialPropertyBlock();
-        void Visual(FacilityConsole c, bool active, Color color)
+        void Visual(FacilityConsole c, bool active, Color color, string status)
         {
             bool visible = FacilityAccessible(c.door);
             if (c.root.activeSelf != visible) c.root.SetActive(visible);
             if (!visible) return;
-            c.rotor.localRotation = Quaternion.Euler(0f, active && HudFeedback.DecorativeMotion ? Time.unscaledTime * 75f : 0f, 0f);
+            if (active && !c.wasActive) c.activatedAt = Time.unscaledTime;
+            c.wasActive = active;
+            float elapsed = Time.unscaledTime - c.activatedAt;
+            float angle = active && HudFeedback.DecorativeMotion && GameSettings.HudAnimations
+                ? Mathf.Max(0f, elapsed - 0.4f * (1f - Mathf.Exp(-elapsed / 0.4f))) * 75f : 0f;
+            c.rotor.localRotation = Quaternion.Euler(0f, angle, 0f);
+            if (c.status != null)
+            {
+                if (c.shownStatus != status) { c.shownStatus = status; c.status.text = status; }
+                if (c.status.color != color) c.status.color = color;
+            }
             if (c.field != null && c.field.enabled != active) c.field.enabled = active;
             facilityBlock.SetColor("_BaseColor", color); facilityBlock.SetColor("_Color", color);
             facilityBlock.SetColor("_EmissionColor", color * 2f); c.light.SetPropertyBlock(facilityBlock);
@@ -434,7 +458,10 @@ public partial class Manager
         {
             var utility = facilityUtilities[i];
             bool active = FacilityActive[i] > 0;
-            Visual(utility, active, !PowerRestored ? Color.red : active ? Color.cyan : FacilityCooldown[i] > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green);
+            int cooldown = FacilityCooldown[i];
+            string state = !PowerRestored ? "OFFLINE / POWER" : active ? $"ACTIVE {Mathf.CeilToInt(FacilityActive[i] * Runner.DeltaTime)}s"
+                : cooldown > 0 ? $"COOLDOWN {Mathf.CeilToInt(cooldown * Runner.DeltaTime)}s" : "SYSTEM READY";
+            Visual(utility, active, !PowerRestored ? Color.red : active ? Color.cyan : cooldown > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green, state);
             if (!utility.root.activeSelf) continue;
             float pulse = Mathf.Clamp01(1f - (Time.unscaledTime - utility.lastPulseAt) / 0.28f);
             bool motion = HudFeedback.DecorativeMotion;
@@ -454,7 +481,12 @@ public partial class Manager
             if (i == (int)FacilityUtility.Turret && pulse <= 0f) utility.movingPart.localPosition = utility.movingRest;
         }
         for (int i = 0; i < facilityContracts.Count; i++)
-            Visual(facilityContracts[i], FacilityContractActive == i + 1, (FacilityContractsDone & (1 << i)) != 0 ? Color.green : FacilityContractActive == i + 1 ? Color.cyan : new Color(1f, 0.65f, 0.1f));
+        {
+            bool complete = (FacilityContractsDone & (1 << i)) != 0;
+            bool active = FacilityContractActive == i + 1;
+            Visual(facilityContracts[i], active, complete ? Color.green : active ? Color.cyan : new Color(1f, 0.65f, 0.1f),
+                complete ? "CONTRACT COMPLETE" : active ? "CONTRACT ACTIVE" : PowerRestored ? "CONTRACT AVAILABLE" : "POWER REQUIRED");
+        }
     }
 
     private string FacilityActionLabel(int action) => action >= ContractAction ? FacilityRules.ContractName(action - ContractAction)
