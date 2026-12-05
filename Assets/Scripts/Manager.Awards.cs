@@ -51,7 +51,7 @@ public partial class Manager
                 name = entry.Value.Username.ToString(),
                 kills = entry.Value.Kills,
                 deaths = entry.Value.Deaths,
-                capshots = count.capshots,
+                capshots = IsCoop ? entry.Value.Capshots : count.capshots,
                 grenadeKills = count.grenadeKills,
                 bestStreak = count.bestStreak,
                 paybacks = count.paybacks,
@@ -61,6 +61,7 @@ public partial class Manager
                 revives = entry.Value.Revives,
                 downs = entry.Value.Downs,
                 scrapEarned = entry.Value.ScrapEarned,
+                upgradeTiers = IsCoop ? MatchAwards.UpgradeTiers(entry.Value.Upgrades, entry.Value.Mods) : 0,
             });
         }
         // The same order on every machine, so ties go the same way

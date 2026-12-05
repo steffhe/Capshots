@@ -34,7 +34,7 @@ public partial class Manager
         frame.transform.SetAsFirstSibling();
 
         RectTransform header = ResultsPanel("Outcome", 0f, 0f, 1440f, 150f);
-        ResultText(header, "Context", $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, 14f, 32f, TextAnchor.MiddleCenter);
+        ResultText(header, "Context", IsCoop ? $"OUTBREAK DEBRIEF  ·  {CurrentMapName()}  ·  {OutbreakDifficulty.ToString().ToUpperInvariant()}" : $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, 14f, 32f, TextAnchor.MiddleCenter);
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         string winner = ResultWinner(sorted);
         Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.Capshot : color, 44f, 60f,
@@ -65,17 +65,21 @@ public partial class Manager
             foreach (PlayerInfo player in sorted)
                 if (player.kills > local.kills) place++;
         RectTransform performance = ResultsPanel("Personal Performance", 0f, 166f, 1440f, 142f);
-        AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—",
-            IsTeamMode && title == "VICTORY" ? UITheme.Success : IsTeamMode && title == "DEFEAT" ? UITheme.DangerText : UITheme.TextColor);
-        int eliminations = !IsCapGrab && !IsGunGame ? local?.kills ?? 0 : Summary.kills;
-        AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
-        AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
-        AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");
-        ResultText(performance, "Tracked Statistics", SummaryText(), 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
+        if (IsCoop) BuildCoopDebrief(performance, sorted, local, me);
+        else
+        {
+            AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—",
+                IsTeamMode && title == "VICTORY" ? UITheme.Success : IsTeamMode && title == "DEFEAT" ? UITheme.DangerText : UITheme.TextColor);
+            int eliminations = !IsCapGrab && !IsGunGame ? local?.kills ?? 0 : Summary.kills;
+            AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
+            AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
+            AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");
+            ResultText(performance, "Tracked Statistics", SummaryText(), 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
 
-        bool voting = VotingAvailable;
-        BuildResultsBoard(ResultsPanel("Scoreboard", 0f, 324f, voting ? 896f : 1440f, 330f), sorted, me);
-        if (voting) BuildVotePanel(ResultsPanel("Map Voting", 912f, 324f, 528f, 330f));
+            bool voting = VotingAvailable;
+            BuildResultsBoard(ResultsPanel("Scoreboard", 0f, 324f, voting ? 896f : 1440f, 330f), sorted, me);
+            if (voting) BuildVotePanel(ResultsPanel("Map Voting", 912f, 324f, 528f, 330f));
+        }
 
         BuildXpPanel(ResultsPanel("XP", 0f, 670f, 800f, 114f), ResultsPanel("Rewards", 816f, 670f, 624f, 114f));
         RectTransform footer = ResultsPanel("Next Match", 0f, 800f, 1440f, 64f);
@@ -99,6 +103,94 @@ public partial class Manager
         }
         CloseVoteControls();
         return countdown;
+    }
+
+    // Outbreak shares rewards and the footer, but does not rank squadmates competitively.
+    private int DebriefClearedWaves => FacilityBalanceEnabled ? ContainmentClearedWave
+        : Mathf.Max(0, recordedCoopWave);
+
+    private void BuildCoopDebrief(RectTransform performance, List<PlayerInfo> squad, PlayerInfo local, int me)
+    {
+        int kills = 0, revives = 0, scrap = 0;
+        foreach (PlayerInfo member in squad)
+        {
+            kills += member.kills; revives += member.revives; scrap += member.scrapEarned;
+        }
+        AddResultMetric(performance, 0, "WAVES CLEARED", DebriefClearedWaves.ToString(), UITheme.AccentText);
+        AddResultMetric(performance, 1, "SQUAD ELIMINATIONS", kills.ToString());
+        AddResultMetric(performance, 2, "SQUAD REVIVES", revives.ToString());
+        AddResultMetric(performance, 3, "SCRAP EARNED", scrap.ToString(), UITheme.Capshot);
+        string personal = local != null
+            ? $"YOUR RUN  ·  {local.kills} KILLS  ·  {local.capshots} CAPSHOTS  ·  {local.revives} REVIVES  ·  {local.downs} DOWNS"
+            : "YOUR RUN  ·  NO PLAYER STATISTICS AVAILABLE";
+        ResultText(performance, "Personal", personal, 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
+
+        RectTransform board = ResultsPanel("Squad contributions", 0f, 324f, 1010f, 330f);
+        ResultText(board, "Heading", "SQUAD CONTRIBUTIONS", 25, UITheme.AccentText, 9f, 35f);
+        squad.Sort((x, y) => x.actor.CompareTo(y.actor));
+        string[] labels = { "KILLS", "CAPS", "REVIVES", "DOWNS", "SCRAP" };
+        for (int i = 0; i < labels.Length; i++)
+        {
+            float left = 0.39f + i * 0.122f;
+            Text heading = ResultText(board, labels[i], labels[i], 16, UITheme.MutedText, 48f, 23f, TextAnchor.MiddleCenter, left, left + 0.122f);
+            heading.rectTransform.offsetMin += new Vector2(-12f, 0f);
+            heading.rectTransform.offsetMax += new Vector2(12f, 0f);
+        }
+        for (int i = 0; i < squad.Count && i < WaveRules.MaxSurvivors; i++)
+        {
+            PlayerInfo member = squad[i];
+            bool mine = member.actor == me;
+            Image row = UITheme.NewImage("Squad row", board, mine ? UITheme.Track : UITheme.Surface, 6f);
+            UITheme.Row(row.rectTransform, 76f + i * 61f, 56f, 0.015f, 0.985f);
+            string name = TextRules.Escape(member.profile.username) + (mine ? "  /  YOU" : "");
+            ResultText(row.transform, "Name", name, 21, mine ? UITheme.AccentText : UITheme.TextColor, 3f, 26f, right: 0.39f);
+            var titles = new List<string>();
+            if (awards != null)
+                foreach (MatchAwards.Award award in awards)
+                    if (award.actor == member.actor) titles.Add(award.title);
+            ResultText(row.transform, "Awards", titles.Count > 0 ? string.Join(" · ", titles) : $"ELIMINATED {member.deaths} TIME(S)",
+                14, titles.Count > 0 ? UITheme.Capshot : UITheme.MutedText, 29f, 23f, right: 0.39f);
+            string[] values = { member.kills.ToString(), member.capshots.ToString(), member.revives.ToString(), member.downs.ToString(), member.scrapEarned.ToString() };
+            for (int col = 0; col < values.Length; col++)
+            {
+                float left = 0.39f + col * 0.122f;
+                Text value = ResultText(row.transform, labels[col], values[col], 24, col == 1 ? UITheme.Capshot : UITheme.TextColor,
+                    5f, 46f, TextAnchor.MiddleCenter, left, left + 0.122f);
+                value.rectTransform.offsetMin += new Vector2(-12f, 0f);
+                value.rectTransform.offsetMax += new Vector2(12f, 0f);
+                UITheme.SetFont(value, UITheme.FontRole.Data);
+            }
+        }
+
+        RectTransform mission = ResultsPanel("Mission report", 1026f, 324f, 414f, 330f);
+        ResultText(mission, "Heading", HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT", 25, UITheme.AccentText, 9f, 35f);
+        if (HasQuest)
+        {
+            DebriefLine(mission, 0, "REACTOR", PowerRestored ? "ONLINE" : "OFFLINE", PowerRestored);
+            DebriefLine(mission, 1, "PATIENT ZERO", QuestComplete ? "CONTAINED" : "INCOMPLETE", QuestComplete);
+            DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS" : "NOT EXTRACTED", CoopExtracted);
+            DebriefLine(mission, 3, "CONTRACTS", $"{QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}", false);
+            DebriefLine(mission, 4, "ARCHIVES", $"{QuestRules.Count(SecretArchives)}/{SecretRules.ArchiveCount}", false);
+            DebriefLine(mission, 5, "CLASSIFIED CACHE", SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
+            DebriefLine(mission, 6, "RUN TIME", HudRules.ClockText(Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime)), false);
+        }
+        else
+        {
+            DebriefLine(mission, 0, "WAVE REACHED", OutbreakWave.ToString(), false);
+            DebriefLine(mission, 1, "MODE", OutbreakEndless ? "ENDLESS" : "SURVIVAL", false);
+            DebriefLine(mission, 2, "OUTCOME", OutbreakPhase == CoopPhase.Victory ? "SURVIVED" : "OVERRUN", OutbreakPhase == CoopPhase.Victory);
+            if (local != null) DebriefLine(mission, 3, "UNSPENT SCRAP", local.scrap.ToString(), false);
+        }
+        int best = Profile.outbreak.Best(OutbreakDifficulty, OutbreakEndless);
+        DebriefLine(mission, 7, "PERSONAL BEST", $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
+    }
+
+    private static void DebriefLine(RectTransform panel, int index, string label, string value, bool complete)
+    {
+        float top = 48f + index * 32f;
+        ResultText(panel, label, label, 15, UITheme.MutedText, top, 29f, right: 0.55f);
+        ResultText(panel, label + " Value", value, 17, complete ? UITheme.Success : UITheme.TextColor,
+            top, 29f, TextAnchor.MiddleRight, 0.51f, 1f);
     }
 
     private static IEnumerator RevealOutcome(CanvasGroup group)
