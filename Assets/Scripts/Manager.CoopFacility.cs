@@ -96,9 +96,15 @@ public partial class Manager
         Transform movingPart = null;
         if (action == (int)FacilityUtility.Turret)
         {
-            movingPart = Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal).transform;
+            movingPart = new GameObject("Turret barrel assembly").transform;
+            movingPart.SetParent(rotor, false);
+            movingPart.localPosition = new Vector3(0f, 0f, 0.55f);
+            Part(movingPart, "Breech", new Vector3(0f, 0f, -0.22f), new Vector3(0.58f, 0.26f, 0.34f), metal);
             for (int side = -1; side <= 1; side += 2)
-                Part(movingPart, "Barrel jacket", new Vector3(side * 0.29f, 0f, 0.06f), new Vector3(0.42f, 0.73f, 0.42f), alloy);
+            {
+                Part(movingPart, "Barrel jacket", new Vector3(side * 0.17f, 0f, 0.08f), new Vector3(0.19f, 0.22f, 0.68f), alloy);
+                Part(movingPart, "Muzzle", new Vector3(side * 0.17f, 0f, 0.43f), new Vector3(0.23f, 0.25f, 0.15f), metal);
+            }
             Part(rotor, "Turret sight", new Vector3(0f, 0.18f, 0.5f), new Vector3(0.12f, 0.08f, 0.5f), DroneBody.GlowMaterial);
         }
         else if (action == (int)FacilityUtility.Scanner)
