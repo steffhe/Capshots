@@ -29,6 +29,8 @@ public partial class Manager
     [Networked] public int FacilityFund { get; private set; }
     [Networked] private int FacilityFundedThroughWave { get; set; }
     [Networked] private NetworkBool FacilityFundInitialized { get; set; }
+    public bool FacilityEvacuating => Object != null && Object.IsValid && IsCoop && ExtractionStarted;
+    public bool FacilityReactorRunning => Object != null && Object.IsValid && IsCoop && ReactorAssaultActive;
     private bool FacilityBalanceEnabled => HasReactorPowerSystem && HasQuest;
     private int CoopActiveLimit => FacilityBalanceEnabled ? FacilityBalance.ActiveLimit(InfectedRules.MaxActive(OutbreakDifficulty), CoopSquadSize) : InfectedRules.MaxActive(OutbreakDifficulty);
 

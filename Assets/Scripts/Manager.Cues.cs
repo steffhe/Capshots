@@ -24,7 +24,10 @@ public partial class Manager
         if (InRange || matchEnded) return;
         // The final stretch's loop is made during the warmup (or on joining), long before it's needed
         MatchMusic.PrepareTension();
+        if (IsCoop && OutbreakFinalWave == WaveRules.FacilityFinalWave) MatchMusic.PrepareFacility();
         if (state == GameState.Waiting || state == GameState.Starting || state == GameState.Deploying) MatchMusic.PlayLobby();
+        else if (state == GameState.Playing && FacilityBalanceEnabled)
+            MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive, CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave), ReactorAssaultActive, ExtractionStarted, OutbreakEncounter != WaveEncounter.None));
         else if (state == GameState.Playing && (finalStretch || (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= 60))) MatchMusic.PlayTension();
         else MatchMusic.Stop();
     }
