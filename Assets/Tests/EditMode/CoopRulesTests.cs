@@ -424,4 +424,243 @@ public class CoopRulesTests
             TestContext.WriteLine($"Squad {squad}: wave {wave}, gross {income}, cumulative {cumulative}, mean per player {cumulative / squad}");
         }
     }
+    [Test]
+    public void ContainmentBossRolesRotateAndQuestKeepsPatientZero()
+    {
+        Assert.AreEqual(BossVariant.Warden, InfectedRules.BossVariantFor(5, true, false));
+        Assert.AreEqual(BossVariant.Overseer, InfectedRules.BossVariantFor(10, true, false));
+        Assert.AreEqual(BossVariant.HiveMind, InfectedRules.BossVariantFor(15, true, false));
+        Assert.AreEqual(BossVariant.Warden, InfectedRules.BossVariantFor(20, true, false));
+        Assert.AreEqual(BossVariant.PatientZero, InfectedRules.BossVariantFor(10, true, true));
+        Assert.AreEqual(BossVariant.PatientZero, InfectedRules.BossVariantFor(10, false, false));
+        Assert.IsTrue(InfectedRules.VariantBossAttack(BossVariant.Warden, 1f, 7f, out InfectedAttack attack));
+        Assert.AreEqual(InfectedAttack.Shockwave, attack);
+        Assert.IsFalse(InfectedRules.VariantBossAttack(BossVariant.Warden, 0.2f, 15f, out _));
+        Assert.IsTrue(InfectedRules.VariantBossAttack(BossVariant.Overseer, 1f, 15f, out attack));
+        Assert.AreEqual(InfectedAttack.Ranged, attack);
+        Assert.Greater(InfectedRules.BossVariantSummonSeconds(BossVariant.HiveMind), 0f);
+    }
+    [Test]
+    public void EncounterSelectionRespectsProgressionAndQuest()
+    {
+        for (int seed = 1; seed < 80; seed++)
+        {
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(2, seed, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(10, seed, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(8, seed, true, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(8, seed, false, true));
+            var encounter = InfectedRules.EncounterFor(3, seed, true, false);
+            Assert.IsTrue(encounter == WaveEncounter.None || encounter == WaveEncounter.Breach || encounter == WaveEncounter.HuntingParty);
+            Assert.AreEqual(encounter, InfectedRules.EncounterFor(3, seed, true, false));
+        }
+    }
+
+    [Test]
+    public void SpecialWaveCompositionStillHonorsThreatBudgetAndUnlocks()
+    {
+        foreach (WaveEncounter encounter in System.Enum.GetValues(typeof(WaveEncounter)))
+        {
+            var wave = InfectedRules.BuildWave(12, 4, CoopDifficulty.Normal, false, WaveModifier.None, 123, encounter);
+            Assert.AreEqual(WaveRules.Budget(12, 4), System.Linq.Enumerable.Sum(wave, kind => InfectedRules.Definition(kind).ThreatCost));
+        }
+        Assert.AreEqual(InfectedKind.Overloader, InfectedRules.EncounterKind(WaveEncounter.ChainReaction, 10, 6, InfectedKind.Standard));
+        Assert.AreEqual(InfectedKind.Standard, InfectedRules.EncounterKind(WaveEncounter.ChainReaction, 10, 3, InfectedKind.Standard));
+        Assert.AreEqual(2, InfectedRules.SpawnCount(10, 10, CoopDifficulty.Normal, WaveEncounter.Breach));
+    }
+    [Test]
+    public void BarricadesDelayAtMostThreeSpawnAttemptsAndRepairOnlyInPreparation()
+    {
+        int hp = CoopRules.BarricadeMaxIntegrity;
+        for (int i = 0; i < 3; i++) hp = CoopRules.DamageBarricade(hp);
+        Assert.AreEqual(0, hp);
+        Assert.AreEqual(0, CoopRules.DamageBarricade(hp));
+        Assert.IsTrue(CoopRules.CanRepairBarricade(0, 60, true));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(0, 59, true));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(0, 60, false));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(3, 60, true));
+    }
+    [Test]
+    public void FacilityUtilitiesAndContractsHaveBoundedRules()
+    {
+        Assert.IsTrue(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(149, FacilityUtility.Turret, true, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, false, true, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, false, 0, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 1, 0));
+        Assert.IsFalse(FacilityRules.CanActivate(150, FacilityUtility.Turret, true, true, 0, 1));
+        Assert.IsTrue(FacilityRules.CanActivate(100, FacilityUtility.Repair, true, false, 0, 0));
+        Assert.IsTrue(FacilityRules.ContractAvailable(0, 0, 1));
+        Assert.IsFalse(FacilityRules.ContractAvailable(2, 0, 1));
+        Assert.IsFalse(FacilityRules.ContractAvailable(0, 1, 1));
+        Assert.AreEqual(11, FacilityRules.ContractProgress(10, true, false, true));
+        Assert.AreEqual(10, FacilityRules.ContractProgress(10, true, true, true));
+        Assert.AreEqual(10, FacilityRules.ContractProgress(10, true, false, false));
+        Assert.IsFalse(FacilityRules.ContractSucceeded(FacilityContract.Recovery, 1, 1000, 0));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Recovery, 2, 1000, 0));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Communications, 1000, 1000, 0));
+        Assert.IsFalse(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 7));
+        Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 8));
+    }
+    [Test]
+    public void FacilityFundAndDoorCostsRemainBounded()
+    {
+        Assert.AreEqual(400, FacilityBalance.DoorCost(1, 750));
+        Assert.AreEqual(600, FacilityBalance.DoorCost(3, 1000));
+        Assert.AreEqual(1500, FacilityBalance.DoorCost(9, 2000));
+        Assert.AreEqual(0, FacilityBalance.DoorCost(1, 0));
+        Assert.AreEqual(123, FacilityBalance.DoorCost(99, 123));
+        Assert.AreEqual(0, FacilityBalance.WaveFund(0));
+        Assert.AreEqual(125, FacilityBalance.WaveFund(1));
+        Assert.AreEqual(300, FacilityBalance.WaveFund(20));
+        Assert.AreEqual(FacilityBalance.MaximumFund, FacilityBalance.AddFund(1750, 300));
+        Assert.AreEqual(20, FacilityBalance.Contribution(50, 20));
+        Assert.AreEqual(0, FacilityBalance.Contribution(50, -1));
+    }
+
+    [Test]
+    public void ContainmentScalesByEffectiveSquadAndItsOwnFinalWave()
+    {
+        Assert.AreEqual(1, FacilityBalance.EffectiveSquad(1, 0));
+        Assert.AreEqual(3, FacilityBalance.EffectiveSquad(1, 3));
+        Assert.AreEqual(3, FacilityBalance.EffectiveSquad(2, 2));
+        Assert.AreEqual(4, FacilityBalance.EffectiveSquad(4, 0));
+        Assert.AreEqual(6, FacilityBalance.ActiveLimit(12, 1));
+        Assert.AreEqual(12, FacilityBalance.ActiveLimit(12, 4));
+        Assert.AreEqual(1, InfectedRules.SpawnCount(20, 5, CoopDifficulty.Normal, WaveEncounter.Breach, 6));
+        Assert.AreEqual(0, InfectedRules.SpawnCount(20, 6, CoopDifficulty.Normal, WaveEncounter.Breach, 6));
+        int normal = InfectedRules.Health(InfectedKind.Standard, 20, CoopDifficulty.Normal);
+        int facility = InfectedRules.Health(InfectedKind.Standard, 20, CoopDifficulty.Normal, WaveModifier.None, WaveRules.FacilityFinalWave);
+        Assert.Less(facility, normal);
+        Assert.Greater(InfectedRules.Health(InfectedKind.Standard, 21, CoopDifficulty.Normal, WaveModifier.None, WaveRules.FacilityFinalWave), facility);
+        Assert.Less(InfectedRules.Damage(InfectedKind.Standard, 20, CoopDifficulty.Normal, WaveRules.FacilityFinalWave), InfectedRules.Damage(InfectedKind.Standard, 20, CoopDifficulty.Normal));
+    }
+
+    // Conservative gross-income model: no capshots, chains, multi-kills, utility/quest rewards,
+    // deaths or misses. A basic 60-scrap card per human per wave, team purchases in route order.
+    // Prints route milestones, balances and wave sizes for CI; this is not a runtime playtest.
+    [TestCase(1, 0)]
+    [TestCase(1, 3)]
+    [TestCase(2, 2)]
+    [TestCase(4, 0)]
+    public void FacilityRouteEconomyScenario(int humans, int bots)
+    {
+        int squad = FacilityBalance.EffectiveSquad(humans, bots);
+        int fund = FacilityBalance.StartingFund, personal = 0, gate = 0;
+        int[] route = { 1, 3, 5, 4, 2, 6, 10, 12, 9 };
+        int[] openedAt = new int[route.Length];
+        for (int wave = 1; wave <= WaveRules.FacilityFinalWave; wave++)
+        {
+            bool powered = gate >= 3;
+            var encounter = InfectedRules.EncounterFor(wave, 123, true, powered);
+            var modifier = encounter == WaveEncounter.None ? InfectedRules.WaveModifierFor(wave, false, 123) : WaveModifier.None;
+            var composition = InfectedRules.BuildWave(wave, squad, CoopDifficulty.Normal, powered, modifier, 123, encounter);
+            foreach (var kind in composition)
+            {
+                int hp = kind == InfectedKind.PatientZero
+                    ? (int)System.Math.Round(InfectedRules.BossHealth(wave, squad, CoopDifficulty.Normal) * InfectedRules.BossVariantHealthScale(InfectedRules.BossVariantFor(wave, true, false)))
+                    : InfectedRules.Health(kind, wave, CoopDifficulty.Normal, modifier, WaveRules.FacilityFinalWave);
+                personal += CoopRules.DamageScrap(hp, 0);
+                personal += (int)System.Math.Ceiling(CoopRules.KillScrap(kind, false, false, 0, 1, 0) * InfectedRules.ModifierScrap(modifier));
+            }
+            personal -= System.Math.Min(personal, humans * 60);
+            fund = FacilityBalance.AddFund(fund, FacilityBalance.WaveFund(wave));
+            while (gate < route.Length)
+            {
+                int price = FacilityBalance.DoorCost(route[gate], 1);
+                if (fund + personal < price) break;
+                int shared = FacilityBalance.Contribution(fund, price);
+                fund -= shared; personal -= price - shared;
+                openedAt[gate++] = wave;
+            }
+            Assert.GreaterOrEqual(personal, 0);
+            Assert.GreaterOrEqual(fund, 0);
+            TestContext.WriteLine($"Humans {humans}, bots {bots}, wave {wave}: enemies {composition.Count}, fund {fund}, personal pool {personal}, route gates {gate}/{route.Length}");
+        }
+        Assert.Greater(openedAt[0], 0);
+        Assert.LessOrEqual(openedAt[0], 3);
+        Assert.Greater(openedAt[1], 0);
+        Assert.LessOrEqual(openedAt[1], 5);
+        Assert.Greater(openedAt[2], 0);
+        Assert.LessOrEqual(openedAt[2], 8);
+        TestContext.WriteLine("Affordability milestones: " + string.Join(", ", openedAt));
+    }
+    [Test]
+    public void ContainmentRewardGatesAreIndependentAndRecordsOnlyImprove()
+    {
+        var records = new OutbreakRecords { patientZeroOperations = 1 };
+        Assert.IsTrue(Hats.Earned(Hats.PatientZeroCrown, records));
+        Assert.IsFalse(Hats.Earned(Hats.ArchiveCap, records));
+        Assert.IsFalse(Hats.Earned(Hats.EvacuationCap, records));
+        for (int n = 0; n < SecretRules.ArchiveCount; n++) Assert.IsTrue(records.CollectArchive(n));
+        Assert.IsFalse(records.CollectArchive(0));
+        Assert.IsFalse(records.ArchiveCapEarned);
+        records.containmentPuzzleCompletions++;
+        Assert.IsTrue(records.ArchiveCapEarned);
+        records.RecordExtraction(CoopDifficulty.Hard, 500);
+        records.RecordExtraction(CoopDifficulty.Hard, 600);
+        Assert.AreEqual(500, records.fastestExtractionHard);
+        Assert.IsTrue(records.EvacuationCapEarned);
+        Assert.IsFalse(records.NightmareCapEarned);
+        records.RecordExtraction(CoopDifficulty.Nightmare, 700);
+        Assert.IsTrue(records.NightmareCapEarned);
+    }
+    [Test]
+    public void RelayPuzzleIsDeterministicAndRequiresCorrectSequence()
+    {
+        for (int seed = 0; seed < 12; seed++)
+        {
+            int progress = 0, seen = 0;
+            for (int step = 0; step < SecretRules.RelayCount; step++)
+            {
+                int relay = SecretRules.RelayAt(seed, step);
+                Assert.AreEqual(0, seen & (1 << relay));
+                seen |= 1 << relay;
+                progress = SecretRules.NextRelay(seed, progress, relay);
+                Assert.AreEqual(step + 1, progress);
+            }
+            Assert.AreEqual(7, seen);
+            Assert.AreEqual(0, SecretRules.NextRelay(seed, 0, SecretRules.RelayAt(seed, 1)));
+        }
+    }
+    [Test]
+    public void EncounterReliabilityPreservesBudgetAndAllowsRecovery()
+    {
+        Assert.AreEqual(2, EncounterReliability.SpawnSlots(8, 6, 4));
+        Assert.AreEqual(0, EncounterReliability.SpawnSlots(8, 9, 4));
+        Assert.IsFalse(EncounterReliability.AllowFallback(3, 0));
+        Assert.IsTrue(EncounterReliability.AllowFallback(4, 0));
+        Assert.IsFalse(EncounterReliability.AllowFallback(4, 1));
+        Assert.IsFalse(EncounterReliability.CanEndWave(0, 0, true, false));
+        Assert.IsFalse(EncounterReliability.CanEndWave(0, 0, false, true));
+        Assert.IsTrue(EncounterReliability.CanEndWave(0, 0, false, false));
+        Assert.AreEqual(11, EncounterReliability.NextStall(10, false, true, true));
+        Assert.AreEqual(0, EncounterReliability.NextStall(10, true, true, true));
+        Assert.AreEqual(0, EncounterReliability.NextStall(10, false, true, false));
+    }
+    [Test]
+    public void MigrationTimerSnapshotsDoNotConsumeReconnectGrace()
+    {
+        Assert.AreEqual(-1f, EncounterReliability.TimerRemaining(false, 0f, 12f));
+        Assert.AreEqual(7f, EncounterReliability.TimerRemaining(true, 19f, 12f));
+        Assert.AreEqual(7f, EncounterReliability.TimerRemaining(true, 10f, 3f));
+        Assert.AreEqual(0f, EncounterReliability.TimerRemaining(true, 1f, 3f));
+    }
+    [Test]
+    public void RunReceiptsAreIdempotentAndIndependentAcrossRuns()
+    {
+        var records = new OutbreakRecords();
+        var receipt = records.Receipt(123L);
+        Assert.AreEqual(4, receipt.TakeWaves(4));
+        Assert.AreEqual(0, receipt.TakeWaves(4));
+        Assert.AreEqual(0, receipt.TakeWaves(2));
+        Assert.AreEqual(2, receipt.TakeWaves(6));
+        Assert.AreEqual(2, receipt.TakeContracts(3));
+        Assert.AreEqual(1, receipt.TakeContracts(7));
+        Assert.AreEqual(0, receipt.TakeContracts(3));
+        Assert.AreEqual(2, receipt.TakeBosses(2));
+        Assert.AreEqual(0, receipt.TakeBosses(2));
+        receipt.extraction = true;
+        Assert.IsTrue(records.Receipt(123L).extraction);
+        Assert.IsFalse(records.Receipt(124L).extraction);
+    }
 }

@@ -594,6 +594,7 @@ public class OfficeMap : MonoBehaviour
         var doors = new List<CoopMapDoor>();
         foreach (OfficeMapData.Door door in data.doors)
         {
+            int effectiveCost = data.hasPowerConsole && data.questPoints.Count > 0 ? FacilityBalance.DoorCost(door.id, door.cost) : door.cost;
             var root = new GameObject("Door " + door.name) { layer = gameObject.layer };
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(door.center, Quaternion.identity);
@@ -604,8 +605,8 @@ public class OfficeMap : MonoBehaviour
             block.transform.localScale = door.size;
             int materialIndex = data.materials.FindIndex(m => m.name == door.material);
             if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
-            string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {door.cost} SCRAP</size>"
-                : door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
+            string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {effectiveCost} SCRAP</size>"
+                : door.cost > 0 ? $"{door.name}\n<size=60%>{effectiveCost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
             // Text on the long faces, facing out both ways, sized to fit the face (wrapping if it must)
             bool alongX = door.size.x >= door.size.z;
             float faceWidth = Mathf.Max(door.size.x, door.size.z);
@@ -631,7 +632,7 @@ public class OfficeMap : MonoBehaviour
             doors.Add(new CoopMapDoor
             {
                 id = door.id,
-                cost = door.cost,
+                cost = effectiveCost,
                 effect = door.effect,
                 name = door.name,
                 bounds = door.Bounds,
@@ -685,7 +686,68 @@ public class OfficeMap : MonoBehaviour
             var go = new GameObject("Infected Spawn (" + i + ")");
             go.transform.SetParent(parent, false);
             go.transform.position = data.infectedSpawns[i].position;
-            infected.Add(new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door });
+            CoopMapSpawn entry = new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door };
+            if (data.hasPowerConsole && i < CoopRules.MaxBreachEntrances)
+            {
+                // Low-profile entrance variants, authored by section. No new obstacle or collider.
+                int metal = data.materials.FindIndex(m => m.name == "frame");
+                int glow = data.materials.FindIndex(m => m.name == "glow_warm");
+                Material frame = metal >= 0 ? Get(metal) : GunParts.MaterialOf(GunDesign.Finish.Graphite);
+                Material light = glow >= 0 ? Get(glow) : DroneBody.GlowMaterial;
+                Vector3 floor = go.transform.position - Vector3.up * 1.2f;
+                GameObject HatchPart(string name, Vector3 offset, Vector3 scale, Material material)
+                {
+                    GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    part.name = name;
+                    part.transform.SetParent(go.transform, false);
+                    part.transform.position = floor + offset;
+                    part.transform.localScale = scale;
+                    part.GetComponent<Collider>().enabled = false;
+                    var renderer = part.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial = material;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    return part;
+                }
+                entry.entrance = AtmosphereRules.Entrance(entry.door);
+                entry.leafTravel = entry.entrance == FacilityEntrance.Pod ? Vector3.up * 0.55f : Vector3.right * 1.7f;
+                HatchPart("Entrance frame", Vector3.up * 0.025f, new Vector3(2.1f, 0.05f, 2.1f), frame);
+                entry.breachCore = HatchPart("Exposed breach core", Vector3.up * 0.065f, new Vector3(1.52f, 0.035f, 1.52f), light);
+                entry.breachCore.SetActive(false);
+                entry.leaf = HatchPart(entry.entrance.ToString() + " cover", Vector3.up * 0.12f, new Vector3(1.75f, 0.08f, 1.75f), frame).transform;
+                void CoverDetail(string name, Vector3 offset, Vector3 scale, Material material)
+                {
+                    var detail = HatchPart(name, offset, scale, material);
+                    detail.transform.SetParent(entry.leaf, true);
+                }
+                if (entry.entrance == FacilityEntrance.Vent)
+                {
+                    for (int slat = -2; slat <= 2; slat++)
+                        CoverDetail("Vent slat", new Vector3(0f, 0.19f, slat * 0.29f), new Vector3(1.55f, 0.05f, 0.09f), light);
+                }
+                else if (entry.entrance == FacilityEntrance.Pod)
+                {
+                    CoverDetail("Pod window", Vector3.up * 0.19f, new Vector3(0.8f, 0.06f, 1.28f), light);
+                    for (int side = -1; side <= 1; side += 2)
+                        HatchPart("Pod rail", new Vector3(side * 0.97f, 0.16f, 0f), new Vector3(0.12f, 0.28f, 1.85f), frame);
+                }
+                else if (entry.entrance == FacilityEntrance.Fabricator)
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                        HatchPart("Fabricator actuator", new Vector3(side * 0.98f, 0.28f, 0f), new Vector3(0.13f, 0.55f, 1.75f), frame);
+                    CoverDetail("Fabricator track", Vector3.up * 0.19f, new Vector3(1.4f, 0.06f, 0.18f), light);
+                }
+                else CoverDetail("Service hatch stripe", Vector3.up * 0.19f, new Vector3(1.5f, 0.05f, 0.12f), light);
+                entry.leafRest = entry.leaf.localPosition;
+                entry.warning = HatchPart("Breach warning", new Vector3(0f, 0.13f, 0.95f), new Vector3(1.5f, 0.06f, 0.12f), light);
+                entry.warning.SetActive(false);
+                entry.bars = new GameObject[CoopRules.BarricadeMaxIntegrity];
+                for (int bar = 0; bar < entry.bars.Length; bar++)
+                {
+                    entry.bars[bar] = HatchPart("Reinforcement bar", new Vector3(0f, 0.19f, -0.58f + bar * 0.58f), new Vector3(1.95f, 0.12f, 0.16f), frame);
+                    entry.bars[bar].SetActive(false);
+                }
+            }
+            infected.Add(entry);
         }
         for (int i = 0; i < data.launchPads.Count; i++)
         {
@@ -775,6 +837,12 @@ public class OfficeMap : MonoBehaviour
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
             manager.SetCoopQuest(quest);
+            manager.SetFacilityZones(data.zones);
+            if (data.hasPowerConsole && data.questPoints.Count > 0)
+            {
+                manager.BuildFacilitySystems(parent, data.facilityAnchors);
+                manager.BuildContainmentSecrets(parent, data.facilityAnchors);
+            }
         }
     }
 

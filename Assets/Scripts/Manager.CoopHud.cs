@@ -31,6 +31,12 @@ public partial class Manager
     private RectTransform coopHudLayer;
     private RectTransform bossBar;
     private RectTransform bossFill;
+    private Image bossFillImage;
+    private RectTransform bossIntro;
+    private CanvasGroup bossIntroGroup;
+    private Text bossIntroTitle, bossIntroSubtitle, bossIntroKicker;
+    private float bossIntroAt = -100f;
+    private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
     private readonly List<PlayerRef> teammates = new List<PlayerRef>();
@@ -144,6 +150,12 @@ public partial class Manager
             y = Mathf.Max(y, bottom + UITheme.AnnounceRowGap);
         }
         bool any = false;
+        if (bossIntro != null && bossIntro.gameObject.activeSelf)
+        {
+            bossIntro.anchoredPosition = new Vector2(0f, -y);
+            y += BossIntroHeight + UITheme.AnnounceRowGap;
+            any = true;
+        }
         if (bossBar.gameObject.activeSelf)
         {
             bossBar.anchoredPosition = new Vector2(0f, -y);
@@ -183,13 +195,293 @@ public partial class Manager
             return;
         }
         UpdateBossBar();
+        UpdateBossIntro();
         UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
+        UpdateFacilityNavigation();
         UpdateReviveHum();
         UpdatePaBanner();
         LayoutCoopColumn();
     }
+
+    #region Facility map and optional objective guidance
+
+    private readonly List<OfficeMapData.Zone> facilityZones = new List<OfficeMapData.Zone>();
+    private readonly List<Image> facilityDoorMarks = new List<Image>();
+    private readonly List<Text> facilityDoorLabels = new List<Text>();
+    private readonly List<Image> facilityZoneMarks = new List<Image>();
+    private readonly List<Text> facilityZoneLabels = new List<Text>();
+    private readonly List<Image> facilityEntranceMarks = new List<Image>();
+    private readonly List<Image> facilityUtilityMarks = new List<Image>();
+    private readonly List<Image> facilityContractMarks = new List<Image>();
+    private readonly List<Image> facilityScanMarks = new List<Image>();
+    private Image facilityContractTarget;
+    private RectTransform facilityContractWaypoint;
+    private Text facilityContractWaypointText;
+    private Image facilityContractWaypointArrow;
+    private readonly Image[] facilitySquadMarks = new Image[WaveRules.MaxSurvivors];
+    private MenuDialog facilityDialog;
+    private RectTransform facilityMapRect;
+    private Bounds facilityBounds;
+    private Text facilityMapStatus;
+    private Image facilityObjectiveDot;
+    private bool trackFacilityObjective;
+    private RectTransform facilityWaypoint;
+    private Image facilityWaypointArrow;
+    private Text facilityWaypointText;
+    private float facilityNextRefresh;
+
+    public bool CanOpenFacilityMap => IsCoop && Object != null && Object.IsValid && State == GameState.Playing
+        && HasReactorPowerSystem && facilityZones.Count > 0;
+
+    internal void SetFacilityZones(List<OfficeMapData.Zone> zones)
+    {
+        facilityZones.Clear();
+        facilityZones.AddRange(zones);
+        if (facilityZones.Count == 0) return;
+        facilityBounds = facilityZones[0].bounds;
+        foreach (var zone in facilityZones) facilityBounds.Encapsulate(zone.bounds);
+    }
+
+    private Vector2 FacilityPoint(Vector3 world)
+    {
+        Vector3 min = facilityBounds.min, size = facilityBounds.size;
+        Vector2 area = facilityMapRect.sizeDelta;
+        return new Vector2((Mathf.Clamp01((world.x - min.x) / Mathf.Max(1f, size.x)) - 0.5f) * area.x,
+            (Mathf.Clamp01((world.z - min.z) / Mathf.Max(1f, size.z)) - 0.5f) * area.y);
+    }
+
+    private Image FacilityDot(string name, Color color, float size)
+    {
+        Image dot = UITheme.NewImage(name, facilityMapRect, color, size * 0.5f);
+        UITheme.Place(dot.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size);
+        dot.raycastTarget = false;
+        return dot;
+    }
+
+    public void OpenFacilityMap()
+    {
+        if (!CanOpenFacilityMap || facilityDialog != null || MenuDialog.IsOpen) return;
+        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "FACILITY NETWORK  /  TOP-DOWN SCHEMATIC", trackFacilityObjective ? "STOP TRACKING" : "TRACK OBJECTIVE",
+            UITheme.ButtonStyle.Primary, () => { trackFacilityObjective = !trackFacilityObjective; }, "CLOSE", null, 850f);
+        facilityMapRect = UITheme.NewImage("Facility map", facilityDialog.Content, UITheme.HudSurface, 6f).rectTransform;
+        UITheme.Size(facilityMapRect, 365f);
+        // A centered drawing surface of known aspect and dimensions, independent of layout rebuild timing.
+        RectTransform drawing = UITheme.NewRect("Facility drawing", facilityMapRect);
+        float ratio = facilityBounds.size.x / Mathf.Max(1f, facilityBounds.size.z);
+        float height = Mathf.Min(345f, 730f / Mathf.Max(0.1f, ratio));
+        UITheme.Place(drawing, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(height * ratio, height));
+        facilityMapRect = drawing;
+        facilityZoneMarks.Clear(); facilityZoneLabels.Clear(); facilityDoorMarks.Clear(); facilityDoorLabels.Clear(); facilityEntranceMarks.Clear();
+        foreach (var zone in facilityZones)
+        {
+            Image region = UITheme.NewImage(zone.name, drawing, new Color(0.16f, 0.28f, 0.36f, 0.9f), 3f);
+            Vector2 p = FacilityPoint(zone.bounds.center);
+            Vector2 size = new Vector2(Mathf.Max(12f, zone.bounds.size.x / Mathf.Max(1f, facilityBounds.size.x) * drawing.sizeDelta.x - 3f),
+                Mathf.Max(12f, zone.bounds.size.z / Mathf.Max(1f, facilityBounds.size.z) * drawing.sizeDelta.y - 3f));
+            UITheme.Place(region.rectTransform, new Vector2(0.5f, 0.5f), p, size);
+            region.raycastTarget = false;
+            Text name = UITheme.CreateHudLabel(region.rectTransform, "Area", zone.name.ToUpperInvariant(), 12, UITheme.HudText, TextAnchor.MiddleCenter);
+            name.resizeTextForBestFit = true; name.resizeTextMinSize = 8; name.resizeTextMaxSize = 12;
+            UITheme.Stretch(name.rectTransform); name.raycastTarget = false;
+            facilityZoneMarks.Add(region); facilityZoneLabels.Add(name);
+        }
+        foreach (var door in coopDoors)
+        {
+            Image dot = FacilityDot("Door", UITheme.Warning, 9f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(door.bounds.center);
+            facilityDoorMarks.Add(dot);
+            Text cost = UITheme.CreateHudLabel(drawing, "Door cost", "", 10, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(cost.rectTransform, new Vector2(0.5f, 0.5f), dot.rectTransform.anchoredPosition + Vector2.up * 10f, new Vector2(48f, 16f));
+            cost.raycastTarget = false; facilityDoorLabels.Add(cost);
+        }
+        foreach (var station in coopStations)
+        {
+            Image dot = FacilityDot("Modification station", new Color(0.7f, 0.45f, 1f), 6f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(station.position);
+        }
+        foreach (Vector3 workshop in coopWorkshops)
+        {
+            Image dot = FacilityDot("Workshop", new Color(0.7f, 0.45f, 1f), 6f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(workshop);
+        }
+        for (int i = 0; i < coopInfectedSpawns.Count && i < CoopRules.MaxBreachEntrances; i++)
+        {
+            Image dot = FacilityDot("Entrance", UITheme.Danger, 5f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(coopInfectedSpawns[i].point.position);
+            facilityEntranceMarks.Add(dot);
+        }
+        facilityUtilityMarks.Clear(); facilityContractMarks.Clear(); facilityScanMarks.Clear();
+        foreach (var utility in facilityUtilities)
+        {
+            Image dot = FacilityDot("Facility utility", Color.green, 7f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(utility.position); facilityUtilityMarks.Add(dot);
+        }
+        foreach (var contract in facilityContracts)
+        {
+            Image dot = FacilityDot("Optional contract", UITheme.Warning, 9f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(contract.position); facilityContractMarks.Add(dot);
+        }
+        for (int i = 0; i < 20; i++) facilityScanMarks.Add(FacilityDot("Detected infected", UITheme.Danger, 5f));
+        facilityContractTarget = FacilityDot("Active contract", Color.green, 13f);
+        for (int i = 0; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i] = FacilityDot("Squad", UITheme.HudAccent, 10f);
+        facilityObjectiveDot = FacilityDot("Objective", UITheme.Warning, 14f);
+        facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
+        facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.NewLabel(facilityDialog.Content, "AMBER: LOCK / QUEST  ·  PURPLE: STATION  ·  GREEN: UTILITY / CONTRACT  ·  RED: ENTRANCE / SCAN", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        RefreshFacilityMap();
+    }
+
+    // Guidance is optional and local. Quest discovery remains unchanged until the player enables tracking.
+    private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
+    {
+        target = default; label = "";
+        if (!HasQuest) return false;
+        switch (CurrentQuestStep)
+        {
+            case QuestStep.RestorePower:
+                if (ReactorFault > 0 && ReactorFault <= coopCoolingTerminals.Count)
+                { target = coopCoolingTerminals[ReactorFault - 1]; label = "RESTART COOLANT"; return true; }
+                for (int i = 0; i < coopCoolingTerminals.Count; i++)
+                    if ((CoolingTerminalsActivated & (1 << i)) == 0) { target = coopCoolingTerminals[i]; label = "COOLANT TERMINAL"; return true; }
+                if (coopPowerConsole.HasValue) { target = coopPowerConsole.Value; label = "REACTOR CONSOLE"; return true; }
+                return false;
+            case QuestStep.RecoverLogs:
+                return NearestFacilityQuestPoint(questLogPoints, QuestLogs, from, "RESEARCH LOG", out target, out label);
+            case QuestStep.CollectCores:
+                if (!QuestCoreDropped) { label = "ELIMINATE SPECIAL INFECTED"; return false; }
+                target = QuestCorePosition; label = "CORRUPTED CORE"; return true;
+            case QuestStep.Calibrate:
+                return NearestFacilityQuestPoint(questCalibrationPoints, QuestCalibrated, from, "CALIBRATION TERMINAL", out target, out label);
+            case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CHARGE DEVICE"; return true;
+            case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "DECODE TRANSMISSION"; return true;
+            case QuestStep.OpenVault:
+                foreach (var door in coopDoors) if (door.effect == CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id))
+                { target = door.bounds.center; label = "UNLOCK VAULT"; return true; }
+                return false;
+            case QuestStep.DefeatPatientZero:
+                target = coopArena.Value; label = "CONTAINMENT VAULT"; return true;
+            default: target = questPoints[questExtractionPoint].position; label = "EXTRACTION SHUTTLE"; return true;
+        }
+    }
+
+    private bool NearestFacilityQuestPoint(List<int> points, int mask, Vector3 from, string name, out Vector3 target, out string label)
+    {
+        target = default; label = name;
+        float best = float.MaxValue;
+        for (int i = 0; i < points.Count; i++)
+        {
+            if ((mask & (1 << i)) != 0) continue;
+            Vector3 position = questPoints[points[i]].position;
+            float distance = (position - from).sqrMagnitude;
+            if (distance >= best) continue;
+            best = distance; target = position;
+        }
+        return best < float.MaxValue;
+    }
+
+    private void RefreshFacilityMap()
+    {
+        if (facilityDialog == null || facilityMapRect == null) return;
+        for (int i = 0; i < facilityDoorMarks.Count; i++)
+        {
+            var door = coopDoors[i];
+            bool open = CoopRules.IsDoorOpen(OpenDoors, door.id);
+            facilityDoorMarks[i].color = open ? UITheme.HudAccent : UITheme.Warning;
+            facilityDoorLabels[i].text = open || !door.ForSale ? "" : Mathf.Max(0, door.cost - DoorContribution(door)).ToString();
+        }
+        for (int i = 0; i < facilityEntranceMarks.Count; i++)
+        {
+            var entry = coopInfectedSpawns[i];
+            facilityEntranceMarks[i].gameObject.SetActive(CoopRules.IsDoorOpen(OpenDoors, entry.door));
+            facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
+        }
+        for (int i = 0; i < facilityUtilityMarks.Count; i++)
+        {
+            facilityUtilityMarks[i].gameObject.SetActive(FacilityAccessible(facilityUtilities[i].door));
+            facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : Color.green;
+        }
+        for (int i = 0; i < facilityContractMarks.Count; i++)
+            facilityContractMarks[i].gameObject.SetActive((FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
+        int detected = 0;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (detected >= facilityScanMarks.Count || enemy == null || enemy.IsDead || !FacilityScannerDetects(enemy.transform.position)) continue;
+            Image mark = facilityScanMarks[detected++]; mark.gameObject.SetActive(true); mark.rectTransform.anchoredPosition = FacilityPoint(enemy.transform.position);
+        }
+        for (int i = detected; i < facilityScanMarks.Count; i++) facilityScanMarks[i].gameObject.SetActive(false);
+        bool contractTarget = TryFacilityContractObjective(out Vector3 contractPosition);
+        facilityContractTarget.gameObject.SetActive(contractTarget);
+        if (contractTarget) facilityContractTarget.rectTransform.anchoredPosition = FacilityPoint(contractPosition);
+        int used = 0;
+        foreach (Player player in Player.All)
+        {
+            if (used >= facilitySquadMarks.Length || player == null || player.IsDead) continue;
+            Image dot = facilitySquadMarks[used++];
+            dot.gameObject.SetActive(true);
+            dot.color = player.IsDowned ? UITheme.Danger : player == Player.Local ? Color.white : UITheme.HudAccent;
+            dot.rectTransform.anchoredPosition = FacilityPoint(player.transform.position);
+        }
+        for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
+        Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
+        bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
+        facilityObjectiveDot.gameObject.SetActive(objective && (trackFacilityObjective || ExtractionStarted));
+        if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
+        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave + $"  ·  FACILITY FUND {FacilityFund}";
+    }
+
+    private void UpdateFacilityNavigation()
+    {
+        if (facilityDialog != null && Time.unscaledTime >= facilityNextRefresh)
+        {
+            facilityNextRefresh = Time.unscaledTime + 0.25f;
+            RefreshFacilityMap();
+        }
+        Camera cam = CoopViewCamera();
+        UpdateFacilityContractWaypoint(cam);
+        Vector3 target = default; string label = "";
+        bool show = (trackFacilityObjective || ExtractionStarted) && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
+        if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
+        if (facilityWaypoint == null)
+        {
+            facilityWaypoint = UITheme.NewRect("Objective waypoint", coopHudLayer);
+            UITheme.Place(facilityWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 28f);
+            Image glyph = UITheme.NewImage("Objective", facilityWaypoint, UITheme.Warning, 3f);
+            UITheme.Stretch(glyph.rectTransform); glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            facilityWaypointArrow = NewMarkerArrow(facilityWaypoint); facilityWaypointArrow.color = UITheme.Warning;
+            facilityWaypointText = UITheme.CreateHudLabel(facilityWaypoint, "Objective", "", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
+            UITheme.Place(facilityWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -24f), new Vector2(240f, 34f));
+            UITheme.AddCombatOutline(facilityWaypointText);
+        }
+        facilityWaypoint.gameObject.SetActive(true);
+        PlaceMarker(coopHudLayer, facilityWaypoint, facilityWaypointArrow, cam, target + Vector3.up, 90f, 28f);
+        float dy = target.y - cam.transform.position.y;
+        string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
+        facilityWaypointText.text = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
+    }
+
+    private void UpdateFacilityContractWaypoint(Camera cam)
+    {
+        bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
+        if (!active) { if (facilityContractWaypoint != null) facilityContractWaypoint.gameObject.SetActive(false); return; }
+        if (facilityContractWaypoint == null)
+        {
+            facilityContractWaypoint = UITheme.NewRect("Optional contract waypoint", coopHudLayer);
+            UITheme.Place(facilityContractWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 22f);
+            Image glyph = UITheme.NewImage("Contract", facilityContractWaypoint, Color.green, 3f);
+            UITheme.Stretch(glyph.rectTransform);
+            facilityContractWaypointArrow = NewMarkerArrow(facilityContractWaypoint); facilityContractWaypointArrow.color = Color.green;
+            facilityContractWaypointText = UITheme.CreateHudLabel(facilityContractWaypoint, "Contract", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(facilityContractWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -23f), new Vector2(250f, 30f));
+            UITheme.AddCombatOutline(facilityContractWaypointText);
+        }
+        facilityContractWaypoint.gameObject.SetActive(true);
+        PlaceMarker(coopHudLayer, facilityContractWaypoint, facilityContractWaypointArrow, cam, target + Vector3.up, 100f, 22f);
+        facilityContractWaypointText.text = $"{FacilityContractStatus()}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M";
+    }
+
+    #endregion
 
     #region Downed squadmates
 
@@ -334,6 +626,7 @@ public partial class Manager
         UITheme.Place(track.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.HudPadding + 26f)), new Vector2(inner, UITheme.HudBarHeight));
         Image fill = UITheme.NewImage("Fill", track.rectTransform, UITheme.Danger, UITheme.HudMeterRadius);
         bossFill = fill.rectTransform;
+        bossFillImage = fill;
         bossFill.anchorMin = Vector2.zero;
         bossFill.anchorMax = Vector2.one;
         bossFill.offsetMin = bossFill.offsetMax = Vector2.zero;
@@ -375,6 +668,56 @@ public partial class Manager
         return true;
     }
 
+    // Brief cinematic title card; gameplay, input and the player's camera remain uninterrupted.
+    private void ShowBossIntro(BossVariant variant, bool quest)
+    {
+        if (coopHudLayer == null && !BuildCoopHud()) return;
+        if (bossIntro == null)
+        {
+            bossIntro = UITheme.NewAnnounceCard("Boss introduction", coopHudLayer, UITheme.Warning).rectTransform;
+            UITheme.Place(bossIntro, new Vector2(0.5f, 1f), new Vector2(0f, -CoopColumnTop), new Vector2(760f, BossIntroHeight));
+            bossIntro.pivot = new Vector2(0.5f, 1f);
+            bossIntroGroup = bossIntro.gameObject.AddComponent<CanvasGroup>();
+            bossIntroGroup.blocksRaycasts = false; bossIntroGroup.interactable = false;
+            bossIntroKicker = UITheme.CreateHudLabel(bossIntro, "Kicker", "", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
+            UITheme.SetFont(bossIntroKicker, UITheme.FontRole.Data);
+            UITheme.Place(bossIntroKicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -9f), new Vector2(710f, 19f));
+            bossIntroTitle = UITheme.CreateHudLabel(bossIntro, "Name", "", UITheme.HudClockSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.SetFont(bossIntroTitle, UITheme.FontRole.Display);
+            UITheme.Place(bossIntroTitle.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(710f, 41f));
+            FitHudText(bossIntroTitle, 18);
+            bossIntroSubtitle = UITheme.CreateHudLabel(bossIntro, "Tactic", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(bossIntroSubtitle.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 9f), new Vector2(710f, 23f));
+            FitHudText(bossIntroSubtitle, 10);
+        }
+        Color accent = AtmosphereRules.BossAccent(variant);
+        bossIntroTitle.color = accent;
+        bossIntroKicker.color = accent;
+        bossIntroKicker.text = quest ? "OPERATION: PATIENT ZERO  /  FINAL ENCOUNTER" : $"CONTAINMENT ALERT  /  WAVE {OutbreakWave}";
+        bossIntroTitle.text = InfectedRules.BossName(variant);
+        bossIntroSubtitle.text = AtmosphereRules.BossTactic(variant);
+        bossIntroAt = Time.unscaledTime;
+        bossIntroGroup.alpha = 0f;
+        bossIntro.gameObject.SetActive(true);
+        GameSfx.Play2D(GameSfx.BossAlarm, 0.48f);
+        UpdateBossIntro();
+        LayoutCoopColumn();
+    }
+
+    private void UpdateBossIntro()
+    {
+        if (bossIntro == null || !bossIntro.gameObject.activeSelf) return;
+        float elapsed = Time.unscaledTime - bossIntroAt;
+        if (elapsed >= 3.5f || OutbreakPhase != CoopPhase.WaveActive)
+        {
+            bossIntro.gameObject.SetActive(false);
+            return;
+        }
+        float enter = Mathf.Clamp01(elapsed / 0.22f);
+        bossIntroGroup.alpha = enter * Mathf.Clamp01((3.5f - elapsed) / 0.5f);
+        bossIntro.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+    }
+
     private void UpdateBossBar()
     {
         InfectedDrone boss = null;
@@ -390,6 +733,11 @@ public partial class Manager
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
         bossFill.anchorMax = new Vector2(fraction, 1f);
+        Color accent = AtmosphereRules.BossAccent(boss.Variant);
+        if (bossFillImage != null) bossFillImage.color = accent;
+        bossLabel.color = accent;
+        string name = boss.BossDisplayName;
+        if (bossLabel.text != name) bossLabel.text = name;
         int plates = boss.ArmorPlates;
         string text;
         if (boss.QuestBoss)
@@ -407,7 +755,10 @@ public partial class Manager
         {
             string armor = plates > 0 ? $"ARMOR {plates}/{InfectedRules.BossArmorPlates}" : "CORE EXPOSED  ·  CAPSHOTS DEAL EXTRA";
             string phase = fraction <= InfectedRules.BossPhaseTwo ? "  ·  ENRAGED" : "";
-            text = armor + phase;
+            string mechanic = boss.Variant == BossVariant.Warden ? "  ·  WIDE SHOCKWAVE"
+                : boss.Variant == BossVariant.Overseer ? "  ·  ENERGY STRIKES"
+                : boss.Variant == BossVariant.HiveMind ? "  ·  SUMMONS INFECTED" : "";
+            text = armor + phase + mechanic;
         }
         if (bossStatus.text != text) bossStatus.text = text;
         string percent = $"{Mathf.CeilToInt(fraction * 100f)}%";

@@ -48,6 +48,91 @@ public struct UpgradeDefinition
     }
 }
 
+public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Discharge, Cleanse, Crusher, Scanner }
+public enum FacilityContract : byte { Recovery, Communications, Lockdown }
+
+// Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class EncounterReliability
+{
+    public const int SpawnFallbackAttempts = 4;
+    public const float ReactorStallSeconds = 90f;
+    public const float ExtractionReinforcementSeconds = 2f;
+    public static float TimerRemaining(bool running, float seconds, float grace) => running ? Math.Max(0f, seconds - Math.Max(0f, grace)) : -1f;
+    public static int SpawnSlots(int limit, int active, int requested) => Math.Max(0, Math.Min(requested, limit - active));
+    public static bool AllowFallback(int failures, int livingEnemies) => failures >= SpawnFallbackAttempts && livingEnemies == 0;
+    public static bool CanEndWave(int pending, int active, bool extraction, bool reactorHolding) =>
+        pending <= 0 && active <= 0 && !extraction && !reactorHolding;
+    public static int NextStall(int ticks, bool progress, bool combat, bool holding) => progress || !holding ? 0 : combat ? ticks + 1 : ticks;
+}
+
+public static class FacilityBalance
+{
+    public const int StartingFund = 200, MaximumFund = 1800;
+    private static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 1200, 1500, 300, 300, 400, 1200 };
+    public static int DoorCost(int id, int authoredCost) => authoredCost <= 0 || id <= 0 || id >= DoorPrices.Length ? authoredCost : DoorPrices[id];
+    public static int WaveFund(int wave) => wave <= 0 ? 0 : 100 + 25 * Math.Min(wave, 8);
+    public static int AddFund(int balance, int award) => Math.Min(MaximumFund, Math.Max(0, balance) + Math.Max(0, award));
+    public static int Contribution(int available, int remaining) => Math.Max(0, Math.Min(available, remaining));
+    // Two AI allies count roughly as one human when setting a wave's threat budget.
+    public static int EffectiveSquad(int humans, int bots) => Math.Max(1, Math.Min(WaveRules.MaxSurvivors, Math.Max(0, humans) + (Math.Max(0, bots) + 1) / 2));
+    public static int ActiveLimit(int difficultyLimit, int squad) => Math.Min(difficultyLimit, Math.Max(6, difficultyLimit - 2 * (WaveRules.MaxSurvivors - Math.Max(1, Math.Min(4, squad)))));
+    public static int BotReserve(bool powered, bool hasLockedRoutes) => hasLockedRoutes ? (powered ? 150 : 250) : 0;
+}
+
+public static class SecretRules
+{
+    public const int ArchiveCount = 6, RelayCount = 3, ArchiveMask = 63;
+    public const int PuzzleReward = 250;
+    public static string RelayName(int index) => index == 0 ? "ALPHA" : index == 1 ? "BETA" : "GAMMA";
+    public static readonly string[] ArchiveNames = { "ARRIVAL MANIFEST", "QUARANTINE ORDER", "SIGNAL ANALYSIS", "COOLANT FAILURE", "SAMPLE TRANSFER", "LAST TRANSMISSION" };
+    public static readonly string[] ArchiveText = {
+        "The shuttle arrived with one more drone than the manifest recorded.",
+        "Crew were ordered to seal Engineering after the first unexpected cap signal.",
+        "The signal repeats in three parts. It is not a distress beacon.",
+        "The coolant faults were deliberately triggered from inside the network.",
+        "A sample was transferred to the Biodome. The plants began to answer.",
+        "The Observatory logged a final response from the sealed Vault. No operator was present."
+    };
+    public static int Count(int mask) { int n = 0; for (; mask != 0; mask &= mask - 1) n++; return n; }
+    // Six permutations; stable for this run, including after migration.
+    public static int RelayAt(int seed, int step)
+    {
+        if (step < 0 || step >= RelayCount) return -1;
+        int order = (seed & int.MaxValue) % 6;
+        int first = order / 2;
+        int second = (first + 1 + order % 2) % 3;
+        return step == 0 ? first : step == 1 ? second : 3 - first - second;
+    }
+    public static int NextRelay(int seed, int progress, int relay)
+    {
+        if (progress < 0 || progress >= RelayCount || relay < 0 || relay >= RelayCount) return progress;
+        return RelayAt(seed, progress) == relay ? progress + 1 : RelayAt(seed, 0) == relay ? 1 : 0;
+    }
+}
+
+public static class FacilityRules
+{
+    public const int UtilityCount = 8, ContractCount = 3;
+    public const float Reach = 3.2f, ContractRadius = 9f, ContractSeconds = 25f, ContractTimeout = 75f;
+    public const int ContractReward = 180, LockdownKills = 8;
+    public const float RecoveryTimeout = 150f, RecoveryReach = 3f;
+    public static bool ContractSucceeded(FacilityContract kind, int progress, int holdTicks, int kills) =>
+        kind == FacilityContract.Recovery ? progress >= 2 : progress >= holdTicks && (kind != FacilityContract.Lockdown || kills >= LockdownKills);
+    public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
+    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner ? 20 : 12;
+    public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;
+    public static float Radius(FacilityUtility k) => k == FacilityUtility.Scanner ? 32f : k == FacilityUtility.Decoy ? 13f : k == FacilityUtility.Turret ? 14f : 7f;
+    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 65 : k == FacilityUtility.Discharge ? 90 : k == FacilityUtility.Crusher ? 120 : 0;
+    private static readonly string[] Names = { "DEFENSE TURRET", "EMERGENCY REPAIR", "HOLOGRAPHIC DECOY", "DECONTAMINATION FIELD", "REACTOR DISCHARGE", "CLEANSING FIELD", "CARGO CRUSHER", "INFECTED SCANNER" };
+    private static readonly string[] Contracts = { "RECOVER RESEARCH EQUIPMENT", "RESTORE COMMUNICATIONS", "SECURITY LOCKDOWN" };
+    public static string Name(FacilityUtility k) => Names[(int)k];
+    public static string ContractName(int i) => Contracts[i];
+    public static bool CanActivate(int scrap, FacilityUtility k, bool powered, bool combat, int active, int cooldown) =>
+        (int)k < UtilityCount && powered && (combat || k == FacilityUtility.Repair) && active <= 0 && cooldown <= 0 && scrap >= Cost(k);
+    public static bool ContractAvailable(int done, int active, int i) => i >= 0 && i < ContractCount && active == 0 && (done & (1 << i)) == 0;
+    public static int ContractProgress(int ticks, bool defended, bool contested, bool combat) => combat && defended && !contested ? ticks + 1 : ticks;
+}
+
 public static class CoopRules
 {
     // Scrap per elimination (Outbreak design: regular 10, capshot 20, cap snatch 30, elite 50)
@@ -87,6 +172,13 @@ public static class CoopRules
     public const float InfectedSpawnIdealNear = 12f;
     public const float InfectedSpawnIdealFar = 30f;
     public const float InfectedSpawnHiddenBonus = 40f;
+    public const int MaxBreachEntrances = 32;
+    public const int BarricadeMaxIntegrity = 3;
+    public const int BarricadeRepairCost = 60;
+    public const float BarricadeReach = 3f;
+    public static int DamageBarricade(int integrity) => Math.Max(0, Math.Min(BarricadeMaxIntegrity, integrity) - 1);
+    public static bool CanRepairBarricade(int integrity, int scrap, bool preparing) =>
+        preparing && integrity < BarricadeMaxIntegrity && scrap >= BarricadeRepairCost;
 
     private static readonly UpgradeDefinition[] upgrades =
     {
@@ -301,8 +393,83 @@ public static class CoopRules
 
 // Personal Outbreak records, saved with the profile (ProfileData.outbreak)
 [Serializable]
+public class ContainmentRunReceipt
+{
+    public long runId;
+    public int clearedWave, bosses, contracts;
+    public bool puzzle, operation, extraction, finished;
+    public int TakeContracts(int mask)
+    {
+        int fresh = (mask & 7) & ~contracts;
+        contracts |= mask & 7;
+        return SecretRules.Count(fresh);
+    }
+    public int TakeWaves(int wave)
+    {
+        int delta = Math.Max(0, wave - clearedWave);
+        clearedWave = Math.Max(clearedWave, wave); return delta;
+    }
+    public int TakeBosses(int count)
+    {
+        int delta = Math.Max(0, count - bosses);
+        bosses = Math.Max(bosses, count); return delta;
+    }
+}
+
+[Serializable]
 public class OutbreakRecords
 {
+    public List<ContainmentRunReceipt> containmentReceipts = new List<ContainmentRunReceipt>();
+    public ContainmentRunReceipt Receipt(long id)
+    {
+        containmentReceipts ??= new List<ContainmentRunReceipt>();
+        foreach (var receipt in containmentReceipts) if (receipt != null && receipt.runId == id) return receipt;
+        var fresh = new ContainmentRunReceipt { runId = id };
+        containmentReceipts.Add(fresh);
+        if (containmentReceipts.Count > 64) containmentReceipts.RemoveAt(0);
+        return fresh;
+    }
+    public int containmentArchive;
+    public int containmentContracts;
+    public int containmentPuzzleCompletions;
+    public int containmentExtractions;
+    public int extractionCasual, extractionNormal, extractionHard, extractionNightmare;
+    public int fastestExtractionCasual, fastestExtractionNormal, fastestExtractionHard, fastestExtractionNightmare;
+    public int containmentBestCasual, containmentBestNormal, containmentBestHard, containmentBestNightmare;
+    public int containmentBestEndless;
+    public bool ArchiveCapEarned => (containmentArchive & 63) == 63 && containmentPuzzleCompletions > 0;
+    public bool EvacuationCapEarned => extractionHard > 0 || extractionNightmare > 0;
+    public bool NightmareCapEarned => extractionNightmare > 0;
+    public int ArchiveCount => SecretRules.Count(containmentArchive & 63);
+
+    public bool CollectArchive(int index)
+    {
+        if (index < 0 || index >= SecretRules.ArchiveCount) return false;
+        int bit = 1 << index;
+        if ((containmentArchive & bit) != 0) return false;
+        containmentArchive |= bit; return true;
+    }
+    public void RecordContainmentWave(CoopDifficulty difficulty, bool endless, int wave)
+    {
+        if (endless) containmentBestEndless = Math.Max(containmentBestEndless, wave);
+        else if (difficulty == CoopDifficulty.Casual) containmentBestCasual = Math.Max(containmentBestCasual, wave);
+        else if (difficulty == CoopDifficulty.Hard) containmentBestHard = Math.Max(containmentBestHard, wave);
+        else if (difficulty == CoopDifficulty.Nightmare) containmentBestNightmare = Math.Max(containmentBestNightmare, wave);
+        else containmentBestNormal = Math.Max(containmentBestNormal, wave);
+    }
+    private static int Faster(int old, int seconds) => seconds <= 0 ? old : old <= 0 ? seconds : Math.Min(old, seconds);
+    public void RecordExtraction(CoopDifficulty difficulty, int seconds)
+    {
+        containmentExtractions++;
+        switch (difficulty)
+        {
+            case CoopDifficulty.Casual: extractionCasual++; fastestExtractionCasual = Faster(fastestExtractionCasual, seconds); break;
+            case CoopDifficulty.Hard: extractionHard++; fastestExtractionHard = Faster(fastestExtractionHard, seconds); break;
+            case CoopDifficulty.Nightmare: extractionNightmare++; fastestExtractionNightmare = Faster(fastestExtractionNightmare, seconds); break;
+            default: extractionNormal++; fastestExtractionNormal = Faster(fastestExtractionNormal, seconds); break;
+        }
+    }
+
     public int bestWaveNormal;
     public int bestWaveHard;
     public int bestWaveCasual;

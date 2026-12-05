@@ -51,6 +51,11 @@ public enum InfectedKind : byte
     EnergyNode
 }
 
+// Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
+public enum WaveEncounter : byte { None, Breach, Blackout, HuntingParty, HeavyAssault, ChainReaction, CorruptionSurge }
+
+public enum BossVariant : byte { PatientZero, Warden, Overseer, HiveMind }
+
 public enum InfectedAttack : byte
 {
     Melee,
@@ -191,6 +196,40 @@ public static class InfectedRules
 
     public static bool IsBossWave(int wave) => wave > 0 && wave % WaveRules.BossInterval == 0;
 
+    public static BossVariant BossVariantFor(int wave, bool containment, bool questBoss)
+    {
+        if (!containment || questBoss || !IsBossWave(wave)) return BossVariant.PatientZero;
+        return (BossVariant)(1 + (wave / WaveRules.BossInterval - 1) % 3);
+    }
+
+    public static string BossName(BossVariant variant)
+    {
+        switch (variant)
+        {
+            case BossVariant.Warden: return "CONTAINMENT WARDEN";
+            case BossVariant.Overseer: return "SECURITY OVERSEER";
+            case BossVariant.HiveMind: return "HIVE MIND";
+            default: return "PATIENT ZERO";
+        }
+    }
+
+    public static float BossVariantHealthScale(BossVariant variant) => variant == BossVariant.Warden ? 1.15f : variant == BossVariant.Overseer ? 0.85f : 1f;
+    public static float BossVariantPlateScale(BossVariant variant) => variant == BossVariant.Warden ? 1.3f : variant == BossVariant.Overseer ? 0.7f : 1f;
+    public static float BossVariantSpeed(BossVariant variant) => variant == BossVariant.Warden ? 1.15f : variant == BossVariant.Overseer ? 0.85f : 1f;
+    public static float BossVariantTempo(BossVariant variant) => variant == BossVariant.Overseer ? 0.8f : 1f;
+    public static float BossVariantShockwave(BossVariant variant) => variant == BossVariant.Warden ? 1.2f : 1f;
+    public static float BossVariantSummonSeconds(BossVariant variant) => variant == BossVariant.HiveMind ? 12f : 0f;
+
+    public static bool VariantBossAttack(BossVariant variant, float healthFraction, float distance, out InfectedAttack attack)
+    {
+        if (variant == BossVariant.PatientZero) return BossAttack(healthFraction, distance, out attack);
+        attack = InfectedAttack.Shockwave;
+        if (distance <= Definition(InfectedKind.PatientZero).AttackRange * BossVariantShockwave(variant)) return true;
+        if (variant == BossVariant.Warden) return false;
+        attack = InfectedAttack.Ranged;
+        return distance <= BossBoltRange && (variant == BossVariant.Overseer || healthFraction <= BossPhaseTwo);
+    }
+
     #region Difficulty and wave modifiers
 
     public static readonly CoopDifficulty[] DifficultyOrder =
@@ -241,6 +280,70 @@ public static class InfectedRules
             hash ^= hash >> 16;
             return (int)(hash % 100u);
         }
+    }
+
+    // Independent of the stat modifiers; composition and visuals are reconstructed from the run seed.
+    public static WaveEncounter EncounterFor(int wave, int seed, bool containment, bool powered, bool questWave = false)
+    {
+        if (!containment || seed == 0 || wave < 3 || IsBossWave(wave) || questWave) return WaveEncounter.None;
+        int roll = SeededRoll(0, seed, wave, 731);
+        if (roll >= 55) return WaveEncounter.None;
+        int tier = wave + (powered ? PoweredUnlockWaves : 0);
+        // This is also read by enemy simulation and presentation; avoid allocating a list per query.
+        int mask = (1 << (int)WaveEncounter.Breach) | (1 << (int)WaveEncounter.HuntingParty);
+        if (powered) mask |= 1 << (int)WaveEncounter.Blackout;
+        if (tier >= Definition(InfectedKind.Brute).UnlockWave) mask |= 1 << (int)WaveEncounter.HeavyAssault;
+        if (tier >= Definition(InfectedKind.Overloader).UnlockWave) mask |= 1 << (int)WaveEncounter.ChainReaction;
+        if (tier >= Definition(InfectedKind.Corruptor).UnlockWave) mask |= 1 << (int)WaveEncounter.CorruptionSurge;
+        int count = 0;
+        for (int i = 1; i <= (int)WaveEncounter.CorruptionSurge; i++) if ((mask & (1 << i)) != 0) count++;
+        int pick = SeededRoll(0, seed, wave, 732) % count;
+        for (int i = 1; i <= (int)WaveEncounter.CorruptionSurge; i++)
+            if ((mask & (1 << i)) != 0 && pick-- == 0) return (WaveEncounter)i;
+        return WaveEncounter.None;
+    }
+
+    public static string EncounterName(WaveEncounter encounter)
+    {
+        switch (encounter)
+        {
+            case WaveEncounter.Breach: return "CONTAINMENT BREACH";
+            case WaveEncounter.Blackout: return "BLACKOUT";
+            case WaveEncounter.HuntingParty: return "HUNTING PARTY";
+            case WaveEncounter.HeavyAssault: return "HEAVY ASSAULT";
+            case WaveEncounter.ChainReaction: return "CHAIN REACTION";
+            case WaveEncounter.CorruptionSurge: return "CORRUPTION SURGE";
+            default: return "";
+        }
+    }
+
+    public static string EncounterBlurb(WaveEncounter encounter)
+    {
+        switch (encounter)
+        {
+            case WaveEncounter.Breach: return "RAPID INFECTED REINFORCEMENTS";
+            case WaveEncounter.Blackout: return "EMERGENCY LIGHTING / SYSTEMS STILL ONLINE";
+            case WaveEncounter.HuntingParty: return "RUSHER PACKS";
+            case WaveEncounter.HeavyAssault: return "ARMOURED UNITS AND SENTINELS";
+            case WaveEncounter.ChainReaction: return "OVERLOADER SWARMS";
+            case WaveEncounter.CorruptionSurge: return "CORRUPTOR SUPPORT UNITS";
+            default: return "";
+        }
+    }
+
+    public static InfectedKind EncounterKind(WaveEncounter encounter, int roll, int tier, InfectedKind fallback)
+    {
+        if (roll >= 55) return fallback;
+        InfectedKind preferred;
+        switch (encounter)
+        {
+            case WaveEncounter.HuntingParty: preferred = InfectedKind.Rusher; break;
+            case WaveEncounter.HeavyAssault: preferred = roll < 35 ? InfectedKind.Brute : InfectedKind.Sentinel; break;
+            case WaveEncounter.ChainReaction: preferred = InfectedKind.Overloader; break;
+            case WaveEncounter.CorruptionSurge: preferred = roll < 25 ? InfectedKind.Corruptor : InfectedKind.Standard; break;
+            default: return fallback;
+        }
+        return tier >= Definition(preferred).UnlockWave ? preferred : fallback;
     }
 
     public static string ModifierName(WaveModifier modifier)
@@ -395,8 +498,8 @@ public static class InfectedRules
     }
 
     // Past the standard run (Endless), enemies keep getting tougher every wave
-    private static float EndlessScale(int wave, float perWave) =>
-        Math.Max(0, wave - WaveRules.FinalWave) * perWave;
+    private static float EndlessScale(int wave, float perWave, int finalWave) =>
+        Math.Max(0, wave - finalWave) * perWave;
 
     // Glitch dashes: the Standard blinks forward, the Rusher closes the gap before its lunge, the Brute
     // charges, the Sentinel blinks away from anyone too close. False: this kind doesn't dash.
@@ -461,18 +564,18 @@ public static class InfectedRules
         return definitions[index];
     }
 
-    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None)
+    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None, int finalWave = WaveRules.FinalWave)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f);
+        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f, finalWave);
         float difficultyScale = DifficultyFor(difficulty).health * ModifierHealth(modifier);
         return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
     }
 
-    public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty, int finalWave = WaveRules.FinalWave)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f);
+        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f, finalWave);
         float difficultyScale = DifficultyFor(difficulty).damage;
         return Math.Max(1, (int)Math.Ceiling(definition.Damage * waveScale * difficultyScale));
     }
@@ -515,10 +618,11 @@ public static class InfectedRules
 
     public static int MaxActive(CoopDifficulty difficulty) => DifficultyFor(difficulty).maxActive;
 
-    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty)
+    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty, WaveEncounter encounter = WaveEncounter.None, int activeLimit = -1)
     {
-        int burst = DifficultyFor(difficulty).burst;
-        return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
+        int burst = DifficultyFor(difficulty).burst + (encounter == WaveEncounter.Breach ? 2 : 0);
+        int limit = activeLimit > 0 ? Math.Min(activeLimit, MaxActive(difficulty)) : MaxActive(difficulty);
+        return Math.Max(0, Math.Min(remaining, Math.Min(burst, limit - active)));
     }
 
     // Containment failure (waves that start with Reactor power restored): kinds arrive this many waves
@@ -527,7 +631,7 @@ public static class InfectedRules
     public const int PoweredRollBoost = 10;
 
     public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
-        WaveModifier modifier = WaveModifier.None, int runSeed = 0)
+        WaveModifier modifier = WaveModifier.None, int runSeed = 0, WaveEncounter encounter = WaveEncounter.None)
     {
         int remaining = WaveRules.Budget(wave, survivors);
         float budget = DifficultyFor(difficulty).budget * ModifierBudget(modifier);
@@ -554,6 +658,7 @@ public static class InfectedRules
             else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
 
+            if (!IsBossWave(wave)) kind = EncounterKind(encounter, roll, tier, kind);
             int cost = Definition(kind).ThreatCost;
             if (cost > remaining)
             {

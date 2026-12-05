@@ -30,24 +30,42 @@ public partial class Manager
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
         public int coopRunSeed;
+        public long containmentRunId;
+        public int containmentClearedWave, containmentBossCount;
+        public int facilityFund, facilityFundedThroughWave;
+        public bool facilityFundInitialized;
         public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
-        public float coopPreparationLeft;
+        public float coopPreparationLeft, coopSpawnLeft, coopExtractionSpawnLeft, coopLastStandLeft;
+        public Vector3 coopFallPosition;
+        public int ordinarySpawnFailures, reactorStallTicks;
+        public bool coopExtracted;
         // Containment 09's opened doors and contributed Scrap (Manager.CoopMap.cs)
         public ushort coopDoors;
         public int[] coopDoorContributions;
+        public byte[] barricades;
         public byte coopCoolingTerminals;
         public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave;
-        public int coopPowerDefenseTicks;
+        public int coopPowerDefenseTicks, reactorReinforcements;
+        public byte reactorFault, reactorFaultsResolved;
+        public float reactorReinforcementLeft;
         // Bought arc trap discharge cycles and their cooldowns, in ticks (Manager.CoopStations.cs)
         public int[] coopTrapBoost, coopTrapCooldown;
+        public int[] facilityActive, facilityCooldown;
+        public byte facilityContractsDone, facilityContractActive;
+        public byte secretArchives, secretRelayProgress;
+        public bool secretPuzzleComplete;
+        public int secretRunTicks;
+        public int facilityContractProgress, facilityContractTime, facilityContractKills, facilityContractReinforcements, facilityContractSpawnDelay;
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs, questCores, questCalibrated;
         public int questCharge, questCoreMisses, extractionTicks;
         public bool questCoreDropped, extractionStarted;
         public Vector3 questCorePosition;
         public float questCoreLeft;
+        public bool evacuationTravel;
+        public float evacuationLeft;
         public bool questDecoded, questComplete, questWave;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;

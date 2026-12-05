@@ -15,7 +15,7 @@ public static class Hats
         RadarDish = 17, Sombrero = 18, JesterHat = 19, VikingHelmet = 20, PirateHat = 21,
         PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
         AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36,
-        PatientZeroCrown = 37;
+        PatientZeroCrown = 37, ArchiveCap = 38, EvacuationCap = 39, NightmareCap = 40;
 
     // The "unlock level" of an exclusive hat: never reached by levelling
     public const int Exclusive = int.MaxValue;
@@ -28,7 +28,7 @@ public static class Hats
         "RADAR DISH", "SOMBRERO", "JESTER HAT", "VIKING HELMET", "PIRATE HAT",
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
         "ASTRONAUT HELMET", "CHEF HAT", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
-        "PATIENT ZERO CROWN",
+        "PATIENT ZERO CROWN", "ARCHIVIST", "EVACUATION COMMANDER", "NIGHTMARE SENTINEL",
     };
 
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
@@ -40,7 +40,7 @@ public static class Hats
         17, 18, 19, 20, 21,
         22, 23, 24, 25, 26, 27, 28, 29,
         30, 31, 32, 33, 34, 35, 40,
-        Exclusive,
+        Exclusive, Exclusive, Exclusive, Exclusive,
     };
 
     // Bots wear one of the hats unlocked by level 9, so they look like players who've played a little
@@ -60,6 +60,23 @@ public static class Hats
     public static bool IsUnlocked(int hat, int level, bool earned = false) =>
         IsValid(hat) && (IsExclusive(hat) ? earned : level >= unlockLevels[hat]);
 
+    public static bool Earned(int hat, OutbreakRecords records) => records != null && (hat switch
+    {
+        PatientZeroCrown => records.PatientZeroCrownEarned,
+        ArchiveCap => records.ArchiveCapEarned,
+        EvacuationCap => records.EvacuationCapEarned,
+        NightmareCap => records.NightmareCapEarned,
+        _ => false
+    });
+
+    public static string Requirement(int hat) => hat switch
+    {
+        ArchiveCap => "Collect all six archives and solve the relay puzzle",
+        EvacuationCap => "Extract from Containment on Hard or Nightmare",
+        NightmareCap => "Extract from Containment on Nightmare",
+        _ => "Complete Operation: Patient Zero"
+    };
+
     // The hat to actually wear: the one picked if it's unlocked at this level, otherwise the cap
     public static int Wearable(int hat, int level, bool earned = false) => IsUnlocked(hat, level, earned) ? hat : Cap;
 
@@ -69,7 +86,7 @@ public static class Hats
         List<int> unlocked = new List<int>();
         for (int i = 0; i < names.Length; i++)
         {
-            if (unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) unlocked.Add(i);
+            if (!IsExclusive(i) && unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) unlocked.Add(i);
         }
         return unlocked;
     }
@@ -79,7 +96,7 @@ public static class Hats
     {
         for (int i = 0; i < unlockLevels.Length; i++)
         {
-            if (unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) return true;
+            if (!IsExclusive(i) && unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) return true;
         }
         return false;
     }

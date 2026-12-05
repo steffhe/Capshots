@@ -117,12 +117,23 @@ public partial class Manager
     private void RPC_ChooseUpgrade(byte upgrade, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        ChooseCoopUpgrade(player, upgrade);
+        if (!player.IsRealPlayer || IsBotActor(player.PlayerId) || CoopMigrationPaused || OutbreakPhase != CoopPhase.Preparing) return;
+        pendingCoopUpgradePicks[player] = upgrade;
+    }
+
+    private readonly Dictionary<PlayerRef, byte> pendingCoopUpgradePicks = new Dictionary<PlayerRef, byte>();
+
+    private void ApplyCoopUpgradeRequests()
+    {
+        foreach (var request in pendingCoopUpgradePicks) ChooseCoopUpgrade(request.Key, request.Value);
+        pendingCoopUpgradePicks.Clear();
     }
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
-        if (!HasStateAuthority || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        Player survivor = Player.FindPlayer(player);
+        if (survivor == null || survivor.IsDead || survivor.IsDowned) return;
         if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
         CoopUpgrade choice = (CoopUpgrade)upgrade;
         if (!OfferFor(stats).Contains(choice)) return;
@@ -142,13 +153,15 @@ public partial class Manager
     // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
     private void TickBotUpgrades()
     {
+        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
         foreach (Player bot in Player.All)
         {
             if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats stats)) continue;
             if (!CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack)) continue;
             foreach (CoopUpgrade choice in OfferFor(stats))
             {
-                if (!free && stats.Scrap - UpgradeCost(choice) < (hasScrapDoors ? 200 : 0)) continue;
+                if (!free && stats.Scrap - UpgradeCost(choice) < reserve) continue;
                 ChooseCoopUpgrade(bot.Owner, (byte)choice);
                 break;
             }
@@ -179,7 +192,7 @@ public partial class Manager
     }
 
     // Patient Zero is down: everyone in the run gets a free upgrade pick
-    private void BossDefeated()
+    private void BossDefeated(BossVariant variant)
     {
         foreach (PlayerRef player in StatsKeys())
         {
@@ -187,7 +200,7 @@ public partial class Manager
             stats.FreePicks = (byte)Mathf.Min(255, stats.FreePicks + 1);
             Stats.Set(player, stats);
         }
-        RPC_BossDefeated();
+        RPC_BossDefeated((byte)variant);
     }
 
     internal void EmergencyRepaired(PlayerRef player)
@@ -253,10 +266,10 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_BossDefeated()
+    private void RPC_BossDefeated(byte variant)
     {
-        ShowMessage("PATIENT ZERO DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
-        if (!InRange && Stats.ContainsKey(Runner.LocalPlayer))
+        ShowMessage($"{InfectedRules.BossName((BossVariant)variant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
+        if (!FacilityBalanceEnabled && !InRange && Stats.ContainsKey(Runner.LocalPlayer))
         {
             Profile.outbreak.bossesDefeated++;
             Data.SaveProfile(Launcher.myProfile);
@@ -353,21 +366,73 @@ public partial class Manager
     // Local records and challenges: each cleared wave, and the run's end
     private void RecordCoopWave(int wave)
     {
-        if (InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        if (FacilityBalanceEnabled || InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
         recordedCoopWave = wave;
         bool best = Profile.outbreak.ClearWave(OutbreakDifficulty, OutbreakEndless, wave);
+        if (FacilityBalanceEnabled) Profile.outbreak.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, wave);
         TrackChallenge(ChallengeStat.OutbreakWaves, 1, false);
         Data.SaveProfile(Launcher.myProfile);
         if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2);
+    }
+
+    private float nextContainmentReconcile;
+    private void ReconcileContainmentRewards(bool force)
+    {
+        if (!FacilityBalanceEnabled || InRange || ContainmentRunId == 0 || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        if (!force && Time.unscaledTime < nextContainmentReconcile) return;
+        nextContainmentReconcile = Time.unscaledTime + 0.25f;
+        var records = Profile.outbreak;
+        var receipt = records.Receipt(ContainmentRunId);
+        bool archive = records.ArchiveCapEarned, crown = records.PatientZeroCrownEarned;
+        bool hard = records.EvacuationCapEarned, nightmare = records.NightmareCapEarned;
+        bool changed = false;
+        for (int i = 0; i < SecretRules.ArchiveCount; i++)
+            if ((SecretArchives & (1 << i)) != 0) changed |= records.CollectArchive(i);
+        int waves = receipt.TakeWaves(ContainmentClearedWave);
+        if (waves > 0)
+        {
+            records.wavesCleared += waves - 1;
+            records.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+            // ClearWave accounts for the final wave of the newly observed delta.
+            bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+            TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
+            if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
+            changed = true;
+        }
+        int bosses = receipt.TakeBosses(ContainmentBossCount);
+        if (bosses > 0) { records.bossesDefeated += bosses; changed = true; }
+        int contracts = receipt.TakeContracts(FacilityContractsDone);
+        if (contracts > 0) { records.containmentContracts += contracts; TrackChallenge(ChallengeStat.OutbreakContracts, contracts, false); changed = true; }
+        if (SecretPuzzleComplete && !receipt.puzzle) { receipt.puzzle = true; records.containmentPuzzleCompletions++; changed = true; }
+        if (QuestComplete && !receipt.operation) { receipt.operation = true; records.patientZeroOperations++; changed = true; }
+        if (CoopExtracted && !receipt.extraction)
+        {
+            receipt.extraction = true;
+            records.RecordExtraction(OutbreakDifficulty, Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime));
+            TrackChallenge(ChallengeStat.ContainmentExtractions, 1, false); changed = true;
+        }
+        if ((OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) && !receipt.finished)
+        {
+            receipt.finished = true;
+            records.FinishRun(OutbreakPhase == CoopPhase.Victory, LocalScrap); changed = true;
+        }
+        if (!changed) return;
+        Data.SaveProfile(Launcher.myProfile);
+        if (!archive && records.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
+        if (!crown && records.PatientZeroCrownEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
+        if (!hard && records.EvacuationCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.EvacuationCap), 3);
+        if (!nightmare && records.NightmareCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.NightmareCap), 3);
     }
 
     private void RecordCoopRun()
     {
         if (!IsCoop || InRange || recordedCoopRun || !Stats.ContainsKey(Runner.LocalPlayer)) return;
         recordedCoopRun = true;
+        if (FacilityBalanceEnabled) { ReconcileContainmentRewards(true); return; }
         bool victory = OutbreakPhase == CoopPhase.Victory;
         if (victory) RecordCoopWave(OutbreakWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
+
         Data.SaveProfile(Launcher.myProfile);
     }
 

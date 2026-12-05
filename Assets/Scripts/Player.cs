@@ -21,14 +21,14 @@ public class Player : NetworkBehaviour, IDamageTarget
     public int CombatMaxHealth => MaxHealthNow;
     // Maximum health with Outbreak's Reinforced Shell (CoopRules) and Shield+ station (StationRules);
     // maxHealth everywhere else
-    public int MaxHealthNow => manager != null && manager.IsCoop && !IsBot
+    public int MaxHealthNow => manager != null && manager.IsCoop
         ? StationRules.MaxHealth(CoopRules.MaxHealth(maxHealth, Upgrades), Mods)
         : maxHealth;
     // This drone's Outbreak run upgrades (0 outside Outbreak): networked in Manager.Stats, so the
     // owner's prediction and the host agree
-    public long Upgrades => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopUpgradesOf(Owner) : 0;
+    public long Upgrades => manager != null && Object != null && Object.IsValid ? manager.CoopUpgradesOf(Owner) : 0;
     // This drone's Outbreak station modifications (StationRules; 0 outside Outbreak), networked the same way
-    public int Mods => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopModsOf(Owner) : 0;
+    public int Mods => manager != null && Object != null && Object.IsValid ? manager.CoopModsOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
     public GameObject cameraParent;
@@ -241,7 +241,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
     public bool IsDead => Object != null && Object.IsValid && Dead;
     public bool IsDowned => Object != null && Object.IsValid && Downed;
-    public float DownedTimeLeft => IsDowned && Runner != null ? DownedTimer.RemainingTime(Runner) ?? 0f : 0f;
+    public float DownedTimeLeft => IsDowned && Runner != null ? Mathf.Max(0f, (DownedTimer.RemainingTime(Runner) ?? 0f) - (manager != null ? manager.CoopMigrationGraceLeft : 0f)) : 0f;
     // Killed during the tick being simulated: its gun still fires this tick (a trade), nothing after
     public bool DiedThisTick => IsDead && Runner != null && DeathTick == Runner.Tick.Raw;
 
@@ -709,6 +709,8 @@ public class Player : NetworkBehaviour, IDamageTarget
 
         if (!HasStateAuthority || !Runner.IsForward) return;
 
+        if (manager != null && manager.CoopMigrationPaused) return;
+
         // The fastest reviver counts (Field Medic halves the time); solo, the one self-revive of the run
         float reviveSeconds = 0f;
         PlayerRef reviver = PlayerRef.None;
@@ -790,7 +792,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (!HasStateAuthority) return;
         Downed = true;
         Health = 0;
-        DownedTimer = TickTimer.CreateFromSeconds(Runner, Mathf.Max(0.1f, bleedOutLeft) + 12f);
+        DownedTimer = TickTimer.CreateFromSeconds(Runner, Mathf.Max(0.1f, bleedOutLeft) + (manager != null ? manager.CoopMigrationGraceLeft : 0f));
         ReviveProgress = 0f;
         ReviveTargetActor = -1;
         Velocity = Vector3.zero;

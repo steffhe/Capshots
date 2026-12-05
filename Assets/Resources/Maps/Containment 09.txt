@@ -6433,6 +6433,28 @@ o calibrate -41 0 24
 o device -36 0 -10
 o decode 0 0.75 13
 o extract 0 0 -42.5
+h utility 0 1 -26 0 -47
+h utility 1 2 26 0 -47
+h utility 2 3 -12 0 -18
+h utility 3 4 -50.5 0 -3.5
+h utility 4 5 39.5 -4 -9
+h utility 5 6 -44 0 33
+h utility 6 7 60 0 44
+h utility 7 12 -10 0 16
+h contract 0 1 -29 0 -44.5
+h contract 1 12 10 0 20
+h contract 2 7 66 0 25
+h pickup 0 4 -50.5 0 0.25
+h archive 0 0 -10 0 -44
+h archive 1 1 -33.5 0 -45.5
+h archive 2 4 -47.4 0 4
+h archive 3 5 37 -4 -4
+h archive 4 6 -53 0 17.5
+h archive 5 12 -10 0 21
+h relay 0 1 -23 0 -48.5
+h relay 1 4 -47.5 0 -3.5
+h relay 2 12 -10 0 13
+h cache 0 12 10.4 0 15
 z landing -16 16 -5 12 -60 -36 0.699 0.734 0.797 0.557 0.604 0.659 0.006 hangar 0
 z landing -22 22 -5 12 -53 -47 0.699 0.734 0.797 0.557 0.604 0.659 0.006 hangar 0
 z workshop -48 -22 -5 12 -60 -40 0.522 0.588 0.655 0.498 0.467 0.4 0.007 machinery 0

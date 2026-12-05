@@ -41,6 +41,9 @@ public partial class Manager
         Decoded,
         EncounterStarting,
         ExtractionCalled,
+        EvacuationCalled,
+        EvacuationExpired,
+        EvacuationArrived,
     }
 
     // Recovered research logs and calibrated terminals: bit n for the n-th point of that kind
@@ -59,6 +62,9 @@ public partial class Manager
     [Networked] private TickTimer QuestCoreTimer { get; set; }
     // Extraction: called at the shuttle; counts while the whole squad is gathered there
     [Networked] private NetworkBool ExtractionStarted { get; set; }
+    [Networked] private NetworkBool EvacuationTravel { get; set; }
+    [Networked] private TickTimer EvacuationDeadline { get; set; }
+    private const byte EvacuationRequest = byte.MaxValue;
     [Networked] private int ExtractionTicks { get; set; }
     [Networked] private NetworkBool CoopExtracted { get; set; }
 
@@ -146,7 +152,20 @@ public partial class Manager
 
     private void QuestInteract(PlayerRef player, byte index)
     {
-        if (!HasQuest || !CoopPurchasesOpen || index >= questPoints.Count) return;
+        if (!HasQuest || !CoopPurchasesOpen || CoopMigrationPaused) return;
+        if (index == EvacuationRequest)
+        {
+            Player caller = Player.FindPlayer(player);
+            if (!QuestComplete || ExtractionStarted || caller == null || caller.IsDead || caller.IsDowned || !QuestRules.InVault(caller.transform.position, coopArena.Value)) return;
+            ExtractionStarted = true;
+            EvacuationTravel = true;
+            EvacuationDeadline = TickTimer.CreateFromSeconds(Runner, QuestRules.EvacuationTravelSeconds);
+            ExtractionTicks = 0;
+            if (OutbreakPhase == CoopPhase.Preparing) CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
+            RPC_QuestEvent((byte)QuestEvent.EvacuationCalled, 0, player);
+            return;
+        }
+        if (index >= questPoints.Count) return;
         CoopQuestPoint point = questPoints[index];
         if (!PlayerNearObjective(player, point.position, QuestRules.InteractReach + CoopRules.ReachSlack)) return;
         switch (point.kind)
@@ -223,8 +242,26 @@ public partial class Manager
 
         if (!ExtractionStarted) return;
         Vector3 shuttle = questPoints[questExtractionPoint].position;
-        if (OutbreakPhase != CoopPhase.WaveActive) return;
         int gathered = SquadCount(position => QuestRules.AtExtraction(position, shuttle), out int squad);
+        if (EvacuationTravel)
+        {
+            if (QuestRules.EvacuationArrived(gathered, squad))
+            {
+                EvacuationTravel = false;
+                EvacuationDeadline = TickTimer.None;
+                RPC_QuestEvent((byte)QuestEvent.EvacuationArrived, 0, PlayerRef.None);
+            }
+            else if (EvacuationDeadline.Expired(Runner))
+            {
+                EvacuationTravel = false;
+                EvacuationDeadline = TickTimer.None;
+                ExtractionStarted = false;
+                ExtractionTicks = 0;
+                RPC_QuestEvent((byte)QuestEvent.EvacuationExpired, 0, PlayerRef.None);
+            }
+            return;
+        }
+        if (OutbreakPhase != CoopPhase.WaveActive) return;
         bool contested = ExtractionContested(shuttle);
         bool humanUp = false;
         foreach (Player body in Player.All)
@@ -313,14 +350,14 @@ public partial class Manager
     internal void SummonInfected(Vector3 near, int count)
     {
         if (!HasStateAuthority) return;
-        for (int i = 0; i < count && InfectedDrone.All.Count < InfectedRules.MaxActive(OutbreakDifficulty); i++)
+        for (int i = 0; i < count && SpawnSlots(1) > 0; i++)
         {
             float angle = (Runner.Tick.Raw * 37 + i * 360f / count) * Mathf.Deg2Rad;
             Vector3 point = near + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3.5f;
             if (!BotNavigation.Snap(point, 3f, out Vector3 ground)) continue;
             InfectedKind kind = i % 2 == 1 && OutbreakWave >= InfectedRules.Definition(InfectedKind.Rusher).UnlockWave
                 ? InfectedKind.Rusher : InfectedKind.Standard;
-            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
+            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave));
         }
     }
 
@@ -328,7 +365,7 @@ public partial class Manager
     private void RPC_QuestInteract(byte index, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        if (!CoopPurchasesOpen || index >= questPoints.Count) return;
+        if (!CoopPurchasesOpen || (index != EvacuationRequest && index >= questPoints.Count)) return;
         pendingQuestRequests[player] = index;
     }
 
@@ -344,9 +381,11 @@ public partial class Manager
         saved.questCoreMisses = QuestCoreMisses;
         saved.questCoreDropped = QuestCoreDropped;
         saved.questCorePosition = QuestCorePosition;
-        saved.questCoreLeft = QuestCoreTimer.RemainingTime(Runner) ?? 0f;
+        saved.questCoreLeft = SaveEncounterTimer(QuestCoreTimer);
         saved.extractionStarted = ExtractionStarted;
         saved.extractionTicks = ExtractionTicks;
+        saved.evacuationTravel = EvacuationTravel;
+        saved.evacuationLeft = SaveEncounterTimer(EvacuationDeadline);
     }
 
     private void RestoreCoopQuest(MigrationCarry saved)
@@ -361,9 +400,11 @@ public partial class Manager
         QuestCoreMisses = saved.questCoreMisses;
         QuestCoreDropped = saved.questCoreDropped;
         QuestCorePosition = saved.questCorePosition;
-        QuestCoreTimer = TickTimer.CreateFromSeconds(Runner, saved.questCoreLeft);
+        QuestCoreTimer = RestoreEncounterTimer(saved.questCoreLeft);
         ExtractionStarted = saved.extractionStarted;
         ExtractionTicks = saved.extractionTicks;
+        EvacuationTravel = saved.evacuationTravel;
+        EvacuationDeadline = saved.evacuationTravel ? RestoreEncounterTimer(saved.evacuationLeft) : TickTimer.None;
     }
 
     #endregion
@@ -413,6 +454,16 @@ public partial class Manager
                 GameSfx.Play2D(GameSfx.Alert, 0.7f);
                 ShowMessage("THE SQUAD IS IN THE VAULT  /  PATIENT ZERO AWAKENS", PopupQueue.Kind.Urgent);
                 break;
+            case QuestEvent.EvacuationCalled:
+                GameSfx.Play2D(GameSfx.Alert, 0.65f);
+                ShowFacilityPa("EMERGENCY EVACUATION / RETURN TO THE LANDING BAY WITHIN 90 SECONDS");
+                break;
+            case QuestEvent.EvacuationExpired:
+                ShowFacilityPa("EVACUATION WINDOW MISSED / SURVIVE AND CALL EXTRACTION AT THE LANDING BAY");
+                break;
+            case QuestEvent.EvacuationArrived:
+                ShowFacilityPa("SQUAD AT LANDING BAY / SECURE THE SHUTTLE FOR DEPARTURE");
+                break;
             case QuestEvent.ExtractionCalled:
                 GameSfx.Play2D(GameSfx.Alert, 0.6f);
                 ShowMessage($"{who} CALLED EXTRACTION  /  DEFEND THE SHUTTLE AND REGROUP", PopupQueue.Kind.Urgent);
@@ -425,11 +476,7 @@ public partial class Manager
     {
         ShowMessage("OPERATION: PATIENT ZERO COMPLETE  /  CONTAINMENT RESTORED", PopupQueue.Kind.Urgent);
         ShowMessage("EXTRACT AT THE LANDING BAY SHUTTLE, OR KEEP SURVIVING WITH NO FINAL WAVE");
-        if (InRange || !Stats.ContainsKey(Runner.LocalPlayer)) return;
-        bool first = !Profile.outbreak.PatientZeroCrownEarned;
-        Profile.outbreak.patientZeroOperations++;
-        Data.SaveProfile(Launcher.myProfile);
-        if (first) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
+        // Persistent operation rewards reconcile from QuestComplete, not this transient cue.
     }
 
     // Local, every frame in Outbreak (from UpdateCoopMap): markers and the tracker follow quest state;
@@ -457,6 +504,11 @@ public partial class Manager
             nearest = i;
         }
         if (nearest >= 0) return QuestPrompt(nearest);
+        if (QuestComplete && !ExtractionStarted && QuestRules.InVault(position, coopArena.Value))
+        {
+            promptQuest = EvacuationRequest;
+            return $"{InteractKey()}  REQUEST EMERGENCY EVACUATION  ·  90s TO LANDING BAY";
+        }
         if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && VaultOpen && QuestRules.InVault(position, coopArena.Value))
         {
             int inside = SquadCount(p => QuestRules.InVault(p, coopArena.Value), out int alive);
@@ -506,6 +558,7 @@ public partial class Manager
     {
         Vector3 shuttle = questPoints[questExtractionPoint].position;
         int gathered = SquadCount(p => QuestRules.AtExtraction(p, shuttle), out int alive);
+        if (EvacuationTravel) return $"EVACUATE TO LANDING BAY  ·  {Mathf.CeilToInt(EvacuationDeadline.RemainingTime(Runner) ?? 0f)}s  ·  {gathered}/{alive}";
         int seconds = Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ExtractionSeconds) - ExtractionTicks) * Runner.DeltaTime);
         if (OutbreakPhase == CoopPhase.Preparing) return "EXTRACTION  ·  INCOMING BREACH";
         if (gathered != alive || alive == 0) return $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
@@ -516,6 +569,7 @@ public partial class Manager
     {
         get
         {
+            if (promptQuest == EvacuationRequest) return "REQUEST EMERGENCY EVACUATION";
             if (promptQuest < 0 || promptQuest >= questPoints.Count) return null;
             switch (questPoints[promptQuest].kind)
             {
@@ -608,7 +662,7 @@ public partial class Manager
     // The objective in the corner, once the operation has been discovered (power, or a log found)
     private void UpdateQuestTracker()
     {
-        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0);
+        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0 || ReactorAssaultActive);
         if (questTracker == null)
         {
             if (!show) return;
@@ -636,7 +690,11 @@ public partial class Manager
         string objective;
         switch (CurrentQuestStep)
         {
-            case QuestStep.RestorePower: objective = $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}"; break;
+            case QuestStep.RestorePower:
+                objective = ReactorFault != 0 ? $"REACTOR FAULT / RESTART COOLANT TERMINAL {ReactorFault}"
+                    : ReactorAssaultActive ? $"REACTOR BREACH / DEFEND CONSOLE {ReactorDefenseSecondsRemaining}s"
+                    : $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}";
+                break;
             case QuestStep.RecoverLogs:
             case QuestStep.CollectCores:
                 objective = $"FIND RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORRUPTED CORES {QuestCores}/{QuestRules.CoreCount}"; break;
@@ -646,7 +704,7 @@ public partial class Manager
             case QuestStep.OpenVault: objective = "OPEN THE CONTAINMENT VAULT"; break;
             case QuestStep.DefeatPatientZero:
                 objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "DEFEAT PATIENT ZERO" : "ENTER THE VAULT TOGETHER DURING A PREPARATION"; break;
-            default: objective = ExtractionStarted ? ExtractionStatus() : "EXTRACT AT THE LANDING BAY SHUTTLE, OR KEEP SURVIVING"; break;
+            default: objective = ExtractionStarted ? ExtractionStatus() : "REQUEST EVAC IN VAULT OR LANDING BAY / SURVIVAL OPTIONAL"; break;
         }
         string text = objective;
         if (questTracker.text != text) questTracker.text = text;

@@ -18,7 +18,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     public static readonly List<InfectedDrone> All = new List<InfectedDrone>();
     private static Material attackWarningMaterial;
     // Per kind: body plates, body cracks, head plates, head cracks (null when a kind has none)
-    private static readonly Dictionary<InfectedKind, Mesh[]> armorMeshes = new Dictionary<InfectedKind, Mesh[]>();
+    private static readonly Dictionary<int, Mesh[]> armorMeshes = new Dictionary<int, Mesh[]>();
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -41,9 +41,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // The main quest's Patient Zero (Manager.CoopQuest.cs) and its phase (1-4, InfectedRules.NextQuestBossPhase)
     [Networked] public NetworkBool QuestBoss { get; set; }
     [Networked] public byte BossPhase { get; set; }
-    [Networked] private TickTimer SummonTimer { get; set; }
+    [Networked] internal TickTimer SummonTimer { get; set; }
     // Overload can't end before its nodes have had a tick to appear
-    [Networked] private TickTimer PhaseGrace { get; set; }
+    [Networked] internal TickTimer PhaseGrace { get; set; }
     // A glitch dash (InfectedRules.TryDash): the tell, then the burst along MoveDirection. Not carried
     // through host migration (a restored infected starts without one).
     [Networked] public InfectedMove Move { get; set; }
@@ -52,8 +52,25 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     public bool IsDead => Object == null || !Object.IsValid || Health <= 0;
     public bool IsProtected => false;
-    public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty);
+    public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty, WaveModifier.None, CurrentFinalWave);
     private bool IsBoss => Kind == InfectedKind.PatientZero;
+    public BossVariant Variant => IsBoss && !QuestBoss && Manager.Instance != null ? Manager.Instance.OutbreakBossVariant : BossVariant.PatientZero;
+    public string BossDisplayName => InfectedRules.BossName(Variant);
+    private float BossTempo => QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : InfectedRules.BossVariantTempo(Variant);
+    private float AttackRadius => InfectedRules.Definition(Kind).AttackRange * (IsBoss ? InfectedRules.BossVariantShockwave(Variant) : 1f);
+    private Color CurrentAccent
+    {
+        get
+        {
+            switch (Variant)
+            {
+                case BossVariant.Warden: return new Color(1f, 0.25f, 0.12f);
+                case BossVariant.Overseer: return new Color(0.2f, 0.8f, 1f);
+                case BossVariant.HiveMind: return new Color(0.3f, 1f, 0.5f);
+                default: return AccentColor(Kind);
+            }
+        }
+    }
     private bool IsNode => Kind == InfectedKind.EnergyNode;
     private Renderer nodeGlow;
     private int shownPhase;
@@ -74,6 +91,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private MaterialPropertyBlock corruptionBlock;
     private bool shownTelegraph;
     private Player target;
+    private bool followingFacilityDecoy;
+    private TickTimer facilityDecoyRetry;
     private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
     private int corner;
@@ -90,6 +109,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private Vector3 lastPosition;
     private float verticalSpeed;
     private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
+    private int CurrentFinalWave => Manager.Instance != null ? Manager.Instance.OutbreakFinalWave : WaveRules.FinalWave;
     private CoopDifficulty CurrentDifficulty => Manager.Instance != null ? Manager.Instance.OutbreakDifficulty : CoopDifficulty.Normal;
     // A Swift wave's infected move faster (InfectedRules.ModifierSpeed); health is set when spawned
     private WaveModifier CurrentModifier => Manager.Instance != null ? Manager.Instance.OutbreakModifier : WaveModifier.None;
@@ -115,12 +135,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (IsNode)
         {
             BuildEnergyNode();
-            WarpFlash.Spawn(transform.position, AccentColor(Kind), true);
+            WarpFlash.Spawn(transform.position, CurrentAccent, true);
             return;
         }
         if (IsBoss) ResizeBoss();
         ApplyVisualShape();
-        Color accent = AccentColor(Kind);
+        Color accent = CurrentAccent;
         drone = DroneBody.Dress(shell, head, accent, true, false, Faces.Glitch);
         PlayerCap.Attach(head, accent);
         BuildCorruptedArmor(accent);
@@ -144,7 +164,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             return;
         }
         if (drone == null) return;
-        Color accent = AccentColor(Kind);
+        Color accent = CurrentAccent;
         // Shielded by a Corruptor: tinted towards its green
         if (Shielded) accent = Color.Lerp(accent, AccentColor(InfectedKind.Corruptor), 0.45f);
         drone.SetHealth((float)Health / Mathf.Max(1, CombatMaxHealth));
@@ -161,7 +181,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (Telegraphing)
         {
             float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty)
-                * (QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f);
+                * BossTempo;
             progress = 1f - Mathf.Clamp01((AttackTimer.RemainingTime(Runner) ?? 0f) / Mathf.Max(0.01f, duration));
         }
         if (look != null) look.SetState(accent, Telegraphing, (float)Health / Mathf.Max(1, CombatMaxHealth), progress, Move);
@@ -215,7 +235,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (decisionTimer.ExpiredOrNotRunning(Runner))
         {
             decisionTimer = TickTimer.CreateFromSeconds(Runner, 0.3f);
-            Shielded = Kind != InfectedKind.Corruptor && InCorruptorField();
+            Shielded = Kind != InfectedKind.Corruptor && InCorruptorField() && !match.FacilitySuppressesShield(transform.position);
+            followingFacilityDecoy = false;
+            facilityDecoyRetry = TickTimer.None;
             target = NearestSurvivor();
             corners = null;
             if (target != null)
@@ -249,6 +271,27 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             }
         }
         if (QuestBoss) TickQuestBoss(match);
+        else if (IsBoss && Variant == BossVariant.HiveMind && !match.CoopOverrun)
+        {
+            float interval = InfectedRules.BossVariantSummonSeconds(Variant);
+            if (SummonTimer.ExpiredOrNotRunning(Runner))
+            {
+                if (SummonTimer.IsRunning) match.SummonInfected(transform.position, 2);
+                SummonTimer = TickTimer.CreateFromSeconds(Runner, interval);
+            }
+        }
+        if (!IsBoss && !Telegraphing && Move == InfectedMove.None && match.TryFacilityDecoy(transform.position, out Vector3 decoy))
+        {
+            if (!followingFacilityDecoy && facilityDecoyRetry.ExpiredOrNotRunning(Runner))
+            {
+                facilityDecoyRetry = TickTimer.CreateFromSeconds(Runner, 0.3f);
+                followingFacilityDecoy = BotNavigation.FindPath(transform.position, decoy, path ??= new NavMeshPath(), out bool complete) && complete;
+                if (followingFacilityDecoy) { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
+            }
+            if (followingFacilityDecoy) { Swarm(decoy, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier)); return; }
+        }
+        if (followingFacilityDecoy) { corners = null; decisionTimer = TickTimer.None; }
+        followingFacilityDecoy = false;
         if (target == null || target.IsDead || target.IsDowned)
         {
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
@@ -264,7 +307,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         bool inRange = IsBoss
             ? QuestBoss
                 ? InfectedRules.QuestBossAttack(BossPhase, distance, out bossChoice)
-                : InfectedRules.BossAttack((float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
+                : InfectedRules.VariantBossAttack(Variant, (float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
             : distance <= definition.AttackRange && distance >= definition.MinimumRange;
         if (!IsBoss && definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support && Mathf.Abs(delta.y) > 2.5f) inRange = false;
         bool visible = inRange && HasLineOfSight(target);
@@ -272,10 +315,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         bool support = definition.Attack == InfectedAttack.Support;
         bool isRanged = !IsBoss && (definition.Attack == InfectedAttack.Ranged || support);
         float speed = InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier);
-        float tempo = QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f;
+        float tempo = BossTempo;
+        if (IsBoss && !QuestBoss) speed *= InfectedRules.BossVariantSpeed(Variant);
         if (QuestBoss) speed *= InfectedRules.QuestBossSpeedScale(BossPhase);
         else if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
         if (Shielded) speed *= InfectedRules.ShieldedSpeedScale;
+        if (!IsBoss && match.FacilitySlowsInfected(transform.position)) speed *= 0.6f;
 
         // A glitch dash holds it (the tell) or carries it (the burst) instead of walking or attacking
         Vector3 dashMove = Vector3.zero;
@@ -581,7 +626,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         bool first = shownPhase == 0;
         shownPhase = BossPhase;
         if (first || BossPhase <= 1) return;
-        Color accent = AccentColor(Kind);
+        Color accent = CurrentAccent;
         PlasmaBlast.Spawn(transform.position + Vector3.up * 1.5f, BossPhase == 2 ? AccentColor(InfectedKind.EnergyNode) : accent);
         GameSfx.PlayAt(GameSfx.ArcZap, transform.position, 1f, 60f, 0.6f);
         switch (BossPhase)
@@ -629,9 +674,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         if (nodeGlow == null) return;
         float health = (float)Health / Mathf.Max(1, CombatMaxHealth);
-        Color color = AccentColor(Kind) * (0.6f + 2.6f * health * (0.75f + 0.25f * Mathf.Sin(Time.time * 4f)));
-        corruptionBlock.SetColor(BaseColorId, AccentColor(Kind));
-        corruptionBlock.SetColor(ColorId, AccentColor(Kind));
+        Color color = CurrentAccent * (0.6f + 2.6f * health * (0.75f + 0.25f * Mathf.Sin(Time.time * 4f)));
+        corruptionBlock.SetColor(BaseColorId, CurrentAccent);
+        corruptionBlock.SetColor(ColorId, CurrentAccent);
         corruptionBlock.SetColor(EmissionColorId, color);
         nodeGlow.SetPropertyBlock(corruptionBlock);
         nodeGlow.transform.localRotation = Quaternion.Euler(0f, 45f + Time.time * 40f, 0f);
@@ -642,7 +687,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         float radius = InfectedRules.Definition(InfectedKind.Corruptor).BlastRadius;
         foreach (InfectedDrone other in All)
         {
-            if (other == null || other == this || other.IsDead || other.Kind != InfectedKind.Corruptor) continue;
+            if (other == null || other == this || other.IsDead || (other.Kind != InfectedKind.Corruptor && other.Variant != BossVariant.HiveMind)) continue;
             if ((other.transform.position - transform.position).sqrMagnitude <= radius * radius) return true;
         }
         return false;
@@ -663,7 +708,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private void ResolveAttack(InfectedDefinition definition, int wave, CoopDifficulty difficulty)
     {
-        int damage = InfectedRules.Damage(Kind, wave, difficulty);
+        int damage = InfectedRules.Damage(Kind, wave, difficulty, CurrentFinalWave);
         InfectedAttack attack = CurrentAttack;
         if (attack == InfectedAttack.Shockwave)
         {
@@ -672,9 +717,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 if (!IsLivingSurvivor(survivor)) continue;
                 Vector3 toSurvivor = survivor.transform.position - transform.position;
                 float distance = Vector3.ProjectOnPlane(toSurvivor, Vector3.up).magnitude;
-                if (distance > definition.AttackRange || Mathf.Abs(toSurvivor.y) > 2.5f || !HasLineOfSight(survivor)) continue;
+                if (distance > AttackRadius || Mathf.Abs(toSurvivor.y) > 2.5f || !HasLineOfSight(survivor)) continue;
                 bool protectedSurvivor = survivor.IsProtected;
-                DamageSurvivor(survivor, damage, IsBoss ? "PATIENT ZERO" : "BRUTE SHOCKWAVE", toSurvivor);
+                DamageSurvivor(survivor, damage, IsBoss ? BossDisplayName : "BRUTE SHOCKWAVE", toSurvivor);
                 if (!protectedSurvivor) survivor.Push(toSurvivor.normalized * 4f + Vector3.up * 2f);
             }
             return;
@@ -688,7 +733,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                     Mathf.Abs(survivor.transform.position.y - TelegraphTargetPosition.y) > 2.5f ||
                     Vector3.ProjectOnPlane(survivor.transform.position - TelegraphTargetPosition, Vector3.up).sqrMagnitude > definition.BlastRadius * definition.BlastRadius ||
                     !HasLineOfSight(survivor)) continue;
-                DamageSurvivor(survivor, damage, IsBoss ? "PATIENT ZERO BOLT" : "SENTINEL BOLT", survivor.transform.position - transform.position);
+                DamageSurvivor(survivor, damage, IsBoss ? BossDisplayName + " BOLT" : "SENTINEL BOLT", survivor.transform.position - transform.position);
             }
             return;
         }
@@ -721,7 +766,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         RPC_Blast(center);
         if (hurtSurvivors)
         {
-            int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty);
+            int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave);
             foreach (Player survivor in Player.All.ToArray())
             {
                 if (!IsLivingSurvivor(survivor)) continue;
@@ -803,7 +848,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void BuildCorruptedArmor(Color accent)
     {
         if (shell == null || head == null) return;
-        if (!armorMeshes.TryGetValue(Kind, out Mesh[] meshes) || meshes[0] == null)
+        int armorKey = (int)Kind * 4 + (int)Variant;
+        if (!armorMeshes.TryGetValue(armorKey, out Mesh[] meshes) || meshes[0] == null)
         {
             // Head parts are built round the head's centre so they turn with it (InfectedLook twitches it)
             var plates = new List<CombineInstance>();
@@ -837,7 +883,29 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 {
                     AddArmorPart(plates, body + new Vector3(side * 0.32f, 0.30f, 0f),
                         new Vector3(0.22f, 0.32f, 0.44f), new Vector3(0f, 0f, -side * 16f));
-                    AddArmorPart(headPlates, face + new Vector3(side * 0.14f, 0.30f, 0f),
+                    // Different silhouettes, with no additional colliders or hitboxes.
+                    if (Variant == BossVariant.Warden)
+                    {
+                        AddArmorPart(plates, body + new Vector3(side * 0.59f, 0.18f, 0.03f),
+                            new Vector3(0.27f, 0.48f, 0.65f), new Vector3(0f, side * 12f, -side * 12f));
+                        AddArmorPart(cracks, body + new Vector3(side * 0.63f, 0.22f, 0.36f),
+                            new Vector3(0.12f, 0.15f, 0.035f), Vector3.zero);
+                    }
+                    else if (Variant == BossVariant.Overseer)
+                    {
+                        AddArmorPart(plates, body + new Vector3(side * 0.48f, 0.50f, -0.10f),
+                            new Vector3(0.13f, 0.78f, 0.18f), new Vector3(0f, 0f, -side * 12f));
+                        AddArmorPart(cracks, body + new Vector3(side * 0.48f, 0.50f, 0.005f),
+                            new Vector3(0.04f, 0.61f, 0.035f), new Vector3(0f, 0f, -side * 12f));
+                    }
+                    else if (Variant == BossVariant.HiveMind)
+                    {
+                        AddArmorPart(headPlates, face + new Vector3(side * 0.35f, 0.35f, -0.12f),
+                            new Vector3(0.10f, 0.48f, 0.10f), new Vector3(0f, 0f, -side * 35f));
+                        AddArmorPart(headCracks, face + new Vector3(side * 0.48f, 0.55f, -0.12f),
+                            new Vector3(0.16f, 0.16f, 0.16f), new Vector3(45f, 45f, 0f));
+                    }
+                    else AddArmorPart(headPlates, face + new Vector3(side * 0.14f, 0.30f, 0f),
                         new Vector3(0.06f, 0.26f, 0.06f), new Vector3(0f, 0f, -side * 22f));
                     AddArmorPart(cracks, body + new Vector3(0f, 0.05f, side * 0.30f),
                         new Vector3(0.18f, 0.18f, 0.02f), new Vector3(0f, 0f, 45f));
@@ -869,7 +937,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 MergeArmorParts("Infected Armor", plates), MergeArmorParts("Corruption Cracks", cracks),
                 MergeArmorParts("Infected Head Armor", headPlates), MergeArmorParts("Head Corruption Cracks", headCracks),
             };
-            armorMeshes[Kind] = meshes;
+            armorMeshes[armorKey] = meshes;
         }
 
         Material graphite = GunParts.MaterialOf(GunDesign.Finish.Graphite);
@@ -974,11 +1042,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         else if (CurrentAttack == InfectedAttack.Shockwave)
         {
             float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty)
-                * (QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f);
+                * BossTempo;
             float remaining = AttackTimer.RemainingTime(Runner) ?? 0f;
             float progress = 1f - Mathf.Clamp01(remaining / Mathf.Max(0.01f, duration));
             center = transform.position + Vector3.up * 0.08f;
-            radius = Mathf.Max(0.35f, definition.AttackRange * progress);
+            radius = Mathf.Max(0.35f, AttackRadius * progress);
         }
         else
         {
@@ -1066,16 +1134,16 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             bool show = i < plates;
             if (bossPlates[i].enabled == show) continue;
             bossPlates[i].enabled = show;
-            if (!show && !first) KillSpark.Spawn(bossPlates[i].transform.position, Vector3.up * 3f, AccentColor(Kind));
+            if (!show && !first) KillSpark.Spawn(bossPlates[i].transform.position, Vector3.up * 3f, CurrentAccent);
         }
         if (!first && plates < shownPlates)
         {
-            FeedbackUI.AddKillFeedNote(plates > 0 ? $"PATIENT ZERO ARMOR BROKEN  ·  {plates} LEFT" : "PATIENT ZERO CORE EXPOSED  ·  CAPSHOTS DEAL EXTRA");
+            FeedbackUI.AddKillFeedNote(plates > 0 ? $"{BossDisplayName} ARMOR BROKEN  ·  {plates} LEFT" : $"{BossDisplayName} CORE EXPOSED  ·  CAPSHOTS DEAL EXTRA");
         }
         shownPlates = plates;
         if (corruptionLights != null && plates == 0)
         {
-            Color core = Color.Lerp(AccentColor(Kind), Color.white, 0.4f);
+            Color core = Color.Lerp(CurrentAccent, Color.white, 0.4f);
             corruptionBlock.SetColor(EmissionColorId, core * 6f);
             corruptionLights.SetPropertyBlock(corruptionBlock);
             if (headCorruptionLights != null) headCorruptionLights.SetPropertyBlock(corruptionBlock);
@@ -1125,7 +1193,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         if (!HasStateAuthority || !Runner.IsForward || IsDead || damage <= 0) return false;
         Manager match = Manager.Instance;
-        if (match == null || !match.CoopCombatActive) return false;
+        if (match == null || !match.CoopCombatActive || match.CoopMigrationPaused) return false;
         damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot);
         bool snatched = weaponName == Manager.SnatchWeaponName;
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
@@ -1141,7 +1209,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 if (PlateHealth <= 0)
                 {
                     ArmorPlates = (byte)(plates - 1);
-                    PlateHealth = ArmorPlates > 0 ? InfectedRules.BossPlateHealth(CombatMaxHealth) : 0;
+                    PlateHealth = ArmorPlates > 0 ? Mathf.Max(1, Mathf.RoundToInt(InfectedRules.BossPlateHealth(CombatMaxHealth) * InfectedRules.BossVariantPlateScale(Variant))) : 0;
                 }
             }
             damage = QuestBoss
@@ -1180,7 +1248,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         if (IsNode)
         {
-            PlasmaBlast.Spawn(transform.position + Vector3.up * 1.1f, AccentColor(Kind));
+            PlasmaBlast.Spawn(transform.position + Vector3.up * 1.1f, CurrentAccent);
             return;
         }
         GameObject prefab = Resources.Load<GameObject>("Dead Player");
@@ -1196,7 +1264,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             return;
         }
         // The body (and its cap and sparks) keeps its kind's colour
-        Color accent = AccentColor(Kind);
+        Color accent = CurrentAccent;
         dead.Dress(accent, true);
         bool finale = QuestBoss && capshot;
         // The quest's Patient Zero leaves a body its own size
@@ -1207,7 +1275,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!finale) return;
         // The finishing capshot: the body and cap tumble in slow motion
         dead.PlaySlowMotion(2.5f, 0.2f);
-        PlasmaBlast.Spawn(transform.position + Vector3.up * 1.8f, AccentColor(Kind));
+        PlasmaBlast.Spawn(transform.position + Vector3.up * 1.8f, CurrentAccent);
         GameSfx.PlayAt(GameSfx.PowerRestored, transform.position, 1f, 80f, 0.55f);
         FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3);
     }

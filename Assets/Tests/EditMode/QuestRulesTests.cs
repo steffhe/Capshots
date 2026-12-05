@@ -156,4 +156,23 @@ public class QuestRulesTests
         Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, false, false));
         Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, false, true));
     }
+    [Test]
+    public void ReactorAssaultHasTwoFaultsAndBoundedReinforcements()
+    {
+        Assert.AreEqual(-1, QuestRules.ReactorFaultAt(0, 599, 1800));
+        Assert.AreEqual(0, QuestRules.ReactorFaultAt(0, 600, 1800));
+        Assert.AreEqual(-1, QuestRules.ReactorFaultAt(1, 1199, 1800));
+        Assert.AreEqual(1, QuestRules.ReactorFaultAt(1, 1200, 1800));
+        Assert.AreEqual(-1, QuestRules.ReactorFaultAt(2, 1800, 1800));
+        Assert.AreEqual(9, QuestRules.ReactorReinforcementBudget(1));
+        Assert.AreEqual(18, QuestRules.ReactorReinforcementBudget(4));
+    }
+    [Test]
+    public void EvacuationRequiresEntireLivingSquadAtShuttle()
+    {
+        Assert.IsFalse(QuestRules.EvacuationArrived(0, 0));
+        Assert.IsFalse(QuestRules.EvacuationArrived(1, 2));
+        Assert.IsTrue(QuestRules.EvacuationArrived(1, 1));
+        Assert.IsTrue(QuestRules.EvacuationArrived(4, 4));
+    }
 }

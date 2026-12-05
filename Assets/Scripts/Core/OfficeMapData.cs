@@ -182,6 +182,14 @@ public class OfficeMapData
         public Vector3 position;
     }
 
+    public struct FacilityAnchor
+    {
+        public string kind;
+        public int id, door;
+        public Vector3 position;
+    }
+    public readonly List<FacilityAnchor> facilityAnchors = new List<FacilityAnchor>();
+
     public readonly List<QuestPoint> questPoints = new List<QuestPoint>();
     public readonly List<Zone> zones = new List<Zone>();
     public readonly List<Kinetic> kinetics = new List<Kinetic>();
@@ -368,6 +376,21 @@ public class OfficeMapData
                         if (!QuestRules.TryParsePoint(p[1], out QuestPointKind questKind))
                             throw new FormatException("unknown quest point " + p[1]);
                         data.questPoints.Add(new QuestPoint { kind = questKind, position = new Vector3(F(p[2]), F(p[3]), F(p[4])) });
+                        break;
+                    case "h":
+                        int anchorId = int.Parse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        int anchorDoor = int.Parse(p[3], NumberStyles.Integer, CultureInfo.InvariantCulture);
+                        int anchorLimit = p[1] switch
+                        {
+                            "utility" => FacilityRules.UtilityCount, "contract" => FacilityRules.ContractCount,
+                            "archive" => SecretRules.ArchiveCount, "relay" => SecretRules.RelayCount,
+                            "pickup" or "cache" => 1, _ => 0
+                        };
+                        if (anchorId < 0 || anchorId >= anchorLimit || anchorDoor < 0 || anchorDoor > CoopRules.MaxDoorId
+                            || data.facilityAnchors.Exists(a => a.kind == p[1] && a.id == anchorId))
+                            throw new FormatException("invalid or duplicate facility anchor " + p[1] + " " + anchorId);
+                        data.facilityAnchors.Add(new FacilityAnchor { kind = p[1], id = anchorId, door = anchorDoor,
+                            position = new Vector3(F(p[4]), F(p[5]), F(p[6])) });
                         break;
                     case "z":
                         Vector3 min = new Vector3(F(p[2]), F(p[4]), F(p[6])), max = new Vector3(F(p[3]), F(p[5]), F(p[7]));
