@@ -10,6 +10,7 @@ Zero's wreckage), and the infection grows across the floors in three stages (doo
 Used by generate.py; validate.py checks it."""
 import math
 import kit
+import art_pass
 from kit import box, deco, glow, obox, ngon, ring, stairs, deck, railing, sign, stripes, column, collider_only, kinetic
 from props import (crate, crate_stack, console, lab_table, lockers, drone_shell, robot_arm, floor_arm,
                    warning_panel, tank, bay, vent, debris, mod_station, ceiling_fan, beacon, abandoned_cap,
@@ -1126,6 +1127,7 @@ def layout(door_definitions):
     _quest()
     _facility_anchors()
     _revision_details()
+    art_pass.layout()
 
 
 def _facility_anchors():

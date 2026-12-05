@@ -68,6 +68,7 @@ The room graph and thirteen gate IDs are retained. Engineering and Crew offer co
 
 - `generate.py`: materials, door costs, the output and top-down preview.
 - `facility.py`: the ten named areas on three levels, boundaries, gates, landmarks and objectives.
+- `art_pass.py`: collision-free industrial art layer: directional bulkheads, individual machine finishes, mission hardware, sector panels, cargo detailing and the 7 m boarding perimeter (clipped to the usable hangar).
 - `kit.py`: boxes (optionally turned about y), n-sided prisms and rings, stairs, posted decks,
   railings, pipes, I-beams, columns, stripes and floor arrows; the lists everything goes into.
 - `props.py`: crates, consoles, server racks, lockers, lab tables, energy cells, containment tanks,

@@ -68,31 +68,45 @@ public partial class Manager
         var root = new GameObject(FacilityActionLabel(action));
         root.transform.SetParent(parent, false); root.transform.position = position;
         Material metal = GunParts.MaterialOf(GunDesign.Finish.Graphite);
-        GameObject Part(Transform p, string name, Vector3 offset, Vector3 size, Material material)
+        Material alloy = GunParts.MaterialOf(GunDesign.Finish.Gunmetal);
+        GameObject Part(Transform p, string name, Vector3 offset, Vector3 size, Material material, PrimitiveType shape = PrimitiveType.Cube)
         {
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var part = GameObject.CreatePrimitive(shape);
             part.name = name; part.transform.SetParent(p, false); part.transform.localPosition = offset;
             part.transform.localScale = size; part.GetComponent<Collider>().enabled = false;
             var renderer = part.GetComponent<MeshRenderer>(); renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return part;
         }
-        Part(root.transform, "Base", Vector3.up * 0.08f, new Vector3(1.2f, 0.16f, 1.2f), metal);
-        Part(root.transform, "Column", Vector3.up * 0.55f, new Vector3(0.5f, 0.9f, 0.5f), metal);
+        // Layered mechanical base, shared finishes and low-cost primitive silhouettes.
+        Part(root.transform, "Foot", Vector3.up * 0.065f, new Vector3(1.28f, 0.065f, 1.28f), metal, PrimitiveType.Cylinder);
+        Part(root.transform, "Base armour", Vector3.up * 0.17f, new Vector3(1.08f, 0.07f, 1.08f), alloy, PrimitiveType.Cylinder);
+        Part(root.transform, "Column", Vector3.up * 0.58f, new Vector3(0.55f, 0.39f, 0.55f), metal, PrimitiveType.Cylinder);
+        Part(root.transform, "Neck", Vector3.up * 0.95f, new Vector3(0.76f, 0.06f, 0.76f), alloy, PrimitiveType.Cylinder);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Part(root.transform, "Armoured support", new Vector3(side * 0.32f, 0.58f, 0f), new Vector3(0.14f, 0.65f, 0.40f), alloy);
+            Part(root.transform, "Inset vent", new Vector3(side * 0.28f, 0.45f, 0.26f), new Vector3(0.14f, 0.28f, 0.045f), metal);
+        }
         Transform rotor = new GameObject("Emitter").transform;
         rotor.SetParent(root.transform, false); rotor.localPosition = Vector3.up * 1.15f;
         Part(rotor, "Frame", Vector3.zero, new Vector3(0.85f, 0.22f, 0.5f), metal);
+        Part(rotor, "Machined collar", Vector3.down * 0.12f, new Vector3(0.72f, 0.045f, 0.72f), alloy, PrimitiveType.Cylinder);
         Renderer light = Part(rotor, "Status", Vector3.up * 0.16f, new Vector3(0.52f, 0.1f, 0.3f), DroneBody.GlowMaterial).GetComponent<Renderer>();
         Transform movingPart = null;
         if (action == (int)FacilityUtility.Turret)
         {
             movingPart = Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal).transform;
+            for (int side = -1; side <= 1; side += 2)
+                Part(movingPart, "Barrel jacket", new Vector3(side * 0.29f, 0f, 0.06f), new Vector3(0.42f, 0.73f, 0.42f), alloy);
             Part(rotor, "Turret sight", new Vector3(0f, 0.18f, 0.5f), new Vector3(0.12f, 0.08f, 0.5f), DroneBody.GlowMaterial);
         }
         else if (action == (int)FacilityUtility.Scanner)
         {
             Part(rotor, "Scanner antenna", new Vector3(0f, 0.35f, 0f), new Vector3(1.1f, 0.1f, 0.15f), metal);
             Part(rotor, "Receiver", new Vector3(0f, 0.22f, 0f), new Vector3(0.14f, 0.5f, 0.14f), metal);
+            for (int side = -1; side <= 1; side += 2)
+                Part(rotor, "Array panel", new Vector3(side * 0.39f, 0.37f, 0f), new Vector3(0.29f, 0.29f, 0.09f), alloy).transform.localRotation = Quaternion.Euler(0f, side * 18f, 0f);
         }
         else if (action == (int)FacilityUtility.Crusher)
         {
@@ -115,9 +129,20 @@ public partial class Manager
             movingPart = Part(rotor, "Decoy signal", Vector3.up * 0.6f, new Vector3(0.45f, 0.45f, 0.45f), DroneBody.GlowMaterial).transform;
             movingPart.gameObject.SetActive(false);
         }
+        else if (action == (int)FacilityUtility.Decontamination || action == (int)FacilityUtility.Cleanse)
+        {
+            Part(rotor, "Filter chamber", Vector3.up * 0.31f, new Vector3(0.48f, 0.19f, 0.48f), alloy, PrimitiveType.Cylinder);
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = i * Mathf.PI * 0.5f;
+                Part(rotor, "Filter vane", new Vector3(Mathf.Cos(angle) * 0.30f, 0.34f, Mathf.Sin(angle) * 0.30f), new Vector3(0.15f, 0.36f, 0.15f), metal);
+            }
+            Part(rotor, "Filter cap", Vector3.up * 0.53f, new Vector3(0.58f, 0.045f, 0.58f), alloy, PrimitiveType.Cylinder);
+        }
         else
         {
-            Part(rotor, "Emitter cap", new Vector3(0f, 0.3f, 0f), new Vector3(0.45f, 0.15f, 0.45f), DroneBody.GlowMaterial);
+            Part(rotor, "Terminal screen frame", new Vector3(0f, 0.30f, 0f), new Vector3(0.72f, 0.35f, 0.28f), alloy);
+            Part(rotor, "Terminal control surface", new Vector3(0f, 0.30f, -0.15f), new Vector3(0.53f, 0.21f, 0.035f), metal);
         }
         LineRenderer field = null;
         if (action < FacilityRules.UtilityCount && action != (int)FacilityUtility.Repair && action != (int)FacilityUtility.Turret)

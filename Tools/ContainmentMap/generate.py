@@ -245,6 +245,10 @@ def preview(path, scale=8):
         dot(x, z, (240, 140, 160), 8)
     for _, x, _, z, _ in kit.quest:
         dot(x, z, (115, 235, 255), 4)
+    for kind, _, _, x, _, z in kit.facility_anchors:
+        colour = {"utility": (255, 206, 100), "contract": (255, 126, 90), "archive": (180, 155, 230),
+                  "relay": (120, 230, 175), "pickup": (220, 220, 220), "cache": (170, 240, 255)}[kind]
+        dot(x, z, colour, 3)
     write_png(path, width, height, pixels)
 
 
