@@ -663,4 +663,16 @@ public class CoopRulesTests
         Assert.IsTrue(records.Receipt(123L).extraction);
         Assert.IsFalse(records.Receipt(124L).extraction);
     }
+    [Test]
+    public void SquadCombatPrioritiesAndReviveChecks()
+    {
+        Assert.IsTrue(SquadCombatRules.ReviveReachable(4f, 0.5f, 3f, true));
+        Assert.IsFalse(SquadCombatRules.ReviveReachable(4f, 2f, 3f, true));
+        Assert.IsFalse(SquadCombatRules.ReviveReachable(1f, 0f, 3f, false));
+        Assert.Less(SquadCombatRules.TargetWeight(InfectedKind.EnergyNode, false, false, 10f), 1f);
+        Assert.Less(SquadCombatRules.TargetWeight(InfectedKind.Overloader, false, true, 5f), 1f);
+        Assert.Greater(SquadCombatRules.TargetWeight(InfectedKind.Standard, true, false, 5f), 1f);
+        Assert.IsFalse(SquadCombatRules.ShouldRepath(1f, true, false));
+        Assert.IsTrue(SquadCombatRules.ShouldRepath(1f, false, false));
+    }
 }

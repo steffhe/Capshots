@@ -1024,6 +1024,21 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         attackWarning.enabled = false;
     }
 
+    internal bool TryDangerArea(out Vector3 center, out float radius)
+    {
+        center = transform.position; radius = 0f;
+        if (!Telegraphing) return false;
+        var definition = InfectedRules.Definition(Kind);
+        switch (CurrentAttack)
+        {
+            case InfectedAttack.Shockwave: radius = AttackRadius; break;
+            case InfectedAttack.Explode: radius = definition.BlastRadius; break;
+            case InfectedAttack.Ranged: center = TelegraphTargetPosition; radius = definition.BlastRadius; break;
+            default: return false;
+        }
+        return radius > 0f;
+    }
+
     private void UpdateAttackWarning(Color accent)
     {
         if (attackWarning == null) return;
