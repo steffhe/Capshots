@@ -406,7 +406,11 @@ public partial class Manager
                     break;
                 }
                 ordinarySpawnFailures++;
-                if (ordinarySpawnFailures == 12) RPC_CoopError("INFECTED ROUTE BLOCKED / MOVE TO ANOTHER OPEN AREA");
+                if (ordinarySpawnFailures == 12)
+                {
+                    Debug.LogWarning($"Outbreak wave {OutbreakWave}: no reachable safe spawn after {ordinarySpawnFailures} attempts. Pending={InfectedToSpawn}, alive={InfectedAlive}, doors={OpenDoors}, navReady={BotNavigation.Ready}");
+                    RPC_CoopError("INFECTED ROUTE BLOCKED / MOVE TO ANOTHER OPEN AREA");
+                }
                 break;
             }
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
@@ -562,18 +566,54 @@ public partial class Manager
             foreach (Transform point in spawnPoints)
             {
                 if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
-                bool safe = true;
-                foreach (Player player in Player.All)
-                {
-                    if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
-                    if ((player.transform.position - ground).sqrMagnitude < 6.25f) { safe = false; break; }
-                }
-                if (!safe || !SpawnCanReachSurvivor(ground)) continue;
+                if (!RecoverySpawnSafe(ground) || !SpawnCanReachSurvivor(ground)) continue;
                 position = ground + Vector3.up * 0.1f;
                 return true;
             }
+            // All authored markers may be occupied or isolated by a locked gate. Search a
+            // bounded ring on the same reachable deck as a survivor instead of stalling the wave.
+            // Never open a door or decrement the remaining budget to recover.
+            if (FacilityBalanceEnabled && TryNearbyRecoverySpawn(out position)) return true;
         }
         return found && (!breach || TryBreachEntrance(entrance));
+    }
+
+    private bool RecoverySpawnSafe(Vector3 ground)
+    {
+        if (InfectedSpawnOccupied(ground)) return false;
+        foreach (Player player in Player.All)
+        {
+            if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
+            Vector3 delta = player.transform.position - ground;
+            // Measure horizontal separation so an airborne player cannot be spawned underneath.
+            if (!EncounterReliability.RecoverySeparated(delta.x * delta.x + delta.z * delta.z, delta.y)) return false;
+        }
+        return !Physics.CheckCapsule(ground + Vector3.up * 0.55f, ground + Vector3.up * 1.55f,
+            0.4f, Player.WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private bool TryNearbyRecoverySpawn(out Vector3 position)
+    {
+        position = default;
+        foreach (Player survivor in Player.All)
+        {
+            if (survivor == null || survivor.IsDead || survivor.IsDowned || survivor.Object == null || !survivor.Object.IsValid) continue;
+            if (!BotNavigation.Snap(survivor.transform.position, 3f, out Vector3 floor)) continue;
+            for (int ring = 0; ring < 3; ring++)
+            {
+                float radius = 5f + 3f * ring;
+                for (int i = 0; i < 12; i++)
+                {
+                    float angle = (i + (InfectedSpawnIndex % 12)) * Mathf.PI / 6f;
+                    Vector3 probe = floor + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                    if (!BotNavigation.SnapOnDeck(probe, 1.25f, 0.6f, out Vector3 ground) || !RecoverySpawnSafe(ground)) continue;
+                    if (!BotNavigation.FindPath(ground, floor, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) || !complete) continue;
+                    position = ground + Vector3.up * 0.1f;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private bool SpawnCanReachSurvivor(Vector3 ground)
@@ -593,7 +633,7 @@ public partial class Manager
     {
         position = default;
         if (!HasStateAuthority || !CoopCombatActive) return false;
-        return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position, null, false);
+        return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position, null, false, true);
     }
 
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
