@@ -809,6 +809,7 @@ public class OfficeMap : MonoBehaviour
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
             manager.SetCoopQuest(quest);
+            manager.SetFacilityZones(data.zones);
         }
     }
 
