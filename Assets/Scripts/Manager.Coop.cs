@@ -81,7 +81,7 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
     public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
-        && !ExtractionStarted && !CoopQuestWave && !ReactorSquadNearby();
+        && !ExtractionStarted && !CoopQuestWave && !DedicatedReactor && !ReactorSquadNearby();
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
     public void ToggleCoopReady()
@@ -234,6 +234,13 @@ public partial class Manager
             bool allReady = CanReadyForCoop && humans > 0 && ready == humans;
             if ((!allReady && !CoopDeadline.Expired(Runner)) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
             if (LivingSurvivors() == 0) return;
+            if (DedicatedReactor)
+            {
+                CoopSquadSize = WaveSquadSize();
+                InfectedToSpawn = 0; InfectedSpawnIndex = 0;
+                OutbreakPhase = CoopPhase.WaveActive;
+                return;
+            }
             if (ExtractionStarted)
             {
                 OutbreakPhase = CoopPhase.WaveActive;
@@ -266,6 +273,13 @@ public partial class Manager
             if (!CoopLastStand.Expired(Runner)) return;
             OutbreakPhase = CoopPhase.Defeat;
             EndMatch();
+            return;
+        }
+        // A standalone Reactor assault never advances the numbered wave or awards its fund.
+        if (DedicatedReactor)
+        {
+            if (!ReactorAssaultActive && InfectedDrone.All.Count == 0)
+            { DedicatedReactor = false; BeginCoopPreparation(); }
             return;
         }
         // Extraction, Reactor and contracts all share the same active budget. Extraction is
@@ -301,7 +315,7 @@ public partial class Manager
         }
         if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
         InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty) * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f));
-        int count = InfectedRules.SpawnCount(InfectedToSpawn, InfectedAlive, OutbreakDifficulty, OutbreakEncounter, CoopActiveLimit);
+        int count = InfectedRules.SpawnCount(InfectedToSpawn, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), OutbreakDifficulty, OutbreakEncounter, CoopActiveLimit);
         List<InfectedKind> composition = CoopWaveComposition();
         for (int i = 0; i < count; i++)
         {
@@ -724,6 +738,7 @@ public partial class Manager
         for (int i = 0; i < saved.barricades.Length; i++) saved.barricades[i] = BarricadeIntegrity[i];
         saved.coopCoolingTerminals = CoolingTerminalsActivated;
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
+        saved.dedicatedReactor = DedicatedReactor;
         saved.coopPowerDefenseTicks = PowerDefenseTicks;
         saved.reactorFault = ReactorFault;
         saved.reactorFaultsResolved = ReactorFaultsResolved;
@@ -812,6 +827,7 @@ public partial class Manager
             BarricadeIntegrity.Set(i, saved.barricades != null && i < saved.barricades.Length ? saved.barricades[i] : (byte)0);
         CoolingTerminalsActivated = saved.coopCoolingTerminals;
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
+        DedicatedReactor = saved.dedicatedReactor;
         PowerDefenseTicks = saved.coopPowerDefenseTicks;
         ReactorFault = saved.reactorFault;
         ReactorFaultsResolved = saved.reactorFaultsResolved;

@@ -88,6 +88,7 @@ public partial class Manager
     [Networked, Capacity(CoopRules.MaxDoorId + 1)] private NetworkArray<int> DoorContributions => default;
     [Networked] private byte CoolingTerminalsActivated { get; set; }
     [Networked] private NetworkBool PowerDefenseStarted { get; set; }
+    [Networked] private NetworkBool DedicatedReactor { get; set; }
     [Networked] private int PowerDefenseTicks { get; set; }
     [Networked] private int ReactorStallTicks { get; set; }
     [Networked] private NetworkBool CoopPowerRestored { get; set; }
@@ -257,7 +258,7 @@ public partial class Manager
         }
         PowerConsoleContested = contested;
         if (!CoopCombatActive) return;
-        bool holding = ReactorSquadNearby();
+        bool holding = DedicatedReactor || ReactorSquadNearby();
         ReactorStallTicks = EncounterReliability.NextStall(ReactorStallTicks, defended && !contested && ReactorFault == 0, true, holding);
         if (ReactorStallTicks >= TicksFor(EncounterReliability.ReactorStallSeconds))
         {
@@ -409,9 +410,11 @@ public partial class Manager
 
             if (action.startDefense)
             {
-                if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
+                if (OutbreakPhase != CoopPhase.Preparing || CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
+                DedicatedReactor = true;
+                PowerDefenseTicks = 0;
                 ReactorStallTicks = 0;
                 ReactorReinforcements = QuestRules.ReactorReinforcementBudget(WaveSquadSize());
                 ReactorReinforcementTimer = TickTimer.None;
@@ -1054,9 +1057,9 @@ public partial class Manager
             }
             else if (coopPowerConsole.HasValue && NearObjective(me.transform.position, coopPowerConsole.Value, PowerConsoleReach))
             {
-                promptPowerConsole = true;
+                promptPowerConsole = !PowerDefenseStarted && OutbreakPhase == CoopPhase.Preparing;
                 text = !PowerDefenseStarted
-                    ? $"{InteractKey()}  START REACTOR DEFENSE"
+                    ? (promptPowerConsole ? $"{InteractKey()}  START REACTOR DEFENSE" : "REACTOR READY / START DURING PREPARATION")
                     : ReactorFault != 0 ? $"COOLANT FAILURE  ·  RESTART TERMINAL {ReactorFault}"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"

@@ -32,7 +32,7 @@ public enum QuestPointKind : byte
 
 public static class QuestRules
 {
-    // Reactor assault: two deterministic coolant failures, plus a bounded reinforcement budget.
+    // Standalone Reactor assault: two deterministic coolant failures and a bounded reinforcement budget.
     public const int ReactorDefenseDuration = 45;
     public const int ReactorFaultCount = 2;
     public const float ReactorAssaultRadius = 24f;
