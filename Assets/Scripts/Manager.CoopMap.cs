@@ -782,7 +782,7 @@ public partial class Manager
         if (CoopRules.IsDoorOpen(OpenDoors, door.id)) return;
         int contributed = DoorContribution(door);
         int remaining = door.cost - contributed;
-        int amount = Mathf.Min(stats.Scrap, remaining);
+        int amount = 0;
         Player body = Player.FindPlayer(player);
         if (body == null || body.IsDead || body.IsDowned) return;
         bool near = false;
@@ -791,9 +791,14 @@ public partial class Manager
             if (part.id == door.id && NearDoor(part, body.transform.position, CoopRules.ReachSlack)) near = true;
         }
         if (!near) return;
-        stats.Scrap -= amount;
-        Stats.Set(player, stats);
-        contributed += amount;
+        // Spend the dedicated team fund first, then otherwise idle bot scrap, then the initiating human's wallet.
+        if (FacilityBalanceEnabled)
+        {
+            int shared = FacilityBalance.Contribution(FacilityFund, remaining);
+            FacilityFund -= shared;
+            contributed += shared;
+            amount += shared;
+        }
         // The human initiates the door purchase; living AI squadmates can help fund the remainder.
         foreach (Player bot in Player.All)
         {
@@ -806,6 +811,11 @@ public partial class Manager
             contributed += share;
             amount += share;
         }
+        int personal = FacilityBalance.Contribution(stats.Scrap, door.cost - contributed);
+        stats.Scrap -= personal;
+        Stats.Set(player, stats);
+        contributed += personal;
+        amount += personal;
         if (amount <= 0) return;
         DoorContributions.Set(door.id, contributed);
         if (contributed >= door.cost)
@@ -973,11 +983,11 @@ public partial class Manager
                     int scrap = LocalScrap;
                     int contributed = DoorContribution(nearest);
                     int remaining = nearest.cost - contributed;
-                    int amount = Mathf.Min(scrap + AvailableBotDoorScrap(), remaining);
+                    int amount = Mathf.Min(scrap + AvailableBotDoorScrap() + FacilityFund, remaining);
                     if (amount > 0)
                     {
                         promptDoor = nearest;
-                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})";
+                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
                     }
                     else text = $"{nearest.name}  ·  {remaining} SCRAP REMAINING  ({contributed}/{nearest.cost})";
                 }
@@ -1072,7 +1082,7 @@ public partial class Manager
         get
         {
             if (promptDoor != null)
-                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap(), promptDoor.cost - DoorContribution(promptDoor))} SQUAD SCRAP  ·  {promptDoor.name} ({DoorContribution(promptDoor)}/{promptDoor.cost})";
+                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap() + FacilityFund, promptDoor.cost - DoorContribution(promptDoor))} SQUAD SCRAP  ·  {promptDoor.name} ({DoorContribution(promptDoor)}/{promptDoor.cost})";
             if (promptCoolingTerminal.HasValue && ReactorFault == promptCoolingTerminal.Value + 1) return $"RESTART COOLANT TERMINAL {ReactorFault}";
             if (promptCoolingTerminal.HasValue)
                 return $"ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";

@@ -26,6 +26,29 @@ public partial class Manager
     public int OutbreakFinalWave { get; private set; } = WaveRules.FinalWave;
 
     [Networked] public int OutbreakRunSeed { get; private set; }
+    [Networked] public int FacilityFund { get; private set; }
+    [Networked] private int FacilityFundedThroughWave { get; set; }
+    [Networked] private NetworkBool FacilityFundInitialized { get; set; }
+    private bool FacilityBalanceEnabled => HasReactorPowerSystem && HasQuest;
+
+    private void GrantFacilityFund()
+    {
+        if (!FacilityBalanceEnabled) return;
+        if (!FacilityFundInitialized)
+        {
+            FacilityFundInitialized = true;
+            FacilityFund = FacilityBalance.StartingFund;
+        }
+        if (OutbreakWave <= FacilityFundedThroughWave) return;
+        FacilityFundedThroughWave = OutbreakWave;
+        if (CoopQuestWave || ExtractionStarted) return;
+        int before = FacilityFund;
+        FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave));
+        if (FacilityFund > before) RPC_FacilityFundAward(FacilityFund - before);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
     private int plannedWave = -1;
     private bool plannedQuest;
@@ -161,6 +184,7 @@ public partial class Manager
 
         if (OutbreakPhase == CoopPhase.Inactive)
         {
+            GrantFacilityFund();
             BeginCoopPreparation();
             return;
         }
@@ -228,6 +252,7 @@ public partial class Manager
             if (ReactorSquadNearby()) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
+            GrantFacilityFund();
             CoopQuestWave = false;
             if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave))
             {
@@ -598,6 +623,9 @@ public partial class Manager
     {
         if (!IsCoop) return;
         saved.coopRunSeed = OutbreakRunSeed;
+        saved.facilityFund = FacilityFund;
+        saved.facilityFundedThroughWave = FacilityFundedThroughWave;
+        saved.facilityFundInitialized = FacilityFundInitialized;
         saved.coopSoloReviveUsed = SoloReviveUsed;
         saved.coopPhase = OutbreakPhase;
         saved.coopWave = OutbreakWave;
@@ -661,6 +689,9 @@ public partial class Manager
     {
         if (!IsCoop) return;
         OutbreakRunSeed = saved.coopRunSeed;
+        FacilityFund = saved.facilityFund;
+        FacilityFundedThroughWave = saved.facilityFundedThroughWave;
+        FacilityFundInitialized = saved.facilityFundInitialized;
         SoloReviveUsed = saved.coopSoloReviveUsed;
         coopWavePlan = null;
         OutbreakPhase = saved.coopPhase;

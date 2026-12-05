@@ -142,13 +142,15 @@ public partial class Manager
     // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
     private void TickBotUpgrades()
     {
+        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
         foreach (Player bot in Player.All)
         {
             if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats stats)) continue;
             if (!CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack)) continue;
             foreach (CoopUpgrade choice in OfferFor(stats))
             {
-                if (!free && stats.Scrap - UpgradeCost(choice) < (hasScrapDoors ? 200 : 0)) continue;
+                if (!free && stats.Scrap - UpgradeCost(choice) < reserve) continue;
                 ChooseCoopUpgrade(bot.Owner, (byte)choice);
                 break;
             }

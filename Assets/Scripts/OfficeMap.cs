@@ -594,6 +594,7 @@ public class OfficeMap : MonoBehaviour
         var doors = new List<CoopMapDoor>();
         foreach (OfficeMapData.Door door in data.doors)
         {
+            int effectiveCost = data.hasPowerConsole && data.questPoints.Count > 0 ? FacilityBalance.DoorCost(door.id, door.cost) : door.cost;
             var root = new GameObject("Door " + door.name) { layer = gameObject.layer };
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(door.center, Quaternion.identity);
@@ -604,8 +605,8 @@ public class OfficeMap : MonoBehaviour
             block.transform.localScale = door.size;
             int materialIndex = data.materials.FindIndex(m => m.name == door.material);
             if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
-            string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {door.cost} SCRAP</size>"
-                : door.cost > 0 ? $"{door.name}\n<size=60%>{door.cost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
+            string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {effectiveCost} SCRAP</size>"
+                : door.cost > 0 ? $"{door.name}\n<size=60%>{effectiveCost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
             // Text on the long faces, facing out both ways, sized to fit the face (wrapping if it must)
             bool alongX = door.size.x >= door.size.z;
             float faceWidth = Mathf.Max(door.size.x, door.size.z);
@@ -631,7 +632,7 @@ public class OfficeMap : MonoBehaviour
             doors.Add(new CoopMapDoor
             {
                 id = door.id,
-                cost = door.cost,
+                cost = effectiveCost,
                 effect = door.effect,
                 name = door.name,
                 bounds = door.Bounds,
