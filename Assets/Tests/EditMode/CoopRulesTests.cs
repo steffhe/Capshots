@@ -440,4 +440,31 @@ public class CoopRulesTests
         Assert.AreEqual(InfectedAttack.Ranged, attack);
         Assert.Greater(InfectedRules.BossVariantSummonSeconds(BossVariant.HiveMind), 0f);
     }
+    [Test]
+    public void EncounterSelectionRespectsProgressionAndQuest()
+    {
+        for (int seed = 1; seed < 80; seed++)
+        {
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(2, seed, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(10, seed, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(8, seed, true, true, true));
+            Assert.AreEqual(WaveEncounter.None, InfectedRules.EncounterFor(8, seed, false, true));
+            var encounter = InfectedRules.EncounterFor(3, seed, true, false);
+            Assert.IsTrue(encounter == WaveEncounter.None || encounter == WaveEncounter.Breach || encounter == WaveEncounter.HuntingParty);
+            Assert.AreEqual(encounter, InfectedRules.EncounterFor(3, seed, true, false));
+        }
+    }
+
+    [Test]
+    public void SpecialWaveCompositionStillHonorsThreatBudgetAndUnlocks()
+    {
+        foreach (WaveEncounter encounter in System.Enum.GetValues(typeof(WaveEncounter)))
+        {
+            var wave = InfectedRules.BuildWave(12, 4, CoopDifficulty.Normal, false, WaveModifier.None, 123, encounter);
+            Assert.AreEqual(WaveRules.Budget(12, 4), System.Linq.Enumerable.Sum(wave, kind => InfectedRules.Definition(kind).ThreatCost));
+        }
+        Assert.AreEqual(InfectedKind.Overloader, InfectedRules.EncounterKind(WaveEncounter.ChainReaction, 10, 6, InfectedKind.Standard));
+        Assert.AreEqual(InfectedKind.Standard, InfectedRules.EncounterKind(WaveEncounter.ChainReaction, 10, 3, InfectedKind.Standard));
+        Assert.AreEqual(2, InfectedRules.SpawnCount(10, 10, CoopDifficulty.Normal, WaveEncounter.Breach));
+    }
 }

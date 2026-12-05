@@ -120,6 +120,7 @@ public partial class Manager
     private Vector3? coopAmmoStation;
     private ushort appliedDoors;
     private byte appliedCoolingTerminals;
+    private byte appliedReactorFault;
     private bool appliedPowerRestored;
     private int appliedInfectionStage;
     private bool coopMapStateApplied;
@@ -554,7 +555,7 @@ public partial class Manager
         byte terminals = CoolingTerminalsActivated;
         bool powered = PowerRestored;
         int infection = AtmosphereRules.InfectionStage(OutbreakWave);
-        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered
+        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedReactorFault == ReactorFault && appliedPowerRestored == powered
             && appliedInfectionStage == infection) return;
         ushort open = OpenDoors;
         ushort cued = 0;
@@ -604,7 +605,7 @@ public partial class Manager
                 && visual.id > CoopMapDoor.CoolingVisualStartId - RequiredCoolingTerminals)
             {
                 int terminal = CoopMapDoor.CoolingVisualStartId - visual.id;
-                isOpen = (terminals & (1 << terminal)) != 0;
+                isOpen = (terminals & (1 << terminal)) != 0 && ReactorFault != terminal + 1;
             }
             else if (visual.id <= CoopMapDoor.InfectionVisualStartId
                 && visual.id > CoopMapDoor.InfectionVisualStartId - AtmosphereRules.MaxInfectionStage)
@@ -615,6 +616,7 @@ public partial class Manager
         }
         appliedDoors = open;
         appliedCoolingTerminals = terminals;
+        appliedReactorFault = ReactorFault;
         appliedPowerRestored = powered;
         appliedInfectionStage = infection;
         coopMapStateApplied = true;

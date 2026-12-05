@@ -255,7 +255,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_BossDefeated()
     {
-        ShowMessage("PATIENT ZERO DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
+        ShowMessage($"{InfectedRules.BossName(OutbreakBossVariant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
         if (!InRange && Stats.ContainsKey(Runner.LocalPlayer))
         {
             Profile.outbreak.bossesDefeated++;

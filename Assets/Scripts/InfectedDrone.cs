@@ -1005,7 +1005,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             float remaining = AttackTimer.RemainingTime(Runner) ?? 0f;
             float progress = 1f - Mathf.Clamp01(remaining / Mathf.Max(0.01f, duration));
             center = transform.position + Vector3.up * 0.08f;
-            radius = Mathf.Max(0.35f, definition.AttackRange * progress);
+            radius = Mathf.Max(0.35f, AttackRadius * progress);
         }
         else
         {

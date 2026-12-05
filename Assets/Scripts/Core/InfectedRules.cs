@@ -52,6 +52,8 @@ public enum InfectedKind : byte
 }
 
 // Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
+public enum WaveEncounter : byte { None, Breach, Blackout, HuntingParty, HeavyAssault, ChainReaction, CorruptionSurge }
+
 public enum BossVariant : byte { PatientZero, Warden, Overseer, HiveMind }
 
 public enum InfectedAttack : byte
@@ -278,6 +280,64 @@ public static class InfectedRules
             hash ^= hash >> 16;
             return (int)(hash % 100u);
         }
+    }
+
+    // Independent of the stat modifiers; composition and visuals are reconstructed from the run seed.
+    public static WaveEncounter EncounterFor(int wave, int seed, bool containment, bool powered, bool questWave = false)
+    {
+        if (!containment || seed == 0 || wave < 3 || IsBossWave(wave) || questWave) return WaveEncounter.None;
+        int roll = SeededRoll(0, seed, wave, 731);
+        if (roll >= 55) return WaveEncounter.None;
+        int tier = wave + (powered ? PoweredUnlockWaves : 0);
+        var candidates = new List<WaveEncounter> { WaveEncounter.Breach, WaveEncounter.HuntingParty };
+        if (powered) candidates.Add(WaveEncounter.Blackout);
+        if (tier >= Definition(InfectedKind.Brute).UnlockWave) candidates.Add(WaveEncounter.HeavyAssault);
+        if (tier >= Definition(InfectedKind.Overloader).UnlockWave) candidates.Add(WaveEncounter.ChainReaction);
+        if (tier >= Definition(InfectedKind.Corruptor).UnlockWave) candidates.Add(WaveEncounter.CorruptionSurge);
+        return candidates[SeededRoll(0, seed, wave, 732) % candidates.Count];
+    }
+
+    public static string EncounterName(WaveEncounter encounter)
+    {
+        switch (encounter)
+        {
+            case WaveEncounter.Breach: return "CONTAINMENT BREACH";
+            case WaveEncounter.Blackout: return "BLACKOUT";
+            case WaveEncounter.HuntingParty: return "HUNTING PARTY";
+            case WaveEncounter.HeavyAssault: return "HEAVY ASSAULT";
+            case WaveEncounter.ChainReaction: return "CHAIN REACTION";
+            case WaveEncounter.CorruptionSurge: return "CORRUPTION SURGE";
+            default: return "";
+        }
+    }
+
+    public static string EncounterBlurb(WaveEncounter encounter)
+    {
+        switch (encounter)
+        {
+            case WaveEncounter.Breach: return "RAPID INFECTED REINFORCEMENTS";
+            case WaveEncounter.Blackout: return "EMERGENCY LIGHTING / SYSTEMS STILL ONLINE";
+            case WaveEncounter.HuntingParty: return "RUSHER PACKS";
+            case WaveEncounter.HeavyAssault: return "ARMOURED UNITS AND SENTINELS";
+            case WaveEncounter.ChainReaction: return "OVERLOADER SWARMS";
+            case WaveEncounter.CorruptionSurge: return "CORRUPTOR SUPPORT UNITS";
+            default: return "";
+        }
+    }
+
+    public static InfectedKind EncounterKind(WaveEncounter encounter, int roll, int tier, InfectedKind fallback)
+    {
+        if (roll >= 55) return fallback;
+        InfectedKind preferred;
+        switch (encounter)
+        {
+            case WaveEncounter.HuntingParty: preferred = InfectedKind.Rusher; break;
+            case WaveEncounter.HeavyAssault: preferred = roll < 35 ? InfectedKind.Brute : InfectedKind.Sentinel; break;
+            case WaveEncounter.ChainReaction: preferred = InfectedKind.Overloader; break;
+            case WaveEncounter.CorruptionSurge: preferred = roll < 25 ? InfectedKind.Corruptor : InfectedKind.Standard; break;
+            default: return fallback;
+        }
+        return tier >= Definition(preferred).UnlockWave ? preferred : fallback;
     }
 
     public static string ModifierName(WaveModifier modifier)
@@ -552,9 +612,9 @@ public static class InfectedRules
 
     public static int MaxActive(CoopDifficulty difficulty) => DifficultyFor(difficulty).maxActive;
 
-    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty)
+    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty, WaveEncounter encounter = WaveEncounter.None)
     {
-        int burst = DifficultyFor(difficulty).burst;
+        int burst = DifficultyFor(difficulty).burst + (encounter == WaveEncounter.Breach ? 2 : 0);
         return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
     }
 
@@ -564,7 +624,7 @@ public static class InfectedRules
     public const int PoweredRollBoost = 10;
 
     public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
-        WaveModifier modifier = WaveModifier.None, int runSeed = 0)
+        WaveModifier modifier = WaveModifier.None, int runSeed = 0, WaveEncounter encounter = WaveEncounter.None)
     {
         int remaining = WaveRules.Budget(wave, survivors);
         float budget = DifficultyFor(difficulty).budget * ModifierBudget(modifier);
@@ -591,6 +651,7 @@ public static class InfectedRules
             else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
 
+            if (!IsBossWave(wave)) kind = EncounterKind(encounter, roll, tier, kind);
             int cost = Definition(kind).ThreatCost;
             if (cost > remaining)
             {

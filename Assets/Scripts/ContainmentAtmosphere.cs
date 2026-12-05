@@ -87,13 +87,14 @@ public class ContainmentAtmosphere : MonoBehaviour
 
         Camera view = Camera.main;
         int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
-        Blend(zone, powered, stage);
+        bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
+        Blend(zone, powered, stage, blackout);
         Animate(powered);
         PlayAmbience(zone, powered);
         if (coop) Announce(manager, powered);
     }
 
-    private void Blend(int zone, bool powered, int stage)
+    private void Blend(int zone, bool powered, int stage, bool blackout)
     {
         Color sky, equator, ground, fog;
         float density;
@@ -109,6 +110,15 @@ public class ContainmentAtmosphere : MonoBehaviour
             AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, false, powered, stage, out sky, out fog, out density);
             equator = baseEquator;
             ground = baseGround;
+        }
+        // Cosmetic only, with a readable emergency-light floor and no flickering. Machines remain powered.
+        if (blackout)
+        {
+            Color emergency = new Color(0.34f, 0.18f, 0.16f);
+            sky = Color.Lerp(sky, emergency, 0.65f);
+            equator = Color.Lerp(equator, emergency * 0.8f, 0.65f);
+            ground = Color.Lerp(ground, emergency * 0.55f, 0.65f);
+            fog = Color.Lerp(fog, emergency, 0.4f);
         }
         float k = 1f - Mathf.Exp(-Time.deltaTime * BlendRate);
         RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, sky, k);
