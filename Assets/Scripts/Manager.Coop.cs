@@ -314,9 +314,11 @@ public partial class Manager
 
     private UnityEngine.AI.NavMeshPath coopSpawnPath; // Created on first use: Unity forbids NavMeshPath in field initializers.
 
-    internal void ReplaceStrandedInfected()
+    internal bool TryRecoverInfected(InfectedKind kind, out Vector3 position)
     {
-        if (HasStateAuthority && CoopCombatActive) InfectedToSpawn++;
+        position = default;
+        if (!HasStateAuthority || !CoopCombatActive) return false;
+        return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position);
     }
 
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)

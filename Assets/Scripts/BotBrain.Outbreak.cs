@@ -246,7 +246,8 @@ public partial class BotBrain
         if (leader != null)
         {
             // Close enough: wait, until it's drifted out past the far edge
-            if (leaderDistance < FollowNear || (!hasGoal && leaderDistance < FollowFar))
+            bool sameDeck = Mathf.Abs(feet.y - (leader.transform.position.y + player.bodyBottom)) < 1.5f;
+            if (sameDeck && (leaderDistance < FollowNear || (!hasGoal && leaderDistance < FollowFar)))
             {
                 hasGoal = false;
                 return Vector3.zero;
