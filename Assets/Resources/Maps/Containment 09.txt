@@ -1568,15 +1568,15 @@ b station_pulse_0 32.18 1.2 -41.375 0.08 2 0.05 ns
 b station_pulse_0 30.82 1.2 -41.375 0.08 2 0.05 ns
 b frame 31.5 0.9 -41.5 1.1 0.1 0.3 ns
 b station_0 31.5 0.14 -41.36 1 0.04 0.02 ns
-b steel_cool 22.95 1.2 -54.5 0.8 2.2 1.4 -
-b trim 22.95 0.05 -54.5 0.9 0.1 1.5 ns
-b trim 22.95 2.35 -54.5 0.9 0.1 1.5 ns
-b dark_glass 23.375 1.425 -54.5 0.05 0.85 1 ns
-b station_3 23.41 1.425 -54.5 0.02 0.69 0.84 ns
-b station_pulse_3 23.375 1.2 -53.82 0.05 2 0.08 ns
-b station_pulse_3 23.375 1.2 -55.18 0.05 2 0.08 ns
-b frame 23.5 0.9 -54.5 0.3 0.1 1.1 ns
-b station_3 23.36 0.14 -54.5 0.02 0.04 1 ns
+b steel_cool -16.85 1.2 -17 0.8 2.2 1.4 -
+b trim -16.85 0.05 -17 0.9 0.1 1.5 ns
+b trim -16.85 2.35 -17 0.9 0.1 1.5 ns
+b dark_glass -16.425 1.425 -17 0.05 0.85 1 ns
+b station_3 -16.39 1.425 -17 0.02 0.69 0.84 ns
+b station_pulse_3 -16.425 1.2 -16.32 0.05 2 0.08 ns
+b station_pulse_3 -16.425 1.2 -17.68 0.05 2 0.08 ns
+b frame -16.3 0.9 -17 0.3 0.1 1.1 ns
+b station_3 -16.44 0.14 -17 0.02 0.04 1 ns
 b steel_cool 44.5 1.2 -59.05 1.4 2.2 0.8 -
 b trim 44.5 0.05 -59.05 1.5 0.1 0.9 ns
 b trim 44.5 2.35 -59.05 1.5 0.1 0.9 ns
@@ -5979,6 +5979,130 @@ b trim -20.552 0.03 44.69 0.56 0.06 0.336 ns 96.9
 b hull -21.436 0.06 44.558 0.88 0.12 0.528 ns 217.6
 b hull -21.562 0.03 43.807 0.4 0.06 0.24 ns 338.3
 b trim -21 0.06 43.52 0.72 0.12 0.432 ns 99
+b steel_cool -10 0.675 -10 2.2 1.35 0.8 -
+b trim -10 0.13 -10 2.32 0.26 0.92 ns
+b hub_accent -10 1.25 -10 2.28 0.18 0.88 ns
+b trim -10 1.385 -10 2.36 0.07 0.96 ns
+b hub_glow -10 1.06 -9.585 1.43 0.055 0.025 ns
+b hub_glow -10 1.06 -10.415 1.43 0.055 0.025 ns
+b steel_cool -10 0.625 -23 2.4 1.25 0.8 -
+b trim -10 0.13 -23 2.52 0.26 0.92 ns
+b hub_accent -10 1.15 -23 2.48 0.18 0.88 ns
+b trim -10 1.285 -23 2.56 0.07 0.96 ns
+b hub_glow -10 0.96 -22.585 1.56 0.055 0.025 ns
+b hub_glow -10 0.96 -23.415 1.56 0.055 0.025 ns
+b steel_cool -41 0.65 -4 2.8 1.3 0.8 -
+b trim -41 0.13 -4 2.92 0.26 0.92 ns
+b labs_accent -41 1.2 -4 2.88 0.18 0.88 ns
+b trim -41 1.335 -4 2.96 0.07 0.96 ns
+b labs_glow -41 1.01 -3.585 1.82 0.055 0.025 ns
+b labs_glow -41 1.01 -4.415 1.82 0.055 0.025 ns
+b steel_cool -58 0.6 27 2.8 1.2 0.8 -
+b trim -58 0.13 27 2.92 0.26 0.92 ns
+b biodome_accent -58 1.1 27 2.88 0.18 0.88 ns
+b trim -58 1.235 27 2.96 0.07 0.96 ns
+b biodome_glow -58 0.91 27.415 1.82 0.055 0.025 ns
+b biodome_glow -58 0.91 26.585 1.82 0.055 0.025 ns
+b steel_cool 42 0.65 46 2.4 1.3 0.8 -
+b trim 42 0.13 46 2.52 0.26 0.92 ns
+b cargo_accent 42 1.2 46 2.48 0.18 0.88 ns
+b trim 42 1.335 46 2.56 0.07 0.96 ns
+b cargo_glow 42 1.01 46.415 1.56 0.055 0.025 ns
+b cargo_glow 42 1.01 45.585 1.56 0.055 0.025 ns
+b steel_cool 56 0.65 48 2.4 1.3 0.8 -
+b trim 56 0.13 48 2.52 0.26 0.92 ns
+b cargo_accent 56 1.2 48 2.48 0.18 0.88 ns
+b trim 56 1.335 48 2.56 0.07 0.96 ns
+b cargo_glow 56 1.01 48.415 1.56 0.055 0.025 ns
+b cargo_glow 56 1.01 47.585 1.56 0.055 0.025 ns
+b steel_cool 66 1.05 52 0.8 2.1 2.4 -
+b trim 66 0.1 52 0.94 0.2 2.55 ns
+b cargo_accent 66 2.15 52 1 0.1 2.6 ns
+b dark_glass 65.57 1.55 52 0.06 0.76 1.8 ns
+b cargo_glow 65.53 1.55 52 0.025 0.58 1.6 ns
+b glow_white 65.53 0.73 52 0.025 0.08 1.95 ns
+b trim -42 0.045 1 1.8 0.035 1.8 ns
+b labs_accent -42 0.07 1 1.45 0.018 1.45 ns
+b steel_cool -42 0.56 2.65 1.15 1.12 0.55 ns
+b trim -42 1.16 2.65 1.3 0.12 0.68 ns
+b labs_glow -42 0.88 2.353 0.84 0.25 0.035 ns
+b trim 55 0.045 -6 1.8 0.035 1.8 ns
+b reactor_accent 55 0.07 -6 1.45 0.018 1.45 ns
+b steel_cool 55 0.56 -4.35 1.15 1.12 0.55 ns
+b trim 55 1.16 -4.35 1.3 0.12 0.68 ns
+b reactor_glow 55 0.88 -4.647 0.84 0.25 0.035 ns
+b trim -41 0.045 24 1.8 0.035 1.8 ns
+b biodome_accent -41 0.07 24 1.45 0.018 1.45 ns
+b steel_cool -41 0.56 25.65 1.15 1.12 0.55 ns
+b trim -41 1.16 25.65 1.3 0.12 0.68 ns
+b biodome_glow -41 0.88 25.353 0.84 0.25 0.035 ns
+b trim -39 0.045 -8 1.8 0.035 1.8 ns
+b labs_accent -39 0.07 -8 1.45 0.018 1.45 ns
+b steel_cool -39 0.56 -6.35 1.15 1.12 0.55 ns
+b trim -39 1.16 -6.35 1.3 0.12 0.68 ns
+b labs_glow -39 0.88 -6.647 0.84 0.25 0.035 ns
+b trim 0 0.795 13 1.8 0.035 1.8 ns
+b observatory_accent 0 0.82 13 1.45 0.018 1.45 ns
+b steel_cool 1.65 1.31 13 0.55 1.12 1.15 ns
+b trim 1.65 1.91 13 0.68 0.12 1.3 ns
+b observatory_glow 1.353 1.63 13 0.035 0.25 0.84 ns
+b landing_accent -18 0.042 -50 3.1 0.02 0.25 ns
+b landing_accent 18 0.042 -50 3.1 0.02 0.25 ns
+b workshop_accent -27 0.042 -25 0.24 0.02 6 ns
+b crew_accent 27 0.042 -25 0.24 0.02 6 ns
+b labs_accent -24 0.042 -11 6 0.02 0.24 ns
+b reactor_accent 24 0.042 -11 6 0.02 0.24 ns
+b hub_accent 0 0.042 -1 0.24 0.02 4 ns
+b biodome_accent -44 0.042 11 0.24 0.02 4 ns
+b cargo_accent 44 0.042 15 0.24 0.02 4 ns
+b landing_accent 9 0.045 -40.05 2.8 0.025 0.12 ns
+b landing_accent 9 0.045 -36.95 2.8 0.025 0.12 ns
+b landing_accent 7.55 0.045 -38.5 0.12 0.025 2.95 ns
+b landing_accent 10.45 0.045 -38.5 0.12 0.025 2.95 ns
+b workshop_accent -39.86 0.04 -48 0.08 0.018 1.6 ns
+b workshop_accent -39 0.04 -48.86 1.6 0.018 0.08 ns
+b workshop_accent -38.14 0.04 -48 0.08 0.018 1.6 ns
+b workshop_accent -39 0.04 -47.14 1.6 0.018 0.08 ns
+b crew_accent 41.14 0.04 -52.5 0.08 0.018 1.6 ns
+b crew_accent 42 0.04 -53.36 1.6 0.018 0.08 ns
+b crew_accent 42.86 0.04 -52.5 0.08 0.018 1.6 ns
+b crew_accent 42 0.04 -51.64 1.6 0.018 0.08 ns
+b hub_accent 7.14 0.04 -12 0.08 0.018 1.6 ns
+b hub_accent 8 0.04 -12.86 1.6 0.018 0.08 ns
+b hub_accent 8.86 0.04 -12 0.08 0.018 1.6 ns
+b hub_accent 8 0.04 -11.14 1.6 0.018 0.08 ns
+b labs_accent -48.86 0.04 -7 0.08 0.018 1.6 ns
+b labs_accent -48 0.04 -7.86 1.6 0.018 0.08 ns
+b labs_accent -47.14 0.04 -7 0.08 0.018 1.6 ns
+b labs_accent -48 0.04 -6.14 1.6 0.018 0.08 ns
+b reactor_accent 54.14 0.04 5.5 0.08 0.018 1.6 ns
+b reactor_accent 55 0.04 4.64 1.6 0.018 0.08 ns
+b reactor_accent 55.86 0.04 5.5 0.08 0.018 1.6 ns
+b reactor_accent 55 0.04 6.36 1.6 0.018 0.08 ns
+b biodome_accent -43.86 0.04 35.5 0.08 0.018 1.6 ns
+b biodome_accent -43 0.04 34.64 1.6 0.018 0.08 ns
+b biodome_accent -42.14 0.04 35.5 0.08 0.018 1.6 ns
+b biodome_accent -43 0.04 36.36 1.6 0.018 0.08 ns
+b cargo_accent 47.14 0.04 47 0.08 0.018 1.6 ns
+b cargo_accent 48 0.04 46.14 1.6 0.018 0.08 ns
+b cargo_accent 48.86 0.04 47 0.08 0.018 1.6 ns
+b cargo_accent 48 0.04 47.86 1.6 0.018 0.08 ns
+b observatory_accent -11.86 0.04 9 0.08 0.018 1.6 ns
+b observatory_accent -11 0.04 8.14 1.6 0.018 0.08 ns
+b observatory_accent -10.14 0.04 9 0.08 0.018 1.6 ns
+b observatory_accent -11 0.04 9.86 1.6 0.018 0.08 ns
+b workshop_accent -28.86 0.04 -56 0.08 0.018 1.6 ns
+b workshop_accent -28 0.04 -56.86 1.6 0.018 0.08 ns
+b workshop_accent -27.14 0.04 -56 0.08 0.018 1.6 ns
+b workshop_accent -28 0.04 -55.14 1.6 0.018 0.08 ns
+b observatory_accent 9.14 0.04 20.5 0.08 0.018 1.6 ns
+b observatory_accent 10 0.04 19.64 1.6 0.018 0.08 ns
+b observatory_accent 10.86 0.04 20.5 0.08 0.018 1.6 ns
+b observatory_accent 10 0.04 21.36 1.6 0.018 0.08 ns
+b cargo_accent 37.14 0.04 49 0.08 0.018 1.6 ns
+b cargo_accent 38 0.04 48.14 1.6 0.018 0.08 ns
+b cargo_accent 38.86 0.04 49 0.08 0.018 1.6 ns
+b cargo_accent 38 0.04 49.86 1.6 0.018 0.08 ns
 l 0 5.3 -36.56 0 0.5 0.957 0.973 0.988 LANDING BAY  /  SHUTTLE ARRIVAL
 l -15.35 2.92 -44.25 270 0.227 0.941 0.549 0.627 QUARANTINE  -  DO NOT OPEN
 l 0 3.4 -36.45 0 0.32 1 0.902 0.722 BASIC AMMUNITION
@@ -5994,7 +6118,7 @@ l 47.4 2.6 -46 90 0.22 0.957 0.973 0.988 MEDICAL
 l 43 2.92 -40.65 0 0.238 0.957 0.973 0.988 LOCKDOWN IN EFFECT
 l 36 3.3 -40.45 0 0.237 0.957 0.973 0.988 WORKSHOP  /  MODIFICATIONS
 l 31.5 3.5 -40.53 0 0.26 0.957 0.973 0.988 SHIELD+
-l 22.53 3.5 -54.5 270 0.26 0.957 0.973 0.988 OVERDRIVE
+l -17.27 3.5 -17 270 0.26 0.957 0.973 0.988 OVERDRIVE
 l 44.5 3.5 -59.47 180 0.26 0.957 0.973 0.988 REBOOT
 l 43 3.25 -51.22 0 0.24 1 0.902 0.722 TUNNEL 11  /  REACTOR ACCESS
 l 29.44 2.6 -32 90 0.24 1 0.902 0.722 ARC TRAP  /  SCRAP ACTIVATED
@@ -6034,6 +6158,15 @@ l 49 1.95 32.48 180 0.187 1 0.902 0.722 POWERED ARC GRID
 l 65 1.95 32.32 0 0.187 1 0.902 0.722 POWERED ARC GRID
 l 65 1.95 32.48 180 0.187 1 0.902 0.722 POWERED ARC GRID
 l 0 2.52 59.4 0 0.241 0.941 0.549 0.627 CONTAINMENT BREACH
+l 65.48 2.55 52 90 0.22 0.957 0.973 0.988 WORKSHOP / MODIFICATIONS
+l -42 1.45 2.27 0 0.19 0.957 0.973 0.988 LAB ANALYSIS
+l 55 1.45 -4.729 0 0.19 0.957 0.973 0.988 STABILITY TEST
+l -41 1.45 25.27 0 0.19 0.957 0.973 0.988 PURIFICATION
+l -39 1.45 -6.729 0 0.19 0.957 0.973 0.988 CONTAINMENT DEVICE
+l 1.27 2.2 13 90 0.19 0.957 0.973 0.988 SIGNAL DECODER
+l 9 2.75 -36.45 180 0.27 0.95 0.73 0.35 EVACUATION / BOARDING
+l -17.44 4 -17 90 0.23 0.4 0.84 0.76 03 / MODIFICATIONS
+l 69 3.25 52 270 0.25 0.957 0.973 0.988 07 / CARGO SERVICE
 d 1 750 route door -16 2.25 -50 1.2 4.5 5 ENGINEERING
 d 2 750 route door 16 2.25 -50 1.2 4.5 5 CREW QUARTERS
 d 10 500 powered door -43 1.5 -50.6 4 3 1.2 LABORATORY ACCESS
@@ -6404,6 +6537,7 @@ w -36 0 -43.5
 w 36 0 -43.5
 w -50.4 0 4
 w -56 0 17.5
+w 64 0 52
 q 39.5 -4 -6
 q 48.8 -4 2
 q 44 -4 3.1
@@ -6419,7 +6553,7 @@ t 65 0.9 35 4 1.8 4 213
 u 1 -31.5 0 -42.7 -31.5 2.8 -41
 u 5 -45.3 0 -53 -47 2.8 -53
 u 0 31.5 0 -42.7 31.5 2.8 -41
-u 3 24.7 0 -54.5 23 2.8 -54.5
+u 3 -15.1 0 -17 -16.8 2.8 -17
 u 2 44.5 0 -57.3 44.5 2.8 -59
 u 4 -32.7 0 -3 -31 2.8 -3
 u 6 10.4 0 12 12.5 2.95 12
@@ -6430,31 +6564,31 @@ o log -51 2.5 44.5
 o calibrate -42 0 1
 o calibrate 55 0 -6
 o calibrate -41 0 24
-o device -36 0 -10
+o device -39 0 -8
 o decode 0 0.75 13
-o extract 0 0 -42.5
-h utility 0 1 -26 0 -47
-h utility 1 2 26 0 -47
-h utility 2 3 -12 0 -18
-h utility 3 4 -50.5 0 -3.5
-h utility 4 5 39.5 -4 -9
-h utility 5 6 -44 0 33
-h utility 6 7 60 0 44
-h utility 7 12 -10 0 16
-h contract 0 1 -29 0 -44.5
-h contract 1 12 10 0 20
-h contract 2 7 66 0 25
-h pickup 0 4 -50.5 0 0.25
-h archive 0 0 -10 0 -44
-h archive 1 1 -33.5 0 -45.5
-h archive 2 4 -47.4 0 4
-h archive 3 5 37 -4 -4
-h archive 4 6 -53 0 17.5
-h archive 5 12 -10 0 21
-h relay 0 1 -23 0 -48.5
-h relay 1 4 -47.5 0 -3.5
-h relay 2 12 -10 0 13
-h cache 0 12 10.4 0 15
+o extract 9 0 -38.5
+h utility 0 1 -39 0 -48
+h utility 1 2 42 0 -52.5
+h utility 2 3 8 0 -12
+h utility 3 4 -48 0 -7
+h utility 4 5 55 0 5.5
+h utility 5 6 -43 0 35.5
+h utility 6 7 48 0 47
+h utility 7 12 -11 0 9
+h contract 0 1 -28 0 -56
+h contract 1 12 10 0 20.5
+h contract 2 7 38 0 49
+h pickup 0 4 -46.5 0 6
+h archive 0 0 -11.5 0 -52.5
+h archive 1 1 -40 0 -56.5
+h archive 2 4 -32 0 -12.5
+h archive 3 5 46 -4 -6.5
+h archive 4 6 -65 0 35
+h archive 5 12 -9 0 26
+h relay 0 1 -44 0 -58
+h relay 1 4 -52 0 -5.5
+h relay 2 12 -12 0 23
+h cache 0 12 7.5 0 6
 z landing -16 16 -5 12 -60 -36 0.699 0.734 0.797 0.557 0.604 0.659 0.006 hangar 0
 z landing -22 22 -5 12 -53 -47 0.699 0.734 0.797 0.557 0.604 0.659 0.006 hangar 0
 z workshop -48 -22 -5 12 -60 -40 0.522 0.588 0.655 0.498 0.467 0.4 0.007 machinery 0

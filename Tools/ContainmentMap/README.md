@@ -60,6 +60,10 @@ The powered Cargo Yard contains three staggered arc-grid floor traps. Once React
 they warn for 1.5 seconds, discharge for one second, and repeat every eight seconds during active waves.
 Each discharge deals 25 damage to survivors and 40 to infected inside the marked floor area.
 
+## Combat-layout revision
+
+The room graph and thirteen gate IDs are retained. Engineering and Crew offer complementary early upgrades; Overdrive moves to the Hub to make the shared mid-map route worthwhile. Cargo now has a Workshop, giving the eastern late-game branch the same upgrade access as the Biodome. Six low cover islands improve routes through the Hub, Labs, Biodome and Cargo. Optional anchors are redistributed away from upgrade prompts and breach points, including the recovery pickup and Reactor discharge. The containment device sits farther inside the Labs, while extraction has a dedicated east-side boarding zone distinct from the basic refill console. Main mission machinery has visible low-poly equipment housings, colour-coded floor interfaces, and sector route/utility markings. The room geometry, gate prices, quest IDs and power rules otherwise remain unchanged.
+
 ## Files
 
 - `generate.py`: materials, door costs, the output and top-down preview.

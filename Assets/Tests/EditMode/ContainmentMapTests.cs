@@ -91,7 +91,7 @@ public class ContainmentMapTests
     [Test]
     public void WorkshopAndArena_StandClear()
     {
-        Assert.AreEqual(4, Data.workshops.Count);
+        Assert.AreEqual(5, Data.workshops.Count);
         foreach (Vector3 workshop in Data.workshops)
             AssertStandsClear(workshop, "a Workshop terminal");
         Assert.IsTrue(Data.hasAmmoStation);

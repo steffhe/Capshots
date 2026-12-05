@@ -24,7 +24,7 @@ def blocked(solid, x, feet, z):
 def points():
     out = [("spawn", x, y - SPAWN_LIFT, z, -1) for x, y, z, _ in kit.spawns]
     out += [("infected spawn", x, y - SPAWN_LIFT, z, d) for x, y, z, d in kit.infected]
-    workshop_doors = (1, 2, 4, 6)
+    workshop_doors = (1, 2, 4, 6, 7)
     out += [("workshop", x, y, z, workshop_doors[i]) for i, (x, y, z) in enumerate(kit.workshops)]
     out += [("hub balcony", 0, 5, -29, 3), ("hub balcony", 0, 5, -7, 3)]
     for position, _, landing in kit.launch_pads:
