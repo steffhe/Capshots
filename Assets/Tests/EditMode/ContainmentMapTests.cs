@@ -258,6 +258,27 @@ public class ContainmentMapTests
     }
 
     [Test]
+    public void FacilityRevisionSeparatesOptionalInteractionsFromSpawnAndUpgradePoints()
+    {
+        var fixedPoints = Data.infectedSpawns.Select(p => p.position - Vector3.up * 1.2f)
+            .Concat(Data.spawns.Select(p => p.position - Vector3.up * 1.2f))
+            .Concat(Data.workshops).Concat(Data.stations.Select(p => p.position))
+            .Concat(Data.coolingTerminals).Concat(new[] { Data.powerConsole, Data.ammoStation }).ToList();
+        for (int i = 0; i < Data.facilityAnchors.Count; i++)
+        {
+            var anchor = Data.facilityAnchors[i];
+            foreach (Vector3 other in fixedPoints.Concat(Data.facilityAnchors.Skip(i + 1).Select(a => a.position)))
+            {
+                Vector3 delta = anchor.position - other;
+                if (Mathf.Abs(delta.y) >= 2.5f) continue;
+                Assert.GreaterOrEqual(new Vector2(delta.x, delta.z).magnitude, 3.5f, anchor.kind + " " + anchor.id);
+            }
+        }
+        Assert.IsTrue(Data.workshops.Exists(p => p.x > 30f && p.z > 18f), "Cargo Workshop");
+        Assert.IsTrue(Data.stations.Exists(p => p.kind == (int)CoopMod.Overdrive && Mathf.Abs(p.position.x) < 18f && p.position.z > -32f && p.position.z < -4f), "Overdrive in Hub");
+    }
+
+    [Test]
     public void MainQuest_HasEveryLocation_StandingClear()
     {
         var points = Data.questPoints;

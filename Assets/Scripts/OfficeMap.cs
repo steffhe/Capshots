@@ -809,7 +809,9 @@ public class OfficeMap : MonoBehaviour
         int questGlow = data.materials.FindIndex(m => m.name == "glow_white");
         foreach (OfficeMapData.QuestPoint point in data.questPoints)
         {
-            GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            PrimitiveType shape = point.kind == QuestPointKind.Extraction ? PrimitiveType.Cylinder :
+                point.kind == QuestPointKind.Device || point.kind == QuestPointKind.Decoder ? PrimitiveType.Sphere : PrimitiveType.Cube;
+            GameObject marker = GameObject.CreatePrimitive(shape);
             marker.name = "Quest " + point.kind;
             marker.layer = gameObject.layer;
             marker.transform.SetParent(parent, false);
@@ -820,11 +822,11 @@ public class OfficeMap : MonoBehaviour
             {
                 case QuestPointKind.Log: height = 1.0f; size = 0.22f; break;
                 case QuestPointKind.Device: height = 1.6f; size = 0.7f; break;
-                case QuestPointKind.Extraction: height = 3.5f; size = 0.35f; break;
+                case QuestPointKind.Extraction: height = 1.35f; size = 0.18f; break;
                 default: height = 2.1f; size = 0.38f; break;
             }
             marker.transform.SetPositionAndRotation(point.position + Vector3.up * height, Quaternion.Euler(45f, 0f, 45f));
-            marker.transform.localScale = point.kind == QuestPointKind.Extraction ? new Vector3(size, 7f, size) : Vector3.one * size;
+            marker.transform.localScale = point.kind == QuestPointKind.Extraction ? new Vector3(size, 1.25f, size) : Vector3.one * size;
             MeshRenderer markerRenderer = marker.GetComponent<MeshRenderer>();
             markerRenderer.shadowCastingMode = ShadowCastingMode.Off;
             markerRenderer.sharedMaterial = questGlow >= 0 ? Get(questGlow) : DroneBody.GlowMaterial;

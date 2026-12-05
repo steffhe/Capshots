@@ -148,16 +148,16 @@ for _area, (_base, _accent, _light) in AREAS.items():
 SKY = (0.62, 0.66, 0.74)
 ATMOSPHERE = {
     "landing": ("#8E9AA8", 0.006, "hangar", False, 1.0),
-    "workshop": ("#7F7766", 0.007, "machinery", False, 0.92),
-    "crew": ("#7F9690", 0.005, "quarters", False, 0.95),
+    "workshop": ("#7F7766", 0.006, "machinery", False, 0.98),
+    "crew": ("#7F9690", 0.004, "quarters", False, 0.98),
     "hub": ("#93A6B5", 0.004, "hub", False, 1.05),
-    "labs": ("#6E5A80", 0.008, "labs", True, 0.85),
-    "reactor": ("#8A5A40", 0.009, "reactor", True, 0.8),
-    "biodome": ("#4F7A5A", 0.010, "biodome", True, 0.9),
-    "observatory": ("#5A6B9A", 0.003, "observatory", True, 0.75),
+    "labs": ("#6E5A80", 0.006, "labs", True, 0.95),
+    "reactor": ("#8A5A40", 0.006, "reactor", True, 0.9),
+    "biodome": ("#4F7A5A", 0.007, "biodome", True, 0.98),
+    "observatory": ("#5A6B9A", 0.003, "observatory", True, 0.92),
     "cargo": ("#8C9BB8", 0.003, "cargo", True, 1.0),
-    "vault": ("#6A3050", 0.012, "vault", True, 0.65),
-    "tunnels": ("#5C5048", 0.014, "machinery", True, 0.6),
+    "vault": ("#6A3050", 0.008, "vault", True, 0.78),
+    "tunnels": ("#5C5048", 0.009, "machinery", True, 0.72),
 }
 AREA_LIGHT = {area: light for area, (_, _, light) in AREAS.items()}
 AREA_LIGHT["tunnels"] = "#F0A060"
