@@ -72,8 +72,8 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
-    private int ordinarySpawnFailures;
-    private TickTimer extractionSpawnTimer;
+    [Networked] private int ordinarySpawnFailures { get; set; }
+    [Networked] private TickTimer extractionSpawnTimer { get; set; }
     private bool EncounterCanSpawn => BotNavigation.Ready && !CoopMigrationPaused && CoopCombatActive;
     private int SpawnSlots(int requested) => EncounterReliability.SpawnSlots(CoopActiveLimit, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), requested);
     private int plannedWave = -1;
@@ -274,7 +274,7 @@ public partial class Manager
         {
             extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, EncounterReliability.ExtractionReinforcementSeconds);
             int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
-            int count = EncounterReliability.SpawnSlots(target, InfectedAlive, 2);
+            int count = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), 2);
             for (int i = 0; i < count; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
@@ -312,6 +312,7 @@ public partial class Manager
             if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position, null, true, EncounterReliability.AllowFallback(ordinarySpawnFailures, InfectedAlive)))
             {
                 ordinarySpawnFailures++;
+                if (ordinarySpawnFailures == 12) RPC_CoopError("INFECTED ROUTE BLOCKED / MOVE TO ANOTHER OPEN AREA");
                 break;
             }
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
@@ -453,7 +454,7 @@ public partial class Manager
                 bool reachable = false, safe = true;
                 foreach (Player player in Player.All)
                 {
-                    if (player == null || player.IsDead) continue;
+                    if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                     if ((player.transform.position - ground).sqrMagnitude < 6.25f) { safe = false; break; }
                     if (!reachable) reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
                 }

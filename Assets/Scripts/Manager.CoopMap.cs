@@ -222,7 +222,7 @@ public partial class Manager
     // while a living survivor is nearby and no infected is contesting it.
     private void TickCoopPower()
     {
-        if (!HasStateAuthority || !Runner.IsForward) return;
+        if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused) return;
         ProcessCoopDoorRequests();
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();

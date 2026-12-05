@@ -65,6 +65,16 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Integration & Reliability
+
+The integration branch incorporates the complete stacked feature series against main. A common active-enemy budget is shared by ordinary spawning, Reactor reinforcements, lockdown reinforcements and boss summons; mandatory Vault nodes are exempt. Extraction uses a separate two-second replenishment cadence and a small target population, rather than waiting until every enemy is dead. After repeated ordinary spawn failures with no live enemies, reachable, safely separated fallback points are considered without removing pending wave slots. Persistent failures report a blocked route. A Reactor attempt held for 90 combat seconds without progress resets, preserving activated cooling terminals for retry. This is an incremental encounter orchestration revision, not a replacement of the entire wave state machine.
+
+Migration grace is replicated; encounter timers save remaining time excluding that grace and restore with it, including preparation, ordinary/extraction spawn cadence, Reactor reinforcement, core lifetime, evacuation, last stand and boss attack/summon/phase timing. Purchases, enemy damage and downed progression are paused during grace. Mid-dash movement is intentionally cancelled rather than replayed. Player positions continue to follow the existing migration respawn policy. Repeated migration and real Fusion connectivity require runtime verification.
+
+Containment receives a stable 64-bit run ID. Local profile receipts (most recent 64 runs) reconcile completed waves, bosses, contract mask, archive mask, puzzle, operation, extraction and run finish from replicated state. Presentation RPCs no longer independently grant these rewards. Registered late-joining humans receive the squad's previously completed milestones in that run; lifetime archives are unique. Offline/local profiles remain client-owned, not server-authenticated. A disconnected player who never receives the final state cannot be reconciled until they return to the live run.
+
+Optional utility/contract/archive/relay/cache and equipment pickup positions are now generated h records with stable IDs and door requirements. The map generator and EditMode tests validate IDs, clearance and access; incomplete optional anchor groups are disabled with a warning rather than producing broken interaction indices. Existing geometry and prices are unchanged. Full generator connectivity validation and Unity playtesting are still required.
+
 ### Containment 09: Challenges, Secrets & Rewards
 
 Six optional archive cartridges in existing Containment rooms contain collectible lore. Three reveal a run-seeded order for the Alpha/Beta/Gamma relays; correct activation unlocks a classified cache in the Observatory with 250 team scrap. Archive collection and puzzle progress are squad-owned and migration-safe; eligible local profiles retain unique collected entries and puzzle completions. The side quest does not gate the main operation. This uses the existing rooms/alcoves, not a newly generated secret chamber.

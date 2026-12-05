@@ -391,10 +391,9 @@ public partial class Manager
         int waves = receipt.TakeWaves(ContainmentClearedWave);
         if (waves > 0)
         {
-            records.wavesCleared += waves;
+            records.wavesCleared += waves - 1;
             records.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
-            // ClearWave increments one; offset it because the receipt already counted the delta.
-            records.wavesCleared--;
+            // ClearWave accounts for the final wave of the newly observed delta.
             bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
             TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
             if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
