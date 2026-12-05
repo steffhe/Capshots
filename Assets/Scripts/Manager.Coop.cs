@@ -119,6 +119,7 @@ public partial class Manager
 
         if (OutbreakPhase == CoopPhase.Preparing)
         {
+            if (!CoopMigrationPaused && Runner.Tick.Raw % 40 == 0) TickBotUpgrades();
             if (!CoopDeadline.Expired(Runner) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
             if (LivingSurvivors() == 0) return;
             if (ExtractionStarted)
