@@ -64,6 +64,10 @@ Each discharge deals 25 damage to survivors and 40 to infected inside the marked
 
 The room graph and thirteen gate IDs are retained. Engineering and Crew offer complementary early upgrades; Overdrive moves to the Hub to make the shared mid-map route worthwhile. Cargo now has a Workshop, giving the eastern late-game branch the same upgrade access as the Biodome. Six low cover islands improve routes through the Hub, Labs, Biodome and Cargo. Optional anchors are redistributed away from upgrade prompts and breach points, including the recovery pickup and Reactor discharge. The containment device sits farther inside the Labs, while extraction has a dedicated east-side boarding zone distinct from the basic refill console. Main mission machinery has visible low-poly equipment housings, colour-coded floor interfaces, and sector route/utility markings. The room geometry, gate prices, quest IDs and power rules otherwise remain unchanged. Revised ambient light and lower fog density improve sightlines in dark areas without removing their emergency lighting. Objective markers use calmer motion and a smaller extraction beacon. Generator checks also enforce 3.5 m separation between optional anchors and same-deck spawn or upgrade positions.
 
+## Phase 12C navigation pass
+
+Lower tunnel floors now have distinct Engineering/Crew illuminated inlays and distance ticks. The inlays are non-colliding and do not change the traversable geometry. The traversal validator only marks cells actually supported by the floor footprint, instead of treating its radius-expanded broad phase as floor. Runtime infected spawn selection requires the authored deck and excludes occupied fallback and arena points. The grid remains an approximation of Unity's baked NavMesh; rendered and runtime traversal verification is still required.
+
 ## Files
 
 - `generate.py`: materials, door costs, the output and top-down preview.

@@ -175,6 +175,21 @@ public class QuestRulesTests
         Assert.IsTrue(QuestRules.EvacuationArrived(1, 1));
         Assert.IsTrue(QuestRules.EvacuationArrived(4, 4));
     }
+    [TestCase(InfectedKind.Standard, 1)]
+    [TestCase(InfectedKind.Rusher, 2)]
+    [TestCase(InfectedKind.Brute, 2)]
+    [TestCase(InfectedKind.Sentinel, 2)]
+    [TestCase(InfectedKind.Overloader, 2)]
+    [TestCase(InfectedKind.Corruptor, 2)]
+    [TestCase(InfectedKind.PatientZero, 3)]
+    [TestCase(InfectedKind.EnergyNode, 0)]
+    public void DeviceChargeRewardsThreatAndClampsAtGoal(InfectedKind kind, int gain)
+    {
+        Assert.AreEqual(gain, QuestRules.ChargeGain(kind));
+        Assert.AreEqual(gain, QuestRules.AddCharge(0, kind));
+        Assert.AreEqual(System.Math.Min(QuestRules.ChargeRequired, 24 + gain), QuestRules.AddCharge(24, kind));
+    }
+
     [Test]
     public void CalibrationChallengesHaveDistinctGoals()
     {

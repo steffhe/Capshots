@@ -65,7 +65,7 @@ public partial class Manager
         FacilityFundedThroughWave = OutbreakWave;
         if (CoopQuestWave || ExtractionStarted) return;
         int before = FacilityFund;
-        FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave));
+        FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave, OutbreakDifficulty));
         if (FacilityFund > before) RPC_FacilityFundAward(FacilityFund - before);
     }
 
@@ -80,7 +80,7 @@ public partial class Manager
     private bool plannedQuest;
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
-    public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
+    public bool CanReadyForCoop => IsCoop && !CoopMigrationPaused && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
         && !ExtractionStarted && !CoopQuestWave && !DedicatedReactor && !ReactorSquadNearby();
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
@@ -108,6 +108,77 @@ public partial class Manager
             Stats.Set(request.Key, stats);
         }
         pendingCoopReady.Clear();
+    }
+
+    private readonly Dictionary<PlayerRef, PlayerRef> pendingScrapDonations = new Dictionary<PlayerRef, PlayerRef>();
+    private const int ScrapDonation = 100;
+    public bool CanOpenSquadTools => IsCoop && Object != null && Object.IsValid && State == GameState.Playing && !CoopMigrationPaused;
+
+    public void OpenSquadTools()
+    {
+        if (!CanOpenSquadTools || MenuDialog.IsOpen) return;
+        var dialog = MenuDialog.Open("SQUAD COMMAND", "Share Scrap during preparation, or send an objective ping.", null,
+            UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
+        if (TryFacilityGuidance(Player.Local != null ? Player.Local.transform.position : Vector3.zero, out Vector3 target, out _))
+            UITheme.NewButton(dialog.Content, "PING CURRENT OBJECTIVE", UITheme.ButtonStyle.Secondary,
+                () => { SendContextPing(target, PingCategory.Objective); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        if (Player.Local != null)
+        {
+            Vector3 position = Player.Local.transform.position;
+            UITheme.NewButton(dialog.Content, "REQUEST ASSISTANCE HERE", UITheme.ButtonStyle.Secondary,
+                () => { SendContextPing(position, PingCategory.Assistance); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        }
+        if (coopAmmoStation.HasValue)
+            UITheme.NewButton(dialog.Content, "PING ENERGY REFILL", UITheme.ButtonStyle.Secondary,
+                () => { SendContextPing(coopAmmoStation.Value, PingCategory.Energy); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        UITheme.NewButton(dialog.Content, "OPEN PING WHEEL", UITheme.ButtonStyle.Primary,
+            () => { dialog.Close(); StartCoroutine(OpenPingWheelNextFrame()); }, UITheme.MenuBodySize, 48f);
+        if (CanReadyForCoop)
+            foreach (var entry in Stats)
+            {
+                PlayerRef recipient = entry.Key;
+                if (!recipient.IsRealPlayer || recipient == Runner.LocalPlayer || IsBotActor(recipient.PlayerId)) continue;
+                var button = UITheme.NewButton(dialog.Content, $"GIVE {ScrapDonation} SCRAP TO {TextRules.Escape(entry.Value.Username.ToString())}",
+                    UITheme.ButtonStyle.Secondary, () => { RPC_DonateScrap(recipient); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                button.interactable = LocalScrap >= ScrapDonation;
+            }
+    }
+
+    private System.Collections.IEnumerator OpenPingWheelNextFrame()
+    {
+        yield return null;
+        OpenPingWheel();
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_DonateScrap(PlayerRef recipient, RpcInfo info = default)
+    {
+        if (!CanReadyForCoop) return;
+        PlayerRef sender = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!sender.IsRealPlayer || !recipient.IsRealPlayer || sender == recipient || IsBotActor(sender.PlayerId) || IsBotActor(recipient.PlayerId)) return;
+        pendingScrapDonations[sender] = recipient;
+    }
+
+    private void ApplyScrapDonations()
+    {
+        foreach (var request in pendingScrapDonations)
+        {
+            if (!CanReadyForCoop || !Stats.TryGet(request.Key, out PlayerStats sender) || !Stats.TryGet(request.Value, out PlayerStats recipient)) continue;
+            Player body = Player.FindPlayer(request.Key);
+            if (body == null || body.IsDead || body.IsDowned || sender.Scrap < ScrapDonation || recipient.Scrap > int.MaxValue - ScrapDonation) continue;
+            sender.Scrap -= ScrapDonation; recipient.Scrap += ScrapDonation;
+            // Transfers do not count as newly earned Scrap.
+            Stats.Set(request.Key, sender); Stats.Set(request.Value, recipient);
+            RPC_ScrapDonated(request.Key, request.Value);
+        }
+        pendingScrapDonations.Clear();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ScrapDonated(PlayerRef sender, PlayerRef recipient)
+    {
+        if (Runner.LocalPlayer == sender || Runner.LocalPlayer == recipient)
+            ShowMessage($"{CoopName(sender)} SHARED {ScrapDonation} SCRAP WITH {CoopName(recipient)}");
     }
 
     private int CoopReadyCount(out int humans)
@@ -207,7 +278,8 @@ public partial class Manager
         }
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
-        if (CoopMigrationPaused) return;
+        if (CoopMigrationPaused) { pendingScrapDonations.Clear(); return; }
+        ApplyScrapDonations();
         TickCoopPower();
         TickCoopTraps();
         TickCoopQuest();
@@ -286,9 +358,11 @@ public partial class Manager
         // allowed to replenish a small group even if a surviving enemy is still elsewhere.
         if (ExtractionStarted && EncounterCanSpawn && extractionSpawnTimer.ExpiredOrNotRunning(Runner))
         {
-            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, EncounterReliability.ExtractionReinforcementSeconds);
+            float interval = FacilityBalanceEnabled ? FacilityBalance.ExtractionInterval(CoopSquadSize, OutbreakDifficulty) : EncounterReliability.ExtractionReinforcementSeconds;
+            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, interval);
             int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
-            int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), 2);
+            int burst = FacilityBalanceEnabled ? FacilityBalance.ExtractionBurst(CoopSquadSize) : 2;
+            int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), burst);
             for (int i = 0; i < reinforcementCount; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
@@ -420,6 +494,23 @@ public partial class Manager
         }
     }
 
+    private bool TrySpawnGround(Transform marker, out Vector3 ground)
+    {
+        ground = default;
+        if (marker == null) return false;
+        // Containment generator authors every spawn at floor + SPAWN_LIFT (1.2 m).
+        if (FacilityBalanceEnabled)
+            return BotNavigation.SnapOnDeck(marker.position - Vector3.up * 1.2f, 2f, 0.45f, out ground);
+        return BotNavigation.Snap(marker.position, 4f, out ground);
+    }
+
+    private static bool InfectedSpawnOccupied(Vector3 ground)
+    {
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && (enemy.transform.position - ground).sqrMagnitude < 1f) return true;
+        return false;
+    }
+
     private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true, bool fallback = false)
     {
         position = default;
@@ -430,31 +521,23 @@ public partial class Manager
         // Existing spawn markers, snapped to the same walkable mesh used by competitive bots.
         foreach (Transform point in InfectedSpawnPoints())
         {
-            if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
-            bool occupied = false;
-            foreach (InfectedDrone enemy in InfectedDrone.All)
-            {
-                if (enemy != null && !enemy.IsDead && (enemy.transform.position - ground).sqrMagnitude < 1f)
-                {
-                    occupied = true;
-                    break;
-                }
-            }
-            if (occupied) continue;
-            bool reachable = false, seen = false;
+            if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
+            // Cheap distance rejection first, then line of sight for the existing score.
             float nearest = float.MaxValue;
-            Vector3 body = ground + Vector3.up * 1.3f;
             foreach (Player player in Player.All)
             {
                 if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                 nearest = Mathf.Min(nearest, (player.transform.position - ground).sqrMagnitude);
-                if (!reachable)
-                    reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
-                if (!seen) seen = !Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore);
             }
             float min = fallback ? 2.5f : CoopRules.InfectedSpawnMinDistance;
-            if (!reachable || nearest < min * min) continue;
-            if (!fallback && focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
+            if (nearest == float.MaxValue || nearest < min * min) continue;
+            bool seen = false;
+            Vector3 body = ground + Vector3.up * 1.3f;
+            foreach (Player player in Player.All)
+            {
+                if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
+                if (!Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore)) { seen = true; break; }
+            }
             // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
@@ -462,6 +545,11 @@ public partial class Manager
             int candidateEntrance = BreachEntranceIndex(point);
             if (breach && candidateEntrance >= 0) score += BreachStageRules.Priority(EntranceStage[candidateEntrance]);
             if (score <= best) continue;
+            // A lower-scoring entrance cannot replace an already reachable winner.
+            // Only now pay for full NavMesh path searches; ties retain the original order.
+            if (!SpawnCanReachSurvivor(ground)) continue;
+            if (!fallback && focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value,
+                coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
             best = score;
             entrance = candidateEntrance;
             position = ground + Vector3.up * 0.1f;
@@ -473,20 +561,30 @@ public partial class Manager
         {
             foreach (Transform point in spawnPoints)
             {
-                if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
-                bool reachable = false, safe = true;
+                if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
+                bool safe = true;
                 foreach (Player player in Player.All)
                 {
                     if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                     if ((player.transform.position - ground).sqrMagnitude < 6.25f) { safe = false; break; }
-                    if (!reachable) reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
                 }
-                if (!safe || !reachable) continue;
+                if (!safe || !SpawnCanReachSurvivor(ground)) continue;
                 position = ground + Vector3.up * 0.1f;
                 return true;
             }
         }
         return found && (!breach || TryBreachEntrance(entrance));
+    }
+
+    private bool SpawnCanReachSurvivor(Vector3 ground)
+    {
+        foreach (Player player in Player.All)
+        {
+            if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
+            if (BotNavigation.FindPath(ground, player.transform.position,
+                coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete) return true;
+        }
+        return false;
     }
 
     private UnityEngine.AI.NavMeshPath coopSpawnPath; // Created on first use: Unity forbids NavMeshPath in field initializers.
@@ -612,8 +710,11 @@ public partial class Manager
     {
         if (body == null || !pendingCoopPlayerRestore.TryGetValue(player, out CoopPlayerCarry carry)) return;
         pendingCoopPlayerRestore.Remove(player);
+        body.RestoreHealthForMigration(carry.health, carry.repairUsed);
         if (carry.downed) body.RestoreDownedForMigration(carry.bleedOutLeft);
     }
+
+    private float nextCoopScoreRefresh;
 
     private void UpdateCoopHud()
     {
@@ -624,6 +725,21 @@ public partial class Manager
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
         ReconcileContainmentRewards(false);
+        if (Time.unscaledTime >= nextCoopScoreRefresh || announcedCoopPhase != OutbreakPhase || announcedCoopWave != OutbreakWave)
+        {
+            nextCoopScoreRefresh = Time.unscaledTime + 0.1f;
+            RefreshCoopScoreLabel();
+        }
+        if (announcedCoopPhase == OutbreakPhase && announcedCoopWave == OutbreakWave) return;
+        announcedCoopPhase = OutbreakPhase;
+        announcedCoopWave = OutbreakWave;
+        // Encounter cards and cues are presented by the local HUD's replicated-state observer.
+        // Keep the existing progression receipt path independent of presentation visibility.
+        if (OutbreakPhase == CoopPhase.Preparing) RecordCoopWave(OutbreakWave);
+    }
+
+    private void RefreshCoopScoreLabel()
+    {
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
@@ -644,12 +760,6 @@ public partial class Manager
             shownCoopLabel = label;
             RefreshScoreStrip();
         }
-        if (announcedCoopPhase == OutbreakPhase && announcedCoopWave == OutbreakWave) return;
-        announcedCoopPhase = OutbreakPhase;
-        announcedCoopWave = OutbreakWave;
-        // Encounter cards and cues are presented by the local HUD's replicated-state observer.
-        // Keep the existing progression receipt path independent of presentation visibility.
-        if (OutbreakPhase == CoopPhase.Preparing) RecordCoopWave(OutbreakWave);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -696,8 +806,11 @@ public partial class Manager
 
     private struct CoopPlayerCarry
     {
-        public bool downed;
+        public bool downed, repairUsed;
         public float bleedOutLeft;
+        public int health;
+        public Vector3 position;
+        public Quaternion rotation;
     }
 
     private void SaveCoop(MigrationCarry saved)
@@ -752,17 +865,18 @@ public partial class Manager
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
         {
-            if (player != null && !player.IsDead && !player.IsBot && player.Object != null && player.Object.IsValid)
+            if (player != null && !player.IsDead && player.Object != null && player.Object.IsValid)
             {
                 saved.coopSurvivors.Add(player.ActorId);
-                if (player.IsDowned)
+                saved.coopPlayers[player.ActorId] = new CoopPlayerCarry
                 {
-                    saved.coopPlayers[player.ActorId] = new CoopPlayerCarry
-                    {
-                        downed = true,
-                        bleedOutLeft = player.DownedTimeLeft,
-                    };
-                }
+                    downed = player.IsDowned,
+                    bleedOutLeft = player.DownedTimeLeft,
+                    health = player.Health,
+                    repairUsed = player.CoopRepairUsed,
+                    position = player.transform.position,
+                    rotation = player.transform.rotation,
+                };
             }
         }
         saved.infected = new List<InfectedCarry>();

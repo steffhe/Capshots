@@ -28,6 +28,7 @@ public static class BotNavigation
     private static AsyncOperation building;
     private static string builtScene;
     private static int agentTypeId;
+    private static readonly Vector3[] pathProbe = new Vector3[1];
 
     // What the mesh was built from, kept so it can be updated when scenery goes away (glass shot out)
     private static NavMeshData data;
@@ -175,6 +176,17 @@ public static class BotNavigation
         return true;
     }
 
+    // Authored spawn and objective anchors describe a specific deck. Sample close to that
+    // surface, never accept a neighbouring floor merely because it is inside a 3D radius.
+    public static bool SnapOnDeck(Vector3 floor, float maxDistance, float verticalTolerance, out Vector3 snapped)
+    {
+        snapped = floor;
+        if (!Snap(floor, maxDistance, out Vector3 candidate)) return false;
+        if (Mathf.Abs(candidate.y - floor.y) > verticalTolerance) return false;
+        snapped = candidate;
+        return true;
+    }
+
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
     // False if there's no navigation mesh yet or no way there. complete is false when there's no way
     // all the way there and the path only leads as close as the walkable area gets.
@@ -187,7 +199,7 @@ public static class BotNavigation
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
+        if (path.status == NavMeshPathStatus.PathInvalid || path.GetCornersNonAlloc(pathProbe) == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }

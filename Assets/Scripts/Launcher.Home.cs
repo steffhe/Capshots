@@ -512,6 +512,11 @@ public partial class Launcher
     {
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
+        if (screen == 0 && !starting && !MenuDialog.IsOpen && !OptionPicker.Showing)
+        {
+            string reconnect = NetworkSession.TakeAutoRejoin();
+            if (reconnect != null) { Rejoin(reconnect, automatic: true); return; }
+        }
 
         if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);

@@ -123,7 +123,8 @@ public partial class Manager
         if (!StationRules.IsValid((int)station.kind) || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (!PlayerNearObjective(player, station.position, StationRules.StationReach + CoopRules.ReachSlack)) return;
         if (!StationRules.CanBuy(stats.Mods, station.kind, stats.Scrap, PowerRestored)) return;
-        stats.Scrap -= StationRules.Cost(stats.Mods, station.kind);
+        int price = StationRules.Cost(stats.Mods, station.kind);
+        stats.Scrap -= price; stats.ScrapSpent += price;
         stats.Mods = StationRules.AddLevel(stats.Mods, station.kind);
         Stats.Set(player, stats);
         RPC_ModInstalled(player, index, (byte)StationRules.Level(stats.Mods, station.kind));
@@ -140,6 +141,7 @@ public partial class Manager
         if (body == null || body.IsDead || body.IsDowned
             || coopTraps[index].bounds.SqrDistance(body.transform.position) > reach * reach) return;
         stats.Scrap -= StationRules.TrapCost;
+        stats.ScrapSpent += StationRules.TrapCost;
         Stats.Set(player, stats);
         TrapBoostTicks.Set(index, TicksFor(StationRules.TrapBoostSeconds));
         RPC_TrapActivated(player, index);
@@ -354,7 +356,7 @@ public partial class Manager
         WarpFlash.Spawn(station.position, color, true);
         if (station.emblem != null) KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
         string tier = $"{definition.Name} {level}/{definition.MaxLevel}";
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false);
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon((int)station.kind, true));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {tier}");
     }
 
@@ -416,8 +418,12 @@ public partial class Manager
             if (station.emblem.gameObject.activeSelf != lit) station.emblem.gameObject.SetActive(lit);
             if (!lit) continue;
             int level = StationRules.Level(mods, station.kind);
-            station.emblem.Rotate(Vector3.up, (60f + 40f * level) * Time.deltaTime, Space.World);
-            station.emblem.position = station.emblemRest + Vector3.up * (0.08f * Mathf.Sin(Time.time * 2f + (int)station.kind));
+            if (HudFeedback.DecorativeMotion && GameSettings.HudAnimations)
+            {
+                station.emblem.Rotate(Vector3.up, (60f + 40f * level) * Time.deltaTime, Space.World);
+                station.emblem.position = station.emblemRest + Vector3.up * (0.08f * Mathf.Sin(Time.time * 2f + (int)station.kind));
+            }
+            else station.emblem.position = station.emblemRest;
             station.emblem.localScale = Vector3.one * (0.32f + 0.06f * level);
         }
         if (text != null || !able || me == null) return text;
@@ -449,9 +455,10 @@ public partial class Manager
             int cost = StationRules.Cost(mods, kind);
             if (level >= definition.MaxLevel) return $"{definition.Name}  ·  FULLY INSTALLED";
             if (definition.NeedsPower && !powered) return $"{definition.Name}  ·  RESTORE REACTOR POWER";
-            if (scrap < cost) return $"{definition.Name} {level + 1}/{definition.MaxLevel}  ·  {cost} SCRAP NEEDED";
+            string upgrade = $"{definition.Name}  {level} → {level + 1}/{definition.MaxLevel}";
+            if (scrap < cost) return $"{upgrade}  ·  {cost} SCRAP NEEDED";
             promptStationReady = true;
-            return $"{InteractKey()}  INSTALL {definition.Name} {level + 1}/{definition.MaxLevel}  ·  {cost} SCRAP";
+            return $"{InteractKey()}  {upgrade}  ·  {cost} SCRAP\n{definition.Description}";
         }
 
         float reach = StationRules.TrapReach;
@@ -485,7 +492,8 @@ public partial class Manager
             {
                 ModDefinition definition = StationRules.Definition(promptStation.kind);
                 int mods = Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Mods : 0;
-                return $"INSTALL {definition.Name}  ·  {StationRules.Cost(mods, promptStation.kind)} SCRAP";
+                int level = StationRules.Level(mods, promptStation.kind);
+                return $"INSTALL {definition.Name} {level} → {level + 1}/{definition.MaxLevel}  ·  {StationRules.Cost(mods, promptStation.kind)} SCRAP";
             }
             if (promptTrap != null && promptTrapReady) return $"ACTIVATE ARC TRAP  ·  {StationRules.TrapCost} SCRAP";
             return null;

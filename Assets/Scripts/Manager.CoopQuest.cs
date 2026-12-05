@@ -94,7 +94,9 @@ public partial class Manager
     private int questDevicePoint = -1, questDecoderPoint = -1, questExtractionPoint = -1;
     private readonly Dictionary<PlayerRef, byte> pendingQuestRequests = new Dictionary<PlayerRef, byte>();
     private int promptQuest = -1;
-    private Text questTracker, questLoadout;
+    private Text questTracker, questLoadout, questHeading, questStage;
+    private Image[] questStageSegments;
+    private const int QuestStageCount = 8;
     private Transform questCoreVisual;
     private MaterialPropertyBlock questBlock;
 
@@ -387,9 +389,10 @@ public partial class Manager
         if (QuestRules.CanCharge(QuestCalibrated, QuestCharge) && kind != InfectedKind.EnergyNode
             && NearObjective(position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
         {
-            QuestCharge++;
+            int before = QuestCharge;
+            QuestCharge = QuestRules.AddCharge(QuestCharge, kind);
             if (QuestCharge >= QuestRules.ChargeRequired) RPC_QuestEvent((byte)QuestEvent.Charged, 0, PlayerRef.None);
-            else if (QuestCharge % 5 == 0) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
+            else if (QuestCharge / 5 > before / 5) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
         }
         if (!PowerRestored || !QuestRules.IsSpecial(kind) || QuestCoreDropped || QuestCores >= QuestRules.CoreCount) return;
         int roll = (int)(unchecked((uint)(Runner.Tick.Raw * 7919 + QuestCores * 104729 + Mathf.RoundToInt(position.x * 13f + position.z * 7f))) % 100u);
@@ -554,7 +557,7 @@ public partial class Manager
                 ShowMessage("THE SQUAD IS IN THE VAULT  /  PATIENT ZERO AWAKENS", PopupQueue.Kind.Urgent);
                 break;
             case QuestEvent.EvacuationCalled:
-                GameSfx.Play2D(GameSfx.Alert, 0.65f);
+                // The encounter card handles the transition cue; retain the explicit travel instruction.
                 ShowFacilityPa("EMERGENCY EVACUATION / RETURN TO THE LANDING BAY WITHIN 90 SECONDS");
                 break;
             case QuestEvent.EvacuationExpired:
@@ -642,7 +645,7 @@ public partial class Manager
             case QuestPointKind.Device:
                 return QuestRules.AllCalibrated(QuestCalibrated)
                     ? QuestCharge >= QuestRules.ChargeRequired ? "CONTAINMENT DEVICE  ·  CHARGED"
-                    : $"CONTAINMENT DEVICE  ·  {QuestCharge}/{QuestRules.ChargeRequired}  ·  ELIMINATE INFECTED NEARBY"
+                    : $"CONTAINMENT DEVICE  ·  {QuestCharge}/{QuestRules.ChargeRequired}  ·  ELIMINATE INFECTED NEARBY / SPECIALS CHARGE FASTER"
                     : "CONTAINMENT DEVICE  ·  OFFLINE";
             case QuestPointKind.Decoder:
                 if (QuestDecoded) return "OBSERVATORY RECEIVER  ·  PATIENT ZERO: CONTAINMENT VAULT";
@@ -766,61 +769,99 @@ public partial class Manager
             Quaternion.Euler(45f, time * 120f, 45f));
     }
 
-    // The objective in the corner, once the operation has been discovered (power, or a log found)
+    // Persistent mission card: distinguish the overall operation, current task and actionable detail.
     private void UpdateQuestTracker()
     {
         bool show = HasQuest && coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy;
         if (questTracker == null)
         {
             if (!show) return;
-            // A combat panel above the teammates: the operation's name in its colour over the objective
+            const float width = UITheme.HudClusterWidth, height = 146f;
             Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Quest Tracker", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
-            const float width = UITheme.HudClusterWidth, height = 102f;
             UITheme.Place(panel.rectTransform, new Vector2(0f, 0.5f),
                 new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
-            Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
+            Image rail = UITheme.NewImage("Mission accent", panel.transform, UITheme.Warning, 2f);
+            UITheme.Place(rail.rectTransform, new Vector2(0f, 1f), new Vector2(0f, -10f), new Vector2(4f, height - 20f));
+            Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleLeft);
             UITheme.SetFont(kicker, UITheme.FontRole.Data);
-            UITheme.Place(kicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(UITheme.HudInnerWidth, 18f));
+            UITheme.Place(kicker.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -9f), new Vector2(width - 98f, 18f));
             FitHudText(kicker, 10);
-            questTracker = UITheme.CreateHudLabel(panel.transform, "Objective", "", UITheme.HudLabelSize - 2, UITheme.HudText, TextAnchor.UpperLeft);
-            UITheme.SetFont(questTracker, UITheme.FontRole.Data);
-            questTracker.horizontalOverflow = HorizontalWrapMode.Wrap;
-            questTracker.verticalOverflow = VerticalWrapMode.Truncate;
-            questTracker.resizeTextForBestFit = true;
-            questTracker.resizeTextMinSize = 12;
-            questTracker.resizeTextMaxSize = UITheme.HudLabelSize - 2;
-            UITheme.Place(questTracker.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 31f), new Vector2(UITheme.HudInnerWidth, 35f));
+            questStage = UITheme.CreateHudLabel(panel.transform, "Stage", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleRight);
+            UITheme.SetFont(questStage, UITheme.FontRole.Data);
+            UITheme.Place(questStage.rectTransform, new Vector2(1f, 1f), new Vector2(-12f, -9f), new Vector2(72f, 18f));
+            FitHudText(questStage, 10);
+            questHeading = UITheme.CreateHudLabel(panel.transform, "Task", "", UITheme.HudLabelSize + 3, UITheme.HudText, TextAnchor.MiddleLeft);
+            UITheme.SetFont(questHeading, UITheme.FontRole.Display);
+            UITheme.Place(questHeading.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -29f), new Vector2(width - 28f, 29f));
+            FitHudText(questHeading, 15);
+            questTracker = UITheme.CreateHudLabel(panel.transform, "Instruction", "", UITheme.HudLabelSize - 2, UITheme.HudText, TextAnchor.UpperLeft);
+            UITheme.SetFont(questTracker, UITheme.FontRole.Body);
+            FitHudText(questTracker, 12);
+            UITheme.Place(questTracker.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -62f), new Vector2(width - 28f, 44f));
+            questStageSegments = new Image[QuestStageCount];
+            float segmentWidth = (width - 28f - (QuestStageCount - 1) * 4f) / QuestStageCount;
+            for (int n = 0; n < QuestStageCount; n++)
+            {
+                Image segment = UITheme.NewImage("Mission step " + (n + 1), panel.transform, UITheme.HudTrack, 2f);
+                UITheme.Place(segment.rectTransform, new Vector2(0f, 1f),
+                    new Vector2(14f + n * (segmentWidth + 4f), -110f), new Vector2(segmentWidth, 5f));
+                questStageSegments[n] = segment;
+            }
             questLoadout = UITheme.CreateHudLabel(panel.transform, "Loadout", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
             UITheme.SetFont(questLoadout, UITheme.FontRole.Data);
             FitHudText(questLoadout, 10);
-            UITheme.Place(questLoadout.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(UITheme.HudInnerWidth, 20f));
+            UITheme.Place(questLoadout.rectTransform, new Vector2(0f, 0f), new Vector2(14f, 7f), new Vector2(width - 28f, 19f));
         }
         GameObject trackerPanel = questTracker.transform.parent.gameObject;
         if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
         if (!show) return;
-        string objective;
-        switch (CurrentQuestStep)
+        QuestStep step = CurrentQuestStep;
+        int completed = Mathf.Clamp((int)step, 0, QuestStageCount);
+        string stage = step == QuestStep.Complete ? "COMPLETE" : $"{completed + 1:00}/{QuestStageCount:00}";
+        string heading, objective;
+        switch (step)
         {
             case QuestStep.RestorePower:
-                objective = ReactorFault != 0 ? $"REACTOR FAULT / RESTART COOLANT TERMINAL {ReactorFault}"
-                    : ReactorAssaultActive ? $"REACTOR BREACH / DEFEND CONSOLE {ReactorDefenseSecondsRemaining}s"
+                heading = "RESTORE POWER";
+                objective = ReactorFault != 0 ? $"Restart coolant terminal {ReactorFault}."
+                    : ReactorAssaultActive ? $"Defend reactor console · {ReactorDefenseSecondsRemaining}s"
                     : CoolingTerminalsActivated != RequiredCoolingMask
-                        ? $"RESTORE POWER  ·  COOLANT {QuestRules.Count(CoolingTerminalsActivated)}/{RequiredCoolingTerminals}"
-                        : "REACTOR READY / START DEFENSE DURING PREPARATION";
+                        ? $"Activate coolant terminals · {QuestRules.Count(CoolingTerminalsActivated)}/{RequiredCoolingTerminals}"
+                        : "Start reactor defense during preparation.";
                 break;
             case QuestStep.RecoverLogs:
+                heading = "RECOVER RESEARCH";
+                objective = $"Research logs · {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}"; break;
             case QuestStep.CollectCores:
-                objective = $"FIND RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORRUPTED CORES {QuestCores}/{QuestRules.CoreCount}"; break;
-            case QuestStep.Calibrate: objective = ActiveCalibration != 0 ? CalibrationStatus() : $"CALIBRATE RESEARCH TERMINALS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}"; break;
-            case QuestStep.ChargeDevice: objective = $"CHARGE THE LABS' CONTAINMENT DEVICE {QuestCharge}/{QuestRules.ChargeRequired}"; break;
-            case QuestStep.DecodeTransmission: objective = "DECODE THE TRANSMISSION IN THE OBSERVATORY"; break;
-            case QuestStep.OpenVault: objective = "OPEN THE CONTAINMENT VAULT"; break;
+                heading = "COLLECT CORES";
+                objective = (QuestCoreDropped ? "Collect the dropped core" : "Eliminate special infected") + $" · {QuestCores}/{QuestRules.CoreCount}"; break;
+            case QuestStep.Calibrate:
+                heading = "CALIBRATE TERMINALS";
+                objective = ActiveCalibration != 0 ? CalibrationStatus() : $"Research terminals · {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}"; break;
+            case QuestStep.ChargeDevice:
+                heading = "CHARGE THE DEVICE";
+                objective = $"Eliminate infected near the Labs device · {QuestCharge}/{QuestRules.ChargeRequired}"; break;
+            case QuestStep.DecodeTransmission:
+                heading = "DECODE TRANSMISSION";
+                objective = "Use the Observatory receiver."; break;
+            case QuestStep.OpenVault:
+                heading = "UNLOCK THE VAULT";
+                objective = "Open the containment gate."; break;
             case QuestStep.DefeatPatientZero:
-                objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "DEFEAT PATIENT ZERO" : "ENTER THE VAULT TOGETHER DURING A PREPARATION"; break;
-            default: objective = ExtractionStarted ? ExtractionStatus() : "REQUEST EVAC IN VAULT OR LANDING BAY / SURVIVAL OPTIONAL"; break;
+                heading = "DEFEAT PATIENT ZERO";
+                objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "Follow boss phase instructions." : "Enter the Vault together during preparation."; break;
+            default:
+                heading = ExtractionStarted ? "EXTRACTION" : "CONTAINMENT RESTORED";
+                objective = ExtractionStarted ? ExtractionStatus() : "Request evacuation or continue surviving."; break;
         }
-        string text = objective;
-        if (questTracker.text != text) questTracker.text = text;
+        if (questStage.text != stage) questStage.text = stage;
+        if (questHeading.text != heading) questHeading.text = heading;
+        if (questTracker.text != objective) questTracker.text = objective;
+        for (int n = 0; n < questStageSegments.Length; n++)
+        {
+            Color color = n < completed ? UITheme.HudAccent : n == completed ? UITheme.Warning : UITheme.HudTrack;
+            if (questStageSegments[n].color != color) questStageSegments[n].color = color;
+        }
         int mods = 0, tiers = 0;
         if (Stats.TryGet(Runner.LocalPlayer, out PlayerStats localStats))
         {

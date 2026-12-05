@@ -90,7 +90,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
         Blend(zone, powered, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
         Animate(powered);
-        PlayAmbience(zone, powered);
+        PlayAmbience(zone, powered, stage, blackout, coop && manager.FacilityEvacuating);
         if (coop) Announce(manager, powered);
     }
 
@@ -160,10 +160,14 @@ public class ContainmentAtmosphere : MonoBehaviour
     }
 
     // Two looping sources: the area's loop fades in on one while the last area's fades out on the other
-    private void PlayAmbience(int zone, bool powered)
+    private void PlayAmbience(int zone, bool powered, int stage, bool blackout, bool evacuating)
     {
         AudioClip want = zone >= 0 ? zoneSounds[zone] : null;
+        // Keep the environmental bed subordinate to combat and PA cues; make later corruption
+        // and blackout perceptibly different without adding another looping AudioSource.
         float level = AmbienceVolume * (zone >= 0 && zones[zone].dark && !powered ? DarkVolume : 1f);
+        level *= evacuating ? 0.45f : blackout ? 0.65f : 1f;
+        float pitch = Mathf.Clamp(1f - stage * 0.045f - (blackout ? 0.08f : 0f), 0.8f, 1f);
         if (ambience[activeSource].clip != want)
         {
             activeSource = 1 - activeSource;
@@ -182,6 +186,7 @@ public class ContainmentAtmosphere : MonoBehaviour
             AudioSource source = ambience[i];
             float target = i == activeSource && source.clip != null ? level : 0f;
             source.volume = Mathf.MoveTowards(source.volume, target, step);
+            source.pitch = Mathf.MoveTowards(source.pitch, pitch, Time.deltaTime * 0.15f);
             if (i != activeSource && source.volume <= 0f && source.isPlaying) source.Stop();
         }
     }
@@ -209,7 +214,6 @@ public class ContainmentAtmosphere : MonoBehaviour
             manager.OutbreakHasFinalWave ? manager.OutbreakFinalWave : 0, WaveRules.BossInterval);
         if (InfectedRules.IsBossWave(next) && !(manager.OutbreakHasFinalWave && next == manager.OutbreakFinalWave))
             message = AtmosphereRules.BossWarning(InfectedRules.BossVariantFor(next, manager.OutbreakFinalWave == WaveRules.FacilityFinalWave, false));
-        GameSfx.Play2D(GameSfx.PaChime, 0.45f);
-        manager.ShowFacilityPa(message);
+        manager.ShowFacilityPa(message, routine: true);
     }
 }

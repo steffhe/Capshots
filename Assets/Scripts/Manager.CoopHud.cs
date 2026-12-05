@@ -70,16 +70,36 @@ public partial class Manager
     private string paText;
     private float paStarted = -1f;
     private float paJitter;
+    private bool paRoutine;
+    private int paRoutineWave;
+    private int paShownCharacters = -1;
+    private string paShownCursor;
 
     // Everyone, from ContainmentAtmosphere: the PA speaks (the same message again while it shows is ignored)
-    public void ShowFacilityPa(string message)
+    public void ShowFacilityPa(string message, bool routine = false)
     {
+        if (string.IsNullOrEmpty(message) || matchEnded || CoopMigrationPaused) return;
         if (coopHudLayer == null && !BuildCoopHud()) return;
-        if (paStarted >= 0f && paText == message) return;
+        if (routine && (OutbreakPhase != CoopPhase.Preparing || ExtractionStarted
+            || DedicatedReactor || CoopQuestWave || (CoopDeadline.RemainingTime(Runner) ?? 0f) <= 5f)) return;
+        // Routine advice must never replace an urgent facility message.
+        if (paStarted >= 0f && (paText == message || (routine && !paRoutine))) return;
+        paRoutine = routine;
+        paRoutineWave = OutbreakWave;
         paText = message;
+        paShownCharacters = -1;
+        paShownCursor = null;
         paStarted = Time.unscaledTime;
         paBanner.gameObject.SetActive(true);
+        if (routine) GameSfx.Play2D(GameSfx.PaChime, 0.22f);
         UpdatePaBanner();
+    }
+
+    private void ClearFacilityPa()
+    {
+        paStarted = -1f;
+        paJitter = 0f;
+        if (paBanner != null) paBanner.gameObject.SetActive(false);
     }
 
     // An announcement card with the warning accent: a blinking speaker light and FACILITY PA over the
@@ -115,25 +135,32 @@ public partial class Manager
     private void UpdatePaBanner()
     {
         if (paBanner == null || paStarted < 0f) return;
-        float t = Time.unscaledTime - paStarted;
-        float total = paText.Length / PaTypeRate + PaHoldSeconds;
-        if (t > total + PaFadeSeconds)
+        if (CoopMigrationPaused || (paRoutine && (OutbreakPhase != CoopPhase.Preparing
+            || paRoutineWave != OutbreakWave || ExtractionStarted || DedicatedReactor || CoopQuestWave
+            || (CoopDeadline.RemainingTime(Runner) ?? 0f) <= 5f)))
         {
-            paStarted = -1f;
-            paBanner.gameObject.SetActive(false);
+            ClearFacilityPa();
             return;
         }
-        int shown = Mathf.Clamp(Mathf.FloorToInt((t - 0.3f) * PaTypeRate), 0, paText.Length);
-        bool typing = shown < paText.Length;
-        string cursor = typing || Mathf.Repeat(t, 0.9f) < 0.45f ? "_" : " ";
-        string text = paText.Substring(0, shown) + (t < total ? cursor : "");
-        if (paMessage.text != text) paMessage.text = text;
-        float alpha = Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((total + PaFadeSeconds - t) / PaFadeSeconds);
-        bool motion = HudFeedback.DecorativeMotion;
-        if (motion && Mathf.PerlinNoise(t * 7f, 0.3f) > 0.8f) alpha *= 0.6f;
-        paGroup.alpha = alpha;
-        paLight.color = new Color(UITheme.Warning.r, UITheme.Warning.g, UITheme.Warning.b, Mathf.Repeat(t, 0.8f) < 0.4f || !motion ? 1f : 0.25f);
-        paJitter = motion && Mathf.PerlinNoise(0.7f, t * 11f) > 0.9f ? Random.Range(-2f, 2f) : 0f;
+        float t = Time.unscaledTime - paStarted;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        float total = (motion ? paText.Length / PaTypeRate : 0f) + PaHoldSeconds;
+        if (t > total + PaFadeSeconds)
+        {
+            ClearFacilityPa();
+            return;
+        }
+        int shown = motion ? Mathf.Clamp(Mathf.FloorToInt((t - 0.3f) * PaTypeRate), 0, paText.Length) : paText.Length;
+        string cursor = motion && t < total && (shown < paText.Length || Mathf.Repeat(t, 0.9f) < 0.45f) ? "_" : "";
+        if (shown != paShownCharacters || cursor != paShownCursor)
+        {
+            paShownCharacters = shown;
+            paShownCursor = cursor;
+            paMessage.text = paText.Substring(0, shown) + cursor;
+        }
+        paGroup.alpha = motion ? Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((total + PaFadeSeconds - t) / PaFadeSeconds) : 1f;
+        paLight.color = UITheme.Warning;
+        paJitter = 0f;
     }
 
     // A single-line label that shrinks (down to min) rather than spilling out of its panel
@@ -149,6 +176,74 @@ public partial class Manager
     // Stacks the boss panel and the PA card under the score strip, below its goal line as actually drawn
     private readonly Vector3[] goalCorners = new Vector3[4];
     private float placedCoopClearance;
+
+    private RectTransform effectsPanel;
+    private Text effectsDetail;
+    private readonly System.Text.StringBuilder effectsText = new System.Text.StringBuilder(256);
+
+    private void UpdateActiveEffects()
+    {
+        Player body = Player.Local != null ? Player.Local : Player.FindPlayer(spectating);
+        effectsText.Clear();
+        void Add(string text)
+        {
+            if (effectsText.Length > 0) effectsText.Append('\n');
+            effectsText.Append(text);
+        }
+        if (body != null && !body.IsDead && body.Object != null && body.Object.IsValid)
+        {
+            if (CoopRules.Level(body.Upgrades, CoopUpgrade.EmergencyRepair) > 0)
+                Add(body.CoopRepairUsed ? "EMERGENCY REPAIR / USED" : "EMERGENCY REPAIR / READY");
+            if (CoopRules.Level(body.Upgrades, CoopUpgrade.LastStand) > 0)
+            {
+                bool active = false;
+                foreach (Player ally in Player.All)
+                    if (ally != null && ally != body && ally.IsDowned) { active = true; break; }
+                if (active) Add("LAST STAND / +35% DAMAGE");
+            }
+            int charge = StationRules.OverchargeTier(body.Mods);
+            if (charge > 0) Add($"WEAPON OVERCHARGE / TIER {charge}");
+            if (HasQuest)
+            {
+                for (int i = 0; i < facilityUtilities.Count; i++)
+                {
+                    var utility = facilityUtilities[i];
+                    if (!FacilityAccessible(utility.door) || (utility.position - body.transform.position).sqrMagnitude > 144f) continue;
+                    int active = FacilityActive[i], cooldown = FacilityCooldown[i];
+                    if (active <= 0 && cooldown <= 0) continue;
+                    string time = Mathf.CeilToInt((active > 0 ? active : cooldown) * Runner.DeltaTime) + "s";
+                    Add(FacilityRules.Name((FacilityUtility)i) + (active > 0 ? " / ACTIVE " : " / COOLDOWN ") + time);
+                }
+                for (int i = 0; i < coopTraps.Count && i < MaxCoopTraps; i++)
+                {
+                    if (coopTraps[i].bounds.SqrDistance(body.transform.position) > 144f) continue;
+                    int active = TrapBoostTicks[i], cooldown = TrapCooldownTicks[i];
+                    if (active > 0 || cooldown > 0) Add("ARC TRAP / " + (active > 0 ? "ACTIVE " : "COOLDOWN ") + Mathf.CeilToInt((active > 0 ? active : cooldown) * Runner.DeltaTime) + "s");
+                }
+            }
+        }
+        bool show = effectsText.Length > 0;
+        if (effectsPanel == null && show)
+        {
+            Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Active effects", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
+            effectsPanel = panel.rectTransform;
+            Text heading = UITheme.CreateHudLabel(effectsPanel, "Heading", "ACTIVE SYSTEMS", UITheme.HudCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+            UITheme.Place(heading.rectTransform, new Vector2(0,1), new Vector2(12,-6), new Vector2(TeammateRowWidth - 24,18));
+            effectsDetail = UITheme.CreateHudLabel(effectsPanel, "Effects", "", 15, UITheme.HudText, TextAnchor.UpperLeft);
+            effectsDetail.horizontalOverflow = HorizontalWrapMode.Wrap;
+            effectsDetail.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+        if (effectsPanel == null) return;
+        if (effectsPanel.gameObject.activeSelf != show) effectsPanel.gameObject.SetActive(show);
+        if (!show) return;
+        string detail = effectsText.ToString();
+        if (effectsDetail.text != detail) effectsDetail.text = detail;
+        int lines = 1;
+        for (int i = 0; i < detail.Length; i++) if (detail[i] == '\n') lines++;
+        float height = 30f + Mathf.Min(lines, 6) * 19f;
+        UITheme.Place(effectsPanel, new Vector2(0f,.5f), new Vector2(UITheme.HudMargin, -34f - height * .5f), new Vector2(TeammateRowWidth,height));
+        UITheme.Place(effectsDetail.rectTransform, new Vector2(0,1), new Vector2(12,-26), new Vector2(TeammateRowWidth-24,height-30));
+    }
 
     private void LayoutCoopColumn()
     {
@@ -201,6 +296,9 @@ public partial class Manager
         }
     }
 
+    // Numeric summaries do not need the render frame rate. World-space markers, input,
+    // countdown audio and encounter transitions remain on their existing per-frame path.
+    private float nextCoopSummaryRefresh;
     private void UpdateCoopHudPanels()
     {
         if (!IsCoop || Object == null || !Object.IsValid) return;
@@ -209,20 +307,29 @@ public partial class Manager
         if (coopHudLayer.gameObject.activeSelf != show) coopHudLayer.gameObject.SetActive(show);
         if (!show)
         {
+            ClearFacilityPa();
             if (runJournal != null) runJournal.Close();
+            if (pingWheel != null) pingWheel.Close();
+            pingPressedAt = -1f;
             if (facilityDialog != null) facilityDialog.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
             if (bossIntro != null) bossIntro.gameObject.SetActive(false);
             if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
             encounterPresentationSeen = false;
             lastCountdownSecond = -1;
+            nextCoopSummaryRefresh = 0f;
             return;
         }
-        UpdateBossBar();
+        if (Time.unscaledTime >= nextCoopSummaryRefresh)
+        {
+            nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
+            UpdateBossBar();
+            UpdateTeammates();
+            UpdateActiveEffects();
+        }
         UpdateEncounterPresentation();
         UpdateBossIntro();
         UpdateEncounterStatus();
-        UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
@@ -265,7 +372,6 @@ public partial class Manager
     private Bounds facilityBounds;
     private Text facilityMapStatus;
     private Image facilityObjectiveDot;
-    private bool trackFacilityObjective;
     private RectTransform facilityWaypoint;
     private Image facilityWaypointArrow;
     private Text facilityWaypointText;
@@ -357,8 +463,8 @@ public partial class Manager
     public void OpenFacilityMap()
     {
         if (!CanOpenFacilityMap || facilityDialog != null || MenuDialog.IsOpen) return;
-        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "TACTICAL NETWORK  /  SELECT ELEVATION", trackFacilityObjective ? "STOP TRACKING" : "TRACK OBJECTIVE",
-            UITheme.ButtonStyle.Primary, () => { trackFacilityObjective = !trackFacilityObjective; }, "CLOSE", null, 850f);
+        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "TACTICAL NETWORK  /  OBJECTIVE TRACKING ACTIVE  /  SELECT ELEVATION", "CLOSE",
+            UITheme.ButtonStyle.Primary, () => { }, null, null, 850f);
         facilityDeck = Player.Local != null ? HudRules.DeckAt(Player.Local.transform.position.y) : HudRules.FacilityDeck.Ground;
         RectTransform deckTabs = UITheme.NewRect("Elevation selector", facilityDialog.Content);
         UITheme.Columns(deckTabs.gameObject, UITheme.Space3);
@@ -449,7 +555,63 @@ public partial class Manager
         RefreshFacilityMap();
     }
 
-    // Guidance is optional and local. Quest discovery remains unchanged until the player enables tracking.
+    // Always-on primary mission guidance, derived locally from replicated quest state.
+    // Sector graph follows the authored Containment doors; prefer already-open routes.
+    private static readonly string[] GuidanceSectors = { "landing", "workshop", "crew", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault" };
+    private static readonly int[,] GuidanceEdges = { {0,1,1}, {0,2,2}, {1,3,3}, {2,3,3}, {3,4,4}, {3,5,5}, {4,6,6}, {5,7,7}, {6,8,8}, {7,8,13}, {3,8,12}, {1,4,10}, {2,5,11}, {8,9,9} };
+    private readonly int[] guidanceCosts = new int[10], guidancePrevious = new int[10], guidanceGate = new int[10];
+    private readonly bool[] guidanceVisited = new bool[10];
+
+    private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
+    {
+        if (!TryFacilityObjective(from, out target, out label)) return false;
+        int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
+        int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
+        if (start < 0 || end < 0 || start == end) return true;
+        for (int i = 0; i < GuidanceSectors.Length; i++)
+        { guidanceCosts[i] = int.MaxValue; guidancePrevious[i] = -1; guidanceVisited[i] = false; }
+        guidanceCosts[start] = 0;
+        for (int iteration = 0; iteration < GuidanceSectors.Length; iteration++)
+        {
+            int current = -1;
+            for (int i = 0; i < GuidanceSectors.Length; i++)
+                if (!guidanceVisited[i] && guidanceCosts[i] != int.MaxValue && (current < 0 || guidanceCosts[i] < guidanceCosts[current])) current = i;
+            if (current < 0 || current == end) break;
+            guidanceVisited[current] = true;
+            for (int i = 0; i < GuidanceEdges.GetLength(0); i++)
+            {
+                int a = GuidanceEdges[i,0], b = GuidanceEdges[i,1], gate = GuidanceEdges[i,2];
+                int next = a == current ? b : b == current ? a : -1;
+                if (next < 0 || guidanceVisited[next]) continue;
+                bool open = CoopRules.IsDoorOpen(OpenDoors, gate);
+                if (!open && ((!PowerRestored && (gate == 6 || gate == 7 || gate == 10 || gate == 11 || gate == 12)) || (gate == 9 && !VaultUnsealed))) continue;
+                int cost = guidanceCosts[current] + (open ? 1 : 20);
+                if (cost >= guidanceCosts[next]) continue;
+                guidanceCosts[next] = cost; guidancePrevious[next] = current; guidanceGate[next] = gate;
+            }
+        }
+        if (guidancePrevious[end] < 0) return true;
+        int locked = 0;
+        for (int node = end; node != start && guidancePrevious[node] >= 0; node = guidancePrevious[node])
+            if (!CoopRules.IsDoorOpen(OpenDoors, guidanceGate[node])) locked = guidanceGate[node];
+        if (locked == 0) return true;
+        CoopMapDoor nearest = null;
+        float distance = float.MaxValue;
+        foreach (var door in coopDoors)
+        {
+            if (door.id != locked || !door.ForSale) continue;
+            float d = door.bounds.SqrDistance(from);
+            if (d >= distance) continue;
+            distance = d; nearest = door;
+        }
+        if (nearest != null)
+        {
+            target = new Vector3(nearest.bounds.center.x, nearest.bounds.min.y, nearest.bounds.center.z);
+            label = $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
+        }
+        return true;
+    }
+
     private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
     {
         target = default; label = "";
@@ -466,8 +628,20 @@ public partial class Manager
             case QuestStep.RecoverLogs:
                 return NearestFacilityQuestPoint(questLogPoints, QuestLogs, from, "RESEARCH LOG", out target, out label);
             case QuestStep.CollectCores:
-                if (!QuestCoreDropped) { label = "ELIMINATE SPECIAL INFECTED"; return false; }
-                target = QuestCorePosition; label = "CORRUPTED CORE"; return true;
+                if (QuestCoreDropped) { target = QuestCorePosition; label = "COLLECT CORRUPTED CORE"; return true; }
+                // Until a core drops, guide the squad to a living eligible carrier rather than
+                // inventing a fixed destination. The tracker retains the instruction between spawns.
+                label = "ELIMINATE SPECIAL INFECTED";
+                float nearest = float.MaxValue;
+                foreach (InfectedDrone enemy in InfectedDrone.All)
+                {
+                    if (enemy == null || enemy.IsDead || !QuestRules.IsSpecial(enemy.Kind)) continue;
+                    float distance = (enemy.transform.position - from).sqrMagnitude;
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    target = enemy.transform.position;
+                }
+                return nearest < float.MaxValue;
             case QuestStep.Calibrate:
                 if (TryCalibrationPosition(out target)) { label = QuestRules.CalibrationName(ActiveCalibration - 1); return true; }
                 return NearestFacilityQuestPoint(questCalibrationPoints, QuestCalibrated, from, "CALIBRATION TERMINAL", out target, out label);
@@ -534,7 +708,7 @@ public partial class Manager
         for (int i = 0; i < facilityEntranceMarks.Count; i++)
         {
             var entry = coopInfectedSpawns[i];
-            facilityEntranceMarks[i].gameObject.SetActive(OnFacilityDeck(entry.point.position) && CoopRules.IsDoorOpen(OpenDoors, entry.door));
+            facilityEntranceMarks[i].gameObject.SetActive(OnFacilityDeck(entry.point.position - Vector3.up * 1.2f) && CoopRules.IsDoorOpen(OpenDoors, entry.door));
             facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
         }
         for (int i = 0; i < facilityUtilityMarks.Count; i++)
@@ -565,14 +739,13 @@ public partial class Manager
         }
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
-        bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
-        bool tracking = trackFacilityObjective || ExtractionStarted;
-        facilityObjectiveDot.gameObject.SetActive(objective && tracking && OnFacilityDeck(target));
+        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label);
+        facilityObjectiveDot.gameObject.SetActive(objective && OnFacilityDeck(target));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
         string sector = FacilitySectorAt(from);
         facilityDeckStatus.text = HudRules.DeckName(facilityDeck) + " DECK  /  YOU: " + HudRules.DeckName(HudRules.DeckAt(from.y))
             + (sector == "" ? "" : "  ·  " + FacilitySectorName(sector));
-        string destination = tracking ? label + (objective ? " / " + HudRules.DeckName(HudRules.DeckAt(target.y)) : "") : "OBJECTIVE TRACKING OFF";
+        string destination = string.IsNullOrEmpty(label) ? "FOLLOW MISSION TRACKER" : label + (objective ? " / " + HudRules.DeckName(HudRules.DeckAt(target.y)) : "");
         facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  WAVE " + OutbreakWave
             + $"  ·  FUND {FacilityFund}  ·  SCRAP {LocalScrap}\n" + destination;
     }
@@ -587,7 +760,7 @@ public partial class Manager
         Camera cam = CoopViewCamera();
         UpdateFacilityContractWaypoint(cam);
         Vector3 target = default; string label = "";
-        bool show = (trackFacilityObjective || ExtractionStarted) && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
+        bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
         if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
         if (facilityWaypoint == null)
         {
@@ -604,7 +777,8 @@ public partial class Manager
         PlaceMarker(coopHudLayer, facilityWaypoint, facilityWaypointArrow, cam, target + Vector3.up, 90f, 28f);
         float dy = target.y - cam.transform.position.y;
         string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
-        facilityWaypointText.text = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
+        string guidance = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
+        if (facilityWaypointText.text != guidance) facilityWaypointText.text = guidance;
     }
 
     private void UpdateFacilityContractWaypoint(Camera cam)
@@ -651,7 +825,7 @@ public partial class Manager
         if (downedMarkers == null) BuildDownedMarkers();
         Player me = Player.Local;
         Camera cam = CoopViewCamera();
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+        float pulse = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0.5f + 0.5f * Mathf.Sin(Time.time * 6f) : 0f;
         int used = 0;
         if (cam != null)
         {
@@ -850,7 +1024,7 @@ public partial class Manager
         encounterIntroDuration = duration;
         encounterIntroPriority = priority;
         bossIntroAt = Time.unscaledTime;
-        bossIntroGroup.alpha = HudFeedback.DecorativeMotion ? 0f : 1f;
+        bossIntroGroup.alpha = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0f : 1f;
         bossIntro.gameObject.SetActive(true);
         if (sound != null) GameSfx.Play2D(sound, 0.32f);
     }
@@ -866,9 +1040,10 @@ public partial class Manager
             return;
         }
         float enter = Mathf.Clamp01(elapsed / 0.22f);
-        bossIntroGroup.alpha = HudFeedback.DecorativeMotion
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        bossIntroGroup.alpha = motion
             ? enter * Mathf.Clamp01((encounterIntroDuration - elapsed) / 0.5f) : 1f;
-        bossIntro.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+        bossIntro.localScale = Vector3.one * (motion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
     }
 
     // Read edges of replicated state. A newly joined or migrated client starts from the current
@@ -898,8 +1073,12 @@ public partial class Manager
                             PowerRestored ? "POWERED ROUTES AND EQUIPMENT AVAILABLE" : "REGROUP AND RETRY THE REACTOR CONSOLE",
                             PowerRestored ? UITheme.HudAccent : UITheme.Warning, 3f, 2);
                     else if (wave > 0)
-                        ShowEncounterIntro("OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
-                            "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE", UITheme.HudAccent, 3f, 1, GameSfx.TeamCapture);
+                    {
+                        bool milestone = (OutbreakEndless || QuestComplete) && wave >= 30 && wave % 10 == 0 && ContainmentClearedWave >= wave;
+                        ShowEncounterIntro(milestone ? "OUTBREAK / ENDLESS MILESTONE" : "OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
+                            milestone ? "SQUAD SURVIVAL MILESTONE  /  KEEP THE STREAK ALIVE" : "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE",
+                            milestone ? UITheme.Capshot : UITheme.HudAccent, milestone ? 4f : 3f, milestone ? 2 : 1, GameSfx.TeamCapture);
+                    }
                     else
                         ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
                             "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
@@ -1015,7 +1194,7 @@ public partial class Manager
         bool extraction = HasQuest && ExtractionStarted && (preparing || OutbreakPhase == CoopPhase.WaveActive);
         float remaining = preparing ? Mathf.Max(0f, CoopDeadline.RemainingTime(Runner) ?? 0f) : 0f;
         int seconds = Mathf.CeilToInt(remaining);
-        bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0 && seconds <= 5;
+        bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0;
         bool show = !CoopMigrationPaused && (extraction || countdown);
         if (!show)
         {
@@ -1059,14 +1238,22 @@ public partial class Manager
                 detail = $"SQUAD READY {ready}/{humans}  /  FINAL PREPARATIONS";
             }
             else detail = "FINAL PREPARATIONS  /  HOLD YOUR POSITION";
-            progress = remaining / 5f;
+            progress = remaining / Mathf.Max(1f, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
+            if (seconds > 5 && !DedicatedReactor && !CoopQuestWave)
+            {
+                int next = OutbreakWave + 1;
+                if (InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
+                if (LocalUpgradeAvailable) detail += "  /  UPGRADE READY";
+                Weapon weapon = Player.Local != null ? Player.Local.OwnWeapon : null;
+                if (weapon != null && weapon.Object != null && weapon.Object.IsValid) detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
+            }
             if (seconds <= 3) accent = UITheme.Danger;
-            if (lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
+            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
                 GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
             lastCountdownSecond = seconds;
         }
         // Avoid stacking a routine intro above a critical countdown/evacuation status.
-        if (bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
+        if ((extraction || seconds <= 5) && bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
             bossIntro.gameObject.SetActive(false);
         if (encounterStatusTitle.text != title) encounterStatusTitle.text = title;
         if (encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
@@ -1088,7 +1275,7 @@ public partial class Manager
         if (bossBar.gameObject.activeSelf != show) bossBar.gameObject.SetActive(show);
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
-        bossFill.anchorMax = new Vector2(fraction, 1f);
+        if (!Mathf.Approximately(bossFill.anchorMax.x, fraction)) bossFill.anchorMax = new Vector2(fraction, 1f);
         Color accent = AtmosphereRules.BossAccent(boss.Variant);
         if (bossFillImage != null) bossFillImage.color = accent;
         bossLabel.color = accent;
@@ -1124,9 +1311,10 @@ public partial class Manager
     private void UpdateTeammates()
     {
         teammates.Clear();
-        foreach (PlayerRef player in StatsKeys())
+        // This is read-only, so there is no need for StatsKeys' defensive allocation.
+        foreach (var entry in Stats)
         {
-            if (player != Runner.LocalPlayer) teammates.Add(player);
+            if (entry.Key != Runner.LocalPlayer) teammates.Add(entry.Key);
         }
         teammates.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
         for (int i = 0; i < teammateRows.Length; i++)
@@ -1158,10 +1346,13 @@ public partial class Manager
             else
             {
                 fraction = Mathf.Clamp01((float)body.currentHealth / Mathf.Max(1, body.MaxHealthNow));
-                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S";
+                Weapon weapon = body.OwnWeapon;
+                string form = weapon != null && weapon.CurrentGun != null ? weapon.CurrentGun.gunName : "";
+                string shortForm = form == "Machine Gun" ? "MG" : form == "Sniper Rifle" ? "SR" : form == "Shotgun" ? "SG" : form == "Pistol" ? "PI" : "";
+                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S" + (shortForm.Length > 0 ? " · " + shortForm : "");
                 color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
             }
-            row.fill.anchorMax = new Vector2(fraction, 1f);
+            if (!Mathf.Approximately(row.fill.anchorMax.x, fraction)) row.fill.anchorMax = new Vector2(fraction, 1f);
             if (row.fillImage.color != color) row.fillImage.color = color;
             if (row.status.text != status) row.status.text = status;
             if (row.status.color != color) row.status.color = color;

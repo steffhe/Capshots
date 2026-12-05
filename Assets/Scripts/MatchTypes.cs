@@ -31,6 +31,8 @@ public class PlayerInfo
     public byte freePicks;
     public short revives, downs;
     public int scrapEarned;
+    public int mods;
+    public int damageDealt, scrapSpent, doorScrap;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {
@@ -79,6 +81,7 @@ public struct PlayerStats : INetworkStruct
     public int Mods;
     // Transient per-preparation readiness; reset on new waves and host migration.
     public NetworkBool CoopReady;
+    public int DamageDealt, ScrapSpent, DoorScrap;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

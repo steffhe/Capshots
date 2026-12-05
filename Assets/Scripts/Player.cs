@@ -626,7 +626,7 @@ public class Player : NetworkBehaviour, IDamageTarget
                 UpdateReviveTarget(input.Buttons.IsSet(InputButton.Snatch));
             else ReviveTargetActor = -1;
             if (ProtectionTimer.Expired(Runner)) ProtectionTimer = TickTimer.None;
-            RegenerateHealth();
+            if (manager == null || !manager.CoopMigrationPaused) RegenerateHealth();
             if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending)
                 ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
             CheckFellOut();
@@ -729,6 +729,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             if (player.CanReachRevive(this))
             {
                 float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades) * StationRules.ReviveTimeScale(player.Mods);
+                if (CoopRules.Level(player.Upgrades, CoopUpgrade.FieldMedic) > 0 && StationRules.Level(player.Mods, CoopMod.Reboot) > 0) seconds *= 0.95f;
                 if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
                 reviveSeconds = seconds;
                 reviver = player.Owner;
@@ -793,6 +794,15 @@ public class Player : NetworkBehaviour, IDamageTarget
         bleedingOut = true;
         TakeDamage(1, Owner, "Bleed Out", false);
         bleedingOut = false;
+    }
+
+    internal bool CoopRepairUsed => RepairUsed;
+
+    internal void RestoreHealthForMigration(int health, bool repairUsed)
+    {
+        if (!HasStateAuthority) return;
+        Health = Mathf.Clamp(health, 1, MaxHealthNow);
+        RepairUsed = repairUsed;
     }
 
     internal void RestoreDownedForMigration(float bleedOutLeft)

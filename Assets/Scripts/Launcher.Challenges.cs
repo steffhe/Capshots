@@ -141,20 +141,22 @@ public partial class Launcher
         rejoinButton = HomeCard(anchor, ref index, "Rejoin Match", $"Connection lost  ·  back into {code}", UITheme.ButtonStyle.Secondary, () => Rejoin(code), HomeCardHeight, UITheme.MenuHeadingSize, true);
     }
 
-    private async void Rejoin(string code)
+    private async void Rejoin(string code, bool automatic = false)
     {
         if (starting) return;
         starting = true;
-        NetworkSession.ClearRejoin();
         if (rejoinButton != null) rejoinButton.gameObject.SetActive(false);
         PrepareProfile();
-        LoadingScreen.Show("REJOINING " + code);
+        LoadingScreen.Show((automatic ? "RECONNECTING TO OUTBREAK " : "REJOINING ") + code);
         Fusion.StartGameResult result = await NetworkSession.JoinByCode(code);
         starting = false;
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't rejoin {code}: {result.ShutdownReason}");
-            LoadingScreen.Fail(result.ShutdownReason == Fusion.ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "THAT MATCH HAS ENDED");
+            if (NetworkSession.PendingRejoin != null && rejoinButton != null)
+                rejoinButton.gameObject.SetActive(true);
+            LoadingScreen.Fail(automatic ? "RECONNECT FAILED / RETRY FROM MENU" :
+                result.ShutdownReason == Fusion.ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULD NOT REJOIN MATCH");
         }
     }
 }
