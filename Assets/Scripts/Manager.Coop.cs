@@ -13,9 +13,13 @@ public partial class Manager
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
     internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
     public CoopDifficulty OutbreakDifficulty { get; private set; }
+    public WaveEncounter OutbreakEncounter => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+        ? InfectedRules.EncounterFor(OutbreakWave, OutbreakRunSeed, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopPoweredWave, CoopQuestWave)
+        : WaveEncounter.None;
+    public BossVariant OutbreakBossVariant => InfectedRules.BossVariantFor(OutbreakWave, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopQuestWave);
     // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
     public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
-        ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed) : WaveModifier.None;
+        ? (OutbreakEncounter != WaveEncounter.None ? WaveModifier.None : InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed)) : WaveModifier.None;
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
     // The standard run's length on this map (WaveRules.FinalWaveFor, from the room's map)
@@ -28,7 +32,7 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
     public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
-        && !ExtractionStarted && !CoopQuestWave;
+        && !ExtractionStarted && !CoopQuestWave && !ReactorSquadNearby();
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
     public void ToggleCoopReady()
@@ -219,6 +223,9 @@ public partial class Manager
                 }
                 return;
             }
+            // Keep a local Reactor defense alive after the ordinary wave's enemies are exhausted.
+            // Leaving the Reactor permits normal preparation rather than trapping the squad in combat.
+            if (ReactorSquadNearby()) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
             CoopQuestWave = false;
@@ -231,8 +238,8 @@ public partial class Manager
             return;
         }
         if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
-        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty));
-        int count = InfectedRules.SpawnCount(InfectedToSpawn, InfectedAlive, OutbreakDifficulty);
+        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty) * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f));
+        int count = InfectedRules.SpawnCount(InfectedToSpawn, InfectedAlive, OutbreakDifficulty, OutbreakEncounter);
         List<InfectedKind> composition = CoopWaveComposition();
         for (int i = 0; i < count; i++)
         {
@@ -243,7 +250,7 @@ public partial class Manager
             if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position)) break;
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
-                : kind == InfectedKind.PatientZero ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
+                : kind == InfectedKind.PatientZero ? Mathf.RoundToInt(InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(OutbreakBossVariant))
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier);
             if (!SpawnInfected(kind, position, health, questBoss)) break;
             InfectedSpawnIndex++;
@@ -258,10 +265,11 @@ public partial class Manager
         {
             plannedWave = OutbreakWave;
             plannedQuest = CoopQuestWave;
+            WaveEncounter encounter = InfectedRules.EncounterFor(OutbreakWave, OutbreakRunSeed, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopPoweredWave, CoopQuestWave);
             coopWavePlan = CoopQuestWave
                 ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave, OutbreakRunSeed)
                 : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
-                    InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed), OutbreakRunSeed);
+                    encounter != WaveEncounter.None ? WaveModifier.None : InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed), OutbreakRunSeed, encounter);
         }
         return coopWavePlan;
     }
@@ -284,7 +292,7 @@ public partial class Manager
             if (kind == InfectedKind.PatientZero)
             {
                 infected.ArmorPlates = InfectedRules.BossArmorPlates;
-                infected.PlateHealth = InfectedRules.BossPlateHealth(health);
+                infected.PlateHealth = Mathf.Max(1, Mathf.RoundToInt(InfectedRules.BossPlateHealth(health) * InfectedRules.BossVariantPlateScale(questBoss ? BossVariant.PatientZero : OutbreakBossVariant)));
                 infected.QuestBoss = questBoss;
                 infected.BossPhase = (byte)(questBoss ? 1 : 0);
             }
@@ -323,7 +331,7 @@ public partial class Manager
         }
     }
 
-    private bool TryInfectedSpawn(out Vector3 position)
+    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null)
     {
         position = default;
         float best = float.MinValue;
@@ -355,9 +363,11 @@ public partial class Manager
             }
             float min = CoopRules.InfectedSpawnMinDistance;
             if (!reachable || nearest < min * min) continue;
+            if (focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
             // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
+            if (focus.HasValue) score -= Vector3.Distance(ground, focus.Value) * 2f;
             if (score <= best) continue;
             best = score;
             position = ground + Vector3.up * 0.1f;
@@ -378,7 +388,7 @@ public partial class Manager
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
-        if (kind == InfectedKind.PatientZero) BossDefeated();
+        if (kind == InfectedKind.PatientZero) BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
         if (questBoss) QuestBossDefeated();
         else QuestInfectedKilled(kind, position);
         if (!Stats.ContainsKey(attacker)) return;
@@ -498,7 +508,7 @@ public partial class Manager
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
-                + (OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
+                + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
         if (CanReadyForCoop)
@@ -518,8 +528,9 @@ public partial class Manager
         if (OutbreakPhase == CoopPhase.WaveActive)
         {
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
+            else if (OutbreakEncounter != WaveEncounter.None) ShowMessage($"WAVE {OutbreakWave} / {InfectedRules.EncounterName(OutbreakEncounter)} / {InfectedRules.EncounterBlurb(OutbreakEncounter)}", PopupQueue.Kind.Urgent);
             else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
-                ? $"BOSS WAVE {OutbreakWave} / PATIENT ZERO IS COMING"
+                ? $"BOSS WAVE {OutbreakWave} / {InfectedRules.BossName(OutbreakBossVariant)} INCOMING"
                 : OutbreakModifier != WaveModifier.None
                     ? $"WAVE {OutbreakWave} / {InfectedRules.ModifierName(OutbreakModifier)} / {InfectedRules.ModifierBlurb(OutbreakModifier)}"
                     : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
@@ -598,6 +609,10 @@ public partial class Manager
         saved.coopCoolingTerminals = CoolingTerminalsActivated;
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
         saved.coopPowerDefenseTicks = PowerDefenseTicks;
+        saved.reactorFault = ReactorFault;
+        saved.reactorFaultsResolved = ReactorFaultsResolved;
+        saved.reactorReinforcements = ReactorReinforcements;
+        saved.reactorReinforcementLeft = ReactorReinforcementTimer.RemainingTime(Runner) ?? 0f;
         saved.coopPowerRestored = CoopPowerRestored;
         SaveCoopTraps(saved);
         SaveCoopQuest(saved);
@@ -659,6 +674,10 @@ public partial class Manager
         CoolingTerminalsActivated = saved.coopCoolingTerminals;
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
         PowerDefenseTicks = saved.coopPowerDefenseTicks;
+        ReactorFault = saved.reactorFault;
+        ReactorFaultsResolved = saved.reactorFaultsResolved;
+        ReactorReinforcements = saved.reactorReinforcements;
+        ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, saved.reactorReinforcementLeft);
         CoopPowerRestored = saved.coopPowerRestored;
         RestoreCoopTraps(saved);
         RestoreCoopQuest(saved);
