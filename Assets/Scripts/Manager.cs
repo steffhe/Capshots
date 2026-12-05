@@ -473,6 +473,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.revives = s.Revives;
             p.downs = s.Downs;
             p.scrapEarned = s.ScrapEarned;
+            p.mods = s.Mods;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));
@@ -543,6 +544,18 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (State != GameState.Ending) Stats.Remove(player);
         if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
+        pendingCoopPlayerRestore.Remove(player);
+        pendingCoopReady.Remove(player);
+        pendingCoopUpgradePicks.Remove(player);
+        pendingDoorRequests.Remove(player);
+        pendingPowerRequests.Remove(player);
+        pendingAmmoRequests.Remove(player);
+        pendingBarricades.Remove(player);
+        pendingQuestRequests.Remove(player);
+        pendingStationRequests.Remove(player);
+        pendingTrapRequests.Remove(player);
+        facilityRequests.Remove(player);
+        secretRequests.Remove(player);
         NetworkObject body;
         if (Runner.TryGetPlayerObject(player, out body) && body != null) Runner.Despawn(body);
         // A bot takes their place in an active match.

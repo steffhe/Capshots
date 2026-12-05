@@ -75,6 +75,20 @@ public partial class Manager
             return;
         }
 
+        if (IsCoop && pendingCoopPlayerRestore.TryGetValue(player, out CoopPlayerCarry restore))
+        {
+            // Use the replicated survivor pose rather than sending the squad back to the Landing Bay.
+            // Restore only live snapshots and reject positions already below the kill plane.
+            if (restore.position.y > killHeight && float.IsFinite(restore.position.x)
+                && float.IsFinite(restore.position.y) && float.IsFinite(restore.position.z))
+            {
+                if (IsBot(player))
+                    Runner.Spawn(playerPrefabObject, restore.position, restore.rotation, PlayerRef.None,
+                        (_, obj) => obj.GetComponent<Player>().BotId = player);
+                else Runner.Spawn(playerPrefabObject, restore.position, restore.rotation, player);
+                return;
+            }
+        }
         Transform spawn = InRange ? RangeSpawn(IsBot(player)) : ChooseSpawnPoint(player);
         if (IsBot(player)) SpawnBot(player, spawn);
         else Runner.Spawn(playerPrefabObject, spawn.position, spawn.rotation, player);

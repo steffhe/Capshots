@@ -31,6 +31,7 @@ public class PlayerInfo
     public byte freePicks;
     public short revives, downs;
     public int scrapEarned;
+    public int mods;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {

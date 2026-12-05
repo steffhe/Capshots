@@ -80,7 +80,7 @@ public partial class Manager
     private bool plannedQuest;
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
-    public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
+    public bool CanReadyForCoop => IsCoop && !CoopMigrationPaused && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
         && !ExtractionStarted && !CoopQuestWave && !DedicatedReactor && !ReactorSquadNearby();
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
@@ -612,6 +612,7 @@ public partial class Manager
     {
         if (body == null || !pendingCoopPlayerRestore.TryGetValue(player, out CoopPlayerCarry carry)) return;
         pendingCoopPlayerRestore.Remove(player);
+        body.RestoreHealthForMigration(carry.health, carry.repairUsed);
         if (carry.downed) body.RestoreDownedForMigration(carry.bleedOutLeft);
     }
 
@@ -696,8 +697,11 @@ public partial class Manager
 
     private struct CoopPlayerCarry
     {
-        public bool downed;
+        public bool downed, repairUsed;
         public float bleedOutLeft;
+        public int health;
+        public Vector3 position;
+        public Quaternion rotation;
     }
 
     private void SaveCoop(MigrationCarry saved)
@@ -752,17 +756,18 @@ public partial class Manager
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
         foreach (Player player in Player.All)
         {
-            if (player != null && !player.IsDead && !player.IsBot && player.Object != null && player.Object.IsValid)
+            if (player != null && !player.IsDead && player.Object != null && player.Object.IsValid)
             {
                 saved.coopSurvivors.Add(player.ActorId);
-                if (player.IsDowned)
+                saved.coopPlayers[player.ActorId] = new CoopPlayerCarry
                 {
-                    saved.coopPlayers[player.ActorId] = new CoopPlayerCarry
-                    {
-                        downed = true,
-                        bleedOutLeft = player.DownedTimeLeft,
-                    };
-                }
+                    downed = player.IsDowned,
+                    bleedOutLeft = player.DownedTimeLeft,
+                    health = player.Health,
+                    repairUsed = player.CoopRepairUsed,
+                    position = player.transform.position,
+                    rotation = player.transform.rotation,
+                };
             }
         }
         saved.infected = new List<InfectedCarry>();

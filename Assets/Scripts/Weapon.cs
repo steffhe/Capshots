@@ -259,7 +259,7 @@ public class Weapon : NetworkBehaviour
 
         // Guns stay quiet during deployment and after the match.
         Manager manager = Manager.Instance;
-        if (manager != null && (manager.Deploying || manager.Ending))
+        if (manager != null && (manager.Deploying || manager.Ending || manager.CoopMigrationPaused))
         {
             Aiming = false;
             AimStartTick = 0;
