@@ -179,7 +179,7 @@ public partial class Manager
     }
 
     // Patient Zero is down: everyone in the run gets a free upgrade pick
-    private void BossDefeated()
+    private void BossDefeated(BossVariant variant)
     {
         foreach (PlayerRef player in StatsKeys())
         {
@@ -187,7 +187,7 @@ public partial class Manager
             stats.FreePicks = (byte)Mathf.Min(255, stats.FreePicks + 1);
             Stats.Set(player, stats);
         }
-        RPC_BossDefeated();
+        RPC_BossDefeated((byte)variant);
     }
 
     internal void EmergencyRepaired(PlayerRef player)
@@ -253,9 +253,9 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_BossDefeated()
+    private void RPC_BossDefeated(byte variant)
     {
-        ShowMessage($"{InfectedRules.BossName(OutbreakBossVariant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
+        ShowMessage($"{InfectedRules.BossName((BossVariant)variant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
         if (!InRange && Stats.ContainsKey(Runner.LocalPlayer))
         {
             Profile.outbreak.bossesDefeated++;

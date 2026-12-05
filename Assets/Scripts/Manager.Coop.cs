@@ -32,7 +32,7 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
     public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
-        && !ExtractionStarted && !CoopQuestWave && !ReactorAssaultActive;
+        && !ExtractionStarted && !CoopQuestWave && !ReactorSquadNearby();
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
     public void ToggleCoopReady()
@@ -388,7 +388,7 @@ public partial class Manager
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
-        if (kind == InfectedKind.PatientZero) BossDefeated();
+        if (kind == InfectedKind.PatientZero) BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
         if (questBoss) QuestBossDefeated();
         else QuestInfectedKilled(kind, position);
         if (!Stats.ContainsKey(attacker)) return;

@@ -289,12 +289,18 @@ public static class InfectedRules
         int roll = SeededRoll(0, seed, wave, 731);
         if (roll >= 55) return WaveEncounter.None;
         int tier = wave + (powered ? PoweredUnlockWaves : 0);
-        var candidates = new List<WaveEncounter> { WaveEncounter.Breach, WaveEncounter.HuntingParty };
-        if (powered) candidates.Add(WaveEncounter.Blackout);
-        if (tier >= Definition(InfectedKind.Brute).UnlockWave) candidates.Add(WaveEncounter.HeavyAssault);
-        if (tier >= Definition(InfectedKind.Overloader).UnlockWave) candidates.Add(WaveEncounter.ChainReaction);
-        if (tier >= Definition(InfectedKind.Corruptor).UnlockWave) candidates.Add(WaveEncounter.CorruptionSurge);
-        return candidates[SeededRoll(0, seed, wave, 732) % candidates.Count];
+        // This is also read by enemy simulation and presentation; avoid allocating a list per query.
+        int mask = (1 << (int)WaveEncounter.Breach) | (1 << (int)WaveEncounter.HuntingParty);
+        if (powered) mask |= 1 << (int)WaveEncounter.Blackout;
+        if (tier >= Definition(InfectedKind.Brute).UnlockWave) mask |= 1 << (int)WaveEncounter.HeavyAssault;
+        if (tier >= Definition(InfectedKind.Overloader).UnlockWave) mask |= 1 << (int)WaveEncounter.ChainReaction;
+        if (tier >= Definition(InfectedKind.Corruptor).UnlockWave) mask |= 1 << (int)WaveEncounter.CorruptionSurge;
+        int count = 0;
+        for (int i = 1; i <= (int)WaveEncounter.CorruptionSurge; i++) if ((mask & (1 << i)) != 0) count++;
+        int pick = SeededRoll(0, seed, wave, 732) % count;
+        for (int i = 1; i <= (int)WaveEncounter.CorruptionSurge; i++)
+            if ((mask & (1 << i)) != 0 && pick-- == 0) return (WaveEncounter)i;
+        return WaveEncounter.None;
     }
 
     public static string EncounterName(WaveEncounter encounter)

@@ -18,7 +18,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     public static readonly List<InfectedDrone> All = new List<InfectedDrone>();
     private static Material attackWarningMaterial;
     // Per kind: body plates, body cracks, head plates, head cracks (null when a kind has none)
-    private static readonly Dictionary<InfectedKind, Mesh[]> armorMeshes = new Dictionary<InfectedKind, Mesh[]>();
+    private static readonly Dictionary<int, Mesh[]> armorMeshes = new Dictionary<int, Mesh[]>();
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -830,7 +830,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void BuildCorruptedArmor(Color accent)
     {
         if (shell == null || head == null) return;
-        if (!armorMeshes.TryGetValue(Kind, out Mesh[] meshes) || meshes[0] == null)
+        int armorKey = (int)Kind * 4 + (int)Variant;
+        if (!armorMeshes.TryGetValue(armorKey, out Mesh[] meshes) || meshes[0] == null)
         {
             // Head parts are built round the head's centre so they turn with it (InfectedLook twitches it)
             var plates = new List<CombineInstance>();
@@ -864,7 +865,29 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 {
                     AddArmorPart(plates, body + new Vector3(side * 0.32f, 0.30f, 0f),
                         new Vector3(0.22f, 0.32f, 0.44f), new Vector3(0f, 0f, -side * 16f));
-                    AddArmorPart(headPlates, face + new Vector3(side * 0.14f, 0.30f, 0f),
+                    // Different silhouettes, with no additional colliders or hitboxes.
+                    if (Variant == BossVariant.Warden)
+                    {
+                        AddArmorPart(plates, body + new Vector3(side * 0.59f, 0.18f, 0.03f),
+                            new Vector3(0.27f, 0.48f, 0.65f), new Vector3(0f, side * 12f, -side * 12f));
+                        AddArmorPart(cracks, body + new Vector3(side * 0.63f, 0.22f, 0.36f),
+                            new Vector3(0.12f, 0.15f, 0.035f), Vector3.zero);
+                    }
+                    else if (Variant == BossVariant.Overseer)
+                    {
+                        AddArmorPart(plates, body + new Vector3(side * 0.48f, 0.50f, -0.10f),
+                            new Vector3(0.13f, 0.78f, 0.18f), new Vector3(0f, 0f, -side * 12f));
+                        AddArmorPart(cracks, body + new Vector3(side * 0.48f, 0.50f, 0.005f),
+                            new Vector3(0.04f, 0.61f, 0.035f), new Vector3(0f, 0f, -side * 12f));
+                    }
+                    else if (Variant == BossVariant.HiveMind)
+                    {
+                        AddArmorPart(headPlates, face + new Vector3(side * 0.35f, 0.35f, -0.12f),
+                            new Vector3(0.10f, 0.48f, 0.10f), new Vector3(0f, 0f, -side * 35f));
+                        AddArmorPart(headCracks, face + new Vector3(side * 0.48f, 0.55f, -0.12f),
+                            new Vector3(0.16f, 0.16f, 0.16f), new Vector3(45f, 45f, 0f));
+                    }
+                    else AddArmorPart(headPlates, face + new Vector3(side * 0.14f, 0.30f, 0f),
                         new Vector3(0.06f, 0.26f, 0.06f), new Vector3(0f, 0f, -side * 22f));
                     AddArmorPart(cracks, body + new Vector3(0f, 0.05f, side * 0.30f),
                         new Vector3(0.18f, 0.18f, 0.02f), new Vector3(0f, 0f, 45f));
@@ -896,7 +919,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 MergeArmorParts("Infected Armor", plates), MergeArmorParts("Corruption Cracks", cracks),
                 MergeArmorParts("Infected Head Armor", headPlates), MergeArmorParts("Head Corruption Cracks", headCracks),
             };
-            armorMeshes[Kind] = meshes;
+            armorMeshes[armorKey] = meshes;
         }
 
         Material graphite = GunParts.MaterialOf(GunDesign.Finish.Graphite);
