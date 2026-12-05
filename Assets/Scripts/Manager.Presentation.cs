@@ -67,8 +67,15 @@ public partial class Manager
     // is hit, so it never sits over a fight.
     private IEnumerator IntroBanner()
     {
+        int initialCombat = FeedbackUI.CombatEvents;
         yield return new WaitForSecondsRealtime(0.8f);
+        if (state == GameState.Ending || FeedbackUI.CombatEvents != initialCombat)
+        {
+            introRoutine = null;
+            yield break;
+        }
 
+        bool facility = IsCoop && HasQuest;
         string goal;
         if (IsCoop) goal = OutbreakEndless ? "ENDLESS: SURVIVE AS LONG AS YOU CAN" : $"SURVIVE {OutbreakFinalWave} WAVES TOGETHER";
         else if (IsGunGame) goal = $"{GunGameRules.KillsPerStep} KILLS WITH EACH GUN FORM, THEN SNATCH OR SHOVE A KILL TO WIN";
@@ -81,25 +88,48 @@ public partial class Manager
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
         if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
 
-        RectTransform root = BuildMapIntro(LoadingScreen.ModeName((int)mode), CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);
+        string heading = LoadingScreen.ModeName((int)mode);
+        if (IsCoop)
+        {
+            heading = "OUTBREAK  /  " + OutbreakDifficulty.ToString().ToUpperInvariant() + (OutbreakEndless ? "  /  ENDLESS" : "");
+            if (facility)
+            {
+                heading = "OPERATION: PATIENT ZERO  /  " + OutbreakDifficulty.ToString().ToUpperInvariant() + (OutbreakEndless ? "  /  ENDLESS" : "");
+                goal = PowerRestored ? "REGROUP WITH THE SQUAD" : "LANDING BAY  /  RESTORE FACILITY POWER";
+                rules = "SECURE ROUTES  ·  UPGRADE YOUR DRONE  ·  SURVIVE TOGETHER";
+            }
+        }
+        RectTransform root = BuildMapIntro(heading, CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);
+        if (facility)
+        {
+            line.color = UITheme.Warning;
+            content.Find("Mode").GetComponent<Text>().color = UITheme.Warning;
+            GameSfx.Play2D(GameSfx.PaChime, 0.25f);
+        }
         group.alpha = 0f;
 
         // Fade in with the text rising and the accent line growing, hold, fade out
         int combat = FeedbackUI.CombatEvents;
         bool motion = HudFeedback.DecorativeMotion;
-        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.5f)
+        for (float t = 0f; t < 1f && FeedbackUI.CombatEvents == combat && state != GameState.Ending; t += Time.unscaledDeltaTime / 0.5f)
         {
             float e = Mathf.SmoothStep(0f, 1f, t);
             group.alpha = e;
             content.anchoredPosition = new Vector2(0f, motion ? -20f * (1f - e) : 0f);
-            line.rectTransform.sizeDelta = new Vector2(UITheme.AnnounceAccentSize.x * e, UITheme.AnnounceAccentSize.y);
+            line.rectTransform.sizeDelta = new Vector2(UITheme.AnnounceAccentSize.x * (motion ? e : 1f), UITheme.AnnounceAccentSize.y);
             yield return null;
+        }
+        if (FeedbackUI.CombatEvents != combat || state == GameState.Ending)
+        {
+            Destroy(root.gameObject);
+            introRoutine = null;
+            yield break;
         }
         group.alpha = 1f;
         content.anchoredPosition = Vector2.zero;
         line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
 
-        for (float t = 0f; t < 3.5f && FeedbackUI.CombatEvents == combat; t += Time.unscaledDeltaTime) yield return null;
+        for (float t = 0f; t < 3.5f && FeedbackUI.CombatEvents == combat && state != GameState.Ending; t += Time.unscaledDeltaTime) yield return null;
         float fade = FeedbackUI.CombatEvents == combat ? 0.6f : 0.25f;
         for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / fade)
         {
@@ -146,19 +176,21 @@ public partial class Manager
     }
 
     // The match complete band (also used by the UI capture tool): why the match ended over MATCH COMPLETE
-    public static RectTransform BuildMatchComplete(string reason, Transform parent = null)
+    public static RectTransform BuildMatchComplete(string reason, Transform parent = null, string title = "MATCH COMPLETE", Color? tint = null, bool lower = false)
     {
         RectTransform announcement = NewLayer("Match Complete", new Vector2(0.5f, 0.66f), new Vector2(0f, 170f), parent);
-        announcement.anchorMin = new Vector2(0f, 0.66f);
-        announcement.anchorMax = new Vector2(1f, 0.66f);
+        float vertical = lower ? 0.19f : 0.66f;
+        announcement.anchorMin = new Vector2(0f, vertical);
+        announcement.anchorMax = new Vector2(1f, vertical);
         announcement.sizeDelta = new Vector2(0f, 170f);
         UITheme.NewCinemaBand(announcement, 0f, 170f, 0.82f);
-        Image line = UITheme.NewImage("Line", announcement, UITheme.HudAccent, 1.5f);
+        Color accent = tint ?? UITheme.HudAccent;
+        Image line = UITheme.NewImage("Line", announcement, accent, 1.5f);
         UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 52f), UITheme.AnnounceAccentSize);
-        Text kicker = UITheme.NewAnnounceText("Reason", announcement, 18, UITheme.HudAccent, 30f, 1100f, true);
+        Text kicker = UITheme.NewAnnounceText("Reason", announcement, 18, accent, 30f, 1100f, true);
         kicker.text = reason;
         Text complete = UITheme.NewAnnounceText("Title", announcement, 56, UITheme.HudText, -18f, 1100f, true);
-        complete.text = "MATCH COMPLETE";
+        complete.text = title;
         return announcement;
     }
 
@@ -212,59 +244,93 @@ public partial class Manager
         DeathCam.End();
         if (Player.Local != null && Player.Local.cameraParent != null) Player.Local.cameraParent.SetActive(false);
         mapcam.SetActive(true);
-        Vector3 pad = questPoints[questExtractionPoint].position;
-        Vector3 start = pad + Vector3.up * 9f - Vector3.forward * 7f;
-        Vector3 finish = start + new Vector3(0f, 24f, 32f);
-        var rescue = new GameObject("Rescue shuttle cinematic");
-        rescue.transform.SetParent(transform, true);
-        rescue.transform.position = start;
+        // The boarding zone is indoors; the cinematic starts above the existing roof breach
+        // (x -6..6, z -55.5..-46.5 in facility.py), not by moving the craft through the hangar roof.
+        Vector3 start = new Vector3(0f, 9.5f, -51f);
+        Vector3 finish = start + new Vector3(0f, 23f, -25f);
+        var rescue = BuildRescueShuttle(start);
+        bool motion = HudFeedback.DecorativeMotion;
+        GameSfx.Play2D(GameSfx.ReactorStartup, 0.32f);
+        bool launched = false;
+        camera.fieldOfView = 54f;
+        try
+        {
+            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            {
+                float normalized = Mathf.Clamp01(t / Mathf.Max(0.1f, duration));
+                float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normalized - 0.25f) / 0.75f));
+                rescue.transform.position = Vector3.Lerp(start, finish, lift);
+                rescue.transform.rotation = Quaternion.Euler(8f * lift, 180f, motion ? -4f * Mathf.Sin(lift * Mathf.PI) : 0f);
+                if (!launched && normalized >= 0.25f)
+                {
+                    launched = true;
+                    GameSfx.Play2D(GameSfx.Go, 0.21f);
+                }
+                // All camera points stay above the roof; reduced motion keeps a fixed wide shot.
+                Vector3 wide = start + new Vector3(15f, 10f, 15f);
+                Vector3 tracking = rescue.transform.position + new Vector3(12f, 7f, 16f);
+                camera.transform.position = motion ? Vector3.Lerp(wide, tracking, lift * 0.85f) : start + new Vector3(25f, 19f, 29f);
+                Vector3 target = motion ? rescue.transform.position + Vector3.up * 0.4f : Vector3.Lerp(start, finish, 0.45f);
+                camera.transform.rotation = Quaternion.LookRotation(target - camera.transform.position);
+                yield return null;
+            }
+        }
+        finally
+        {
+            if (rescue != null) Destroy(rescue);
+            if (camera != null)
+            {
+                camera.transform.SetPositionAndRotation(oldPosition, oldRotation);
+                camera.fieldOfView = oldFov;
+            }
+            if (director != null) { director.Follow = null; director.enabled = wasDirected; }
+        }
+    }
+
+    // A local-only low-poly rescue craft using the game's existing shared materials. Parts are
+    // decorative and have no collision or network identity.
+    private GameObject BuildRescueShuttle(Vector3 position)
+    {
+        var shuttle = new GameObject("Rescue shuttle cinematic");
+        shuttle.transform.SetParent(transform, true);
+        shuttle.transform.position = position;
         Material hull = GunParts.MaterialOf(GunDesign.Finish.Graphite);
-        void Part(string name, Vector3 position, Vector3 scale, Material material)
+        Material armor = GunParts.MaterialOf(GunDesign.Finish.Gunmetal);
+        Material light = DroneBody.GlowMaterial;
+        void Part(string name, Vector3 offset, Vector3 scale, Material material, Vector3 rotation = default)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             part.name = name;
-            part.transform.SetParent(rescue.transform, false);
-            part.transform.localPosition = position;
+            part.transform.SetParent(shuttle.transform, false);
+            part.transform.localPosition = offset;
             part.transform.localScale = scale;
+            part.transform.localRotation = Quaternion.Euler(rotation);
             part.GetComponent<Collider>().enabled = false;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
-        Part("Hull", Vector3.zero, new Vector3(1.5f, 0.8f, 3.3f), hull);
-        Part("Cockpit", new Vector3(0f, 0.5f, 0.9f), new Vector3(0.9f, 0.42f, 1.1f), DroneBody.GlowMaterial);
+        Part("Main hull", Vector3.zero, new Vector3(2.2f, 0.95f, 4.8f), hull);
+        Part("Lower keel", new Vector3(0f, -0.52f, -0.2f), new Vector3(1.55f, 0.28f, 3.5f), armor);
+        Part("Nose armor", new Vector3(0f, 0.02f, 2.5f), new Vector3(1.65f, 0.65f, 0.85f), armor, new Vector3(-8f, 0f, 0f));
+        Part("Cockpit housing", new Vector3(0f, 0.67f, 1.05f), new Vector3(1.6f, 0.66f, 1.9f), armor, new Vector3(-12f, 0f, 0f));
+        Part("Cockpit visor", new Vector3(0f, 0.86f, 1.68f), new Vector3(1.34f, 0.24f, 0.72f), light, new Vector3(-20f, 0f, 0f));
+        Part("Cargo roof", new Vector3(0f, 0.61f, -0.8f), new Vector3(1.7f, 0.24f, 2f), armor);
+        Part("Rescue spine", new Vector3(0f, 0.76f, -0.8f), new Vector3(0.18f, 0.05f, 1.8f), light);
+        Part("Rear ramp", new Vector3(0f, -0.05f, -2.44f), new Vector3(1.45f, 0.68f, 0.16f), armor);
         for (int side = -1; side <= 1; side += 2)
         {
-            Part("Wing", new Vector3(side * 1.3f, 0f, -0.35f), new Vector3(1.4f, 0.16f, 1.35f), hull);
-            Part("Engine", new Vector3(side * 0.78f, -0.1f, -1.55f), new Vector3(0.5f, 0.45f, 0.75f), DroneBody.GlowMaterial);
+            Part("Shoulder armor", new Vector3(side * 1.08f, 0.25f, 0.1f), new Vector3(0.25f, 0.58f, 3.4f), armor);
+            Part("Swept wing", new Vector3(side * 1.65f, -0.04f, -0.45f), new Vector3(1.75f, 0.2f, 1.35f), armor, new Vector3(0f, side * 20f, 0f));
+            Part("Engine nacelle", new Vector3(side * 1.55f, 0.03f, -1.1f), new Vector3(0.72f, 0.78f, 2.4f), hull);
+            Part("Nacelle cowl", new Vector3(side * 1.55f, 0.46f, -1.05f), new Vector3(0.65f, 0.16f, 1.55f), armor);
+            Part("Engine nozzle", new Vector3(side * 1.55f, 0.03f, -2.35f), new Vector3(0.53f, 0.53f, 0.2f), light);
+            Part("Intake", new Vector3(side * 1.55f, 0.03f, 0.12f), new Vector3(0.48f, 0.5f, 0.12f), armor);
+            Part("Tail fin", new Vector3(side * 1.55f, 0.74f, -1.95f), new Vector3(0.18f, 0.76f, 0.85f), armor, new Vector3(0f, 0f, side * -16f));
+            Part("Landing skid", new Vector3(side * 0.8f, -0.78f, 0f), new Vector3(0.19f, 0.16f, 2.95f), armor);
+            Part("Wing navigation strip", new Vector3(side * 2.26f, 0.09f, -0.45f), new Vector3(0.23f, 0.045f, 0.8f), light);
+            for (int i = 0; i < 3; i++)
+                Part("Cooling vent", new Vector3(side * 1.92f, 0.18f, -0.75f - i * 0.34f), new Vector3(0.05f, 0.22f, 0.14f), armor);
         }
-        // Wide reveal, brief hover, then a tracked departure. Timing is shared with the host's result deadline.
-        Part("Rescue stripe", new Vector3(0f, 0.43f, -0.3f), new Vector3(0.3f, 0.07f, 2.4f), DroneBody.GlowMaterial);
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Part("Landing skid", new Vector3(side * 0.52f, -0.6f, 0f), new Vector3(0.15f, 0.16f, 2.7f), hull);
-            Part("Nacelle", new Vector3(side * 1.26f, 0f, -0.75f), new Vector3(0.62f, 0.52f, 1.75f), hull);
-            Part("Engine nozzle", new Vector3(side * 1.26f, 0f, -1.66f), new Vector3(0.42f, 0.34f, 0.28f), DroneBody.GlowMaterial);
-        }
-        GameSfx.Play2D(GameSfx.ReactorStartup, 0.42f);
-        bool launched = false;
-        camera.fieldOfView = 58f;
-        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
-        {
-            float normalized = Mathf.Clamp01(t / Mathf.Max(0.1f, duration));
-            float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normalized - 0.30f) / 0.70f));
-            rescue.transform.position = Vector3.Lerp(start, finish, lift);
-            rescue.transform.rotation = Quaternion.Euler(-16f * lift, 0f, 0f);
-            if (!launched && normalized >= 0.30f)
-            { launched = true; GameSfx.PlayAt(GameSfx.Breach(FacilityEntrance.Fabricator), rescue.transform.position, 0.6f, 65f, 0.7f); }
-            Vector3 wide = start + new Vector3(16f, 8f, -19f);
-            Vector3 tracking = rescue.transform.position + new Vector3(12f, 5f, -21f);
-            camera.transform.position = Vector3.Lerp(wide, tracking, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(normalized * 1.2f)));
-            camera.transform.rotation = Quaternion.LookRotation(rescue.transform.position - camera.transform.position);
-            yield return null;
-        }
-        Destroy(rescue);
-        camera.transform.SetPositionAndRotation(oldPosition, oldRotation);
-        camera.fieldOfView = oldFov;
-        if (director != null) { director.Follow = null; director.enabled = wasDirected; }
+        return shuttle;
     }
 
     private IEnumerator EndSequence(bool timeUp)
@@ -288,7 +354,12 @@ public partial class Manager
         StopReplay();
         FeedbackUI.ClearCombat();
         // A cinematic band: why it ended over MATCH COMPLETE, before the final replay and results
-        RectTransform announcement = BuildMatchComplete(IsCoop ? (CoopExtracted ? "SHUTTLE DEPARTING" : "OUTBREAK COMPLETE") : timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
+        bool coopVictory = IsCoop && OutbreakPhase == CoopPhase.Victory;
+        RectTransform announcement = IsCoop
+            ? BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
+                title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
+                tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted)
+            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
@@ -326,8 +397,8 @@ public partial class Manager
         {
             float e = Mathf.SmoothStep(0f, 1f, t);
             bannerGroup.alpha = e;
-            band.localScale = new Vector3(1f, Mathf.Lerp(0.9f, 1f, e), 1f);
-            titleText.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, e);
+            band.localScale = HudFeedback.DecorativeMotion ? new Vector3(1f, Mathf.Lerp(0.9f, 1f, e), 1f) : Vector3.one;
+            titleText.rectTransform.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.96f, 1f, e) : 1f);
             endVolume.weight = e;
             yield return null;
         }
@@ -388,7 +459,11 @@ public partial class Manager
         bool voting = VotingAvailable;
         float resultsTime = ResultsTime;
         Text countdown = ShowResults(title, titleColor, kicker, subtitle);
-        if (cards == 0 || awards == null || awards.Count == 0) MatchMusic.PlayMenu();
+        if (cards == 0 || awards == null || awards.Count == 0)
+        {
+            if (IsCoop && localOutcome > 0) MatchMusic.PlayVictory();
+            else MatchMusic.PlayMenu();
+        }
         black.transform.SetAsLastSibling();
         yield return FadeImage(black, 1f, 0f, ResultsFadeIn);
         Destroy(black.gameObject);
@@ -447,7 +522,8 @@ public partial class Manager
     private void DescribeResult(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
         DescribeResultText(timeUp, out kicker, out title, out color, out subtitle);
-        localOutcome = title == "EXTRACTED" || title == "VICTORY" || title == "TIED FOR 1ST" ? 1 : title == "DRAW" || title == "MATCH OVER" ? 0 : -1;
+        localOutcome = IsCoop ? (OutbreakPhase == CoopPhase.Victory ? 1 : OutbreakEndless ? 0 : -1)
+            : title == "EXTRACTED" || title == "VICTORY" || title == "TIED FOR 1ST" ? 1 : title == "DRAW" || title == "MATCH OVER" ? 0 : -1;
     }
 
     private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
@@ -459,18 +535,18 @@ public partial class Manager
         if (IsCoop)
         {
             bool won = OutbreakPhase == CoopPhase.Victory;
-            kicker = "OUTBREAK";
+            kicker = HasQuest ? "CONTAINMENT 09 / OPERATION REPORT" : "OUTBREAK / SURVIVAL REPORT";
             title = won ? "VICTORY" : "DEFEAT";
             color = won ? win : lose;
             if (CoopExtracted)
             {
                 title = "EXTRACTED";
-                subtitle = $"OPERATION: PATIENT ZERO COMPLETE  ·  WAVE {OutbreakWave}";
+                subtitle = $"OPERATION: PATIENT ZERO COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED";
                 return;
             }
             if (OutbreakEndless)
             {
-                title = "ENDLESS";
+                title = "RUN COMPLETE";
                 color = win;
                 subtitle = $"SURVIVED {DebriefClearedWaves} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
                 return;
@@ -548,6 +624,7 @@ public partial class Manager
         root.sizeDelta = new Vector2(0f, 240f);
         group = root.gameObject.AddComponent<CanvasGroup>();
         group.alpha = 0f;
+        group.blocksRaycasts = group.interactable = false;
 
         Image backdrop = UITheme.NewImage("Band", root, new Color(0.01f, 0.015f, 0.03f, 0.72f), 0f);
         band = backdrop.rectTransform;
@@ -566,6 +643,9 @@ public partial class Manager
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
         UITheme.Row(titleText.rectTransform, 58f, 120f);
         titleText.text = title;
+        titleText.resizeTextForBestFit = true;
+        titleText.resizeTextMinSize = 42;
+        titleText.resizeTextMaxSize = 104;
         UITheme.AddShadow(titleText, 0.8f);
 
         Text sub = UITheme.NewText("Subtitle", root, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
@@ -585,10 +665,11 @@ public partial class Manager
         volume.weight = 0f;
         VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
         ColorAdjustments color = profile.Add<ColorAdjustments>(true);
-        color.saturation.Override(-75f);
-        color.postExposure.Override(-0.35f);
+        bool success = IsCoop && OutbreakPhase == CoopPhase.Victory;
+        color.saturation.Override(success ? -12f : -75f);
+        color.postExposure.Override(success ? -0.08f : -0.35f);
         Vignette vignette = profile.Add<Vignette>(true);
-        vignette.intensity.Override(0.45f);
+        vignette.intensity.Override(success ? 0.22f : 0.45f);
         vignette.smoothness.Override(0.5f);
         volume.sharedProfile = profile;
         return volume;

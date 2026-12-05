@@ -32,6 +32,23 @@ public class LoadingScreen : MonoBehaviour
         "HOLD TAB TO SEE THE SCOREBOARD",
     };
 
+    private static readonly string[] FacilityTips =
+    {
+        "ENGINEERING AND CREW QUARTERS OFFER TWO EARLY ROUTES INTO THE FACILITY.",
+        "SPEND SCRAP BETWEEN WAVES. SHARE GATE COSTS WITH YOUR SQUAD.",
+        "RESTORE REACTOR POWER TO ENABLE POWERED ROUTES AND EQUIPMENT.",
+        "OPEN THE FACILITY MAP FROM THE PAUSE MENU TO PLAN YOUR NEXT MOVE.",
+        "RECOVERED ARCHIVES CAN BE REREAD IN THE FIELD JOURNAL.",
+        "KEEP YOUR SQUAD TOGETHER. REVIVE DOWNED DRONES BEFORE THEY BLEED OUT.",
+    };
+    private static readonly string[] OutbreakTips =
+    {
+        "USE PREPARATION TIME TO UPGRADE AND REGROUP.",
+        "CAPSHOTS AND ELIMINATIONS EARN SCRAP FOR UPGRADES.",
+        "REVIVE DOWNED SQUADMATES BEFORE THEY BLEED OUT.",
+        "BOSS WAVES DEMAND COORDINATION. KEEP YOUR DISTANCE AND USE COVER.",
+    };
+
     private static LoadingScreen instance;
 
     private CanvasGroup group;
@@ -45,6 +62,8 @@ public class LoadingScreen : MonoBehaviour
     private Text subtitle;
     private Text status;
     private Text tip;
+    private Text missionBrief;
+    private bool facilityLoading, outbreakLoading;
     private RectTransform spinner;
     private RectTransform sweep;
     private string statusText = "";
@@ -70,7 +89,7 @@ public class LoadingScreen : MonoBehaviour
         screen.SetMatchText(map, mode);
         screen.statusText = status ?? "";
         screen.SetFailed(false);
-        screen.tip.text = "TIP: " + Tips[Random.Range(0, Tips.Length)];
+        screen.RefreshTip();
         screen.shownAt = Time.unscaledTime;
         screen.FadeTo(1f, FadeInTime);
     }
@@ -96,7 +115,14 @@ public class LoadingScreen : MonoBehaviour
         if (properties == null) return;
         string map = NetworkSession.MapName(properties);
         string mode = properties.TryGetValue("mode", out SessionProperty md) ? ModeName((int)md) : null;
+        if (properties.TryGetValue("coopdifficulty", out SessionProperty difficulty) && mode == "OUTBREAK")
+        {
+            mode += " / " + ((CoopDifficulty)(int)difficulty).ToString().ToUpperInvariant();
+            if (properties.TryGetValue("coopendless", out SessionProperty endless) && (int)endless != 0)
+                mode += " / ENDLESS";
+        }
         instance.SetMatchText(map, mode);
+        instance.RefreshTip();
     }
 
     public static void Hide(float delay = 0f)
@@ -153,11 +179,25 @@ public class LoadingScreen : MonoBehaviour
     private void SetMatchText(string map, string mode)
     {
         title.text = string.IsNullOrEmpty(map) ? "" : map.ToUpperInvariant();
-        subtitle.text = mode ?? "";
+        outbreakLoading = !string.IsNullOrEmpty(mode) && mode.StartsWith("OUTBREAK", System.StringComparison.OrdinalIgnoreCase);
+        facilityLoading = outbreakLoading && string.Equals(map, "Containment 09", System.StringComparison.OrdinalIgnoreCase);
+        subtitle.text = facilityLoading ? mode + "  /  QUARANTINE SECTOR" : mode ?? "";
+        subtitle.color = facilityLoading ? UITheme.Warning : UITheme.AccentText;
+        if (missionBrief != null)
+        {
+            missionBrief.gameObject.SetActive(facilityLoading);
+            missionBrief.text = "OPERATION: PATIENT ZERO\nEMERGENCY RESPONSE / LANDING BAY";
+        }
         Sprite sprite = MapArt(map);
         art.sprite = sprite;
         art.gameObject.SetActive(sprite != null);
         if (sprite != null) artFit.aspectRatio = sprite.rect.width / sprite.rect.height;
+    }
+
+    private void RefreshTip()
+    {
+        string[] pool = facilityLoading ? FacilityTips : outbreakLoading ? OutbreakTips : Tips;
+        tip.text = (facilityLoading ? "FIELD BRIEF  /  " : "TIP: ") + pool[Random.Range(0, pool.Length)];
     }
 
     // The thumbnail of the map with this name (Launcher.Maps), or null for anything else (the range,
@@ -341,6 +381,13 @@ public class LoadingScreen : MonoBehaviour
             float width = 260f;
             UITheme.Place(logo.rectTransform, new Vector2(0f, 1f), new Vector2(Margin, -56f), new Vector2(width, width * wordmark.rect.height / wordmark.rect.width));
         }
+
+        screen.missionBrief = UITheme.NewText("Containment briefing", ui, 20, UITheme.TextColor, TextAnchor.UpperRight);
+        UITheme.SetFont(screen.missionBrief, UITheme.FontRole.Data);
+        UITheme.Place(screen.missionBrief.rectTransform, new Vector2(1f, 1f), new Vector2(-Margin, -36f), new Vector2(540f, 70f));
+        screen.missionBrief.horizontalOverflow = HorizontalWrapMode.Wrap;
+        screen.missionBrief.raycastTarget = false;
+        screen.missionBrief.gameObject.SetActive(false);
 
         // Bottom left: the mode, the map, and the spinner with the status
         screen.subtitle = UITheme.NewText("Mode", ui, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
