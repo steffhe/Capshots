@@ -78,6 +78,17 @@ boss's energy nodes spawn (`InfectedRules.EnergyNodeRadius`). The Landing Bay's 
 entrances moved south, from about 6 m to about 10–11 m from the squad spawns, so wave 1 no longer
 appears beside the squad (the west one is offset to keep 3.5 m from archive 0).
 
+## Interior art pass
+
+`_dress_walls` (run after `art_pass.layout()`) dresses every long inner wall face recorded by
+`_wall` with a non-colliding `{area}_panel` wainscot and trim rail, framed pilasters every 3.6 m, and
+on faces at least 4.5 m tall a backed area-coloured light band. A pilaster is skipped where a box,
+door or sign sits within 0.7 m of the wall, so dressing never covers doorways, stations or signage.
+`kit.stairs` adds risers and side stringers to every flight. `_sign_boards` puts backing boards (and
+posts where free-standing) behind signs that floated on open space; "07 / CARGO SERVICE" now faces
+into the map. The Labs cover island moved north off the tunnel 10 stair exit, and the Biodome planter
+labels are numbered HYDRO 01–05.
+
 ## Files
 
 - `generate.py`: materials, door costs, the output and top-down preview.
