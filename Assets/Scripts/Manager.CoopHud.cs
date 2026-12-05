@@ -201,6 +201,9 @@ public partial class Manager
         }
     }
 
+    // Numeric summaries do not need the render frame rate. World-space markers, input,
+    // countdown audio and encounter transitions remain on their existing per-frame path.
+    private float nextCoopSummaryRefresh;
     private void UpdateCoopHudPanels()
     {
         if (!IsCoop || Object == null || !Object.IsValid) return;
@@ -216,13 +219,18 @@ public partial class Manager
             if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
             encounterPresentationSeen = false;
             lastCountdownSecond = -1;
+            nextCoopSummaryRefresh = 0f;
             return;
         }
-        UpdateBossBar();
+        if (Time.unscaledTime >= nextCoopSummaryRefresh)
+        {
+            nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
+            UpdateBossBar();
+            UpdateTeammates();
+        }
         UpdateEncounterPresentation();
         UpdateBossIntro();
         UpdateEncounterStatus();
-        UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
@@ -1124,9 +1132,10 @@ public partial class Manager
     private void UpdateTeammates()
     {
         teammates.Clear();
-        foreach (PlayerRef player in StatsKeys())
+        // This is read-only, so there is no need for StatsKeys' defensive allocation.
+        foreach (var entry in Stats)
         {
-            if (player != Runner.LocalPlayer) teammates.Add(player);
+            if (entry.Key != Runner.LocalPlayer) teammates.Add(entry.Key);
         }
         teammates.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
         for (int i = 0; i < teammateRows.Length; i++)
