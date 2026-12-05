@@ -675,4 +675,13 @@ public class CoopRulesTests
         Assert.IsFalse(SquadCombatRules.ShouldRepath(1f, true, false));
         Assert.IsTrue(SquadCombatRules.ShouldRepath(1f, false, false));
     }
+    [Test]
+    public void InfectedDecisionsStaggerAndSpreadPressure()
+    {
+        Assert.Greater(SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 7), SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 0));
+        Assert.Less(SquadCombatRules.DecisionSeconds(InfectedKind.Rusher, 0), SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 0));
+        Assert.Greater(SquadCombatRules.PursuitScore(100f, 0f, 4, false, true), SquadCombatRules.PursuitScore(100f, 0f, 0, false, true));
+        Assert.Less(SquadCombatRules.PursuitScore(100f, 0f, 0, true, true), 100f);
+        Assert.Greater(SquadCombatRules.PursuitScore(100f, 4f, 0, false, true), 100f);
+    }
 }

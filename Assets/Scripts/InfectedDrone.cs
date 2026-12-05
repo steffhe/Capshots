@@ -96,7 +96,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
     private int corner;
-    private TickTimer decisionTimer;
+    private TickTimer decisionTimer, pathRefreshTimer, separationTimer;
+    private Vector3 plannedPursuit, cachedSeparation;
+    private bool completePursuit;
+    private Player plannedTarget;
     private TickTimer strandedTimer;
     private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
@@ -232,43 +235,14 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         int wave = CurrentWave;
         CoopDifficulty difficulty = CurrentDifficulty;
+        // Decision cadence is stable per network object; full paths refresh only when
+        // their destination changes meaningfully, expires, or the previous path was partial.
         if (decisionTimer.ExpiredOrNotRunning(Runner))
         {
-            decisionTimer = TickTimer.CreateFromSeconds(Runner, 0.3f);
+            decisionTimer = TickTimer.CreateFromSeconds(Runner, SquadCombatRules.DecisionSeconds(Kind, (int)Object.Id.Raw));
             Shielded = Kind != InfectedKind.Corruptor && InCorruptorField() && !match.FacilitySuppressesShield(transform.position);
-            followingFacilityDecoy = false;
-            facilityDecoyRetry = TickTimer.None;
-            target = NearestSurvivor();
-            corners = null;
-            if (target != null)
-            {
-                path ??= new NavMeshPath();
-                bool found = BotNavigation.FindPath(transform.position, PursuitPoint(target, definition), path, out bool complete);
-                if (found) corners = path.corners;
-                // If the nearest target is on an inaccessible deck, try reachable alternatives.
-                if (!found || !complete)
-                {
-                    float best = float.MaxValue;
-                    foreach (Player candidate in Player.All)
-                    {
-                        if (candidate == target || !IsLivingSurvivor(candidate)) continue;
-                        if (!BotNavigation.FindPath(transform.position, PursuitPoint(candidate, definition), path, out bool reachable) || !reachable) continue;
-                        Vector3[] route = path.corners;
-                        float length = 0f;
-                        for (int i = 1; i < route.Length; i++) length += Vector3.Distance(route[i - 1], route[i]);
-                        if (length >= best) continue;
-                        best = length;
-                        target = candidate;
-                        corners = route;
-                    }
-                }
-                if (corners != null) corner = corners.Length > 1 ? 1 : 0;
-            }
-            else if (target == null && match.CoopOverrun && BotNavigation.FindPath(transform.position, match.CoopFallPosition, path ??= new NavMeshPath(), out _))
-            {
-                corners = path.corners;
-                corner = corners.Length > 1 ? 1 : 0;
-            }
+            if (!Telegraphing && Move == InfectedMove.None && !followingFacilityDecoy)
+                UpdatePursuit(match, definition);
         }
         if (QuestBoss) TickQuestBoss(match);
         else if (IsBoss && Variant == BossVariant.HiveMind && !match.CoopOverrun)
@@ -284,18 +258,29 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         {
             if (!followingFacilityDecoy && facilityDecoyRetry.ExpiredOrNotRunning(Runner))
             {
-                facilityDecoyRetry = TickTimer.CreateFromSeconds(Runner, 0.3f);
+                facilityDecoyRetry = TickTimer.CreateFromSeconds(Runner, 0.6f + ((int)Object.Id.Raw & 3) * 0.05f);
                 followingFacilityDecoy = BotNavigation.FindPath(transform.position, decoy, path ??= new NavMeshPath(), out bool complete) && complete;
                 if (followingFacilityDecoy) { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
             }
             if (followingFacilityDecoy) { Swarm(decoy, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier)); return; }
         }
-        if (followingFacilityDecoy) { corners = null; decisionTimer = TickTimer.None; }
+        if (followingFacilityDecoy) { corners = null; completePursuit = false; decisionTimer = TickTimer.None; }
         followingFacilityDecoy = false;
-        if (target == null || target.IsDead || target.IsDowned)
+        if (!IsLivingSurvivor(target))
         {
+            // Committed area attacks resolve at their original location even if the target falls.
+            // Cancel targeted attacks instead of silently changing their victim.
+            if (Telegraphing && AttackTimer.ExpiredOrNotRunning(Runner))
+            {
+                if (CurrentAttack == InfectedAttack.Explode) { SelfDestruct(); return; }
+                Telegraphing = false;
+                AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.RecoverySeconds(Kind, wave, difficulty) * BossTempo);
+                if (CurrentAttack == InfectedAttack.Shockwave || CurrentAttack == InfectedAttack.Ranged)
+                    ResolveAttack(definition, wave, difficulty);
+            }
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
-            if (target == null && match.CoopOverrun) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier));
+            if (!Telegraphing && Move == InfectedMove.None) decisionTimer = TickTimer.None;
+            if (match.CoopOverrun && !Telegraphing) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier));
             return;
         }
 
@@ -361,27 +346,28 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         else if (!Telegraphing && !canAttack)
         {
             Vector3 goal = PursuitPoint(target, definition);
-            if (isRanged && distance < definition.MinimumRange)
+            if (isRanged && distance < definition.MinimumRange && Mathf.Abs(delta.y) < 2.5f)
             {
-                movement = -flat.normalized * speed;
+                Vector3 retreat = -flat.normalized;
+                if (BotNavigation.CanWalkStraight(transform.position, transform.position + retreat * 2f)) movement = retreat * speed;
             }
             else if (isRanged && distance <= definition.AttackRange && visible)
             {
                 movement = Vector3.zero;
             }
             // The Corruptor holds just outside the fight
-            else if (support && distance <= definition.MinimumRange + 5f)
+            else if (support && SupportHolding(target, definition))
             {
                 movement = Vector3.zero;
             }
             if (corners != null && corners.Length > 0)
             {
-                while (corner < corners.Length - 1 && Vector3.ProjectOnPlane(corners[corner] - transform.position, Vector3.up).sqrMagnitude < 0.5f)
+                while (corner < corners.Length - 1 && (corners[corner] - transform.position).sqrMagnitude < 1.5f)
                     corner++;
                 goal = corners[corner];
             }
             if (movement == Vector3.zero && !(isRanged && distance <= definition.AttackRange && visible)
-                && !(support && distance >= definition.MinimumRange && distance <= definition.MinimumRange + 5f))
+                && !(support && SupportHolding(target, definition)))
             {
                 Vector3 heading = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).normalized;
                 // Weaving while closing in on open ground (not round corners or right on top of you)
@@ -400,7 +386,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // The quest's Patient Zero stays: it holds still on purpose while overloaded.
         if (!QuestBoss && strandedTimer.Expired(Runner))
         {
-            if (!canAttack && (transform.position - lastPosition).sqrMagnitude < 1f)
+            if (!canAttack && !(support && SupportHolding(target, definition)) && (transform.position - lastPosition).sqrMagnitude < 1f)
             {
                 TryRecover(match);
                 return;
@@ -430,7 +416,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         Telegraphing = false;
         AttackTimer = TickTimer.CreateFromSeconds(Runner, 0.5f);
         corners = null;
-        target = null;
+        target = null; plannedTarget = null; completePursuit = false;
+        pathRefreshTimer = TickTimer.None;
         decisionTimer = TickTimer.None;
         lastPosition = position;
         strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
@@ -529,6 +516,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private Vector3 Separation()
     {
+        if (!separationTimer.ExpiredOrNotRunning(Runner)) return cachedSeparation;
+        separationTimer = TickTimer.CreateFromSeconds(Runner, 0.10f + ((int)Object.Id.Raw & 3) * Runner.DeltaTime);
         Vector3 push = Vector3.zero;
         float radius = SpacingRadius;
         foreach (InfectedDrone other in All)
@@ -541,7 +530,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (distance < 0.01f) away = Quaternion.Euler(0f, (Object.Id.Raw * 47) % 360, 0f) * Vector3.forward;
             push += away.normalized * ((spacing - distance) / spacing);
         }
-        return push.sqrMagnitude > 1f ? push.normalized * SeparationSpeed : push * SeparationSpeed;
+        cachedSeparation = push.sqrMagnitude > 1f ? push.normalized * SeparationSpeed : push * SeparationSpeed;
+        return cachedSeparation;
     }
 
     private float SpacingRadius => controller.radius * transform.lossyScale.x + 0.05f;
@@ -564,19 +554,68 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         return 0f;
     }
 
-    private Player NearestSurvivor()
+    private void UpdatePursuit(Manager match, InfectedDefinition definition)
+    {
+        Player previous = target;
+        target = NearestSurvivor(null);
+        if (target == null)
+        {
+            corners = null; completePursuit = false; plannedTarget = null;
+            if (match.CoopOverrun && BotNavigation.FindPath(transform.position, match.CoopFallPosition, path ??= new NavMeshPath(), out _))
+            { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
+            return;
+        }
+        Vector3 desired = PursuitPoint(target, definition);
+        if (!SquadCombatRules.ShouldRepath((desired - plannedPursuit).sqrMagnitude, completePursuit, target != plannedTarget)
+            && !pathRefreshTimer.ExpiredOrNotRunning(Runner)) return;
+        pathRefreshTimer = TickTimer.CreateFromSeconds(Runner, 1.2f + ((int)Object.Id.Raw & 7) * 0.06f);
+        path ??= new NavMeshPath();
+        bool found = BotNavigation.FindPath(transform.position, desired, path, out bool complete);
+        // A flank/stand-off point may be obstructed; try the actual survivor before changing victim.
+        if ((!found || !complete) && (desired - target.transform.position).sqrMagnitude > 1f)
+        {
+            desired = target.transform.position;
+            found = BotNavigation.FindPath(transform.position, desired, path, out complete);
+        }
+        corners = found ? path.corners : null;
+        completePursuit = found && complete;
+        if (!completePursuit)
+        {
+            // At most one alternative survivor path per decision, rotating candidates on failure.
+            Player alternate = NearestSurvivor(target);
+            if (alternate != null && BotNavigation.FindPath(transform.position, alternate.transform.position, path, out bool reachable) && reachable)
+            {
+                target = alternate; desired = alternate.transform.position;
+                corners = path.corners; completePursuit = true;
+            }
+        }
+        plannedTarget = target; plannedPursuit = desired;
+        if (corners != null) corner = corners.Length > 1 ? 1 : 0;
+    }
+
+    private Player NearestSurvivor(Player excluded)
     {
         Player nearest = null;
         float distance = float.MaxValue;
-        foreach (Player player in Player.All)
+        foreach (Player candidate in Player.All)
         {
-            if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned) continue;
-            Vector3 offset = player.transform.position - transform.position;
-            float next = offset.sqrMagnitude + offset.y * offset.y * 3f;
-            if (player == target) next *= 0.8f;
+            if (candidate == excluded || !IsLivingSurvivor(candidate)) continue;
+            Vector3 offset = candidate.transform.position - transform.position;
+            bool spreading = Kind == InfectedKind.Standard || Kind == InfectedKind.Rusher;
+            int assigned = 0;
+            if (spreading)
+                foreach (InfectedDrone other in All)
+                    if (other != this && other != null && !other.IsDead && other.target == candidate && ++assigned >= 4) break;
+            float next = SquadCombatRules.PursuitScore(offset.sqrMagnitude, offset.y, assigned, candidate == target, spreading);
+            if (Kind == InfectedKind.Overloader)
+            {
+                int clustered = 0;
+                foreach (Player ally in Player.All)
+                    if (ally != candidate && IsLivingSurvivor(ally) && (ally.transform.position - candidate.transform.position).sqrMagnitude < 25f) clustered++;
+                next /= 1f + 0.25f * clustered;
+            }
             if (next >= distance) continue;
-            distance = next;
-            nearest = player;
+            distance = next; nearest = candidate;
         }
         return nearest;
     }
@@ -695,9 +734,47 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private Vector3 PursuitPoint(Player survivor, InfectedDefinition definition)
     {
-        if (definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support) return survivor.transform.position;
-        Vector3 awayFromSurvivor = Vector3.ProjectOnPlane(transform.position - survivor.transform.position, Vector3.up).normalized;
-        return survivor.transform.position + awayFromSurvivor * (definition.MinimumRange + 3f);
+        Vector3 destination = survivor.transform.position;
+        Vector3 away = Vector3.ProjectOnPlane(transform.position - destination, Vector3.up).normalized;
+        float distance = Vector3.Distance(transform.position, destination);
+        if (Mathf.Abs(transform.position.y - destination.y) > 2.5f) return destination;
+        if (Kind == InfectedKind.Rusher && distance > 9f)
+            return destination + Quaternion.Euler(0f, ((int)Object.Id.Raw & 1) == 0 ? 65f : -65f, 0f) * away * 4f;
+        if (Kind == InfectedKind.Standard && distance > 6f)
+            return destination + Quaternion.Euler(0f, (((int)Object.Id.Raw % 5) - 2) * 22f, 0f) * away * 2.5f;
+        if (definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support) return destination;
+        if (Kind == InfectedKind.Corruptor)
+        {
+            InfectedDrone escort = FindSupportEscort(survivor);
+            if (escort != null)
+            {
+                Vector3 behind = Vector3.ProjectOnPlane(escort.transform.position - destination, Vector3.up).normalized;
+                return escort.transform.position + behind * 3f;
+            }
+        }
+        return destination + away * (definition.MinimumRange + 3f);
+    }
+
+    private InfectedDrone FindSupportEscort(Player survivor)
+    {
+        InfectedDrone escort = null; float best = 18f * 18f;
+        foreach (InfectedDrone other in All)
+        {
+            if (other == null || other == this || other.IsDead || other.IsNode || other.Kind == InfectedKind.Corruptor
+                || Mathf.Abs(other.transform.position.y - transform.position.y) > 2.5f) continue;
+            float d = (other.transform.position - transform.position).sqrMagnitude;
+            if (d >= best || (other.transform.position - survivor.transform.position).sqrMagnitude > 20f * 20f) continue;
+            best = d; escort = other;
+        }
+        return escort;
+    }
+
+    private bool SupportHolding(Player survivor, InfectedDefinition definition)
+    {
+        if (Kind != InfectedKind.Corruptor || !IsLivingSurvivor(survivor)) return false;
+        float d = Vector3.Distance(transform.position, survivor.transform.position);
+        return d >= definition.MinimumRange && d <= definition.MinimumRange + 5f
+            && (PursuitPoint(survivor, definition) - transform.position).sqrMagnitude < 9f;
     }
 
     private bool HasLineOfSight(Player survivor)

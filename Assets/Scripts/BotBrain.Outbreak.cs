@@ -55,7 +55,8 @@ public partial class BotBrain
         bool sprint = false;
         bool reviving = false;
         Player ally = downed ? null : DownedAllyToRevive(now, position, fighting ? distance : float.MaxValue);
-        bool danger = !downed && TryCoopHazardEscape(feet, out Vector3 escape);
+        Vector3 escape = Vector3.zero;
+        bool danger = !downed && TryCoopHazardEscape(feet, out escape);
         defendingObjective = false;
         if (!downed) CheckStuck(now, position);
         if (downed) hasGoal = false;
@@ -65,7 +66,7 @@ public partial class BotBrain
         }
         else if (ally != null)
         {
-            if (player.CanReachRevive(ally) && Vector3.Distance(position, ally.transform.position) <= CoopReviveReach)
+            if (player.CanReachRevive(ally))
             {
                 reviving = true;
                 hasGoal = false;
@@ -85,6 +86,12 @@ public partial class BotBrain
         else if (fighting)
         {
             moveDirection = CombatMovement(now, distance, gun, infectedTarget.transform.position);
+            if (manager != null && manager.TryBotDefenseObjective(out Vector3 defended, out float holdRadius))
+            {
+                defendingObjective = true;
+                Vector3 predicted = feet + moveDirection * 2f;
+                if (Vector3.Distance(predicted, defended) > holdRadius && distance > 4f) moveDirection = Vector3.zero;
+            }
             hasGoal = false;
         }
         else
@@ -109,7 +116,8 @@ public partial class BotBrain
 
         // Where to look: at the infected being fought, the ally being revived, or the way it's going
         Vector2 wantLook;
-        if (fighting)
+        if (danger && moveDirection != Vector3.zero) wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
+        else if (fighting)
         {
             if (now >= nextAimOffsetAt)
             {
@@ -146,7 +154,7 @@ public partial class BotBrain
         bool aim = false;
         bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
         bool armed = weapon != null && !weapon.Unarmed && gun != null;
-        if (fighting && !reviving && armed && now >= fireAllowedAt && !eyeInWall)
+        if (fighting && !reviving && !danger && armed && now >= fireAllowedAt && !eyeInWall)
         {
             Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
             if (BotLogic.OnTarget(Mathf.DeltaAngle(yaw, exact.x), Mathf.DeltaAngle(pitch, exact.y), distance))
@@ -323,7 +331,7 @@ public partial class BotBrain
             foreach (InfectedDrone infected in InfectedDrone.All)
             {
                 if (infected == null || infected.IsDead) continue;
-                float d = FlatDistance(feet, infected.transform.position);
+                float d = Vector3.Distance(feet, infected.transform.position);
                 if (d < nearestDistance) { nearestDistance = d; nearest = infected; }
             }
             if (nearest == null)

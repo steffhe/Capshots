@@ -494,6 +494,8 @@ public partial class Manager
         if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
         if (ExtractionStarted && questExtractionPoint >= 0)
         {
+            // During travel, escort the humans instead of racing ahead to the shuttle.
+            if (EvacuationTravel) return false;
             position = questPoints[questExtractionPoint].position; radius = 4f; return true;
         }
         if (ReactorSquadNearby() && coopPowerConsole.HasValue)
