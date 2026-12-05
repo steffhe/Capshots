@@ -140,6 +140,7 @@ public partial class Manager
         int cost = free ? 0 : UpgradeCost(choice);
         if (stats.Scrap < cost) return;
         stats.Scrap -= cost;
+        stats.ScrapSpent += cost;
         if (free) stats.FreePicks--;
         else stats.UpgradeWave = (short)(OutbreakWave + 1);
         stats.Upgrades = CoopRules.AddLevel(stats.Upgrades, choice);
