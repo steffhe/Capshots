@@ -48,6 +48,29 @@ public struct UpgradeDefinition
     }
 }
 
+public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Discharge, Cleanse, Crusher, Scanner }
+public enum FacilityContract : byte { Recovery, Communications, Lockdown }
+
+public static class FacilityRules
+{
+    public const int UtilityCount = 8, ContractCount = 3;
+    public const float Reach = 3.2f, ContractRadius = 9f, ContractSeconds = 25f, ContractTimeout = 75f;
+    public const int ContractReward = 180;
+    public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
+    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner ? 20 : 12;
+    public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;
+    public static float Radius(FacilityUtility k) => k == FacilityUtility.Scanner ? 32f : k == FacilityUtility.Decoy ? 13f : k == FacilityUtility.Turret ? 14f : 7f;
+    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 65 : k == FacilityUtility.Discharge ? 90 : k == FacilityUtility.Crusher ? 120 : 0;
+    private static readonly string[] Names = { "DEFENSE TURRET", "EMERGENCY REPAIR", "HOLOGRAPHIC DECOY", "DECONTAMINATION FIELD", "REACTOR DISCHARGE", "CLEANSING FIELD", "CARGO CRUSHER", "INFECTED SCANNER" };
+    private static readonly string[] Contracts = { "RECOVER RESEARCH EQUIPMENT", "RESTORE COMMUNICATIONS", "SECURITY LOCKDOWN" };
+    public static string Name(FacilityUtility k) => Names[(int)k];
+    public static string ContractName(int i) => Contracts[i];
+    public static bool CanActivate(int scrap, FacilityUtility k, bool powered, bool combat, int active, int cooldown) =>
+        (int)k < UtilityCount && powered && (combat || k == FacilityUtility.Repair) && active <= 0 && cooldown <= 0 && scrap >= Cost(k);
+    public static bool ContractAvailable(int done, int active, int i) => i >= 0 && i < ContractCount && active == 0 && (done & (1 << i)) == 0;
+    public static int ContractProgress(int ticks, bool defended, bool contested, bool combat) => combat && defended && !contested ? ticks + 1 : ticks;
+}
+
 public static class CoopRules
 {
     // Scrap per elimination (Outbreak design: regular 10, capshot 20, cap snatch 30, elite 50)

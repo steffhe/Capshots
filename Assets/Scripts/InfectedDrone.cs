@@ -91,6 +91,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private MaterialPropertyBlock corruptionBlock;
     private bool shownTelegraph;
     private Player target;
+    private bool followingFacilityDecoy;
     private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
     private int corner;
@@ -232,7 +233,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (decisionTimer.ExpiredOrNotRunning(Runner))
         {
             decisionTimer = TickTimer.CreateFromSeconds(Runner, 0.3f);
-            Shielded = Kind != InfectedKind.Corruptor && InCorruptorField();
+            Shielded = Kind != InfectedKind.Corruptor && InCorruptorField() && !match.FacilitySuppressesShield(transform.position);
+            followingFacilityDecoy = false;
             target = NearestSurvivor();
             corners = null;
             if (target != null)
@@ -275,6 +277,16 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 SummonTimer = TickTimer.CreateFromSeconds(Runner, interval);
             }
         }
+        if (!IsBoss && !Telegraphing && Move == InfectedMove.None && match.TryFacilityDecoy(transform.position, out Vector3 decoy))
+        {
+            if (!followingFacilityDecoy && decisionTimer.RemainingTime(Runner).GetValueOrDefault() >= 0.3f - Runner.DeltaTime)
+            {
+                followingFacilityDecoy = BotNavigation.FindPath(transform.position, decoy, path ??= new NavMeshPath(), out bool complete) && complete;
+                if (followingFacilityDecoy) { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
+            }
+            if (followingFacilityDecoy) { Swarm(decoy, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier)); return; }
+        }
+        followingFacilityDecoy = false;
         if (target == null || target.IsDead || target.IsDowned)
         {
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
@@ -303,6 +315,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (QuestBoss) speed *= InfectedRules.QuestBossSpeedScale(BossPhase);
         else if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
         if (Shielded) speed *= InfectedRules.ShieldedSpeedScale;
+        if (!IsBoss && match.FacilitySlowsInfected(transform.position)) speed *= 0.6f;
 
         // A glitch dash holds it (the tell) or carries it (the burst) instead of walking or attacking
         Vector3 dashMove = Vector3.zero;

@@ -45,6 +45,9 @@ public partial class Manager
         public float reactorReinforcementLeft;
         // Bought arc trap discharge cycles and their cooldowns, in ticks (Manager.CoopStations.cs)
         public int[] coopTrapBoost, coopTrapCooldown;
+        public int[] facilityActive, facilityCooldown;
+        public byte facilityContractsDone, facilityContractActive;
+        public int facilityContractProgress, facilityContractTime;
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs, questCores, questCalibrated;
         public int questCharge, questCoreMisses, extractionTicks;
