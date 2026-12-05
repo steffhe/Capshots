@@ -16,8 +16,9 @@ using UnityEngine.AI;
 // only cap shots drop caps. It hears enemies firing nearby (Weapon's minimap reveal) and turns to them.
 // One with a grenade stuck to it charges the nearest enemy. While fighting it keeps to a Domination
 // point it's taking or defending, and steps onto a dropped cap close by.
+// In Outbreak it's a squadmate instead (BotBrain.Outbreak.cs).
 [DisallowMultipleComponent]
-public class BotBrain : MonoBehaviour
+public partial class BotBrain : MonoBehaviour
 {
     private void Awake()
     {
@@ -162,6 +163,8 @@ public class BotBrain : MonoBehaviour
             return data;
         }
 
+        if (manager.IsCoop) return ThinkCoop(dt);
+
         float now = Time.time;
         Vector3 eye = player.EyePosition;
 
@@ -221,7 +224,7 @@ public class BotBrain : MonoBehaviour
         }
         else if (fighting)
         {
-            moveDirection = CombatMovement(now, targetDistance, gun);
+            moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
             hasGoal = false;
             Vector3 position = player.transform.position;
             if (manager.IsCapGrab && manager.NearestCap(position + Vector3.up * player.bodyBottom, 7f, out Vector3 cap))
@@ -566,10 +569,10 @@ public class BotBrain : MonoBehaviour
     // While fighting: sidestep, and close in or back off to suit the gun. Closing in follows the
     // walkable path to the target, not a straight line: it may be seen (and shot) through glass, or
     // across a gap, that's in the way of walking straight there.
-    private Vector3 CombatMovement(float now, float distance, Gun gun)
+    private Vector3 CombatMovement(float now, float distance, Gun gun, Vector3 targetPosition)
     {
         Vector3 feet = player.transform.position + Vector3.up * player.bodyBottom;
-        Vector3 toTarget = target.transform.position - player.transform.position;
+        Vector3 toTarget = targetPosition - player.transform.position;
         toTarget.y = 0f;
         Vector3 forward = toTarget.sqrMagnitude > 0.01f ? toTarget.normalized : player.transform.forward;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
@@ -596,7 +599,7 @@ public class BotBrain : MonoBehaviour
         {
             if (!pathForCombat || now >= nextRepathAt)
             {
-                PlanPath(feet, target.transform.position + Vector3.up * player.bodyBottom);
+                PlanPath(feet, targetPosition + Vector3.up * player.bodyBottom);
                 pathForCombat = true;
                 nextRepathAt = now + Random.Range(0.4f, 0.6f);
             }

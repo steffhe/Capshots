@@ -4,7 +4,8 @@ using Fusion;
 
 // Bots: computer players that fill a room up to the number the host chose when creating it. They
 // make way for people: when someone joins a full room a bot leaves, and when someone leaves a bot
-// takes their place. Bots run on the host only (BotBrain); everyone else sees them as ordinary players.
+// takes their place. In Outbreak they're squadmates filling a squad's empty places (BotBrain.Outbreak).
+// Bots run on the host only (BotBrain); everyone else sees them as ordinary players.
 //
 // A bot is a scoreboard entry and a body like anyone else's, under a made-up PlayerRef of its own
 // (from BotRawBase up, far above any real player's), so kills, the kill feed, teams and spawning work
@@ -32,7 +33,7 @@ public partial class Manager
     // to be added to the player list, to make room for.
     private void UpdateBots(int joining = 0)
     {
-        if (!HasStateAuthority || IsCoop || State == GameState.Ending) return;
+        if (!HasStateAuthority || State == GameState.Ending) return;
 
         int humans = joining;
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
@@ -40,7 +41,9 @@ public partial class Manager
             if (!IsBot(entry.Key)) humans++;
         }
 
-        int roomSize = Runner.SessionInfo.MaxPlayers > 0 ? Runner.SessionInfo.MaxPlayers : MaxPlayers;
+        // An Outbreak squad is four at most, whatever the session allows (a solo run's included)
+        int roomSize = IsCoop ? WaveRules.MaxSurvivors
+            : Runner.SessionInfo.MaxPlayers > 0 ? Runner.SessionInfo.MaxPlayers : MaxPlayers;
         int wanted = BotLogic.DesiredBotCount(botSetting, humans, Mathf.Min(roomSize, MaxPlayers));
 
         while (bots.Count > wanted) RemoveBot(ChooseBotToRemove());
@@ -49,7 +52,8 @@ public partial class Manager
             if (!AddBot()) break;
         }
 
-        if (wanted > 0 && !InRange) BotNavigation.Build(spawnPoints);
+        // Outbreak builds its own navigation mesh (Manager.Coop)
+        if (wanted > 0 && !InRange && !IsCoop) BotNavigation.Build(spawnPoints);
     }
 
     private bool AddBot()

@@ -255,7 +255,11 @@ public class MenuNavigation : MonoBehaviour
 
     // The button highest on the screen (then the leftmost) in the frontmost canvas: the first one
     // in a column or panel
-    private static Selectable FirstOnScreen()
+    private static Selectable FirstOnScreen() => FirstOnScreen(null);
+
+    // The same, leaving out anything under excluding (the main menu's top bar, to find the first
+    // button of the panel under it)
+    public static Selectable FirstOnScreen(Transform excluding)
     {
         Selectable best = null;
         int bestOrder = int.MinValue;
@@ -263,6 +267,7 @@ public class MenuNavigation : MonoBehaviour
         foreach (Selectable s in Selectable.allSelectablesArray)
         {
             if (s == null || !Usable(s.gameObject)) continue;
+            if (excluding != null && s.transform.IsChildOf(excluding)) continue;
             Canvas canvas = s.GetComponentInParent<Canvas>();
             int order = canvas != null ? canvas.rootCanvas.sortingOrder : 0;
             Vector2 point = ScreenCentre((RectTransform)s.transform, canvas);

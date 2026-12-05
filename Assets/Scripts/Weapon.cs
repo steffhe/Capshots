@@ -19,6 +19,8 @@ using Fusion;
 // beams, sounds and the gun model are local presentation. Host-confirmed shots reveal the shooter
 // on opponents' minimaps for three seconds through replicated state, not the cosmetic shot RPC.
 // The free hand grabs too (Snatch): an enemy's cap from behind, a shove from the front.
+// Outbreak: a downed drone fires the pistol form only, slower, wider and weaker (CoopRules.Downed*);
+// a survivor holding Snatch over a downed teammate keeps the gun down until they let go.
 public class Weapon : NetworkBehaviour
 {
     #region Variables
@@ -241,16 +243,17 @@ public class Weapon : NetworkBehaviour
     {
         // Killed earlier in this same tick, the gun still fires its shot: a trade (Player.TakeDamage)
         if (player.IsDead && !player.DiedThisTick) return;
-        if (player.IsDowned)
+        // Outbreak's downed drone fights on from the floor: the pistol form only, no sights, grenades,
+        // grabs or cell swaps (SimulateDowned)
+        bool downed = player.IsDowned;
+        if (downed)
         {
             Aiming = false;
             AimStartTick = 0;
             BurstLeft = 0;
-            FireQueue = TickTimer.None;
             ReloadQueued = false;
             CookTimer = TickTimer.None;
             ThrowTimer = TickTimer.None;
-            return;
         }
         if (!player.ReadInput(out PlayerInputData input)) return;
 
@@ -267,7 +270,9 @@ public class Weapon : NetworkBehaviour
         NetworkButtons pressed = input.Buttons.GetPressed(PreviousButtons);
         PreviousButtons = input.Buttons;
 
-        Aiming = input.Buttons.IsSet(InputButton.Aim);
+        // Reviving a teammate (holding Snatch over them): the gun stays down
+        bool reviving = !downed && player.IsReviving(input);
+        Aiming = input.Buttons.IsSet(InputButton.Aim) && !downed && !reviving;
 
         // Changing form (GunTransform.Decide): the input carries the form wanted, every tick. It cancels
         // a cell swap, burst or remembered click in progress and takes morphTime, during which the gun
@@ -280,6 +285,12 @@ public class Weapon : NetworkBehaviour
         if (gunGame != null && gunGame.IsGunGame)
         {
             slot = gunGame.GunGameSlot(player.ActorId, loadout, Equipped);
+            startingRequest = false;
+        }
+        // Downed: the gun turns into the pistol; once revived, the form the player wants comes back
+        if (downed)
+        {
+            slot = GunForms.IndexOf(loadout, CoopRules.DownedForm, Equipped);
             startingRequest = false;
         }
         bool windowOpen = StartingFormWindow.IsRunning && !StartingFormWindow.Expired(Runner);
@@ -326,6 +337,25 @@ public class Weapon : NetworkBehaviour
             GrenadeRecharge = TickTimer.None;
             if (Grenades < PlasmaGrenadeRules.MaxCarried) Grenades++;
             if (Grenades < PlasmaGrenadeRules.MaxCarried) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades));
+        }
+
+        if (downed)
+        {
+            SimulateDowned(gun, input, pressed);
+            return;
+        }
+        if (reviving)
+        {
+            BurstLeft = 0;
+            FireQueue = TickTimer.None;
+            if (CookTimer.IsRunning)
+            {
+                // A grenade already cooking is thrown as the hands go to the teammate
+                float fuse = CookTimer.RemainingTime(Runner) ?? PlasmaGrenadeRules.FreeFuse;
+                CookTimer = TickTimer.None;
+                ThrowGrenade(input, fuse);
+            }
+            return;
         }
 
         // A grenade in the hand: thrown when the button is let go, or it goes off in the hand if held
@@ -449,6 +479,19 @@ public class Weapon : NetworkBehaviour
                 FireQueue = TickTimer.CreateFromSeconds(Runner, ShotRules.FireBufferSeconds);
             if (pressed.IsSet(InputButton.Reload) && MorphTimer.IsRunning) ReloadQueued = true;
         }
+    }
+
+    // Downed (Outbreak): single pistol shots from the floor, at half the fire rate; an empty gun waits
+    // for its refill (no cell swap). Spread and damage are scaled in CurrentBloom and Fire.
+    private void SimulateDowned(Gun gun, PlayerInputData input, NetworkButtons pressed)
+    {
+        bool click = pressed.IsSet(InputButton.Fire);
+        if (click && !FireCooldown.ExpiredOrNotRunning(Runner)) FireQueue = TickTimer.CreateFromSeconds(Runner, ShotRules.FireBufferSeconds);
+        bool fireInput = click || (FireQueue.IsRunning && !FireQueue.Expired(Runner)) || (gun.burst == 1 && input.Buttons.IsSet(InputButton.Fire));
+        if (!GunReady || !fireInput || !FireCooldown.ExpiredOrNotRunning(Runner) || !GunEnergy.CanFire(Energy, gun.energyPerShot)) return;
+        FireQueue = TickTimer.None;
+        Fire(input);
+        FireCooldown = TickTimer.CreateFromSeconds(Runner, gun.fireRate * CoopRules.DownedFireRateScale);
     }
 
     // Nothing holds the gun this tick: not changing form, swapping the cell, throwing or cooking a
@@ -694,6 +737,7 @@ public class Weapon : NetworkBehaviour
         Gun gun = loadout[Equipped];
         // Aiming tightens the spread over the gun's adsTime, not instantly
         float bloom = ShotRules.AimedBloom(gun.bloom, gun.aimBloomDivisor, AimProgress);
+        if (player != null && player.IsDowned) bloom *= CoopRules.DownedBloomScale;
 
         // Less accurate while moving, and much less while in the air
         if (player != null)
@@ -784,7 +828,9 @@ public class Weapon : NetworkBehaviour
                     {
                         bool headshot = IsHead(hit.Hitbox.transform);
                         KillReplayClip.Pose? replayVictim = player.IsBot || survivor == null ? null : survivor.ReplayPoseAtHit(hit);
-                        AddPelletHit(target, gun.DamageAt(hit.Distance, headshot), headshot, bloom, hit.Point, replayVictim);
+                        int damage = gun.DamageAt(hit.Distance, headshot);
+                        if (player.IsDowned) damage = Mathf.Max(1, Mathf.RoundToInt(damage * CoopRules.DownedDamageScale));
+                        AddPelletHit(target, damage, headshot, bloom, hit.Point, replayVictim);
                     }
                 }
                 else

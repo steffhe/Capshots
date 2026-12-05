@@ -15,9 +15,30 @@ using UnityEngine;
 //  - Each vantage point is scored by how many interest points it sees inside one frame, and the
 //    best ones that aren't too close together are kept. The camera's position in the scene is kept
 //    too, as a hand-picked shot.
+// Outbreak's eliminated survivors follow a living squadmate instead (Follow, set by Manager.CoopSpectate):
+// a chase view over the shoulder, pulled in short of walls.
 // Purely local presentation; nothing here is networked.
 public class MapCamera : MonoBehaviour
 {
+    // The body to follow, or null for the directed shots
+    public Transform Follow
+    {
+        get => follow;
+        set
+        {
+            if (follow == value) return;
+            follow = value;
+            followPlaced = false;
+            // Back to the directed view: start on a fresh shot
+            if (value == null) current = null;
+        }
+    }
+    private Transform follow;
+    private bool followPlaced;
+    private Vector3 followVelocity;
+    // Behind and above the followed body, and where the view looks (metres)
+    private const float FollowBack = 3.2f, FollowUp = 1.6f, FollowPivot = 1.2f, FollowLookAhead = 6f, FollowFov = 60f;
+
     // How long a shot lasts before cutting to another, in seconds
     private const float ShotMin = 7f, ShotMax = 10f;
     // A shot showing nobody gives way this soon to one that shows someone
@@ -112,6 +133,11 @@ public class MapCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (follow != null)
+        {
+            FollowShot();
+            return;
+        }
         // Until the Manager hands over the spawn points, the scene's view stays as it is
         if (!planned || shots.Count == 0) return;
 
@@ -145,6 +171,28 @@ public class MapCamera : MonoBehaviour
         Vector3 forward = aim - transform.position;
         if (forward.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
         if (cam != null) cam.fieldOfView = Mathf.SmoothDamp(cam.fieldOfView, fovTarget, ref fovVelocity, FovSmooth, Mathf.Infinity, dt);
+    }
+
+    // Over the followed body's shoulder, facing the way it faces, never through a wall
+    private void FollowShot()
+    {
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        Vector3 pivot = follow.position + Vector3.up * FollowPivot;
+        Vector3 forward = Vector3.ProjectOnPlane(follow.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
+        forward.Normalize();
+        Vector3 wanted = follow.position + Vector3.up * FollowUp - forward * FollowBack;
+        Vector3 toWanted = wanted - pivot;
+        float reach = toWanted.magnitude;
+        if (reach > 0.01f && Physics.SphereCast(pivot, 0.25f, toWanted / reach, out RaycastHit hit, reach, solidMask, QueryTriggerInteraction.Ignore))
+            wanted = pivot + toWanted / reach * Mathf.Max(0.3f, hit.distance - Clearance * 0.5f);
+
+        transform.position = followPlaced ? Vector3.SmoothDamp(transform.position, wanted, ref followVelocity, 0.15f, Mathf.Infinity, dt) : wanted;
+        followPlaced = true;
+        Vector3 look = pivot + forward * FollowLookAhead - transform.position;
+        if (look.sqrMagnitude > 0.01f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look, Vector3.up), 1f - Mathf.Exp(-dt * 10f));
+        if (cam != null) cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, FollowFov, 1f - Mathf.Exp(-dt * 4f));
     }
 
     #region Directing

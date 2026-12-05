@@ -273,6 +273,17 @@ public static class CoopRules
     public static float ReviveSeconds(float baseSeconds, long packed) =>
         Level(packed, CoopUpgrade.FieldMedic) > 0 ? baseSeconds * 0.5f : baseSeconds;
 
+    // Downed: the drone fights on from the floor with the pistol form only, slower, wilder and weaker.
+    // The fire rate scale is a whole number, so the downed cooldown stays a whole number of ticks.
+    public const string DownedForm = "Pistol";
+    public const int DownedFireRateScale = 2;
+    public const float DownedBloomScale = 2.5f;
+    public const float DownedDamageScale = 0.6f;
+
+    // A survivor holding Snatch over a downed teammate moves at this share of their speed, can't sprint,
+    // and can't fire, aim or throw a grenade
+    public const float ReviverSpeedScale = 0.45f;
+
     public static float GrenadeRechargeScale(long packed) => Level(packed, CoopUpgrade.PlasmaSpecialist) > 0 ? 0.65f : 1f;
 
     public static float AdaptiveEnergy(long packed) => Level(packed, CoopUpgrade.AdaptiveCore) > 0 ? 0.2f : 0f;
@@ -294,6 +305,8 @@ public class OutbreakRecords
 {
     public int bestWaveNormal;
     public int bestWaveHard;
+    public int bestWaveCasual;
+    public int bestWaveNightmare;
     public int bestEndlessWave;
     public int victories;
     public int bossesDefeated;
@@ -307,7 +320,13 @@ public class OutbreakRecords
     public int Best(CoopDifficulty difficulty, bool endless)
     {
         if (endless) return bestEndlessWave;
-        return difficulty == CoopDifficulty.Hard ? bestWaveHard : bestWaveNormal;
+        switch (difficulty)
+        {
+            case CoopDifficulty.Hard: return bestWaveHard;
+            case CoopDifficulty.Casual: return bestWaveCasual;
+            case CoopDifficulty.Nightmare: return bestWaveNightmare;
+            default: return bestWaveNormal;
+        }
     }
 
     // A cleared wave; returns whether it beat the record for this kind of run
@@ -317,6 +336,8 @@ public class OutbreakRecords
         if (wave <= Best(difficulty, endless)) return false;
         if (endless) bestEndlessWave = wave;
         else if (difficulty == CoopDifficulty.Hard) bestWaveHard = wave;
+        else if (difficulty == CoopDifficulty.Casual) bestWaveCasual = wave;
+        else if (difficulty == CoopDifficulty.Nightmare) bestWaveNightmare = wave;
         else bestWaveNormal = wave;
         return true;
     }

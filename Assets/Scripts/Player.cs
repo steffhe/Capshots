@@ -281,6 +281,8 @@ public class Player : NetworkBehaviour, IDamageTarget
             float drop = 0f;
             if (Sliding) drop = slideAmount;
             else if (Crouched) drop = crouchAmount;
+            // Downed: shots come from the sunk view (Outbreak's downed pistol)
+            if (IsDowned) drop = DownedCameraDrop;
             Vector3 local = origin + Vector3.down * drop;
             return cameraParent.transform.TransformPoint(local);
         }
@@ -549,8 +551,9 @@ public class Player : NetworkBehaviour, IDamageTarget
     // The input to move with this tick. Like ReadInput, but when the host has no input from a player
     // for this tick (a late or lost packet), it carries on with their last one for a few ticks: their
     // own game kept moving them, so stopping here would snap them back when the correction arrives.
-    // Only continuous things carry on (movement, where they look, sprint, aim), never presses (jump,
-    // crouch, slide) or firing; Weapon reads the plain ReadInput, so a missing tick never fires.
+    // Only continuous things carry on (movement, where they look, sprint, aim, the grab held to revive
+    // a teammate), never presses (jump, crouch, slide) or firing; Weapon reads the plain ReadInput, so a
+    // missing tick never fires or grabs.
     private bool ReadMovementInput(out PlayerInputData input, out bool bridged)
     {
         bridged = false;
@@ -562,6 +565,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         NetworkButtons held = default;
         held.Set(InputButton.Sprint, lastInput.Buttons.IsSet(InputButton.Sprint));
         held.Set(InputButton.Aim, lastInput.Buttons.IsSet(InputButton.Aim));
+        held.Set(InputButton.Snatch, lastInput.Buttons.IsSet(InputButton.Snatch));
         input.Buttons = held;
         bridged = true;
         return true;
@@ -633,6 +637,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     private const float DownedCameraDrop = 0.55f;
     private const float ReviveRange = 3f;
     private const float ReviveDuration = 3f;
+    private const float ReviveDrain = 0.6f;
     private const float BleedOutDuration = 20f;
     // The Reboot station lengthens it
     private float BleedOutSecondsNow => BleedOutDuration * StationRules.BleedOutScale(Mods);
@@ -642,7 +647,31 @@ public class Player : NetworkBehaviour, IDamageTarget
         return FindDownedAllyInRange() != null;
     }
 
-    private Player FindDownedAllyInRange()
+    // Holding Snatch over a downed teammate during a wave (predicted from the input and synced state):
+    // slowed, no sprinting (Move), and the gun stays down (Weapon)
+    internal bool IsReviving(PlayerInputData input) =>
+        manager != null && manager.CoopCombatActive && !IsDowned && input.Buttons.IsSet(InputButton.Snatch) && FindDownedAllyInRange() != null;
+
+    // How far a revive of this downed drone has got (0 to 1), for the reviver's HUD prompt
+    public float ReviveFraction => IsDowned ? Mathf.Clamp01(ReviveProgress) : 0f;
+
+    // The teammate holding Snatch over this downed drone, or null (from the reviver's networked target)
+    public Player Reviver
+    {
+        get
+        {
+            if (!IsDowned) return null;
+            foreach (Player player in All)
+            {
+                if (player != null && player != this && player.Object != null && player.Object.IsValid && !player.IsDead
+                    && !player.IsDowned && player.ReviveTargetActor == ActorId) return player;
+            }
+            return null;
+        }
+    }
+
+    // The nearest downed teammate within reach of a revive, or null
+    internal Player FindDownedAllyInRange()
     {
         if (manager == null || !manager.IsCoop) return null;
         Player nearest = null;
@@ -650,7 +679,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         foreach (Player candidate in All)
         {
             if (candidate == null || candidate == this || !candidate.IsDowned || candidate.IsDead
-                || candidate.IsBot || candidate.Object == null || !candidate.Object.IsValid) continue;
+                || candidate.Object == null || !candidate.Object.IsValid) continue;
             float distance = (candidate.transform.position - transform.position).sqrMagnitude;
             if (distance > nearestDistance) continue;
             nearest = candidate;
@@ -685,7 +714,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         PlayerRef reviver = PlayerRef.None;
         foreach (Player player in All)
         {
-            if (player == null || player.IsDead || player.IsDowned || player.IsBot
+            if (player == null || player.IsDead || player.IsDowned
                 || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
             if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
             {
@@ -708,7 +737,9 @@ public class Player : NetworkBehaviour, IDamageTarget
                 return;
             }
         }
-        else ReviveProgress = 0f;
+        // Nobody reviving: the progress drains away quickly rather than at once, so a reviver's input
+        // missing for a moment (a lost packet) doesn't throw away their whole hold
+        else ReviveProgress = Mathf.Max(0f, ReviveProgress - dt / ReviveDrain);
 
         if (DownedTimer.Expired(Runner) || transform.position.y <= (manager != null ? manager.killHeight : float.MinValue))
             BleedOut();
@@ -726,7 +757,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager.CanSelfRevive) return true;
         foreach (Player player in All)
         {
-            if (player == null || player == this || player.IsBot || player.Object == null || !player.Object.IsValid) continue;
+            if (player == null || player == this || player.Object == null || !player.Object.IsValid) continue;
             if (!player.IsDead && !player.IsDowned) return true;
         }
         return false;
@@ -790,14 +821,16 @@ public class Player : NetworkBehaviour, IDamageTarget
         bool jumpWanted = MovementRules.WithinTicks(tick, JumpPressTick, SecondsToTicks(jumpBufferTime));
         bool canJump = isgrounded || MovementRules.WithinTicks(tick, LastGroundedTick, SecondsToTicks(coyoteTime));
         bool isJumping = jumpWanted && canJump;
-        bool isSprinting = sprint && vmove > 0 && !isJumping && isgrounded;
+        bool reviving = IsReviving(input);
+        bool isSprinting = sprint && vmove > 0 && !isJumping && isgrounded && !reviving;
         bool isCrouching = crouch && !isJumping && !isSprinting && isgrounded && !Sliding;
 
         Vector3 velocity = Velocity;
         // Heavier guns, and aiming, slow you down
         long upgrades = Upgrades;
         int mods = Mods;
-        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades) * StationRules.SpeedScale(mods);
+        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades) * StationRules.SpeedScale(mods)
+            * (reviving ? CoopRules.ReviverSpeedScale : 1f);
 
         //Crouching (standing up only where there's room)
         if (isCrouching)
@@ -1399,15 +1432,11 @@ public class Player : NetworkBehaviour, IDamageTarget
     {
         if (!IsDowned) return;
         string prompt;
-        if (ReviveProgress > 0f) prompt = "REVIVING...";
-        else if (manager != null && manager.CanSelfRevive)
-        {
-            string key = TouchControls.UsingTouch ? "GRAB"
-                : "[" + GameInput.BindingText(GameInput.Snatch, MenuNavigation.UsingGamepad
-                    ? GameInput.GamepadBindingIndex(GameInput.Snatch) : GameInput.KeyboardBindingIndex(GameInput.Snatch)) + "]";
-            prompt = $"HOLD {key} TO SELF-REVIVE  ·  ONCE PER RUN";
-        }
-        else prompt = "HANG ON  ·  A SQUADMATE CAN REVIVE YOU";
+        Player reviver = ReviveProgress > 0f ? Reviver : null;
+        if (reviver != null && manager != null) prompt = $"{manager.CoopName(reviver.Owner)} IS REVIVING YOU";
+        else if (ReviveProgress > 0f) prompt = "REVIVING...";
+        else if (manager != null && manager.CanSelfRevive) prompt = $"HOLD {Manager.SnatchKey()} TO SELF-REVIVE  ·  ONCE PER RUN";
+        else prompt = "KEEP SHOOTING  ·  A SQUADMATE CAN REVIVE YOU";
         FeedbackUI.Downed(DownedTimeLeft, BleedOutSecondsNow, ReviveProgress, prompt);
     }
 

@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
-// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's map doors,
+// blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's revives, map doors,
 // restored power, modification stations and electrical arcs, the loading screen's loop, and Containment
 // 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere).
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
@@ -196,6 +196,7 @@ public static class GameSfx
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
     private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
     private static AudioClip infectedChatter, infectedScreech, infectedBlink;
+    private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
 
@@ -326,6 +327,19 @@ public static class GameSfx
     public static AudioClip ReadyOn => readyOn ??= Make("Ready", 0.2f, t => Note(t, 0f, 1046.5f, 30f) + Note(t, 0.06f, 1568f, 18f));
     public static AudioClip ReadyOff => readyOff ??= Make("Not Ready", 0.2f, t => Note(t, 0f, 783.99f, 30f) + Note(t, 0.06f, 587.33f, 18f));
     // An award card: a bright bell chord with a sparkle running up over it
+    // Outbreak revives: a falling two-tone warning when a squadmate goes down, a soft pulsing hum while
+    // one is being revived (its pitch rises with the progress), and a bright rising chime when it's done
+    public static AudioClip SquadmateDown => squadmateDown ??= Make("Squadmate Down", 0.7f, t =>
+        BuzzNote(t, 0f, 659.25f, 8f) * 0.8f + BuzzNote(t, 0.18f, 440f, 4f) * 0.8f);
+    public static AudioClip ReviveLoop => reviveLoop ??= Make("Revive Loop", 1f, t =>
+        (Tone(t, 330f) * 0.45f + Tone(t, 495f) * 0.3f + Tone(t, 990f) * 0.1f) * (0.6f + 0.4f * Tone(t, 6f)), edges: false);
+    public static AudioClip Revived => revived ??= Make("Revived", 0.8f, t =>
+        Note(t, 0f, 523.25f, 12f) + Note(t, 0.08f, 659.25f, 12f) + Note(t, 0.16f, 783.99f, 10f) + Note(t, 0.24f, 1046.5f, 5f));
+
+    // Outbreak pings: two quick bright blips for a spot, a sharper rising pair for an enemy
+    public static AudioClip Ping => ping ??= Make("Ping", 0.25f, t => Note(t, 0f, 1567.98f, 26f) + Note(t, 0.07f, 2093f, 20f) * 0.7f);
+    public static AudioClip PingEnemy => pingEnemy ??= Make("Ping Enemy", 0.28f, t => BuzzNote(t, 0f, 880f, 24f) * 0.7f + BuzzNote(t, 0.08f, 1318.5f, 18f) * 0.7f);
+
     // A heavy door unlocking and sinking away: a clunk, a hiss of pressure, a low grinding rumble
     public static AudioClip DoorOpen => doorOpen ??= MakeNoisy("Door Open", 1.3f, 71, (t, n, f) =>
     {

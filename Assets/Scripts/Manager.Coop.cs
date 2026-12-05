@@ -13,6 +13,9 @@ public partial class Manager
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
     internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
     public CoopDifficulty OutbreakDifficulty { get; private set; }
+    // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
+    public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+        ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave) : WaveModifier.None;
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
     // The standard run's length on this map (WaveRules.FinalWaveFor, from the room's map)
@@ -165,7 +168,7 @@ public partial class Manager
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : kind == InfectedKind.PatientZero ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
-                : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty);
+                : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier);
             if (!SpawnInfected(kind, position, health, questBoss)) break;
             InfectedSpawnIndex++;
             InfectedToSpawn--;
@@ -175,7 +178,8 @@ public partial class Manager
     // This wave's deterministic composition: the Vault encounter's, or the usual one
     private List<InfectedKind> CoopWaveComposition() => CoopQuestWave
         ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave)
-        : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave);
+        : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
+            InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave));
 
     // Host: one infected (Patient Zero with its armour; the quest's in its first phase)
     private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false)
@@ -210,7 +214,7 @@ public partial class Manager
         int alive = 0;
         foreach (Player player in Player.All)
         {
-            if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead && !player.IsBot) alive++;
+            if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead) alive++;
         }
         return alive;
     }
@@ -322,15 +326,66 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopDowned(PlayerRef player)
     {
-        // The local player's own prompt and countdown are on the downed overlay (FeedbackUI.Downed)
-        if (player != Runner.LocalPlayer) ShowMessage("SQUADMATE DOWNED / HOLD SNATCH TO REVIVE");
+        // The local player's own prompt and countdown are on the downed overlay (FeedbackUI.Downed);
+        // the squad hears a warning and is told who and how (the marker shows where, Manager.CoopHud.cs)
+        if (player == Runner.LocalPlayer) return;
+        ShowMessage($"{CoopName(player)} DOWNED  /  HOLD {SnatchKey()} NEAR THEM TO REVIVE");
+        GameSfx.Play2D(GameSfx.SquadmateDown, 0.05f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopRevived(PlayerRef player)
     {
-        ShowMessage(player == Runner.LocalPlayer ? "REVIVED / GET BACK IN THE FIGHT" : "SQUADMATE REVIVED");
+        bool me = player == Runner.LocalPlayer;
+        ShowMessage(me ? "REVIVED / GET BACK IN THE FIGHT" : $"{CoopName(player)} REVIVED");
+        Player body = Player.FindPlayer(player);
+        if (me) GameSfx.Play2D(GameSfx.Revived, 0.06f);
+        else if (body != null) GameSfx.PlayAt(GameSfx.Revived, body.transform.position, 0.6f, 30f);
     }
+
+    // Eliminated during a wave: the map camera follows a living squadmate (MapCamera.Follow), Fire or Jump
+    // moves on to the next. The directed shots come back once nobody is left to follow, and for the results.
+    private PlayerRef spectating = PlayerRef.None;
+    private MapCamera spectateCamera;
+    private readonly List<Player> spectateCandidates = new List<Player>();
+
+    private void UpdateCoopSpectate()
+    {
+        if (spectateCamera == null && mapcam != null) spectateCamera = mapcam.GetComponent<MapCamera>();
+        Player target = null;
+        if (Player.Local == null && !matchEnded && State == GameState.Playing && Object != null && Object.IsValid)
+        {
+            spectateCandidates.Clear();
+            foreach (Player player in Player.All)
+            {
+                if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead)
+                    spectateCandidates.Add(player);
+            }
+            spectateCandidates.Sort((a, b) => a.Owner.PlayerId.CompareTo(b.Owner.PlayerId));
+            int index = spectateCandidates.FindIndex(p => p.Owner == spectating);
+            if (spectateCandidates.Count > 0)
+            {
+                bool next = !MenuDialog.IsOpen && !Pause.paused && (GameInput.Pressed(GameInput.Fire) || GameInput.Pressed(GameInput.Jump));
+                if (index < 0) index = 0;
+                else if (next) index = (index + 1) % spectateCandidates.Count;
+                target = spectateCandidates[index];
+            }
+        }
+        spectating = target != null ? target.Owner : PlayerRef.None;
+        if (spectateCamera != null) spectateCamera.Follow = target != null ? target.transform : null;
+    }
+
+    // The spectating line for the prompt (UpdateCoopMap), or null
+    private string CoopSpectatePrompt()
+    {
+        if (spectating == PlayerRef.None) return null;
+        string next = TouchControls.UsingTouch ? "" : $"  ·  [{KeyFor(GameInput.Fire)}] NEXT";
+        return $"SPECTATING {CoopName(spectating)}{next}";
+    }
+
+    // A squadmate's name for prompts and messages
+    internal string CoopName(PlayerRef player) =>
+        Stats.TryGet(player, out PlayerStats stats) && stats.Username.ToString().Length > 0 ? stats.Username.ToString() : "SQUADMATE";
 
     internal void ApplyPendingCoopPlayerState(PlayerRef player, Player body)
     {
@@ -342,12 +397,15 @@ public partial class Manager
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
+        UpdateCoopSpectate();
+        UpdateCoopPingInput();
         UpdateCoopMap();
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
+                + (OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
@@ -364,8 +422,10 @@ public partial class Manager
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
             else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
                 ? $"BOSS WAVE {OutbreakWave} / PATIENT ZERO IS COMING"
-                : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
-                InfectedRules.IsBossWave(OutbreakWave) ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
+                : OutbreakModifier != WaveModifier.None
+                    ? $"WAVE {OutbreakWave} / {InfectedRules.ModifierName(OutbreakModifier)} / {InfectedRules.ModifierBlurb(OutbreakModifier)}"
+                    : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
+                InfectedRules.IsBossWave(OutbreakWave) || OutbreakModifier != WaveModifier.None ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
         }
         else if (OutbreakPhase == CoopPhase.Preparing)
         {

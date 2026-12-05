@@ -148,6 +148,8 @@ public partial class Manager
         coopStreaks[attacker] = streak;
         chain = streak.chain;
         int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
+        // Scrap Surge waves pay half as much again
+        scrap = Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier));
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
@@ -263,7 +265,7 @@ public partial class Manager
         {
             upgradeHintWave = OutbreakWave;
             string key = TouchControls.UsingTouch ? "OPEN THE MENU"
-                : "PRESS " + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready));
+                : "PRESS " + KeyFor(GameInput.Ready);
             ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
         if (available && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();

@@ -260,12 +260,24 @@ public partial class Launcher
         }
         if (topNav != null)
         {
+            // Down from the top bar goes into the open screen: Quick Play, or the first button of the
+            // panel (Create, Join or Co-op), which a controller starts on if nothing in it is asked for
+            Selectable entry = home ? quickPlayButton
+                : tabCoop != null && tabCoop.activeSelf && coopHostButton != null ? coopHostButton : MenuNavigation.FirstOnScreen(menuChrome);
             foreach (Button b in topNav.Buttons)
             {
                 Navigation nav = b.navigation;
-                nav.selectOnDown = home ? quickPlayButton : null;
+                nav.selectOnDown = entry;
                 b.navigation = nav;
             }
+            if (editNameButton != null)
+            {
+                Navigation nav = editNameButton.navigation;
+                nav.selectOnDown = entry;
+                editNameButton.navigation = nav;
+            }
+            Selectable current = MenuNavigation.Current;
+            if (screen == 3 && entry != null && (current == null || !MenuNavigation.Usable(current.gameObject) || current.transform.IsChildOf(menuChrome))) MenuNavigation.Focus(entry);
         }
         if (menuHints == null) return;
         var select = new MenuInputHints.Hint("ENTER", "A", "SELECT");

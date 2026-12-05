@@ -8,7 +8,7 @@ using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 // On-screen controls for phones and tablets. The left side of the screen is a floating joystick
 // (push it far forward to sprint), dragging anywhere else turns the view, and buttons on the right
-// shoot, aim, jump, crouch/slide, reload and switch weapons. Dragging on the fire button also turns
+// shoot, aim, jump, crouch/slide, reload and switch weapons (and PING in Outbreak). Dragging on the fire button also turns
 // the view, so you can shoot and aim at the same time with one thumb.
 // GameInput reads this alongside the keyboard, mouse and gamepad, so gameplay code doesn't change.
 // A keyboard always works too. Using a mouse or trackpad (on a tablet) or a controller hides the
@@ -98,6 +98,8 @@ public class TouchControls : MonoBehaviour
     // Shows whether there's a plasma grenade to throw, and its fuse while it's cooked (the HUD's
     // grenade dot is under the touch buttons, so it's hidden while they show)
     private TouchButton grenadeButton;
+    // Outbreak only: marks what you're looking at for the squad (Manager.CoopPings.cs)
+    private TouchButton pingButton;
     private bool usingTouch;
     private int lastPointerType;
 
@@ -253,6 +255,8 @@ public class TouchControls : MonoBehaviour
         grenadeButton = AddButton("NADE", new[] { GameInput.Grenade }, new Vector2(1f, 0f), new Vector2(-280f, 560f), 50f);
         // Snatches a cap from behind, shoves from the front (SnatchRules)
         AddButton("GRAB", new[] { GameInput.Snatch }, new Vector2(1f, 0f), new Vector2(-470f, 135f), 50f);
+        pingButton = AddButton("PING", new[] { GameInput.Ping }, new Vector2(1f, 0f), new Vector2(-120f, 680f), 45f);
+        pingButton.image.gameObject.SetActive(false);
 
         // Top middle, either side of the score strip (HudRules.TopButtonOffset), clear of the kill feed
         // (top right) and the player card (top left)
@@ -371,6 +375,12 @@ public class TouchControls : MonoBehaviour
             return;
         }
         RefreshGrenadeButton();
+        bool ping = Manager.Instance != null && Manager.Instance.IsCoop;
+        if (pingButton.image.gameObject.activeSelf != ping)
+        {
+            if (!ping && pingButton.held) ReleaseAll();
+            pingButton.image.gameObject.SetActive(ping);
+        }
 
         float unit = Screen.height / ReferenceHeight;  // Screen pixels per layout unit
         seen.Clear();
@@ -420,6 +430,7 @@ public class TouchControls : MonoBehaviour
 
         foreach (TouchButton b in buttons)
         {
+            if (!b.image.gameObject.activeSelf) continue;
             Vector2 center = new Vector2(b.anchor.x * Screen.width, b.anchor.y * Screen.height) + b.offset * unit;
             // A little larger than drawn, so near misses still count
             if (Vector2.Distance(pos, center) <= b.radius * unit * 1.15f)

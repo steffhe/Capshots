@@ -735,7 +735,17 @@ public partial class Manager
         Player me = Player.FindPlayer(Runner.LocalPlayer);
         bool able = State == GameState.Playing && me != null && !me.IsDead && !me.IsDowned
             && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
-        if (able && coopDoors.Count > 0)
+        // A downed teammate in reach comes first: hold Snatch to revive them, with the revive's progress
+        float revive = -1f;
+        Player downed = able && CoopCombatActive ? me.FindDownedAllyInRange() : null;
+        if (downed != null)
+        {
+            revive = downed.ReviveFraction;
+            string name = CoopName(downed.Owner);
+            text = revive > 0f ? $"REVIVING {name}  ·  {Mathf.RoundToInt(revive * 100f)}%"
+                : $"HOLD {SnatchKey()}  REVIVE {name}";
+        }
+        if (text == null && able && coopDoors.Count > 0)
         {
             CoopMapDoor nearest = null;
             float best = float.MaxValue;
@@ -822,7 +832,8 @@ public partial class Manager
         }
         if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.WaveActive && AtWorkshop(Runner.LocalPlayer, 0f))
             text = "WORKSHOP  ·  OPENS BETWEEN WAVES";
-        SetCoopPrompt(text);
+        if (text == null) text = CoopSpectatePrompt();
+        SetCoopPrompt(text, revive);
         if (MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
@@ -832,8 +843,17 @@ public partial class Manager
         else InteractWithStationPrompt();
     }
 
-    private static string InteractKey() => TouchControls.UsingTouch ? "MENU:"
-        : "[" + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready)) + "]";
+    // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding
+    internal static string SnatchKey() => TouchControls.UsingTouch ? "GRAB" : "[" + KeyFor(GameInput.Snatch) + "]";
+
+    private static string InteractKey() => TouchControls.UsingTouch ? "MENU:" : "[" + KeyFor(GameInput.Ready) + "]";
+
+    // An action's binding on the device in use: the controller's while it's what's being used, else the keyboard's
+    internal static string KeyFor(UnityEngine.InputSystem.InputAction action)
+    {
+        int index = MenuNavigation.UsingGamepad ? GameInput.GamepadBindingIndex(action) : -1;
+        return GameInput.BindingText(action, index >= 0 ? index : GameInput.KeyboardBindingIndex(action));
+    }
 
     // The pause menu's Outbreak interaction button (touch players have no Ready key)
     public string LocalOutbreakActionLabel
@@ -862,10 +882,11 @@ public partial class Manager
         else InteractWithStationPrompt();
     }
 
-    // The interaction prompt: a combat panel sized to its text, under the crosshair above the HUD panels
-    private RectTransform coopPromptPanel;
+    // The interaction prompt: a combat panel sized to its text, under the crosshair above the HUD panels.
+    // progress (0 to 1) fills a bar along its bottom edge (a revive under way); below 0 hides it.
+    private RectTransform coopPromptPanel, coopPromptFill;
 
-    private void SetCoopPrompt(string text)
+    private void SetCoopPrompt(string text, float progress = -1f)
     {
         if (coopPrompt == null)
         {
@@ -877,9 +898,24 @@ public partial class Manager
             UITheme.SetFont(coopPrompt, UITheme.FontRole.Data);
             coopPrompt.horizontalOverflow = HorizontalWrapMode.Overflow;
             UITheme.Stretch(coopPrompt.rectTransform);
+            Image track = UITheme.NewImage("Progress", coopPromptPanel, new Color(UITheme.HudAccent.r, UITheme.HudAccent.g, UITheme.HudAccent.b, 0.2f), 0f);
+            track.rectTransform.anchorMin = new Vector2(0f, 0f);
+            track.rectTransform.anchorMax = new Vector2(1f, 0f);
+            track.rectTransform.offsetMin = new Vector2(UITheme.HudPadding, 3f);
+            track.rectTransform.offsetMax = new Vector2(-UITheme.HudPadding, 7f);
+            Image fill = UITheme.NewImage("Fill", track.rectTransform, UITheme.HudAccent, 0f);
+            coopPromptFill = fill.rectTransform;
+            UITheme.Stretch(coopPromptFill);
         }
         bool show = text != null;
         if (coopPromptPanel.gameObject.activeSelf != show) coopPromptPanel.gameObject.SetActive(show);
+        if (show)
+        {
+            RectTransform track = (RectTransform)coopPromptFill.parent;
+            bool bar = progress >= 0f;
+            if (track.gameObject.activeSelf != bar) track.gameObject.SetActive(bar);
+            if (bar) coopPromptFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+        }
         if (!show || coopPrompt.text == text) return;
         coopPrompt.text = text;
         coopPromptPanel.sizeDelta = new Vector2(Mathf.Min(coopPrompt.preferredWidth, 900f) + UITheme.HudPadding * 3f, 44f);

@@ -210,7 +210,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (properties.TryGetValue("lobby", out value)) IsLobby = (int)value != 0 && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
         if (properties.TryGetValue("botskill", out value)) BotSkill = Mathf.Clamp((int)value, BotLogic.Easy, BotLogic.Hard);
         OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)
-            ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Hard)
+            ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Nightmare)
             : CoopDifficulty.Normal;
         OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0;
         OutbreakFinalWave = WaveRules.FinalWaveFor(NetworkSession.MapName(properties));
@@ -224,7 +224,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             killcount = 0;
             matchlength = 0;
-            botSetting = 0;
+            // Bot squadmates: at most the places a squad has left, and as sharp as the run is hard
+            botSetting = Mathf.Clamp(botSetting, 0, WaveRules.MaxSurvivors - 1);
+            BotSkill = OutbreakDifficulty == CoopDifficulty.Hard || OutbreakDifficulty == CoopDifficulty.Nightmare
+                ? BotLogic.Hard : BotLogic.Normal;
             minPlayersToStart = 1;
         }
     }

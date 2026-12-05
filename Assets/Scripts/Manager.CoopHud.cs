@@ -2,7 +2,9 @@
 // a column under the score strip with Patient Zero's boss panel (its armour plates or exposed core, or the
 // quest boss's phase) and the facility PA card, which callouts and popups hang below (CoopTopClearance); the
 // main quest's tracker (Manager.CoopQuest.cs) and the teammates panel on the left with each squadmate's
-// health, DOWNED countdown or OUT until the next wave. It sits beside the clock, not in the Hud, so it
+// health, DOWNED countdown or OUT until the next wave; a marker over each downed squadmate (a pulsing red
+// cross with their name, distance and bleed-out seconds), held at the screen's edge with an arrow when
+// they're out of view (placed by Manager.CoopPings.cs's PlaceMarker), and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
 // stays up while the local drone is down, eliminated or spectating, and goes away for kill cams and
 // the end of the match. Reads networked state only (Manager.Stats, Player, InfectedDrone).
 using System.Collections.Generic;
@@ -175,12 +177,137 @@ public partial class Manager
         if (coopHudLayer == null && !BuildCoopHud()) return;
         bool show = !matchEnded && replayView == null && State == GameState.Playing;
         if (coopHudLayer.gameObject.activeSelf != show) coopHudLayer.gameObject.SetActive(show);
-        if (!show) return;
+        if (!show)
+        {
+            if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
+            return;
+        }
         UpdateBossBar();
         UpdateTeammates();
+        UpdateDownedMarkers();
+        UpdateCoopPings();
+        UpdateReviveHum();
         UpdatePaBanner();
         LayoutCoopColumn();
     }
+
+    #region Downed squadmates
+
+    private const float DownedMarkerSize = 36f, DownedMarkerMargin = 70f, DownedMarkerHeight = 1.2f;
+
+    private class DownedMarker
+    {
+        public RectTransform root;
+        public Image back, arrow;
+        public Text info;
+        public string shown;
+    }
+
+    private DownedMarker[] downedMarkers;
+    private AudioSource reviveHum;
+    private const float ReviveHumVolume = 0.05f;
+
+    // Everyone with a drone up: where each downed squadmate is, so they can be found and revived
+    private void UpdateDownedMarkers()
+    {
+        if (downedMarkers == null) BuildDownedMarkers();
+        Player me = Player.Local;
+        Camera cam = CoopViewCamera();
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+        int used = 0;
+        if (cam != null)
+        {
+            foreach (Player body in Player.All)
+            {
+                if (used >= downedMarkers.Length) break;
+                if (body == null || body == me || !body.IsDowned) continue;
+                DownedMarker marker = downedMarkers[used++];
+                if (!marker.root.gameObject.activeSelf) marker.root.gameObject.SetActive(true);
+
+                PlaceMarker(coopHudLayer, marker.root, marker.arrow, cam, body.transform.position + Vector3.up * DownedMarkerHeight,
+                    DownedMarkerMargin, DownedMarkerSize);
+
+                // Brighter and bigger as the bleed-out runs low; steady and accented while being revived
+                float revive = body.ReviveFraction;
+                float left = body.DownedTimeLeft;
+                float urgent = revive > 0f ? 0f : left < 6f ? pulse : pulse * 0.4f;
+                Color color = revive > 0f ? UITheme.HudAccent : UITheme.Danger;
+                marker.back.color = new Color(color.r, color.g, color.b, Mathf.Lerp(0.75f, 1f, urgent));
+                marker.arrow.color = color;
+                marker.root.localScale = Vector3.one * (1f + 0.12f * urgent);
+                int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, body.transform.position));
+                string info = revive > 0f ? $"{CoopName(body.Owner)}\n{Mathf.RoundToInt(revive * 100f)}%"
+                    : $"{CoopName(body.Owner)}\n{metres} m  ·  {Mathf.CeilToInt(left)}s";
+                if (marker.shown != info)
+                {
+                    marker.shown = info;
+                    marker.info.text = info;
+                }
+            }
+        }
+        for (int i = used; i < downedMarkers.Length; i++)
+            if (downedMarkers[i].root.gameObject.activeSelf) downedMarkers[i].root.gameObject.SetActive(false);
+    }
+
+    private void BuildDownedMarkers()
+    {
+        downedMarkers = new DownedMarker[MaxTeammateRows];
+        for (int i = 0; i < downedMarkers.Length; i++)
+        {
+            DownedMarker marker = new DownedMarker();
+            marker.root = UITheme.NewRect("Downed Marker " + i, coopHudLayer);
+            UITheme.Place(marker.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(DownedMarkerSize, DownedMarkerSize));
+
+            marker.back = UITheme.NewImage("Back", marker.root, UITheme.Danger, DownedMarkerSize / 2f);
+            UITheme.Stretch(marker.back.rectTransform);
+            UITheme.AddShadow(marker.back, 0.5f);
+            // A medic's cross on the disc
+            for (int bar = 0; bar < 2; bar++)
+            {
+                Image stroke = UITheme.NewImage("Cross", marker.root, Color.white, 1.5f);
+                UITheme.Place(stroke.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, bar == 0 ? new Vector2(18f, 6f) : new Vector2(6f, 18f));
+            }
+
+            marker.info = UITheme.CreateHudLabel(marker.root, "Info", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.UpperCenter);
+            UITheme.SetFont(marker.info, UITheme.FontRole.Data);
+            marker.info.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UITheme.Place(marker.info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -26f), new Vector2(160f, 40f));
+            UITheme.AddCombatOutline(marker.info);
+
+            marker.arrow = NewMarkerArrow(marker.root);
+
+            marker.root.gameObject.SetActive(false);
+            downedMarkers[i] = marker;
+        }
+    }
+
+    // A soft hum at the drone being revived furthest along, rising in pitch as the revive fills
+    private void UpdateReviveHum()
+    {
+        Player reviving = null;
+        foreach (Player body in Player.All)
+        {
+            if (body != null && body.IsDowned && body.ReviveFraction > 0f
+                && (reviving == null || body.ReviveFraction > reviving.ReviveFraction)) reviving = body;
+        }
+        if (reviving == null)
+        {
+            if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
+            return;
+        }
+        if (reviveHum == null)
+        {
+            GameObject holder = new GameObject("Revive Hum");
+            holder.transform.SetParent(transform, false);
+            reviveHum = GameSfx.NewLoop(holder, GameSfx.ReviveLoop, 25f);
+        }
+        reviveHum.transform.position = reviving.transform.position;
+        reviveHum.volume = ReviveHumVolume;
+        reviveHum.pitch = Mathf.Lerp(0.8f, 1.4f, reviving.ReviveFraction);
+        if (!reviveHum.isPlaying) reviveHum.Play();
+    }
+
+    #endregion
 
     private bool BuildCoopHud()
     {
@@ -292,7 +419,7 @@ public partial class Manager
         teammates.Clear();
         foreach (PlayerRef player in StatsKeys())
         {
-            if (player != Runner.LocalPlayer && !IsBot(player)) teammates.Add(player);
+            if (player != Runner.LocalPlayer) teammates.Add(player);
         }
         teammates.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
         for (int i = 0; i < teammateRows.Length; i++)
