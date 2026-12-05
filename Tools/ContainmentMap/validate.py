@@ -127,7 +127,11 @@ def _surfaces(solid):
             j0, j1 = max(0, int((b.z0 - PLAYER_RADIUS + HALF) / CELL)), min(n - 1, int((b.z1 + PLAYER_RADIUS + HALF) / CELL))
             for i in range(i0, i1 + 1):
                 for j in range(j0, j1 + 1):
-                    floor_cells.add((i, j))
+                    # A dilated bounding rectangle is only the broad phase, not floor support.
+                    # Otherwise the grid invents a strip of ground across pit and hatch edges.
+                    x, z = -HALF + (i + 0.5) * CELL, -HALF + (j + 0.5) * CELL
+                    if b.covers(x, z):
+                        floor_cells.add((i, j))
             continue      # floor slabs define the y=0 surface, but not a blocker above it
         i0, i1 = max(0, int((b.x0 - PLAYER_RADIUS + HALF) / CELL)), min(n - 1, int((b.x1 + PLAYER_RADIUS + HALF) / CELL))
         j0, j1 = max(0, int((b.z0 - PLAYER_RADIUS + HALF) / CELL)), min(n - 1, int((b.z1 + PLAYER_RADIUS + HALF) / CELL))
