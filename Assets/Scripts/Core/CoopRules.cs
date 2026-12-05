@@ -273,6 +273,17 @@ public static class CoopRules
     public static float ReviveSeconds(float baseSeconds, long packed) =>
         Level(packed, CoopUpgrade.FieldMedic) > 0 ? baseSeconds * 0.5f : baseSeconds;
 
+    // Downed: the drone fights on from the floor with the pistol form only, slower, wilder and weaker.
+    // The fire rate scale is a whole number, so the downed cooldown stays a whole number of ticks.
+    public const string DownedForm = "Pistol";
+    public const int DownedFireRateScale = 2;
+    public const float DownedBloomScale = 2.5f;
+    public const float DownedDamageScale = 0.6f;
+
+    // A survivor holding Snatch over a downed teammate moves at this share of their speed, can't sprint,
+    // and can't fire, aim or throw a grenade
+    public const float ReviverSpeedScale = 0.45f;
+
     public static float GrenadeRechargeScale(long packed) => Level(packed, CoopUpgrade.PlasmaSpecialist) > 0 ? 0.65f : 1f;
 
     public static float AdaptiveEnergy(long packed) => Level(packed, CoopUpgrade.AdaptiveCore) > 0 ? 0.2f : 0f;

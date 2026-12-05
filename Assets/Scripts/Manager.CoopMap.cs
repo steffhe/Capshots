@@ -832,6 +832,7 @@ public partial class Manager
         }
         if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.WaveActive && AtWorkshop(Runner.LocalPlayer, 0f))
             text = "WORKSHOP  ·  OPENS BETWEEN WAVES";
+        if (text == null) text = CoopSpectatePrompt();
         SetCoopPrompt(text, revive);
         if (MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);

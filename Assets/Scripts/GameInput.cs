@@ -20,7 +20,7 @@ public static class GameInput
 
     public static InputAction Move, Look, LookStick, Fire, Aim, Jump, Sprint, Crouch, Slide, Reload, Grenade, Snatch;
     public static InputAction Weapon1, Weapon2, Weapon3, Weapon4, WeaponNext, WeaponPrev, WeaponScroll;
-    public static InputAction Scoreboard, Chat, PauseMenu, Ready;
+    public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping;
 
     // Actions shown in the settings menu for rebinding, with their display names
     public static readonly List<KeyValuePair<string, InputAction>> Rebindable = new List<KeyValuePair<string, InputAction>>();
@@ -84,6 +84,9 @@ public static class GameInput
         PauseMenu = Button("Pause", "<Keyboard>/escape", "<Gamepad>/start");
         // In a created room's lobby: ready to start, or not after all (Manager.Lobby.cs)
         Ready = Button("Ready", "<Keyboard>/f", "<Gamepad>/dpad/up");
+        // Outbreak: mark what you're looking at for the squad (Manager.CoopPings.cs)
+        Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
+        Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
 
         Rebindable.Add(new KeyValuePair<string, InputAction>("FIRE", Fire));
         Rebindable.Add(new KeyValuePair<string, InputAction>("AIM", Aim));
@@ -100,6 +103,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("SCOREBOARD", Scoreboard));
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK)", Ping));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {

@@ -281,6 +281,8 @@ public class Player : NetworkBehaviour, IDamageTarget
             float drop = 0f;
             if (Sliding) drop = slideAmount;
             else if (Crouched) drop = crouchAmount;
+            // Downed: shots come from the sunk view (Outbreak's downed pistol)
+            if (IsDowned) drop = DownedCameraDrop;
             Vector3 local = origin + Vector3.down * drop;
             return cameraParent.transform.TransformPoint(local);
         }
@@ -645,6 +647,11 @@ public class Player : NetworkBehaviour, IDamageTarget
         return FindDownedAllyInRange() != null;
     }
 
+    // Holding Snatch over a downed teammate during a wave (predicted from the input and synced state):
+    // slowed, no sprinting (Move), and the gun stays down (Weapon)
+    internal bool IsReviving(PlayerInputData input) =>
+        manager != null && manager.CoopCombatActive && !IsDowned && input.Buttons.IsSet(InputButton.Snatch) && FindDownedAllyInRange() != null;
+
     // How far a revive of this downed drone has got (0 to 1), for the reviver's HUD prompt
     public float ReviveFraction => IsDowned ? Mathf.Clamp01(ReviveProgress) : 0f;
 
@@ -814,14 +821,16 @@ public class Player : NetworkBehaviour, IDamageTarget
         bool jumpWanted = MovementRules.WithinTicks(tick, JumpPressTick, SecondsToTicks(jumpBufferTime));
         bool canJump = isgrounded || MovementRules.WithinTicks(tick, LastGroundedTick, SecondsToTicks(coyoteTime));
         bool isJumping = jumpWanted && canJump;
-        bool isSprinting = sprint && vmove > 0 && !isJumping && isgrounded;
+        bool reviving = IsReviving(input);
+        bool isSprinting = sprint && vmove > 0 && !isJumping && isgrounded && !reviving;
         bool isCrouching = crouch && !isJumping && !isSprinting && isgrounded && !Sliding;
 
         Vector3 velocity = Velocity;
         // Heavier guns, and aiming, slow you down
         long upgrades = Upgrades;
         int mods = Mods;
-        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades) * StationRules.SpeedScale(mods);
+        float gunMultiplier = weapon.MoveSpeedMultiplier() * CoopRules.SpeedScale(upgrades) * StationRules.SpeedScale(mods)
+            * (reviving ? CoopRules.ReviverSpeedScale : 1f);
 
         //Crouching (standing up only where there's room)
         if (isCrouching)
@@ -1427,7 +1436,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (reviver != null && manager != null) prompt = $"{manager.CoopName(reviver.Owner)} IS REVIVING YOU";
         else if (ReviveProgress > 0f) prompt = "REVIVING...";
         else if (manager != null && manager.CanSelfRevive) prompt = $"HOLD {Manager.SnatchKey()} TO SELF-REVIVE  ·  ONCE PER RUN";
-        else prompt = "HANG ON  ·  A SQUADMATE CAN REVIVE YOU";
+        else prompt = "KEEP SHOOTING  ·  A SQUADMATE CAN REVIVE YOU";
         FeedbackUI.Downed(DownedTimeLeft, BleedOutSecondsNow, ReviveProgress, prompt);
     }
 

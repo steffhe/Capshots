@@ -4,7 +4,7 @@
 // main quest's tracker (Manager.CoopQuest.cs) and the teammates panel on the left with each squadmate's
 // health, DOWNED countdown or OUT until the next wave; a marker over each downed squadmate (a pulsing red
 // cross with their name, distance and bleed-out seconds), held at the screen's edge with an arrow when
-// they're out of view, and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
+// they're out of view (placed by Manager.CoopPings.cs's PlaceMarker), and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
 // stays up while the local drone is down, eliminated or spectating, and goes away for kill cams and
 // the end of the match. Reads networked state only (Manager.Stats, Player, InfectedDrone).
 using System.Collections.Generic;
@@ -185,6 +185,7 @@ public partial class Manager
         UpdateBossBar();
         UpdateTeammates();
         UpdateDownedMarkers();
+        UpdateCoopPings();
         UpdateReviveHum();
         UpdatePaBanner();
         LayoutCoopColumn();
@@ -211,9 +212,7 @@ public partial class Manager
     {
         if (downedMarkers == null) BuildDownedMarkers();
         Player me = Player.Local;
-        Camera cam = me != null && !me.IsDead ? me.normalCam : null;
-        RectTransform layer = coopHudLayer;
-        Vector2 half = layer.rect.size / 2f - new Vector2(DownedMarkerMargin, DownedMarkerMargin);
+        Camera cam = CoopViewCamera();
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
         int used = 0;
         if (cam != null)
@@ -225,28 +224,8 @@ public partial class Manager
                 DownedMarker marker = downedMarkers[used++];
                 if (!marker.root.gameObject.activeSelf) marker.root.gameObject.SetActive(true);
 
-                Vector3 view = cam.WorldToViewportPoint(body.transform.position + Vector3.up * DownedMarkerHeight);
-                Vector2 at = new Vector2((view.x - 0.5f) * layer.rect.width, (view.y - 0.5f) * layer.rect.height);
-                bool inside = view.z > 0f && Mathf.Abs(at.x) <= half.x && Mathf.Abs(at.y) <= half.y;
-                Vector2 way = Vector2.zero;
-                if (!inside)
-                {
-                    // Out of view: on the edge of the margin's rectangle, the way to them (flipped when behind)
-                    way = new Vector2(view.x - 0.5f, view.y - 0.5f);
-                    if (view.z < 0f) way = -way;
-                    if (way.sqrMagnitude < 0.0001f) way = Vector2.down;
-                    way.Normalize();
-                    float scale = Mathf.Min(Mathf.Abs(way.x) > 0.0001f ? half.x / Mathf.Abs(way.x) : float.MaxValue,
-                                            Mathf.Abs(way.y) > 0.0001f ? half.y / Mathf.Abs(way.y) : float.MaxValue);
-                    at = way * scale;
-                }
-                marker.root.anchoredPosition = at;
-                if (marker.arrow.gameObject.activeSelf != !inside) marker.arrow.gameObject.SetActive(!inside);
-                if (!inside)
-                {
-                    marker.arrow.rectTransform.anchoredPosition = way * (DownedMarkerSize * 0.5f + 12f);
-                    marker.arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
-                }
+                PlaceMarker(coopHudLayer, marker.root, marker.arrow, cam, body.transform.position + Vector3.up * DownedMarkerHeight,
+                    DownedMarkerMargin, DownedMarkerSize);
 
                 // Brighter and bigger as the bleed-out runs low; steady and accented while being revived
                 float revive = body.ReviveFraction;
@@ -256,7 +235,7 @@ public partial class Manager
                 marker.back.color = new Color(color.r, color.g, color.b, Mathf.Lerp(0.75f, 1f, urgent));
                 marker.arrow.color = color;
                 marker.root.localScale = Vector3.one * (1f + 0.12f * urgent);
-                int metres = Mathf.RoundToInt(Vector3.Distance(me.transform.position, body.transform.position));
+                int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, body.transform.position));
                 string info = revive > 0f ? $"{CoopName(body.Owner)}\n{Mathf.RoundToInt(revive * 100f)}%"
                     : $"{CoopName(body.Owner)}\n{metres} m  ·  {Mathf.CeilToInt(left)}s";
                 if (marker.shown != info)
@@ -295,12 +274,7 @@ public partial class Manager
             UITheme.Place(marker.info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -26f), new Vector2(160f, 40f));
             UITheme.AddCombatOutline(marker.info);
 
-            marker.arrow = UITheme.NewImage("Arrow", marker.root, Color.white, 0f);
-            marker.arrow.sprite = ArrowSprite();
-            RectTransform arrow = marker.arrow.rectTransform;
-            arrow.anchorMin = arrow.anchorMax = arrow.pivot = new Vector2(0.5f, 0.5f);
-            arrow.sizeDelta = new Vector2(18f, 18f);
-            marker.arrow.gameObject.SetActive(false);
+            marker.arrow = NewMarkerArrow(marker.root);
 
             marker.root.gameObject.SetActive(false);
             downedMarkers[i] = marker;

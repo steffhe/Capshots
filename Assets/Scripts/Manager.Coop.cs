@@ -339,6 +339,46 @@ public partial class Manager
         else if (body != null) GameSfx.PlayAt(GameSfx.Revived, body.transform.position, 0.6f, 30f);
     }
 
+    // Eliminated during a wave: the map camera follows a living squadmate (MapCamera.Follow), Fire or Jump
+    // moves on to the next. The directed shots come back once nobody is left to follow, and for the results.
+    private PlayerRef spectating = PlayerRef.None;
+    private MapCamera spectateCamera;
+    private readonly List<Player> spectateCandidates = new List<Player>();
+
+    private void UpdateCoopSpectate()
+    {
+        if (spectateCamera == null && mapcam != null) spectateCamera = mapcam.GetComponent<MapCamera>();
+        Player target = null;
+        if (Player.Local == null && !matchEnded && State == GameState.Playing && Object != null && Object.IsValid)
+        {
+            spectateCandidates.Clear();
+            foreach (Player player in Player.All)
+            {
+                if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead && !player.IsBot)
+                    spectateCandidates.Add(player);
+            }
+            spectateCandidates.Sort((a, b) => a.Owner.PlayerId.CompareTo(b.Owner.PlayerId));
+            int index = spectateCandidates.FindIndex(p => p.Owner == spectating);
+            if (spectateCandidates.Count > 0)
+            {
+                bool next = !MenuDialog.IsOpen && !Pause.paused && (GameInput.Pressed(GameInput.Fire) || GameInput.Pressed(GameInput.Jump));
+                if (index < 0) index = 0;
+                else if (next) index = (index + 1) % spectateCandidates.Count;
+                target = spectateCandidates[index];
+            }
+        }
+        spectating = target != null ? target.Owner : PlayerRef.None;
+        if (spectateCamera != null) spectateCamera.Follow = target != null ? target.transform : null;
+    }
+
+    // The spectating line for the prompt (UpdateCoopMap), or null
+    private string CoopSpectatePrompt()
+    {
+        if (spectating == PlayerRef.None) return null;
+        string next = TouchControls.UsingTouch ? "" : $"  ·  [{KeyFor(GameInput.Fire)}] NEXT";
+        return $"SPECTATING {CoopName(spectating)}{next}";
+    }
+
     // A squadmate's name for prompts and messages
     internal string CoopName(PlayerRef player) =>
         Stats.TryGet(player, out PlayerStats stats) && stats.Username.ToString().Length > 0 ? stats.Username.ToString() : "SQUADMATE";
@@ -353,6 +393,8 @@ public partial class Manager
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
+        UpdateCoopSpectate();
+        UpdateCoopPingInput();
         UpdateCoopMap();
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();

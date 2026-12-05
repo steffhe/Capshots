@@ -196,7 +196,7 @@ public static class GameSfx
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
     private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
     private static AudioClip infectedChatter, infectedScreech, infectedBlink;
-    private static AudioClip squadmateDown, reviveLoop, revived;
+    private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
 
@@ -335,6 +335,10 @@ public static class GameSfx
         (Tone(t, 330f) * 0.45f + Tone(t, 495f) * 0.3f + Tone(t, 990f) * 0.1f) * (0.6f + 0.4f * Tone(t, 6f)), edges: false);
     public static AudioClip Revived => revived ??= Make("Revived", 0.8f, t =>
         Note(t, 0f, 523.25f, 12f) + Note(t, 0.08f, 659.25f, 12f) + Note(t, 0.16f, 783.99f, 10f) + Note(t, 0.24f, 1046.5f, 5f));
+
+    // Outbreak pings: two quick bright blips for a spot, a sharper rising pair for an enemy
+    public static AudioClip Ping => ping ??= Make("Ping", 0.25f, t => Note(t, 0f, 1567.98f, 26f) + Note(t, 0.07f, 2093f, 20f) * 0.7f);
+    public static AudioClip PingEnemy => pingEnemy ??= Make("Ping Enemy", 0.28f, t => BuzzNote(t, 0f, 880f, 24f) * 0.7f + BuzzNote(t, 0.08f, 1318.5f, 18f) * 0.7f);
 
     // A heavy door unlocking and sinking away: a clunk, a hiss of pressure, a low grinding rumble
     public static AudioClip DoorOpen => doorOpen ??= MakeNoisy("Door Open", 1.3f, 71, (t, n, f) =>
