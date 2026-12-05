@@ -28,6 +28,7 @@ public static class BotNavigation
     private static AsyncOperation building;
     private static string builtScene;
     private static int agentTypeId;
+    private static readonly Vector3[] pathProbe = new Vector3[1];
 
     // What the mesh was built from, kept so it can be updated when scenery goes away (glass shot out)
     private static NavMeshData data;
@@ -198,7 +199,7 @@ public static class BotNavigation
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
+        if (path.status == NavMeshPathStatus.PathInvalid || path.GetCornersNonAlloc(pathProbe) == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
