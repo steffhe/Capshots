@@ -1,14 +1,38 @@
 // Pure Outbreak enemy definitions, difficulty scaling, deterministic wave composition, the boss
 // (Patient Zero, every fifth wave, with breakable armour), the main quest's four-phase Patient Zero and
 // its energy nodes, the Overloader and Corruptor, tougher waves after Containment 09's containment
-// failure (Reactor power restored), and Endless scaling past the standard final wave.
+// failure (Reactor power restored), Endless scaling past the standard final wave, the four difficulties
+// (one table, DifficultyFor) and wave modifiers (WaveModifierFor: worked out from the wave number on
+// every machine, so they need no networked state and survive host migration).
 using System;
 using System.Collections.Generic;
 
+// Sent as the "coopdifficulty" room property and saved in records: append only. The menu lists them
+// mildest first (InfectedRules.DifficultyOrder).
 public enum CoopDifficulty : byte
 {
     Normal,
-    Hard
+    Hard,
+    Casual,
+    Nightmare
+}
+
+// A twist on an ordinary wave (never the first two, a boss wave or the Vault encounter). Not sent over
+// the network (each machine works it out from the wave), but kept append-only like the other enums.
+public enum WaveModifier : byte
+{
+    None,
+    Swift,      // faster infected, a little frailer
+    Armoured,   // tougher infected, fewer of them
+    Swarm,      // many more infected, much frailer
+    ScrapSurge  // ordinary infected, half as much scrap again for every elimination
+}
+
+// How hard a difficulty is, as scales on the Normal values (and Normal's own spawn limits)
+public struct DifficultyProfile
+{
+    public float health, damage, speed, telegraph, recovery, spawnInterval, budget, boss, dashCooldown, dashTell;
+    public int maxActive, burst;
 }
 
 public enum InfectedKind : byte
@@ -167,12 +191,84 @@ public static class InfectedRules
 
     public static bool IsBossWave(int wave) => wave > 0 && wave % WaveRules.BossInterval == 0;
 
+    #region Difficulty and wave modifiers
+
+    public static readonly CoopDifficulty[] DifficultyOrder =
+        { CoopDifficulty.Casual, CoopDifficulty.Normal, CoopDifficulty.Hard, CoopDifficulty.Nightmare };
+
+    public static DifficultyProfile DifficultyFor(CoopDifficulty difficulty)
+    {
+        switch (difficulty)
+        {
+            case CoopDifficulty.Casual:
+                return new DifficultyProfile { health = 0.8f, damage = 0.65f, speed = 0.92f, telegraph = 1.2f, recovery = 1.2f,
+                    spawnInterval = 1.2f, budget = 0.75f, boss = 0.8f, dashCooldown = 1.25f, dashTell = 1.2f, maxActive = 10, burst = 2 };
+            case CoopDifficulty.Hard:
+                return new DifficultyProfile { health = 1.12f, damage = 1.25f, speed = 1.08f, telegraph = 0.85f, recovery = 0.82f,
+                    spawnInterval = 0.82f, budget = 1.25f, boss = 1.15f, dashCooldown = 0.8f, dashTell = 0.85f, maxActive = 16, burst = 4 };
+            case CoopDifficulty.Nightmare:
+                return new DifficultyProfile { health = 1.3f, damage = 1.5f, speed = 1.15f, telegraph = 0.72f, recovery = 0.7f,
+                    spawnInterval = 0.7f, budget = 1.5f, boss = 1.35f, dashCooldown = 0.65f, dashTell = 0.72f, maxActive = 20, burst = 5 };
+            default:
+                return new DifficultyProfile { health = 1f, damage = 1f, speed = 1f, telegraph = 1f, recovery = 1f,
+                    spawnInterval = 1f, budget = 1f, boss = 1f, dashCooldown = 1f, dashTell = 1f, maxActive = WaveRules.MaxActive, burst = 3 };
+        }
+    }
+
+    // Waves from this one on may get a modifier; about half of the ordinary ones do
+    public const int FirstModifiedWave = 3;
+
+    // The same on every machine: from the wave number alone. questWave: the Vault encounter, never modified.
+    public static WaveModifier WaveModifierFor(int wave, bool questWave = false)
+    {
+        if (wave < FirstModifiedWave || IsBossWave(wave) || questWave) return WaveModifier.None;
+        int roll = (wave * 37 + 11) % 100;
+        if (roll >= 55) return WaveModifier.None;
+        return (WaveModifier)(1 + roll % 4);
+    }
+
+    public static string ModifierName(WaveModifier modifier)
+    {
+        switch (modifier)
+        {
+            case WaveModifier.Swift: return "SWIFT";
+            case WaveModifier.Armoured: return "ARMOURED";
+            case WaveModifier.Swarm: return "SWARM";
+            case WaveModifier.ScrapSurge: return "SCRAP SURGE";
+            default: return "";
+        }
+    }
+
+    public static string ModifierBlurb(WaveModifier modifier)
+    {
+        switch (modifier)
+        {
+            case WaveModifier.Swift: return "FASTER INFECTED";
+            case WaveModifier.Armoured: return "FEWER, TOUGHER INFECTED";
+            case WaveModifier.Swarm: return "MANY MORE, FRAILER INFECTED";
+            case WaveModifier.ScrapSurge: return "+50% SCRAP FOR ELIMINATIONS";
+            default: return "";
+        }
+    }
+
+    public static float ModifierHealth(WaveModifier modifier) =>
+        modifier == WaveModifier.Swift ? 0.9f : modifier == WaveModifier.Armoured ? 1.45f : modifier == WaveModifier.Swarm ? 0.65f : 1f;
+
+    public static float ModifierSpeed(WaveModifier modifier) => modifier == WaveModifier.Swift ? 1.25f : 1f;
+
+    public static float ModifierBudget(WaveModifier modifier) =>
+        modifier == WaveModifier.Armoured ? 0.75f : modifier == WaveModifier.Swarm ? 1.5f : 1f;
+
+    public static float ModifierScrap(WaveModifier modifier) => modifier == WaveModifier.ScrapSurge ? 1.5f : 1f;
+
+    #endregion
+
     // The boss's health for the squad: more players, later boss waves and Hard make it tougher
     public static int BossHealth(int wave, int survivors, CoopDifficulty difficulty)
     {
         int encounter = Math.Max(1, wave / WaveRules.BossInterval);
         float squad = 1f + (Math.Max(1, survivors) - 1) * 0.6f;
-        float scale = squad * (1f + (encounter - 1) * 0.5f) * (difficulty == CoopDifficulty.Hard ? 1.15f : 1f);
+        float scale = squad * (1f + (encounter - 1) * 0.5f) * DifficultyFor(difficulty).boss;
         return Math.Max(1, (int)Math.Ceiling(Definition(InfectedKind.PatientZero).Health * scale));
     }
 
@@ -203,7 +299,7 @@ public static class InfectedRules
     public static int EnergyNodeHealth(int survivors, CoopDifficulty difficulty)
     {
         float squad = 1f + (Math.Max(1, survivors) - 1) * 0.5f;
-        float scale = difficulty == CoopDifficulty.Hard ? 1.15f : 1f;
+        float scale = DifficultyFor(difficulty).boss;
         return Math.Max(1, (int)Math.Ceiling(Definition(InfectedKind.EnergyNode).Health * squad * scale));
     }
 
@@ -318,10 +414,10 @@ public static class InfectedRules
     }
 
     public static float DashCooldown(DashDefinition dash, CoopDifficulty difficulty) =>
-        difficulty == CoopDifficulty.Hard ? dash.Cooldown * 0.8f : dash.Cooldown;
+        dash.Cooldown * DifficultyFor(difficulty).dashCooldown;
 
     public static float DashTell(DashDefinition dash, CoopDifficulty difficulty) =>
-        difficulty == CoopDifficulty.Hard ? dash.Tell * 0.85f : dash.Tell;
+        dash.Tell * DifficultyFor(difficulty).dashTell;
 
     // Weaving while closing in: how far off its path it swings (as a share of its speed) and how often
     public static float WeaveAmount(InfectedKind kind) =>
@@ -349,11 +445,11 @@ public static class InfectedRules
         return definitions[index];
     }
 
-    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None)
     {
         InfectedDefinition definition = Definition(kind);
         float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f);
-        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.12f : 1f;
+        float difficultyScale = DifficultyFor(difficulty).health * ModifierHealth(modifier);
         return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
     }
 
@@ -361,52 +457,51 @@ public static class InfectedRules
     {
         InfectedDefinition definition = Definition(kind);
         float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f);
-        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.25f : 1f;
+        float difficultyScale = DifficultyFor(difficulty).damage;
         return Math.Max(1, (int)Math.Ceiling(definition.Damage * waveScale * difficultyScale));
     }
 
-    public static float Speed(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    public static float Speed(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None)
     {
         InfectedDefinition definition = Definition(kind);
         float waveScale = 1f + Math.Min(0.2f, Math.Max(0, wave - 1) * 0.015f);
-        float difficultyScale = difficulty == CoopDifficulty.Hard ? 1.08f : 1f;
+        float difficultyScale = DifficultyFor(difficulty).speed * ModifierSpeed(modifier);
         return definition.Speed * waveScale * difficultyScale;
     }
 
-    public static float LungeSpeed(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    public static float LungeSpeed(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None)
     {
         InfectedDefinition definition = Definition(kind);
         float speed = definition.LungeSpeed;
         if (speed <= 0f) return 0f;
-        return speed * Speed(kind, wave, difficulty) / definition.Speed;
+        return speed * Speed(kind, wave, difficulty, modifier) / definition.Speed;
     }
 
     public static float TelegraphSeconds(InfectedKind kind, int wave, CoopDifficulty difficulty)
     {
         InfectedDefinition definition = Definition(kind);
         float waveScale = Math.Max(0.45f, definition.TelegraphSeconds - Math.Max(0, wave - 1) * 0.01f);
-        return difficulty == CoopDifficulty.Hard ? waveScale * 0.85f : waveScale;
+        return waveScale * DifficultyFor(difficulty).telegraph;
     }
 
     public static float RecoverySeconds(InfectedKind kind, int wave, CoopDifficulty difficulty)
     {
         InfectedDefinition definition = Definition(kind);
         float waveScale = Math.Max(0.55f, definition.RecoverySeconds - Math.Max(0, wave - 1) * 0.015f);
-        return difficulty == CoopDifficulty.Hard ? waveScale * 0.82f : waveScale;
+        return waveScale * DifficultyFor(difficulty).recovery;
     }
 
     public static float SpawnInterval(int wave, CoopDifficulty difficulty)
     {
         float interval = Math.Max(0.9f, WaveRules.SpawnInterval - Math.Max(0, wave - 1) * 0.025f);
-        return difficulty == CoopDifficulty.Hard ? interval * 0.82f : interval;
+        return interval * DifficultyFor(difficulty).spawnInterval;
     }
 
-    public static int MaxActive(CoopDifficulty difficulty) =>
-        difficulty == CoopDifficulty.Hard ? 16 : WaveRules.MaxActive;
+    public static int MaxActive(CoopDifficulty difficulty) => DifficultyFor(difficulty).maxActive;
 
     public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty)
     {
-        int burst = difficulty == CoopDifficulty.Hard ? 4 : 3;
+        int burst = DifficultyFor(difficulty).burst;
         return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
     }
 
@@ -415,10 +510,12 @@ public static class InfectedRules
     public const int PoweredUnlockWaves = 3;
     public const int PoweredRollBoost = 10;
 
-    public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false)
+    public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
+        WaveModifier modifier = WaveModifier.None)
     {
         int remaining = WaveRules.Budget(wave, survivors);
-        if (difficulty == CoopDifficulty.Hard) remaining = (int)Math.Ceiling(remaining * 1.25f);
+        float budget = DifficultyFor(difficulty).budget * ModifierBudget(modifier);
+        if (budget != 1f) remaining = Math.Max(1, (int)Math.Ceiling(remaining * budget));
 
         int tier = powered ? wave + PoweredUnlockWaves : wave;
         List<InfectedKind> composition = new List<InfectedKind>();

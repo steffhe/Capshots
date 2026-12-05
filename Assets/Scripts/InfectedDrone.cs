@@ -90,6 +90,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private float verticalSpeed;
     private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
     private CoopDifficulty CurrentDifficulty => Manager.Instance != null ? Manager.Instance.OutbreakDifficulty : CoopDifficulty.Normal;
+    // A Swift wave's infected move faster (InfectedRules.ModifierSpeed); health is set when spawned
+    private WaveModifier CurrentModifier => Manager.Instance != null ? Manager.Instance.OutbreakModifier : WaveModifier.None;
 
     public override void Spawned()
     {
@@ -231,7 +233,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (target == null || target.IsDead || target.IsDowned)
         {
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
-            if (target == null && match.CoopOverrun) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty));
+            if (target == null && match.CoopOverrun) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier));
             return;
         }
 
@@ -249,7 +251,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         bool canAttack = inRange && visible;
         bool support = definition.Attack == InfectedAttack.Support;
         bool isRanged = !IsBoss && (definition.Attack == InfectedAttack.Ranged || support);
-        float speed = InfectedRules.Speed(Kind, wave, difficulty);
+        float speed = InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier);
         float tempo = QuestBoss ? InfectedRules.QuestBossTempo(BossPhase) : 1f;
         if (QuestBoss) speed *= InfectedRules.QuestBossSpeedScale(BossPhase);
         else if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
@@ -289,7 +291,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         else if (Telegraphing && definition.Attack == InfectedAttack.Lunge)
         {
-            movement = flat.normalized * InfectedRules.LungeSpeed(Kind, wave, difficulty);
+            movement = flat.normalized * InfectedRules.LungeSpeed(Kind, wave, difficulty, CurrentModifier);
         }
         else if (!Telegraphing && !canAttack)
         {

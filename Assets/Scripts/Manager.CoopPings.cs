@@ -1,5 +1,5 @@
 // Outbreak pings, local to every client apart from the relay: the Ping key (Q or the middle mouse
-// button, D-pad left; GameInput.Ping) marks what the local survivor looks at for the whole squad: an
+// button, D-pad left, the touch PING button; GameInput.Ping) marks what the local survivor looks at for the whole squad: an
 // infected near the aim (the marker follows it until it dies) or a spot in the world. The pinger's game
 // picks the target, the host checks the pinger is in the run and not pinging too fast, then tells
 // everyone (RPC_ShowPing). Each ping is a HUD marker in the pinger's colour with what it is, who sent it

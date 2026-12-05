@@ -1,5 +1,5 @@
 // Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
-// with a preview of the picked one), difficulty and run length (10 waves, 20 on Containment 09, or Endless), each picked from a dropdown
+// with a preview of the picked one), difficulty (Casual, Normal, Hard, Nightmare) and run length (10 waves, 20 on Containment 09, or Endless), each picked from a dropdown
 // (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
@@ -40,7 +40,8 @@ public partial class Launcher
         TabCloseAll();
         tabCoop.SetActive(true);
         OutbreakRecords records = myProfile != null && myProfile.outbreak != null ? myProfile.outbreak : new OutbreakRecords();
-        coopRecordsText.text = $"BEST  ·  NORMAL WAVE {records.bestWaveNormal}  ·  HARD WAVE {records.bestWaveHard}  ·  ENDLESS WAVE {records.bestEndlessWave}";
+        coopRecordsText.text = $"BEST WAVE  ·  CASUAL {records.bestWaveCasual}  ·  NORMAL {records.bestWaveNormal}  ·  HARD {records.bestWaveHard}"
+            + $"  ·  NIGHTMARE {records.bestWaveNightmare}  ·  ENDLESS {records.bestEndlessWave}";
         RefreshCoopTab();
         MenuNavigation.Focus(coopHostButton);
     }
@@ -78,7 +79,9 @@ public partial class Launcher
         blurb.text = "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES";
         UITheme.Size(blurb, 20f);
         coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
-        UITheme.Size(coopRecordsText, 20f);
+        // Five records: two lines' room in case they wrap
+        coopRecordsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.Size(coopRecordsText, 40f);
 
         CoopCaption("RUN");
         // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
@@ -96,10 +99,12 @@ public partial class Launcher
             selectedCoopMap = i;
             RefreshCoopTab();
         }));
-        coopDifficultyButton = CoopSelector(() => OptionPicker.Open(coopDifficultyButton, new[] { "NORMAL", "HARD" },
-            selectedCoopDifficulty == CoopDifficulty.Hard ? 1 : 0, i =>
+        CoopDifficulty[] difficulties = InfectedRules.DifficultyOrder;
+        string[] difficultyNames = System.Array.ConvertAll(difficulties, d => d.ToString().ToUpperInvariant());
+        coopDifficultyButton = CoopSelector(() => OptionPicker.Open(coopDifficultyButton, difficultyNames,
+            System.Array.IndexOf(difficulties, selectedCoopDifficulty), i =>
         {
-            selectedCoopDifficulty = i == 1 ? CoopDifficulty.Hard : CoopDifficulty.Normal;
+            selectedCoopDifficulty = difficulties[i];
             RefreshCoopTab();
         }));
         coopLengthButton = CoopSelector(() => OptionPicker.Open(coopLengthButton,

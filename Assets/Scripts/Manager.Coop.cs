@@ -13,6 +13,9 @@ public partial class Manager
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
     internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
     public CoopDifficulty OutbreakDifficulty { get; private set; }
+    // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
+    public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+        ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave) : WaveModifier.None;
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
     // The standard run's length on this map (WaveRules.FinalWaveFor, from the room's map)
@@ -165,7 +168,7 @@ public partial class Manager
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : kind == InfectedKind.PatientZero ? InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
-                : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty);
+                : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier);
             if (!SpawnInfected(kind, position, health, questBoss)) break;
             InfectedSpawnIndex++;
             InfectedToSpawn--;
@@ -175,7 +178,8 @@ public partial class Manager
     // This wave's deterministic composition: the Vault encounter's, or the usual one
     private List<InfectedKind> CoopWaveComposition() => CoopQuestWave
         ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave)
-        : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave);
+        : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
+            InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave));
 
     // Host: one infected (Patient Zero with its armour; the quest's in its first phase)
     private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false)
@@ -401,6 +405,7 @@ public partial class Manager
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
+                + (OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
@@ -417,8 +422,10 @@ public partial class Manager
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
             else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
                 ? $"BOSS WAVE {OutbreakWave} / PATIENT ZERO IS COMING"
-                : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
-                InfectedRules.IsBossWave(OutbreakWave) ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
+                : OutbreakModifier != WaveModifier.None
+                    ? $"WAVE {OutbreakWave} / {InfectedRules.ModifierName(OutbreakModifier)} / {InfectedRules.ModifierBlurb(OutbreakModifier)}"
+                    : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
+                InfectedRules.IsBossWave(OutbreakWave) || OutbreakModifier != WaveModifier.None ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
         }
         else if (OutbreakPhase == CoopPhase.Preparing)
         {

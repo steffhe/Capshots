@@ -326,4 +326,64 @@ public class CoopRulesTests
         Assert.Greater(InfectedRules.StutterInterval(InfectedKind.Rusher), 0f);
         Assert.AreEqual(0f, InfectedRules.StutterInterval(InfectedKind.Brute));
     }
+
+    [Test]
+    public void Difficulties_KeepTheirSentValues_AndScaleInOrder()
+    {
+        // Sent as a room property and saved in records: append only
+        Assert.AreEqual(0, (int)CoopDifficulty.Normal);
+        Assert.AreEqual(1, (int)CoopDifficulty.Hard);
+        Assert.AreEqual(2, (int)CoopDifficulty.Casual);
+        Assert.AreEqual(3, (int)CoopDifficulty.Nightmare);
+        CoopDifficulty[] order = InfectedRules.DifficultyOrder;
+        Assert.AreEqual(4, order.Length);
+        for (int i = 1; i < order.Length; i++)
+        {
+            CoopDifficulty easier = order[i - 1], harder = order[i];
+            Assert.Greater(InfectedRules.Health(InfectedKind.Standard, 5, harder), InfectedRules.Health(InfectedKind.Standard, 5, easier));
+            Assert.Greater(InfectedRules.Damage(InfectedKind.Standard, 5, harder), InfectedRules.Damage(InfectedKind.Standard, 5, easier));
+            Assert.Greater(InfectedRules.BuildWave(4, 2, harder).Count, InfectedRules.BuildWave(4, 2, easier).Count);
+            Assert.Greater(InfectedRules.BossHealth(5, 2, harder), InfectedRules.BossHealth(5, 2, easier));
+            Assert.Less(InfectedRules.SpawnInterval(5, harder), InfectedRules.SpawnInterval(5, easier));
+            Assert.Greater(InfectedRules.MaxActive(harder), InfectedRules.MaxActive(easier));
+        }
+    }
+
+    [Test]
+    public void Records_KeepABestWavePerDifficulty()
+    {
+        var records = new OutbreakRecords();
+        Assert.IsTrue(records.ClearWave(CoopDifficulty.Casual, false, 4));
+        Assert.IsTrue(records.ClearWave(CoopDifficulty.Nightmare, false, 2));
+        Assert.AreEqual(4, records.Best(CoopDifficulty.Casual, false));
+        Assert.AreEqual(2, records.Best(CoopDifficulty.Nightmare, false));
+        Assert.AreEqual(0, records.Best(CoopDifficulty.Normal, false));
+    }
+
+    [Test]
+    public void WaveModifiers_SkipEarlyBossAndQuestWaves_AndChangeTheWave()
+    {
+        bool any = false;
+        for (int wave = 1; wave <= 40; wave++)
+        {
+            WaveModifier modifier = InfectedRules.WaveModifierFor(wave);
+            if (wave < InfectedRules.FirstModifiedWave || InfectedRules.IsBossWave(wave)) Assert.AreEqual(WaveModifier.None, modifier);
+            Assert.AreEqual(WaveModifier.None, InfectedRules.WaveModifierFor(wave, true));
+            if (modifier == WaveModifier.None) continue;
+            any = true;
+            Assert.IsNotEmpty(InfectedRules.ModifierName(modifier));
+            Assert.IsNotEmpty(InfectedRules.ModifierBlurb(modifier));
+        }
+        Assert.IsTrue(any);
+
+        Assert.Greater(InfectedRules.BuildWave(7, 2, CoopDifficulty.Normal, false, WaveModifier.Swarm).Count,
+            InfectedRules.BuildWave(7, 2, CoopDifficulty.Normal).Count);
+        Assert.Less(InfectedRules.BuildWave(7, 2, CoopDifficulty.Normal, false, WaveModifier.Armoured).Count,
+            InfectedRules.BuildWave(7, 2, CoopDifficulty.Normal).Count);
+        Assert.Greater(InfectedRules.Health(InfectedKind.Standard, 7, CoopDifficulty.Normal, WaveModifier.Armoured),
+            InfectedRules.Health(InfectedKind.Standard, 7, CoopDifficulty.Normal));
+        Assert.Greater(InfectedRules.Speed(InfectedKind.Standard, 7, CoopDifficulty.Normal, WaveModifier.Swift),
+            InfectedRules.Speed(InfectedKind.Standard, 7, CoopDifficulty.Normal));
+        Assert.Greater(InfectedRules.ModifierScrap(WaveModifier.ScrapSurge), 1f);
+    }
 }

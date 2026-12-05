@@ -148,6 +148,8 @@ public partial class Manager
         coopStreaks[attacker] = streak;
         chain = streak.chain;
         int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
+        // Scrap Surge waves pay half as much again
+        scrap = Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier));
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
