@@ -474,6 +474,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.downs = s.Downs;
             p.scrapEarned = s.ScrapEarned;
             p.mods = s.Mods;
+            p.damageDealt = s.DamageDealt; p.scrapSpent = s.ScrapSpent; p.doorScrap = s.DoorScrap;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));
