@@ -42,7 +42,7 @@ public partial class Manager
     {
         if (!GameInput.Pressed(GameInput.Ping) || MenuDialog.IsOpen || Pause.paused) return;
         Player me = Player.Local;
-        if (me == null || me.IsDead || State != GameState.Playing || Object == null || !Object.IsValid) return;
+        if (me == null || me.IsDead || State != GameState.Playing || Object == null || !Object.IsValid || CoopMigrationPaused) return;
         if (Time.unscaledTime - localPingAt < PingCooldown) return;
 
         Transform view = me.normalCam.transform;
