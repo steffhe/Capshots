@@ -645,7 +645,11 @@ public class Player : NetworkBehaviour, IDamageTarget
         return FindDownedAllyInRange() != null;
     }
 
-    private Player FindDownedAllyInRange()
+    // How far a revive of this downed drone has got (0 to 1), for the reviver's HUD prompt
+    public float ReviveFraction => IsDowned ? Mathf.Clamp01(ReviveProgress) : 0f;
+
+    // The nearest downed teammate within reach of a revive, or null
+    internal Player FindDownedAllyInRange()
     {
         if (manager == null || !manager.IsCoop) return null;
         Player nearest = null;
