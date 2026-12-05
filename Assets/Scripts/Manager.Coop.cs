@@ -387,7 +387,7 @@ public partial class Manager
             int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), burst);
             for (int i = 0; i < reinforcementCount; i++)
             {
-                if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
+                if (!TryInfectedSpawn(out Vector3 reinforcement, questPoints[questExtractionPoint].position)) break;
                 InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
                 if (!SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) break;
             }

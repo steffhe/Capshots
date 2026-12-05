@@ -37,7 +37,7 @@ public static partial class UITheme
 
     #region Sprites
 
-    private static Sprite sparkle, sparkleTrio, shieldIcon, radialShade, cinemaBand, snatchIcon, shoveIcon;
+    private static Sprite sparkle, sparkleTrio, shieldIcon, radialShade, cinemaBand, snatchIcon, shoveIcon, upgradeIcon;
 
     // The Capshot logo's four-point sparkle
     public static Sprite Sparkle => sparkle != null ? sparkle : (sparkle =
@@ -59,6 +59,11 @@ public static partial class UITheme
         Box(-0.48f, 0.1f, -0.28f, 0.15f), Box(-0.48f, -0.025f, -0.3f, 0.025f), Box(-0.48f, -0.15f, -0.28f, -0.1f),
         Arc(new Vector2(-0.04f, 0f), 0.27f, 0.32f, -50f, 50f, 12),
         Arc(new Vector2(-0.04f, 0f), 0.38f, 0.43f, -40f, 40f, 12)));
+
+    // Outbreak's Workshops and upgrade machines: a double chevron pointing up
+    public static Sprite UpgradeIcon => upgradeIcon != null ? upgradeIcon : (upgradeIcon = RasterShapes("UITheme Upgrade", 96,
+        new[] { new Vector2(-.42f,-.40f), new Vector2(0,-.02f), new Vector2(.42f,-.40f), new Vector2(.42f,-.18f), new Vector2(0,.20f), new Vector2(-.42f,-.18f) },
+        new[] { new Vector2(-.42f,.02f), new Vector2(0,.40f), new Vector2(.42f,.02f), new Vector2(.42f,.24f), new Vector2(0,.46f), new Vector2(-.42f,.24f) }));
 
     private static readonly Sprite[] workshopIcons = new Sprite[15], stationIcons = new Sprite[7];
     public static Sprite EquipmentIcon(int kind, bool station)

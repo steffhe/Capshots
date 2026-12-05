@@ -1,8 +1,9 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
 // boss free picks, Chain Reaction bursts, upgrade effects on damage against infected and the one solo
-// self-revive (drone modification stations and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
-// Workshop terminal on maps that have one, Manager.CoopMap.cs), scrap and
+// self-revive (drone modifications and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
+// Workshop terminal on maps that have one, Manager.CoopMap.cs, where it is the Workshop menu: the
+// upgrade cards between waves and the six drone modifications at any time), scrap and
 // chain feedback, and saved Outbreak records and challenges. Scrap and upgrades live in PlayerStats, so
 // they follow rejoining and host migration; chain and multi-kill windows are host-local and restart.
 using System.Collections.Generic;
@@ -28,6 +29,7 @@ public partial class Manager
     // Host only: each player's current Capshot Chain and multi-kill
     private readonly Dictionary<PlayerRef, CoopStreak> coopStreaks = new Dictionary<PlayerRef, CoopStreak>();
     private MenuDialog upgradeDialog;
+    private bool upgradeDialogCards, upgradeDialogMods;
     private bool resumeAfterUpgrade;
     private int upgradeHintWave = -1;
     private int availableWave = -1, availableScrap;
@@ -322,7 +324,9 @@ public partial class Manager
             Pause pause = FindAnyObjectByType<Pause>();
             if (pause != null && Pause.paused) pause.TogglePause();
         }
-        if (upgradeDialog != null && OutbreakPhase != CoopPhase.Preparing) CloseUpgradePicker();
+        // Cards close when the wave starts; the Workshop's modifications stay open while standing there
+        if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
+            CloseUpgradePicker();
         if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) return;
         bool available = LocalUpgradeAvailable;
         if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
@@ -335,13 +339,19 @@ public partial class Manager
         if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
-    // The three upgrade cards. Opened over the pause menu so the cursor is free and the drone stays put.
+    // Local: standing at a Workshop terminal, which sells the drone modifications at any time
+    private bool LocalAtModWorkshop => HasWorkshop && Object != null && Object.IsValid && AtWorkshop(Runner.LocalPlayer, 0f);
+
+    // The three upgrade cards and, at a Workshop, the drone modifications. Opened over the pause menu so
+    // the cursor is free and the drone stays put.
     public void OpenUpgradePicker()
     {
         if (upgradeDialog != null || Object == null || !Object.IsValid) return;
-        if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) || !CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f)) return;
-        List<CoopUpgrade> offer = OfferFor(stats);
-        if (offer.Count == 0) return;
+        if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return;
+        bool pick = CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f);
+        List<CoopUpgrade> offer = pick ? OfferFor(stats) : new List<CoopUpgrade>();
+        bool mods = LocalAtModWorkshop;
+        if (offer.Count == 0 && !mods) return;
         Pause pause = FindAnyObjectByType<Pause>();
         if (pause != null && !Pause.paused)
         {
@@ -349,11 +359,17 @@ public partial class Manager
             resumeAfterUpgrade = Pause.paused;
         }
 
-        string message = free
+        string message = offer.Count == 0
+            ? $"{stats.Scrap} SCRAP  /  "
+                + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : "UPGRADE CARDS RETURN BETWEEN WAVES.")
+            : free
             ? "BOSS REWARD: THIS PICK IS FREE. UPGRADES LAST FOR THIS RUN."
             : $"{stats.Scrap} SCRAP  /  ONE PICK PER PREPARATION. UPGRADES LAST FOR THIS RUN.";
-        upgradeDialog = MenuDialog.Open($"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE", message, null,
-            UITheme.ButtonStyle.Secondary, null, "LATER", () => upgradeDialog = null, 720f);
+        string title = mods ? "WORKSHOP" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
+        upgradeDialogCards = offer.Count > 0;
+        upgradeDialogMods = mods;
+        upgradeDialog = MenuDialog.Open(title, message, null,
+            UITheme.ButtonStyle.Secondary, null, mods ? "CLOSE" : "LATER", () => upgradeDialog = null, 760f);
         Button first = null;
         foreach (CoopUpgrade upgrade in offer)
         {
@@ -384,7 +400,58 @@ public partial class Manager
             button.interactable = stats.Scrap >= cost;
             if (first == null && button.interactable) first = button;
         }
+        if (mods) AddWorkshopMods(stats, ref first);
         if (first != null) MenuNavigation.Focus(first);
+    }
+
+    // The Workshop's modifications: permanent for the run, personal Scrap, two to a row
+    private void AddWorkshopMods(PlayerStats stats, ref Button first)
+    {
+        Text heading = UITheme.NewLabel(upgradeDialog.Content, "DRONE MODIFICATIONS  ·  ANY TIME  ·  PERMANENT FOR THIS RUN",
+            UITheme.MenuBodySize - 6, UITheme.MutedText, TextAnchor.MiddleLeft, 30f);
+        UITheme.SetFont(heading, UITheme.FontRole.Data);
+        GameObject grid = new GameObject("Modifications", typeof(RectTransform), typeof(GridLayoutGroup), typeof(LayoutElement));
+        grid.transform.SetParent(upgradeDialog.Content, false);
+        GridLayoutGroup layout = grid.GetComponent<GridLayoutGroup>();
+        layout.cellSize = new Vector2(334f, 72f);
+        layout.spacing = new Vector2(12f, 10f);
+        layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        layout.constraintCount = 2;
+        int count = 0;
+        for (int i = 0; i < StationRules.ModCount; i++)
+        {
+            CoopMod kind = (CoopMod)i;
+            if (!WorkshopSellsMod(kind)) continue;
+            count++;
+            ModDefinition definition = StationRules.Definition(kind);
+            int level = StationRules.Level(stats.Mods, kind);
+            int cost = StationRules.Cost(stats.Mods, kind);
+            string state = level >= definition.MaxLevel ? "FULLY INSTALLED"
+                : definition.NeedsPower && !PowerRestored ? "NEEDS REACTOR POWER"
+                : $"{cost} SCRAP  ·  {level} → {level + 1}/{definition.MaxLevel}";
+            string label = $"{definition.Name}\n<size={UITheme.MenuBodySize - 8}>{state}</size>";
+            CoopMod choice = kind;
+            Button button = UITheme.NewButton(grid.transform, label, UITheme.ButtonStyle.Secondary, () =>
+            {
+                CloseUpgradePicker();
+                RPC_BuyWorkshopMod((byte)choice);
+            }, UITheme.MenuBodySize - 2, 72f);
+            Text text = button.GetComponentInChildren<Text>(true);
+            Image icon = UITheme.NewImage("Modification icon", button.transform, StationColor(kind), 0f);
+            icon.sprite = UITheme.EquipmentIcon(i, true); icon.type = Image.Type.Simple; icon.raycastTarget = false;
+            UITheme.Place(icon.rectTransform, new Vector2(0f, .5f), new Vector2(12f, 0f), new Vector2(30f, 30f));
+            if (text != null)
+            {
+                text.rectTransform.offsetMin += new Vector2(48f, 0f);
+                text.supportRichText = true;
+                text.alignment = TextAnchor.MiddleLeft;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+            }
+            button.interactable = StationRules.CanBuy(stats.Mods, kind, stats.Scrap, PowerRestored);
+            if (first == null && button.interactable) first = button;
+        }
+        grid.GetComponent<LayoutElement>().preferredHeight = Mathf.CeilToInt(count / 2f) * 82f - 10f;
     }
 
     private void CloseUpgradePicker()

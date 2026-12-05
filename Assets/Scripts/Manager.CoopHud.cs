@@ -43,7 +43,7 @@ public partial class Manager
     private Image encounterStatusAccent, encounterStatusFillImage;
     private Text encounterStatusTitle, encounterStatusDetail;
     private const float EncounterStatusHeight = 78f;
-    private bool encounterPresentationSeen, presentedExtraction, presentedTravel, presentedQuest;
+    private bool encounterPresentationSeen, presentedExtraction, presentedQuest;
     private CoopPhase presentedPhase;
     private QuestStep presentedQuestStep;
     private int presentedWave, lastCountdownSecond = -1;
@@ -526,10 +526,10 @@ public partial class Manager
         {
             if (!StationRules.IsValid((int)station.kind)) continue;
             AddFacilityStaticMark(StationRules.Definition(station.kind).Name, modGlyphs[(int)station.kind],
-                new Color(0.76f, 0.59f, 1f), station.position);
+                UpgradeColor, station.position);
         }
         foreach (Vector3 workshop in coopWorkshops)
-            AddFacilityStaticMark("Workshop", "W", new Color(0.76f, 0.59f, 1f), workshop);
+            AddFacilityStaticMark("Workshop", "W", UpgradeColor, workshop);
         if (coopAmmoStation.HasValue) AddFacilityStaticMark("Energy refill", "E", new Color(0.55f, 0.9f, 1f), coopAmmoStation.Value);
         if (coopPowerConsole.HasValue) AddFacilityStaticMark("Reactor console", "P", UITheme.Warning, coopPowerConsole.Value);
         foreach (Vector3 cooling in coopCoolingTerminals) AddFacilityStaticMark("Coolant terminal", "C", UITheme.Warning, cooling);
@@ -559,8 +559,7 @@ public partial class Manager
         facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
         facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
         UITheme.NewLabel(facilityDialog.Content, "TEAL: OPEN  ·  AMBER: LOCK / QUEST  ·  VIOLET: UPGRADES  ·  WHITE: YOU  ·  RED: SEALED / DANGER", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
-        UITheme.NewLabel(facilityDialog.Content, "W WORKSHOP  ·  E ENERGY  ·  P POWER  ·  C COOLANT  ·  U UTILITY  ·  + ACTIVE CONTRACT", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
-        UITheme.NewLabel(facilityDialog.Content, "SH SHIELD  ·  QC QUICKCHARGE  ·  RE REBOOT  ·  OD OVERDRIVE  ·  CA CAP AMP  ·  AF AMMO  ·  OC OVERCHARGE", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
+        UITheme.NewLabel(facilityDialog.Content, "W WORKSHOP: UPGRADES + MODIFICATIONS  ·  OC OVERCHARGER  ·  E ENERGY  ·  P POWER  ·  C COOLANT  ·  U UTILITY", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
         RefreshFacilityMap();
     }
 
@@ -636,30 +635,8 @@ public partial class Manager
                 return false;
             case QuestStep.RecoverLogs:
                 return NearestFacilityQuestPoint(questLogPoints, QuestLogs, from, "RESEARCH LOG", out target, out label);
-            case QuestStep.CollectCores:
-                if (QuestCoreDropped) { target = QuestCorePosition; label = "COLLECT CORRUPTED CORE"; return true; }
-                // Until a core drops, guide the squad to a living eligible carrier rather than
-                // inventing a fixed destination. The tracker retains the instruction between spawns.
-                label = "ELIMINATE SPECIAL INFECTED";
-                float nearest = float.MaxValue;
-                foreach (InfectedDrone enemy in InfectedDrone.All)
-                {
-                    if (enemy == null || enemy.IsDead || !QuestRules.IsSpecial(enemy.Kind)) continue;
-                    float distance = (enemy.transform.position - from).sqrMagnitude;
-                    if (distance >= nearest) continue;
-                    nearest = distance;
-                    target = enemy.transform.position;
-                }
-                return nearest < float.MaxValue;
-            case QuestStep.Calibrate:
-                if (TryCalibrationPosition(out target)) { label = QuestRules.CalibrationName(ActiveCalibration - 1); return true; }
-                return NearestFacilityQuestPoint(questCalibrationPoints, QuestCalibrated, from, "CALIBRATION TERMINAL", out target, out label);
-            case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CHARGE DEVICE"; return true;
-            case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "DECODE TRANSMISSION"; return true;
-            case QuestStep.OpenVault:
-                foreach (var door in coopDoors) if (door.effect == CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id))
-                { target = new Vector3(door.bounds.center.x, door.bounds.min.y, door.bounds.center.z); label = "UNLOCK VAULT"; return true; }
-                return false;
+            case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CONTAINMENT DEVICE"; return true;
+            case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "OBSERVATORY RECEIVER"; return true;
             case QuestStep.DefeatPatientZero:
                 target = coopArena.Value; label = "CONTAINMENT VAULT"; return true;
             default: target = questPoints[questExtractionPoint].position; label = "EXTRACTION SHUTTLE"; return true;
@@ -1085,7 +1062,6 @@ public partial class Manager
         bool quest = HasQuest;
         QuestStep step = quest ? CurrentQuestStep : QuestStep.RestorePower;
         bool extraction = quest && ExtractionStarted;
-        bool travel = extraction && EvacuationTravel;
         CoopPhase phase = OutbreakPhase;
         int wave = OutbreakWave;
         bool initial = !encounterPresentationSeen;
@@ -1137,22 +1113,14 @@ public partial class Manager
                         ShowEncounterIntro("OUTBREAK / " + OutbreakDifficulty.ToString().ToUpperInvariant(), $"WAVE {wave}",
                             "INFECTED INBOUND  /  HOLD THE LINE", UITheme.HudText, 2.6f, 1, GameSfx.Go);
                 }
-                else if (phase == CoopPhase.WaveActive && extraction && !travel)
+                else if (phase == CoopPhase.WaveActive && extraction)
                     ShowEncounterIntro("EXTRACTION / FINAL DEFENSE", "SECURE THE SHUTTLE",
                         "KEEP THE SQUAD TOGETHER  /  CLEAR THE BOARDING ZONE", UITheme.Warning, 3.4f, 3);
             }
 
             if (extraction && !presentedExtraction)
-                ShowEncounterIntro("OPERATION: PATIENT ZERO / EVACUATION",
-                    travel ? "EMERGENCY EVACUATION" : "EXTRACTION REQUESTED",
-                    travel ? "RETURN TO LANDING BAY BEFORE THE WINDOW CLOSES" : "REGROUP AT THE SHUTTLE AND HOLD THE BOARDING ZONE",
-                    UITheme.Warning, 3.8f, 3);
-            else if (extraction && presentedTravel && !travel)
-                ShowEncounterIntro("EXTRACTION / SQUAD ASSEMBLED", "SECURE THE SHUTTLE",
-                    "DEFEND THE BOARDING ZONE UNTIL DEPARTURE", UITheme.HudAccent, 3.2f, 3);
-            else if (!extraction && presentedExtraction && phase == CoopPhase.WaveActive)
-                ShowEncounterIntro("EXTRACTION / WINDOW MISSED", "EVACUATION EXPIRED",
-                    "SURVIVE AND REQUEST EXTRACTION AT THE LANDING BAY", UITheme.Danger, 3.5f, 3);
+                ShowEncounterIntro("OPERATION: PATIENT ZERO / EXTRACTION", "EXTRACTION REQUESTED",
+                    "REGROUP AT THE SHUTTLE AND HOLD THE BOARDING ZONE", UITheme.Warning, 3.8f, 3);
             else if (quest && presentedQuest && (int)step > (int)presentedQuestStep)
                 PresentMissionMilestone(step);
         }
@@ -1163,7 +1131,7 @@ public partial class Manager
         encounterPresentationSeen = true;
         presentedPhase = phase; presentedWave = wave;
         presentedQuest = quest; presentedQuestStep = step;
-        presentedExtraction = extraction; presentedTravel = travel;
+        presentedExtraction = extraction;
         presentedReactor = DedicatedReactor;
         if (paused) lastCountdownSecond = -1;
     }
@@ -1175,21 +1143,15 @@ public partial class Manager
         switch (step)
         {
             case QuestStep.RecoverLogs:
-            case QuestStep.CollectCores:
-                if (presentedQuestStep != QuestStep.RestorePower) return;
-                title = "POWER RESTORED"; detail = "RECOVER RESEARCH LOGS AND CORRUPTED CORES"; break;
-            case QuestStep.Calibrate:
-                title = "RESEARCH ACQUIRED"; detail = "CALIBRATE THE THREE RESEARCH TERMINALS"; break;
+                title = "POWER RESTORED"; detail = "FIND THE THREE RESEARCH LOGS HIDDEN IN THE FACILITY"; break;
             case QuestStep.ChargeDevice:
-                title = "CALIBRATION COMPLETE"; detail = "CHARGE THE CONTAINMENT DEVICE IN THE LABS"; break;
+                title = "RESEARCH RECOVERED"; detail = "CHARGE THE CONTAINMENT DEVICE IN THE LABS"; break;
             case QuestStep.DecodeTransmission:
-                title = "DEVICE CHARGED"; detail = "DECODE THE TRANSMISSION IN THE OBSERVATORY"; break;
-            case QuestStep.OpenVault:
-                title = "VAULT UNSEALED"; detail = "OPEN THE VAULT / ASSEMBLE DURING PREPARATION"; break;
+                title = "DEVICE CHARGED"; detail = "DECODE THE RELEASE CODE IN THE OBSERVATORY"; break;
             case QuestStep.DefeatPatientZero:
-                title = "VAULT OPEN"; detail = "ENTER TOGETHER AND DEFEAT PATIENT ZERO"; break;
+                title = "VAULT OPEN"; detail = "ENTER TOGETHER DURING A PREPARATION AND DEFEAT PATIENT ZERO"; break;
             case QuestStep.Complete:
-                title = "CONTAINMENT RESTORED"; detail = "EXTRACT OR CONTINUE SURVIVING"; break;
+                title = "CONTAINMENT RESTORED"; detail = "CALL EXTRACTION AT THE LANDING BAY SHUTTLE"; break;
             default: return;
         }
         ShowEncounterIntro(kicker, title, detail, UITheme.HudAccent, 3.6f, 2);
@@ -1242,13 +1204,7 @@ public partial class Manager
         if (extraction)
         {
             detail = ExtractionStatus();
-            if (EvacuationTravel)
-            {
-                float left = Mathf.Max(0f, EvacuationDeadline.RemainingTime(Runner) ?? 0f);
-                title = $"EVACUATION WINDOW  /  {Mathf.CeilToInt(left)}s";
-                progress = left / QuestRules.EvacuationTravelSeconds;
-            }
-            else if (preparing)
+            if (preparing)
             {
                 title = "EXTRACTION / INCOMING BREACH";
                 progress = 0f;

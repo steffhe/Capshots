@@ -1,5 +1,7 @@
-// Outbreak's machines on Containment 09 (Core/StationRules): the six drone modification stations and
-// the Observatory's Weapon Overcharger, bought with personal Scrap at any point in the run, and the
+// Outbreak's machines on Containment 09 (Core/StationRules): the six drone modifications, sold at every
+// Workshop terminal (in the Workshop menu, Manager.CoopUpgrades.cs; older maps may still place them on
+// wall stations), and the Observatory's Weapon Overcharger station, bought with personal Scrap at any
+// point in the run, and the
 // arc traps any survivor can pay to discharge rapidly for a while. Host: validates purchases (queued
 // from RPCs and handled in TickCoopPower, like doors), owns trap boost and cooldown timers, applies
 // station damage bonuses and the Overcharger's arcs (pistol ricochet, machine gun sustained fire,
@@ -52,6 +54,8 @@ public partial class Manager
 
     private readonly List<CoopMapStation> coopStations = new List<CoopMapStation>();
     private readonly Dictionary<PlayerRef, byte> pendingStationRequests = new Dictionary<PlayerRef, byte>();
+    // Modification kinds asked for at a Workshop terminal
+    private readonly Dictionary<PlayerRef, byte> pendingWorkshopMods = new Dictionary<PlayerRef, byte>();
     private readonly Dictionary<PlayerRef, byte> pendingTrapRequests = new Dictionary<PlayerRef, byte>();
     // Host only, and host-local (restarts after migration): each attacker's Overcharger state
     private readonly Dictionary<PlayerRef, OverchargeState> overchargeStates = new Dictionary<PlayerRef, OverchargeState>();
@@ -64,6 +68,9 @@ public partial class Manager
     private bool[] trapWasActive = new bool[0];
 
     // The station colours, matching the map's "station_<kind>" glow materials (Tools/ContainmentMap)
+    // Shared by every place that sells upgrades: Workshop beacons and the facility map's marks
+    public static readonly Color UpgradeColor = new Color(0.76f, 0.59f, 1f);
+
     public static Color StationColor(CoopMod mod)
     {
         switch (mod)
@@ -93,6 +100,7 @@ public partial class Manager
             }
         }
         pendingStationRequests.Clear();
+        pendingWorkshopMods.Clear();
         pendingTrapRequests.Clear();
         promptStation = null;
         promptTrap = null;
@@ -108,6 +116,9 @@ public partial class Manager
         foreach (KeyValuePair<PlayerRef, byte> request in pendingStationRequests)
             BuyMod(request.Key, request.Value);
         pendingStationRequests.Clear();
+        foreach (KeyValuePair<PlayerRef, byte> request in pendingWorkshopMods)
+            BuyWorkshopMod(request.Key, request.Value);
+        pendingWorkshopMods.Clear();
         foreach (KeyValuePair<PlayerRef, byte> request in pendingTrapRequests)
             ActivateTrap(request.Key, request.Value);
         pendingTrapRequests.Clear();
@@ -116,18 +127,33 @@ public partial class Manager
     private bool CoopPurchasesOpen => IsCoop && !CoopMigrationPaused && State == GameState.Playing
         && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
 
+    // The six drone modifications are sold at Workshops; the Overcharger keeps its own station
+    public bool WorkshopSellsMod(CoopMod kind) => HasWorkshop && StationRules.IsValid((int)kind) && kind != CoopMod.Overcharger;
+
     private void BuyMod(PlayerRef player, byte index)
     {
         if (!CoopPurchasesOpen || index >= coopStations.Count) return;
         CoopMapStation station = coopStations[index];
-        if (!StationRules.IsValid((int)station.kind) || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (!PlayerNearObjective(player, station.position, StationRules.StationReach + CoopRules.ReachSlack)) return;
-        if (!StationRules.CanBuy(stats.Mods, station.kind, stats.Scrap, PowerRestored)) return;
-        int price = StationRules.Cost(stats.Mods, station.kind);
+        InstallMod(player, station.kind, station.position);
+    }
+
+    private void BuyWorkshopMod(PlayerRef player, byte kind)
+    {
+        if (!CoopPurchasesOpen || !WorkshopSellsMod((CoopMod)kind) || !AtWorkshop(player, CoopRules.ReachSlack)) return;
+        Player body = Player.FindPlayer(player);
+        if (body != null) InstallMod(player, (CoopMod)kind, body.transform.position);
+    }
+
+    private void InstallMod(PlayerRef player, CoopMod kind, Vector3 at)
+    {
+        if (!StationRules.IsValid((int)kind) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        if (!StationRules.CanBuy(stats.Mods, kind, stats.Scrap, PowerRestored)) return;
+        int price = StationRules.Cost(stats.Mods, kind);
         stats.Scrap -= price; stats.ScrapSpent += price;
-        stats.Mods = StationRules.AddLevel(stats.Mods, station.kind);
+        stats.Mods = StationRules.AddLevel(stats.Mods, kind);
         Stats.Set(player, stats);
-        RPC_ModInstalled(player, index, (byte)StationRules.Level(stats.Mods, station.kind));
+        RPC_ModInstalled(player, (byte)kind, (byte)StationRules.Level(stats.Mods, kind), at);
     }
 
     private void ActivateTrap(PlayerRef player, byte index)
@@ -334,6 +360,14 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_BuyWorkshopMod(byte kind, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!CoopPurchasesOpen || !StationRules.IsValid(kind)) return;
+        pendingWorkshopMods[player] = kind;
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     private void RPC_ActivateTrap(byte trap, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
@@ -346,17 +380,21 @@ public partial class Manager
     #region Everyone
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_ModInstalled(PlayerRef player, byte index, byte level)
+    private void RPC_ModInstalled(PlayerRef player, byte kind, byte level, Vector3 at)
     {
-        if (index >= coopStations.Count) return;
-        CoopMapStation station = coopStations[index];
-        ModDefinition definition = StationRules.Definition(station.kind);
-        Color color = StationColor(station.kind);
-        GameSfx.PlayAt(GameSfx.StationInstall, station.position, 0.8f, 30f, 0.85f + 0.06f * (int)station.kind);
-        WarpFlash.Spawn(station.position, color, true);
-        if (station.emblem != null) KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
+        if (!StationRules.IsValid(kind)) return;
+        CoopMod mod = (CoopMod)kind;
+        ModDefinition definition = StationRules.Definition(mod);
+        Color color = StationColor(mod);
+        GameSfx.PlayAt(GameSfx.StationInstall, at, 0.8f, 30f, 0.85f + 0.06f * kind);
+        WarpFlash.Spawn(at, color, true);
+        foreach (CoopMapStation station in coopStations)
+        {
+            if (station.kind == mod && station.emblem != null && (station.position - at).sqrMagnitude < 9f)
+                KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
+        }
         string tier = $"{definition.Name} {level}/{definition.MaxLevel}";
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon((int)station.kind, true));
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon(kind, true));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {tier}");
     }
 

@@ -6,7 +6,7 @@ using UnityEngine;
 // Checks the generated Outbreak map Containment 09 (Assets/Resources/Maps/Containment 09.txt, from
 // Tools/ContainmentMap/generate.py): squad spawns in the Landing Bay, infected spawns in every section, the
 // scrap and blast doors with the detail that follows them, the Workshop and Reactor terminals, the
-// modification stations and Weapon Overcharger, the periodic and Scrap-activated arc traps,
+// Weapon Overcharger station (the modifications are sold at the Workshops), the periodic and Scrap-activated arc traps,
 // the boss's landing point in the sunken Vault, the main quest's locations, the Hub's balconies and the powered tunnels below
 // the ground floor, the visual identity (atmosphere zones, moving machinery, the infection's growths),
 // and the turned boxes, door, zone and kinetic lines the format gained for it
@@ -172,9 +172,10 @@ public class ContainmentMapTests
     }
 
     [Test]
-    public void ModificationStations_OnePerMod_StandClear_WithEmblemsAbove()
+    public void OnlyTheOvercharger_HasAStation_TheModificationsAreSoldAtWorkshops()
     {
-        CollectionAssert.AreEquivalent(Enumerable.Range(0, StationRules.ModCount), Data.stations.Select(s => s.kind));
+        CollectionAssert.AreEquivalent(new[] { (int)CoopMod.Overcharger }, Data.stations.Select(s => s.kind));
+        Assert.GreaterOrEqual(Data.workshops.Count, 5, "the drone modifications are sold at every Workshop");
         foreach (OfficeMapData.Station station in Data.stations)
         {
             string what = StationRules.Definition((CoopMod)station.kind).Name + " station";
@@ -275,7 +276,6 @@ public class ContainmentMapTests
             }
         }
         Assert.IsTrue(Data.workshops.Exists(p => p.x > 30f && p.z > 18f), "Cargo Workshop");
-        Assert.IsTrue(Data.stations.Exists(p => p.kind == (int)CoopMod.Overdrive && Mathf.Abs(p.position.x) < 18f && p.position.z > -32f && p.position.z < -4f), "Overdrive in Hub");
     }
 
     [Test]
@@ -283,7 +283,7 @@ public class ContainmentMapTests
     {
         var points = Data.questPoints;
         Assert.AreEqual(QuestRules.LogCount, points.Count(p => p.kind == QuestPointKind.Log));
-        Assert.AreEqual(QuestRules.CalibrationCount, points.Count(p => p.kind == QuestPointKind.Calibration));
+        Assert.AreEqual(0, points.Count(p => p.kind == QuestPointKind.Calibration), "the quest no longer has calibration terminals");
         foreach (QuestPointKind single in new[] { QuestPointKind.Device, QuestPointKind.Decoder, QuestPointKind.Extraction })
             Assert.AreEqual(1, points.Count(p => p.kind == single), single + " point");
         foreach (OfficeMapData.QuestPoint point in points)

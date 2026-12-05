@@ -12,24 +12,24 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 | Area | Where | Access and landmarks |
 | --- | --- | --- |
 | Landing Bay | South centre | Chamfered hangar round a crashed shuttle (solid hull cover); free weapon-energy refill console and crate cover. |
-| Engineering Workshop | South-west | Door 1 (400 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
-| Crew Quarters | South-east | Door 2 (400 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
+| Engineering Workshop | South-west | Door 1 (400 Scrap); Workshop terminal, a glazed skylight, fabrication benches, robotic arms and the hatch down to tunnel 10. |
+| Crew Quarters | South-east | Door 2 (400 Scrap); bunks, lockers, medical storage, Workshop terminal, a glazed skylight and the hatch down to tunnel 11. |
 | Central Hub | Centre | Door 3 (600 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies, a hologram plinth and four low cover islands. |
-| Research Laboratories | West centre | Door 4 (800 Scrap) from the Hub and door 10 (300 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
+| Research Laboratories | West centre | Door 4 (800 Scrap) from the Hub and door 10 (300 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches, a glazed skylight, Workshop terminal and the quest's containment device. |
 | Reactor Core | East centre | Door 5 (800 Scrap) from the Hub and door 11 (300 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
 | Biodome | North-west | Door 6 (1000 Scrap, power required) from Research and door 8 (1200 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
 | External Cargo Yard | North-east | Door 7 (1000 Scrap, power required) from the Reactor and door 13 (1200 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges, a gantry crane and a Workshop cabinet. |
-| Observatory | North centre | Door 12 (400 Scrap, power required) from the Hub; tiered telescope platform (the quest's transmission decoder on its top deck), overcharger console and the Vault's blast doors. |
-| Containment Vault | North, sunken | Door 9 (1500 Scrap), sealed until the main quest decodes the transmission; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform, pillars and three low cover blocks clear of the boss's energy-node ring. |
+| Observatory | North centre | Door 12 (400 Scrap, power required) from the Hub; tiered telescope platform (the quest's release-code receiver on its top deck), overcharger console and the Vault's blast doors. |
+| Containment Vault | North, sunken | Door 9, sealed until the main quest decodes the release code, which opens it; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform, pillars and three low cover blocks clear of the boss's energy-node ring. |
 
 Doors 1–8 and 10–13 are team-funded routes. The two Hub entrance gates share door 3, so buying the
 Hub opens both; the Observatory's two side gates are separate purchases. Shortcuts 10–12 require
 power. The prices listed are the effective ones the game charges (`CoopRules.DoorPrices`, by door ID); the generator still writes older authored costs into the map file, which the runtime replaces. Prices are provisional. A solo Normal run earns approximately 310 Scrap through wave 3 and
 770 through wave 5 from kills alone, assuming each enemy is credited without capshots or other bonuses;
 actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its door
-(effect `vault`) is sold like the others but stays sealed until Operation: Patient Zero decodes the
-transmission (`Manager.CoopQuest.cs`); `facility.py`'s `_quest` places the quest's three research logs,
-three research terminals, the containment device, the decoder and the extraction point. The
+(effect `vault`) stays sealed until Operation: Patient Zero decodes the release code, which opens it
+(`Manager.CoopQuest.cs`); `facility.py`'s `_quest` places the quest's three research logs, the
+containment device, the release-code receiver and the extraction point. The
 generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls and floor match it.
 
 Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's
@@ -42,7 +42,9 @@ out under the map so it doesn't cover them. Decorative panels have no collider; 
 doors, stairs, balconies, roofs and selected machinery do.
 
 Every building is roofed (`_roof`: a ceiling slab on the walls with beams and light strips under it
-and air handlers, vent stacks and an aerial on top). Roofs have colliders, so the map and death
+and air handlers, vent stacks and an aerial on top). Engineering, Crew Quarters and the Labs have a
+low glazed skylight each (`_skylight`), and outer walls 5.5 m or taller carry a row of lit window
+slits outside (`_wall`), so the facades don't read as bare slabs. Roofs have colliders, so the map and death
 cameras stop under them, but cast no shadow, so the rooms are lit as before. Special roofs: the
 Landing Bay's is torn open over the crashed shuttle (`BREACH`), the Reactor's core rises through a
 collared vent (`REACTOR_VENT`), the Hub, Biodome and Observatory have glazed lanterns (the Hub's at
@@ -62,7 +64,7 @@ Each discharge deals 25 damage to survivors and 40 to infected inside the marked
 
 ## Combat-layout revision
 
-The room graph and thirteen gate IDs are retained. Engineering and Crew offer complementary early upgrades; Overdrive moves to the Hub to make the shared mid-map route worthwhile. Cargo now has a Workshop, giving the eastern late-game branch the same upgrade access as the Biodome. Six low cover islands improve routes through the Hub, Labs, Biodome and Cargo. Optional anchors are redistributed away from upgrade prompts and breach points, including the recovery pickup and Reactor discharge. The containment device sits farther inside the Labs, while extraction has a dedicated east-side boarding zone distinct from the basic refill console. Main mission machinery has visible low-poly equipment housings, colour-coded floor interfaces, and sector route/utility markings. The room geometry, gate prices, quest IDs and power rules otherwise remain unchanged. Revised ambient light and lower fog density improve sightlines in dark areas without removing their emergency lighting. Objective markers use calmer motion and a smaller extraction beacon. Generator checks also enforce 3.5 m separation between optional anchors and same-deck spawn or upgrade positions.
+The room graph and thirteen gate IDs are retained. The six drone modifications are sold in the Workshop menu at every Workshop rather than on wall stations, so only the Observatory's Overcharger remains a `u` station. Cargo now has a Workshop, giving the eastern late-game branch the same upgrade access as the Biodome. Six low cover islands improve routes through the Hub, Labs, Biodome and Cargo. Optional anchors are redistributed away from upgrade prompts and breach points, including the recovery pickup and Reactor discharge. The containment device sits farther inside the Labs, while extraction has a dedicated east-side boarding zone distinct from the basic refill console. Main mission machinery has visible low-poly equipment housings, colour-coded floor interfaces, and sector route/utility markings. The room geometry, gate prices, quest IDs and power rules otherwise remain unchanged. Revised ambient light and lower fog density improve sightlines in dark areas without removing their emergency lighting. Objective markers use calmer motion and a smaller extraction beacon. Generator checks also enforce 3.5 m separation between optional anchors and same-deck spawn or upgrade positions.
 
 ## Phase 12C navigation pass
 
@@ -115,12 +117,12 @@ Outbreak lines:
   and expected landing point `lx ly lz`.
 - `t x y z sx sy sz phase [paid]`: a power-gated arc trap volume and its phase offset in simulation
   ticks. With `paid` it only discharges once a survivor pays Scrap to activate it.
-- `u kind x y z ex ey ez`: an Outbreak machine (`CoopMod` value: a modification station or the
-  Weapon Overcharger), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
+- `u kind x y z ex ey ez`: an Outbreak machine (`CoopMod` value: the Weapon Overcharger; the format
+  also allows a modification station, which Containment 09 no longer places), used from `x y z`, with its emblem spinning at `ex ey ez`. Its colour is the
   material `station_<kind>`.
 - `a x y z`: where Patient Zero lands.
-- `o kind x y z`: a main-quest location (`QuestRules`): `log`, `calibrate`, `device`, `decode` or
-  `extract`, standing at `x y z`. OfficeMap floats a holographic marker over each.
+- `o kind x y z`: a main-quest location (`QuestRules`): `log`, `device`, `decode` or
+  `extract` (`calibrate`, from older versions, is ignored), standing at `x y z`. OfficeMap floats a holographic marker over each.
 - `z name x0 x1 y0 y1 z0 z1 ar ag ab fr fg fb density sound dark`: an atmosphere zone. Ambient
   light, fog colour and density and an ambience loop (`GameSfx.Ambience(sound)`) for an area; `dark`
   1 runs it dim and emergency-red until Reactor power is restored. The smallest zone round the

@@ -17,45 +17,36 @@ public class QuestRulesTests
     }
 
     [Test]
-    public void Step_FollowsTheOperationInOrder()
+    public void Step_FollowsTheFiveStepOperationInOrder()
     {
-        Assert.AreEqual(QuestStep.RestorePower, QuestRules.Step(false, 7, 3, 7, 25, true, true, false));
-        Assert.AreEqual(QuestStep.RecoverLogs, QuestRules.Step(true, 3, 3, 0, 0, false, false, false));
-        Assert.AreEqual(QuestStep.CollectCores, QuestRules.Step(true, 7, 2, 0, 0, false, false, false));
-        Assert.AreEqual(QuestStep.Calibrate, QuestRules.Step(true, 7, 3, 5, 0, false, false, false));
-        Assert.AreEqual(QuestStep.ChargeDevice, QuestRules.Step(true, 7, 3, 7, 24, false, false, false));
-        Assert.AreEqual(QuestStep.DecodeTransmission, QuestRules.Step(true, 7, 3, 7, 25, false, false, false));
-        Assert.AreEqual(QuestStep.OpenVault, QuestRules.Step(true, 7, 3, 7, 25, true, false, false));
-        Assert.AreEqual(QuestStep.DefeatPatientZero, QuestRules.Step(true, 7, 3, 7, 25, true, true, false));
-        Assert.AreEqual(QuestStep.Complete, QuestRules.Step(false, 0, 0, 0, 0, false, false, true));
+        int full = QuestRules.ChargeRequired;
+        Assert.AreEqual(5, QuestRules.StepCount);
+        Assert.AreEqual(QuestStep.RestorePower, QuestRules.Step(false, 7, full, true, false));
+        Assert.AreEqual(QuestStep.RecoverLogs, QuestRules.Step(true, 3, 0, false, false));
+        Assert.AreEqual(QuestStep.ChargeDevice, QuestRules.Step(true, 7, full - 1, false, false));
+        Assert.AreEqual(QuestStep.DecodeTransmission, QuestRules.Step(true, 7, full, false, false));
+        Assert.AreEqual(QuestStep.DefeatPatientZero, QuestRules.Step(true, 7, full, true, false), "decoding opens the Vault");
+        Assert.AreEqual(QuestStep.Complete, QuestRules.Step(false, 0, 0, false, true));
     }
 
     [Test]
     public void Gates_NeedEverythingBeforeThem()
     {
-        Assert.IsFalse(QuestRules.CanCalibrate(false, 7, 3));
-        Assert.IsFalse(QuestRules.CanCalibrate(true, 6, 3));
-        Assert.IsFalse(QuestRules.CanCalibrate(true, 7, 2));
-        Assert.IsTrue(QuestRules.CanCalibrate(true, 7, 3));
-        Assert.IsFalse(QuestRules.CanCharge(3, 0));
-        Assert.IsTrue(QuestRules.CanCharge(7, 24));
-        Assert.IsFalse(QuestRules.CanCharge(7, QuestRules.ChargeRequired));
+        Assert.IsFalse(QuestRules.CanCharge(false, 7, 0), "no power");
+        Assert.IsFalse(QuestRules.CanCharge(true, 3, 0), "logs missing");
+        Assert.IsTrue(QuestRules.CanCharge(true, 7, QuestRules.ChargeRequired - 1));
+        Assert.IsFalse(QuestRules.CanCharge(true, 7, QuestRules.ChargeRequired));
         Assert.IsFalse(QuestRules.CanDecode(QuestRules.ChargeRequired - 1, false));
         Assert.IsTrue(QuestRules.CanDecode(QuestRules.ChargeRequired, false));
         Assert.IsFalse(QuestRules.CanDecode(QuestRules.ChargeRequired, true));
     }
 
     [Test]
-    public void Cores_DropFromSpecialInfectedAfterPower_OneAtATime()
+    public void DeviceReinforcements_AreBoundedAndGrowWithTheSquad()
     {
-        Assert.IsTrue(QuestRules.DropsCore(InfectedKind.Brute, true, 0, false, 0));
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Brute, false, 0, false, 0), "before power");
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Standard, true, 0, false, 0), "not special");
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.PatientZero, true, 0, false, 0));
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.EnergyNode, true, 0, false, 0));
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Rusher, true, 0, true, 0), "one already on the floor");
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Rusher, true, QuestRules.CoreCount, false, 0), "enough cores");
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Rusher, true, 0, false, QuestRules.CoreDropChance));
+        Assert.Greater(QuestRules.DeviceReinforcementBudget(1), 0);
+        Assert.Greater(QuestRules.DeviceReinforcementBudget(4), QuestRules.DeviceReinforcementBudget(1));
+        Assert.AreEqual(QuestRules.DeviceReinforcementBudget(4), QuestRules.DeviceReinforcementBudget(8), "capped at a full squad");
     }
 
     [Test]
@@ -139,15 +130,6 @@ public class QuestRulesTests
         Assert.Greater(InfectedRules.EnergyNodeHealth(4, CoopDifficulty.Normal), InfectedRules.EnergyNodeHealth(1, CoopDifficulty.Normal));
     }
     [Test]
-    public void CorePityGuaranteesThirdEligibleKill()
-    {
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Brute, true, 0, false, 99, 1));
-        Assert.IsTrue(QuestRules.DropsCore(InfectedKind.Brute, true, 0, false, 99, 2));
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Brute, true, 0, true, 99, 2));
-        Assert.IsFalse(QuestRules.DropsCore(InfectedKind.Standard, true, 0, false, 99, 2));
-    }
-
-    [Test]
     public void ExtractionRequiresGatheredLivingSquadAndSlowsWhenContested()
     {
         Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 1, 2, false, true, 0));
@@ -157,16 +139,6 @@ public class QuestRulesTests
         // Contested boarding advances on every other tick instead of stalling
         Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, true, true, 0));
         Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, true, true, 1));
-    }
-
-    [Test]
-    public void BiodomePulseNeedsCombatRechargeAndAClearTerminal()
-    {
-        Assert.IsTrue(QuestRules.CanPulse(true, 0, false));
-        Assert.IsFalse(QuestRules.CanPulse(false, 0, false));
-        Assert.IsFalse(QuestRules.CanPulse(true, 5, false));
-        Assert.IsFalse(QuestRules.CanPulse(true, 0, true));
-        Assert.Greater(QuestRules.CalibrationReinforcements(2), 0, "Biodome purification brings local pressure");
     }
 
     [Test]
@@ -189,14 +161,6 @@ public class QuestRulesTests
         Assert.AreEqual(9, QuestRules.ReactorReinforcementBudget(1));
         Assert.AreEqual(18, QuestRules.ReactorReinforcementBudget(4));
     }
-    [Test]
-    public void EvacuationRequiresEntireLivingSquadAtShuttle()
-    {
-        Assert.IsFalse(QuestRules.EvacuationArrived(0, 0));
-        Assert.IsFalse(QuestRules.EvacuationArrived(1, 2));
-        Assert.IsTrue(QuestRules.EvacuationArrived(1, 1));
-        Assert.IsTrue(QuestRules.EvacuationArrived(4, 4));
-    }
     [TestCase(InfectedKind.Standard, 1)]
     [TestCase(InfectedKind.Rusher, 2)]
     [TestCase(InfectedKind.Brute, 2)]
@@ -209,18 +173,6 @@ public class QuestRulesTests
     {
         Assert.AreEqual(gain, QuestRules.ChargeGain(kind));
         Assert.AreEqual(gain, QuestRules.AddCharge(0, kind));
-        Assert.AreEqual(System.Math.Min(QuestRules.ChargeRequired, 24 + gain), QuestRules.AddCharge(24, kind));
-    }
-
-    [Test]
-    public void CalibrationChallengesHaveDistinctGoals()
-    {
-        Assert.IsFalse(QuestRules.CalibrationComplete(0, 4, 600));
-        Assert.IsTrue(QuestRules.CalibrationComplete(0, 5, 600));
-        Assert.IsFalse(QuestRules.CalibrationComplete(1, 599, 600));
-        Assert.IsTrue(QuestRules.CalibrationComplete(1, 600, 600));
-        Assert.IsTrue(QuestRules.CalibrationComplete(2, 3, 600));
-        Assert.AreEqual(10, QuestRules.CalibrationHoldProgress(10, true, true));
-        Assert.AreEqual(11, QuestRules.CalibrationHoldProgress(10, true, false));
+        Assert.AreEqual(System.Math.Min(QuestRules.ChargeRequired, QuestRules.ChargeRequired - 1 + gain), QuestRules.AddCharge(QuestRules.ChargeRequired - 1, kind));
     }
 }
