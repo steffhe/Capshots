@@ -494,6 +494,18 @@ public class OutbreakRecords
         if ((containmentArchive & bit) != 0) return false;
         containmentArchive |= bit; return true;
     }
+    public int ContainmentBest(CoopDifficulty difficulty, bool endless)
+    {
+        if (endless) return containmentBestEndless;
+        switch (difficulty)
+        {
+            case CoopDifficulty.Casual: return containmentBestCasual;
+            case CoopDifficulty.Hard: return containmentBestHard;
+            case CoopDifficulty.Nightmare: return containmentBestNightmare;
+            default: return containmentBestNormal;
+        }
+    }
+
     public void RecordContainmentWave(CoopDifficulty difficulty, bool endless, int wave)
     {
         if (endless) containmentBestEndless = Math.Max(containmentBestEndless, wave);
