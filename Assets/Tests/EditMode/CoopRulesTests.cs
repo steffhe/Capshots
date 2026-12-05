@@ -678,6 +678,16 @@ public class CoopRulesTests
         Assert.AreEqual(0, EncounterReliability.NextStall(10, true, true, true));
         Assert.AreEqual(0, EncounterReliability.NextStall(10, false, true, false));
     }
+    [TestCase(0f, 1.2f, false)]
+    [TestCase(4f, 2f, false)]
+    [TestCase(6.25f, 0f, true)]
+    [TestCase(0f, 4f, true)]
+    [TestCase(0f, -4f, true)]
+    public void RecoverySpawnRequiresSafeHorizontalSeparationOnSameDeck(float squaredDistance, float vertical, bool expected)
+    {
+        Assert.AreEqual(expected, EncounterReliability.RecoverySeparated(squaredDistance, vertical));
+    }
+
     [Test]
     public void MigrationTimerSnapshotsDoNotConsumeReconnectGrace()
     {
