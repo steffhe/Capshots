@@ -16,6 +16,21 @@ public class MatchAwardsTests
     }
 
     [Test]
+    public void CoopAwards_UseRevivesAndUpgradeTiersAndExcludeDownedUntouchable()
+    {
+        var fighter = T(1, 20, 0, capshots: 7);
+        fighter.downs = 1;
+        var support = T(2, 4, 0, capshots: 2);
+        support.revives = 5;
+        support.upgradeTiers = 8;
+        var chosen = MatchAwards.ChooseCoop(new List<MatchAwards.Tally> { fighter, support });
+        Assert.AreEqual(1, Find(chosen, "SHARPSHOOTER").actor);
+        Assert.AreEqual(2, Find(chosen, "FIELD MEDIC").actor);
+        Assert.AreEqual(2, Find(chosen, "ENGINEER").actor);
+        Assert.AreEqual(2, Find(chosen, "UNTOUCHABLE").actor);
+    }
+
+    [Test]
     public void NoAwards_WithFewerThanTwoPlayers()
     {
         Assert.IsEmpty(MatchAwards.Choose(new List<MatchAwards.Tally> { T(1, 10, 0, capshots: 5) }));
