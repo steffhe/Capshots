@@ -547,6 +547,15 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
         pendingCoopUpgradePicks.Remove(player);
+        pendingDoorRequests.Remove(player);
+        pendingPowerRequests.Remove(player);
+        pendingAmmoRequests.Remove(player);
+        pendingBarricades.Remove(player);
+        pendingQuestRequests.Remove(player);
+        pendingStationRequests.Remove(player);
+        pendingTrapRequests.Remove(player);
+        facilityRequests.Remove(player);
+        secretRequests.Remove(player);
         NetworkObject body;
         if (Runner.TryGetPlayerObject(player, out body) && body != null) Runner.Despawn(body);
         // A bot takes their place in an active match.
