@@ -23,6 +23,8 @@ on:
       - 'Packages/**'
       - 'ProjectSettings/**'
       - '.github/**'
+      - 'Launcher/**'
+      - 'Tools/Release/**'
       - '.gitmodules'
       - '.gitattributes'
   pull_request:
@@ -72,6 +74,7 @@ jobs:
       android: ${{ steps.plan.outputs.android }}
       android_format: ${{ steps.plan.outputs.android_format }}
       modes: ${{ steps.plan.outputs.modes }}
+      launcher: ${{ steps.plan.outputs.launcher }}
     steps:
       - name: Plan tests and builds
         id: plan
@@ -89,6 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           project=true
+          launcher=true
           release=false
           prerelease=false
           desktop=false
@@ -108,6 +112,9 @@ jobs:
                 --jq '.[] | .filename, (.previous_filename // empty)')
               if ! grep -qE '^(Assets/|Packages/|ProjectSettings/|\.github/|\.gitmodules$|\.gitattributes$)' <<< "$files"; then
                 project=false
+              fi
+              if ! grep -qE '^(Launcher/|Tools/Release/|\.github/|\.gitignore$|Assets/Scripts/Launcher)' <<< "$files"; then
+                launcher=false
               fi
             fi
             if [[ "$project" == true && "$PR_DRAFT" != true ]]; then
@@ -146,6 +153,7 @@ jobs:
 
           {
             echo "project=$project"
+            echo "launcher=$launcher"
             echo "release=$release"
             echo "prerelease=$prerelease"
             echo "version=$version"
@@ -481,10 +489,28 @@ jobs:
             du -h "$BUILD_NAME-$VERSION-Android."* 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
+  launcher:
+    name: Validate Windows launcher
+    needs: setup
+    if: needs.setup.outputs.launcher == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile self-contained Windows launcher
+        run: dotnet publish Launcher/Capshots.Launcher.csproj -c Release -r win-x64 --self-contained true -o "$RUNNER_TEMP/capshots-launcher"
+      - name: Check packaging script
+        run: bash -n Tools/Release/package-windows.sh
+
   ci-gate:
     name: CI Gate
     if: always()
-    needs: [setup, lint, test, build, android]
+    needs: [setup, lint, test, build, android, launcher]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -495,6 +521,8 @@ jobs:
           TEST: ${{ needs.test.result }}
           DESKTOP: ${{ needs.build.result }}
           ANDROID: ${{ needs.android.result }}
+          LAUNCHER: ${{ needs.launcher.result }}
+          LAUNCHER_REQUIRED: ${{ needs.setup.outputs.launcher }}
           TEST_REQUIRED: ${{ needs.setup.outputs.project }}
           DESKTOP_REQUIRED: ${{ needs.setup.outputs.desktop }}
           ANDROID_REQUIRED: ${{ needs.setup.outputs.android }}
@@ -519,6 +547,7 @@ jobs:
           check Tests "$TEST" "$TEST_REQUIRED"
           check Desktop "$DESKTOP" "$DESKTOP_REQUIRED"
           check Android "$ANDROID" "$ANDROID_REQUIRED"
+          check Launcher "$LAUNCHER" "$LAUNCHER_REQUIRED"
           exit "$failed"
 
   release:
@@ -533,7 +562,7 @@ jobs:
           github.event_name == 'push' &&
           needs.setup.outputs.release == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     # Serialize tag publication across versions. Never cancel an active deployment.
     concurrency:
       group: capshots-production-release
@@ -587,6 +616,14 @@ jobs:
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
           path: release-assets
+      - uses: actions/setup-dotnet@v5
+        if: env.PRERELEASE != 'true'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Package managed Windows installation
+        if: env.PRERELEASE != 'true'
+        run: bash Tools/Release/package-windows.sh
+
       - name: Validate assets and generate release metadata
         run: |
           test -s "release-assets/$BUILD_NAME-$VERSION-Windows.zip"
@@ -611,6 +648,9 @@ jobs:
               files+=("$BUILD_NAME-$VERSION-Android.apk")
             fi
             sha256sum -- "${files[@]}" > SHA256SUMS.txt
+            if [[ "$PRERELEASE" != true ]]; then
+              (cd ../update-assets && sha256sum -- *) >> SHA256SUMS.txt
+            fi
           )
       - name: Create or reuse GitHub Release
         run: |
@@ -663,6 +703,25 @@ jobs:
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      # For UI-created public releases, expose the updater feed only after all
+      # packages and the matching browser build are ready. Never replace a
+      # version which installed clients may already have downloaded.
+      - name: Publish managed Windows assets
+        if: env.PRERELEASE != 'true'
+        run: |
+          tag="$GITHUB_REF_NAME"
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if grep -Fxq releases.win.json <<< "$assets"; then
+            echo "Managed update feed already published; retaining immutable assets."
+          else
+            gh release upload "$tag" update-assets/*-Setup.exe update-assets/*-full.nupkg --clobber
+            shopt -s nullglob
+            deltas=(update-assets/*-delta.nupkg)
+            if (( ${#deltas[@]} )); then
+              gh release upload "$tag" "${deltas[@]}" --clobber
+            fi
+            gh release upload "$tag" update-assets/releases.win.json
+          fi
       - name: Finalize GitHub Release
         run: |
           # Only publish drafts. Leave the metadata of an already-published release intact.

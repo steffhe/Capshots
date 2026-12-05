@@ -65,3 +65,9 @@ Thumbs.db
 
 # Python
 __pycache__/
+
+# Handwritten Windows launcher project (Unity-generated projects remain ignored)
+!/Launcher/Capshots.Launcher.csproj
+/Launcher/bin/
+/Launcher/obj/
+/update-assets/

@@ -9,9 +9,16 @@ using UnityEngine.UI;
 // Application.version (VersionRules). If this build is older, a banner on the home page names the new
 // version, with a DOWNLOAD button that opens the release's file for this platform (the Windows zip or
 // Android APK, else the release page) in the browser, and a close button. Players download and unzip
-// it themselves. Any failure (offline, rate limited, unexpected reply) just shows nothing.
+// it themselves. Managed Windows installs instead exit with a dedicated code; the external
+// launcher waits for Unity to exit before checking/downloading/applying the update.
+// Any failure (offline, rate limited, unexpected reply) just shows nothing.
 public partial class Launcher
 {
+    // Contract with Launcher/Program.cs. Only the external launcher sets this argument.
+    private const int ManagedUpdateExitCode = 42;
+    private static bool ManagedWindowsInstall => Application.platform == RuntimePlatform.WindowsPlayer
+        && System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--capshots-managed");
+
     private const string LatestReleaseUrl = "https://api.github.com/repos/steffhe/capshots/releases/latest";
 
     // Per launch, kept across menu visits: one request, and a closed banner stays closed
@@ -49,6 +56,10 @@ public partial class Launcher
             try { release = JsonUtility.FromJson<Release>(request.downloadHandler.text); }
             catch (System.Exception) { yield break; }
             if (release == null || !VersionRules.IsNewer(release.tag_name, Application.version)) yield break;
+            // A public release may be visible before CI finishes publishing its updater feed.
+            if (ManagedWindowsInstall && (release.assets == null ||
+                !System.Array.Exists(release.assets, asset => asset != null && asset.name == "releases.win.json")))
+                yield break;
             updateVersion = VersionRules.Display(release.tag_name);
             updateUrl = DownloadUrl(release);
         }
@@ -89,9 +100,16 @@ public partial class Launcher
         updateText = UITheme.NewText("Version", updateBanner, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.LowerLeft);
         UITheme.Place(updateText.rectTransform, new Vector2(0f, 0f), new Vector2(20f, 10f), new Vector2(220f, 24f));
 
-        Button download = UITheme.NewButton(updateBanner, "DOWNLOAD", UITheme.ButtonStyle.Primary, () =>
+        Button download = UITheme.NewButton(updateBanner, ManagedWindowsInstall ? "UPDATE" : "DOWNLOAD", UITheme.ButtonStyle.Primary, () =>
         {
-            if (!string.IsNullOrEmpty(updateUrl)) Application.OpenURL(updateUrl);
+            if (ManagedWindowsInstall)
+            {
+                // The banner is only available on the home page, never in a match.
+                Data.SaveProfile(myProfile);
+                PlayerPrefs.Save();
+                Application.Quit(ManagedUpdateExitCode);
+            }
+            else if (!string.IsNullOrEmpty(updateUrl)) Application.OpenURL(updateUrl);
         }, UITheme.MenuLabelSize, 40f);
         UITheme.Place((RectTransform)download.transform, new Vector2(1f, 0.5f), new Vector2(-54f, 0f), new Vector2(136f, 40f));
 
