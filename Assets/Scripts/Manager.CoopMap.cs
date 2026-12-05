@@ -256,12 +256,12 @@ public partial class Manager
         if (ReactorSquadNearby() && ReactorReinforcements > 0 && ReactorReinforcementTimer.ExpiredOrNotRunning(Runner))
         {
             ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.ReactorReinforcementSeconds);
-            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, InfectedRules.MaxActive(OutbreakDifficulty) - InfectedAlive));
+            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, CoopActiveLimit - InfectedAlive));
             for (int i = 0; i < count; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 entry, console)) break;
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
-                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty))) ReactorReinforcements--;
+                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
         }
         if (!defended || contested || ReactorFault != 0) return;
@@ -393,7 +393,7 @@ public partial class Manager
                 if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
-                ReactorReinforcements = QuestRules.ReactorReinforcementBudget(Mathf.Clamp(Stats.Count, 1, 4));
+                ReactorReinforcements = QuestRules.ReactorReinforcementBudget(WaveSquadSize());
                 ReactorReinforcementTimer = TickTimer.None;
                 ReactorFault = 0;
                 ReactorFaultsResolved = 0;
