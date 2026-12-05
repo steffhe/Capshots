@@ -77,6 +77,8 @@ public struct PlayerStats : INetworkStruct
     // Outbreak, by the host (Manager.CoopStations.cs): the drone modification stations' and Weapon
     // Overcharger's levels (StationRules, four bits each)
     public int Mods;
+    // Transient per-preparation readiness; reset on new waves and host migration.
+    public NetworkBool CoopReady;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)

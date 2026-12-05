@@ -46,6 +46,7 @@ public partial class Manager
         stats.Downs = 0;
         stats.ScrapEarned = 0;
         stats.Mods = 0;
+        stats.CoopReady = false;
     }
 
     // The run upgrades of a player (0 outside Outbreak). Read by Player and Weapon in prediction too:
@@ -81,7 +82,7 @@ public partial class Manager
     }
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
-        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()));
+        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()), OutbreakRunSeed);
 
     // Local: an upgrade can be picked and afforded right now (shows the hint and the pause menu button)
     public bool LocalUpgradeAvailable => LocalUpgradeReady(true);
@@ -116,7 +117,12 @@ public partial class Manager
     private void RPC_ChooseUpgrade(byte upgrade, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        if (!CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        ChooseCoopUpgrade(player, upgrade);
+    }
+
+    private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
+    {
+        if (!HasStateAuthority || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
         CoopUpgrade choice = (CoopUpgrade)upgrade;
         if (!OfferFor(stats).Contains(choice)) return;
@@ -131,6 +137,22 @@ public partial class Manager
         Player body = Player.FindPlayer(player);
         if (body != null) body.FillHealth();
         RPC_UpgradeTaken(player, upgrade);
+    }
+
+    // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
+    private void TickBotUpgrades()
+    {
+        foreach (Player bot in Player.All)
+        {
+            if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats stats)) continue;
+            if (!CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack)) continue;
+            foreach (CoopUpgrade choice in OfferFor(stats))
+            {
+                if (!free && stats.Scrap - UpgradeCost(choice) < (hasScrapDoors ? 200 : 0)) continue;
+                ChooseCoopUpgrade(bot.Owner, (byte)choice);
+                break;
+            }
+        }
     }
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date

@@ -14,6 +14,7 @@ public static class WaveRules
     public const int MaxSurvivors = 4;
     public const int MaxActive = 12;
     public const float PreparationSeconds = 25f;
+    public const float FacilityPreparationSeconds = 45f;
     public const float SpawnInterval = 1.25f;
 
     public static int Budget(int wave, int survivors)

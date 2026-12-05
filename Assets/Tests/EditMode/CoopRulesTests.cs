@@ -386,4 +386,42 @@ public class CoopRulesTests
             InfectedRules.Speed(InfectedKind.Standard, 7, CoopDifficulty.Normal));
         Assert.Greater(InfectedRules.ModifierScrap(WaveModifier.ScrapSurge), 1f);
     }
+    [Test]
+    public void SeededRunsAreRepeatableAndVaryAcrossSeeds()
+    {
+        var first = InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, 123);
+        CollectionAssert.AreEqual(first, InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, 123));
+        bool different = false;
+        for (int seed = 124; seed < 135; seed++)
+            if (!System.Linq.Enumerable.SequenceEqual(first, InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, seed))) different = true;
+        Assert.IsTrue(different);
+        CollectionAssert.AreEqual(CoopRules.Offer(5, 0, 42, 123), CoopRules.Offer(5, 0, 42, 123));
+        for (int wave = 5; wave <= 20; wave += 5)
+            Assert.AreEqual(WaveModifier.None, InfectedRules.WaveModifierFor(wave, false, 123));
+    }
+    // A reproducible gross-income baseline using the real wave and reward rules.
+    // No player purchases, deaths, missed shots, chains or quest bonuses are assumed.
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(4)]
+    public void ContainmentEconomyBaseline(int squad)
+    {
+        int cumulative = 0;
+        for (int wave = 1; wave <= WaveRules.FacilityFinalWave; wave++)
+        {
+            var modifier = InfectedRules.WaveModifierFor(wave, false, 123);
+            int income = 0;
+            foreach (var kind in InfectedRules.BuildWave(wave, squad, CoopDifficulty.Normal, wave >= 7, modifier, 123))
+            {
+                int health = kind == InfectedKind.PatientZero
+                    ? InfectedRules.BossHealth(wave, squad, CoopDifficulty.Normal)
+                    : InfectedRules.Health(kind, wave, CoopDifficulty.Normal, modifier);
+                income += CoopRules.DamageScrap(health, 0);
+                income += (int)System.Math.Ceiling(CoopRules.KillScrap(kind, false, false, 0, 1, 0) * InfectedRules.ModifierScrap(modifier));
+            }
+            Assert.Greater(income, 0);
+            cumulative += income;
+            TestContext.WriteLine($"Squad {squad}: wave {wave}, gross {income}, cumulative {cumulative}, mean per player {cumulative / squad}");
+        }
+    }
 }
