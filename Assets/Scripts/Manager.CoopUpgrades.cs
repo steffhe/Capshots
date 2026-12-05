@@ -283,7 +283,7 @@ public partial class Manager
         if (!CoopRules.IsValid(upgrade)) return;
         UpgradeDefinition definition = CoopRules.Definition((CoopUpgrade)upgrade);
         string name = definition.Name;
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout($"{name} {level}/{definition.MaxLevel}", definition.Description, 1, false);
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout($"{name} {level}/{definition.MaxLevel}", definition.Description, 1, false, icon: UITheme.EquipmentIcon(upgrade, false));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {name}");
     }
 
