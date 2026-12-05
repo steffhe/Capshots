@@ -498,8 +498,8 @@ public static class InfectedRules
     }
 
     // Past the standard run (Endless), enemies keep getting tougher every wave
-    private static float EndlessScale(int wave, float perWave) =>
-        Math.Max(0, wave - WaveRules.FinalWave) * perWave;
+    private static float EndlessScale(int wave, float perWave, int finalWave) =>
+        Math.Max(0, wave - finalWave) * perWave;
 
     // Glitch dashes: the Standard blinks forward, the Rusher closes the gap before its lunge, the Brute
     // charges, the Sentinel blinks away from anyone too close. False: this kind doesn't dash.
@@ -564,18 +564,18 @@ public static class InfectedRules
         return definitions[index];
     }
 
-    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None)
+    public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None, int finalWave = WaveRules.FinalWave)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f);
+        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f, finalWave);
         float difficultyScale = DifficultyFor(difficulty).health * ModifierHealth(modifier);
         return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
     }
 
-    public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty)
+    public static int Damage(InfectedKind kind, int wave, CoopDifficulty difficulty, int finalWave = WaveRules.FinalWave)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f);
+        float waveScale = 1f + Math.Min(0.35f, Math.Max(0, wave - 1) * 0.035f) + EndlessScale(wave, 0.04f, finalWave);
         float difficultyScale = DifficultyFor(difficulty).damage;
         return Math.Max(1, (int)Math.Ceiling(definition.Damage * waveScale * difficultyScale));
     }
@@ -618,10 +618,11 @@ public static class InfectedRules
 
     public static int MaxActive(CoopDifficulty difficulty) => DifficultyFor(difficulty).maxActive;
 
-    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty, WaveEncounter encounter = WaveEncounter.None)
+    public static int SpawnCount(int remaining, int active, CoopDifficulty difficulty, WaveEncounter encounter = WaveEncounter.None, int activeLimit = -1)
     {
         int burst = DifficultyFor(difficulty).burst + (encounter == WaveEncounter.Breach ? 2 : 0);
-        return Math.Max(0, Math.Min(remaining, Math.Min(burst, MaxActive(difficulty) - active)));
+        int limit = activeLimit > 0 ? Math.Min(activeLimit, MaxActive(difficulty)) : MaxActive(difficulty);
+        return Math.Max(0, Math.Min(remaining, Math.Min(burst, limit - active)));
     }
 
     // Containment failure (waves that start with Reactor power restored): kinds arrive this many waves

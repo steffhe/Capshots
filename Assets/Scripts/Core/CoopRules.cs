@@ -51,6 +51,21 @@ public struct UpgradeDefinition
 public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Discharge, Cleanse, Crusher, Scanner }
 public enum FacilityContract : byte { Recovery, Communications, Lockdown }
 
+// Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class FacilityBalance
+{
+    public const int StartingFund = 200, MaximumFund = 1800;
+    private static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 1200, 1500, 300, 300, 400, 1200 };
+    public static int DoorCost(int id, int authoredCost) => authoredCost <= 0 || id <= 0 || id >= DoorPrices.Length ? authoredCost : DoorPrices[id];
+    public static int WaveFund(int wave) => wave <= 0 ? 0 : 100 + 25 * Math.Min(wave, 8);
+    public static int AddFund(int balance, int award) => Math.Min(MaximumFund, Math.Max(0, balance) + Math.Max(0, award));
+    public static int Contribution(int available, int remaining) => Math.Max(0, Math.Min(available, remaining));
+    // Two AI allies count roughly as one human when setting a wave's threat budget.
+    public static int EffectiveSquad(int humans, int bots) => Math.Max(1, Math.Min(WaveRules.MaxSurvivors, Math.Max(0, humans) + (Math.Max(0, bots) + 1) / 2));
+    public static int ActiveLimit(int difficultyLimit, int squad) => Math.Min(difficultyLimit, Math.Max(6, difficultyLimit - 2 * (WaveRules.MaxSurvivors - Math.Max(1, Math.Min(4, squad)))));
+    public static int BotReserve(bool powered, bool hasLockedRoutes) => hasLockedRoutes ? (powered ? 150 : 250) : 0;
+}
+
 public static class FacilityRules
 {
     public const int UtilityCount = 8, ContractCount = 3;

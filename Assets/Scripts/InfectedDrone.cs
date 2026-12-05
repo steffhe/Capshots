@@ -52,7 +52,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     public bool IsDead => Object == null || !Object.IsValid || Health <= 0;
     public bool IsProtected => false;
-    public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty);
+    public int CombatMaxHealth => SpawnHealth > 0 ? SpawnHealth : InfectedRules.Health(Kind, CurrentWave, CurrentDifficulty, WaveModifier.None, CurrentFinalWave);
     private bool IsBoss => Kind == InfectedKind.PatientZero;
     public BossVariant Variant => IsBoss && !QuestBoss && Manager.Instance != null ? Manager.Instance.OutbreakBossVariant : BossVariant.PatientZero;
     public string BossDisplayName => InfectedRules.BossName(Variant);
@@ -109,6 +109,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private Vector3 lastPosition;
     private float verticalSpeed;
     private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
+    private int CurrentFinalWave => Manager.Instance != null ? Manager.Instance.OutbreakFinalWave : WaveRules.FinalWave;
     private CoopDifficulty CurrentDifficulty => Manager.Instance != null ? Manager.Instance.OutbreakDifficulty : CoopDifficulty.Normal;
     // A Swift wave's infected move faster (InfectedRules.ModifierSpeed); health is set when spawned
     private WaveModifier CurrentModifier => Manager.Instance != null ? Manager.Instance.OutbreakModifier : WaveModifier.None;
@@ -707,7 +708,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private void ResolveAttack(InfectedDefinition definition, int wave, CoopDifficulty difficulty)
     {
-        int damage = InfectedRules.Damage(Kind, wave, difficulty);
+        int damage = InfectedRules.Damage(Kind, wave, difficulty, CurrentFinalWave);
         InfectedAttack attack = CurrentAttack;
         if (attack == InfectedAttack.Shockwave)
         {
@@ -765,7 +766,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         RPC_Blast(center);
         if (hurtSurvivors)
         {
-            int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty);
+            int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave);
             foreach (Player survivor in Player.All.ToArray())
             {
                 if (!IsLivingSurvivor(survivor)) continue;

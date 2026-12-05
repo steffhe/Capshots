@@ -65,6 +65,14 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Balance & Progression
+
+Containment uses runtime effective door prices (authored map geometry and legacy prices remain intact): 400 for Engineering/Crew, 600 Hub, 800 Labs/Reactor, 1,000 Biodome/Cargo, 1,200 Observatory side entrances, 1,500 Vault and 300/300/400 for powered shortcuts. Both in-world signs and purchase state use the same effective cost. The team starts with 200 dedicated Facility Fund scrap; clearing ordinary waves grants 125–300 based on wave, capped at 1,800 stored. Door purchases spend this pool before living bot wallets and the initiating human's personal scrap. The fund cannot buy upgrades or utilities, and duplicate wave grants are prevented across migration. Bots reserve 250 scrap before power, 150 after power while non-Vault routes remain locked, and can use their purchased stat upgrades.
+
+Containment freezes an effective squad size when each wave starts: humans count fully, pairs of bots count as one (round up), bounded to 1–4. This drives threat budgets and boss scaling. The active cap is reduced by two per missing effective squad member (minimum six within the difficulty limit); ordinary spawns and auxiliary reinforcements respect it, except mandatory Vault nodes. Standard health and attack damage no longer use Endless growth before the map's own final wave (20 instead of 10); other maps keep their original ten-wave threshold. Four-human difficulty limits and base modifier tables are unchanged.
+
+EditMode scenarios print conservative affordability milestones for solo, mixed and all-human squads using actual seeded composition and base reward rules. They pool personal income for analysis, assume basic card purchases and omit capshot bonuses, actual door pathing, deaths, quest income and optional rewards. These are model assumptions, not measured playtest outcomes.
+
 ### Containment 09: Facility Systems
 
 Eight powered tactical consoles: Engineering turret, Crew repair, Hub decoy, Labs shield suppression, Reactor discharge, Biodome slowdown, Cargo crusher and Observatory scanner. Personal scrap purchases are validated against host state, distance, door access and power. The scanner reveals infected in range on the facility map. Offensive consoles use capped pulses without harming players or bypassing the Vault boss's damage gates. Console positions and timing are provisional pending runtime validation.

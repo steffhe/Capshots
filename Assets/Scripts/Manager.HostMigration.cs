@@ -30,6 +30,8 @@ public partial class Manager
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
         public int coopRunSeed;
+        public int facilityFund, facilityFundedThroughWave;
+        public bool facilityFundInitialized;
         public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;

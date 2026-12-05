@@ -117,12 +117,23 @@ public partial class Manager
     private void RPC_ChooseUpgrade(byte upgrade, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        ChooseCoopUpgrade(player, upgrade);
+        if (!player.IsRealPlayer || IsBotActor(player.PlayerId) || CoopMigrationPaused || OutbreakPhase != CoopPhase.Preparing) return;
+        pendingCoopUpgradePicks[player] = upgrade;
+    }
+
+    private readonly Dictionary<PlayerRef, byte> pendingCoopUpgradePicks = new Dictionary<PlayerRef, byte>();
+
+    private void ApplyCoopUpgradeRequests()
+    {
+        foreach (var request in pendingCoopUpgradePicks) ChooseCoopUpgrade(request.Key, request.Value);
+        pendingCoopUpgradePicks.Clear();
     }
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
-        if (!HasStateAuthority || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        Player survivor = Player.FindPlayer(player);
+        if (survivor == null || survivor.IsDead || survivor.IsDowned) return;
         if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
         CoopUpgrade choice = (CoopUpgrade)upgrade;
         if (!OfferFor(stats).Contains(choice)) return;
@@ -142,13 +153,15 @@ public partial class Manager
     // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
     private void TickBotUpgrades()
     {
+        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
         foreach (Player bot in Player.All)
         {
             if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats stats)) continue;
             if (!CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack)) continue;
             foreach (CoopUpgrade choice in OfferFor(stats))
             {
-                if (!free && stats.Scrap - UpgradeCost(choice) < (hasScrapDoors ? 200 : 0)) continue;
+                if (!free && stats.Scrap - UpgradeCost(choice) < reserve) continue;
                 ChooseCoopUpgrade(bot.Owner, (byte)choice);
                 break;
             }

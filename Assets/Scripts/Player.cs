@@ -21,14 +21,14 @@ public class Player : NetworkBehaviour, IDamageTarget
     public int CombatMaxHealth => MaxHealthNow;
     // Maximum health with Outbreak's Reinforced Shell (CoopRules) and Shield+ station (StationRules);
     // maxHealth everywhere else
-    public int MaxHealthNow => manager != null && manager.IsCoop && !IsBot
+    public int MaxHealthNow => manager != null && manager.IsCoop
         ? StationRules.MaxHealth(CoopRules.MaxHealth(maxHealth, Upgrades), Mods)
         : maxHealth;
     // This drone's Outbreak run upgrades (0 outside Outbreak): networked in Manager.Stats, so the
     // owner's prediction and the host agree
-    public long Upgrades => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopUpgradesOf(Owner) : 0;
+    public long Upgrades => manager != null && Object != null && Object.IsValid ? manager.CoopUpgradesOf(Owner) : 0;
     // This drone's Outbreak station modifications (StationRules; 0 outside Outbreak), networked the same way
-    public int Mods => manager != null && Object != null && Object.IsValid && !IsBot ? manager.CoopModsOf(Owner) : 0;
+    public int Mods => manager != null && Object != null && Object.IsValid ? manager.CoopModsOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
     public GameObject cameraParent;

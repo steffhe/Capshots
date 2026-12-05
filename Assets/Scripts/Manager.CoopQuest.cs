@@ -350,14 +350,14 @@ public partial class Manager
     internal void SummonInfected(Vector3 near, int count)
     {
         if (!HasStateAuthority) return;
-        for (int i = 0; i < count && InfectedDrone.All.Count < InfectedRules.MaxActive(OutbreakDifficulty); i++)
+        for (int i = 0; i < count && InfectedDrone.All.Count < CoopActiveLimit; i++)
         {
             float angle = (Runner.Tick.Raw * 37 + i * 360f / count) * Mathf.Deg2Rad;
             Vector3 point = near + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3.5f;
             if (!BotNavigation.Snap(point, 3f, out Vector3 ground)) continue;
             InfectedKind kind = i % 2 == 1 && OutbreakWave >= InfectedRules.Definition(InfectedKind.Rusher).UnlockWave
                 ? InfectedKind.Rusher : InfectedKind.Standard;
-            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
+            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave));
         }
     }
 

@@ -415,7 +415,7 @@ public partial class Manager
         bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
         facilityObjectiveDot.gameObject.SetActive(objective && (trackFacilityObjective || ExtractionStarted));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
-        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave;
+        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave + $"  ·  FACILITY FUND {FacilityFund}";
     }
 
     private void UpdateFacilityNavigation()

@@ -256,12 +256,12 @@ public partial class Manager
         if (ReactorSquadNearby() && ReactorReinforcements > 0 && ReactorReinforcementTimer.ExpiredOrNotRunning(Runner))
         {
             ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.ReactorReinforcementSeconds);
-            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, InfectedRules.MaxActive(OutbreakDifficulty) - InfectedAlive));
+            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, CoopActiveLimit - InfectedAlive));
             for (int i = 0; i < count; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 entry, console)) break;
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
-                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty))) ReactorReinforcements--;
+                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
         }
         if (!defended || contested || ReactorFault != 0) return;
@@ -393,7 +393,7 @@ public partial class Manager
                 if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
-                ReactorReinforcements = QuestRules.ReactorReinforcementBudget(Mathf.Clamp(Stats.Count, 1, 4));
+                ReactorReinforcements = QuestRules.ReactorReinforcementBudget(WaveSquadSize());
                 ReactorReinforcementTimer = TickTimer.None;
                 ReactorFault = 0;
                 ReactorFaultsResolved = 0;
@@ -754,6 +754,7 @@ public partial class Manager
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         if (!IsCoop || State != GameState.Playing || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        if (CoopMigrationPaused || !player.IsRealPlayer || IsBotActor(player.PlayerId)) return;
         pendingDoorRequests[player] = id;
     }
 
@@ -775,6 +776,7 @@ public partial class Manager
     private void ContributeDoor(PlayerRef player, byte id)
     {
         if (!IsCoop || State != GameState.Playing || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        if (CoopMigrationPaused || !player.IsRealPlayer || IsBotActor(player.PlayerId)) return;
         CoopMapDoor door = DoorWithId(id);
         if (door == null || !door.ForSale || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (door.effect == CoopMapDoor.PoweredEffect && !PowerRestored) return;
@@ -782,7 +784,7 @@ public partial class Manager
         if (CoopRules.IsDoorOpen(OpenDoors, door.id)) return;
         int contributed = DoorContribution(door);
         int remaining = door.cost - contributed;
-        int amount = Mathf.Min(stats.Scrap, remaining);
+        int amount = 0;
         Player body = Player.FindPlayer(player);
         if (body == null || body.IsDead || body.IsDowned) return;
         bool near = false;
@@ -791,9 +793,22 @@ public partial class Manager
             if (part.id == door.id && NearDoor(part, body.transform.position, CoopRules.ReachSlack)) near = true;
         }
         if (!near) return;
-        stats.Scrap -= amount;
-        Stats.Set(player, stats);
-        contributed += amount;
+        // Spend the dedicated team fund first, then otherwise idle bot scrap, then the initiating human's wallet.
+        if (FacilityBalanceEnabled)
+        {
+            int shared = FacilityBalance.Contribution(FacilityFund, remaining);
+            FacilityFund -= shared;
+            contributed += shared;
+            amount += shared;
+        }
+        else
+        {
+            // Preserve the original personal-first ordering on other maps.
+            int share = FacilityBalance.Contribution(stats.Scrap, remaining);
+            stats.Scrap -= share;
+            contributed += share;
+            amount += share;
+        }
         // The human initiates the door purchase; living AI squadmates can help fund the remainder.
         foreach (Player bot in Player.All)
         {
@@ -806,6 +821,11 @@ public partial class Manager
             contributed += share;
             amount += share;
         }
+        int personal = FacilityBalance.Contribution(stats.Scrap, door.cost - contributed);
+        stats.Scrap -= personal;
+        Stats.Set(player, stats);
+        contributed += personal;
+        amount += personal;
         if (amount <= 0) return;
         DoorContributions.Set(door.id, contributed);
         if (contributed >= door.cost)
@@ -973,11 +993,11 @@ public partial class Manager
                     int scrap = LocalScrap;
                     int contributed = DoorContribution(nearest);
                     int remaining = nearest.cost - contributed;
-                    int amount = Mathf.Min(scrap + AvailableBotDoorScrap(), remaining);
+                    int amount = Mathf.Min(scrap + AvailableBotDoorScrap() + FacilityFund, remaining);
                     if (amount > 0)
                     {
                         promptDoor = nearest;
-                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})";
+                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
                     }
                     else text = $"{nearest.name}  ·  {remaining} SCRAP REMAINING  ({contributed}/{nearest.cost})";
                 }
@@ -1072,7 +1092,7 @@ public partial class Manager
         get
         {
             if (promptDoor != null)
-                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap(), promptDoor.cost - DoorContribution(promptDoor))} SQUAD SCRAP  ·  {promptDoor.name} ({DoorContribution(promptDoor)}/{promptDoor.cost})";
+                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap() + FacilityFund, promptDoor.cost - DoorContribution(promptDoor))} SQUAD SCRAP  ·  {promptDoor.name} ({DoorContribution(promptDoor)}/{promptDoor.cost})";
             if (promptCoolingTerminal.HasValue && ReactorFault == promptCoolingTerminal.Value + 1) return $"RESTART COOLANT TERMINAL {ReactorFault}";
             if (promptCoolingTerminal.HasValue)
                 return $"ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
