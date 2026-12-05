@@ -39,7 +39,9 @@ public partial class Manager
         public int[] coopDoorContributions;
         public byte coopCoolingTerminals;
         public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave;
-        public int coopPowerDefenseTicks;
+        public int coopPowerDefenseTicks, reactorReinforcements;
+        public byte reactorFault, reactorFaultsResolved;
+        public float reactorReinforcementLeft;
         // Bought arc trap discharge cycles and their cooldowns, in ticks (Manager.CoopStations.cs)
         public int[] coopTrapBoost, coopTrapCooldown;
         // Containment 09's main quest (Manager.CoopQuest.cs)

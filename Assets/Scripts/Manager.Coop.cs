@@ -28,7 +28,7 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
 
     public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
-        && !ExtractionStarted && !CoopQuestWave;
+        && !ExtractionStarted && !CoopQuestWave && !ReactorAssaultActive;
     public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
 
     public void ToggleCoopReady()
@@ -219,6 +219,9 @@ public partial class Manager
                 }
                 return;
             }
+            // Keep a local Reactor defense alive after the ordinary wave's enemies are exhausted.
+            // Leaving the Reactor permits normal preparation rather than trapping the squad in combat.
+            if (ReactorSquadNearby()) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
             CoopQuestWave = false;
@@ -323,7 +326,7 @@ public partial class Manager
         }
     }
 
-    private bool TryInfectedSpawn(out Vector3 position)
+    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null)
     {
         position = default;
         float best = float.MinValue;
@@ -355,9 +358,12 @@ public partial class Manager
             }
             float min = CoopRules.InfectedSpawnMinDistance;
             if (!reachable || nearest < min * min) continue;
+            if (focus.HasValue && !BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable)) continue;
+            if (focus.HasValue && coopSpawnPath.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) continue;
             // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
+            if (focus.HasValue) score -= Vector3.Distance(ground, focus.Value) * 2f;
             if (score <= best) continue;
             best = score;
             position = ground + Vector3.up * 0.1f;
@@ -598,6 +604,10 @@ public partial class Manager
         saved.coopCoolingTerminals = CoolingTerminalsActivated;
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
         saved.coopPowerDefenseTicks = PowerDefenseTicks;
+        saved.reactorFault = ReactorFault;
+        saved.reactorFaultsResolved = ReactorFaultsResolved;
+        saved.reactorReinforcements = ReactorReinforcements;
+        saved.reactorReinforcementLeft = ReactorReinforcementTimer.RemainingTime(Runner) ?? 0f;
         saved.coopPowerRestored = CoopPowerRestored;
         SaveCoopTraps(saved);
         SaveCoopQuest(saved);
@@ -659,6 +669,10 @@ public partial class Manager
         CoolingTerminalsActivated = saved.coopCoolingTerminals;
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
         PowerDefenseTicks = saved.coopPowerDefenseTicks;
+        ReactorFault = saved.reactorFault;
+        ReactorFaultsResolved = saved.reactorFaultsResolved;
+        ReactorReinforcements = saved.reactorReinforcements;
+        ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, saved.reactorReinforcementLeft);
         CoopPowerRestored = saved.coopPowerRestored;
         RestoreCoopTraps(saved);
         RestoreCoopQuest(saved);

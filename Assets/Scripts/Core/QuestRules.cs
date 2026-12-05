@@ -32,6 +32,18 @@ public enum QuestPointKind : byte
 
 public static class QuestRules
 {
+    // Reactor assault: two deterministic coolant failures, plus a bounded reinforcement budget.
+    public const int ReactorDefenseDuration = 45;
+    public const int ReactorFaultCount = 2;
+    public const float ReactorAssaultRadius = 24f;
+    public const float ReactorReinforcementSeconds = 6f;
+    public static int ReactorReinforcementBudget(int squad) => 6 + 3 * Math.Max(1, Math.Min(4, squad));
+    public static int ReactorFaultAt(int resolved, int progressTicks, int requiredTicks)
+    {
+        if (resolved < 0 || resolved >= ReactorFaultCount || requiredTicks <= 0) return -1;
+        return progressTicks >= (long)requiredTicks * (resolved + 1) / 3 ? resolved : -1;
+    }
+
     public const int LogCount = 3;
     public const int CoreCount = 3;
     public const int CalibrationCount = 3;
