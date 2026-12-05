@@ -266,7 +266,11 @@ public partial class Manager
         {
             if (player != null && player.Owner != attacker && player.IsDowned) teammateDowned = true;
         }
-        return CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        if (headshot && form.HasValue && CoopRules.Level(packed, CoopUpgrade.ChainReaction) > 0
+            && StationRules.Level(CoopModsOf(attacker), CoopMod.CapAmplifier) > 0)
+            upgraded = Mathf.RoundToInt(upgraded * 1.05f);
+        return upgraded;
     }
 
     #endregion
