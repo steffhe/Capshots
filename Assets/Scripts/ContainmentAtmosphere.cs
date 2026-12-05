@@ -209,7 +209,6 @@ public class ContainmentAtmosphere : MonoBehaviour
             manager.OutbreakHasFinalWave ? manager.OutbreakFinalWave : 0, WaveRules.BossInterval);
         if (InfectedRules.IsBossWave(next) && !(manager.OutbreakHasFinalWave && next == manager.OutbreakFinalWave))
             message = AtmosphereRules.BossWarning(InfectedRules.BossVariantFor(next, manager.OutbreakFinalWave == WaveRules.FacilityFinalWave, false));
-        GameSfx.Play2D(GameSfx.PaChime, 0.45f);
-        manager.ShowFacilityPa(message);
+        manager.ShowFacilityPa(message, routine: true);
     }
 }

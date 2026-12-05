@@ -555,7 +555,7 @@ public partial class Manager
                 ShowMessage("THE SQUAD IS IN THE VAULT  /  PATIENT ZERO AWAKENS", PopupQueue.Kind.Urgent);
                 break;
             case QuestEvent.EvacuationCalled:
-                GameSfx.Play2D(GameSfx.Alert, 0.65f);
+                // The encounter card handles the transition cue; retain the explicit travel instruction.
                 ShowFacilityPa("EMERGENCY EVACUATION / RETURN TO THE LANDING BAY WITHIN 90 SECONDS");
                 break;
             case QuestEvent.EvacuationExpired:
