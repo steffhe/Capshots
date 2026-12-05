@@ -151,6 +151,27 @@ public partial class Manager
     }
 
     // AI uses the same validated offer and price as humans. Keep some scrap for team doors.
+    internal bool TryBotWorkshop(Player bot, UnityEngine.AI.NavMeshPath scratch, out Vector3 position)
+    {
+        position = default;
+        if (bot == null || !bot.IsBot || !HasWorkshop || !Stats.TryGet(bot.Owner, out PlayerStats stats)
+            || !CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack, false) || free) return false;
+        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
+        if (!OfferFor(stats).Exists(choice => stats.Scrap - UpgradeCost(choice) >= reserve)) return false;
+        float best = float.MaxValue;
+        foreach (Vector3 terminal in coopWorkshops)
+        {
+            if (!BotNavigation.FindPath(bot.transform.position, terminal, scratch, out bool complete) || !complete) continue;
+            Vector3[] route = scratch.corners;
+            float length = 0f;
+            for (int i = 1; i < route.Length; i++) length += Vector3.Distance(route[i - 1], route[i]);
+            if (length >= best) continue;
+            best = length; position = terminal;
+        }
+        return best < float.MaxValue;
+    }
+
     private void TickBotUpgrades()
     {
         bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
@@ -227,6 +248,7 @@ public partial class Manager
     // capshots, the Overcharger's sustained machine gun fire)
     internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot)
     {
+        if (FacilityRules.IsUtilityWeapon(weapon)) return damage;
         damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
         if (packed == 0) return damage;

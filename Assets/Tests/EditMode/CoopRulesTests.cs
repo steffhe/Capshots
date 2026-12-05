@@ -663,4 +663,50 @@ public class CoopRulesTests
         Assert.IsTrue(records.Receipt(123L).extraction);
         Assert.IsFalse(records.Receipt(124L).extraction);
     }
+    [Test]
+    public void SquadCombatPrioritiesAndReviveChecks()
+    {
+        Assert.IsTrue(SquadCombatRules.ReviveReachable(4f, 0.5f, 3f, true));
+        Assert.IsFalse(SquadCombatRules.ReviveReachable(4f, 2f, 3f, true));
+        Assert.IsFalse(SquadCombatRules.ReviveReachable(1f, 0f, 3f, false));
+        Assert.Less(SquadCombatRules.TargetWeight(InfectedKind.EnergyNode, false, false, 10f), 1f);
+        Assert.Less(SquadCombatRules.TargetWeight(InfectedKind.Overloader, false, true, 5f), 1f);
+        Assert.Greater(SquadCombatRules.TargetWeight(InfectedKind.Standard, true, false, 5f), 1f);
+        Assert.IsFalse(SquadCombatRules.ShouldRepath(1f, true, false));
+        Assert.IsTrue(SquadCombatRules.ShouldRepath(1f, false, false));
+    }
+    [Test]
+    public void InfectedDecisionsStaggerAndSpreadPressure()
+    {
+        Assert.Greater(SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 7), SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 0));
+        Assert.Less(SquadCombatRules.DecisionSeconds(InfectedKind.Rusher, 0), SquadCombatRules.DecisionSeconds(InfectedKind.Standard, 0));
+        Assert.Greater(SquadCombatRules.PursuitScore(100f, 0f, 4, false, true), SquadCombatRules.PursuitScore(100f, 0f, 0, false, true));
+        Assert.Less(SquadCombatRules.PursuitScore(100f, 0f, 0, true, true), 100f);
+        Assert.Greater(SquadCombatRules.PursuitScore(100f, 4f, 0, false, true), 100f);
+        Assert.IsTrue(SquadCombatRules.BossWantsSpace(BossVariant.Overseer, 8f));
+        Assert.IsFalse(SquadCombatRules.BossWantsSpace(BossVariant.Overseer, 10f));
+        Assert.IsFalse(SquadCombatRules.BossWantsSpace(BossVariant.Warden, 3f));
+        Assert.IsTrue(SquadCombatRules.BossWantsSpace(BossVariant.HiveMind, 4f));
+    }
+    [Test]
+    public void BreachWarningPrecedesOpeningAndReadyWindowExpires()
+    {
+        Assert.IsFalse(BreachStageRules.Ready(36));
+        Assert.IsFalse(BreachStageRules.Open(36, 16));
+        Assert.IsTrue(BreachStageRules.Open(16, 16));
+        Assert.AreEqual(-480, BreachStageRules.Advance(1, 480));
+        Assert.IsTrue(BreachStageRules.Ready(-480));
+        Assert.AreEqual(0, BreachStageRules.Advance(-1, 480));
+        Assert.Greater(BreachStageRules.Priority(-1), BreachStageRules.Priority(1));
+    }
+    [Test]
+    public void UtilityPulseBudgetsAndSquadRepairAreBounded()
+    {
+        Assert.AreEqual(1800, FacilityRules.Duration(FacilityUtility.Turret) * FacilityRules.Damage(FacilityUtility.Turret));
+        Assert.AreEqual(2100, FacilityRules.Duration(FacilityUtility.Discharge) * FacilityRules.Damage(FacilityUtility.Discharge) * FacilityRules.PulseTargets(FacilityUtility.Discharge));
+        Assert.AreEqual(140, FacilityRules.RepairedHealth(60, 200));
+        Assert.AreEqual(200, FacilityRules.RepairedHealth(190, 200));
+        Assert.IsTrue(FacilityRules.IsUtilityWeapon(FacilityRules.Name(FacilityUtility.Turret)));
+        Assert.IsFalse(FacilityRules.IsUtilityWeapon("Pistol"));
+    }
 }

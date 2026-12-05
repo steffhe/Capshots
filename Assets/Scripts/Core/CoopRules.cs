@@ -52,6 +52,43 @@ public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Dis
 public enum FacilityContract : byte { Recovery, Communications, Lockdown }
 
 // Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class SquadCombatRules
+{
+    public const float ReviveVerticalLimit = 1.8f;
+    public static bool ReviveReachable(float squaredDistance, float vertical, float reach, bool visible) =>
+        visible && Math.Abs(vertical) <= ReviveVerticalLimit && squaredDistance <= reach * reach;
+    public static float TargetWeight(InfectedKind kind, bool shielded, bool telegraphing, float distance)
+    {
+        if (kind == InfectedKind.EnergyNode) return 0.42f;
+        if (kind == InfectedKind.Overloader && distance < 7f) return telegraphing ? 0.38f : 0.65f;
+        if (kind == InfectedKind.Corruptor) return 0.55f;
+        return shielded ? 1.2f : 1f;
+    }
+    public static bool BossWantsSpace(BossVariant variant, float distance) =>
+        (variant == BossVariant.Overseer && distance < 9f) || (variant == BossVariant.HiveMind && distance < 5f);
+    public static float DecisionSeconds(InfectedKind kind, int stableId) =>
+        (kind == InfectedKind.Rusher || kind == InfectedKind.Overloader ? 0.34f :
+         kind == InfectedKind.PatientZero ? 0.40f : 0.48f) + (stableId & 7) * 0.025f;
+    public static bool ShouldRepath(float displacementSquared, bool hasCompletePath, bool targetChanged) =>
+        targetChanged || !hasCompletePath || displacementSquared >= 2.25f;
+    public static float PursuitScore(float squaredDistance, float vertical, int assigned, bool current, bool spreading)
+    {
+        float score = squaredDistance + vertical * vertical * 3f;
+        if (spreading) score *= 1f + Math.Min(assigned, 4) * 0.16f;
+        return current ? score * 0.78f : score;
+    }
+}
+
+public static class BreachStageRules
+{
+    public const float WarningSeconds = 0.9f, OpeningSeconds = 0.4f, ReadySeconds = 12f;
+    // Positive: warning countdown; negative: ready window; zero: inactive.
+    public static int Advance(int stage, int readyTicks) => stage > 1 ? stage - 1 : stage == 1 ? -Math.Max(1, readyTicks) : stage < 0 ? stage + 1 : 0;
+    public static bool Ready(int stage) => stage < 0;
+    public static bool Open(int stage, int openingTicks) => stage < 0 || (stage > 0 && stage <= openingTicks);
+    public static int Priority(int stage) => stage < 0 ? 1000 : stage > 0 ? 500 : 0;
+}
+
 public static class EncounterReliability
 {
     public const int SpawnFallbackAttempts = 4;
@@ -119,10 +156,14 @@ public static class FacilityRules
     public static bool ContractSucceeded(FacilityContract kind, int progress, int holdTicks, int kills) =>
         kind == FacilityContract.Recovery ? progress >= 2 : progress >= holdTicks && (kind != FacilityContract.Lockdown || kills >= LockdownKills);
     public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
-    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner ? 20 : 12;
+    public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner || k == FacilityUtility.Turret ? 20 : k == FacilityUtility.Discharge ? 5 : k == FacilityUtility.Crusher ? 8 : 12;
     public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;
     public static float Radius(FacilityUtility k) => k == FacilityUtility.Scanner ? 32f : k == FacilityUtility.Decoy ? 13f : k == FacilityUtility.Turret ? 14f : 7f;
-    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 65 : k == FacilityUtility.Discharge ? 90 : k == FacilityUtility.Crusher ? 120 : 0;
+    public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 90 : k == FacilityUtility.Discharge ? 140 : k == FacilityUtility.Crusher ? 120 : 0;
+    public static int PulseTargets(FacilityUtility k) => k == FacilityUtility.Turret ? 1 : k == FacilityUtility.Discharge || k == FacilityUtility.Crusher ? 3 : 0;
+    public const float TeamRepairFraction = 0.40f;
+    public static int RepairedHealth(int health, int maxHealth) => (int)Math.Min(maxHealth, (long)health + ((long)maxHealth * 2 + 4) / 5);
+    public static bool IsUtilityWeapon(string name) => Array.IndexOf(Names, name) >= 0;
     private static readonly string[] Names = { "DEFENSE TURRET", "EMERGENCY REPAIR", "HOLOGRAPHIC DECOY", "DECONTAMINATION FIELD", "REACTOR DISCHARGE", "CLEANSING FIELD", "CARGO CRUSHER", "INFECTED SCANNER" };
     private static readonly string[] Contracts = { "RECOVER RESEARCH EQUIPMENT", "RESTORE COMMUNICATIONS", "SECURITY LOCKDOWN" };
     public static string Name(FacilityUtility k) => Names[(int)k];

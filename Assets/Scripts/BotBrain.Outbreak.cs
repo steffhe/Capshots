@@ -10,10 +10,16 @@ using UnityEngine;
 public partial class BotBrain
 {
     private InfectedDrone infectedTarget;
+    private float nextCoopTaskAt, nextReviveScanAt;
+    private bool workshopWanted;
+    private Vector3 workshopGoal;
+    private Player reviveCandidate;
+    private UnityEngine.AI.NavMeshPath coopTaskPath;
+    private bool defendingObjective;
+    private float nextHazardCheckAt;
+    private Vector3 cachedEscape;
     // Goes to revive a downed squadmate this far away at most
     private const float CoopReviveSearch = 25f;
-    // Close enough to hold Snatch and revive (inside Player's revive range)
-    private const float CoopReviveReach = 1.8f;
     // Infected this close leave a revive for later (unless it's already within reach)
     private const float CoopDangerClose = 5f;
     // Keeps this far from the person it follows
@@ -22,6 +28,7 @@ public partial class BotBrain
     private PlayerInputData ThinkCoop(float dt)
     {
         PlayerInputData data = default;
+        if (manager != null && manager.CoopMigrationPaused) return data;
         float now = Time.time;
         Vector3 eye = player.EyePosition;
         Vector3 position = player.transform.position;
@@ -47,12 +54,25 @@ public partial class BotBrain
         Vector3 moveDirection = Vector3.zero;
         bool sprint = false;
         bool reviving = false;
-        Player ally = downed ? null : DownedAllyToRevive(position, fighting ? distance : float.MaxValue);
+        Player ally = downed ? null : DownedAllyToRevive(now, position, fighting ? distance : float.MaxValue);
+        if (now >= nextHazardCheckAt)
+        {
+            nextHazardCheckAt = now + 0.10f + (player.ActorId & 3) * 0.025f;
+            cachedEscape = Vector3.zero;
+            if (!downed) TryCoopHazardEscape(feet, out cachedEscape);
+        }
+        Vector3 escape = cachedEscape;
+        bool danger = !downed && escape.sqrMagnitude > 0.01f;
+        defendingObjective = false;
         if (!downed) CheckStuck(now, position);
         if (downed) hasGoal = false;
+        else if (danger)
+        {
+            moveDirection = escape; sprint = true; hasGoal = false;
+        }
         else if (ally != null)
         {
-            if (Vector3.Distance(position, ally.transform.position) <= CoopReviveReach)
+            if (player.CanReachRevive(ally))
             {
                 reviving = true;
                 hasGoal = false;
@@ -63,23 +83,52 @@ public partial class BotBrain
                 sprint = true;
             }
         }
+        else if (manager != null && manager.TryBotDefenseObjective(out Vector3 objective, out float radius)
+            && (!fighting || distance > 4f) && (Vector3.Distance(feet, objective) > radius || Mathf.Abs(feet.y - objective.y) > 1.8f))
+        {
+            defendingObjective = true;
+            moveDirection = CoopPathTo(now, feet, objective); sprint = !fighting;
+        }
         else if (fighting)
         {
             moveDirection = CombatMovement(now, distance, gun, infectedTarget.transform.position);
+            if (manager != null && manager.TryBotDefenseObjective(out Vector3 defended, out float holdRadius))
+            {
+                defendingObjective = true;
+                Vector3 predicted = feet + moveDirection * 2f;
+                if (Vector3.Distance(predicted, defended) > holdRadius && distance > 4f) moveDirection = Vector3.zero;
+            }
             hasGoal = false;
         }
         else
         {
-            moveDirection = FollowMovement(now, feet, out sprint);
+            if (now >= nextCoopTaskAt)
+            {
+                nextCoopTaskAt = now + 1f;
+                workshopWanted = manager != null && manager.TryBotWorkshop(player, coopTaskPath ??= new UnityEngine.AI.NavMeshPath(), out workshopGoal);
+            }
+            if (workshopWanted && manager != null && !manager.CoopCombatActive)
+            {
+                moveDirection = Vector3.Distance(feet, workshopGoal) > 1.5f ? CoopPathTo(now, feet, workshopGoal) : Vector3.zero;
+                sprint = moveDirection != Vector3.zero;
+            }
+            else if (manager != null && manager.TryBotDefenseObjective(out Vector3 hold, out _))
+            {
+                defendingObjective = true;
+                moveDirection = Vector3.zero; hasGoal = false;
+            }
+            else moveDirection = FollowMovement(now, feet, out sprint);
         }
 
         // Where to look: at the infected being fought, the ally being revived, or the way it's going
         Vector2 wantLook;
-        if (fighting)
+        if (danger && moveDirection != Vector3.zero) wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
+        else if (fighting)
         {
             if (now >= nextAimOffsetAt)
             {
                 float error = BotLogic.AimError(now - targetSince, skill);
+                if (infectedTarget.QuestBoss && infectedTarget.BossPhase >= 3) error *= 0.55f;
                 float metres = Mathf.Tan(error * Mathf.Deg2Rad) * Mathf.Max(distance, 1f);
                 aimOffset = Random.insideUnitSphere * metres;
                 nextAimOffsetAt = now + Random.Range(0.25f, 0.5f);
@@ -98,7 +147,7 @@ public partial class BotBrain
         data.Move = BotLogic.MoveInput(yaw, moveDirection);
         sprint &= data.Move.y > 0.7f;
         data.Buttons.Set(InputButton.Sprint, sprint);
-        if (!downed && !reviving) ApplyMovementManeuvers(ref data, now, fighting, distance, moveDirection);
+        if (!downed && !reviving && !danger && !defendingObjective) ApplyMovementManeuvers(ref data, now, fighting, distance, moveDirection);
         if (jumpNextTick)
         {
             data.Buttons.Set(InputButton.Jump, true);
@@ -112,7 +161,7 @@ public partial class BotBrain
         bool aim = false;
         bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
         bool armed = weapon != null && !weapon.Unarmed && gun != null;
-        if (fighting && !reviving && armed && now >= fireAllowedAt && !eyeInWall)
+        if (fighting && !reviving && !danger && armed && now >= fireAllowedAt && !eyeInWall)
         {
             Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
             if (BotLogic.OnTarget(Mathf.DeltaAngle(yaw, exact.x), Mathf.DeltaAngle(pitch, exact.y), distance))
@@ -122,7 +171,7 @@ public partial class BotBrain
         }
 
         // The odd plasma grenade at a mid-range infected it's looking right at
-        if (fighting && !downed && !reviving && armed && !eyeInWall && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
+        if (fighting && !downed && !reviving && !danger && armed && !eyeInWall && !(infectedTarget.QuestBoss && infectedTarget.BossPhase == 4) && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
             && distance >= style.grenadeMinRange && distance <= style.grenadeMaxRange)
         {
             Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
@@ -134,7 +183,7 @@ public partial class BotBrain
             }
             else nextGrenadeAt = now + Random.Range(0.8f, 1.6f);
         }
-        if (now < grenadeHeldUntil && !downed)
+        if (now < grenadeHeldUntil && !downed && !reviving && !danger && !(fighting && infectedTarget.QuestBoss && infectedTarget.BossPhase == 4))
         {
             data.Buttons.Set(InputButton.Grenade, true);
             trigger = false;
@@ -160,7 +209,7 @@ public partial class BotBrain
     {
         if (infectedTarget != null && infectedTarget.IsDead) infectedTarget = null;
         if (now < nextScanAt) return;
-        nextScanAt = now + 0.2f;
+        nextScanAt = now + 0.24f + (player.ActorId & 3) * 0.035f;
 
         InfectedDrone previous = infectedTarget;
         infectedTarget = null;
@@ -171,7 +220,7 @@ public partial class BotBrain
         {
             if (infected == null || infected.IsDead) continue;
             float d = Vector3.Distance(eye, InfectedPoint(infected));
-            float score = d * (infected.Kind == InfectedKind.EnergyNode || infected.Kind == InfectedKind.Corruptor ? 0.55f : 1f);
+            float score = d * SquadCombatRules.TargetWeight(infected.Kind, infected.Shielded, infected.Telegraphing, d);
             if (infected == previous) score *= 0.8f;
             if (score >= bestDistance || !CanSeeInfected(eye, infected)) continue;
             bestDistance = score;
@@ -213,8 +262,11 @@ public partial class BotBrain
 
     // The nearest downed squadmate worth going to: within CoopReviveSearch, and not with infected
     // right here (threatDistance) unless it's already within reach
-    private Player DownedAllyToRevive(Vector3 position, float threatDistance)
+    private Player DownedAllyToRevive(float now, Vector3 position, float threatDistance)
     {
+        if (reviveCandidate != null && (!reviveCandidate.IsDowned || reviveCandidate.IsDead || (threatDistance < CoopDangerClose && !player.CanReachRevive(reviveCandidate)))) reviveCandidate = null;
+        if (now < nextReviveScanAt) return reviveCandidate;
+        nextReviveScanAt = now + 0.45f + (player.ActorId & 3) * 0.06f;
         Player best = null;
         float bestDistance = CoopReviveSearch;
         foreach (Player p in Player.All)
@@ -222,11 +274,35 @@ public partial class BotBrain
             if (p == null || p == player || p.Object == null || !p.Object.IsValid || p.IsDead || !p.IsDowned) continue;
             float d = Vector3.Distance(position, p.transform.position);
             if (d >= bestDistance) continue;
-            if (threatDistance < CoopDangerClose && d > CoopReviveReach) continue;
+            if (threatDistance < CoopDangerClose && !player.CanReachRevive(p)) continue;
+            if (!player.CanReachRevive(p) && (!BotNavigation.FindPath(position, p.transform.position, coopTaskPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) || !complete)) continue;
             bestDistance = d;
             best = p;
         }
+        reviveCandidate = best;
         return best;
+    }
+
+    private bool TryCoopHazardEscape(Vector3 feet, out Vector3 movement)
+    {
+        movement = Vector3.zero;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead || !enemy.TryDangerArea(out Vector3 center, out float radius)) continue;
+            Vector3 away = feet - center;
+            if (Mathf.Abs(away.y) > 2.5f) continue;
+            away.y = 0f;
+            if (away.sqrMagnitude > (radius + 0.8f) * (radius + 0.8f)) continue;
+            if (away.sqrMagnitude < 0.01f) away = Quaternion.Euler(0f, player.ActorId * 71f, 0f) * Vector3.forward;
+            Vector3 direction = away.normalized;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 step = Quaternion.Euler(0f, i == 1 ? 60f : i == 2 ? -60f : 0f, 0f) * direction;
+                if (!BotNavigation.CanWalkStraight(feet, feet + step * 2.5f)) continue;
+                movement = step; return true;
+            }
+        }
+        return false;
     }
 
     // Keeps near the nearest person in the squad who's up; with nobody to follow, hunts the nearest infected
@@ -262,7 +338,7 @@ public partial class BotBrain
             foreach (InfectedDrone infected in InfectedDrone.All)
             {
                 if (infected == null || infected.IsDead) continue;
-                float d = FlatDistance(feet, infected.transform.position);
+                float d = Vector3.Distance(feet, infected.transform.position);
                 if (d < nearestDistance) { nearestDistance = d; nearest = infected; }
             }
             if (nearest == null)
@@ -279,7 +355,7 @@ public partial class BotBrain
     // Along the walkable path to a point, planned again every so often as it moves
     private Vector3 CoopPathTo(float now, Vector3 feet, Vector3 to)
     {
-        if (!hasGoal || pathForCombat || now >= nextRepathAt)
+        if (!hasGoal || pathForCombat || (goal - to).sqrMagnitude > 9f || now >= nextRepathAt)
         {
             PlanPath(feet, to);
             pathForCombat = false;

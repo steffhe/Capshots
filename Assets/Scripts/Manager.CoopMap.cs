@@ -88,6 +88,7 @@ public partial class Manager
     [Networked, Capacity(CoopRules.MaxDoorId + 1)] private NetworkArray<int> DoorContributions => default;
     [Networked] private byte CoolingTerminalsActivated { get; set; }
     [Networked] private NetworkBool PowerDefenseStarted { get; set; }
+    [Networked] private NetworkBool DedicatedReactor { get; set; }
     [Networked] private int PowerDefenseTicks { get; set; }
     [Networked] private int ReactorStallTicks { get; set; }
     [Networked] private NetworkBool CoopPowerRestored { get; set; }
@@ -100,6 +101,9 @@ public partial class Manager
     private bool ReactorAssaultActive => HasReactorPowerSystem && PowerDefenseStarted && !PowerRestored;
 
     [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<byte> BarricadeIntegrity => default;
+    [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<int> EntranceStage => default;
+    private bool spawnWaitingOnBreach;
+    private float breachRetrySeconds;
     private readonly Dictionary<PlayerRef, byte> pendingBarricades = new Dictionary<PlayerRef, byte>();
     private readonly float[] entranceFlashUntil = new float[CoopRules.MaxBreachEntrances];
     private readonly float[] entranceOpenUntil = new float[CoopRules.MaxBreachEntrances];
@@ -223,6 +227,7 @@ public partial class Manager
     private void TickCoopPower()
     {
         if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused) return;
+        TickBreachStages();
         ProcessCoopDoorRequests();
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
@@ -257,7 +262,7 @@ public partial class Manager
         }
         PowerConsoleContested = contested;
         if (!CoopCombatActive) return;
-        bool holding = ReactorSquadNearby();
+        bool holding = DedicatedReactor || ReactorSquadNearby();
         ReactorStallTicks = EncounterReliability.NextStall(ReactorStallTicks, defended && !contested && ReactorFault == 0, true, holding);
         if (ReactorStallTicks >= TicksFor(EncounterReliability.ReactorStallSeconds))
         {
@@ -275,7 +280,11 @@ public partial class Manager
             int count = SpawnSlots(Mathf.Min(ReactorReinforcements, 2));
             for (int i = 0; i < count; i++)
             {
-                if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0)) break;
+                if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0))
+                {
+                    if (spawnWaitingOnBreach) ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, breachRetrySeconds);
+                    break;
+                }
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
                 if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
@@ -409,9 +418,11 @@ public partial class Manager
 
             if (action.startDefense)
             {
-                if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
+                if (OutbreakPhase != CoopPhase.Preparing || CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
+                DedicatedReactor = true;
+                PowerDefenseTicks = 0;
                 ReactorStallTicks = 0;
                 ReactorReinforcements = QuestRules.ReactorReinforcementBudget(WaveSquadSize());
                 ReactorReinforcementTimer = TickTimer.None;
@@ -487,6 +498,52 @@ public partial class Manager
     private int UpgradeCost(CoopUpgrade upgrade) => CoopRules.Cost(upgrade, PowerRestored);
 
     // On a map with a Workshop, scrap upgrades are bought at a terminal (boss free picks anywhere)
+    // Bots support the human-led objective, never initiate quest progression or extraction.
+    internal bool TryBotDefenseObjective(out Vector3 position, out float radius)
+    {
+        position = default; radius = 4f;
+        if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
+        if (ExtractionStarted && questExtractionPoint >= 0)
+        {
+            // During travel, escort the humans instead of racing ahead to the shuttle.
+            if (EvacuationTravel) return false;
+            position = questPoints[questExtractionPoint].position; radius = 4f; return true;
+        }
+        if (ReactorSquadNearby() && coopPowerConsole.HasValue)
+        {
+            position = coopPowerConsole.Value; radius = 3f; return true;
+        }
+        if (CoopQuestWave && coopArena.HasValue)
+        {
+            position = coopArena.Value; radius = 7f; return true;
+        }
+        if (FacilityContractActive != 0 && FacilityContractActive != (int)FacilityContract.Recovery + 1
+            && TryFacilityContractObjective(out position))
+        {
+            // Don't leave the humans to defend an abandoned optional contract.
+            foreach (Player human in Player.All)
+                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
+                { radius = 4f; return true; }
+        }
+        if (TryCalibrationPosition(out position))
+        {
+            foreach (Player human in Player.All)
+                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
+                { radius = 4f; return true; }
+        }
+        if (questDevicePoint >= 0 && QuestRules.CanCharge(QuestCalibrated, QuestCharge))
+        {
+            Vector3 device = questPoints[questDevicePoint].position;
+            foreach (Player human in Player.All)
+            {
+                if (human == null || human.IsBot || human.IsDead || human.IsDowned
+                    || !NearObjective(human.transform.position, device, QuestRules.ChargeRadius)) continue;
+                position = device; radius = 5f; return true;
+            }
+        }
+        return false;
+    }
+
     private bool AtWorkshop(PlayerRef player, float slack)
     {
         if (!HasWorkshop) return true;
@@ -529,6 +586,19 @@ public partial class Manager
         return -1;
     }
 
+    private void TickBreachStages()
+    {
+        if (!HasReactorPowerSystem) return;
+        for (int i = 0; i < coopInfectedSpawns.Count && i < CoopRules.MaxBreachEntrances; i++)
+        {
+            int stage = EntranceStage[i];
+            if (stage == 0) continue;
+            if (!CoopCombatActive || !CoopRules.IsDoorOpen(OpenDoors, coopInfectedSpawns[i].door))
+                EntranceStage.Set(i, 0);
+            else EntranceStage.Set(i, BreachStageRules.Advance(stage, TicksFor(BreachStageRules.ReadySeconds)));
+        }
+    }
+
     // A reinforced hatch absorbs one attempted spawn, but is never an impassable NavMesh obstacle.
     private bool TryBreachEntrance(int index)
     {
@@ -537,11 +607,36 @@ public partial class Manager
         if (integrity > 0)
         {
             BarricadeIntegrity.Set(index, (byte)CoopRules.DamageBarricade(integrity));
+            EntranceStage.Set(index, 0);
             RPC_EntranceBreach((byte)index, false);
+            spawnWaitingOnBreach = true;
+            breachRetrySeconds = 1.5f;
             return false;
         }
+        int stage = EntranceStage[index];
+        if (!BreachStageRules.Ready(stage))
+        {
+            if (stage == 0)
+            {
+                EntranceStage.Set(index, TicksFor(BreachStageRules.WarningSeconds));
+                RPC_EntranceWarning((byte)index);
+            }
+            spawnWaitingOnBreach = true;
+            breachRetrySeconds = 0.35f;
+            return false;
+        }
+        EntranceStage.Set(index, 0);
         RPC_EntranceBreach((byte)index, true);
         return true;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EntranceWarning(byte index)
+    {
+        if (index >= coopInfectedSpawns.Count || index >= CoopRules.MaxBreachEntrances) return;
+        var entry = coopInfectedSpawns[index];
+        entranceFlashUntil[index] = Time.unscaledTime + BreachStageRules.WarningSeconds;
+        if (entry.point != null) GameSfx.PlayAt(GameSfx.Alert, entry.point.position, 0.22f, 18f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -551,7 +646,11 @@ public partial class Manager
         var entry = coopInfectedSpawns[index];
         entranceFlashUntil[index] = Time.unscaledTime + 0.85f;
         if (opened) entranceOpenUntil[index] = Time.unscaledTime + 0.65f;
-        if (entry.point != null) GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
+        if (entry.point != null)
+        {
+            GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
+            if (!opened) PlasmaBlast.Spawn(entry.point.position + Vector3.up * 0.15f, new Color(1f, 0.58f, 0.15f));
+        }
     }
 
     private void UpdateBreachEntrances()
@@ -563,11 +662,11 @@ public partial class Manager
             var entry = coopInfectedSpawns[i];
             if (entry.leaf == null) continue;
             bool accessible = CoopRules.IsDoorOpen(OpenDoors, entry.door);
-            bool opened = accessible && now < entranceOpenUntil[i];
+            bool opened = accessible && (now < entranceOpenUntil[i] || BreachStageRules.Open(EntranceStage[i], TicksFor(BreachStageRules.OpeningSeconds)));
             Vector3 wanted = entry.leafRest + (opened ? entry.leafTravel : Vector3.zero);
             if (entry.breachCore != null && entry.breachCore.activeSelf != opened) entry.breachCore.SetActive(opened);
             entry.leaf.localPosition = Vector3.MoveTowards(entry.leaf.localPosition, wanted, Time.unscaledDeltaTime * 5f);
-            if (entry.warning != null) entry.warning.SetActive(accessible && now < entranceFlashUntil[i]);
+            if (entry.warning != null) entry.warning.SetActive(accessible && (EntranceStage[i] != 0 || now < entranceFlashUntil[i]));
             for (int j = 0; j < entry.bars.Length; j++) entry.bars[j].SetActive(accessible && j < BarricadeIntegrity[i]);
         }
     }
@@ -1054,9 +1153,9 @@ public partial class Manager
             }
             else if (coopPowerConsole.HasValue && NearObjective(me.transform.position, coopPowerConsole.Value, PowerConsoleReach))
             {
-                promptPowerConsole = true;
+                promptPowerConsole = !PowerDefenseStarted && OutbreakPhase == CoopPhase.Preparing;
                 text = !PowerDefenseStarted
-                    ? $"{InteractKey()}  START REACTOR DEFENSE"
+                    ? (promptPowerConsole ? $"{InteractKey()}  START REACTOR DEFENSE" : "REACTOR READY / START DURING PREPARATION")
                     : ReactorFault != 0 ? $"COOLANT FAILURE  ·  RESTART TERMINAL {ReactorFault}"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"

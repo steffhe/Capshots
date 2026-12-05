@@ -353,6 +353,7 @@ public partial class Manager
                 if (!QuestCoreDropped) { label = "ELIMINATE SPECIAL INFECTED"; return false; }
                 target = QuestCorePosition; label = "CORRUPTED CORE"; return true;
             case QuestStep.Calibrate:
+                if (TryCalibrationPosition(out target)) { label = QuestRules.CalibrationName(ActiveCalibration - 1); return true; }
                 return NearestFacilityQuestPoint(questCalibrationPoints, QuestCalibrated, from, "CALIBRATION TERMINAL", out target, out label);
             case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CHARGE DEVICE"; return true;
             case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "DECODE TRANSMISSION"; return true;
