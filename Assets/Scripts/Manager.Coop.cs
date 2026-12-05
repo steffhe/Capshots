@@ -216,6 +216,8 @@ public partial class Manager
     private NetworkObject infectedPrefab;
     [Networked] private TickTimer coopResumeGrace { get; set; }
     private bool coopSetupErrorShown;
+    private bool coopNavRetried;
+    private TickTimer coopStartupDiagnostic;
     private List<InfectedCarry> pendingInfectedRestore;
     private HashSet<int> returningSurvivors;
     private Dictionary<int, CoopPlayerCarry> returningCoopPlayers;
@@ -304,8 +306,28 @@ public partial class Manager
             if (Runner.Tick.Raw % 40 == 0) TickBotUpgrades();
             int ready = CoopReadyCount(out int humans);
             bool allReady = CanReadyForCoop && humans > 0 && ready == humans;
-            if ((!allReady && !CoopDeadline.Expired(Runner)) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
-            if (LivingSurvivors() == 0) return;
+            if (!allReady && !CoopDeadline.Expired(Runner)) return;
+            if (pendingSpawns.Count > 0 || !BotNavigation.Ready || LivingSurvivors() == 0)
+            {
+                ReportCoopStartupWait();
+                return;
+            }
+            // A completed async bake can still contain no useful ground (for example, if
+            // scene colliders were not synchronized when first collected). Rebuild once,
+            // after deployment, rather than starting a wave with no navigable survivor.
+            if (OutbreakWave == 0 && !HasNavigableSurvivor())
+            {
+                if (!coopNavRetried)
+                {
+                    coopNavRetried = true;
+                    Debug.LogWarning("Outbreak: first-wave navigation has no survivor ground; rebuilding from the deployed map.");
+                    BotNavigation.Clear();
+                    BotNavigation.Build(CoopNavigationPoints());
+                }
+                ReportCoopStartupWait();
+                return;
+            }
+            coopStartupDiagnostic = TickTimer.None;
             if (DedicatedReactor)
             {
                 CoopSquadSize = WaveSquadSize();
@@ -417,7 +439,13 @@ public partial class Manager
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : kind == InfectedKind.PatientZero ? Mathf.RoundToInt(InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(OutbreakBossVariant))
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier, OutbreakFinalWave);
-            if (!SpawnInfected(kind, position, health, questBoss)) break;
+            if (!SpawnInfected(kind, position, health, questBoss))
+            {
+                ordinarySpawnFailures++;
+                if (ordinarySpawnFailures == 1 || ordinarySpawnFailures == 12)
+                    Debug.LogWarning($"Outbreak wave {OutbreakWave}: network spawn failed for {kind} at {position}; pending={InfectedToSpawn}");
+                break;
+            }
             ordinarySpawnFailures = 0;
             InfectedSpawnIndex++;
             InfectedToSpawn--;
@@ -466,6 +494,25 @@ public partial class Manager
         if (spawned == null) return false;
         InfectedAlive++;
         return true;
+    }
+
+    private bool HasNavigableSurvivor()
+    {
+        foreach (Player player in Player.All)
+            if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead
+                && BotNavigation.Snap(player.transform.position, 4f, out _)) return true;
+        return false;
+    }
+
+    private void ReportCoopStartupWait()
+    {
+        if (!coopStartupDiagnostic.ExpiredOrNotRunning(Runner)) return;
+        coopStartupDiagnostic = TickTimer.CreateFromSeconds(Runner, 5f);
+        string reason = pendingSpawns.Count > 0 ? "waiting for squad deployment"
+            : !BotNavigation.Ready ? "building navigation"
+            : LivingSurvivors() == 0 ? "no living survivor"
+            : "no navigable survivor ground";
+        Debug.LogWarning($"Outbreak wave {OutbreakWave + 1} startup: {reason}; pending players={pendingSpawns.Count}, living={LivingSurvivors()}, navReady={BotNavigation.Ready}, navRetried={coopNavRetried}");
     }
 
     private int LivingSurvivors()
@@ -573,7 +620,8 @@ public partial class Manager
             // All authored markers may be occupied or isolated by a locked gate. Search a
             // bounded ring on the same reachable deck as a survivor instead of stalling the wave.
             // Never open a door or decrement the remaining budget to recover.
-            if (FacilityBalanceEnabled && TryNearbyRecoverySpawn(out position)) return true;
+            // Generic Outbreak maps (including Test Site 07) may have only player spawn anchors.
+            if (TryNearbyRecoverySpawn(out position)) return true;
         }
         return found && (!breach || TryBreachEntrance(entrance));
     }
@@ -786,6 +834,7 @@ public partial class Manager
                 + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
+        if (OutbreakPhase == CoopPhase.Preparing && CoopDeadline.Expired(Runner)) label = "DEPLOYING SQUAD / PREPARING ENCOUNTER";
         if (CanReadyForCoop)
         {
             int ready = CoopReadyCount(out int humans);
