@@ -20,6 +20,8 @@ public partial class Manager
     [Networked] private int FacilityContractProgress { get; set; }
     [Networked] private int FacilityContractTime { get; set; }
     [Networked] private int FacilityContractKills { get; set; }
+    [Networked] private int FacilityContractReinforcements { get; set; }
+    [Networked] private int FacilityContractSpawnDelay { get; set; }
     private static readonly Vector3 RecoveryPickup = new Vector3(-50.5f, 0f, 0.25f);
     private const int ContractAction = 16;
     private int promptFacility = -1;
@@ -41,11 +43,16 @@ public partial class Manager
         AddFacility(parent, 5, new Vector3(39.5f, -4f, -6.5f), 4);
         AddFacility(parent, 6, new Vector3(-44f, 0f, 33f), 5);
         AddFacility(parent, 7, new Vector3(60f, 0f, 44f), 6);
-        AddFacility(parent, 8, new Vector3(-10f, 0f, 16f), 7);
+        AddFacility(parent, 12, new Vector3(-10f, 0f, 16f), 7);
         AddFacility(parent, 1, new Vector3(-29f, 0f, -44f), ContractAction);
-        AddFacility(parent, 8, new Vector3(10f, 0f, 20f), ContractAction + 1);
+        AddFacility(parent, 12, new Vector3(10f, 0f, 20f), ContractAction + 1);
         AddFacility(parent, 7, new Vector3(66f, 0f, 25f), ContractAction + 2);
     }
+
+    private bool FacilityAccessible(int door) => CoopRules.IsDoorOpen(OpenDoors, door)
+        || (door == 12 && (CoopRules.IsDoorOpen(OpenDoors, 8) || CoopRules.IsDoorOpen(OpenDoors, 13)))
+        || (door == 4 && CoopRules.IsDoorOpen(OpenDoors, 10))
+        || (door == 5 && CoopRules.IsDoorOpen(OpenDoors, 11));
 
     private void AddFacility(Transform parent, int door, Vector3 position, int action)
     {
@@ -67,6 +74,24 @@ public partial class Manager
         rotor.SetParent(root.transform, false); rotor.localPosition = Vector3.up * 1.15f;
         Part(rotor, "Frame", Vector3.zero, new Vector3(0.85f, 0.22f, 0.5f), metal);
         Renderer light = Part(rotor, "Status", Vector3.up * 0.16f, new Vector3(0.52f, 0.1f, 0.3f), DroneBody.GlowMaterial).GetComponent<Renderer>();
+        if (action == (int)FacilityUtility.Turret)
+        {
+            Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal);
+        }
+        else if (action == (int)FacilityUtility.Scanner)
+        {
+            Part(rotor, "Scanner antenna", new Vector3(0f, 0.35f, 0f), new Vector3(1.1f, 0.1f, 0.15f), metal);
+            Part(rotor, "Receiver", new Vector3(0f, 0.22f, 0f), new Vector3(0.14f, 0.5f, 0.14f), metal);
+        }
+        else if (action == (int)FacilityUtility.Discharge || action == (int)FacilityUtility.Crusher)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                Part(rotor, "Power arm", new Vector3(side * 0.5f, 0.22f, 0f), new Vector3(0.2f, 0.55f, 0.4f), metal);
+        }
+        else
+        {
+            Part(rotor, "Emitter cap", new Vector3(0f, 0.3f, 0f), new Vector3(0.45f, 0.15f, 0.45f), DroneBody.GlowMaterial);
+        }
         (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light });
         root.SetActive(false);
     }
@@ -90,17 +115,19 @@ public partial class Manager
             {
                 int i = action - ContractAction;
                 if (!PowerRestored || !CoopCombatActive || i >= facilityContracts.Count || !FacilityRules.ContractAvailable(FacilityContractsDone, FacilityContractActive, i)) continue;
-                if (i == (int)FacilityContract.Recovery && !CoopRules.IsDoorOpen(OpenDoors, 4)) continue;
+                if (i == (int)FacilityContract.Recovery && !FacilityAccessible(4)) continue;
                 var console = facilityContracts[i];
-                if (!CoopRules.IsDoorOpen(OpenDoors, console.door) || !PlayerNearObjective(request.Key, console.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
+                if (!FacilityAccessible(console.door) || !PlayerNearObjective(request.Key, console.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
                 FacilityContractActive = (byte)(i + 1);
                 FacilityContractProgress = 0; FacilityContractKills = 0;
+                FacilityContractReinforcements = i == (int)FacilityContract.Lockdown ? 8 : 0;
+                FacilityContractSpawnDelay = 0;
                 FacilityContractTime = TicksFor(i == (int)FacilityContract.Recovery ? FacilityRules.RecoveryTimeout : FacilityRules.ContractTimeout);
                 RPC_FacilityNotice((byte)action, 0); continue;
             }
             if (action >= facilityUtilities.Count || !Stats.TryGet(request.Key, out PlayerStats stats)) continue;
             var utility = facilityUtilities[action]; FacilityUtility kind = (FacilityUtility)action;
-            if (!CoopRules.IsDoorOpen(OpenDoors, utility.door) || !PlayerNearObjective(request.Key, utility.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
+            if (!FacilityAccessible(utility.door) || !PlayerNearObjective(request.Key, utility.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
             if (!FacilityRules.CanActivate(stats.Scrap, kind, PowerRestored, CoopCombatActive, FacilityActive[action], FacilityCooldown[action])) continue;
             Player caller = Player.FindPlayer(request.Key);
             if (kind == FacilityUtility.Repair && (caller == null || caller.Health >= caller.MaxHealthNow)) continue;
@@ -217,6 +244,16 @@ public partial class Manager
             if (body != null && !body.IsDead && !body.IsDowned && !body.IsBot && NearObjective(body.transform.position, position, FacilityRules.ContractRadius)) { defended = true; break; }
         foreach (InfectedDrone enemy in InfectedDrone.All)
             if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, position, 4f)) { contested = true; break; }
+        if (i == (int)FacilityContract.Lockdown && defended && FacilityContractReinforcements > 0)
+        {
+            FacilityContractSpawnDelay = Mathf.Max(0, FacilityContractSpawnDelay - 1);
+            if (FacilityContractSpawnDelay == 0 && InfectedAlive < InfectedRules.MaxActive(OutbreakDifficulty))
+            {
+                FacilityContractSpawnDelay = TicksFor(4f);
+                if (TryInfectedSpawn(out Vector3 entry, position) && SpawnInfected(InfectedKind.Standard, entry, InfectedRules.Health(InfectedKind.Standard, OutbreakWave, OutbreakDifficulty)))
+                    FacilityContractReinforcements--;
+            }
+        }
         if (i == (int)FacilityContract.Recovery)
         {
             Vector3 objective = FacilityContractProgress == 0 ? RecoveryPickup : position;
@@ -224,7 +261,7 @@ public partial class Manager
             {
                 if (body == null || body.IsDead || body.IsDowned || body.IsBot ||
                     !NearObjective(body.transform.position, objective, FacilityRules.RecoveryReach)) continue;
-                if (FacilityContractProgress == 0 && !CoopRules.IsDoorOpen(OpenDoors, 4)) continue;
+                if (FacilityContractProgress == 0 && !FacilityAccessible(4)) continue;
                 FacilityContractProgress++;
                 if (FacilityContractProgress == 1) RPC_FacilityNotice((byte)(ContractAction + i), 3);
                 break;
@@ -233,10 +270,10 @@ public partial class Manager
         else FacilityContractProgress = FacilityRules.ContractProgress(FacilityContractProgress, defended, contested, true);
         if (FacilityRules.ContractSucceeded((FacilityContract)i, FacilityContractProgress, TicksFor(FacilityRules.ContractSeconds), FacilityContractKills))
         {
-            FacilityContractsDone |= (byte)(1 << i); FacilityContractActive = 0;
+            FacilityContractsDone |= (byte)(1 << i); FacilityContractActive = 0; FacilityContractReinforcements = 0;
             AwardTeamScrap(FacilityRules.ContractReward); RPC_FacilityNotice((byte)(ContractAction + i), 1);
         }
-        else if (FacilityContractTime <= 0) { FacilityContractActive = 0; RPC_FacilityNotice((byte)(ContractAction + i), 2); }
+        else if (FacilityContractTime <= 0) { FacilityContractActive = 0; FacilityContractReinforcements = 0; RPC_FacilityNotice((byte)(ContractAction + i), 2); }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -271,7 +308,7 @@ public partial class Manager
         facilityBlock ??= new MaterialPropertyBlock();
         void Visual(FacilityConsole c, bool active, Color color)
         {
-            bool visible = CoopRules.IsDoorOpen(OpenDoors, c.door);
+            bool visible = FacilityAccessible(c.door);
             if (c.root.activeSelf != visible) c.root.SetActive(visible);
             if (!visible) return;
             c.rotor.localRotation = Quaternion.Euler(0f, active ? Time.unscaledTime * 130f : 0f, 0f);
@@ -296,7 +333,7 @@ public partial class Manager
             for (int i = 0; i < consoles.Count; i++)
             {
                 var c = consoles[i];
-                if (!CoopRules.IsDoorOpen(OpenDoors, c.door) || !NearObjective(me.transform.position, c.position, FacilityRules.Reach)) continue;
+                if (!FacilityAccessible(c.door) || !NearObjective(me.transform.position, c.position, FacilityRules.Reach)) continue;
                 float d = (me.transform.position - c.position).sqrMagnitude;
                 if (d < nearest) { nearest = d; action = offset + i; }
             }
@@ -310,7 +347,7 @@ public partial class Manager
             int i = action - ContractAction;
             if ((FacilityContractsDone & (1 << i)) != 0) return label + " / COMPLETE";
             if (FacilityContractActive == i + 1) return FacilityContractStatus();
-            if (i == (int)FacilityContract.Recovery && !CoopRules.IsDoorOpen(OpenDoors, 4)) return label + " / OPEN RESEARCH LABS FIRST";
+            if (i == (int)FacilityContract.Recovery && !FacilityAccessible(4)) return label + " / OPEN RESEARCH LABS FIRST";
             if (FacilityContractActive != 0) return label + " / ANOTHER CONTRACT ACTIVE";
             if (!CoopCombatActive) return label + " / AVAILABLE IN COMBAT";
         }
@@ -334,6 +371,7 @@ public partial class Manager
         saved.facilityContractsDone = FacilityContractsDone; saved.facilityContractActive = FacilityContractActive;
         saved.facilityContractProgress = FacilityContractProgress; saved.facilityContractTime = FacilityContractTime;
         saved.facilityContractKills = FacilityContractKills;
+        saved.facilityContractReinforcements = FacilityContractReinforcements; saved.facilityContractSpawnDelay = FacilityContractSpawnDelay;
     }
     private void RestoreFacilitySystems(MigrationCarry saved)
     {
@@ -345,6 +383,7 @@ public partial class Manager
         FacilityContractsDone = saved.facilityContractsDone; FacilityContractActive = saved.facilityContractActive;
         FacilityContractProgress = saved.facilityContractProgress; FacilityContractTime = saved.facilityContractTime;
         FacilityContractKills = saved.facilityContractKills;
+        FacilityContractReinforcements = saved.facilityContractReinforcements; FacilityContractSpawnDelay = saved.facilityContractSpawnDelay;
         facilityRequests.Clear();
     }
 }

@@ -386,11 +386,11 @@ public partial class Manager
         }
         for (int i = 0; i < facilityUtilityMarks.Count; i++)
         {
-            facilityUtilityMarks[i].gameObject.SetActive(CoopRules.IsDoorOpen(OpenDoors, facilityUtilities[i].door));
+            facilityUtilityMarks[i].gameObject.SetActive(FacilityAccessible(facilityUtilities[i].door));
             facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : Color.green;
         }
         for (int i = 0; i < facilityContractMarks.Count; i++)
-            facilityContractMarks[i].gameObject.SetActive((FacilityContractsDone & (1 << i)) == 0 && CoopRules.IsDoorOpen(OpenDoors, facilityContracts[i].door));
+            facilityContractMarks[i].gameObject.SetActive((FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
         int detected = 0;
         foreach (InfectedDrone enemy in InfectedDrone.All)
         {
@@ -465,7 +465,7 @@ public partial class Manager
         }
         facilityContractWaypoint.gameObject.SetActive(true);
         PlaceMarker(coopHudLayer, facilityContractWaypoint, facilityContractWaypointArrow, cam, target + Vector3.up, 100f, 22f);
-        facilityContractWaypointText.text = $"OPTIONAL CONTRACT / {Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M";
+        facilityContractWaypointText.text = $"{FacilityContractStatus()}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M";
     }
 
     #endregion
