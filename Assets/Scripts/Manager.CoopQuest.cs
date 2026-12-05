@@ -9,8 +9,9 @@
 // in the run unlocks the Patient Zero Crown, and extraction opens at the Landing Bay shuttle (the
 // squad gathers there to win), or the run keeps going with no final wave.
 // Host: validates interactions (queued from RPCs and handled in TickCoopPower, like doors), drops and
-// collects cores, counts device charge and owns the extraction; quest progress and the encounter
-// flag are carried through host migration (a core on the floor and a running extraction aren't).
+// collects cores, counts device charge, holds preparation while part of the squad waits in the Vault
+// and owns the extraction; quest progress, the encounter flag, a core on the floor, the Vault gather
+// budget and a running extraction or evacuation are carried through host migration.
 // Everyone: markers, prompts, the tracker and messages follow networked state and RPCs (cosmetic).
 using System.Collections.Generic;
 using Fusion;
@@ -64,6 +65,8 @@ public partial class Manager
     [Networked] private NetworkBool QuestComplete { get; set; }
     // The wave being prepared or fought is the Vault encounter (opened by the quest's Patient Zero)
     [Networked] private NetworkBool CoopQuestWave { get; set; }
+    // Ticks this preparation may still be held while part of the squad waits in the Vault
+    [Networked] private int VaultGatherTicks { get; set; }
     // A corrupted core lying where a special infected fell, until collected or it dissolves
     [Networked] private int QuestCoreMisses { get; set; }
     [Networked] private NetworkBool QuestCoreDropped { get; set; }
@@ -96,6 +99,7 @@ public partial class Manager
     private int promptQuest = -1;
     private Text questTracker, questLoadout, questHeading, questStage;
     private Image[] questStageSegments;
+    private float nextQuestTrackerRefresh;
     private const int QuestStageCount = 8;
     private Transform questCoreVisual;
     private MaterialPropertyBlock questBlock;
@@ -200,10 +204,11 @@ public partial class Manager
                     ActiveCalibration = (byte)(task + 1);
                     CalibrationProgress = 0; CalibrationTime = TicksFor(QuestRules.CalibrationTimeout);
                     CalibrationPulseWait = 0; CalibrationSpawnDelay = 0;
-                    CalibrationReinforcements = task == 0 ? 7 : task == 1 ? 4 : 0;
+                    CalibrationReinforcements = QuestRules.CalibrationReinforcements(task);
                     RPC_QuestEvent((byte)QuestEvent.CalibrationStarted, (byte)task, player);
                 }
-                else if (ActiveCalibration == task + 1 && task == 2 && CoopCombatActive && CalibrationPulseWait == 0)
+                else if (ActiveCalibration == task + 1 && task == 2
+                    && QuestRules.CanPulse(CoopCombatActive, CalibrationPulseWait, CalibrationContested(point.position)))
                 {
                     CalibrationProgress++;
                     CalibrationPulseWait = TicksFor(QuestRules.BiodomePulseSeconds);
@@ -257,12 +262,20 @@ public partial class Manager
 
         TickResearchCalibration();
 
-        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen
-            && SquadCount(position => QuestRules.InVault(position, coopArena.Value), out int alive) == alive && alive > 0)
+        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen)
         {
-            CoopQuestWave = true;
-            CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
-            RPC_QuestEvent((byte)QuestEvent.EncounterStarting, 0, PlayerRef.None);
+            int inside = SquadCount(position => QuestRules.InVault(position, coopArena.Value), out int alive);
+            if (inside == alive && alive > 0)
+            {
+                CoopQuestWave = true;
+                CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
+                RPC_QuestEvent((byte)QuestEvent.EncounterStarting, 0, PlayerRef.None);
+            }
+            else if (QuestRules.HoldsPreparation(inside, alive, CoopDeadline.RemainingTime(Runner) ?? 0f, VaultGatherTicks))
+            {
+                VaultGatherTicks--;
+                CoopDeadline = TickTimer.CreateFromSeconds(Runner, QuestRules.VaultGatherHoldSeconds);
+            }
         }
 
         if (!ExtractionStarted) return;
@@ -291,7 +304,7 @@ public partial class Manager
         bool humanUp = false;
         foreach (Player body in Player.All)
             if (body != null && !body.IsBot && !body.IsDead && !body.IsDowned) { humanUp = true; break; }
-        ExtractionTicks = QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, humanUp);
+        ExtractionTicks = QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, humanUp, Runner.Tick.Raw);
         if (ExtractionTicks < TicksFor(QuestRules.ExtractionSeconds)) return;
         CoopExtracted = true;
         OutbreakPhase = CoopPhase.Victory;
@@ -301,6 +314,13 @@ public partial class Manager
     {
         foreach (InfectedDrone enemy in InfectedDrone.All)
             if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, shuttle, QuestRules.ExtractionContestRadius)) return true;
+        return false;
+    }
+
+    private static bool CalibrationContested(Vector3 terminal)
+    {
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, terminal, QuestRules.CalibrationContestRadius)) return true;
         return false;
     }
 
@@ -341,16 +361,12 @@ public partial class Manager
     {
         if (!TryCalibrationPosition(out Vector3 position) || !CoopCombatActive) return;
         int task = ActiveCalibration - 1;
-        bool present = false, contested = false;
+        bool present = false;
         foreach (Player human in Player.All)
             if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, QuestRules.CalibrationRadius))
             { present = true; break; }
         if (task == 1)
-        {
-            foreach (InfectedDrone enemy in InfectedDrone.All)
-                if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, position, 4f)) { contested = true; break; }
-            CalibrationProgress = QuestRules.CalibrationHoldProgress(CalibrationProgress, present, contested);
-        }
+            CalibrationProgress = QuestRules.CalibrationHoldProgress(CalibrationProgress, present, CalibrationContested(position));
         if (CalibrationPulseWait > 0) CalibrationPulseWait--;
         CalibrationTime--;
         if (QuestRules.CalibrationComplete(task, CalibrationProgress, TicksFor(QuestRules.ReactorCalibrationHold)))
@@ -470,6 +486,7 @@ public partial class Manager
         saved.questDecoded = QuestDecoded;
         saved.questComplete = QuestComplete;
         saved.questWave = CoopQuestWave;
+        saved.vaultGatherTicks = VaultGatherTicks;
         saved.questCoreMisses = QuestCoreMisses;
         saved.questCoreDropped = QuestCoreDropped;
         saved.questCorePosition = QuestCorePosition;
@@ -492,6 +509,7 @@ public partial class Manager
         QuestDecoded = saved.questDecoded;
         QuestComplete = saved.questComplete;
         CoopQuestWave = saved.questWave;
+        VaultGatherTicks = saved.vaultGatherTicks;
         QuestCoreMisses = saved.questCoreMisses;
         QuestCoreDropped = saved.questCoreDropped;
         QuestCorePosition = saved.questCorePosition;
@@ -615,7 +633,7 @@ public partial class Manager
         {
             int inside = SquadCount(p => QuestRules.InVault(p, coopArena.Value), out int alive);
             return CoopQuestWave ? "THE VAULT IS SEALING  ·  PATIENT ZERO AWAKENS"
-                : $"PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS IN THE VAULT  ·  {inside}/{alive}";
+                : $"PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS IN THE VAULT  ·  {inside}/{alive}" + (VaultGatherTicks > 0 ? "  ·  WAITING FOR THE REST" : "");
         }
         return null;
     }
@@ -637,7 +655,12 @@ public partial class Manager
                 if (ActiveCalibration != 0)
                 {
                     if (ActiveCalibration != task + 1) return "ANOTHER CALIBRATION ACTIVE";
-                    if (task == 2 && CoopCombatActive && CalibrationPulseWait == 0) { promptQuest = index; return InteractKey() + "  RELEASE PURIFICATION PULSE"; }
+                    if (task == 2 && CoopCombatActive && CalibrationPulseWait == 0)
+                    {
+                        if (CalibrationContested(point.position)) return "PURIFICATION CONTESTED  ·  CLEAR THE TERMINAL";
+                        promptQuest = index;
+                        return InteractKey() + "  RELEASE PURIFICATION PULSE";
+                    }
                     return CalibrationStatus();
                 }
                 promptQuest = index;
@@ -663,6 +686,15 @@ public partial class Manager
         return null;
     }
 
+    private string VaultGatherStatus()
+    {
+        const string idle = "Enter the Vault together during preparation.";
+        if (OutbreakPhase != CoopPhase.Preparing || !VaultOpen || !coopArena.HasValue) return idle;
+        int inside = SquadCount(p => QuestRules.InVault(p, coopArena.Value), out int alive);
+        if (inside == 0) return idle;
+        return $"Squad in the Vault · {inside}/{alive}" + (VaultGatherTicks > 0 ? " · waiting for the rest" : "");
+    }
+
     private string ExtractionStatus()
     {
         Vector3 shuttle = questPoints[questExtractionPoint].position;
@@ -671,7 +703,7 @@ public partial class Manager
         int seconds = Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ExtractionSeconds) - ExtractionTicks) * Runner.DeltaTime);
         if (OutbreakPhase == CoopPhase.Preparing) return "EXTRACTION  ·  INCOMING BREACH";
         if (gathered != alive || alive == 0) return $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
-        return ExtractionContested(shuttle) ? "EXTRACTION CONTESTED  ·  CLEAR THE SHUTTLE" : $"DEFEND SHUTTLE  ·  {seconds}s CLEAR";
+        return ExtractionContested(shuttle) ? $"EXTRACTION CONTESTED  ·  HALF SPEED  ·  {seconds}s" : $"DEFEND SHUTTLE  ·  {seconds}s CLEAR";
     }
 
     private string LocalQuestActionLabel
@@ -815,6 +847,9 @@ public partial class Manager
         GameObject trackerPanel = questTracker.transform.parent.gameObject;
         if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
         if (!show) return;
+        // Text only needs a few refreshes a second; formatting it every frame churns garbage on WebGL
+        if (Time.unscaledTime < nextQuestTrackerRefresh) return;
+        nextQuestTrackerRefresh = Time.unscaledTime + 0.1f;
         QuestStep step = CurrentQuestStep;
         int completed = Mathf.Clamp((int)step, 0, QuestStageCount);
         string stage = step == QuestStep.Complete ? "COMPLETE" : $"{completed + 1:00}/{QuestStageCount:00}";
@@ -849,7 +884,7 @@ public partial class Manager
                 objective = "Open the containment gate."; break;
             case QuestStep.DefeatPatientZero:
                 heading = "DEFEAT PATIENT ZERO";
-                objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "Follow boss phase instructions." : "Enter the Vault together during preparation."; break;
+                objective = CoopQuestWave && OutbreakPhase == CoopPhase.WaveActive ? "Follow boss phase instructions." : VaultGatherStatus(); break;
             default:
                 heading = ExtractionStarted ? "EXTRACTION" : "CONTAINMENT RESTORED";
                 objective = ExtractionStarted ? ExtractionStatus() : "Request evacuation or continue surviving."; break;

@@ -33,6 +33,7 @@ public partial class Manager
         public Image back, arrow;
         public Text glyph, info;
         public string shown;
+        public int shownMetres = -1;
     }
 
     private readonly List<Ping> pings = new List<Ping>();
@@ -246,12 +247,12 @@ public partial class Manager
             ping.info.color = new Color(UITheme.HudText.r, UITheme.HudText.g, UITheme.HudText.b, alpha);
 
             int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, world));
-            string kind = ping.category == PingCategory.Position ? "" : ping.category.ToString().ToUpperInvariant() + " / ";
-            string label = $"{kind}{CoopName(ping.from)}\n{metres} m";
-            if (ping.shown != label)
+            if (ping.shown == null || ping.shownMetres != metres)
             {
-                ping.shown = label;
-                ping.info.text = label;
+                string kind = ping.category == PingCategory.Position ? "" : ping.category.ToString().ToUpperInvariant() + " / ";
+                ping.shownMetres = metres;
+                ping.shown = $"{kind}{CoopName(ping.from)}\n{metres} m";
+                ping.info.text = ping.shown;
             }
         }
     }
@@ -279,12 +280,17 @@ public partial class Manager
     #region Edge markers
 
     // Puts a HUD marker over a point in the world, or at the edge of the screen (margin in) with its
-    // arrow pointing the way when the point is out of view or behind. layer: a full-screen rect.
-    private static void PlaceMarker(RectTransform layer, RectTransform root, Image arrow, Camera cam, Vector3 world, float margin, float size)
+    // arrow pointing the way when the point is out of view or behind. layer: the safe-area Outbreak
+    // HUD layer. Markers placed earlier in the frame keep their spot; later ones step aside
+    // (ClearMarkers resets this once a frame, so placement order is priority).
+    private void PlaceMarker(RectTransform layer, RectTransform root, Image arrow, Camera cam, Vector3 world, float margin, float size)
     {
         Vector2 half = layer.rect.size / 2f - new Vector2(margin, margin);
         Vector3 view = cam.WorldToViewportPoint(world);
-        Vector2 at = new Vector2((view.x - 0.5f) * layer.rect.width, (view.y - 0.5f) * layer.rect.height);
+        // Through screen space, so a layer inset for a notch still lines up with the world
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, new Vector2(view.x * Screen.width, view.y * Screen.height),
+            HudCanvasCamera(layer), out Vector2 at);
+        at -= layer.rect.center;
         bool inside = view.z > 0f && Mathf.Abs(at.x) <= half.x && Mathf.Abs(at.y) <= half.y;
         Vector2 way = Vector2.zero;
         if (!inside)
@@ -297,11 +303,50 @@ public partial class Manager
                                     Mathf.Abs(way.y) > 0.0001f ? half.y / Mathf.Abs(way.y) : float.MaxValue);
             at = way * scale;
         }
-        root.anchoredPosition = at;
+        root.anchoredPosition = Declutter(at, half);
         if (arrow.gameObject.activeSelf != !inside) arrow.gameObject.SetActive(!inside);
         if (inside) return;
         arrow.rectTransform.anchoredPosition = way * (size * 0.5f + 12f);
         arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
+    }
+
+    // Marker icon plus its two-line label underneath
+    private const float MarkerClearX = 96f, MarkerClearY = 56f;
+    private readonly List<Vector2> placedMarkers = new List<Vector2>();
+    private Camera hudCanvasCamera;
+    private bool hudCanvasCameraKnown;
+
+    private void ClearMarkers() => placedMarkers.Clear();
+
+    // Steps a marker vertically (down near the top edge, else up) until it no longer covers an
+    // earlier one; it stays inside the layer even if that means a little overlap
+    private Vector2 Declutter(Vector2 at, Vector2 half)
+    {
+        float step = at.y > half.y - MarkerClearY ? -MarkerClearY : MarkerClearY;
+        for (int pass = 0; pass <= placedMarkers.Count; pass++)
+        {
+            bool moved = false;
+            foreach (Vector2 other in placedMarkers)
+            {
+                if (Mathf.Abs(at.x - other.x) >= MarkerClearX || Mathf.Abs(at.y - other.y) >= MarkerClearY) continue;
+                at.y = other.y + step;
+                moved = true;
+            }
+            if (!moved) break;
+        }
+        at.y = Mathf.Clamp(at.y, -half.y, half.y);
+        placedMarkers.Add(at);
+        return at;
+    }
+
+    private Camera HudCanvasCamera(RectTransform layer)
+    {
+        if (hudCanvasCameraKnown) return hudCanvasCamera;
+        Canvas canvas = layer.GetComponentInParent<Canvas>();
+        canvas = canvas != null ? canvas.rootCanvas : null;
+        hudCanvasCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+        hudCanvasCameraKnown = true;
+        return hudCanvasCamera;
     }
 
     private static Image NewMarkerArrow(RectTransform root)

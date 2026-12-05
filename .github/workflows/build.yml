@@ -493,8 +493,12 @@ jobs:
     name: Validate Windows launcher
     needs: setup
     if: needs.setup.outputs.launcher == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The installer wizard compiler (Inno Setup) only runs on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
@@ -506,6 +510,16 @@ jobs:
         run: dotnet publish Launcher/Capshots.Launcher.csproj -c Release -r win-x64 --self-contained true -o "$RUNNER_TEMP/capshots-launcher"
       - name: Check packaging script
         run: bash -n Tools/Release/package-windows.sh
+      - name: Compile installer wizard
+        run: |
+          # Same pinned compiler as the release script; any file stands in for Velopack's Setup.exe.
+          version=$(sed -n 's/^INNO_VERSION=//p' Tools/Release/package-windows.sh)
+          curl -fsSL -o "$RUNNER_TEMP/inno.nupkg" "https://api.nuget.org/v3-flatcontainer/tools.innosetup/$version/tools.innosetup.$version.nupkg"
+          python -m zipfile -e "$RUNNER_TEMP/inno.nupkg" "$RUNNER_TEMP/inno"
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/inno/tools/ISCC.exe" /Qp /DAppVersion=0.0.0 \
+            "/DPayload=$(cygpath -w "$RUNNER_TEMP/capshots-launcher/Capshots.Launcher.exe")" \
+            "/O$(cygpath -w "$RUNNER_TEMP/installer")" "$(cygpath -w "$PWD/Tools/Release/Capshots.iss")"
+          test -s "$RUNNER_TEMP/installer/Capshots-0.0.0-Setup.exe"
 
   ci-gate:
     name: CI Gate
@@ -550,17 +564,68 @@ jobs:
           check Launcher "$LAUNCHER" "$LAUNCHER_REQUIRED"
           exit "$failed"
 
-  release:
-    name: Publish release
+  windows-package:
+    name: Package Windows installer
     needs: [setup, ci-gate]
-    # Optional jobs (Android) may be skipped; CI Gate validates every planned job.
-    # Override the implicit success() check, which can propagate skipped ancestors.
+    # Stable tags only (prereleases stay portable). Same gating as the release job below.
     if: >-
       ${{ !cancelled() &&
           needs.setup.result == 'success' &&
           needs.ci-gate.result == 'success' &&
           github.event_name == 'push' &&
-          needs.setup.outputs.release == 'true' }}
+          needs.setup.outputs.release == 'true' &&
+          needs.setup.outputs.prerelease != 'true' }}
+    # Inno Setup (the folder-choosing wizard) only compiles on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    concurrency:
+      group: capshots-windows-package
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.setup.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Download Windows
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
+          path: release-assets
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Package managed Windows installation
+        run: |
+          command -v jq >/dev/null || choco install jq -y --no-progress
+          bash Tools/Release/package-windows.sh
+      - name: Upload managed Windows assets
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WindowsInstaller
+          path: update-assets
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish release
+    needs: [setup, ci-gate, windows-package]
+    # Optional jobs (Android) may be skipped; CI Gate validates every planned job.
+    # Override the implicit success() check, which can propagate skipped ancestors.
+    # Stable releases also need the Windows installer package (skipped for prereleases).
+    if: >-
+      ${{ !cancelled() &&
+          needs.setup.result == 'success' &&
+          needs.ci-gate.result == 'success' &&
+          github.event_name == 'push' &&
+          needs.setup.outputs.release == 'true' &&
+          (needs.windows-package.result == 'success' || needs.setup.outputs.prerelease == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Serialize tag publication across versions. Never cancel an active deployment.
@@ -616,13 +681,12 @@ jobs:
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
           path: release-assets
-      - uses: actions/setup-dotnet@v5
+      - name: Download managed Windows installation
         if: env.PRERELEASE != 'true'
+        uses: actions/download-artifact@v7
         with:
-          dotnet-version: '10.0.x'
-      - name: Package managed Windows installation
-        if: env.PRERELEASE != 'true'
-        run: bash Tools/Release/package-windows.sh
+          name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WindowsInstaller
+          path: update-assets
 
       - name: Validate assets and generate release metadata
         run: |

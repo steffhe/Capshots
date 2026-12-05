@@ -74,4 +74,4 @@ GitHub Pages one-time setup:
 
 ### Managed Windows installation
 
-Stable releases additionally package the self-contained Windows launcher and game with Velopack. See [Windows installations and updates](windows-updates.md) for the installer, update lifecycle, publication rules and manual verification checklist.
+Stable releases additionally package the self-contained Windows launcher and game with Velopack, wrapped in an Inno Setup wizard, in the Windows-only `windows-package` job. See [Windows installations and updates](windows-updates.md) for the installer, update lifecycle, publication rules and manual verification checklist.

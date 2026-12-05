@@ -142,6 +142,13 @@ public partial class Manager
             ClearFacilityPa();
             return;
         }
+        // Held (and its timing restarted) until an encounter card has gone, so it is never missed
+        if (bossIntro != null && bossIntro.gameObject.activeSelf)
+        {
+            paStarted = Time.unscaledTime;
+            paGroup.alpha = 0f;
+            return;
+        }
         float t = Time.unscaledTime - paStarted;
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         float total = (motion ? paText.Length / PaTypeRate : 0f) + PaHoldSeconds;
@@ -257,30 +264,22 @@ public partial class Manager
             y = Mathf.Max(y, bottom + UITheme.AnnounceRowGap);
         }
         bool any = false;
-        if (bossIntro != null && bossIntro.gameObject.activeSelf)
+        bool introShowing = bossIntro != null && bossIntro.gameObject.activeSelf;
+        // Cards shrink to fit narrow screens (bossIntro's own scale is set by UpdateBossIntro)
+        float Fit(RectTransform card) => Mathf.Clamp01((coopHudLayer.rect.width - 2f * UITheme.HudMargin) / Mathf.Max(1f, card.sizeDelta.x));
+        void StackCard(RectTransform card, float height, float x)
         {
-            bossIntro.anchoredPosition = new Vector2(0f, -y);
-            y += BossIntroHeight + UITheme.AnnounceRowGap;
+            float fit = Fit(card);
+            if (card != bossIntro && !Mathf.Approximately(card.localScale.x, fit)) card.localScale = new Vector3(fit, fit, 1f);
+            card.anchoredPosition = new Vector2(x, -y);
+            y += height * fit + UITheme.AnnounceRowGap;
             any = true;
         }
-        if (encounterStatus != null && encounterStatus.gameObject.activeSelf)
-        {
-            encounterStatus.anchoredPosition = new Vector2(0f, -y);
-            y += EncounterStatusHeight + UITheme.AnnounceRowGap;
-            any = true;
-        }
-        if (bossBar.gameObject.activeSelf)
-        {
-            bossBar.anchoredPosition = new Vector2(0f, -y);
-            y += BossPanelHeight + UITheme.AnnounceRowGap;
-            any = true;
-        }
-        if (paBanner.gameObject.activeSelf)
-        {
-            paBanner.anchoredPosition = new Vector2(paJitter, -y);
-            y += PaHeight + UITheme.AnnounceRowGap;
-            any = true;
-        }
+        if (introShowing) StackCard(bossIntro, BossIntroHeight, 0f);
+        if (encounterStatus != null && encounterStatus.gameObject.activeSelf) StackCard(encounterStatus, EncounterStatusHeight, 0f);
+        if (bossBar.gameObject.activeSelf) StackCard(bossBar, BossPanelHeight, 0f);
+        // The PA waits behind an encounter card rather than stacking a fourth card under it
+        if (paBanner.gameObject.activeSelf && !introShowing) StackCard(paBanner, PaHeight, paJitter);
         coopColumnBottom = any ? y - UITheme.AnnounceRowGap : 0f;
         // A popup already showing moves down with the column (new ones are placed under it anyway)
         float clearance = CoopTopClearance;
@@ -330,6 +329,8 @@ public partial class Manager
         UpdateEncounterPresentation();
         UpdateBossIntro();
         UpdateEncounterStatus();
+        // Placement order is marker priority: downed squadmates, pings, the objective, the contract
+        ClearMarkers();
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
@@ -449,9 +450,15 @@ public partial class Manager
     {
         Image dot = FacilityDot(title, color, 15f);
         dot.rectTransform.anchoredPosition = FacilityPoint(position);
+        AddFacilityGlyph(dot, glyph);
+        facilityStaticMarks.Add(new FacilityMapMarker { image = dot, position = position, sector = FacilitySectorAt(position) });
+    }
+
+    // A letter on a map dot, so its meaning doesn't rest on colour alone
+    private static void AddFacilityGlyph(Image dot, string glyph)
+    {
         Text label = UITheme.CreateHudLabel(dot.rectTransform, "Symbol", glyph, 9, Color.black, TextAnchor.MiddleCenter);
         UITheme.Stretch(label.rectTransform); label.raycastTarget = false;
-        facilityStaticMarks.Add(new FacilityMapMarker { image = dot, position = position, sector = FacilitySectorAt(position) });
     }
 
     private void SelectFacilityDeck(HudRules.FacilityDeck deck)
@@ -535,7 +542,8 @@ public partial class Manager
         facilityUtilityMarks.Clear(); facilityContractMarks.Clear(); facilityScanMarks.Clear();
         foreach (var utility in facilityUtilities)
         {
-            Image dot = FacilityDot("Facility utility", Color.green, 7f);
+            Image dot = FacilityDot("Facility utility", OptionalColor, 12f);
+            AddFacilityGlyph(dot, "U");
             dot.rectTransform.anchoredPosition = FacilityPoint(utility.position); facilityUtilityMarks.Add(dot);
         }
         foreach (var contract in facilityContracts)
@@ -544,13 +552,14 @@ public partial class Manager
             dot.rectTransform.anchoredPosition = FacilityPoint(contract.position); facilityContractMarks.Add(dot);
         }
         for (int i = 0; i < 20; i++) facilityScanMarks.Add(FacilityDot("Detected infected", UITheme.Danger, 5f));
-        facilityContractTarget = FacilityDot("Active contract", Color.green, 13f);
+        facilityContractTarget = FacilityDot("Active contract", OptionalColor, 13f);
+        AddFacilityGlyph(facilityContractTarget, "+");
         for (int i = 0; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i] = FacilityDot("Squad", UITheme.HudAccent, 10f);
         facilityObjectiveDot = FacilityDot("Objective", UITheme.Warning, 14f);
         facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
         facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
         UITheme.NewLabel(facilityDialog.Content, "TEAL: OPEN  ·  AMBER: LOCK / QUEST  ·  VIOLET: UPGRADES  ·  WHITE: YOU  ·  RED: SEALED / DANGER", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
-        UITheme.NewLabel(facilityDialog.Content, "W WORKSHOP  ·  E ENERGY  ·  P POWER  ·  C COOLANT  ·  GREEN UTILITY / CONTRACT", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
+        UITheme.NewLabel(facilityDialog.Content, "W WORKSHOP  ·  E ENERGY  ·  P POWER  ·  C COOLANT  ·  U UTILITY  ·  + ACTIVE CONTRACT", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
         UITheme.NewLabel(facilityDialog.Content, "SH SHIELD  ·  QC QUICKCHARGE  ·  RE REBOOT  ·  OD OVERDRIVE  ·  CA CAP AMP  ·  AF AMMO  ·  OC OVERCHARGE", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
         RefreshFacilityMap();
     }
@@ -714,7 +723,7 @@ public partial class Manager
         for (int i = 0; i < facilityUtilityMarks.Count; i++)
         {
             facilityUtilityMarks[i].gameObject.SetActive(OnFacilityDeck(facilityUtilities[i].position) && FacilityAccessible(facilityUtilities[i].door));
-            facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : Color.green;
+            facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : OptionalColor;
         }
         for (int i = 0; i < facilityContractMarks.Count; i++)
             facilityContractMarks[i].gameObject.SetActive(OnFacilityDeck(facilityContracts[i].position) && (FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
@@ -758,10 +767,14 @@ public partial class Manager
             RefreshFacilityMap();
         }
         Camera cam = CoopViewCamera();
-        UpdateFacilityContractWaypoint(cam);
         Vector3 target = default; string label = "";
         bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
-        if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
+        if (!show)
+        {
+            if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false);
+            UpdateFacilityContractWaypoint(cam);
+            return;
+        }
         if (facilityWaypoint == null)
         {
             facilityWaypoint = UITheme.NewRect("Objective waypoint", coopHudLayer);
@@ -779,7 +792,13 @@ public partial class Manager
         string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
         string guidance = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
         if (facilityWaypointText.text != guidance) facilityWaypointText.text = guidance;
+        // The optional contract is placed after the main objective, so it is the one that steps aside
+        UpdateFacilityContractWaypoint(cam);
     }
+
+    private static readonly Color OptionalColor = UITheme.Success;
+    private int contractShownMetres = -1;
+    private float nextContractStatusRefresh;
 
     private void UpdateFacilityContractWaypoint(Camera cam)
     {
@@ -789,16 +808,26 @@ public partial class Manager
         {
             facilityContractWaypoint = UITheme.NewRect("Optional contract waypoint", coopHudLayer);
             UITheme.Place(facilityContractWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 22f);
-            Image glyph = UITheme.NewImage("Contract", facilityContractWaypoint, Color.green, 3f);
+            Image glyph = UITheme.NewImage("Contract", facilityContractWaypoint, OptionalColor, 3f);
             UITheme.Stretch(glyph.rectTransform);
-            facilityContractWaypointArrow = NewMarkerArrow(facilityContractWaypoint); facilityContractWaypointArrow.color = Color.green;
+            // A plus on the square, so it doesn't rely on colour to differ from the main objective's diamond
+            Text plus = UITheme.CreateHudLabel(facilityContractWaypoint, "Symbol", "+", UITheme.HudCaptionSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
+            UITheme.SetFont(plus, UITheme.FontRole.Data);
+            UITheme.Stretch(plus.rectTransform);
+            facilityContractWaypointArrow = NewMarkerArrow(facilityContractWaypoint); facilityContractWaypointArrow.color = OptionalColor;
             facilityContractWaypointText = UITheme.CreateHudLabel(facilityContractWaypoint, "Contract", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
             UITheme.Place(facilityContractWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -23f), new Vector2(250f, 30f));
             UITheme.AddCombatOutline(facilityContractWaypointText);
+            contractShownMetres = -1;
         }
         facilityContractWaypoint.gameObject.SetActive(true);
         PlaceMarker(coopHudLayer, facilityContractWaypoint, facilityContractWaypointArrow, cam, target + Vector3.up, 100f, 22f);
-        facilityContractWaypointText.text = $"{FacilityContractStatus()}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M";
+        int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target));
+        if (metres == contractShownMetres && Time.unscaledTime < nextContractStatusRefresh) return;
+        contractShownMetres = metres;
+        nextContractStatusRefresh = Time.unscaledTime + 0.25f;
+        string status = $"OPTIONAL / {FacilityContractStatus()}\n{metres} M";
+        if (facilityContractWaypointText.text != status) facilityContractWaypointText.text = status;
     }
 
     #endregion
@@ -928,6 +957,8 @@ public partial class Manager
         if (parent == null) return false;
         coopHudLayer = UITheme.NewRect("Outbreak HUD", parent);
         UITheme.Stretch(coopHudLayer);
+        // Panels and edge markers keep clear of notches and rounded corners
+        coopHudLayer.gameObject.AddComponent<MenuSafeArea>();
         UITheme.IsolateCanvas(coopHudLayer);
 
         // Boss panel: a combat panel like the health panel, PATIENT ZERO and its health over a slim
@@ -1043,7 +1074,8 @@ public partial class Manager
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         bossIntroGroup.alpha = motion
             ? enter * Mathf.Clamp01((encounterIntroDuration - elapsed) / 0.5f) : 1f;
-        bossIntro.localScale = Vector3.one * (motion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+        float fit = Mathf.Clamp01((coopHudLayer.rect.width - 2f * UITheme.HudMargin) / Mathf.Max(1f, bossIntro.sizeDelta.x));
+        bossIntro.localScale = Vector3.one * (fit * (motion ? Mathf.Lerp(0.97f, 1f, enter) : 1f));
     }
 
     // Read edges of replicated state. A newly joined or migrated client starts from the current

@@ -462,7 +462,7 @@ public partial class Manager
             int cooldown = FacilityCooldown[i];
             string state = !PowerRestored ? "OFFLINE / POWER" : active ? $"ACTIVE {Mathf.CeilToInt(FacilityActive[i] * Runner.DeltaTime)}s"
                 : cooldown > 0 ? $"COOLDOWN {Mathf.CeilToInt(cooldown * Runner.DeltaTime)}s" : "SYSTEM READY";
-            Visual(utility, active, !PowerRestored ? Color.red : active ? Color.cyan : cooldown > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green, state);
+            Visual(utility, active, !PowerRestored ? UITheme.Danger : active ? UITheme.HudAccent : cooldown > 0 ? UITheme.Warning : OptionalColor, state);
             if (!utility.root.activeSelf) continue;
             float pulse = Mathf.Clamp01(1f - (Time.unscaledTime - utility.lastPulseAt) / 0.28f);
             bool motion = HudFeedback.DecorativeMotion;
@@ -485,7 +485,7 @@ public partial class Manager
         {
             bool complete = (FacilityContractsDone & (1 << i)) != 0;
             bool active = FacilityContractActive == i + 1;
-            Visual(facilityContracts[i], active, complete ? Color.green : active ? Color.cyan : new Color(1f, 0.65f, 0.1f),
+            Visual(facilityContracts[i], active, complete ? OptionalColor : active ? UITheme.HudAccent : UITheme.Warning,
                 complete ? "CONTRACT COMPLETE" : active ? "CONTRACT ACTIVE" : PowerRestored ? "CONTRACT AVAILABLE" : "POWER REQUIRED");
         }
     }

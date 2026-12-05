@@ -69,6 +69,7 @@ public partial class Manager
         public bool evacuationTravel;
         public float evacuationLeft;
         public bool questDecoded, questComplete, questWave;
+        public int vaultGatherTicks;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;

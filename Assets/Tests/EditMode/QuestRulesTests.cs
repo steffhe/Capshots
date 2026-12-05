@@ -148,13 +148,35 @@ public class QuestRulesTests
     }
 
     [Test]
-    public void ExtractionRequiresGatheredLivingSquadAndClearZone()
+    public void ExtractionRequiresGatheredLivingSquadAndSlowsWhenContested()
     {
-        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 1, 2, false, true));
-        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 0, 0, false, true));
-        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, true, true));
-        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, false, false));
-        Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, false, true));
+        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 1, 2, false, true, 0));
+        Assert.AreEqual(0, QuestRules.NextExtractionTicks(15, 0, 0, false, true, 0));
+        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, false, false, 0));
+        Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, false, true, 1));
+        // Contested boarding advances on every other tick instead of stalling
+        Assert.AreEqual(16, QuestRules.NextExtractionTicks(15, 2, 2, true, true, 0));
+        Assert.AreEqual(15, QuestRules.NextExtractionTicks(15, 2, 2, true, true, 1));
+    }
+
+    [Test]
+    public void BiodomePulseNeedsCombatRechargeAndAClearTerminal()
+    {
+        Assert.IsTrue(QuestRules.CanPulse(true, 0, false));
+        Assert.IsFalse(QuestRules.CanPulse(false, 0, false));
+        Assert.IsFalse(QuestRules.CanPulse(true, 5, false));
+        Assert.IsFalse(QuestRules.CanPulse(true, 0, true));
+        Assert.Greater(QuestRules.CalibrationReinforcements(2), 0, "Biodome purification brings local pressure");
+    }
+
+    [Test]
+    public void VaultGatherHoldsPreparationOnlyForAPartialSquadWithinBudget()
+    {
+        Assert.IsTrue(QuestRules.HoldsPreparation(1, 2, 3f, 100));
+        Assert.IsFalse(QuestRules.HoldsPreparation(0, 2, 3f, 100), "nobody waiting");
+        Assert.IsFalse(QuestRules.HoldsPreparation(2, 2, 3f, 100), "everyone is in: the encounter starts instead");
+        Assert.IsFalse(QuestRules.HoldsPreparation(1, 2, QuestRules.VaultGatherHoldSeconds + 1f, 100), "time left already");
+        Assert.IsFalse(QuestRules.HoldsPreparation(1, 2, 3f, 0), "budget spent");
     }
     [Test]
     public void ReactorAssaultHasTwoFaultsAndBoundedReinforcements()

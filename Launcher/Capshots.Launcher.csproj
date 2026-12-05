@@ -10,8 +10,11 @@
     <RootNamespace>Capshots.WindowsLauncher</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <!-- Exe, taskbar, window and shortcut icon; the vpk icon option uses the same file for Setup, MSI and Update -->
+    <ApplicationIcon>Capshots.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <Resource Include="Capshots.png" />
   </ItemGroup>
 </Project>

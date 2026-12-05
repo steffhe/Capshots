@@ -530,6 +530,7 @@ public partial class Manager
         OutbreakPhase = CoopPhase.Preparing;
         CoopLastStand = TickTimer.None;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
+        VaultGatherTicks = TicksFor(QuestRules.VaultGatherBudgetSeconds);
         pendingCoopReady.Clear();
         pendingCoopUpgradePicks.Clear();
         foreach (PlayerRef player in StatsKeys())
