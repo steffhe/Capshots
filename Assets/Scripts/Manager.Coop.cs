@@ -642,6 +642,8 @@ public partial class Manager
         if (carry.downed) body.RestoreDownedForMigration(carry.bleedOutLeft);
     }
 
+    private float nextCoopScoreRefresh;
+
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
@@ -651,6 +653,21 @@ public partial class Manager
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
         ReconcileContainmentRewards(false);
+        if (Time.unscaledTime >= nextCoopScoreRefresh || announcedCoopPhase != OutbreakPhase || announcedCoopWave != OutbreakWave)
+        {
+            nextCoopScoreRefresh = Time.unscaledTime + 0.1f;
+            RefreshCoopScoreLabel();
+        }
+        if (announcedCoopPhase == OutbreakPhase && announcedCoopWave == OutbreakWave) return;
+        announcedCoopPhase = OutbreakPhase;
+        announcedCoopWave = OutbreakWave;
+        // Encounter cards and cues are presented by the local HUD's replicated-state observer.
+        // Keep the existing progression receipt path independent of presentation visibility.
+        if (OutbreakPhase == CoopPhase.Preparing) RecordCoopWave(OutbreakWave);
+    }
+
+    private void RefreshCoopScoreLabel()
+    {
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
@@ -671,12 +688,6 @@ public partial class Manager
             shownCoopLabel = label;
             RefreshScoreStrip();
         }
-        if (announcedCoopPhase == OutbreakPhase && announcedCoopWave == OutbreakWave) return;
-        announcedCoopPhase = OutbreakPhase;
-        announcedCoopWave = OutbreakWave;
-        // Encounter cards and cues are presented by the local HUD's replicated-state observer.
-        // Keep the existing progression receipt path independent of presentation visibility.
-        if (OutbreakPhase == CoopPhase.Preparing) RecordCoopWave(OutbreakWave);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
