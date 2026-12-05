@@ -497,6 +497,46 @@ public partial class Manager
     private int UpgradeCost(CoopUpgrade upgrade) => CoopRules.Cost(upgrade, PowerRestored);
 
     // On a map with a Workshop, scrap upgrades are bought at a terminal (boss free picks anywhere)
+    // Bots support the human-led objective, never initiate quest progression or extraction.
+    internal bool TryBotDefenseObjective(out Vector3 position, out float radius)
+    {
+        position = default; radius = 4f;
+        if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
+        if (ExtractionStarted && questExtractionPoint >= 0)
+        {
+            // During travel, escort the humans instead of racing ahead to the shuttle.
+            if (EvacuationTravel) return false;
+            position = questPoints[questExtractionPoint].position; radius = 4f; return true;
+        }
+        if (ReactorSquadNearby() && coopPowerConsole.HasValue)
+        {
+            position = coopPowerConsole.Value; radius = 3f; return true;
+        }
+        if (CoopQuestWave && coopArena.HasValue)
+        {
+            position = coopArena.Value; radius = 7f; return true;
+        }
+        if (FacilityContractActive != 0 && FacilityContractActive != (int)FacilityContract.Recovery + 1
+            && TryFacilityContractObjective(out position))
+        {
+            // Don't leave the humans to defend an abandoned optional contract.
+            foreach (Player human in Player.All)
+                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
+                { radius = 4f; return true; }
+        }
+        if (questDevicePoint >= 0 && QuestRules.CanCharge(QuestCalibrated, QuestCharge))
+        {
+            Vector3 device = questPoints[questDevicePoint].position;
+            foreach (Player human in Player.All)
+            {
+                if (human == null || human.IsBot || human.IsDead || human.IsDowned
+                    || !NearObjective(human.transform.position, device, QuestRules.ChargeRadius)) continue;
+                position = device; radius = 5f; return true;
+            }
+        }
+        return false;
+    }
+
     private bool AtWorkshop(PlayerRef player, float slack)
     {
         if (!HasWorkshop) return true;

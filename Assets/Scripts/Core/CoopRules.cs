@@ -52,6 +52,33 @@ public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Dis
 public enum FacilityContract : byte { Recovery, Communications, Lockdown }
 
 // Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class SquadCombatRules
+{
+    public const float ReviveVerticalLimit = 1.8f;
+    public static bool ReviveReachable(float squaredDistance, float vertical, float reach, bool visible) =>
+        visible && Math.Abs(vertical) <= ReviveVerticalLimit && squaredDistance <= reach * reach;
+    public static float TargetWeight(InfectedKind kind, bool shielded, bool telegraphing, float distance)
+    {
+        if (kind == InfectedKind.EnergyNode) return 0.42f;
+        if (kind == InfectedKind.Overloader && distance < 7f) return telegraphing ? 0.38f : 0.65f;
+        if (kind == InfectedKind.Corruptor) return 0.55f;
+        return shielded ? 1.2f : 1f;
+    }
+    public static bool BossWantsSpace(BossVariant variant, float distance) =>
+        (variant == BossVariant.Overseer && distance < 9f) || (variant == BossVariant.HiveMind && distance < 5f);
+    public static float DecisionSeconds(InfectedKind kind, int stableId) =>
+        (kind == InfectedKind.Rusher || kind == InfectedKind.Overloader ? 0.34f :
+         kind == InfectedKind.PatientZero ? 0.40f : 0.48f) + (stableId & 7) * 0.025f;
+    public static bool ShouldRepath(float displacementSquared, bool hasCompletePath, bool targetChanged) =>
+        targetChanged || !hasCompletePath || displacementSquared >= 2.25f;
+    public static float PursuitScore(float squaredDistance, float vertical, int assigned, bool current, bool spreading)
+    {
+        float score = squaredDistance + vertical * vertical * 3f;
+        if (spreading) score *= 1f + Math.Min(assigned, 4) * 0.16f;
+        return current ? score * 0.78f : score;
+    }
+}
+
 public static class BreachStageRules
 {
     public const float WarningSeconds = 0.9f, OpeningSeconds = 0.4f, ReadySeconds = 12f;
