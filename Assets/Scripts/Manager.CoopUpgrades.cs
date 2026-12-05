@@ -461,7 +461,7 @@ public partial class Manager
         recordedCoopRun = true;
         if (FacilityBalanceEnabled) { ReconcileContainmentRewards(true); return; }
         bool victory = OutbreakPhase == CoopPhase.Victory;
-        if (victory) RecordCoopWave(OutbreakWave);
+        if (victory) RecordCoopWave(ContainmentClearedWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
 
         Data.SaveProfile(Launcher.myProfile);
