@@ -30,6 +30,9 @@ public partial class Manager
     public int OutbreakFinalWave { get; private set; } = WaveRules.FinalWave;
 
     [Networked] public int OutbreakRunSeed { get; private set; }
+    [Networked] private long ContainmentRunId { get; set; }
+    [Networked] private int ContainmentClearedWave { get; set; }
+    [Networked] private int ContainmentBossCount { get; set; }
     [Networked] public int FacilityFund { get; private set; }
     [Networked] private int FacilityFundedThroughWave { get; set; }
     [Networked] private NetworkBool FacilityFundInitialized { get; set; }
@@ -197,6 +200,11 @@ public partial class Manager
             pendingInfectedRestore = null;
         }
         if (OutbreakRunSeed == 0) OutbreakRunSeed = UnityEngine.Random.Range(1, int.MaxValue);
+        if (FacilityBalanceEnabled && ContainmentRunId == 0)
+        {
+            ContainmentRunId = System.BitConverter.ToInt64(System.Guid.NewGuid().ToByteArray(), 0);
+            if (ContainmentRunId == 0) ContainmentRunId = 1;
+        }
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
         if (CoopMigrationPaused) return;
@@ -280,6 +288,7 @@ public partial class Manager
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
+            if (FacilityBalanceEnabled) ContainmentClearedWave = Mathf.Max(ContainmentClearedWave, OutbreakWave);
             GrantFacilityFund();
             CoopQuestWave = false;
             if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave))
@@ -469,7 +478,11 @@ public partial class Manager
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
         FacilityContractKill(kind, position);
-        if (kind == InfectedKind.PatientZero) BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
+        if (kind == InfectedKind.PatientZero)
+        {
+            if (FacilityBalanceEnabled) ContainmentBossCount++;
+            BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
+        }
         if (questBoss) QuestBossDefeated();
         else QuestInfectedKilled(kind, position);
         if (!Stats.ContainsKey(attacker)) return;
@@ -586,6 +599,7 @@ public partial class Manager
         UpdateCoopMap();
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
+        ReconcileContainmentRewards(false);
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
@@ -680,6 +694,9 @@ public partial class Manager
     {
         if (!IsCoop) return;
         saved.coopRunSeed = OutbreakRunSeed;
+        saved.containmentRunId = ContainmentRunId;
+        saved.containmentClearedWave = ContainmentClearedWave;
+        saved.containmentBossCount = ContainmentBossCount;
         saved.facilityFund = FacilityFund;
         saved.facilityFundedThroughWave = FacilityFundedThroughWave;
         saved.facilityFundInitialized = FacilityFundInitialized;
@@ -760,6 +777,9 @@ public partial class Manager
         if (!IsCoop) return;
         coopResumeGrace = TickTimer.CreateFromSeconds(Runner, MigrationGraceSeconds);
         OutbreakRunSeed = saved.coopRunSeed;
+        ContainmentRunId = saved.containmentRunId;
+        ContainmentClearedWave = saved.containmentClearedWave;
+        ContainmentBossCount = saved.containmentBossCount;
         FacilityFund = saved.facilityFund;
         FacilityFundedThroughWave = saved.facilityFundedThroughWave;
         FacilityFundInitialized = saved.facilityFundInitialized;

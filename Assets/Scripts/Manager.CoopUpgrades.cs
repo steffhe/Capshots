@@ -269,7 +269,7 @@ public partial class Manager
     private void RPC_BossDefeated(byte variant)
     {
         ShowMessage($"{InfectedRules.BossName((BossVariant)variant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
-        if (!InRange && Stats.ContainsKey(Runner.LocalPlayer))
+        if (!FacilityBalanceEnabled && !InRange && Stats.ContainsKey(Runner.LocalPlayer))
         {
             Profile.outbreak.bossesDefeated++;
             Data.SaveProfile(Launcher.myProfile);
@@ -366,7 +366,7 @@ public partial class Manager
     // Local records and challenges: each cleared wave, and the run's end
     private void RecordCoopWave(int wave)
     {
-        if (InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        if (FacilityBalanceEnabled || InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
         recordedCoopWave = wave;
         bool best = Profile.outbreak.ClearWave(OutbreakDifficulty, OutbreakEndless, wave);
         if (FacilityBalanceEnabled) Profile.outbreak.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, wave);
@@ -375,21 +375,65 @@ public partial class Manager
         if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2);
     }
 
+    private float nextContainmentReconcile;
+    private void ReconcileContainmentRewards(bool force)
+    {
+        if (!FacilityBalanceEnabled || InRange || ContainmentRunId == 0 || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        if (!force && Time.unscaledTime < nextContainmentReconcile) return;
+        nextContainmentReconcile = Time.unscaledTime + 0.25f;
+        var records = Profile.outbreak;
+        var receipt = records.Receipt(ContainmentRunId);
+        bool archive = records.ArchiveCapEarned, crown = records.PatientZeroCrownEarned;
+        bool hard = records.EvacuationCapEarned, nightmare = records.NightmareCapEarned;
+        bool changed = false;
+        for (int i = 0; i < SecretRules.ArchiveCount; i++)
+            if ((SecretArchives & (1 << i)) != 0) changed |= records.CollectArchive(i);
+        int waves = receipt.TakeWaves(ContainmentClearedWave);
+        if (waves > 0)
+        {
+            records.wavesCleared += waves;
+            records.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+            // ClearWave increments one; offset it because the receipt already counted the delta.
+            records.wavesCleared--;
+            bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+            TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
+            if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
+            changed = true;
+        }
+        int bosses = receipt.TakeBosses(ContainmentBossCount);
+        if (bosses > 0) { records.bossesDefeated += bosses; changed = true; }
+        int contracts = receipt.TakeContracts(FacilityContractsDone);
+        if (contracts > 0) { records.containmentContracts += contracts; TrackChallenge(ChallengeStat.OutbreakContracts, contracts, false); changed = true; }
+        if (SecretPuzzleComplete && !receipt.puzzle) { receipt.puzzle = true; records.containmentPuzzleCompletions++; changed = true; }
+        if (QuestComplete && !receipt.operation) { receipt.operation = true; records.patientZeroOperations++; changed = true; }
+        if (CoopExtracted && !receipt.extraction)
+        {
+            receipt.extraction = true;
+            records.RecordExtraction(OutbreakDifficulty, Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime));
+            TrackChallenge(ChallengeStat.ContainmentExtractions, 1, false); changed = true;
+        }
+        if ((OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) && !receipt.finished)
+        {
+            receipt.finished = true;
+            records.FinishRun(OutbreakPhase == CoopPhase.Victory, LocalScrap); changed = true;
+        }
+        if (!changed) return;
+        Data.SaveProfile(Launcher.myProfile);
+        if (!archive && records.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
+        if (!crown && records.PatientZeroCrownEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
+        if (!hard && records.EvacuationCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.EvacuationCap), 3);
+        if (!nightmare && records.NightmareCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.NightmareCap), 3);
+    }
+
     private void RecordCoopRun()
     {
         if (!IsCoop || InRange || recordedCoopRun || !Stats.ContainsKey(Runner.LocalPlayer)) return;
         recordedCoopRun = true;
+        if (FacilityBalanceEnabled) { ReconcileContainmentRewards(true); return; }
         bool victory = OutbreakPhase == CoopPhase.Victory;
         if (victory) RecordCoopWave(OutbreakWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
-        if (FacilityBalanceEnabled && CoopExtracted)
-        {
-            bool hard = Profile.outbreak.EvacuationCapEarned, nightmare = Profile.outbreak.NightmareCapEarned;
-            Profile.outbreak.RecordExtraction(OutbreakDifficulty, Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime));
-            TrackChallenge(ChallengeStat.ContainmentExtractions, 1, false);
-            if (!hard && Profile.outbreak.EvacuationCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.EvacuationCap), 3);
-            if (!nightmare && Profile.outbreak.NightmareCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.NightmareCap), 3);
-        }
+
         Data.SaveProfile(Launcher.myProfile);
     }
 

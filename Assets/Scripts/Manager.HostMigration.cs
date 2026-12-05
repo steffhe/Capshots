@@ -30,6 +30,8 @@ public partial class Manager
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
         public int coopRunSeed;
+        public long containmentRunId;
+        public int containmentClearedWave, containmentBossCount;
         public int facilityFund, facilityFundedThroughWave;
         public bool facilityFundInitialized;
         public bool coopSoloReviveUsed;

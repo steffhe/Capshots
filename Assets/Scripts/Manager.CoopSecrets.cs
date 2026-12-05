@@ -157,17 +157,12 @@ public partial class Manager
         GameSfx.Play2D(GameSfx.PaChime, 0.35f);
         ShowMessage($"ARCHIVE {action + 1} / {SecretRules.ArchiveNames[action]}" + SecretClue(action));
         FeedbackUI.AddKillFeedNote(SecretRules.ArchiveText[action]);
-        if (InRange || !Stats.ContainsKey(Runner.LocalPlayer)) return;
-        bool earned = Profile.outbreak.ArchiveCapEarned;
-        if (!Profile.outbreak.CollectArchive(action)) return;
-        Data.SaveProfile(Launcher.myProfile);
-        if (!earned && Profile.outbreak.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
+        // Archive ownership is reconciled from the replicated discovery mask.
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_SecretNotice(byte action, byte result)
     {
-        bool eligible = !InRange && Stats.ContainsKey(Runner.LocalPlayer);
         if (action < SecretRules.ArchiveCount)
         {
             PresentArchive(action);
@@ -176,13 +171,7 @@ public partial class Manager
         {
             GameSfx.Play2D(GameSfx.PowerRestored, 0.45f);
             ShowMessage($"CLASSIFIED CACHE RECOVERED / +{SecretRules.PuzzleReward} SCRAP EACH", PopupQueue.Kind.Urgent);
-            if (eligible)
-            {
-                bool earned = Profile.outbreak.ArchiveCapEarned;
-                Profile.outbreak.containmentPuzzleCompletions++;
-                Data.SaveProfile(Launcher.myProfile);
-                if (!earned && Profile.outbreak.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
-            }
+            // Cache credit reconciles from SecretPuzzleComplete.
         }
         else
         {

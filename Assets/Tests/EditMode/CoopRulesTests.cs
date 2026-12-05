@@ -645,4 +645,22 @@ public class CoopRulesTests
         Assert.AreEqual(7f, EncounterReliability.TimerRemaining(true, 10f, 3f));
         Assert.AreEqual(0f, EncounterReliability.TimerRemaining(true, 1f, 3f));
     }
+    [Test]
+    public void RunReceiptsAreIdempotentAndIndependentAcrossRuns()
+    {
+        var records = new OutbreakRecords();
+        var receipt = records.Receipt(123L);
+        Assert.AreEqual(4, receipt.TakeWaves(4));
+        Assert.AreEqual(0, receipt.TakeWaves(4));
+        Assert.AreEqual(0, receipt.TakeWaves(2));
+        Assert.AreEqual(2, receipt.TakeWaves(6));
+        Assert.AreEqual(2, receipt.TakeContracts(3));
+        Assert.AreEqual(1, receipt.TakeContracts(7));
+        Assert.AreEqual(0, receipt.TakeContracts(3));
+        Assert.AreEqual(2, receipt.TakeBosses(2));
+        Assert.AreEqual(0, receipt.TakeBosses(2));
+        receipt.extraction = true;
+        Assert.IsTrue(records.Receipt(123L).extraction);
+        Assert.IsFalse(records.Receipt(124L).extraction);
+    }
 }

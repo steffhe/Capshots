@@ -476,11 +476,7 @@ public partial class Manager
     {
         ShowMessage("OPERATION: PATIENT ZERO COMPLETE  /  CONTAINMENT RESTORED", PopupQueue.Kind.Urgent);
         ShowMessage("EXTRACT AT THE LANDING BAY SHUTTLE, OR KEEP SURVIVING WITH NO FINAL WAVE");
-        if (InRange || !Stats.ContainsKey(Runner.LocalPlayer)) return;
-        bool first = !Profile.outbreak.PatientZeroCrownEarned;
-        Profile.outbreak.patientZeroOperations++;
-        Data.SaveProfile(Launcher.myProfile);
-        if (first) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
+        // Persistent operation rewards reconcile from QuestComplete, not this transient cue.
     }
 
     // Local, every frame in Outbreak (from UpdateCoopMap): markers and the tracker follow quest state;

@@ -393,8 +393,42 @@ public static class CoopRules
 
 // Personal Outbreak records, saved with the profile (ProfileData.outbreak)
 [Serializable]
+public class ContainmentRunReceipt
+{
+    public long runId;
+    public int clearedWave, bosses, contracts;
+    public bool puzzle, operation, extraction, finished;
+    public int TakeContracts(int mask)
+    {
+        int fresh = (mask & 7) & ~contracts;
+        contracts |= mask & 7;
+        return SecretRules.Count(fresh);
+    }
+    public int TakeWaves(int wave)
+    {
+        int delta = Math.Max(0, wave - clearedWave);
+        clearedWave = Math.Max(clearedWave, wave); return delta;
+    }
+    public int TakeBosses(int count)
+    {
+        int delta = Math.Max(0, count - bosses);
+        bosses = Math.Max(bosses, count); return delta;
+    }
+}
+
+[Serializable]
 public class OutbreakRecords
 {
+    public List<ContainmentRunReceipt> containmentReceipts = new List<ContainmentRunReceipt>();
+    public ContainmentRunReceipt Receipt(long id)
+    {
+        containmentReceipts ??= new List<ContainmentRunReceipt>();
+        foreach (var receipt in containmentReceipts) if (receipt != null && receipt.runId == id) return receipt;
+        var fresh = new ContainmentRunReceipt { runId = id };
+        containmentReceipts.Add(fresh);
+        if (containmentReceipts.Count > 64) containmentReceipts.RemoveAt(0);
+        return fresh;
+    }
     public int containmentArchive;
     public int containmentContracts;
     public int containmentPuzzleCompletions;
