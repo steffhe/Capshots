@@ -110,6 +110,69 @@ public partial class Manager
         pendingCoopReady.Clear();
     }
 
+    private readonly Dictionary<PlayerRef, PlayerRef> pendingScrapDonations = new Dictionary<PlayerRef, PlayerRef>();
+    private const int ScrapDonation = 100;
+    public bool CanOpenSquadTools => IsCoop && Object != null && Object.IsValid && State == GameState.Playing && !CoopMigrationPaused;
+
+    public void OpenSquadTools()
+    {
+        if (!CanOpenSquadTools || MenuDialog.IsOpen) return;
+        var dialog = MenuDialog.Open("SQUAD COMMAND", "Share Scrap during preparation, or send an objective ping.", null,
+            UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
+        if (TryFacilityGuidance(Player.Local != null ? Player.Local.transform.position : Vector3.zero, out Vector3 target, out _))
+            UITheme.NewButton(dialog.Content, "PING CURRENT OBJECTIVE", UITheme.ButtonStyle.Secondary,
+                () => { RPC_RequestPing(target, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        if (Player.Local != null)
+        {
+            Vector3 position = Player.Local.transform.position;
+            UITheme.NewButton(dialog.Content, "REQUEST ASSISTANCE HERE", UITheme.ButtonStyle.Secondary,
+                () => { RPC_RequestPing(position, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        }
+        if (coopAmmoStation.HasValue)
+            UITheme.NewButton(dialog.Content, "PING ENERGY REFILL", UITheme.ButtonStyle.Secondary,
+                () => { RPC_RequestPing(coopAmmoStation.Value, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        if (CanReadyForCoop)
+            foreach (var entry in Stats)
+            {
+                PlayerRef recipient = entry.Key;
+                if (!recipient.IsRealPlayer || recipient == Runner.LocalPlayer || IsBotActor(recipient.PlayerId)) continue;
+                var button = UITheme.NewButton(dialog.Content, $"GIVE {ScrapDonation} SCRAP TO {TextRules.Escape(entry.Value.Username.ToString())}",
+                    UITheme.ButtonStyle.Secondary, () => { RPC_DonateScrap(recipient); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                button.interactable = LocalScrap >= ScrapDonation;
+            }
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_DonateScrap(PlayerRef recipient, RpcInfo info = default)
+    {
+        if (!CanReadyForCoop) return;
+        PlayerRef sender = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!sender.IsRealPlayer || !recipient.IsRealPlayer || sender == recipient || IsBotActor(sender.PlayerId) || IsBotActor(recipient.PlayerId)) return;
+        pendingScrapDonations[sender] = recipient;
+    }
+
+    private void ApplyScrapDonations()
+    {
+        foreach (var request in pendingScrapDonations)
+        {
+            if (!CanReadyForCoop || !Stats.TryGet(request.Key, out PlayerStats sender) || !Stats.TryGet(request.Value, out PlayerStats recipient)) continue;
+            Player body = Player.FindPlayer(request.Key);
+            if (body == null || body.IsDead || body.IsDowned || sender.Scrap < ScrapDonation || recipient.Scrap > int.MaxValue - ScrapDonation) continue;
+            sender.Scrap -= ScrapDonation; recipient.Scrap += ScrapDonation;
+            // Transfers do not count as newly earned Scrap.
+            Stats.Set(request.Key, sender); Stats.Set(request.Value, recipient);
+            RPC_ScrapDonated(request.Key, request.Value);
+        }
+        pendingScrapDonations.Clear();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ScrapDonated(PlayerRef sender, PlayerRef recipient)
+    {
+        if (Runner.LocalPlayer == sender || Runner.LocalPlayer == recipient)
+            ShowMessage($"{CoopName(sender)} SHARED {ScrapDonation} SCRAP WITH {CoopName(recipient)}");
+    }
+
     private int CoopReadyCount(out int humans)
     {
         humans = 0;
@@ -207,7 +270,8 @@ public partial class Manager
         }
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
-        if (CoopMigrationPaused) return;
+        if (CoopMigrationPaused) { pendingScrapDonations.Clear(); return; }
+        ApplyScrapDonations();
         TickCoopPower();
         TickCoopTraps();
         TickCoopQuest();
