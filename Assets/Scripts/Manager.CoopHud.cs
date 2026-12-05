@@ -200,6 +200,13 @@ public partial class Manager
     private readonly List<Image> facilityZoneMarks = new List<Image>();
     private readonly List<Text> facilityZoneLabels = new List<Text>();
     private readonly List<Image> facilityEntranceMarks = new List<Image>();
+    private readonly List<Image> facilityUtilityMarks = new List<Image>();
+    private readonly List<Image> facilityContractMarks = new List<Image>();
+    private readonly List<Image> facilityScanMarks = new List<Image>();
+    private Image facilityContractTarget;
+    private RectTransform facilityContractWaypoint;
+    private Text facilityContractWaypointText;
+    private Image facilityContractWaypointArrow;
     private readonly Image[] facilitySquadMarks = new Image[WaveRules.MaxSurvivors];
     private MenuDialog facilityDialog;
     private RectTransform facilityMapRect;
@@ -292,11 +299,24 @@ public partial class Manager
             dot.rectTransform.anchoredPosition = FacilityPoint(coopInfectedSpawns[i].point.position);
             facilityEntranceMarks.Add(dot);
         }
+        facilityUtilityMarks.Clear(); facilityContractMarks.Clear(); facilityScanMarks.Clear();
+        foreach (var utility in facilityUtilities)
+        {
+            Image dot = FacilityDot("Facility utility", Color.green, 7f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(utility.position); facilityUtilityMarks.Add(dot);
+        }
+        foreach (var contract in facilityContracts)
+        {
+            Image dot = FacilityDot("Optional contract", UITheme.Warning, 9f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(contract.position); facilityContractMarks.Add(dot);
+        }
+        for (int i = 0; i < 20; i++) facilityScanMarks.Add(FacilityDot("Detected infected", UITheme.Danger, 5f));
+        facilityContractTarget = FacilityDot("Active contract", Color.green, 13f);
         for (int i = 0; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i] = FacilityDot("Squad", UITheme.HudAccent, 10f);
         facilityObjectiveDot = FacilityDot("Objective", UITheme.Warning, 14f);
         facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
         facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.NewLabel(facilityDialog.Content, "AMBER: LOCK / OBJECTIVE   ·   PURPLE: STATION   ·   CYAN: SQUAD   ·   RED: ENTRANCE", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        UITheme.NewLabel(facilityDialog.Content, "AMBER: LOCK / QUEST  ·  PURPLE: STATION  ·  GREEN: UTILITY / CONTRACT  ·  RED: ENTRANCE / SCAN", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
         RefreshFacilityMap();
     }
 
@@ -364,6 +384,23 @@ public partial class Manager
             facilityEntranceMarks[i].gameObject.SetActive(CoopRules.IsDoorOpen(OpenDoors, entry.door));
             facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
         }
+        for (int i = 0; i < facilityUtilityMarks.Count; i++)
+        {
+            facilityUtilityMarks[i].gameObject.SetActive(FacilityAccessible(facilityUtilities[i].door));
+            facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : Color.green;
+        }
+        for (int i = 0; i < facilityContractMarks.Count; i++)
+            facilityContractMarks[i].gameObject.SetActive((FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
+        int detected = 0;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (detected >= facilityScanMarks.Count || enemy == null || enemy.IsDead || !FacilityScannerDetects(enemy.transform.position)) continue;
+            Image mark = facilityScanMarks[detected++]; mark.gameObject.SetActive(true); mark.rectTransform.anchoredPosition = FacilityPoint(enemy.transform.position);
+        }
+        for (int i = detected; i < facilityScanMarks.Count; i++) facilityScanMarks[i].gameObject.SetActive(false);
+        bool contractTarget = TryFacilityContractObjective(out Vector3 contractPosition);
+        facilityContractTarget.gameObject.SetActive(contractTarget);
+        if (contractTarget) facilityContractTarget.rectTransform.anchoredPosition = FacilityPoint(contractPosition);
         int used = 0;
         foreach (Player player in Player.All)
         {
@@ -389,6 +426,7 @@ public partial class Manager
             RefreshFacilityMap();
         }
         Camera cam = CoopViewCamera();
+        UpdateFacilityContractWaypoint(cam);
         Vector3 target = default; string label = "";
         bool show = (trackFacilityObjective || ExtractionStarted) && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
         if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
@@ -408,6 +446,26 @@ public partial class Manager
         float dy = target.y - cam.transform.position.y;
         string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
         facilityWaypointText.text = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
+    }
+
+    private void UpdateFacilityContractWaypoint(Camera cam)
+    {
+        bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
+        if (!active) { if (facilityContractWaypoint != null) facilityContractWaypoint.gameObject.SetActive(false); return; }
+        if (facilityContractWaypoint == null)
+        {
+            facilityContractWaypoint = UITheme.NewRect("Optional contract waypoint", coopHudLayer);
+            UITheme.Place(facilityContractWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 22f);
+            Image glyph = UITheme.NewImage("Contract", facilityContractWaypoint, Color.green, 3f);
+            UITheme.Stretch(glyph.rectTransform);
+            facilityContractWaypointArrow = NewMarkerArrow(facilityContractWaypoint); facilityContractWaypointArrow.color = Color.green;
+            facilityContractWaypointText = UITheme.CreateHudLabel(facilityContractWaypoint, "Contract", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(facilityContractWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -23f), new Vector2(250f, 30f));
+            UITheme.AddCombatOutline(facilityContractWaypointText);
+        }
+        facilityContractWaypoint.gameObject.SetActive(true);
+        PlaceMarker(coopHudLayer, facilityContractWaypoint, facilityContractWaypointArrow, cam, target + Vector3.up, 100f, 22f);
+        facilityContractWaypointText.text = $"{FacilityContractStatus()}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M";
     }
 
     #endregion

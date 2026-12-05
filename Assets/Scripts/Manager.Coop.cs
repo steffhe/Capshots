@@ -390,6 +390,7 @@ public partial class Manager
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
+        FacilityContractKill(kind, position);
         if (kind == InfectedKind.PatientZero) BossDefeated(questBoss ? BossVariant.PatientZero : OutbreakBossVariant);
         if (questBoss) QuestBossDefeated();
         else QuestInfectedKilled(kind, position);
@@ -518,6 +519,7 @@ public partial class Manager
             int ready = CoopReadyCount(out int humans);
             label += $"  ·  READY {ready}/{humans}";
         }
+        if (FacilityContractActive != 0) label += "  ·  CONTRACT ACTIVE";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
         {
@@ -619,6 +621,7 @@ public partial class Manager
         saved.reactorReinforcementLeft = ReactorReinforcementTimer.RemainingTime(Runner) ?? 0f;
         saved.coopPowerRestored = CoopPowerRestored;
         SaveCoopTraps(saved);
+        SaveFacilitySystems(saved);
         SaveCoopQuest(saved);
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
@@ -686,6 +689,7 @@ public partial class Manager
         ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, saved.reactorReinforcementLeft);
         CoopPowerRestored = saved.coopPowerRestored;
         RestoreCoopTraps(saved);
+        RestoreFacilitySystems(saved);
         RestoreCoopQuest(saved);
         PowerConsoleContested = false;
         pendingInfectedRestore = saved.infected;

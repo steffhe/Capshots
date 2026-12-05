@@ -1,0 +1,389 @@
+using System.Collections.Generic;
+using Fusion;
+using UnityEngine;
+
+// Containment only. Gameplay state is host-owned; props and emitters are cosmetic.
+public partial class Manager
+{
+    private sealed class FacilityConsole
+    {
+        public int door;
+        public Vector3 position;
+        public GameObject root;
+        public Transform rotor;
+        public Renderer light;
+    }
+    [Networked, Capacity(FacilityRules.UtilityCount)] private NetworkArray<int> FacilityActive => default;
+    [Networked, Capacity(FacilityRules.UtilityCount)] private NetworkArray<int> FacilityCooldown => default;
+    [Networked] private byte FacilityContractsDone { get; set; }
+    [Networked] private byte FacilityContractActive { get; set; }
+    [Networked] private int FacilityContractProgress { get; set; }
+    [Networked] private int FacilityContractTime { get; set; }
+    [Networked] private int FacilityContractKills { get; set; }
+    [Networked] private int FacilityContractReinforcements { get; set; }
+    [Networked] private int FacilityContractSpawnDelay { get; set; }
+    private static readonly Vector3 RecoveryPickup = new Vector3(-50.5f, 0f, 0.25f);
+    private const int ContractAction = 16;
+    private int promptFacility = -1;
+    private readonly List<FacilityConsole> facilityUtilities = new List<FacilityConsole>();
+    private readonly List<FacilityConsole> facilityContracts = new List<FacilityConsole>();
+    private readonly Dictionary<PlayerRef, byte> facilityRequests = new Dictionary<PlayerRef, byte>();
+    private readonly List<InfectedDrone> facilityDamageTargets = new List<InfectedDrone>();
+    private MaterialPropertyBlock facilityBlock;
+
+    // Authoring anchors based on the existing generated facility. No solid geometry is added.
+    internal void BuildFacilitySystems(Transform parent)
+    {
+        facilityUtilities.Clear(); facilityContracts.Clear(); facilityRequests.Clear();
+        if (!HasQuest) return;
+        AddFacility(parent, 1, new Vector3(-26f, 0f, -47f), 0);
+        AddFacility(parent, 2, new Vector3(26f, 0f, -47f), 1);
+        AddFacility(parent, 3, new Vector3(-12f, 0f, -18f), 2);
+        AddFacility(parent, 4, new Vector3(-50.5f, 0f, -2.5f), 3);
+        AddFacility(parent, 5, new Vector3(39.5f, -4f, -6.5f), 4);
+        AddFacility(parent, 6, new Vector3(-44f, 0f, 33f), 5);
+        AddFacility(parent, 7, new Vector3(60f, 0f, 44f), 6);
+        AddFacility(parent, 12, new Vector3(-10f, 0f, 16f), 7);
+        AddFacility(parent, 1, new Vector3(-29f, 0f, -44f), ContractAction);
+        AddFacility(parent, 12, new Vector3(10f, 0f, 20f), ContractAction + 1);
+        AddFacility(parent, 7, new Vector3(66f, 0f, 25f), ContractAction + 2);
+    }
+
+    private bool FacilityAccessible(int door) => CoopRules.IsDoorOpen(OpenDoors, door)
+        || (door == 12 && (CoopRules.IsDoorOpen(OpenDoors, 8) || CoopRules.IsDoorOpen(OpenDoors, 13)))
+        || (door == 4 && CoopRules.IsDoorOpen(OpenDoors, 10))
+        || (door == 5 && CoopRules.IsDoorOpen(OpenDoors, 11));
+
+    private void AddFacility(Transform parent, int door, Vector3 position, int action)
+    {
+        var root = new GameObject(FacilityActionLabel(action));
+        root.transform.SetParent(parent, false); root.transform.position = position;
+        Material metal = GunParts.MaterialOf(GunDesign.Finish.Graphite);
+        GameObject Part(Transform p, string name, Vector3 offset, Vector3 size, Material material)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = name; part.transform.SetParent(p, false); part.transform.localPosition = offset;
+            part.transform.localScale = size; part.GetComponent<Collider>().enabled = false;
+            var renderer = part.GetComponent<MeshRenderer>(); renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return part;
+        }
+        Part(root.transform, "Base", Vector3.up * 0.08f, new Vector3(1.2f, 0.16f, 1.2f), metal);
+        Part(root.transform, "Column", Vector3.up * 0.55f, new Vector3(0.5f, 0.9f, 0.5f), metal);
+        Transform rotor = new GameObject("Emitter").transform;
+        rotor.SetParent(root.transform, false); rotor.localPosition = Vector3.up * 1.15f;
+        Part(rotor, "Frame", Vector3.zero, new Vector3(0.85f, 0.22f, 0.5f), metal);
+        Renderer light = Part(rotor, "Status", Vector3.up * 0.16f, new Vector3(0.52f, 0.1f, 0.3f), DroneBody.GlowMaterial).GetComponent<Renderer>();
+        if (action == (int)FacilityUtility.Turret)
+        {
+            Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal);
+        }
+        else if (action == (int)FacilityUtility.Scanner)
+        {
+            Part(rotor, "Scanner antenna", new Vector3(0f, 0.35f, 0f), new Vector3(1.1f, 0.1f, 0.15f), metal);
+            Part(rotor, "Receiver", new Vector3(0f, 0.22f, 0f), new Vector3(0.14f, 0.5f, 0.14f), metal);
+        }
+        else if (action == (int)FacilityUtility.Discharge || action == (int)FacilityUtility.Crusher)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                Part(rotor, "Power arm", new Vector3(side * 0.5f, 0.22f, 0f), new Vector3(0.2f, 0.55f, 0.4f), metal);
+        }
+        else
+        {
+            Part(rotor, "Emitter cap", new Vector3(0f, 0.3f, 0f), new Vector3(0.45f, 0.15f, 0.45f), DroneBody.GlowMaterial);
+        }
+        (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light });
+        root.SetActive(false);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_FacilityInteract(byte action, RpcInfo info = default)
+    {
+        if (!HasQuest || !CoopPurchasesOpen || CoopMigrationPaused) return;
+        PlayerRef actor = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (actor.IsRealPlayer && !IsBotActor(actor.PlayerId)) facilityRequests[actor] = action;
+    }
+
+    private void TickFacilitySystems()
+    {
+        if (!HasStateAuthority || !Runner.IsForward || !HasQuest || !CoopPurchasesOpen || CoopMigrationPaused)
+        { facilityRequests.Clear(); return; }
+        foreach (var request in facilityRequests)
+        {
+            int action = request.Value;
+            if (action >= ContractAction)
+            {
+                int i = action - ContractAction;
+                if (!PowerRestored || !CoopCombatActive || i >= facilityContracts.Count || !FacilityRules.ContractAvailable(FacilityContractsDone, FacilityContractActive, i)) continue;
+                if (i == (int)FacilityContract.Recovery && !FacilityAccessible(4)) continue;
+                var console = facilityContracts[i];
+                if (!FacilityAccessible(console.door) || !PlayerNearObjective(request.Key, console.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
+                FacilityContractActive = (byte)(i + 1);
+                FacilityContractProgress = 0; FacilityContractKills = 0;
+                FacilityContractReinforcements = i == (int)FacilityContract.Lockdown ? 8 : 0;
+                FacilityContractSpawnDelay = 0;
+                FacilityContractTime = TicksFor(i == (int)FacilityContract.Recovery ? FacilityRules.RecoveryTimeout : FacilityRules.ContractTimeout);
+                RPC_FacilityNotice((byte)action, 0); continue;
+            }
+            if (action >= facilityUtilities.Count || !Stats.TryGet(request.Key, out PlayerStats stats)) continue;
+            var utility = facilityUtilities[action]; FacilityUtility kind = (FacilityUtility)action;
+            if (!FacilityAccessible(utility.door) || !PlayerNearObjective(request.Key, utility.position, FacilityRules.Reach + CoopRules.ReachSlack)) continue;
+            if (!FacilityRules.CanActivate(stats.Scrap, kind, PowerRestored, CoopCombatActive, FacilityActive[action], FacilityCooldown[action])) continue;
+            Player caller = Player.FindPlayer(request.Key);
+            if (kind == FacilityUtility.Repair && (caller == null || caller.Health >= caller.MaxHealthNow)) continue;
+            stats.Scrap -= FacilityRules.Cost(kind); Stats.Set(request.Key, stats);
+            FacilityActive.Set(action, TicksFor(FacilityRules.Duration(kind)));
+            if (kind == FacilityUtility.Repair) caller.FillHealth();
+            RPC_FacilityNotice((byte)action, 0);
+        }
+        facilityRequests.Clear();
+        for (int i = 0; i < facilityUtilities.Count; i++)
+        {
+            int active = FacilityActive[i], cooldown = FacilityCooldown[i];
+            if (active > 0)
+            {
+                FacilityActive.Set(i, active - 1);
+                if (active == 1) FacilityCooldown.Set(i, TicksFor(FacilityRules.Cooldown((FacilityUtility)i)));
+                if (CoopCombatActive && active % TicksFor(1f) == 0) FacilityPulse(i);
+            }
+            else if (cooldown > 0) FacilityCooldown.Set(i, cooldown - 1);
+        }
+        TickFacilityContract();
+    }
+
+    private void FacilityPulse(int index)
+    {
+        FacilityUtility kind = (FacilityUtility)index;
+        int damage = FacilityRules.Damage(kind);
+        if (damage <= 0) return;
+        Vector3 point = facilityUtilities[index].position;
+        facilityDamageTargets.Clear();
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead || enemy.QuestBoss || enemy.Kind == InfectedKind.EnergyNode || !NearObjective(enemy.transform.position, point, FacilityRules.Radius(kind))) continue;
+            if (Physics.Linecast(point + Vector3.up * 1.2f, enemy.transform.position + Vector3.up, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            facilityDamageTargets.Add(enemy);
+        }
+        if (kind == FacilityUtility.Turret)
+        {
+            InfectedDrone nearest = null; float best = float.MaxValue;
+            foreach (var enemy in facilityDamageTargets)
+            { float d = (enemy.transform.position - point).sqrMagnitude; if (d < best) { best = d; nearest = enemy; } }
+            if (nearest != null)
+            {
+                Vector3 destination = nearest.transform.position + Vector3.up;
+                nearest.TakeDamage(damage, PlayerRef.None, FacilityRules.Name(kind), false);
+                RPC_FacilityPulse((byte)index, destination);
+            }
+        }
+        else
+        {
+            int hits = 0;
+            foreach (var enemy in facilityDamageTargets)
+            {
+                if (enemy == null || enemy.IsDead || hits >= 5) continue;
+                enemy.TakeDamage(damage, PlayerRef.None, FacilityRules.Name(kind), false); hits++;
+            }
+            if (hits > 0) RPC_FacilityPulse((byte)index, point);
+        }
+        facilityDamageTargets.Clear();
+    }
+
+    private bool InFacilityField(FacilityUtility kind, Vector3 position)
+    {
+        int i = (int)kind;
+        return HasQuest && i < facilityUtilities.Count && FacilityActive[i] > 0 && NearObjective(position, facilityUtilities[i].position, FacilityRules.Radius(kind));
+    }
+    internal bool FacilitySuppressesShield(Vector3 position) => InFacilityField(FacilityUtility.Decontamination, position);
+    internal bool FacilitySlowsInfected(Vector3 position) => InFacilityField(FacilityUtility.Cleanse, position);
+    private bool FacilityScannerDetects(Vector3 position) => InFacilityField(FacilityUtility.Scanner, position);
+    internal bool TryFacilityDecoy(Vector3 from, out Vector3 destination)
+    {
+        destination = default;
+        if (!InFacilityField(FacilityUtility.Decoy, from)) return false;
+        destination = facilityUtilities[(int)FacilityUtility.Decoy].position; return true;
+    }
+
+    private string FacilityContractStatus()
+    {
+        if (FacilityContractActive == 0) return "";
+        int i = FacilityContractActive - 1;
+        int time = Mathf.CeilToInt(Mathf.Max(0, FacilityContractTime) * Runner.DeltaTime);
+        if (i == (int)FacilityContract.Recovery)
+            return (FacilityContractProgress == 0 ? "RECOVER LAB EQUIPMENT" : "RETURN TO ENGINEERING") + " / " + time + "s";
+        int hold = Mathf.CeilToInt(Mathf.Max(0, FacilityRules.ContractSeconds - FacilityContractProgress * Runner.DeltaTime));
+        return FacilityRules.ContractName(i) + " / HOLD " + hold + "s" + (i == (int)FacilityContract.Lockdown ? " / " + FacilityContractKills + "/" + FacilityRules.LockdownKills : "") + " / " + time + "s LEFT";
+    }
+
+    private bool TryFacilityContractObjective(out Vector3 position)
+    {
+        position = default;
+        if (FacilityContractActive == 0 || FacilityContractActive > facilityContracts.Count) return false;
+        int i = FacilityContractActive - 1;
+        position = i == (int)FacilityContract.Recovery && FacilityContractProgress == 0 ? RecoveryPickup : facilityContracts[i].position;
+        return true;
+    }
+
+    private void FacilityContractKill(InfectedKind kind, Vector3 position)
+    {
+        if (FacilityContractActive != (int)FacilityContract.Lockdown + 1 || kind == InfectedKind.EnergyNode || kind == InfectedKind.PatientZero) return;
+        int i = (int)FacilityContract.Lockdown;
+        if (i < facilityContracts.Count && NearObjective(position, facilityContracts[i].position, FacilityRules.ContractRadius))
+            FacilityContractKills = Mathf.Min(FacilityRules.LockdownKills, FacilityContractKills + 1);
+    }
+
+    private void TickFacilityContract()
+    {
+        if (FacilityContractActive == 0 || !CoopCombatActive) return;
+        int i = FacilityContractActive - 1;
+        if (i >= facilityContracts.Count) { FacilityContractActive = 0; return; }
+        FacilityContractTime--;
+        Vector3 position = facilityContracts[i].position;
+        bool defended = false, contested = false;
+        foreach (Player body in Player.All)
+            if (body != null && !body.IsDead && !body.IsDowned && !body.IsBot && NearObjective(body.transform.position, position, FacilityRules.ContractRadius)) { defended = true; break; }
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, position, 4f)) { contested = true; break; }
+        if (i == (int)FacilityContract.Lockdown && defended && FacilityContractReinforcements > 0)
+        {
+            FacilityContractSpawnDelay = Mathf.Max(0, FacilityContractSpawnDelay - 1);
+            if (FacilityContractSpawnDelay == 0 && InfectedAlive < InfectedRules.MaxActive(OutbreakDifficulty))
+            {
+                FacilityContractSpawnDelay = TicksFor(4f);
+                if (TryInfectedSpawn(out Vector3 entry, position) && SpawnInfected(InfectedKind.Standard, entry, InfectedRules.Health(InfectedKind.Standard, OutbreakWave, OutbreakDifficulty)))
+                    FacilityContractReinforcements--;
+            }
+        }
+        if (i == (int)FacilityContract.Recovery)
+        {
+            Vector3 objective = FacilityContractProgress == 0 ? RecoveryPickup : position;
+            foreach (Player body in Player.All)
+            {
+                if (body == null || body.IsDead || body.IsDowned || body.IsBot ||
+                    !NearObjective(body.transform.position, objective, FacilityRules.RecoveryReach)) continue;
+                if (FacilityContractProgress == 0 && !FacilityAccessible(4)) continue;
+                FacilityContractProgress++;
+                if (FacilityContractProgress == 1) RPC_FacilityNotice((byte)(ContractAction + i), 3);
+                break;
+            }
+        }
+        else FacilityContractProgress = FacilityRules.ContractProgress(FacilityContractProgress, defended, contested, true);
+        if (FacilityRules.ContractSucceeded((FacilityContract)i, FacilityContractProgress, TicksFor(FacilityRules.ContractSeconds), FacilityContractKills))
+        {
+            FacilityContractsDone |= (byte)(1 << i); FacilityContractActive = 0; FacilityContractReinforcements = 0;
+            AwardTeamScrap(FacilityRules.ContractReward); RPC_FacilityNotice((byte)(ContractAction + i), 1);
+        }
+        else if (FacilityContractTime <= 0) { FacilityContractActive = 0; FacilityContractReinforcements = 0; RPC_FacilityNotice((byte)(ContractAction + i), 2); }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_FacilityNotice(byte action, byte result)
+    {
+        if (action >= ContractAction)
+        {
+            int i = action - ContractAction; if (i >= facilityContracts.Count) return;
+            string name = FacilityRules.ContractName(i);
+            ShowMessage(result == 1 ? name + " COMPLETE / +" + FacilityRules.ContractReward + " SCRAP EACH" :
+                result == 2 ? name + " EXPIRED / RETRY LATER" : result == 3 ? "EQUIPMENT RECOVERED / RETURN TO ENGINEERING" :
+                i == (int)FacilityContract.Recovery ? name + " / FIND EQUIPMENT IN THE RESEARCH LABS" :
+                i == (int)FacilityContract.Lockdown ? name + " / HOLD THE AREA AND ELIMINATE 8 INFECTED" : name + " / HOLD THE AREA AND CLEAR INFECTED", PopupQueue.Kind.Urgent);
+            GameSfx.PlayAt(result == 2 ? GameSfx.Alert : GameSfx.StationInstall, facilityContracts[i].position, 0.6f, 25f); return;
+        }
+        if (action >= facilityUtilities.Count) return;
+        ShowMessage(FacilityRules.Name((FacilityUtility)action) + " ONLINE", PopupQueue.Kind.Info);
+        GameSfx.PlayAt(GameSfx.StationInstall, facilityUtilities[action].position, 0.6f, 25f);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_FacilityPulse(byte index, Vector3 destination)
+    {
+        if (index >= facilityUtilities.Count) return;
+        GameSfx.PlayAt(GameSfx.ArcZap, facilityUtilities[index].position, 0.5f, 26f);
+        PlasmaBlast.Spawn(destination + Vector3.up * 0.25f, new Color(0.35f, 0.85f, 1f));
+    }
+
+    private void UpdateFacilitySystemsVisuals()
+    {
+        if (!HasQuest || Object == null || !Object.IsValid) return;
+        facilityBlock ??= new MaterialPropertyBlock();
+        void Visual(FacilityConsole c, bool active, Color color)
+        {
+            bool visible = FacilityAccessible(c.door);
+            if (c.root.activeSelf != visible) c.root.SetActive(visible);
+            if (!visible) return;
+            c.rotor.localRotation = Quaternion.Euler(0f, active ? Time.unscaledTime * 130f : 0f, 0f);
+            facilityBlock.SetColor("_BaseColor", color); facilityBlock.SetColor("_Color", color);
+            facilityBlock.SetColor("_EmissionColor", color * 2f); c.light.SetPropertyBlock(facilityBlock);
+        }
+        for (int i = 0; i < facilityUtilities.Count; i++)
+            Visual(facilityUtilities[i], FacilityActive[i] > 0, !PowerRestored ? Color.red : FacilityActive[i] > 0 ? Color.cyan : FacilityCooldown[i] > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green);
+        for (int i = 0; i < facilityContracts.Count; i++)
+            Visual(facilityContracts[i], FacilityContractActive == i + 1, (FacilityContractsDone & (1 << i)) != 0 ? Color.green : FacilityContractActive == i + 1 ? Color.cyan : new Color(1f, 0.65f, 0.1f));
+    }
+
+    private string FacilityActionLabel(int action) => action >= ContractAction ? FacilityRules.ContractName(action - ContractAction)
+        : FacilityRules.Name((FacilityUtility)action) + " · " + FacilityRules.Cost((FacilityUtility)action) + " SCRAP";
+
+    private string FacilityInteractionPrompt(Player me)
+    {
+        if (!HasQuest) return null;
+        float nearest = float.MaxValue; int action = -1;
+        void Check(List<FacilityConsole> consoles, int offset)
+        {
+            for (int i = 0; i < consoles.Count; i++)
+            {
+                var c = consoles[i];
+                if (!FacilityAccessible(c.door) || !NearObjective(me.transform.position, c.position, FacilityRules.Reach)) continue;
+                float d = (me.transform.position - c.position).sqrMagnitude;
+                if (d < nearest) { nearest = d; action = offset + i; }
+            }
+        }
+        Check(facilityUtilities, 0); Check(facilityContracts, ContractAction);
+        if (action < 0) return null;
+        string label = FacilityActionLabel(action);
+        if (!PowerRestored) return label + " / RESTORE POWER";
+        if (action >= ContractAction)
+        {
+            int i = action - ContractAction;
+            if ((FacilityContractsDone & (1 << i)) != 0) return label + " / COMPLETE";
+            if (FacilityContractActive == i + 1) return FacilityContractStatus();
+            if (i == (int)FacilityContract.Recovery && !FacilityAccessible(4)) return label + " / OPEN RESEARCH LABS FIRST";
+            if (FacilityContractActive != 0) return label + " / ANOTHER CONTRACT ACTIVE";
+            if (!CoopCombatActive) return label + " / AVAILABLE IN COMBAT";
+        }
+        else
+        {
+            FacilityUtility kind = (FacilityUtility)action;
+            if (FacilityActive[action] > 0) return label + " / ACTIVE";
+            if (FacilityCooldown[action] > 0) return label + " / RECHARGING " + Mathf.CeilToInt(FacilityCooldown[action] * Runner.DeltaTime) + "s";
+            if (kind == FacilityUtility.Repair && me.Health >= me.MaxHealthNow) return label + " / HEALTH FULL";
+            if (!CoopCombatActive && kind != FacilityUtility.Repair) return label + " / AVAILABLE IN COMBAT";
+            if (LocalScrap < FacilityRules.Cost(kind)) return label + " REQUIRED";
+        }
+        promptFacility = action; return InteractKey() + " " + label;
+    }
+
+    private void SaveFacilitySystems(MigrationCarry saved)
+    {
+        saved.facilityActive = new int[FacilityRules.UtilityCount]; saved.facilityCooldown = new int[FacilityRules.UtilityCount];
+        for (int i = 0; i < FacilityRules.UtilityCount; i++)
+        { saved.facilityActive[i] = FacilityActive[i]; saved.facilityCooldown[i] = FacilityCooldown[i]; }
+        saved.facilityContractsDone = FacilityContractsDone; saved.facilityContractActive = FacilityContractActive;
+        saved.facilityContractProgress = FacilityContractProgress; saved.facilityContractTime = FacilityContractTime;
+        saved.facilityContractKills = FacilityContractKills;
+        saved.facilityContractReinforcements = FacilityContractReinforcements; saved.facilityContractSpawnDelay = FacilityContractSpawnDelay;
+    }
+    private void RestoreFacilitySystems(MigrationCarry saved)
+    {
+        for (int i = 0; i < FacilityRules.UtilityCount; i++)
+        {
+            FacilityActive.Set(i, saved.facilityActive != null && i < saved.facilityActive.Length ? saved.facilityActive[i] : 0);
+            FacilityCooldown.Set(i, saved.facilityCooldown != null && i < saved.facilityCooldown.Length ? saved.facilityCooldown[i] : 0);
+        }
+        FacilityContractsDone = saved.facilityContractsDone; FacilityContractActive = saved.facilityContractActive;
+        FacilityContractProgress = saved.facilityContractProgress; FacilityContractTime = saved.facilityContractTime;
+        FacilityContractKills = saved.facilityContractKills;
+        FacilityContractReinforcements = saved.facilityContractReinforcements; FacilityContractSpawnDelay = saved.facilityContractSpawnDelay;
+        facilityRequests.Clear();
+    }
+}
