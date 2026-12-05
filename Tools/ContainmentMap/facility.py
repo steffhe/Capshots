@@ -524,7 +524,8 @@ def _landing_bay():
     bay(9, -59.5, 0, "airlock", 0)
     bay(-15.5, -56, 90, "dock", 0)
     bay(15.5, -56, 270, "dock", 0)
-    kit.infected.extend(((-12.5, kit.SPAWN_LIFT, -44, 0), (12.5, kit.SPAWN_LIFT, -44, 0),
+    # Side entrances sit south of the squad spawns (about 10-11 m away) so wave 1 doesn't appear beside them
+    kit.infected.extend(((-13.75, kit.SPAWN_LIFT, -49.25, 0), (12.5, kit.SPAWN_LIFT, -51.5, 0),
                          (-4.5, kit.SPAWN_LIFT, -57.5, 0), (4.5, kit.SPAWN_LIFT, -57.5, 0),
                          (1.5, kit.SPAWN_LIFT, -58, 0)))
     growth(3, 11, -57, 1.3, seed=1)
@@ -1127,6 +1128,7 @@ def layout(door_definitions):
     _quest()
     _facility_anchors()
     _revision_details()
+    _arena_cover()
     art_pass.layout()
 
 
@@ -1156,6 +1158,24 @@ def _facility_anchors():
         ("relay", 2, 12, -12, 0, 23),
         ("cache", 0, 12, 7.5, 0, 6),
     ))
+
+
+def _cover_island(x, z, floor, accent, light, width=2.4):
+    """A low, solid cover block with the revision islands' trim and light strips"""
+    kit.obox("steel_cool", x, floor + 0.65, z, width, 1.3, 0.8, 0, True, True)
+    kit.obox("trim", x, floor + 0.13, z, width + 0.12, 0.26, 0.92, 0)
+    kit.obox(accent, x, floor + 1.2, z, width + 0.08, 0.18, 0.88, 0)
+    kit.obox("trim", x, floor + 1.335, z, width + 0.16, 0.07, 0.96, 0)
+    for side in (-1, 1):
+        kit.obox(light, x, floor + 1.01, z + side * 0.415, width * 0.65, 0.055, 0.025, 0)
+
+
+def _arena_cover():
+    """Extra cover in the open Hub floor and the Vault pit, clear of gates, stairs and the boss's energy nodes"""
+    _cover_island(4.5, -12, 0.0, "hub_accent", "hub_glow")
+    _cover_island(14.5, -26, 0.0, "hub_accent", "hub_glow")
+    for x, z in ((-9, 40.5), (9, 40.5), (0, 36.5)):
+        _cover_island(x, z, LOWER, "vault_accent", "vault_glow")
 
 
 def _revision_details():

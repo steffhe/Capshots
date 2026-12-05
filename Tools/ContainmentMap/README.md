@@ -12,19 +12,19 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 | Area | Where | Access and landmarks |
 | --- | --- | --- |
 | Landing Bay | South centre | Chamfered hangar round a crashed shuttle (solid hull cover); free weapon-energy refill console and crate cover. |
-| Engineering Workshop | South-west | Door 1 (750 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
-| Crew Quarters | South-east | Door 2 (750 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
-| Central Hub | Centre | Door 3 (1000 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies and a hologram plinth. |
-| Research Laboratories | West centre | Door 4 (1250 Scrap) from the Hub and door 10 (500 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
-| Reactor Core | East centre | Door 5 (1250 Scrap) from the Hub and door 11 (500 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
-| Biodome | North-west | Door 6 (1500 Scrap, power required) from Research and door 8 (2000 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
-| External Cargo Yard | North-east | Door 7 (1500 Scrap, power required) from the Reactor and door 13 (2000 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges and a gantry crane. |
-| Observatory | North centre | Door 12 (500 Scrap, power required) from the Hub; tiered telescope platform (the quest's transmission decoder on its top deck), overcharger console and the Vault's blast doors. |
-| Containment Vault | North, sunken | Door 9 (2000 Scrap), sealed until the main quest decodes the transmission; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform and pillars. |
+| Engineering Workshop | South-west | Door 1 (400 Scrap); upgrade terminal, fabrication benches, robotic arms and the hatch down to tunnel 10. |
+| Crew Quarters | South-east | Door 2 (400 Scrap); bunks, lockers, medical storage, upgrade terminal and the hatch down to tunnel 11. |
+| Central Hub | Centre | Door 3 (600 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies, a hologram plinth and four low cover islands. |
+| Research Laboratories | West centre | Door 4 (800 Scrap) from the Hub and door 10 (300 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches and upgrade terminal. |
+| Reactor Core | East centre | Door 5 (800 Scrap) from the Hub and door 11 (300 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
+| Biodome | North-west | Door 6 (1000 Scrap, power required) from Research and door 8 (1200 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
+| External Cargo Yard | North-east | Door 7 (1000 Scrap, power required) from the Reactor and door 13 (1200 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges, a gantry crane and a Workshop cabinet. |
+| Observatory | North centre | Door 12 (400 Scrap, power required) from the Hub; tiered telescope platform (the quest's transmission decoder on its top deck), overcharger console and the Vault's blast doors. |
+| Containment Vault | North, sunken | Door 9 (1500 Scrap), sealed until the main quest decodes the transmission; a round arena 4 m below the ground floor, reached by two stairs from a railed ledge, with a raised north platform, pillars and three low cover blocks clear of the boss's energy-node ring. |
 
 Doors 1–8 and 10–13 are team-funded routes. The two Hub entrance gates share door 3, so buying the
 Hub opens both; the Observatory's two side gates are separate purchases. Shortcuts 10–12 require
-power. Prices are provisional. A solo Normal run earns approximately 310 Scrap through wave 3 and
+power. The prices listed are the effective ones the game charges (`CoopRules.DoorPrices`, by door ID); the generator still writes older authored costs into the map file, which the runtime replaces. Prices are provisional. A solo Normal run earns approximately 310 Scrap through wave 3 and
 770 through wave 5 from kills alone, assuming each enemy is credited without capshots or other bonuses;
 actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its door
 (effect `vault`) is sold like the others but stays sealed until Operation: Patient Zero decodes the
@@ -67,6 +67,14 @@ The room graph and thirteen gate IDs are retained. Engineering and Crew offer co
 ## Phase 12C navigation pass
 
 Lower tunnel floors now have distinct Engineering/Crew illuminated inlays and distance ticks. The inlays are non-colliding and do not change the traversable geometry. The traversal validator only marks cells actually supported by the floor footprint, instead of treating its radius-expanded broad phase as floor. Runtime infected spawn selection requires the authored deck and excludes occupied fallback and arena points. The grid remains an approximation of Unity's baked NavMesh; rendered and runtime traversal verification is still required.
+
+## Arena cover pass
+
+`_arena_cover` adds two low cover islands on the Hub floor (east side, clear of the gates, stairs,
+one-way drop and launch-pad arcs) and three in the Vault pit, kept off the ring at 8 m where the quest
+boss's energy nodes spawn (`InfectedRules.EnergyNodeRadius`). The Landing Bay's two side infected
+entrances moved south, from about 6 m to about 10–11 m from the squad spawns, so wave 1 no longer
+appears beside the squad (the west one is offset to keep 3.5 m from archive 0).
 
 ## Files
 

@@ -55,6 +55,11 @@ public static class QuestRules
     public static bool CalibrationComplete(int index, int progress, int holdTicks) =>
         index >= 0 && index < CalibrationCount && progress >= CalibrationGoal(index, holdTicks);
     public static int CalibrationHoldProgress(int progress, bool present, bool contested) => present && !contested ? progress + 1 : progress;
+    // Infected within this of the active terminal contest the Reactor hold and block Biodome pulses
+    public const float CalibrationContestRadius = 4f;
+    // Local reinforcements each calibration brings while a survivor is near its terminal
+    public static int CalibrationReinforcements(int index) => index == 0 ? 7 : index == 1 ? 4 : 5;
+    public static bool CanPulse(bool combat, int pulseWait, bool contested) => combat && pulseWait <= 0 && !contested;
     // Charge units from eliminations near the device; tougher targets contribute more.
     public const int ChargeRequired = 25;
     public const float ChargeRadius = 10f;
@@ -79,6 +84,12 @@ public static class QuestRules
     // The Vault: inside this far (horizontally) from the arena point and below the ledge
     public const float VaultRadius = 11.5f;
     public const float VaultHeadroom = 2.5f;
+    // While part of the squad waits in the opened Vault, preparation doesn't run below this,
+    // for at most the budget per preparation, so stragglers can join before the timer runs out
+    public const float VaultGatherHoldSeconds = 10f;
+    public const float VaultGatherBudgetSeconds = 30f;
+    public static bool HoldsPreparation(int inside, int alive, float remainingSeconds, int budgetTicks) =>
+        inside > 0 && inside < alive && budgetTicks > 0 && remainingSeconds < VaultGatherHoldSeconds;
     // Extraction: the squad gathers this close to the shuttle for this long
     public const float ExtractionRadius = 7f;
     public const float ExtractionSeconds = 25f;
@@ -133,11 +144,12 @@ public static class QuestRules
     public static bool DropsCore(InfectedKind kind, bool powered, int cores, bool coreOnFloor, int roll, int misses = 0) =>
         powered && IsSpecial(kind) && !coreOnFloor && cores < CoreCount && roll >= 0 && roll < 100 && (roll < CoreDropChance || misses >= CorePityKills - 1);
 
-    // Boarding requires the whole squad in the zone; enemy pressure pauses it.
-    public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp)
+    // Boarding requires the whole squad in the zone; enemy pressure halves its pace (every other tick)
+    public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp, int tick)
     {
         if (squad <= 0 || gathered != squad) return 0;
-        return contested || !humanUp ? ticks : ticks + 1;
+        if (!humanUp || (contested && (tick & 1) != 0)) return ticks;
+        return ticks + 1;
     }
 
     public static bool InVault(Vector3 position, Vector3 arena)
