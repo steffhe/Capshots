@@ -485,6 +485,62 @@ public partial class Manager
     }
 
     // Always-on primary mission guidance, derived locally from replicated quest state.
+    // Sector graph follows the authored Containment doors; prefer already-open routes.
+    private static readonly string[] GuidanceSectors = { "landing", "workshop", "crew", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault" };
+    private static readonly int[,] GuidanceEdges = { {0,1,1}, {0,2,2}, {1,3,3}, {2,3,3}, {3,4,4}, {3,5,5}, {4,6,6}, {5,7,7}, {6,8,8}, {7,8,13}, {3,8,12}, {1,4,10}, {2,5,11}, {8,9,9} };
+    private readonly int[] guidanceCosts = new int[10], guidancePrevious = new int[10], guidanceGate = new int[10];
+    private readonly bool[] guidanceVisited = new bool[10];
+
+    private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
+    {
+        if (!TryFacilityObjective(from, out target, out label)) return false;
+        int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
+        int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
+        if (start < 0 || end < 0 || start == end) return true;
+        for (int i = 0; i < GuidanceSectors.Length; i++)
+        { guidanceCosts[i] = int.MaxValue; guidancePrevious[i] = -1; guidanceVisited[i] = false; }
+        guidanceCosts[start] = 0;
+        for (int iteration = 0; iteration < GuidanceSectors.Length; iteration++)
+        {
+            int current = -1;
+            for (int i = 0; i < GuidanceSectors.Length; i++)
+                if (!guidanceVisited[i] && guidanceCosts[i] != int.MaxValue && (current < 0 || guidanceCosts[i] < guidanceCosts[current])) current = i;
+            if (current < 0 || current == end) break;
+            guidanceVisited[current] = true;
+            for (int i = 0; i < GuidanceEdges.GetLength(0); i++)
+            {
+                int a = GuidanceEdges[i,0], b = GuidanceEdges[i,1], gate = GuidanceEdges[i,2];
+                int next = a == current ? b : b == current ? a : -1;
+                if (next < 0 || guidanceVisited[next]) continue;
+                bool open = CoopRules.IsDoorOpen(OpenDoors, gate);
+                if (!open && ((!PowerRestored && (gate == 6 || gate == 7 || gate == 10 || gate == 11 || gate == 12)) || (gate == 9 && !VaultUnsealed))) continue;
+                int cost = guidanceCosts[current] + (open ? 1 : 20);
+                if (cost >= guidanceCosts[next]) continue;
+                guidanceCosts[next] = cost; guidancePrevious[next] = current; guidanceGate[next] = gate;
+            }
+        }
+        if (guidancePrevious[end] < 0) return true;
+        int locked = 0;
+        for (int node = end; node != start && guidancePrevious[node] >= 0; node = guidancePrevious[node])
+            if (!CoopRules.IsDoorOpen(OpenDoors, guidanceGate[node])) locked = guidanceGate[node];
+        if (locked == 0) return true;
+        CoopMapDoor nearest = null;
+        float distance = float.MaxValue;
+        foreach (var door in coopDoors)
+        {
+            if (door.id != locked || !door.ForSale) continue;
+            float d = door.bounds.SqrDistance(from);
+            if (d >= distance) continue;
+            distance = d; nearest = door;
+        }
+        if (nearest != null)
+        {
+            target = new Vector3(nearest.bounds.center.x, nearest.bounds.min.y, nearest.bounds.center.z);
+            label = $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
+        }
+        return true;
+    }
+
     private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
     {
         target = default; label = "";
@@ -612,7 +668,7 @@ public partial class Manager
         }
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
-        bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
+        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label);
         facilityObjectiveDot.gameObject.SetActive(objective && OnFacilityDeck(target));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
         string sector = FacilitySectorAt(from);
@@ -633,7 +689,7 @@ public partial class Manager
         Camera cam = CoopViewCamera();
         UpdateFacilityContractWaypoint(cam);
         Vector3 target = default; string label = "";
-        bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
+        bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
         if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
         if (facilityWaypoint == null)
         {
