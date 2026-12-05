@@ -162,7 +162,7 @@ public static class FacilityRules
     public static int Damage(FacilityUtility k) => k == FacilityUtility.Turret ? 90 : k == FacilityUtility.Discharge ? 140 : k == FacilityUtility.Crusher ? 120 : 0;
     public static int PulseTargets(FacilityUtility k) => k == FacilityUtility.Turret ? 1 : k == FacilityUtility.Discharge || k == FacilityUtility.Crusher ? 3 : 0;
     public const float TeamRepairFraction = 0.40f;
-    public static int RepairedHealth(int health, int maxHealth) => Math.Min(maxHealth, health + (int)Math.Ceiling(maxHealth * TeamRepairFraction));
+    public static int RepairedHealth(int health, int maxHealth) => (int)Math.Min(maxHealth, (long)health + ((long)maxHealth * 2 + 4) / 5);
     public static bool IsUtilityWeapon(string name) => Array.IndexOf(Names, name) >= 0;
     private static readonly string[] Names = { "DEFENSE TURRET", "EMERGENCY REPAIR", "HOLOGRAPHIC DECOY", "DECONTAMINATION FIELD", "REACTOR DISCHARGE", "CLEANSING FIELD", "CARGO CRUSHER", "INFECTED SCANNER" };
     private static readonly string[] Contracts = { "RECOVER RESEARCH EQUIPMENT", "RESTORE COMMUNICATIONS", "SECURITY LOCKDOWN" };
