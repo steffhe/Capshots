@@ -37,6 +37,7 @@ public partial class Manager
         // Containment 09's opened doors and contributed Scrap (Manager.CoopMap.cs)
         public ushort coopDoors;
         public int[] coopDoorContributions;
+        public byte[] barricades;
         public byte coopCoolingTerminals;
         public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave;
         public int coopPowerDefenseTicks, reactorReinforcements;
@@ -50,6 +51,8 @@ public partial class Manager
         public bool questCoreDropped, extractionStarted;
         public Vector3 questCorePosition;
         public float questCoreLeft;
+        public bool evacuationTravel;
+        public float evacuationLeft;
         public bool questDecoded, questComplete, questWave;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;

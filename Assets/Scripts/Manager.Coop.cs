@@ -216,7 +216,7 @@ public partial class Manager
                     InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 2f);
                     for (int i = 0; i < Mathf.Clamp(CoopSquadSize + 1, 2, 5); i++)
                     {
-                        if (!TryInfectedSpawn(out Vector3 reinforcement)) break;
+                        if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
                         InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
                         SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
                     }
@@ -331,11 +331,12 @@ public partial class Manager
         }
     }
 
-    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null)
+    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true)
     {
         position = default;
         float best = float.MinValue;
         bool found = false;
+        int entrance = -1;
         // Existing spawn markers, snapped to the same walkable mesh used by competitive bots.
         foreach (Transform point in InfectedSpawnPoints())
         {
@@ -370,10 +371,11 @@ public partial class Manager
             if (focus.HasValue) score -= Vector3.Distance(ground, focus.Value) * 2f;
             if (score <= best) continue;
             best = score;
+            entrance = BreachEntranceIndex(point);
             position = ground + Vector3.up * 0.1f;
             found = true;
         }
-        return found;
+        return found && (!breach || TryBreachEntrance(entrance));
     }
 
     private UnityEngine.AI.NavMeshPath coopSpawnPath; // Created on first use: Unity forbids NavMeshPath in field initializers.
@@ -382,7 +384,7 @@ public partial class Manager
     {
         position = default;
         if (!HasStateAuthority || !CoopCombatActive) return false;
-        return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position);
+        return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position, null, false);
     }
 
     internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
@@ -606,6 +608,8 @@ public partial class Manager
         saved.coopDoorContributions = new int[CoopRules.MaxDoorId + 1];
         for (int door = 0; door < saved.coopDoorContributions.Length; door++)
             saved.coopDoorContributions[door] = DoorContributions[door];
+        saved.barricades = new byte[CoopRules.MaxBreachEntrances];
+        for (int i = 0; i < saved.barricades.Length; i++) saved.barricades[i] = BarricadeIntegrity[i];
         saved.coopCoolingTerminals = CoolingTerminalsActivated;
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
         saved.coopPowerDefenseTicks = PowerDefenseTicks;
@@ -671,6 +675,8 @@ public partial class Manager
                 : 0;
             DoorContributions.Set(door, contribution);
         }
+        for (int i = 0; i < CoopRules.MaxBreachEntrances; i++)
+            BarricadeIntegrity.Set(i, saved.barricades != null && i < saved.barricades.Length ? saved.barricades[i] : (byte)0);
         CoolingTerminalsActivated = saved.coopCoolingTerminals;
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
         PowerDefenseTicks = saved.coopPowerDefenseTicks;

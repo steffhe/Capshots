@@ -65,6 +65,14 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Immersion & Exploration
+
+Existing infected spawn markers have animated service hatches with local warning lights and sounds. During preparation, a survivor can reinforce an accessible entrance for 60 scrap, delaying three spawn attempts. Reinforcements do not block NavMesh traversal and their integrity survives host migration.
+
+The pause menu's Facility Map displays the map's actual zone bounds, door costs, stations, squad positions and entrance status. Optional objective tracking adds a waypoint with distance and relative floor. Extraction enables guidance regardless of that preference.
+
+After the quest boss is defeated, survivors can request emergency evacuation in the Vault, with 90 seconds to regroup at the Landing Bay. Missing the window permits further survival or ordinary extraction at the shuttle. Successful extraction uses a short cosmetic rescue-shuttle departure shot within the existing match-end presentation slot.
+
 ### Containment 09: Mission & Encounters
 
 Containment 09's ordinary boss waves rotate between the **Containment Warden** (wave 5, heavier armour, wider close-range shockwaves), **Security Overseer** (wave 10, quicker ranged bolts even at full health), and **Hive Mind** (wave 15, shield support and periodic reinforcements). The rotation repeats in Endless and on wave 20; the Vault's four-phase Patient Zero and ordinary bosses on other maps retain their original behaviour. The shared infected prefab uses role-specific accent colours, cosmetic armour meshes, attack timing and HUD names. 

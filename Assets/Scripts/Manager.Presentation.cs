@@ -194,6 +194,63 @@ public partial class Manager
         }
     }
 
+    // Cosmetic rescue shuttle, separate from the crashed map prop. Reuses the existing final-play slot.
+    private IEnumerator PlayEvacuationShot(float duration)
+    {
+        if (mapcam == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
+        Camera camera = mapcam.GetComponentInChildren<Camera>(true);
+        if (camera == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
+        MapCamera director = camera.GetComponent<MapCamera>();
+        if (director == null) director = mapcam.GetComponent<MapCamera>();
+        bool wasDirected = director != null && director.enabled;
+        if (director != null) director.enabled = false;
+        Vector3 oldPosition = camera.transform.position;
+        Quaternion oldRotation = camera.transform.rotation;
+        float oldFov = camera.fieldOfView;
+        DeathCam.End();
+        if (Player.Local != null && Player.Local.cameraParent != null) Player.Local.cameraParent.SetActive(false);
+        mapcam.SetActive(true);
+        Vector3 pad = questPoints[questExtractionPoint].position;
+        Vector3 start = pad + Vector3.up * 9f - Vector3.forward * 7f;
+        Vector3 finish = start + new Vector3(0f, 20f, 22f);
+        var rescue = new GameObject("Rescue shuttle cinematic");
+        rescue.transform.SetParent(transform, true);
+        rescue.transform.position = start;
+        Material hull = GunParts.MaterialOf(GunDesign.Finish.Graphite);
+        void Part(string name, Vector3 position, Vector3 scale, Material material)
+        {
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            part.name = name;
+            part.transform.SetParent(rescue.transform, false);
+            part.transform.localPosition = position;
+            part.transform.localScale = scale;
+            part.GetComponent<Collider>().enabled = false;
+            part.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+        Part("Hull", Vector3.zero, new Vector3(1.5f, 0.8f, 3.3f), hull);
+        Part("Cockpit", new Vector3(0f, 0.5f, 0.9f), new Vector3(0.9f, 0.42f, 1.1f), DroneBody.GlowMaterial);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Part("Wing", new Vector3(side * 1.3f, 0f, -0.35f), new Vector3(1.4f, 0.16f, 1.35f), hull);
+            Part("Engine", new Vector3(side * 0.78f, -0.1f, -1.55f), new Vector3(0.5f, 0.45f, 0.75f), DroneBody.GlowMaterial);
+        }
+        GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
+        camera.fieldOfView = 60f;
+        for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+        {
+            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+            rescue.transform.position = Vector3.Lerp(start, finish, progress);
+            rescue.transform.rotation = Quaternion.Euler(-12f * progress, 0f, 0f);
+            camera.transform.position = start + new Vector3(12f, 6f + progress * 4f, -15f);
+            camera.transform.rotation = Quaternion.LookRotation(rescue.transform.position - camera.transform.position);
+            yield return null;
+        }
+        Destroy(rescue);
+        camera.transform.SetPositionAndRotation(oldPosition, oldRotation);
+        camera.fieldOfView = oldFov;
+        if (director != null) { director.Follow = null; director.enabled = wasDirected; }
+    }
+
     private IEnumerator EndSequence(bool timeUp)
     {
         // The popup and anything waiting for it go: the results show the XP instead
@@ -215,7 +272,7 @@ public partial class Manager
         StopReplay();
         FeedbackUI.ClearCombat();
         // A cinematic band: why it ended over MATCH COMPLETE, before the final replay and results
-        RectTransform announcement = BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
+        RectTransform announcement = BuildMatchComplete(IsCoop ? (CoopExtracted ? "SHUTTLE DEPARTING" : "OUTBREAK COMPLETE") : timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
@@ -226,7 +283,9 @@ public partial class Manager
         float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayTime);
-        if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
+        if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
+            yield return PlayEvacuationShot(hold);
+        else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
@@ -372,7 +431,7 @@ public partial class Manager
     private void DescribeResult(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
         DescribeResultText(timeUp, out kicker, out title, out color, out subtitle);
-        localOutcome = title == "VICTORY" || title == "TIED FOR 1ST" ? 1 : title == "DRAW" || title == "MATCH OVER" ? 0 : -1;
+        localOutcome = title == "EXTRACTED" || title == "VICTORY" || title == "TIED FOR 1ST" ? 1 : title == "DRAW" || title == "MATCH OVER" ? 0 : -1;
     }
 
     private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)

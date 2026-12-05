@@ -87,6 +87,13 @@ public static class CoopRules
     public const float InfectedSpawnIdealNear = 12f;
     public const float InfectedSpawnIdealFar = 30f;
     public const float InfectedSpawnHiddenBonus = 40f;
+    public const int MaxBreachEntrances = 32;
+    public const int BarricadeMaxIntegrity = 3;
+    public const int BarricadeRepairCost = 60;
+    public const float BarricadeReach = 3f;
+    public static int DamageBarricade(int integrity) => Math.Max(0, Math.Min(BarricadeMaxIntegrity, integrity) - 1);
+    public static bool CanRepairBarricade(int integrity, int scrap, bool preparing) =>
+        preparing && integrity < BarricadeMaxIntegrity && scrap >= BarricadeRepairCost;
 
     private static readonly UpgradeDefinition[] upgrades =
     {

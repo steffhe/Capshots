@@ -467,4 +467,16 @@ public class CoopRulesTests
         Assert.AreEqual(InfectedKind.Standard, InfectedRules.EncounterKind(WaveEncounter.ChainReaction, 10, 3, InfectedKind.Standard));
         Assert.AreEqual(2, InfectedRules.SpawnCount(10, 10, CoopDifficulty.Normal, WaveEncounter.Breach));
     }
+    [Test]
+    public void BarricadesDelayAtMostThreeSpawnAttemptsAndRepairOnlyInPreparation()
+    {
+        int hp = CoopRules.BarricadeMaxIntegrity;
+        for (int i = 0; i < 3; i++) hp = CoopRules.DamageBarricade(hp);
+        Assert.AreEqual(0, hp);
+        Assert.AreEqual(0, CoopRules.DamageBarricade(hp));
+        Assert.IsTrue(CoopRules.CanRepairBarricade(0, 60, true));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(0, 59, true));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(0, 60, false));
+        Assert.IsFalse(CoopRules.CanRepairBarricade(3, 60, true));
+    }
 }

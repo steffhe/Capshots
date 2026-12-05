@@ -186,10 +186,231 @@ public partial class Manager
         UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
+        UpdateFacilityNavigation();
         UpdateReviveHum();
         UpdatePaBanner();
         LayoutCoopColumn();
     }
+
+    #region Facility map and optional objective guidance
+
+    private readonly List<OfficeMapData.Zone> facilityZones = new List<OfficeMapData.Zone>();
+    private readonly List<Image> facilityDoorMarks = new List<Image>();
+    private readonly List<Text> facilityDoorLabels = new List<Text>();
+    private readonly List<Image> facilityZoneMarks = new List<Image>();
+    private readonly List<Text> facilityZoneLabels = new List<Text>();
+    private readonly List<Image> facilityEntranceMarks = new List<Image>();
+    private readonly Image[] facilitySquadMarks = new Image[WaveRules.MaxSurvivors];
+    private MenuDialog facilityDialog;
+    private RectTransform facilityMapRect;
+    private Bounds facilityBounds;
+    private Text facilityMapStatus;
+    private Image facilityObjectiveDot;
+    private bool trackFacilityObjective;
+    private RectTransform facilityWaypoint;
+    private Image facilityWaypointArrow;
+    private Text facilityWaypointText;
+    private float facilityNextRefresh;
+
+    public bool CanOpenFacilityMap => IsCoop && Object != null && Object.IsValid && State == GameState.Playing
+        && HasReactorPowerSystem && facilityZones.Count > 0;
+
+    internal void SetFacilityZones(List<OfficeMapData.Zone> zones)
+    {
+        facilityZones.Clear();
+        facilityZones.AddRange(zones);
+        if (facilityZones.Count == 0) return;
+        facilityBounds = facilityZones[0].bounds;
+        foreach (var zone in facilityZones) facilityBounds.Encapsulate(zone.bounds);
+    }
+
+    private Vector2 FacilityPoint(Vector3 world)
+    {
+        Vector3 min = facilityBounds.min, size = facilityBounds.size;
+        Vector2 area = facilityMapRect.sizeDelta;
+        return new Vector2((Mathf.Clamp01((world.x - min.x) / Mathf.Max(1f, size.x)) - 0.5f) * area.x,
+            (Mathf.Clamp01((world.z - min.z) / Mathf.Max(1f, size.z)) - 0.5f) * area.y);
+    }
+
+    private Image FacilityDot(string name, Color color, float size)
+    {
+        Image dot = UITheme.NewImage(name, facilityMapRect, color, size * 0.5f);
+        UITheme.Place(dot.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size);
+        dot.raycastTarget = false;
+        return dot;
+    }
+
+    public void OpenFacilityMap()
+    {
+        if (!CanOpenFacilityMap || facilityDialog != null || MenuDialog.IsOpen) return;
+        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "FACILITY NETWORK  /  TOP-DOWN SCHEMATIC", trackFacilityObjective ? "STOP TRACKING" : "TRACK OBJECTIVE",
+            UITheme.ButtonStyle.Primary, () => { trackFacilityObjective = !trackFacilityObjective; }, "CLOSE", null, 850f);
+        facilityMapRect = UITheme.NewImage("Facility map", facilityDialog.Content, UITheme.HudSurface, 6f).rectTransform;
+        UITheme.Size(facilityMapRect, 365f);
+        // A centered drawing surface of known aspect and dimensions, independent of layout rebuild timing.
+        RectTransform drawing = UITheme.NewRect("Facility drawing", facilityMapRect);
+        float ratio = facilityBounds.size.x / Mathf.Max(1f, facilityBounds.size.z);
+        float height = Mathf.Min(345f, 730f / Mathf.Max(0.1f, ratio));
+        UITheme.Place(drawing, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(height * ratio, height));
+        facilityMapRect = drawing;
+        facilityZoneMarks.Clear(); facilityZoneLabels.Clear(); facilityDoorMarks.Clear(); facilityDoorLabels.Clear(); facilityEntranceMarks.Clear();
+        foreach (var zone in facilityZones)
+        {
+            Image region = UITheme.NewImage(zone.name, drawing, new Color(0.16f, 0.28f, 0.36f, 0.9f), 3f);
+            Vector2 p = FacilityPoint(zone.bounds.center);
+            Vector2 size = new Vector2(Mathf.Max(12f, zone.bounds.size.x / Mathf.Max(1f, facilityBounds.size.x) * drawing.sizeDelta.x - 3f),
+                Mathf.Max(12f, zone.bounds.size.z / Mathf.Max(1f, facilityBounds.size.z) * drawing.sizeDelta.y - 3f));
+            UITheme.Place(region.rectTransform, new Vector2(0.5f, 0.5f), p, size);
+            region.raycastTarget = false;
+            Text name = UITheme.CreateHudLabel(region.rectTransform, "Area", zone.name.ToUpperInvariant(), 12, UITheme.HudText, TextAnchor.MiddleCenter);
+            name.resizeTextForBestFit = true; name.resizeTextMinSize = 8; name.resizeTextMaxSize = 12;
+            UITheme.Stretch(name.rectTransform); name.raycastTarget = false;
+            facilityZoneMarks.Add(region); facilityZoneLabels.Add(name);
+        }
+        foreach (var door in coopDoors)
+        {
+            Image dot = FacilityDot("Door", UITheme.Warning, 9f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(door.bounds.center);
+            facilityDoorMarks.Add(dot);
+            Text cost = UITheme.CreateHudLabel(drawing, "Door cost", "", 10, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(cost.rectTransform, new Vector2(0.5f, 0.5f), dot.rectTransform.anchoredPosition + Vector2.up * 10f, new Vector2(48f, 16f));
+            cost.raycastTarget = false; facilityDoorLabels.Add(cost);
+        }
+        foreach (var station in coopStations)
+        {
+            Image dot = FacilityDot("Modification station", new Color(0.7f, 0.45f, 1f), 6f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(station.position);
+        }
+        foreach (Vector3 workshop in coopWorkshops)
+        {
+            Image dot = FacilityDot("Workshop", new Color(0.7f, 0.45f, 1f), 6f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(workshop);
+        }
+        for (int i = 0; i < coopInfectedSpawns.Count && i < CoopRules.MaxBreachEntrances; i++)
+        {
+            Image dot = FacilityDot("Entrance", UITheme.Danger, 5f);
+            dot.rectTransform.anchoredPosition = FacilityPoint(coopInfectedSpawns[i].point.position);
+            facilityEntranceMarks.Add(dot);
+        }
+        for (int i = 0; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i] = FacilityDot("Squad", UITheme.HudAccent, 10f);
+        facilityObjectiveDot = FacilityDot("Objective", UITheme.Warning, 14f);
+        facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
+        facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.NewLabel(facilityDialog.Content, "AMBER: LOCK / OBJECTIVE   ·   PURPLE: STATION   ·   CYAN: SQUAD   ·   RED: ENTRANCE", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        RefreshFacilityMap();
+    }
+
+    // Guidance is optional and local. Quest discovery remains unchanged until the player enables tracking.
+    private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
+    {
+        target = default; label = "";
+        if (!HasQuest) return false;
+        switch (CurrentQuestStep)
+        {
+            case QuestStep.RestorePower:
+                if (ReactorFault > 0 && ReactorFault <= coopCoolingTerminals.Count)
+                { target = coopCoolingTerminals[ReactorFault - 1]; label = "RESTART COOLANT"; return true; }
+                for (int i = 0; i < coopCoolingTerminals.Count; i++)
+                    if ((CoolingTerminalsActivated & (1 << i)) == 0) { target = coopCoolingTerminals[i]; label = "COOLANT TERMINAL"; return true; }
+                if (coopPowerConsole.HasValue) { target = coopPowerConsole.Value; label = "REACTOR CONSOLE"; return true; }
+                return false;
+            case QuestStep.RecoverLogs:
+                return NearestFacilityQuestPoint(questLogPoints, QuestLogs, from, "RESEARCH LOG", out target, out label);
+            case QuestStep.CollectCores:
+                if (!QuestCoreDropped) { label = "ELIMINATE SPECIAL INFECTED"; return false; }
+                target = QuestCorePosition; label = "CORRUPTED CORE"; return true;
+            case QuestStep.Calibrate:
+                return NearestFacilityQuestPoint(questCalibrationPoints, QuestCalibrated, from, "CALIBRATION TERMINAL", out target, out label);
+            case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CHARGE DEVICE"; return true;
+            case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "DECODE TRANSMISSION"; return true;
+            case QuestStep.OpenVault:
+                foreach (var door in coopDoors) if (door.effect == CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id))
+                { target = door.bounds.center; label = "UNLOCK VAULT"; return true; }
+                return false;
+            case QuestStep.DefeatPatientZero:
+                target = coopArena.Value; label = "CONTAINMENT VAULT"; return true;
+            default: target = questPoints[questExtractionPoint].position; label = "EXTRACTION SHUTTLE"; return true;
+        }
+    }
+
+    private bool NearestFacilityQuestPoint(List<int> points, int mask, Vector3 from, string name, out Vector3 target, out string label)
+    {
+        target = default; label = name;
+        float best = float.MaxValue;
+        for (int i = 0; i < points.Count; i++)
+        {
+            if ((mask & (1 << i)) != 0) continue;
+            Vector3 position = questPoints[points[i]].position;
+            float distance = (position - from).sqrMagnitude;
+            if (distance >= best) continue;
+            best = distance; target = position;
+        }
+        return best < float.MaxValue;
+    }
+
+    private void RefreshFacilityMap()
+    {
+        if (facilityDialog == null || facilityMapRect == null) return;
+        for (int i = 0; i < facilityDoorMarks.Count; i++)
+        {
+            var door = coopDoors[i];
+            bool open = CoopRules.IsDoorOpen(OpenDoors, door.id);
+            facilityDoorMarks[i].color = open ? UITheme.HudAccent : UITheme.Warning;
+            facilityDoorLabels[i].text = open || !door.ForSale ? "" : Mathf.Max(0, door.cost - DoorContribution(door)).ToString();
+        }
+        for (int i = 0; i < facilityEntranceMarks.Count; i++)
+        {
+            var entry = coopInfectedSpawns[i];
+            facilityEntranceMarks[i].gameObject.SetActive(CoopRules.IsDoorOpen(OpenDoors, entry.door));
+            facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
+        }
+        int used = 0;
+        foreach (Player player in Player.All)
+        {
+            if (used >= facilitySquadMarks.Length || player == null || player.IsDead) continue;
+            Image dot = facilitySquadMarks[used++];
+            dot.gameObject.SetActive(true);
+            dot.color = player.IsDowned ? UITheme.Danger : player == Player.Local ? Color.white : UITheme.HudAccent;
+            dot.rectTransform.anchoredPosition = FacilityPoint(player.transform.position);
+        }
+        for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
+        Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
+        bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
+        facilityObjectiveDot.gameObject.SetActive(objective && (trackFacilityObjective || ExtractionStarted));
+        if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
+        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave;
+    }
+
+    private void UpdateFacilityNavigation()
+    {
+        if (facilityDialog != null && Time.unscaledTime >= facilityNextRefresh)
+        {
+            facilityNextRefresh = Time.unscaledTime + 0.25f;
+            RefreshFacilityMap();
+        }
+        Camera cam = CoopViewCamera();
+        Vector3 target = default; string label = "";
+        bool show = (trackFacilityObjective || ExtractionStarted) && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
+        if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
+        if (facilityWaypoint == null)
+        {
+            facilityWaypoint = UITheme.NewRect("Objective waypoint", coopHudLayer);
+            UITheme.Place(facilityWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 28f);
+            Image glyph = UITheme.NewImage("Objective", facilityWaypoint, UITheme.Warning, 3f);
+            UITheme.Stretch(glyph.rectTransform); glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            facilityWaypointArrow = NewMarkerArrow(facilityWaypoint); facilityWaypointArrow.color = UITheme.Warning;
+            facilityWaypointText = UITheme.CreateHudLabel(facilityWaypoint, "Objective", "", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
+            UITheme.Place(facilityWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -24f), new Vector2(240f, 34f));
+            UITheme.AddCombatOutline(facilityWaypointText);
+        }
+        facilityWaypoint.gameObject.SetActive(true);
+        PlaceMarker(coopHudLayer, facilityWaypoint, facilityWaypointArrow, cam, target + Vector3.up, 90f, 28f);
+        float dy = target.y - cam.transform.position.y;
+        string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
+        facilityWaypointText.text = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
+    }
+
+    #endregion
 
     #region Downed squadmates
 
