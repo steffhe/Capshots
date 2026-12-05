@@ -449,9 +449,10 @@ public partial class Manager
             int cost = StationRules.Cost(mods, kind);
             if (level >= definition.MaxLevel) return $"{definition.Name}  ·  FULLY INSTALLED";
             if (definition.NeedsPower && !powered) return $"{definition.Name}  ·  RESTORE REACTOR POWER";
-            if (scrap < cost) return $"{definition.Name} {level + 1}/{definition.MaxLevel}  ·  {cost} SCRAP NEEDED";
+            string upgrade = $"{definition.Name}  {level} → {level + 1}/{definition.MaxLevel}";
+            if (scrap < cost) return $"{upgrade}  ·  {cost} SCRAP NEEDED";
             promptStationReady = true;
-            return $"{InteractKey()}  INSTALL {definition.Name} {level + 1}/{definition.MaxLevel}  ·  {cost} SCRAP";
+            return $"{InteractKey()}  {upgrade}  ·  {cost} SCRAP\n{definition.Description}";
         }
 
         float reach = StationRules.TrapReach;
@@ -485,7 +486,8 @@ public partial class Manager
             {
                 ModDefinition definition = StationRules.Definition(promptStation.kind);
                 int mods = Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Mods : 0;
-                return $"INSTALL {definition.Name}  ·  {StationRules.Cost(mods, promptStation.kind)} SCRAP";
+                int level = StationRules.Level(mods, promptStation.kind);
+                return $"INSTALL {definition.Name} {level} → {level + 1}/{definition.MaxLevel}  ·  {StationRules.Cost(mods, promptStation.kind)} SCRAP";
             }
             if (promptTrap != null && promptTrapReady) return $"ACTIVATE ARC TRAP  ·  {StationRules.TrapCost} SCRAP";
             return null;
