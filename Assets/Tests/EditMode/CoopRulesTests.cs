@@ -646,6 +646,30 @@ public class CoopRulesTests
         Assert.AreEqual(0f, EncounterReliability.TimerRemaining(true, 1f, 3f));
     }
     [Test]
+    public void ContainmentBest_IsSeparateFromGeneralRecordsAndDifficulty()
+    {
+        var records = new OutbreakRecords();
+        records.ClearWave(CoopDifficulty.Hard, false, 30);
+        records.RecordContainmentWave(CoopDifficulty.Hard, false, 17);
+        records.RecordContainmentWave(CoopDifficulty.Hard, false, 12);
+        records.RecordContainmentWave(CoopDifficulty.Normal, true, 25);
+        Assert.AreEqual(17, records.ContainmentBest(CoopDifficulty.Hard, false));
+        Assert.AreEqual(0, records.ContainmentBest(CoopDifficulty.Normal, false));
+        Assert.AreEqual(25, records.ContainmentBest(CoopDifficulty.Hard, true));
+        Assert.AreEqual(30, records.Best(CoopDifficulty.Hard, false));
+    }
+
+    [Test]
+    public void EndlessWavePastBudgetLimitStillBuildsDeterministicBossWave()
+    {
+        int wave = WaveRules.MaxWave + 1;
+        var composition = InfectedRules.BuildWave(wave, 1, CoopDifficulty.Normal, true, WaveModifier.None, 123);
+        Assert.IsNotEmpty(composition);
+        Assert.AreEqual(InfectedKind.PatientZero, composition[0]);
+        CollectionAssert.AreEqual(composition, InfectedRules.BuildWave(wave, 1, CoopDifficulty.Normal, true, WaveModifier.None, 123));
+    }
+
+    [Test]
     public void RunReceiptsAreIdempotentAndIndependentAcrossRuns()
     {
         var records = new OutbreakRecords();

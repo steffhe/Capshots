@@ -106,8 +106,7 @@ public partial class Manager
     }
 
     // Outbreak shares rewards and the footer, but does not rank squadmates competitively.
-    private int DebriefClearedWaves => FacilityBalanceEnabled ? ContainmentClearedWave
-        : Mathf.Max(0, recordedCoopWave);
+    private int DebriefClearedWaves => Mathf.Max(0, ContainmentClearedWave);
 
     private void BuildCoopDebrief(RectTransform performance, List<PlayerInfo> squad, PlayerInfo local, int me)
     {
@@ -181,7 +180,8 @@ public partial class Manager
             DebriefLine(mission, 2, "OUTCOME", OutbreakPhase == CoopPhase.Victory ? "SURVIVED" : "OVERRUN", OutbreakPhase == CoopPhase.Victory);
             if (local != null) DebriefLine(mission, 3, "UNSPENT SCRAP", local.scrap.ToString(), false);
         }
-        int best = Profile.outbreak.Best(OutbreakDifficulty, OutbreakEndless);
+        int best = FacilityBalanceEnabled ? Profile.outbreak.ContainmentBest(OutbreakDifficulty, OutbreakEndless)
+            : Profile.outbreak.Best(OutbreakDifficulty, OutbreakEndless);
         DebriefLine(mission, 7, "PERSONAL BEST", $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
     }
 

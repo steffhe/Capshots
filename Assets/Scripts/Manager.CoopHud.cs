@@ -47,6 +47,7 @@ public partial class Manager
     private CoopPhase presentedPhase;
     private QuestStep presentedQuestStep;
     private int presentedWave, lastCountdownSecond = -1;
+    private bool presentedReactor;
     private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
@@ -209,6 +210,7 @@ public partial class Manager
         if (!show)
         {
             if (runJournal != null) runJournal.Close();
+            if (facilityDialog != null) facilityDialog.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
             if (bossIntro != null) bossIntro.gameObject.SetActive(false);
             if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
@@ -891,7 +893,11 @@ public partial class Manager
                 lastCountdownSecond = -1;
                 if (phase == CoopPhase.Preparing && !extraction)
                 {
-                    if (wave > 0)
+                    if (presentedReactor)
+                        ShowEncounterIntro("REACTOR / RECOVERY", PowerRestored ? "REACTOR ONLINE" : "ASSAULT ENDED",
+                            PowerRestored ? "POWERED ROUTES AND EQUIPMENT AVAILABLE" : "REGROUP AND RETRY THE REACTOR CONSOLE",
+                            PowerRestored ? UITheme.HudAccent : UITheme.Warning, 3f, 2);
+                    else if (wave > 0)
                         ShowEncounterIntro("OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
                             "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE", UITheme.HudAccent, 3f, 1, GameSfx.TeamCapture);
                     else
@@ -947,6 +953,7 @@ public partial class Manager
         presentedPhase = phase; presentedWave = wave;
         presentedQuest = quest; presentedQuestStep = step;
         presentedExtraction = extraction; presentedTravel = travel;
+        presentedReactor = DedicatedReactor;
         if (paused) lastCountdownSecond = -1;
     }
 

@@ -73,7 +73,8 @@ public partial class Manager
         if (chosen.Count > 0) RPC_Awards(MatchAwards.Pack(chosen));
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    // Six awards with long UTF-8 names can exceed Fusion's ordinary 512-byte RPC budget.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.ReliableLargeData, TickAligned = false)]
     private void RPC_Awards(string packed)
     {
         awards = MatchAwards.Unpack(packed);

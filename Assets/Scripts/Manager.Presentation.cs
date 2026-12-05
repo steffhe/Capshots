@@ -548,7 +548,8 @@ public partial class Manager
             {
                 title = "RUN COMPLETE";
                 color = win;
-                subtitle = $"SURVIVED {DebriefClearedWaves} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
+                int best = FacilityBalanceEnabled ? Profile.outbreak.ContainmentBest(OutbreakDifficulty, true) : Profile.outbreak.bestEndlessWave;
+                subtitle = $"SURVIVED {DebriefClearedWaves} WAVES  ·  BEST {best}";
                 return;
             }
             subtitle = won ? $"SURVIVAL COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED"

@@ -633,7 +633,8 @@ public static class InfectedRules
     public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
         WaveModifier modifier = WaveModifier.None, int runSeed = 0, WaveEncounter encounter = WaveEncounter.None)
     {
-        int remaining = WaveRules.Budget(wave, survivors);
+        // Endless continues beyond the validated budget curve; keep the true wave for boss cadence and seed.
+        int remaining = WaveRules.Budget(Math.Min(wave, WaveRules.MaxWave), survivors);
         float budget = DifficultyFor(difficulty).budget * ModifierBudget(modifier);
         if (budget != 1f) remaining = Math.Max(1, (int)Math.Ceiling(remaining * budget));
 
