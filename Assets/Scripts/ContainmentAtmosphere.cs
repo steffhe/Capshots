@@ -88,13 +88,13 @@ public class ContainmentAtmosphere : MonoBehaviour
         Camera view = Camera.main;
         int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
         bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
-        Blend(zone, powered, stage, blackout);
+        Blend(zone, powered, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
         Animate(powered);
         PlayAmbience(zone, powered);
         if (coop) Announce(manager, powered);
     }
 
-    private void Blend(int zone, bool powered, int stage, bool blackout)
+    private void Blend(int zone, bool powered, int stage, bool blackout, bool evacuating, bool reactor)
     {
         Color sky, equator, ground, fog;
         float density;
@@ -119,6 +119,22 @@ public class ContainmentAtmosphere : MonoBehaviour
             equator = Color.Lerp(equator, emergency * 0.8f, 0.65f);
             ground = Color.Lerp(ground, emergency * 0.55f, 0.65f);
             fog = Color.Lerp(fog, emergency, 0.4f);
+        }
+        if (evacuating || reactor)
+        {
+            Color alarm = new Color(0.48f, 0.16f, 0.10f);
+            float amount = evacuating ? 0.35f : zones.Count > 0 && zone >= 0 && zones[zone].sound == "reactor" ? 0.24f : 0f;
+            sky = Color.Lerp(sky, alarm, amount); equator = Color.Lerp(equator, alarm * 0.75f, amount);
+            ground = Color.Lerp(ground, alarm * 0.45f, amount); fog = Color.Lerp(fog, alarm, amount * 0.6f);
+        }
+        // A single, slow startup bloom rather than flickering or camera flashes.
+        float startup = powered ? AtmosphereRules.StartupGlow(Time.time - poweredAt) : 0f;
+        if (startup > 0f)
+        {
+            Color restored = new Color(0.58f, 0.76f, 0.83f);
+            sky = Color.Lerp(sky, restored, 0.18f * startup);
+            equator = Color.Lerp(equator, restored * 0.75f, 0.15f * startup);
+            ground = Color.Lerp(ground, restored * 0.45f, 0.12f * startup);
         }
         float k = 1f - Mathf.Exp(-Time.deltaTime * BlendRate);
         RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, sky, k);
@@ -191,6 +207,8 @@ public class ContainmentAtmosphere : MonoBehaviour
         int next = wave + 1;
         string message = AtmosphereRules.PaMessage(next, powered, AtmosphereRules.InfectionStage(next),
             manager.OutbreakHasFinalWave ? manager.OutbreakFinalWave : 0, WaveRules.BossInterval);
+        if (InfectedRules.IsBossWave(next) && !(manager.OutbreakHasFinalWave && next == manager.OutbreakFinalWave))
+            message = AtmosphereRules.BossWarning(InfectedRules.BossVariantFor(next, manager.OutbreakFinalWave == WaveRules.FacilityFinalWave, false));
         GameSfx.Play2D(GameSfx.PaChime, 0.45f);
         manager.ShowFacilityPa(message);
     }

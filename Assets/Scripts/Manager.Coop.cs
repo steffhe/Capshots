@@ -29,6 +29,8 @@ public partial class Manager
     [Networked] public int FacilityFund { get; private set; }
     [Networked] private int FacilityFundedThroughWave { get; set; }
     [Networked] private NetworkBool FacilityFundInitialized { get; set; }
+    public bool FacilityEvacuating => Object != null && Object.IsValid && IsCoop && ExtractionStarted;
+    public bool FacilityReactorRunning => Object != null && Object.IsValid && IsCoop && ReactorAssaultActive;
     private bool FacilityBalanceEnabled => HasReactorPowerSystem && HasQuest;
     private int CoopActiveLimit => FacilityBalanceEnabled ? FacilityBalance.ActiveLimit(InfectedRules.MaxActive(OutbreakDifficulty), CoopSquadSize) : InfectedRules.MaxActive(OutbreakDifficulty);
 
@@ -572,6 +574,8 @@ public partial class Manager
         announcedCoopWave = OutbreakWave;
         if (OutbreakPhase == CoopPhase.WaveActive)
         {
+            if (FacilityBalanceEnabled && !ExtractionStarted && (CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave)))
+                ShowBossIntro(CoopQuestWave ? BossVariant.PatientZero : OutbreakBossVariant, CoopQuestWave);
             if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
             else if (OutbreakEncounter != WaveEncounter.None) ShowMessage($"WAVE {OutbreakWave} / {InfectedRules.EncounterName(OutbreakEncounter)} / {InfectedRules.EncounterBlurb(OutbreakEncounter)}", PopupQueue.Kind.Urgent);
             else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)

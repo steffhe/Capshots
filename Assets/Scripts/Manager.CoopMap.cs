@@ -57,6 +57,9 @@ public struct CoopMapSpawn
     public int door;
     public Transform leaf;
     public Vector3 leafRest;
+    public Vector3 leafTravel;
+    public FacilityEntrance entrance;
+    public GameObject breachCore;
     public GameObject warning;
     public GameObject[] bars;
 }
@@ -530,7 +533,7 @@ public partial class Manager
         var entry = coopInfectedSpawns[index];
         entranceFlashUntil[index] = Time.unscaledTime + 0.85f;
         if (opened) entranceOpenUntil[index] = Time.unscaledTime + 0.65f;
-        if (entry.point != null) GameSfx.PlayAt(opened ? GameSfx.DoorOpen : GameSfx.ArcZap, entry.point.position, 0.45f, 24f);
+        if (entry.point != null) GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
     }
 
     private void UpdateBreachEntrances()
@@ -542,8 +545,9 @@ public partial class Manager
             var entry = coopInfectedSpawns[i];
             if (entry.leaf == null) continue;
             bool accessible = CoopRules.IsDoorOpen(OpenDoors, entry.door);
-            float target = accessible && now < entranceOpenUntil[i] ? 0.9f : 0f;
-            Vector3 wanted = entry.leafRest + Vector3.right * target;
+            bool opened = accessible && now < entranceOpenUntil[i];
+            Vector3 wanted = entry.leafRest + (opened ? entry.leafTravel : Vector3.zero);
+            if (entry.breachCore != null && entry.breachCore.activeSelf != opened) entry.breachCore.SetActive(opened);
             entry.leaf.localPosition = Vector3.MoveTowards(entry.leaf.localPosition, wanted, Time.unscaledDeltaTime * 5f);
             if (entry.warning != null) entry.warning.SetActive(accessible && now < entranceFlashUntil[i]);
             for (int j = 0; j < entry.bars.Length; j++) entry.bars[j].SetActive(accessible && j < BarricadeIntegrity[i]);
@@ -897,7 +901,9 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ReactorPowerRestored()
     {
-        GameSfx.Play2D(GameSfx.PowerRestored, 0.65f);
+        GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
+        if (coopPowerConsole.HasValue) GameSfx.PlayAt(GameSfx.ReactorStartup, coopPowerConsole.Value, 0.65f, 48f);
+        ShowFacilityPa("REACTOR SYNCHRONIZED / MAIN POWER RESTORED / FACILITY SYSTEMS ONLINE");
         ShowMessage("WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);
         ShowMessage($"REACTOR POWER RESTORED  /  +{CoopRules.PowerRestoredScrap} SCRAP  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER  /  LAUNCH PADS ONLINE",
             PopupQueue.Kind.Urgent);

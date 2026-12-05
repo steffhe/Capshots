@@ -348,6 +348,26 @@ public static class GameSfx
         float rumble = f.Band(n, 0.02f, 0.004f) * 9f * Mathf.Clamp01((t - 0.15f) / 0.2f) * Mathf.Clamp01((1.3f - t) / 0.35f);
         return clunk + hiss + rumble + Tone(t, 55f + 10f * t) * 0.25f * Mathf.Clamp01((t - 0.15f) / 0.2f) * Mathf.Clamp01((1.3f - t) / 0.4f);
     });
+    private static AudioClip ventBreach, podBreach, fabricatorBreach, bossAlarm, reactorStartup;
+    public static AudioClip Breach(FacilityEntrance entrance)
+    {
+        switch (entrance)
+        {
+            case FacilityEntrance.Vent:
+                return ventBreach ??= MakeNoisy("Vent breach", 0.48f, 113, (t, n, f) => Thump(t, 0f, 0.7f) + f.Band(n, 0.2f, 0.025f) * 3f * Decay(t, 8f));
+            case FacilityEntrance.Pod:
+                return podBreach ??= MakeNoisy("Pod pressure release", 0.65f, 127, (t, n, f) => f.Band(n, 0.3f, 0.035f) * 3f * Mathf.Clamp01(t * 25f) * Decay(t, 6f) + Tone(t, 330f) * Decay(t, 12f) * 0.25f);
+            case FacilityEntrance.Fabricator:
+                return fabricatorBreach ??= Make("Fabricator launch", 0.55f, t => Thump(t, 0f, 0.7f) + Buzz(t, 90f + 160f * t, 0.35f) * Decay(t, 5f) * 0.5f + Note(t, 0.18f, 660f, 12f));
+            default: return DoorOpen;
+        }
+    }
+    public static AudioClip BossAlarm => bossAlarm ??= Make("Boss alarm", 1.6f, t =>
+        BuzzNote(t, 0f, 110f, 2f) * 0.7f + BuzzNote(t, 0.36f, 82.5f, 2f) * 0.6f + Note(t, 0.8f, 220f, 4f));
+    public static AudioClip ReactorStartup => reactorStartup ??= Make("Reactor startup", 2.8f, t =>
+        (Buzz(t, 55f + 55f * Mathf.Clamp01(t / 2f), 0.35f) * 0.5f + Tone(t, 110f) * 0.2f)
+        * Mathf.Clamp01(t / 0.7f) * Mathf.Clamp01((2.8f - t) / 0.5f) + Note(t, 1.4f, 440f, 4f) + Note(t, 1.8f, 660f, 4f));
+
     // Power back on: a hum rising to pitch, then two bright notes
     public static AudioClip PowerRestored => powerRestored ??= Make("Power Restored", 1.4f, t =>
     {

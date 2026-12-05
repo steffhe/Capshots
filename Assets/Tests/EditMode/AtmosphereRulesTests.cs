@@ -88,4 +88,28 @@ public class AtmosphereRulesTests
         Assert.AreNotEqual(AtmosphereRules.PaMessage(2, false, 0, 20, 5), AtmosphereRules.PaMessage(2, true, 0, 20, 5));
         Assert.IsFalse(string.IsNullOrEmpty(AtmosphereRules.PaMessage(0, false, 0, 20, 5)));
     }
+    [Test]
+    public void FacilityPresentationMoodPrioritizesEvacuationAndCriticalCombat()
+    {
+        Assert.AreEqual(FacilityMood.Quiet, AtmosphereRules.Mood(false, true, false, false, false));
+        Assert.AreEqual(FacilityMood.Combat, AtmosphereRules.Mood(true, false, false, false, false));
+        Assert.AreEqual(FacilityMood.Critical, AtmosphereRules.Mood(true, true, false, false, false));
+        Assert.AreEqual(FacilityMood.Critical, AtmosphereRules.Mood(true, false, true, false, false));
+        Assert.AreEqual(FacilityMood.Critical, AtmosphereRules.Mood(true, false, false, false, true));
+        Assert.AreEqual(FacilityMood.Evacuation, AtmosphereRules.Mood(false, false, false, true, false));
+    }
+
+    [Test]
+    public void FacilityEntranceStylesAndStartupEnvelopeAreStable()
+    {
+        Assert.AreEqual(FacilityEntrance.Vent, AtmosphereRules.Entrance(1));
+        Assert.AreEqual(FacilityEntrance.Pod, AtmosphereRules.Entrance(4));
+        Assert.AreEqual(FacilityEntrance.Fabricator, AtmosphereRules.Entrance(5));
+        Assert.AreEqual(FacilityEntrance.Hatch, AtmosphereRules.Entrance(0));
+        Assert.AreEqual(0f, AtmosphereRules.StartupGlow(0f));
+        Assert.Greater(AtmosphereRules.StartupGlow(0.6f), 0.9f);
+        Assert.AreEqual(0f, AtmosphereRules.StartupGlow(4f));
+        StringAssert.Contains("WARDEN", AtmosphereRules.BossWarning(BossVariant.Warden));
+        StringAssert.Contains("CAPSHOT", AtmosphereRules.BossTactic(BossVariant.PatientZero));
+    }
 }

@@ -65,6 +65,14 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Audio & Visual Polish
+
+Containment has adaptive music through the existing MatchMusic crossfade and volume settings: two original, incrementally generated preparation/combat loops, and the existing tension track at different levels for critical encounters and evacuation. Existing multiplayer and result music selection remains intact. Reactor combat and evacuation blend toward emergency lighting without rapid flashes; restored power adds a brief ambient startup transition, localized startup cue and PA announcement. The preparation PA identifies the upcoming miniboss correctly.
+
+Existing spawn markers have low-profile service hatch, vent, containment pod and fabricator cover variants by door/area, with distinct synthesized breach sounds, moving covers and exposed-core lights. Barricade integrity and spawn positions are unchanged. Utilities have world identification plaques, visible active-field radius rings, repair cross, decoy emitter, turret aim/recoil and crusher ram motion. Reduced Motion disables decorative utility and HUD animation; no new physics blockers or network state are introduced.
+
+Boss waves present a brief non-blocking title card with variant colour, name, tactical hint and synthesized alarm. The existing boss bar adopts the matching accent; no forced camera or gameplay pause. Added pure presentation rule tests. Visuals and mix levels are provisional until Windows/WebGL/Android playtests, particularly ring readability on uneven terrain and console placement.
+
 ### Containment 09: Balance & Progression
 
 Containment uses runtime effective door prices (authored map geometry and legacy prices remain intact): 400 for Engineering/Crew, 600 Hub, 800 Labs/Reactor, 1,000 Biodome/Cargo, 1,200 Observatory side entrances, 1,500 Vault and 300/300/400 for powered shortcuts. Both in-world signs and purchase state use the same effective cost. The team starts with 200 dedicated Facility Fund scrap; clearing ordinary waves grants 125–300 based on wave, capped at 1,800 stored. Door purchases spend this pool before living bot wallets and the initiating human's personal scrap. The fund cannot buy upgrades or utilities, and duplicate wave grants are prevented across migration. Bots reserve 250 scrap before power, 150 after power while non-Vault routes remain locked, and can use their purchased stat upgrades.

@@ -419,7 +419,7 @@ public class SettingsMenu : MenuPanel
         volumeSlider = SliderSetting(page, "MASTER VOLUME", null, 0f, 1f, false, GameSettings.Volume, Percent, v => GameSettings.Volume = v);
         effectsSlider = SliderSetting(page, "SOUND EFFECTS", null, 0f, 1f, false, GameSettings.EffectsVolume, Percent, v => GameSettings.EffectsVolume = v);
         // The menu's music and the end of a match's
-        musicSlider = SliderSetting(page, "MUSIC", "Menu and end of match music", 0f, 1f, false, GameSettings.MusicVolume, Percent, v => GameSettings.MusicVolume = v);
+        musicSlider = SliderSetting(page, "MUSIC", "Menu, match and Outbreak music", 0f, 1f, false, GameSettings.MusicVolume, Percent, v => GameSettings.MusicVolume = v);
 
         Section(page, "VIDEO");
         qualityButton = SelectorSetting(page, "GRAPHICS QUALITY", null, () =>

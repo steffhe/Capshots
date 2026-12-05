@@ -14,6 +14,9 @@ public enum KineticMotion { Spin, Swing, Bob }
 // power is restored, then running smoothly
 public enum KineticPower { Always, Powered, Faulty }
 
+public enum FacilityEntrance { Hatch, Vent, Pod, Fabricator }
+public enum FacilityMood { Quiet, Combat, Critical, Evacuation }
+
 public static class AtmosphereRules
 {
     // Waves per infection stage: the facility (20 waves) shows more corruption after each of its first
@@ -27,6 +30,46 @@ public static class AtmosphereRules
 
     public static readonly Color EmergencyTint = new Color(0.62f, 0.2f, 0.18f);
     public static readonly Color CorruptionTint = new Color(0.6f, 0.2f, 0.48f);
+
+    public static FacilityEntrance Entrance(int door)
+    {
+        switch (door)
+        {
+            case 1: case 2: case 10: case 11: return FacilityEntrance.Vent;
+            case 4: case 6: case 9: return FacilityEntrance.Pod;
+            case 5: case 7: return FacilityEntrance.Fabricator;
+            default: return FacilityEntrance.Hatch;
+        }
+    }
+
+    public static FacilityMood Mood(bool active, bool boss, bool reactor, bool extracting, bool special)
+    {
+        if (extracting) return FacilityMood.Evacuation;
+        if (active && (boss || reactor || special)) return FacilityMood.Critical;
+        return active ? FacilityMood.Combat : FacilityMood.Quiet;
+    }
+
+    public static Color BossAccent(BossVariant variant) => variant switch
+    {
+        BossVariant.Warden => new Color(1f, 0.36f, 0.22f),
+        BossVariant.Overseer => new Color(0.25f, 0.8f, 1f),
+        BossVariant.HiveMind => new Color(0.35f, 1f, 0.55f),
+        _ => new Color(0.84f, 0.49f, 1f)
+    };
+
+    public static string BossTactic(BossVariant variant) => variant switch
+    {
+        BossVariant.Warden => "BREAK ARMOR  /  KEEP CLEAR OF SHOCKWAVES",
+        BossVariant.Overseer => "DODGE ENERGY STRIKES  /  USE COVER",
+        BossVariant.HiveMind => "ELIMINATE SHIELDED ESCORTS  /  CONTROL THE HORDE",
+        _ => "BREAK ARMOR  /  DESTROY NODES  /  FINISH WITH A CAPSHOT"
+    };
+
+    public static float StartupGlow(float secondsSincePower) =>
+        Mathf.Clamp01(secondsSincePower / 0.6f) * Mathf.Clamp01((4f - secondsSincePower) / 2.8f);
+
+    public static string BossWarning(BossVariant variant) =>
+        InfectedRules.BossName(variant) + " SIGNAL DETECTED. BRACE.";
 
     public static int InfectionStage(int wave) => Mathf.Clamp(wave / InfectionStageWaves, 0, MaxInfectionStage);
 

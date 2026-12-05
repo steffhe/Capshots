@@ -31,6 +31,12 @@ public partial class Manager
     private RectTransform coopHudLayer;
     private RectTransform bossBar;
     private RectTransform bossFill;
+    private Image bossFillImage;
+    private RectTransform bossIntro;
+    private CanvasGroup bossIntroGroup;
+    private Text bossIntroTitle, bossIntroSubtitle, bossIntroKicker;
+    private float bossIntroAt = -100f;
+    private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
     private readonly List<PlayerRef> teammates = new List<PlayerRef>();
@@ -144,6 +150,12 @@ public partial class Manager
             y = Mathf.Max(y, bottom + UITheme.AnnounceRowGap);
         }
         bool any = false;
+        if (bossIntro != null && bossIntro.gameObject.activeSelf)
+        {
+            bossIntro.anchoredPosition = new Vector2(0f, -y);
+            y += BossIntroHeight + UITheme.AnnounceRowGap;
+            any = true;
+        }
         if (bossBar.gameObject.activeSelf)
         {
             bossBar.anchoredPosition = new Vector2(0f, -y);
@@ -183,6 +195,7 @@ public partial class Manager
             return;
         }
         UpdateBossBar();
+        UpdateBossIntro();
         UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
@@ -613,6 +626,7 @@ public partial class Manager
         UITheme.Place(track.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.HudPadding + 26f)), new Vector2(inner, UITheme.HudBarHeight));
         Image fill = UITheme.NewImage("Fill", track.rectTransform, UITheme.Danger, UITheme.HudMeterRadius);
         bossFill = fill.rectTransform;
+        bossFillImage = fill;
         bossFill.anchorMin = Vector2.zero;
         bossFill.anchorMax = Vector2.one;
         bossFill.offsetMin = bossFill.offsetMax = Vector2.zero;
@@ -654,6 +668,56 @@ public partial class Manager
         return true;
     }
 
+    // Brief cinematic title card; gameplay, input and the player's camera remain uninterrupted.
+    private void ShowBossIntro(BossVariant variant, bool quest)
+    {
+        if (coopHudLayer == null && !BuildCoopHud()) return;
+        if (bossIntro == null)
+        {
+            bossIntro = UITheme.NewAnnounceCard("Boss introduction", coopHudLayer, UITheme.Warning).rectTransform;
+            UITheme.Place(bossIntro, new Vector2(0.5f, 1f), new Vector2(0f, -CoopColumnTop), new Vector2(760f, BossIntroHeight));
+            bossIntro.pivot = new Vector2(0.5f, 1f);
+            bossIntroGroup = bossIntro.gameObject.AddComponent<CanvasGroup>();
+            bossIntroGroup.blocksRaycasts = false; bossIntroGroup.interactable = false;
+            bossIntroKicker = UITheme.CreateHudLabel(bossIntro, "Kicker", "", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
+            UITheme.SetFont(bossIntroKicker, UITheme.FontRole.Data);
+            UITheme.Place(bossIntroKicker.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -9f), new Vector2(710f, 19f));
+            bossIntroTitle = UITheme.CreateHudLabel(bossIntro, "Name", "", UITheme.HudClockSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.SetFont(bossIntroTitle, UITheme.FontRole.Display);
+            UITheme.Place(bossIntroTitle.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(710f, 41f));
+            FitHudText(bossIntroTitle, 18);
+            bossIntroSubtitle = UITheme.CreateHudLabel(bossIntro, "Tactic", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.Place(bossIntroSubtitle.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 9f), new Vector2(710f, 23f));
+            FitHudText(bossIntroSubtitle, 10);
+        }
+        Color accent = AtmosphereRules.BossAccent(variant);
+        bossIntroTitle.color = accent;
+        bossIntroKicker.color = accent;
+        bossIntroKicker.text = quest ? "OPERATION: PATIENT ZERO  /  FINAL ENCOUNTER" : $"CONTAINMENT ALERT  /  WAVE {OutbreakWave}";
+        bossIntroTitle.text = InfectedRules.BossName(variant);
+        bossIntroSubtitle.text = AtmosphereRules.BossTactic(variant);
+        bossIntroAt = Time.unscaledTime;
+        bossIntroGroup.alpha = 0f;
+        bossIntro.gameObject.SetActive(true);
+        GameSfx.Play2D(GameSfx.BossAlarm, 0.48f);
+        UpdateBossIntro();
+        LayoutCoopColumn();
+    }
+
+    private void UpdateBossIntro()
+    {
+        if (bossIntro == null || !bossIntro.gameObject.activeSelf) return;
+        float elapsed = Time.unscaledTime - bossIntroAt;
+        if (elapsed >= 3.5f || OutbreakPhase != CoopPhase.WaveActive)
+        {
+            bossIntro.gameObject.SetActive(false);
+            return;
+        }
+        float enter = Mathf.Clamp01(elapsed / 0.22f);
+        bossIntroGroup.alpha = enter * Mathf.Clamp01((3.5f - elapsed) / 0.5f);
+        bossIntro.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+    }
+
     private void UpdateBossBar()
     {
         InfectedDrone boss = null;
@@ -669,6 +733,9 @@ public partial class Manager
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
         bossFill.anchorMax = new Vector2(fraction, 1f);
+        Color accent = AtmosphereRules.BossAccent(boss.Variant);
+        if (bossFillImage != null) bossFillImage.color = accent;
+        bossLabel.color = accent;
         string name = boss.BossDisplayName;
         if (bossLabel.text != name) bossLabel.text = name;
         int plates = boss.ArmorPlates;

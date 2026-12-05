@@ -12,6 +12,11 @@ public partial class Manager
         public GameObject root;
         public Transform rotor;
         public Renderer light;
+        public LineRenderer field;
+        public Transform movingPart;
+        public Vector3 movingRest;
+        public float lastPulseAt;
+        public Vector3 lastDestination;
     }
     [Networked, Capacity(FacilityRules.UtilityCount)] private NetworkArray<int> FacilityActive => default;
     [Networked, Capacity(FacilityRules.UtilityCount)] private NetworkArray<int> FacilityCooldown => default;
@@ -74,25 +79,77 @@ public partial class Manager
         rotor.SetParent(root.transform, false); rotor.localPosition = Vector3.up * 1.15f;
         Part(rotor, "Frame", Vector3.zero, new Vector3(0.85f, 0.22f, 0.5f), metal);
         Renderer light = Part(rotor, "Status", Vector3.up * 0.16f, new Vector3(0.52f, 0.1f, 0.3f), DroneBody.GlowMaterial).GetComponent<Renderer>();
+        Transform movingPart = null;
         if (action == (int)FacilityUtility.Turret)
         {
-            Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal);
+            movingPart = Part(rotor, "Turret barrels", new Vector3(0f, 0f, 0.55f), new Vector3(0.3f, 0.24f, 0.85f), metal).transform;
+            Part(rotor, "Turret sight", new Vector3(0f, 0.18f, 0.5f), new Vector3(0.12f, 0.08f, 0.5f), DroneBody.GlowMaterial);
         }
         else if (action == (int)FacilityUtility.Scanner)
         {
             Part(rotor, "Scanner antenna", new Vector3(0f, 0.35f, 0f), new Vector3(1.1f, 0.1f, 0.15f), metal);
             Part(rotor, "Receiver", new Vector3(0f, 0.22f, 0f), new Vector3(0.14f, 0.5f, 0.14f), metal);
         }
-        else if (action == (int)FacilityUtility.Discharge || action == (int)FacilityUtility.Crusher)
+        else if (action == (int)FacilityUtility.Crusher)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                Part(rotor, "Crusher frame", new Vector3(side * 0.6f, 0.4f, 0f), new Vector3(0.18f, 0.9f, 0.65f), metal);
+            movingPart = Part(rotor, "Hydraulic ram", Vector3.up * 0.6f, new Vector3(1.1f, 0.25f, 0.72f), metal).transform;
+        }
+        else if (action == (int)FacilityUtility.Discharge)
         {
             for (int side = -1; side <= 1; side += 2)
                 Part(rotor, "Power arm", new Vector3(side * 0.5f, 0.22f, 0f), new Vector3(0.2f, 0.55f, 0.4f), metal);
+        }
+        else if (action == (int)FacilityUtility.Repair)
+        {
+            Part(rotor, "Repair cross horizontal", Vector3.up * 0.38f, new Vector3(0.68f, 0.13f, 0.15f), DroneBody.GlowMaterial);
+            Part(rotor, "Repair cross vertical", Vector3.up * 0.38f, new Vector3(0.15f, 0.55f, 0.15f), DroneBody.GlowMaterial);
+        }
+        else if (action == (int)FacilityUtility.Decoy)
+        {
+            movingPart = Part(rotor, "Decoy signal", Vector3.up * 0.6f, new Vector3(0.45f, 0.45f, 0.45f), DroneBody.GlowMaterial).transform;
+            movingPart.gameObject.SetActive(false);
         }
         else
         {
             Part(rotor, "Emitter cap", new Vector3(0f, 0.3f, 0f), new Vector3(0.45f, 0.15f, 0.45f), DroneBody.GlowMaterial);
         }
-        (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light });
+        LineRenderer field = null;
+        if (action < FacilityRules.UtilityCount && action != (int)FacilityUtility.Repair && action != (int)FacilityUtility.Turret)
+        {
+            var ring = new GameObject("Active field boundary");
+            ring.transform.SetParent(root.transform, false);
+            field = ring.AddComponent<LineRenderer>();
+            field.useWorldSpace = false;
+            field.sharedMaterial = DroneBody.GlowMaterial;
+            field.loop = true; field.positionCount = 48; field.widthMultiplier = 0.045f;
+            field.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            field.receiveShadows = false;
+            float radius = FacilityRules.Radius((FacilityUtility)action);
+            for (int i = 0; i < field.positionCount; i++)
+            {
+                float angle = 2f * Mathf.PI * i / field.positionCount;
+                field.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0.08f, Mathf.Sin(angle) * radius));
+            }
+            field.enabled = false;
+        }
+        (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light, field = field, movingPart = movingPart, movingRest = movingPart != null ? movingPart.localPosition : Vector3.zero, lastPulseAt = -100f });
+        // Permanent, readable machine identification. Existing interaction prompts remain authoritative.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var plaque = new GameObject("Utility identification");
+            plaque.transform.SetParent(root.transform, false);
+            plaque.transform.localPosition = new Vector3(0f, 1.65f, side * 0.4f);
+            plaque.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
+            var label = plaque.AddComponent<TMPro.TextMeshPro>();
+            UITheme.SetWorldFont(label);
+            label.text = action >= ContractAction ? FacilityRules.ContractName(action - ContractAction) : FacilityRules.Name((FacilityUtility)action);
+            label.alignment = TMPro.TextAlignmentOptions.Center;
+            label.color = new Color(0.82f, 0.9f, 0.95f);
+            label.rectTransform.sizeDelta = new Vector2(1.8f, 0.45f);
+            label.enableAutoSizing = true; label.fontSizeMin = 1.2f; label.fontSizeMax = 2.8f;
+        }
         root.SetActive(false);
     }
 
@@ -298,7 +355,10 @@ public partial class Manager
     private void RPC_FacilityPulse(byte index, Vector3 destination)
     {
         if (index >= facilityUtilities.Count) return;
-        GameSfx.PlayAt(GameSfx.ArcZap, facilityUtilities[index].position, 0.5f, 26f);
+        var utility = facilityUtilities[index];
+        utility.lastPulseAt = Time.unscaledTime;
+        utility.lastDestination = destination;
+        GameSfx.PlayAt(GameSfx.ArcZap, utility.position, 0.38f, 26f, index == (int)FacilityUtility.Crusher ? 0.7f : index == (int)FacilityUtility.Turret ? 1.3f : 1f);
         PlasmaBlast.Spawn(destination + Vector3.up * 0.25f, new Color(0.35f, 0.85f, 1f));
     }
 
@@ -311,12 +371,34 @@ public partial class Manager
             bool visible = FacilityAccessible(c.door);
             if (c.root.activeSelf != visible) c.root.SetActive(visible);
             if (!visible) return;
-            c.rotor.localRotation = Quaternion.Euler(0f, active ? Time.unscaledTime * 130f : 0f, 0f);
+            c.rotor.localRotation = Quaternion.Euler(0f, active && HudFeedback.DecorativeMotion ? Time.unscaledTime * 75f : 0f, 0f);
+            if (c.field != null && c.field.enabled != active) c.field.enabled = active;
             facilityBlock.SetColor("_BaseColor", color); facilityBlock.SetColor("_Color", color);
             facilityBlock.SetColor("_EmissionColor", color * 2f); c.light.SetPropertyBlock(facilityBlock);
         }
         for (int i = 0; i < facilityUtilities.Count; i++)
-            Visual(facilityUtilities[i], FacilityActive[i] > 0, !PowerRestored ? Color.red : FacilityActive[i] > 0 ? Color.cyan : FacilityCooldown[i] > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green);
+        {
+            var utility = facilityUtilities[i];
+            bool active = FacilityActive[i] > 0;
+            Visual(utility, active, !PowerRestored ? Color.red : active ? Color.cyan : FacilityCooldown[i] > 0 ? new Color(1f, 0.65f, 0.1f) : Color.green);
+            if (!utility.root.activeSelf) continue;
+            float pulse = Mathf.Clamp01(1f - (Time.unscaledTime - utility.lastPulseAt) / 0.28f);
+            bool motion = HudFeedback.DecorativeMotion;
+            if (i == (int)FacilityUtility.Turret && pulse > 0f)
+            {
+                Vector3 flat = utility.lastDestination - utility.rotor.position; flat.y = 0f;
+                if (flat.sqrMagnitude > 0.01f) utility.rotor.rotation = Quaternion.LookRotation(flat);
+                utility.movingPart.localPosition = utility.movingRest - Vector3.forward * (motion ? 0.12f * pulse : 0f);
+            }
+            else if (i == (int)FacilityUtility.Crusher)
+                utility.movingPart.localPosition = utility.movingRest - Vector3.up * (motion ? pulse * 0.38f : 0f);
+            else if (i == (int)FacilityUtility.Decoy)
+            {
+                utility.movingPart.gameObject.SetActive(active);
+                utility.movingPart.localPosition = utility.movingRest + Vector3.up * (motion ? 0.12f * Mathf.Sin(Time.unscaledTime * 3f) : 0f);
+            }
+            if (i == (int)FacilityUtility.Turret && pulse <= 0f) utility.movingPart.localPosition = utility.movingRest;
+        }
         for (int i = 0; i < facilityContracts.Count; i++)
             Visual(facilityContracts[i], FacilityContractActive == i + 1, (FacilityContractsDone & (1 << i)) != 0 ? Color.green : FacilityContractActive == i + 1 ? Color.cyan : new Color(1f, 0.65f, 0.1f));
     }
