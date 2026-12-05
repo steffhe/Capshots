@@ -325,6 +325,11 @@ public partial class Manager
             Vector3 position;
             if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position, null, true, EncounterReliability.AllowFallback(ordinarySpawnFailures, InfectedAlive)))
             {
+                if (spawnWaitingOnBreach)
+                {
+                    InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 0.35f);
+                    break;
+                }
                 ordinarySpawnFailures++;
                 if (ordinarySpawnFailures == 12) RPC_CoopError("INFECTED ROUTE BLOCKED / MOVE TO ANOTHER OPEN AREA");
                 break;
@@ -417,6 +422,7 @@ public partial class Manager
     private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true, bool fallback = false)
     {
         position = default;
+        spawnWaitingOnBreach = false;
         float best = float.MinValue;
         bool found = false;
         int entrance = -1;
@@ -452,9 +458,11 @@ public partial class Manager
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
             if (focus.HasValue) score -= Vector3.Distance(ground, focus.Value) * 2f;
+            int candidateEntrance = BreachEntranceIndex(point);
+            if (breach && candidateEntrance >= 0) score += BreachStageRules.Priority(EntranceStage[candidateEntrance]);
             if (score <= best) continue;
             best = score;
-            entrance = BreachEntranceIndex(point);
+            entrance = candidateEntrance;
             position = ground + Vector3.up * 0.1f;
             found = true;
         }
@@ -735,7 +743,8 @@ public partial class Manager
         for (int door = 0; door < saved.coopDoorContributions.Length; door++)
             saved.coopDoorContributions[door] = DoorContributions[door];
         saved.barricades = new byte[CoopRules.MaxBreachEntrances];
-        for (int i = 0; i < saved.barricades.Length; i++) saved.barricades[i] = BarricadeIntegrity[i];
+        saved.entranceStages = new int[CoopRules.MaxBreachEntrances];
+        for (int i = 0; i < saved.barricades.Length; i++) { saved.barricades[i] = BarricadeIntegrity[i]; saved.entranceStages[i] = EntranceStage[i]; }
         saved.coopCoolingTerminals = CoolingTerminalsActivated;
         saved.coopPowerDefenseStarted = PowerDefenseStarted;
         saved.dedicatedReactor = DedicatedReactor;
@@ -824,7 +833,10 @@ public partial class Manager
             DoorContributions.Set(door, contribution);
         }
         for (int i = 0; i < CoopRules.MaxBreachEntrances; i++)
+        {
             BarricadeIntegrity.Set(i, saved.barricades != null && i < saved.barricades.Length ? saved.barricades[i] : (byte)0);
+            EntranceStage.Set(i, saved.entranceStages != null && i < saved.entranceStages.Length ? saved.entranceStages[i] : 0);
+        }
         CoolingTerminalsActivated = saved.coopCoolingTerminals;
         PowerDefenseStarted = saved.coopPowerDefenseStarted;
         DedicatedReactor = saved.dedicatedReactor;

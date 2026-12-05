@@ -663,4 +663,15 @@ public class CoopRulesTests
         Assert.IsTrue(records.Receipt(123L).extraction);
         Assert.IsFalse(records.Receipt(124L).extraction);
     }
+    [Test]
+    public void BreachWarningPrecedesOpeningAndReadyWindowExpires()
+    {
+        Assert.IsFalse(BreachStageRules.Ready(36));
+        Assert.IsFalse(BreachStageRules.Open(36, 16));
+        Assert.IsTrue(BreachStageRules.Open(16, 16));
+        Assert.AreEqual(-480, BreachStageRules.Advance(1, 480));
+        Assert.IsTrue(BreachStageRules.Ready(-480));
+        Assert.AreEqual(0, BreachStageRules.Advance(-1, 480));
+        Assert.Greater(BreachStageRules.Priority(-1), BreachStageRules.Priority(1));
+    }
 }

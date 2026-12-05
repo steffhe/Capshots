@@ -52,6 +52,16 @@ public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Dis
 public enum FacilityContract : byte { Recovery, Communications, Lockdown }
 
 // Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class BreachStageRules
+{
+    public const float WarningSeconds = 0.9f, OpeningSeconds = 0.4f, ReadySeconds = 12f;
+    // Positive: warning countdown; negative: ready window; zero: inactive.
+    public static int Advance(int stage, int readyTicks) => stage > 1 ? stage - 1 : stage == 1 ? -Math.Max(1, readyTicks) : stage < 0 ? stage + 1 : 0;
+    public static bool Ready(int stage) => stage < 0;
+    public static bool Open(int stage, int openingTicks) => stage < 0 || (stage > 0 && stage <= openingTicks);
+    public static int Priority(int stage) => stage < 0 ? 1000 : stage > 0 ? 500 : 0;
+}
+
 public static class EncounterReliability
 {
     public const int SpawnFallbackAttempts = 4;

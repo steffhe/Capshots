@@ -45,6 +45,7 @@ public partial class Manager
         public ushort coopDoors;
         public int[] coopDoorContributions;
         public byte[] barricades;
+        public int[] entranceStages;
         public byte coopCoolingTerminals;
         public bool coopPowerDefenseStarted, coopPowerRestored, coopPoweredWave, dedicatedReactor;
         public int coopPowerDefenseTicks, reactorReinforcements;

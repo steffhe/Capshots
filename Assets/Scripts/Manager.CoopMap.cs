@@ -101,6 +101,8 @@ public partial class Manager
     private bool ReactorAssaultActive => HasReactorPowerSystem && PowerDefenseStarted && !PowerRestored;
 
     [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<byte> BarricadeIntegrity => default;
+    [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<int> EntranceStage => default;
+    private bool spawnWaitingOnBreach;
     private readonly Dictionary<PlayerRef, byte> pendingBarricades = new Dictionary<PlayerRef, byte>();
     private readonly float[] entranceFlashUntil = new float[CoopRules.MaxBreachEntrances];
     private readonly float[] entranceOpenUntil = new float[CoopRules.MaxBreachEntrances];
@@ -224,6 +226,7 @@ public partial class Manager
     private void TickCoopPower()
     {
         if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused) return;
+        TickBreachStages();
         ProcessCoopDoorRequests();
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
@@ -276,7 +279,11 @@ public partial class Manager
             int count = SpawnSlots(Mathf.Min(ReactorReinforcements, 2));
             for (int i = 0; i < count; i++)
             {
-                if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0)) break;
+                if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0))
+                {
+                    if (spawnWaitingOnBreach) ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, 0.35f);
+                    break;
+                }
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
                 if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
@@ -532,6 +539,19 @@ public partial class Manager
         return -1;
     }
 
+    private void TickBreachStages()
+    {
+        if (!HasReactorPowerSystem) return;
+        for (int i = 0; i < coopInfectedSpawns.Count && i < CoopRules.MaxBreachEntrances; i++)
+        {
+            int stage = EntranceStage[i];
+            if (stage == 0) continue;
+            if (!CoopCombatActive || !CoopRules.IsDoorOpen(OpenDoors, coopInfectedSpawns[i].door))
+                EntranceStage.Set(i, 0);
+            else EntranceStage.Set(i, BreachStageRules.Advance(stage, TicksFor(BreachStageRules.ReadySeconds)));
+        }
+    }
+
     // A reinforced hatch absorbs one attempted spawn, but is never an impassable NavMesh obstacle.
     private bool TryBreachEntrance(int index)
     {
@@ -540,11 +560,34 @@ public partial class Manager
         if (integrity > 0)
         {
             BarricadeIntegrity.Set(index, (byte)CoopRules.DamageBarricade(integrity));
+            EntranceStage.Set(index, 0);
             RPC_EntranceBreach((byte)index, false);
+            spawnWaitingOnBreach = true;
             return false;
         }
+        int stage = EntranceStage[index];
+        if (!BreachStageRules.Ready(stage))
+        {
+            if (stage == 0)
+            {
+                EntranceStage.Set(index, TicksFor(BreachStageRules.WarningSeconds));
+                RPC_EntranceWarning((byte)index);
+            }
+            spawnWaitingOnBreach = true;
+            return false;
+        }
+        EntranceStage.Set(index, 0);
         RPC_EntranceBreach((byte)index, true);
         return true;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EntranceWarning(byte index)
+    {
+        if (index >= coopInfectedSpawns.Count || index >= CoopRules.MaxBreachEntrances) return;
+        var entry = coopInfectedSpawns[index];
+        entranceFlashUntil[index] = Time.unscaledTime + BreachStageRules.WarningSeconds;
+        if (entry.point != null) GameSfx.PlayAt(GameSfx.Alert, entry.point.position, 0.22f, 18f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -554,7 +597,11 @@ public partial class Manager
         var entry = coopInfectedSpawns[index];
         entranceFlashUntil[index] = Time.unscaledTime + 0.85f;
         if (opened) entranceOpenUntil[index] = Time.unscaledTime + 0.65f;
-        if (entry.point != null) GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
+        if (entry.point != null)
+        {
+            GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
+            if (!opened) PlasmaBlast.Spawn(entry.point.position + Vector3.up * 0.15f, new Color(1f, 0.58f, 0.15f));
+        }
     }
 
     private void UpdateBreachEntrances()
@@ -566,11 +613,11 @@ public partial class Manager
             var entry = coopInfectedSpawns[i];
             if (entry.leaf == null) continue;
             bool accessible = CoopRules.IsDoorOpen(OpenDoors, entry.door);
-            bool opened = accessible && now < entranceOpenUntil[i];
+            bool opened = accessible && (now < entranceOpenUntil[i] || BreachStageRules.Open(EntranceStage[i], TicksFor(BreachStageRules.OpeningSeconds)));
             Vector3 wanted = entry.leafRest + (opened ? entry.leafTravel : Vector3.zero);
             if (entry.breachCore != null && entry.breachCore.activeSelf != opened) entry.breachCore.SetActive(opened);
             entry.leaf.localPosition = Vector3.MoveTowards(entry.leaf.localPosition, wanted, Time.unscaledDeltaTime * 5f);
-            if (entry.warning != null) entry.warning.SetActive(accessible && now < entranceFlashUntil[i]);
+            if (entry.warning != null) entry.warning.SetActive(accessible && (EntranceStage[i] != 0 || now < entranceFlashUntil[i]));
             for (int j = 0; j < entry.bars.Length; j++) entry.bars[j].SetActive(accessible && j < BarricadeIntegrity[i]);
         }
     }
