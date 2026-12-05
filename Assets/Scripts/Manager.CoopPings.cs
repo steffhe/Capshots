@@ -76,9 +76,9 @@ public partial class Manager
     private void RPC_RequestPing(Vector3 point, NetworkId target, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        if (!IsCoop || State != GameState.Playing) return;
+        if (!IsCoop || State != GameState.Playing || CoopMigrationPaused) return;
         Player body = Player.FindPlayer(player);
-        if (body == null || body.IsDead) return;
+        if (body == null || body.IsDead || !float.IsFinite(point.x) || !float.IsFinite(point.y) || !float.IsFinite(point.z) || (point - body.transform.position).sqrMagnitude > PingRange * PingRange) return;
         float now = Time.unscaledTime;
         if (lastPingAt.TryGetValue(player, out float at) && now - at < PingCooldown * 0.8f) return;
         lastPingAt[player] = now;
@@ -138,7 +138,7 @@ public partial class Manager
             PlaceMarker(coopHudLayer, ping.root, ping.arrow, cam, world, PingMarkerMargin, PingMarkerSize);
             // A pop as it appears, and a fade over its last second
             float pop = 1f + 0.5f * Mathf.Clamp01(1f - age / 0.25f);
-            ping.root.localScale = Vector3.one * pop;
+            ping.root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
             float alpha = Mathf.Clamp01(PingSeconds - age);
             Color back = ping.back.color;
             back.a = alpha;

@@ -1119,7 +1119,7 @@ public partial class Manager
         bool extraction = HasQuest && ExtractionStarted && (preparing || OutbreakPhase == CoopPhase.WaveActive);
         float remaining = preparing ? Mathf.Max(0f, CoopDeadline.RemainingTime(Runner) ?? 0f) : 0f;
         int seconds = Mathf.CeilToInt(remaining);
-        bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0 && seconds <= 5;
+        bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0;
         bool show = !CoopMigrationPaused && (extraction || countdown);
         if (!show)
         {
@@ -1163,9 +1163,15 @@ public partial class Manager
                 detail = $"SQUAD READY {ready}/{humans}  /  FINAL PREPARATIONS";
             }
             else detail = "FINAL PREPARATIONS  /  HOLD YOUR POSITION";
-            progress = remaining / 5f;
+            progress = remaining / Mathf.Max(1f, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
+            if (seconds > 5 && !DedicatedReactor && !CoopQuestWave)
+            {
+                int next = OutbreakWave + 1;
+                if (InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
+                if (LocalUpgradeAvailable) detail += "  /  UPGRADE READY";
+            }
             if (seconds <= 3) accent = UITheme.Danger;
-            if (lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
+            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
                 GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
             lastCountdownSecond = seconds;
         }

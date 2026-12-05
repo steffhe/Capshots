@@ -183,7 +183,7 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
-    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton;
+    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, squadToolsButton;
     private UnityEngine.UI.Text readyLabel, doorLabel;
 
     private void AddLobbyButtons()
@@ -250,6 +250,14 @@ public class Pause : MonoBehaviour
             fieldJournalButton = journal.gameObject;
         }
 
+        UnityEngine.UI.Button squad = CopyMenuButton(buttons, "Squad Command", resume.GetSiblingIndex() + 1, out var squadLabel);
+        if (squad != null)
+        {
+            squadLabel.text = "SQUAD COMMAND";
+            squad.onClick.AddListener(() => { if (Manager.Instance != null) Manager.Instance.OpenSquadTools(); });
+            squadToolsButton = squad.gameObject;
+        }
+
         UnityEngine.UI.Button ready = CopyMenuButton(buttons, "Ready", resume.GetSiblingIndex() + 1, out readyLabel);
         if (ready != null)
         {
@@ -274,6 +282,7 @@ public class Pause : MonoBehaviour
     {
         Manager m = Manager.Instance;
         bool inLobby = m != null && m.InLobby;
+        if (squadToolsButton != null) squadToolsButton.SetActive(m != null && m.CanOpenSquadTools);
         if (facilityMapButton != null)
         {
             bool showMap = m != null && m.CanOpenFacilityMap;

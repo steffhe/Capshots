@@ -546,6 +546,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         pendingSpawns.Remove(player);
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
+        pendingScrapDonations.Remove(player);
         pendingCoopUpgradePicks.Remove(player);
         pendingDoorRequests.Remove(player);
         pendingPowerRequests.Remove(player);
