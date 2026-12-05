@@ -145,7 +145,6 @@ public partial class Launcher
     {
         if (starting) return;
         starting = true;
-        if (!automatic) NetworkSession.ClearRejoin();
         if (rejoinButton != null) rejoinButton.gameObject.SetActive(false);
         PrepareProfile();
         LoadingScreen.Show((automatic ? "RECONNECTING TO OUTBREAK " : "REJOINING ") + code);
@@ -154,7 +153,7 @@ public partial class Launcher
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't rejoin {code}: {result.ShutdownReason}");
-            if (automatic && NetworkSession.PendingRejoin != null && rejoinButton != null)
+            if (NetworkSession.PendingRejoin != null && rejoinButton != null)
                 rejoinButton.gameObject.SetActive(true);
             LoadingScreen.Fail(automatic ? "RECONNECT FAILED / RETRY FROM MENU" :
                 result.ShutdownReason == Fusion.ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULD NOT REJOIN MATCH");
