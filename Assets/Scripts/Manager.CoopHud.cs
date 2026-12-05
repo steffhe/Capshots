@@ -449,7 +449,7 @@ public partial class Manager
             case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "DECODE TRANSMISSION"; return true;
             case QuestStep.OpenVault:
                 foreach (var door in coopDoors) if (door.effect == CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id))
-                { target = door.bounds.center; label = "UNLOCK VAULT"; return true; }
+                { target = new Vector3(door.bounds.center.x, door.bounds.min.y, door.bounds.center.z); label = "UNLOCK VAULT"; return true; }
                 return false;
             case QuestStep.DefeatPatientZero:
                 target = coopArena.Value; label = "CONTAINMENT VAULT"; return true;
