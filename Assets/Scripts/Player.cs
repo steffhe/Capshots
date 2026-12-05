@@ -626,7 +626,7 @@ public class Player : NetworkBehaviour, IDamageTarget
                 UpdateReviveTarget(input.Buttons.IsSet(InputButton.Snatch));
             else ReviveTargetActor = -1;
             if (ProtectionTimer.Expired(Runner)) ProtectionTimer = TickTimer.None;
-            RegenerateHealth();
+            if (manager == null || !manager.CoopMigrationPaused) RegenerateHealth();
             if (Runner.IsForward && manager != null && !manager.IsCoop && !manager.InRange && !manager.Ending)
                 ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
             CheckFellOut();
