@@ -65,6 +65,10 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
+    private int ordinarySpawnFailures;
+    private TickTimer extractionSpawnTimer;
+    private bool EncounterCanSpawn => BotNavigation.Ready && !CoopMigrationPaused && CoopCombatActive;
+    private int SpawnSlots(int requested) => EncounterReliability.SpawnSlots(CoopActiveLimit, InfectedAlive, requested);
     private int plannedWave = -1;
     private bool plannedQuest;
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
@@ -221,6 +225,7 @@ public partial class Manager
                 return;
             }
             pendingCoopUpgradePicks.Clear();
+            ordinarySpawnFailures = 0;
             OutbreakWave++;
             CoopSquadSize = WaveSquadSize();
             CoopPoweredWave = CoopPowerRestored;
@@ -247,26 +252,24 @@ public partial class Manager
             EndMatch();
             return;
         }
+        // Extraction, Reactor and contracts all share the same active budget. Extraction is
+        // allowed to replenish a small group even if a surviving enemy is still elsewhere.
+        if (ExtractionStarted && EncounterCanSpawn && extractionSpawnTimer.ExpiredOrNotRunning(Runner))
+        {
+            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, EncounterReliability.ExtractionReinforcementSeconds);
+            int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
+            int count = EncounterReliability.SpawnSlots(target, InfectedAlive, 2);
+            for (int i = 0; i < count; i++)
+            {
+                if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
+                InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
+                if (!SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) break;
+            }
+        }
+        else if (!ExtractionStarted) extractionSpawnTimer = TickTimer.None;
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
-            // Extraction has its own reinforcements; do not start another preparation or boss wave.
-            if (ExtractionStarted)
-            {
-                if (InfectedSpawnTimer.ExpiredOrNotRunning(Runner))
-                {
-                    InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 2f);
-                    for (int i = 0; i < Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5)); i++)
-                    {
-                        if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
-                        InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
-                        SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave));
-                    }
-                }
-                return;
-            }
-            // Keep a local Reactor defense alive after the ordinary wave's enemies are exhausted.
-            // Leaving the Reactor permits normal preparation rather than trapping the squad in combat.
-            if (ReactorSquadNearby()) return;
+            if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
             GrantFacilityFund();
@@ -289,12 +292,17 @@ public partial class Manager
                 ? composition[InfectedSpawnIndex]
                 : InfectedKind.Standard;
             Vector3 position;
-            if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position)) break;
+            if (!(kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) && !TryInfectedSpawn(out position, null, true, EncounterReliability.AllowFallback(ordinarySpawnFailures, InfectedAlive)))
+            {
+                ordinarySpawnFailures++;
+                break;
+            }
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : kind == InfectedKind.PatientZero ? Mathf.RoundToInt(InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(OutbreakBossVariant))
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier, OutbreakFinalWave);
             if (!SpawnInfected(kind, position, health, questBoss)) break;
+            ordinarySpawnFailures = 0;
             InfectedSpawnIndex++;
             InfectedToSpawn--;
         }
@@ -374,7 +382,7 @@ public partial class Manager
         }
     }
 
-    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true)
+    private bool TryInfectedSpawn(out Vector3 position, Vector3? focus = null, bool breach = true, bool fallback = false)
     {
         position = default;
         float best = float.MinValue;
@@ -405,9 +413,9 @@ public partial class Manager
                     reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
                 if (!seen) seen = !Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore);
             }
-            float min = CoopRules.InfectedSpawnMinDistance;
+            float min = fallback ? 2.5f : CoopRules.InfectedSpawnMinDistance;
             if (!reachable || nearest < min * min) continue;
-            if (focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
+            if (!fallback && focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
             // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
@@ -417,6 +425,25 @@ public partial class Manager
             entrance = BreachEntranceIndex(point);
             position = ground + Vector3.up * 0.1f;
             found = true;
+        }
+        // If the authored entrances fail, use existing map spawn points only when reachable,
+        // unoccupied and safely separated. Never consume a wave slot without a successful spawn.
+        if (!found && fallback)
+        {
+            foreach (Transform point in spawnPoints)
+            {
+                if (point == null || !BotNavigation.Snap(point.position, 4f, out Vector3 ground)) continue;
+                bool reachable = false, safe = true;
+                foreach (Player player in Player.All)
+                {
+                    if (player == null || player.IsDead) continue;
+                    if ((player.transform.position - ground).sqrMagnitude < 6.25f) { safe = false; break; }
+                    if (!reachable) reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
+                }
+                if (!safe || !reachable) continue;
+                position = ground + Vector3.up * 0.1f;
+                return true;
+            }
         }
         return found && (!breach || TryBreachEntrance(entrance));
     }

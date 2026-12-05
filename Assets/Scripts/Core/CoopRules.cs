@@ -52,6 +52,18 @@ public enum FacilityUtility : byte { Turret, Repair, Decoy, Decontamination, Dis
 public enum FacilityContract : byte { Recovery, Communications, Lockdown }
 
 // Containment-specific economy and pacing. Authored gate geometry and other maps stay unchanged.
+public static class EncounterReliability
+{
+    public const int SpawnFallbackAttempts = 4;
+    public const float ReactorStallSeconds = 90f;
+    public const float ExtractionReinforcementSeconds = 2f;
+    public static int SpawnSlots(int limit, int active, int requested) => Math.Max(0, Math.Min(requested, limit - active));
+    public static bool AllowFallback(int failures, int livingEnemies) => failures >= SpawnFallbackAttempts && livingEnemies == 0;
+    public static bool CanEndWave(int pending, int active, bool extraction, bool reactorHolding) =>
+        pending <= 0 && active <= 0 && !extraction && !reactorHolding;
+    public static int NextStall(int ticks, bool progress, bool combat, bool holding) => progress || !holding ? 0 : combat ? ticks + 1 : ticks;
+}
+
 public static class FacilityBalance
 {
     public const int StartingFund = 200, MaximumFund = 1800;

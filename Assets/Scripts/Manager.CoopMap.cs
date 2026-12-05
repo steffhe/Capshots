@@ -89,6 +89,7 @@ public partial class Manager
     [Networked] private byte CoolingTerminalsActivated { get; set; }
     [Networked] private NetworkBool PowerDefenseStarted { get; set; }
     [Networked] private int PowerDefenseTicks { get; set; }
+    [Networked] private int ReactorStallTicks { get; set; }
     [Networked] private NetworkBool CoopPowerRestored { get; set; }
     [Networked] private NetworkBool PowerConsoleContested { get; set; }
     [Networked] private byte ReactorFaultsResolved { get; set; }
@@ -256,14 +257,25 @@ public partial class Manager
         }
         PowerConsoleContested = contested;
         if (!CoopCombatActive) return;
+        bool holding = ReactorSquadNearby();
+        ReactorStallTicks = EncounterReliability.NextStall(ReactorStallTicks, defended && !contested && ReactorFault == 0, true, holding);
+        if (ReactorStallTicks >= TicksFor(EncounterReliability.ReactorStallSeconds))
+        {
+            // Abort the stalled attempt, preserving cooling terminals so the squad can restart.
+            PowerDefenseStarted = false; PowerDefenseTicks = 0; ReactorFault = 0;
+            ReactorFaultsResolved = 0; ReactorReinforcements = 0; ReactorStallTicks = 0;
+            PowerConsoleContested = false;
+            RPC_ReactorStalled();
+            return;
+        }
         // Bounded local reinforcements supplement ordinary waves, never exceed the active cap.
         if (ReactorSquadNearby() && ReactorReinforcements > 0 && ReactorReinforcementTimer.ExpiredOrNotRunning(Runner))
         {
             ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.ReactorReinforcementSeconds);
-            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, CoopActiveLimit - InfectedAlive));
+            int count = SpawnSlots(Mathf.Min(ReactorReinforcements, 2));
             for (int i = 0; i < count; i++)
             {
-                if (!TryInfectedSpawn(out Vector3 entry, console)) break;
+                if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0)) break;
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
                 if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
@@ -288,6 +300,9 @@ public partial class Manager
             RPC_ReactorPowerRestored();
         }
     }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ReactorStalled() => ShowMessage("REACTOR DEFENSE TIMED OUT / RESTART AT THE CONSOLE", PopupQueue.Kind.Urgent);
 
     private bool ReactorSquadNearby()
     {
@@ -397,6 +412,7 @@ public partial class Manager
                 if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
+                ReactorStallTicks = 0;
                 ReactorReinforcements = QuestRules.ReactorReinforcementBudget(WaveSquadSize());
                 ReactorReinforcementTimer = TickTimer.None;
                 ReactorFault = 0;
@@ -413,6 +429,7 @@ public partial class Manager
             {
                 ReactorFault = 0;
                 ReactorFaultsResolved++;
+                ReactorStallTicks = 0;
                 RPC_ReactorFaultRepaired((byte)(action.terminal + 1));
                 continue;
             }

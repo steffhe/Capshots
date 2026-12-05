@@ -350,7 +350,7 @@ public partial class Manager
     internal void SummonInfected(Vector3 near, int count)
     {
         if (!HasStateAuthority) return;
-        for (int i = 0; i < count && InfectedDrone.All.Count < CoopActiveLimit; i++)
+        for (int i = 0; i < count && SpawnSlots(1) > 0; i++)
         {
             float angle = (Runner.Tick.Raw * 37 + i * 360f / count) * Mathf.Deg2Rad;
             Vector3 point = near + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 3.5f;

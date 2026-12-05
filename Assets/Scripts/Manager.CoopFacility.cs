@@ -304,7 +304,7 @@ public partial class Manager
         if (i == (int)FacilityContract.Lockdown && defended && FacilityContractReinforcements > 0)
         {
             FacilityContractSpawnDelay = Mathf.Max(0, FacilityContractSpawnDelay - 1);
-            if (FacilityContractSpawnDelay == 0 && InfectedAlive < CoopActiveLimit)
+            if (FacilityContractSpawnDelay == 0 && SpawnSlots(1) > 0)
             {
                 FacilityContractSpawnDelay = TicksFor(4f);
                 if (TryInfectedSpawn(out Vector3 entry, position) && SpawnInfected(InfectedKind.Standard, entry, InfectedRules.Health(InfectedKind.Standard, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave)))

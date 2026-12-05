@@ -622,4 +622,19 @@ public class CoopRulesTests
             Assert.AreEqual(0, SecretRules.NextRelay(seed, 0, SecretRules.RelayAt(seed, 1)));
         }
     }
+    [Test]
+    public void EncounterReliabilityPreservesBudgetAndAllowsRecovery()
+    {
+        Assert.AreEqual(2, EncounterReliability.SpawnSlots(8, 6, 4));
+        Assert.AreEqual(0, EncounterReliability.SpawnSlots(8, 9, 4));
+        Assert.IsFalse(EncounterReliability.AllowFallback(3, 0));
+        Assert.IsTrue(EncounterReliability.AllowFallback(4, 0));
+        Assert.IsFalse(EncounterReliability.AllowFallback(4, 1));
+        Assert.IsFalse(EncounterReliability.CanEndWave(0, 0, true, false));
+        Assert.IsFalse(EncounterReliability.CanEndWave(0, 0, false, true));
+        Assert.IsTrue(EncounterReliability.CanEndWave(0, 0, false, false));
+        Assert.AreEqual(11, EncounterReliability.NextStall(10, false, true, true));
+        Assert.AreEqual(0, EncounterReliability.NextStall(10, true, true, true));
+        Assert.AreEqual(0, EncounterReliability.NextStall(10, false, true, false));
+    }
 }
