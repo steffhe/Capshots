@@ -8,6 +8,37 @@ using UnityEngine;
 // fallback plays).
 public static class HudRules
 {
+    #region Facility tactical map
+
+    public enum FacilityDeck { Lower, Ground, Upper }
+
+    // Schematic elevation bands: tunnels at -4 m, ground, raised walkway at 2.5 m, Hub at 5 m.
+    public static FacilityDeck DeckAt(float y) => y < -1.5f ? FacilityDeck.Lower
+        : y >= 2.0f ? FacilityDeck.Upper : FacilityDeck.Ground;
+
+    public static string DeckName(FacilityDeck deck) => deck == FacilityDeck.Lower ? "LOWER"
+        : deck == FacilityDeck.Upper ? "UPPER" : "GROUND";
+
+    public static bool FacilitySectorUnlocked(string sector, ushort doors)
+    {
+        switch (sector)
+        {
+            case "landing": return true;
+            case "workshop": return CoopRules.IsDoorOpen(doors, 1);
+            case "crew": return CoopRules.IsDoorOpen(doors, 2);
+            case "hub": return CoopRules.IsDoorOpen(doors, 3);
+            case "labs": return CoopRules.IsDoorOpen(doors, 4) || CoopRules.IsDoorOpen(doors, 10);
+            case "reactor": return CoopRules.IsDoorOpen(doors, 5) || CoopRules.IsDoorOpen(doors, 11);
+            case "biodome": return CoopRules.IsDoorOpen(doors, 6);
+            case "cargo": return CoopRules.IsDoorOpen(doors, 7);
+            case "observatory": return CoopRules.IsDoorOpen(doors, 8) || CoopRules.IsDoorOpen(doors, 12) || CoopRules.IsDoorOpen(doors, 13);
+            case "vault": return CoopRules.IsDoorOpen(doors, 9);
+            default: return false;
+        }
+    }
+
+    #endregion
+
     #region Safe width
 
     // The HUD keeps to a centred area no wider than this (width / height), so on an ultrawide screen

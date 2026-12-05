@@ -94,7 +94,7 @@ public partial class Manager
     private int questDevicePoint = -1, questDecoderPoint = -1, questExtractionPoint = -1;
     private readonly Dictionary<PlayerRef, byte> pendingQuestRequests = new Dictionary<PlayerRef, byte>();
     private int promptQuest = -1;
-    private Text questTracker;
+    private Text questTracker, questLoadout;
     private Transform questCoreVisual;
     private MaterialPropertyBlock questBlock;
 
@@ -769,13 +769,13 @@ public partial class Manager
     // The objective in the corner, once the operation has been discovered (power, or a log found)
     private void UpdateQuestTracker()
     {
-        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0 || ReactorAssaultActive);
+        bool show = HasQuest && coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy;
         if (questTracker == null)
         {
             if (!show) return;
             // A combat panel above the teammates: the operation's name in its colour over the objective
             Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Quest Tracker", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
-            const float width = UITheme.HudClusterWidth, height = 76f;
+            const float width = UITheme.HudClusterWidth, height = 102f;
             UITheme.Place(panel.rectTransform, new Vector2(0f, 0.5f),
                 new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
             Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
@@ -789,7 +789,11 @@ public partial class Manager
             questTracker.resizeTextForBestFit = true;
             questTracker.resizeTextMinSize = 12;
             questTracker.resizeTextMaxSize = UITheme.HudLabelSize - 2;
-            UITheme.Place(questTracker.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(UITheme.HudInnerWidth, 34f));
+            UITheme.Place(questTracker.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 31f), new Vector2(UITheme.HudInnerWidth, 35f));
+            questLoadout = UITheme.CreateHudLabel(panel.transform, "Loadout", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
+            UITheme.SetFont(questLoadout, UITheme.FontRole.Data);
+            FitHudText(questLoadout, 10);
+            UITheme.Place(questLoadout.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 7f), new Vector2(UITheme.HudInnerWidth, 20f));
         }
         GameObject trackerPanel = questTracker.transform.parent.gameObject;
         if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
@@ -800,7 +804,9 @@ public partial class Manager
             case QuestStep.RestorePower:
                 objective = ReactorFault != 0 ? $"REACTOR FAULT / RESTART COOLANT TERMINAL {ReactorFault}"
                     : ReactorAssaultActive ? $"REACTOR BREACH / DEFEND CONSOLE {ReactorDefenseSecondsRemaining}s"
-                    : $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}";
+                    : CoolingTerminalsActivated != RequiredCoolingMask
+                        ? $"RESTORE POWER  ·  COOLANT {QuestRules.Count(CoolingTerminalsActivated)}/{RequiredCoolingTerminals}"
+                        : "REACTOR READY / START DEFENSE DURING PREPARATION";
                 break;
             case QuestStep.RecoverLogs:
             case QuestStep.CollectCores:
@@ -815,6 +821,17 @@ public partial class Manager
         }
         string text = objective;
         if (questTracker.text != text) questTracker.text = text;
+        int mods = 0, tiers = 0;
+        if (Stats.TryGet(Runner.LocalPlayer, out PlayerStats localStats))
+        {
+            for (int i = 0; i < StationRules.ModCount; i++)
+            {
+                int level = StationRules.Level(localStats.Mods, (CoopMod)i);
+                if (level > 0) { mods++; tiers += level; }
+            }
+        }
+        string loadout = $"MODS {mods}/{StationRules.ModCount}  ·  TIERS {tiers}  ·  {LocalScrap} SCRAP";
+        if (questLoadout.text != loadout) questLoadout.text = loadout;
     }
 
     #endregion

@@ -15,7 +15,7 @@ using UnityEngine.UI;
 public partial class Manager
 {
     private const int MaxTeammateRows = WaveRules.MaxSurvivors - 1;
-    private const float TeammateRowWidth = 250f;
+    private const float TeammateRowWidth = UITheme.HudClusterWidth;
     private const float TeammateRowHeight = 46f;
     private const float BossBarWidth = 560f;
 
@@ -211,6 +211,19 @@ public partial class Manager
     private readonly List<Image> facilityDoorMarks = new List<Image>();
     private readonly List<Text> facilityDoorLabels = new List<Text>();
     private readonly List<Image> facilityZoneMarks = new List<Image>();
+    private readonly List<string> facilityRegionSectors = new List<string>();
+    private readonly List<int> facilityRegionGates = new List<int>();
+    private readonly List<HudRules.FacilityDeck> facilityRegionDecks = new List<HudRules.FacilityDeck>();
+    private readonly List<FacilityMapMarker> facilityStaticMarks = new List<FacilityMapMarker>();
+    private readonly Button[] facilityDeckButtons = new Button[3];
+    private HudRules.FacilityDeck facilityDeck;
+    private Text facilityDeckStatus;
+    private class FacilityMapMarker
+    {
+        public Image image;
+        public Vector3 position;
+        public string sector;
+    }
     private readonly List<Text> facilityZoneLabels = new List<Text>();
     private readonly List<Image> facilityEntranceMarks = new List<Image>();
     private readonly List<Image> facilityUtilityMarks = new List<Image>();
@@ -260,33 +273,106 @@ public partial class Manager
         return dot;
     }
 
+    private bool OnFacilityDeck(Vector3 position) => HudRules.DeckAt(position.y) == facilityDeck;
+
+    private static string FacilitySectorName(string sector)
+    {
+        switch (sector)
+        {
+            case "landing": return "LANDING BAY";
+            case "workshop": return "ENGINEERING";
+            case "crew": return "CREW QUARTERS";
+            case "hub": return "CENTRAL HUB";
+            case "labs": return "RESEARCH LABS";
+            case "cargo": return "CARGO YARD";
+            default: return sector.ToUpperInvariant();
+        }
+    }
+
+    private string FacilitySectorAt(Vector3 position)
+    {
+        foreach (var zone in facilityZones)
+            if (zone.name == "tunnels" && position.y < -1.5f && zone.bounds.Contains(position)) return zone.name;
+        foreach (var zone in facilityZones)
+            if (zone.name != "tunnels" && zone.bounds.Contains(position)) return zone.name;
+        return "";
+    }
+
+    private void AddFacilityRegion(RectTransform drawing, string sector, string title, Vector3 center,
+        Vector3 dimensions, HudRules.FacilityDeck deck, int gate = 0)
+    {
+        Image region = UITheme.NewImage(title, drawing, UITheme.HudTrack, 3f);
+        Vector2 size = new Vector2(Mathf.Max(8f, dimensions.x / Mathf.Max(1f, facilityBounds.size.x) * drawing.sizeDelta.x - 2f),
+            Mathf.Max(8f, dimensions.z / Mathf.Max(1f, facilityBounds.size.z) * drawing.sizeDelta.y - 2f));
+        UITheme.Place(region.rectTransform, new Vector2(0.5f, 0.5f), FacilityPoint(center), size);
+        region.raycastTarget = false;
+        Text name = UITheme.CreateHudLabel(region.rectTransform, "Area", title, 12, UITheme.HudText, TextAnchor.MiddleCenter);
+        name.resizeTextForBestFit = true; name.resizeTextMinSize = 8; name.resizeTextMaxSize = 12;
+        UITheme.Stretch(name.rectTransform); name.raycastTarget = false;
+        facilityZoneMarks.Add(region); facilityZoneLabels.Add(name);
+        facilityRegionSectors.Add(sector); facilityRegionDecks.Add(deck); facilityRegionGates.Add(gate);
+    }
+
+    private void AddFacilityStaticMark(string title, string glyph, Color color, Vector3 position)
+    {
+        Image dot = FacilityDot(title, color, 15f);
+        dot.rectTransform.anchoredPosition = FacilityPoint(position);
+        Text label = UITheme.CreateHudLabel(dot.rectTransform, "Symbol", glyph, 9, Color.black, TextAnchor.MiddleCenter);
+        UITheme.Stretch(label.rectTransform); label.raycastTarget = false;
+        facilityStaticMarks.Add(new FacilityMapMarker { image = dot, position = position, sector = FacilitySectorAt(position) });
+    }
+
+    private void SelectFacilityDeck(HudRules.FacilityDeck deck)
+    {
+        facilityDeck = deck;
+        RefreshFacilityMap();
+    }
+
     public void OpenFacilityMap()
     {
         if (!CanOpenFacilityMap || facilityDialog != null || MenuDialog.IsOpen) return;
-        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "FACILITY NETWORK  /  TOP-DOWN SCHEMATIC", trackFacilityObjective ? "STOP TRACKING" : "TRACK OBJECTIVE",
+        facilityDialog = MenuDialog.Open("CONTAINMENT 09", "TACTICAL NETWORK  /  SELECT ELEVATION", trackFacilityObjective ? "STOP TRACKING" : "TRACK OBJECTIVE",
             UITheme.ButtonStyle.Primary, () => { trackFacilityObjective = !trackFacilityObjective; }, "CLOSE", null, 850f);
+        facilityDeck = Player.Local != null ? HudRules.DeckAt(Player.Local.transform.position.y) : HudRules.FacilityDeck.Ground;
+        RectTransform deckTabs = UITheme.NewRect("Elevation selector", facilityDialog.Content);
+        UITheme.Columns(deckTabs.gameObject, UITheme.Space3);
+        UITheme.Size(deckTabs, 42f);
+        for (int i = 0; i < facilityDeckButtons.Length; i++)
+        {
+            var deck = (HudRules.FacilityDeck)i;
+            facilityDeckButtons[i] = UITheme.NewButton(deckTabs, HudRules.DeckName(deck), UITheme.ButtonStyle.Secondary,
+                () => SelectFacilityDeck(deck), UITheme.MenuBodySize, 42f);
+        }
+        facilityDeckStatus = UITheme.NewLabel(facilityDialog.Content, "", 15, UITheme.MutedText, TextAnchor.MiddleCenter, 22f);
         facilityMapRect = UITheme.NewImage("Facility map", facilityDialog.Content, UITheme.HudSurface, 6f).rectTransform;
-        UITheme.Size(facilityMapRect, 365f);
+        UITheme.Size(facilityMapRect, 320f);
         // A centered drawing surface of known aspect and dimensions, independent of layout rebuild timing.
         RectTransform drawing = UITheme.NewRect("Facility drawing", facilityMapRect);
         float ratio = facilityBounds.size.x / Mathf.Max(1f, facilityBounds.size.z);
-        float height = Mathf.Min(345f, 730f / Mathf.Max(0.1f, ratio));
+        float height = Mathf.Min(300f, 730f / Mathf.Max(0.1f, ratio));
         UITheme.Place(drawing, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(height * ratio, height));
         facilityMapRect = drawing;
         facilityZoneMarks.Clear(); facilityZoneLabels.Clear(); facilityDoorMarks.Clear(); facilityDoorLabels.Clear(); facilityEntranceMarks.Clear();
+        facilityRegionSectors.Clear(); facilityRegionDecks.Clear(); facilityRegionGates.Clear(); facilityStaticMarks.Clear();
+        // Ground plan uses authored atmosphere bounds; upper/lower walkable footprints are from facility.py.
         foreach (var zone in facilityZones)
         {
-            Image region = UITheme.NewImage(zone.name, drawing, new Color(0.16f, 0.28f, 0.36f, 0.9f), 3f);
-            Vector2 p = FacilityPoint(zone.bounds.center);
-            Vector2 size = new Vector2(Mathf.Max(12f, zone.bounds.size.x / Mathf.Max(1f, facilityBounds.size.x) * drawing.sizeDelta.x - 3f),
-                Mathf.Max(12f, zone.bounds.size.z / Mathf.Max(1f, facilityBounds.size.z) * drawing.sizeDelta.y - 3f));
-            UITheme.Place(region.rectTransform, new Vector2(0.5f, 0.5f), p, size);
-            region.raycastTarget = false;
-            Text name = UITheme.CreateHudLabel(region.rectTransform, "Area", zone.name.ToUpperInvariant(), 12, UITheme.HudText, TextAnchor.MiddleCenter);
-            name.resizeTextForBestFit = true; name.resizeTextMinSize = 8; name.resizeTextMaxSize = 12;
-            UITheme.Stretch(name.rectTransform); name.raycastTarget = false;
-            facilityZoneMarks.Add(region); facilityZoneLabels.Add(name);
+            Vector3 size = zone.bounds.size;
+            if (zone.name == "tunnels")
+            {
+                int gate = zone.bounds.center.x < 0f ? 10 : 11;
+                AddFacilityRegion(drawing, "tunnels", "", zone.bounds.center, size, HudRules.FacilityDeck.Lower, gate);
+                continue;
+            }
+            string title = size.x >= 12f && size.z >= 12f ? FacilitySectorName(zone.name) : "";
+            if (zone.name == "vault" && title != "") title = "VAULT / RIM";
+            AddFacilityRegion(drawing, zone.name, title, zone.bounds.center, size, HudRules.FacilityDeck.Ground);
         }
+        AddFacilityRegion(drawing, "reactor", "COOLANT PIT", new Vector3(44f, -4f, -2f), new Vector3(17f, 0f, 17f), HudRules.FacilityDeck.Lower);
+        AddFacilityRegion(drawing, "vault", "VAULT ARENA", new Vector3(0f, -4f, 45f), new Vector3(24f, 0f, 24f), HudRules.FacilityDeck.Lower);
+        AddFacilityRegion(drawing, "hub", "SOUTH BALCONY", new Vector3(0f, 5f, -29f), new Vector3(35f, 0f, 5f), HudRules.FacilityDeck.Upper);
+        AddFacilityRegion(drawing, "hub", "NORTH BALCONY", new Vector3(0f, 5f, -7f), new Vector3(35f, 0f, 5f), HudRules.FacilityDeck.Upper);
+        AddFacilityRegion(drawing, "biodome", "WALKWAY", new Vector3(-51.5f, 2.5f, 44.25f), new Vector3(11f, 0f, 4.5f), HudRules.FacilityDeck.Upper);
         foreach (var door in coopDoors)
         {
             Image dot = FacilityDot("Door", UITheme.Warning, 9f);
@@ -296,16 +382,18 @@ public partial class Manager
             UITheme.Place(cost.rectTransform, new Vector2(0.5f, 0.5f), dot.rectTransform.anchoredPosition + Vector2.up * 10f, new Vector2(48f, 16f));
             cost.raycastTarget = false; facilityDoorLabels.Add(cost);
         }
+        string[] modGlyphs = { "SH", "QC", "RE", "OD", "CA", "AF", "OC" };
         foreach (var station in coopStations)
         {
-            Image dot = FacilityDot("Modification station", new Color(0.7f, 0.45f, 1f), 6f);
-            dot.rectTransform.anchoredPosition = FacilityPoint(station.position);
+            if (!StationRules.IsValid((int)station.kind)) continue;
+            AddFacilityStaticMark(StationRules.Definition(station.kind).Name, modGlyphs[(int)station.kind],
+                new Color(0.76f, 0.59f, 1f), station.position);
         }
         foreach (Vector3 workshop in coopWorkshops)
-        {
-            Image dot = FacilityDot("Workshop", new Color(0.7f, 0.45f, 1f), 6f);
-            dot.rectTransform.anchoredPosition = FacilityPoint(workshop);
-        }
+            AddFacilityStaticMark("Workshop", "W", new Color(0.76f, 0.59f, 1f), workshop);
+        if (coopAmmoStation.HasValue) AddFacilityStaticMark("Energy refill", "E", new Color(0.55f, 0.9f, 1f), coopAmmoStation.Value);
+        if (coopPowerConsole.HasValue) AddFacilityStaticMark("Reactor console", "P", UITheme.Warning, coopPowerConsole.Value);
+        foreach (Vector3 cooling in coopCoolingTerminals) AddFacilityStaticMark("Coolant terminal", "C", UITheme.Warning, cooling);
         for (int i = 0; i < coopInfectedSpawns.Count && i < CoopRules.MaxBreachEntrances; i++)
         {
             Image dot = FacilityDot("Entrance", UITheme.Danger, 5f);
@@ -329,7 +417,9 @@ public partial class Manager
         facilityObjectiveDot = FacilityDot("Objective", UITheme.Warning, 14f);
         facilityMapStatus = UITheme.NewLabel(facilityDialog.Content, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleCenter, 46f);
         facilityMapStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.NewLabel(facilityDialog.Content, "AMBER: LOCK / QUEST  ·  PURPLE: STATION  ·  GREEN: UTILITY / CONTRACT  ·  RED: ENTRANCE / SCAN", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        UITheme.NewLabel(facilityDialog.Content, "TEAL: OPEN  ·  AMBER: LOCK / QUEST  ·  VIOLET: UPGRADES  ·  WHITE: YOU  ·  RED: SEALED / DANGER", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
+        UITheme.NewLabel(facilityDialog.Content, "W WORKSHOP  ·  E ENERGY  ·  P POWER  ·  C COOLANT  ·  GREEN UTILITY / CONTRACT", 13, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
+        UITheme.NewLabel(facilityDialog.Content, "SH SHIELD  ·  QC QUICKCHARGE  ·  RE REBOOT  ·  OD OVERDRIVE  ·  CA CAP AMP  ·  AF AMMO  ·  OC OVERCHARGE", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 20f);
         RefreshFacilityMap();
     }
 
@@ -385,40 +475,63 @@ public partial class Manager
     private void RefreshFacilityMap()
     {
         if (facilityDialog == null || facilityMapRect == null) return;
+        for (int i = 0; i < facilityDeckButtons.Length; i++)
+            facilityDeckButtons[i].interactable = i != (int)facilityDeck;
+        for (int i = 0; i < facilityZoneMarks.Count; i++)
+        {
+            bool visible = facilityRegionDecks[i] == facilityDeck;
+            facilityZoneMarks[i].gameObject.SetActive(visible);
+            if (!visible) continue;
+            bool open = facilityRegionGates[i] != 0 ? CoopRules.IsDoorOpen(OpenDoors, facilityRegionGates[i])
+                : HudRules.FacilitySectorUnlocked(facilityRegionSectors[i], OpenDoors);
+            facilityZoneMarks[i].color = open ? new Color(0.13f, 0.32f, 0.34f, 0.95f) : new Color(0.15f, 0.17f, 0.22f, 0.9f);
+            facilityZoneLabels[i].color = open ? UITheme.HudText : UITheme.HudMuted;
+        }
+        foreach (var mark in facilityStaticMarks)
+        {
+            mark.image.gameObject.SetActive(OnFacilityDeck(mark.position));
+            Color c = mark.image.color;
+            c.a = HudRules.FacilitySectorUnlocked(mark.sector, OpenDoors) ? 1f : 0.45f;
+            mark.image.color = c;
+        }
         for (int i = 0; i < facilityDoorMarks.Count; i++)
         {
             var door = coopDoors[i];
+            bool visible = OnFacilityDeck(new Vector3(door.bounds.center.x, door.bounds.min.y, door.bounds.center.z));
+            facilityDoorMarks[i].gameObject.SetActive(visible);
+            facilityDoorLabels[i].gameObject.SetActive(visible);
             bool open = CoopRules.IsDoorOpen(OpenDoors, door.id);
-            facilityDoorMarks[i].color = open ? UITheme.HudAccent : UITheme.Warning;
-            facilityDoorLabels[i].text = open || !door.ForSale ? "" : Mathf.Max(0, door.cost - DoorContribution(door)).ToString();
+            bool sealedGate = !open && (door.effect == CoopMapDoor.PoweredEffect && !PowerRestored || door.effect == CoopMapDoor.VaultEffect && !VaultUnsealed);
+            facilityDoorMarks[i].color = open ? UITheme.HudAccent : sealedGate ? UITheme.Danger : UITheme.Warning;
+            facilityDoorLabels[i].text = open || !door.ForSale ? "" : sealedGate ? (door.effect == CoopMapDoor.VaultEffect ? "SEALED" : "PWR") : Mathf.Max(0, door.cost - DoorContribution(door)).ToString();
         }
         for (int i = 0; i < facilityEntranceMarks.Count; i++)
         {
             var entry = coopInfectedSpawns[i];
-            facilityEntranceMarks[i].gameObject.SetActive(CoopRules.IsDoorOpen(OpenDoors, entry.door));
+            facilityEntranceMarks[i].gameObject.SetActive(OnFacilityDeck(entry.point.position) && CoopRules.IsDoorOpen(OpenDoors, entry.door));
             facilityEntranceMarks[i].color = BarricadeIntegrity[i] > 0 ? UITheme.HudAccent : UITheme.Danger;
         }
         for (int i = 0; i < facilityUtilityMarks.Count; i++)
         {
-            facilityUtilityMarks[i].gameObject.SetActive(FacilityAccessible(facilityUtilities[i].door));
+            facilityUtilityMarks[i].gameObject.SetActive(OnFacilityDeck(facilityUtilities[i].position) && FacilityAccessible(facilityUtilities[i].door));
             facilityUtilityMarks[i].color = FacilityActive[i] > 0 ? Color.white : Color.green;
         }
         for (int i = 0; i < facilityContractMarks.Count; i++)
-            facilityContractMarks[i].gameObject.SetActive((FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
+            facilityContractMarks[i].gameObject.SetActive(OnFacilityDeck(facilityContracts[i].position) && (FacilityContractsDone & (1 << i)) == 0 && FacilityAccessible(facilityContracts[i].door));
         int detected = 0;
         foreach (InfectedDrone enemy in InfectedDrone.All)
         {
-            if (detected >= facilityScanMarks.Count || enemy == null || enemy.IsDead || !FacilityScannerDetects(enemy.transform.position)) continue;
+            if (detected >= facilityScanMarks.Count || enemy == null || enemy.IsDead || !OnFacilityDeck(enemy.transform.position) || !FacilityScannerDetects(enemy.transform.position)) continue;
             Image mark = facilityScanMarks[detected++]; mark.gameObject.SetActive(true); mark.rectTransform.anchoredPosition = FacilityPoint(enemy.transform.position);
         }
         for (int i = detected; i < facilityScanMarks.Count; i++) facilityScanMarks[i].gameObject.SetActive(false);
         bool contractTarget = TryFacilityContractObjective(out Vector3 contractPosition);
-        facilityContractTarget.gameObject.SetActive(contractTarget);
+        facilityContractTarget.gameObject.SetActive(contractTarget && OnFacilityDeck(contractPosition));
         if (contractTarget) facilityContractTarget.rectTransform.anchoredPosition = FacilityPoint(contractPosition);
         int used = 0;
         foreach (Player player in Player.All)
         {
-            if (used >= facilitySquadMarks.Length || player == null || player.IsDead) continue;
+            if (used >= facilitySquadMarks.Length || player == null || player.IsDead || !OnFacilityDeck(player.transform.position)) continue;
             Image dot = facilitySquadMarks[used++];
             dot.gameObject.SetActive(true);
             dot.color = player.IsDowned ? UITheme.Danger : player == Player.Local ? Color.white : UITheme.HudAccent;
@@ -427,9 +540,15 @@ public partial class Manager
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
         bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
-        facilityObjectiveDot.gameObject.SetActive(objective && (trackFacilityObjective || ExtractionStarted));
+        bool tracking = trackFacilityObjective || ExtractionStarted;
+        facilityObjectiveDot.gameObject.SetActive(objective && tracking && OnFacilityDeck(target));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
-        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave + $"  ·  FACILITY FUND {FacilityFund}";
+        string sector = FacilitySectorAt(from);
+        facilityDeckStatus.text = HudRules.DeckName(facilityDeck) + " DECK  /  YOU: " + HudRules.DeckName(HudRules.DeckAt(from.y))
+            + (sector == "" ? "" : "  ·  " + FacilitySectorName(sector));
+        string destination = tracking ? label + (objective ? " / " + HudRules.DeckName(HudRules.DeckAt(target.y)) : "") : "OBJECTIVE TRACKING OFF";
+        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  WAVE " + OutbreakWave
+            + $"  ·  FUND {FacilityFund}  ·  SCRAP {LocalScrap}\n" + destination;
     }
 
     private void UpdateFacilityNavigation()
@@ -803,7 +922,7 @@ public partial class Manager
             else
             {
                 fraction = Mathf.Clamp01((float)body.currentHealth / Mathf.Max(1, body.MaxHealthNow));
-                status = $"{body.currentHealth} HP";
+                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S";
                 color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
             }
             row.fill.anchorMax = new Vector2(fraction, 1f);

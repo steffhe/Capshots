@@ -3,6 +3,35 @@ using UnityEngine;
 
 public class HudRulesTests
 {
+    [TestCase(-4f, HudRules.FacilityDeck.Lower)]
+    [TestCase(-1.6f, HudRules.FacilityDeck.Lower)]
+    [TestCase(-1.5f, HudRules.FacilityDeck.Ground)]
+    [TestCase(0f, HudRules.FacilityDeck.Ground)]
+    [TestCase(0.75f, HudRules.FacilityDeck.Ground)]
+    [TestCase(2.5f, HudRules.FacilityDeck.Upper)]
+    [TestCase(5f, HudRules.FacilityDeck.Upper)]
+    public void FacilityDeck_UsesElevationBands(float y, HudRules.FacilityDeck expected)
+    {
+        Assert.AreEqual(expected, HudRules.DeckAt(y));
+    }
+
+    [TestCase("landing", 0, true)]
+    [TestCase("workshop", 0, false)]
+    [TestCase("workshop", 1, true)]
+    [TestCase("labs", 4, true)]
+    [TestCase("labs", 10, true)]
+    [TestCase("reactor", 11, true)]
+    [TestCase("observatory", 8, true)]
+    [TestCase("observatory", 12, true)]
+    [TestCase("observatory", 13, true)]
+    [TestCase("vault", 8, false)]
+    [TestCase("vault", 9, true)]
+    public void FacilitySector_UsesActualGateState(string sector, int gate, bool expected)
+    {
+        ushort mask = gate == 0 ? (ushort)0 : (ushort)(1 << gate);
+        Assert.AreEqual(expected, HudRules.FacilitySectorUnlocked(sector, mask));
+    }
+
     [TestCase(1920f, 1080f, 0f)]      // 16:9 uses the full width
     [TestCase(1728f, 1080f, 0f)]      // 16:10
     [TestCase(2520f, 1080f, 180f)]    // 21:9: 2160 wide, centred
