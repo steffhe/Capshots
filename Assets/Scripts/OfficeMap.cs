@@ -51,6 +51,8 @@ public class OfficeMap : MonoBehaviour
     // Pulsing glow materials and their full emission colour
     private readonly List<(Material material, Color emission)> pulsing = new List<(Material, Color)>();
     private const float PulsePeriod = 3.2f;
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private float nextPulseAt;
 
     private void Awake()
     {
@@ -133,8 +135,12 @@ public class OfficeMap : MonoBehaviour
     // Slow breathing, never a flash: from 65% to full over a few seconds (local, cosmetic)
     private void Update()
     {
-        float k = 0.825f + 0.175f * Mathf.Sin(Time.time * (2f * Mathf.PI / PulsePeriod));
-        foreach (var (material, emission) in pulsing) material.SetColor("_EmissionColor", emission * k);
+        // Slow decorative pulse: 30 Hz material writes are enough even on high-refresh displays.
+        float now = Time.time;
+        if (now < nextPulseAt) return;
+        nextPulseAt = now + 1f / 30f;
+        float k = 0.825f + 0.175f * Mathf.Sin(now * (2f * Mathf.PI / PulsePeriod));
+        foreach (var (material, emission) in pulsing) material.SetColor(EmissionColorId, emission * k);
     }
 
     private static Material MaterialNamed(OfficeMapData data, Material[] materials, string name)
