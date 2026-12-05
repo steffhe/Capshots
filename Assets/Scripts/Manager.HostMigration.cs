@@ -200,6 +200,7 @@ public partial class Manager
             Downs = p.downs,
             ScrapEarned = p.scrapEarned,
             Mods = p.mods,
+            DamageDealt = p.damageDealt, ScrapSpent = p.scrapSpent, DoorScrap = p.doorScrap,
             Team = p.team,
             Ping = 0,
             Hat = (byte)p.hat,
@@ -246,6 +247,7 @@ public partial class Manager
         stats.Downs = p.downs;
         stats.ScrapEarned = p.scrapEarned;
         stats.Mods = p.mods;
+        stats.DamageDealt = p.damageDealt; stats.ScrapSpent = p.scrapSpent; stats.DoorScrap = p.doorScrap;
         if (IsTeamMode) stats.Team = p.team;
         // Still ready in a lobby that starts over on the new host
         stats.Ready = p.ready;
