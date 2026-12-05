@@ -76,7 +76,7 @@ public partial class Manager
     private bool CanPickUpgrade(PlayerRef player, PlayerStats stats, out bool free, float slack, bool checkWorkshop = true)
     {
         free = stats.FreePicks > 0;
-        if (!IsCoop || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
+        if (!IsCoop || CoopMigrationPaused || State != GameState.Playing || OutbreakPhase != CoopPhase.Preparing) return false;
         if (free) return true;
         return stats.UpgradeWave != OutbreakWave + 1 && (!checkWorkshop || AtWorkshop(player, slack));
     }
