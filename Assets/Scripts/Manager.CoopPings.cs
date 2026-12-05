@@ -73,6 +73,7 @@ public partial class Manager
         if (me == null || me.IsDead || State != GameState.Playing || Object == null || !Object.IsValid || CoopMigrationPaused) return;
         if (Time.unscaledTime - localPingAt < PingCooldown) return;
 
+        if (me.normalCam == null) return;
         Transform view = me.normalCam.transform;
         Vector3 origin = view.position, direction = view.forward;
         int mask = ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Hitbox) | (1 << Layers.Gun)
