@@ -23,6 +23,25 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, byte> secretRequests = new Dictionary<PlayerRef, byte>();
     private MaterialPropertyBlock secretBlock;
     private int promptSecret = -1;
+    private MenuDialog runJournal;
+
+    public bool CanOpenRunJournal => CanOpenFacilityMap && HasQuest;
+
+    public void OpenRunJournal()
+    {
+        if (!CanOpenRunJournal || MenuDialog.IsOpen) return;
+        string operation = $"WAVE {OutbreakWave}  /  {OutbreakDifficulty.ToString().ToUpperInvariant()}\n"
+            + $"REACTOR  /  {(PowerRestored ? "ONLINE" : "OFFLINE")}\n"
+            + $"RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORES {QuestCores}/{QuestRules.CoreCount}\n"
+            + $"CALIBRATIONS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}  ·  DEVICE {QuestCharge}/{QuestRules.ChargeRequired}\n"
+            + $"TRANSMISSION {(QuestDecoded ? "DECODED" : "PENDING")}  ·  VAULT {(VaultOpen ? "OPEN" : "SEALED")}\n"
+            + $"CONTAINMENT {(QuestComplete ? "RESTORED" : "IN PROGRESS")}\n"
+            + $"CONTRACTS {QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}  ·  RELAYS {SecretRelayProgress}/{SecretRules.RelayCount}\n"
+            + $"CLASSIFIED CACHE {(SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND")}";
+        int seed = OutbreakRunSeed;
+        runJournal = Launcher.OpenFieldJournal(Profile.outbreak, SecretArchives, operation,
+            file => file % 2 == 0 ? $"RELAY {file / 2 + 1}: {SecretRules.RelayName(SecretRules.RelayAt(seed, file / 2))}" : "");
+    }
 
     internal void BuildContainmentSecrets(Transform parent, List<OfficeMapData.FacilityAnchor> anchors)
     {

@@ -408,6 +408,13 @@ public partial class Manager
         bool archive = records.ArchiveCapEarned, crown = records.PatientZeroCrownEarned;
         bool hard = records.EvacuationCapEarned, nightmare = records.NightmareCapEarned;
         bool changed = false;
+        if (!receipt.journalMetadata && !receipt.finished)
+        {
+            receipt.journalMetadata = true;
+            receipt.journalDifficulty = OutbreakDifficulty;
+            receipt.journalEndless = OutbreakEndless;
+            changed = true;
+        }
         for (int i = 0; i < SecretRules.ArchiveCount; i++)
             if ((SecretArchives & (1 << i)) != 0) changed |= records.CollectArchive(i);
         int waves = receipt.TakeWaves(ContainmentClearedWave);
@@ -436,6 +443,8 @@ public partial class Manager
         if ((OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) && !receipt.finished)
         {
             receipt.finished = true;
+            receipt.journalVictory = OutbreakPhase == CoopPhase.Victory;
+            receipt.journalSeconds = Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime);
             records.FinishRun(OutbreakPhase == CoopPhase.Victory, LocalScrap); changed = true;
         }
         if (!changed) return;
