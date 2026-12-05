@@ -608,7 +608,7 @@ public partial class Manager
     // The objective in the corner, once the operation has been discovered (power, or a log found)
     private void UpdateQuestTracker()
     {
-        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0);
+        bool show = coopHudLayer != null && coopHudLayer.gameObject.activeInHierarchy && (PowerRestored || QuestLogs != 0 || ReactorAssaultActive);
         if (questTracker == null)
         {
             if (!show) return;
@@ -636,7 +636,11 @@ public partial class Manager
         string objective;
         switch (CurrentQuestStep)
         {
-            case QuestStep.RestorePower: objective = $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}"; break;
+            case QuestStep.RestorePower:
+                objective = ReactorFault != 0 ? $"REACTOR FAULT / RESTART COOLANT TERMINAL {ReactorFault}"
+                    : ReactorAssaultActive ? $"REACTOR BREACH / DEFEND CONSOLE {ReactorDefenseSecondsRemaining}s"
+                    : $"RESTORE REACTOR POWER  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}";
+                break;
             case QuestStep.RecoverLogs:
             case QuestStep.CollectCores:
                 objective = $"FIND RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORRUPTED CORES {QuestCores}/{QuestRules.CoreCount}"; break;

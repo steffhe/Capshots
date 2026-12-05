@@ -84,10 +84,16 @@ public partial class Manager
     [Networked] private int PowerDefenseTicks { get; set; }
     [Networked] private NetworkBool CoopPowerRestored { get; set; }
     [Networked] private NetworkBool PowerConsoleContested { get; set; }
+    [Networked] private byte ReactorFaultsResolved { get; set; }
+    // 0 = no fault; otherwise the affected cooling terminal index + 1.
+    [Networked] private byte ReactorFault { get; set; }
+    [Networked] private int ReactorReinforcements { get; set; }
+    [Networked] private TickTimer ReactorReinforcementTimer { get; set; }
+    private bool ReactorAssaultActive => HasReactorPowerSystem && PowerDefenseStarted && !PowerRestored;
 
     private const float DoorSinkSeconds = 1.1f;
     private const int RequiredCoolingTerminals = 3;
-    private const int ReactorDefenseSeconds = 45;
+    private const int ReactorDefenseSeconds = QuestRules.ReactorDefenseDuration;
     private const int TrapPeriodTicks = 320;
     private const int TrapWarningTicks = 60;
     private const int TrapActiveTicks = 40;
@@ -114,6 +120,7 @@ public partial class Manager
     private Vector3? coopAmmoStation;
     private ushort appliedDoors;
     private byte appliedCoolingTerminals;
+    private byte appliedReactorFault;
     private bool appliedPowerRestored;
     private int appliedInfectionStage;
     private bool coopMapStateApplied;
@@ -229,17 +236,63 @@ public partial class Manager
             }
         }
         PowerConsoleContested = contested;
-        if (!CoopCombatActive || !defended || contested) return;
+        if (!CoopCombatActive) return;
+        // Bounded local reinforcements supplement ordinary waves, never exceed the active cap.
+        if (ReactorSquadNearby() && ReactorReinforcements > 0 && ReactorReinforcementTimer.ExpiredOrNotRunning(Runner))
+        {
+            ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, QuestRules.ReactorReinforcementSeconds);
+            int count = Mathf.Min(ReactorReinforcements, Mathf.Min(2, InfectedRules.MaxActive(OutbreakDifficulty) - InfectedAlive));
+            for (int i = 0; i < count; i++)
+            {
+                if (!TryInfectedSpawn(out Vector3 entry, console)) break;
+                InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
+                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty))) ReactorReinforcements--;
+            }
+        }
+        if (!defended || contested || ReactorFault != 0) return;
 
         int required = ReactorDefenseTicksRequired;
         PowerDefenseTicks = Mathf.Min(required, PowerDefenseTicks + 1);
+        int fault = QuestRules.ReactorFaultAt(ReactorFaultsResolved, PowerDefenseTicks, required);
+        if (fault >= 0)
+        {
+            ReactorFault = (byte)(1 + (fault + OutbreakRunSeed % RequiredCoolingTerminals) % RequiredCoolingTerminals);
+            RPC_ReactorFault(ReactorFault);
+            return;
+        }
         if (PowerDefenseTicks >= required)
         {
             CoopPowerRestored = true;
+            ReactorReinforcements = 0;
             PowerConsoleContested = false;
             AwardTeamScrap(CoopRules.PowerRestoredScrap);
             RPC_ReactorPowerRestored();
         }
+    }
+
+    private bool ReactorSquadNearby()
+    {
+        if (!ReactorAssaultActive) return false;
+        foreach (Player body in Player.All)
+        {
+            if (body == null || body.IsBot || body.IsDead || body.IsDowned) continue;
+            if ((body.transform.position - coopPowerConsole.Value).sqrMagnitude <= QuestRules.ReactorAssaultRadius * QuestRules.ReactorAssaultRadius) return true;
+        }
+        return false;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ReactorFault(byte terminal)
+    {
+        GameSfx.Play2D(GameSfx.Alert, 0.6f);
+        ShowMessage($"COOLANT FAILURE / RESTART TERMINAL {terminal}", PopupQueue.Kind.Urgent);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ReactorFaultRepaired(byte terminal)
+    {
+        GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
+        ShowMessage($"COOLANT TERMINAL {terminal} RESTORED / HOLD THE CONSOLE", PopupQueue.Kind.Urgent);
     }
 
     // Traps use the shared simulation tick for phase, so the warning and discharge match on every peer.
@@ -325,11 +378,25 @@ public partial class Manager
                 if (CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
                 PowerDefenseStarted = true;
+                ReactorReinforcements = QuestRules.ReactorReinforcementBudget(Mathf.Clamp(Stats.Count, 1, 4));
+                ReactorReinforcementTimer = TickTimer.None;
+                ReactorFault = 0;
+                ReactorFaultsResolved = 0;
+                if (OutbreakPhase == CoopPhase.Preparing) CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
                 PowerConsoleContested = false;
                 RPC_ReactorDefenseStarted(player);
                 continue;
             }
 
+            if (ReactorFault != 0 && action.terminal + 1 == ReactorFault
+                && action.terminal < coopCoolingTerminals.Count
+                && PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach))
+            {
+                ReactorFault = 0;
+                ReactorFaultsResolved++;
+                RPC_ReactorFaultRepaired((byte)(action.terminal + 1));
+                continue;
+            }
             if (action.terminal >= coopCoolingTerminals.Count
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
@@ -488,7 +555,7 @@ public partial class Manager
         byte terminals = CoolingTerminalsActivated;
         bool powered = PowerRestored;
         int infection = AtmosphereRules.InfectionStage(OutbreakWave);
-        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedPowerRestored == powered
+        if (!doorsChanged && appliedCoolingTerminals == terminals && appliedReactorFault == ReactorFault && appliedPowerRestored == powered
             && appliedInfectionStage == infection) return;
         ushort open = OpenDoors;
         ushort cued = 0;
@@ -538,7 +605,7 @@ public partial class Manager
                 && visual.id > CoopMapDoor.CoolingVisualStartId - RequiredCoolingTerminals)
             {
                 int terminal = CoopMapDoor.CoolingVisualStartId - visual.id;
-                isOpen = (terminals & (1 << terminal)) != 0;
+                isOpen = (terminals & (1 << terminal)) != 0 && ReactorFault != terminal + 1;
             }
             else if (visual.id <= CoopMapDoor.InfectionVisualStartId
                 && visual.id > CoopMapDoor.InfectionVisualStartId - AtmosphereRules.MaxInfectionStage)
@@ -549,6 +616,7 @@ public partial class Manager
         }
         appliedDoors = open;
         appliedCoolingTerminals = terminals;
+        appliedReactorFault = ReactorFault;
         appliedPowerRestored = powered;
         appliedInfectionStage = infection;
         coopMapStateApplied = true;
@@ -696,7 +764,7 @@ public partial class Manager
         string who = player == Runner.LocalPlayer ? "YOU" : Stats.TryGet(player, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
-        ShowMessage($"{who} STARTED REACTOR POWER-UP  /  HOLD THE CONSOLE");
+        ShowMessage($"{who} STARTED REACTOR POWER-UP  /  INFECTED BREACH INCOMING");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -806,7 +874,13 @@ public partial class Manager
         }
         if (text == null && able && HasReactorPowerSystem && !PowerRestored)
         {
-            if (CoolingTerminalsActivated != RequiredCoolingMask)
+            if (ReactorFault != 0 && ReactorFault <= coopCoolingTerminals.Count
+                && NearObjective(me.transform.position, coopCoolingTerminals[ReactorFault - 1], CoolingTerminalReach))
+            {
+                promptCoolingTerminal = (byte)(ReactorFault - 1);
+                text = $"{InteractKey()}  RESTART COOLANT TERMINAL {ReactorFault}";
+            }
+            else if (CoolingTerminalsActivated != RequiredCoolingMask)
             {
                 float bestDistance = CoolingTerminalReach * CoolingTerminalReach;
                 for (int i = 0; i < coopCoolingTerminals.Count; i++)
@@ -826,6 +900,7 @@ public partial class Manager
                 promptPowerConsole = true;
                 text = !PowerDefenseStarted
                     ? $"{InteractKey()}  START REACTOR DEFENSE"
+                    : ReactorFault != 0 ? $"COOLANT FAILURE  ·  RESTART TERMINAL {ReactorFault}"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"
                         : !CoopCombatActive ? "REACTOR DEFENSE  ·  AWAITING NEXT WAVE"
