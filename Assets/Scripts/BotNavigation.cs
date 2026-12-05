@@ -48,6 +48,8 @@ public static class BotNavigation
         if (instance.valid && builtScene == scene) return;
         Clear();
 
+        // Procedural maps and newly loaded scenes may have moved their colliders this frame.
+        Physics.SyncTransforms();
         Bounds bounds = MapBounds(spawnPoints);
 
         // Everything solid counts, apart from the players themselves, guns and hitboxes. Glass walls
