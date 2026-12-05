@@ -376,7 +376,7 @@ public partial class Manager
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
         bool objective = TryFacilityObjective(from, out Vector3 target, out string label);
-        facilityObjectiveDot.gameObject.SetActive(objective && trackFacilityObjective);
+        facilityObjectiveDot.gameObject.SetActive(objective && (trackFacilityObjective || ExtractionStarted));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
         facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  " + (trackFacilityObjective ? label : "OBJECTIVE TRACKING OFF") + "  ·  WAVE " + OutbreakWave;
     }
@@ -390,7 +390,7 @@ public partial class Manager
         }
         Camera cam = CoopViewCamera();
         Vector3 target = default; string label = "";
-        bool show = trackFacilityObjective && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
+        bool show = (trackFacilityObjective || ExtractionStarted) && CanOpenFacilityMap && cam != null && TryFacilityObjective(cam.transform.position, out target, out label);
         if (!show) { if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false); return; }
         if (facilityWaypoint == null)
         {
