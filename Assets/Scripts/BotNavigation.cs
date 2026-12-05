@@ -28,7 +28,6 @@ public static class BotNavigation
     private static AsyncOperation building;
     private static string builtScene;
     private static int agentTypeId;
-    private static readonly Vector3[] pathProbe = new Vector3[1];
 
     // What the mesh was built from, kept so it can be updated when scenery goes away (glass shot out)
     private static NavMeshData data;
@@ -181,10 +180,29 @@ public static class BotNavigation
     public static bool SnapOnDeck(Vector3 floor, float maxDistance, float verticalTolerance, out Vector3 snapped)
     {
         snapped = floor;
-        if (!Snap(floor, maxDistance, out Vector3 candidate)) return false;
-        if (Mathf.Abs(candidate.y - floor.y) > verticalTolerance) return false;
-        snapped = candidate;
-        return true;
+        if (Snap(floor, maxDistance, out Vector3 candidate) && Mathf.Abs(candidate.y - floor.y) <= verticalTolerance)
+        {
+            snapped = candidate;
+            return true;
+        }
+        // A single 3D nearest-point query can prefer a shelf/ledge over the authored floor.
+        // Probe laterally with small sample radii, still enforcing the original deck and distance.
+        float best = maxDistance * maxDistance;
+        bool found = false;
+        for (int ring = 1; ring <= 2; ring++)
+        {
+            float radius = maxDistance * ring / 2f;
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI / 4f;
+                Vector3 probe = floor + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                if (!Snap(probe, Mathf.Min(0.5f, maxDistance), out candidate) || Mathf.Abs(candidate.y - floor.y) > verticalTolerance) continue;
+                float distance = (candidate - floor).sqrMagnitude;
+                if (distance > best) continue;
+                best = distance; snapped = candidate; found = true;
+            }
+        }
+        return found;
     }
 
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
@@ -199,7 +217,7 @@ public static class BotNavigation
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        if (path.status == NavMeshPathStatus.PathInvalid || path.GetCornersNonAlloc(pathProbe) == 0) return false;
+        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
