@@ -12,6 +12,11 @@ public partial class Manager
         Mathf.Lerp(UITheme.Panel.r, UITheme.Accent.r, 0.18f), Mathf.Lerp(UITheme.Panel.g, UITheme.Accent.g, 0.18f), Mathf.Lerp(UITheme.Panel.b, UITheme.Accent.b, 0.18f), 0.98f);
     private RectTransform liveBoard;
     private Text liveBoardContext;
+    private RectTransform liveUpgradePanel;
+    private Text liveUpgradeSummary, liveWorkshopHeading, liveStationHeading, liveWorkshopEmpty, liveStationEmpty;
+    private readonly List<Text> liveWorkshopCards = new List<Text>();
+    private readonly List<Text> liveStationCards = new List<Text>();
+    private const float UpgradeEntryHeight = 25f;
     private readonly List<ScoreboardRow> liveRows = new List<ScoreboardRow>();
 
     private class ScoreboardRow
@@ -57,7 +62,80 @@ public partial class Manager
         for (int index = sorted.Count; index < liveRows.Count; index++)
             liveRows[index].Plate.gameObject.SetActive(false);
 
-        liveBoard.sizeDelta = new Vector2(LiveBoardWidth, 94f + sorted.Count * ScoreboardRowHeight);
+        float height = 94f + sorted.Count * ScoreboardRowHeight;
+        if (IsCoop && !InLobby) height += RefreshLiveUpgradePanel(height);
+        else if (liveUpgradePanel != null) liveUpgradePanel.gameObject.SetActive(false);
+        liveBoard.sizeDelta = new Vector2(LiveBoardWidth, height);
+    }
+
+    // Personal loadout ledger, deliberately separate from squad performance. Read the replicated
+    // levels rather than keeping a purchase history that could become stale after a rejoin.
+    private float RefreshLiveUpgradePanel(float top)
+    {
+        if (liveUpgradePanel == null)
+        {
+            Image panel = UITheme.NewImage("Personal upgrades", liveBoard, UITheme.Surface, UITheme.ControlRadius);
+            liveUpgradePanel = panel.rectTransform;
+            UITheme.SetFont(ResultText(liveUpgradePanel, "Heading", "YOUR UPGRADES", 22, UITheme.AccentText, 4f, 32f, TextAnchor.MiddleLeft, 0f, 0.48f), UITheme.FontRole.Display);
+            liveUpgradeSummary = ResultText(liveUpgradePanel, "Summary", "", 16, UITheme.MutedText, 4f, 32f, TextAnchor.MiddleRight, 0.43f, 1f);
+            liveWorkshopHeading = ResultText(liveUpgradePanel, "Workshop heading", "", 16, UITheme.AccentText, 37f, 24f, TextAnchor.MiddleLeft, 0f, 0.66f);
+            liveStationHeading = ResultText(liveUpgradePanel, "Station heading", "", 16, UITheme.Capshot, 37f, 24f, TextAnchor.MiddleLeft, 0.66f, 1f);
+            liveWorkshopEmpty = ResultText(liveUpgradePanel, "Workshop empty", "No upgrades acquired yet", 16, UITheme.MutedText, 64f, UpgradeEntryHeight, TextAnchor.MiddleLeft, 0f, 0.66f);
+            liveStationEmpty = ResultText(liveUpgradePanel, "Stations empty", "No modifications installed", 16, UITheme.MutedText, 64f, UpgradeEntryHeight, TextAnchor.MiddleLeft, 0.66f, 1f);
+        }
+
+        Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats);
+        int workshop = 0, stations = 0, tiers = 0;
+        for (int i = 0; i < CoopRules.UpgradeCount; i++)
+        {
+            CoopUpgrade kind = (CoopUpgrade)i;
+            int level = CoopRules.Level(stats.Upgrades, kind);
+            if (level <= 0) continue;
+            UpgradeDefinition definition = CoopRules.Definition(kind);
+            SetLiveUpgradeEntry(liveWorkshopCards, workshop, definition.Name, level, definition.MaxLevel, workshop % 2, workshop / 2, false);
+            workshop++;
+            tiers += level;
+        }
+        for (int i = 0; i < StationRules.ModCount; i++)
+        {
+            CoopMod kind = (CoopMod)i;
+            int level = StationRules.Level(stats.Mods, kind);
+            if (level <= 0) continue;
+            ModDefinition definition = StationRules.Definition(kind);
+            SetLiveUpgradeEntry(liveStationCards, stations, definition.Name, level, definition.MaxLevel, 2, stations, true);
+            stations++;
+            tiers += level;
+        }
+        for (int i = workshop; i < liveWorkshopCards.Count; i++) liveWorkshopCards[i].gameObject.SetActive(false);
+        for (int i = stations; i < liveStationCards.Count; i++) liveStationCards[i].gameObject.SetActive(false);
+        liveWorkshopHeading.text = $"WORKSHOP  ·  {workshop}";
+        liveStationHeading.text = $"STATIONS  ·  {stations}";
+        liveWorkshopEmpty.gameObject.SetActive(workshop == 0);
+        liveStationEmpty.gameObject.SetActive(stations == 0);
+        liveUpgradeSummary.text = $"{tiers} TIERS  ·  {stats.Scrap} SCRAP" + (stats.FreePicks > 0 ? $"  ·  {stats.FreePicks} FREE PICKS" : "");
+        int rows = Mathf.Max(1, Mathf.Max((workshop + 1) / 2, stations));
+        float height = 76f + rows * UpgradeEntryHeight;
+        UITheme.Row(liveUpgradePanel, top, height);
+        liveUpgradePanel.gameObject.SetActive(true);
+        return height + 10f;
+    }
+
+    private void SetLiveUpgradeEntry(List<Text> entries, int index, string name, int level, int maxLevel,
+        int column, int row, bool station)
+    {
+        if (entries.Count <= index)
+        {
+            Text created = ResultText(liveUpgradePanel, "Installed upgrade", "", 16, UITheme.TextColor, 0f, UpgradeEntryHeight);
+            entries.Add(created);
+        }
+        Text label = entries[index];
+        float left = column / 3f, right = (column + 1) / 3f;
+        UITheme.Row(label.rectTransform, 64f + row * UpgradeEntryHeight, UpgradeEntryHeight, left, right);
+        label.rectTransform.offsetMin += new Vector2(20f, 0f);
+        label.rectTransform.offsetMax -= new Vector2(10f, 0f);
+        string color = UITheme.Hex(station ? UITheme.Capshot : UITheme.AccentText);
+        label.text = $"{name}  <color={color}>{level}/{maxLevel}</color>";
+        label.gameObject.SetActive(true);
     }
 
     private void ResizeLiveBoard()
