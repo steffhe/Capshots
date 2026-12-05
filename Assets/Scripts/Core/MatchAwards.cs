@@ -28,7 +28,7 @@ public static class MatchAwards
         public int snatches, bestMultiKill;
         public bool firstBlood;
         // Outbreak: teammates revived, times downed and scrap earned
-        public int revives, downs, scrapEarned;
+        public int revives, downs, scrapEarned, upgradeTiers;
     }
 
     public struct Award
@@ -61,6 +61,14 @@ public static class MatchAwards
         return awards;
     }
 
+    public static int UpgradeTiers(long upgrades, int mods)
+    {
+        int total = 0;
+        for (int i = 0; i < CoopRules.UpgradeCount; i++) total += CoopRules.Level(upgrades, (CoopUpgrade)i);
+        for (int i = 0; i < StationRules.ModCount; i++) total += StationRules.Level(mods, (CoopMod)i);
+        return total;
+    }
+
     // Outbreak's awards: SHARPSHOOTER, DRONE SLAYER, FIELD MEDIC, UNTOUCHABLE (never downed or
     // eliminated) and MOST VALUABLE DRONE (most scrap earned). Squads only, like the competitive ones.
     public static List<Award> ChooseCoop(IList<Tally> players)
@@ -79,6 +87,7 @@ public static class MatchAwards
         }
         if (best >= 0) awards.Add(new Award { title = "UNTOUCHABLE", detail = "NEVER WENT DOWN", actor = players[best].actor, name = players[best].name });
         AddBest(awards, players, "MOST VALUABLE DRONE", t => t.scrapEarned, 1, n => $"{n} SCRAP EARNED");
+        AddBest(awards, players, "ENGINEER", t => t.upgradeTiers, 1, n => $"{n} UPGRADE TIERS");
         if (awards.Count > MaxAwards) awards.RemoveRange(MaxAwards, awards.Count - MaxAwards);
         return awards;
     }

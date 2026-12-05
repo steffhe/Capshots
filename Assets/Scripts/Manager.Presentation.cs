@@ -472,10 +472,11 @@ public partial class Manager
             {
                 title = "ENDLESS";
                 color = win;
-                subtitle = $"SURVIVED {Mathf.Max(0, OutbreakWave - 1)} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
+                subtitle = $"SURVIVED {DebriefClearedWaves} WAVES  ·  BEST {Profile.outbreak.bestEndlessWave}";
                 return;
             }
-            subtitle = won ? $"ALL {OutbreakFinalWave} WAVES CLEARED" : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}";
+            subtitle = won ? $"SURVIVAL COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED"
+                : $"SQUAD ELIMINATED ON WAVE {OutbreakWave}  ·  {DebriefClearedWaves} WAVES CLEARED";
             return;
         }
 
