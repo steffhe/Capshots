@@ -729,6 +729,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             if (player.CanReachRevive(this))
             {
                 float seconds = CoopRules.ReviveSeconds(ReviveDuration, player.Upgrades) * StationRules.ReviveTimeScale(player.Mods);
+                if (CoopRules.Level(player.Upgrades, CoopUpgrade.FieldMedic) > 0 && StationRules.Level(player.Mods, CoopMod.Reboot) > 0) seconds *= 0.95f;
                 if (reviveSeconds > 0f && seconds >= reviveSeconds) continue;
                 reviveSeconds = seconds;
                 reviver = player.Owner;
