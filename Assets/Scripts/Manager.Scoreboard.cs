@@ -134,7 +134,7 @@ public partial class Manager
         label.rectTransform.offsetMin += new Vector2(20f, 0f);
         label.rectTransform.offsetMax -= new Vector2(10f, 0f);
         string color = UITheme.Hex(station ? UITheme.Capshot : UITheme.AccentText);
-        label.text = $"{name}  <color={color}>{level}/{maxLevel}</color>";
+        label.text = $"{name}  <color={color}>{level}/{maxLevel}{(level >= maxLevel ? " MAX" : "")}</color>";
         label.gameObject.SetActive(true);
     }
 
