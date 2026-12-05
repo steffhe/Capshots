@@ -303,15 +303,18 @@ public class ContainmentMapTests
     {
         // The map and death cameras stop under a ceiling collider; open sky is only over the Cargo Yard
         var inside = Data.spawns.ConvertAll(s => s.position);
-        inside.AddRange(Data.workshops);
+        // The Cargo Yard is deliberately outdoors and now has its own Workshop.
+        bool InCargoYard(Vector3 p) => p.x > 30f && p.x < 69.5f && p.z > 18f && p.z < 59.5f;
+        bool HasRoof(Vector3 point) => Data.boxes.Exists(b => b.collider && b.Bounds.min.y > point.y + 3f && b.Bounds.min.y < point.y + 16f
+            && b.Bounds.min.x <= point.x && point.x <= b.Bounds.max.x && b.Bounds.min.z <= point.z && point.z <= b.Bounds.max.z);
+        var outdoorWorkshops = Data.workshops.Where(InCargoYard).ToList();
+        Assert.AreEqual(1, outdoorWorkshops.Count, "expected one outdoor Cargo Yard Workshop");
+        Assert.IsFalse(HasRoof(outdoorWorkshops[0]), "Cargo Yard Workshop must remain open to the sky");
+        inside.AddRange(Data.workshops.Where(p => !InCargoYard(p)));
         inside.AddRange(Data.coolingTerminals);
         inside.Add(Data.arena);
         foreach (Vector3 point in inside)
-        {
-            Assert.IsTrue(Data.boxes.Exists(b => b.collider && b.Bounds.min.y > point.y + 3f && b.Bounds.min.y < point.y + 16f
-                && b.Bounds.min.x <= point.x && point.x <= b.Bounds.max.x && b.Bounds.min.z <= point.z && point.z <= b.Bounds.max.z),
-                "no roof over " + point);
-        }
+            Assert.IsTrue(HasRoof(point), "no roof over " + point);
     }
 
     [Test]
