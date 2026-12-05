@@ -25,6 +25,50 @@ public partial class Manager
     private List<InfectedKind> coopWavePlan;
     private int plannedWave = -1;
     private bool plannedQuest;
+    private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
+
+    public bool CanReadyForCoop => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing
+        && !ExtractionStarted && !CoopQuestWave;
+    public bool LocalCoopReady => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.CoopReady;
+
+    public void ToggleCoopReady()
+    {
+        if (Object == null || !Object.IsValid || !CanReadyForCoop) return;
+        RPC_SetCoopReady(!LocalCoopReady, OutbreakWave);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_SetCoopReady(NetworkBool ready, int wave, RpcInfo info = default)
+    {
+        if (!CanReadyForCoop || wave != OutbreakWave) return;
+        PlayerRef actor = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!actor.IsRealPlayer || IsBotActor(actor.PlayerId)) return;
+        pendingCoopReady[actor] = ready;
+    }
+
+    private void ApplyCoopReadyRequests()
+    {
+        foreach (var request in pendingCoopReady)
+        {
+            if (!CanReadyForCoop || !Stats.TryGet(request.Key, out PlayerStats stats)) continue;
+            stats.CoopReady = request.Value;
+            Stats.Set(request.Key, stats);
+        }
+        pendingCoopReady.Clear();
+    }
+
+    private int CoopReadyCount(out int humans)
+    {
+        humans = 0;
+        int ready = 0;
+        foreach (var entry in Stats)
+        {
+            if (IsBotActor(entry.Key.PlayerId)) continue;
+            humans++;
+            if (entry.Value.CoopReady) ready++;
+        }
+        return ready;
+    }
 
     [Networked] public CoopPhase OutbreakPhase { get; set; }
     [Networked] public int OutbreakWave { get; set; }
@@ -119,8 +163,12 @@ public partial class Manager
 
         if (OutbreakPhase == CoopPhase.Preparing)
         {
-            if (!CoopMigrationPaused && Runner.Tick.Raw % 40 == 0) TickBotUpgrades();
-            if (!CoopDeadline.Expired(Runner) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
+            if (CoopMigrationPaused) return;
+            ApplyCoopReadyRequests();
+            if (Runner.Tick.Raw % 40 == 0) TickBotUpgrades();
+            int ready = CoopReadyCount(out int humans);
+            bool allReady = CanReadyForCoop && humans > 0 && ready == humans;
+            if ((!allReady && !CoopDeadline.Expired(Runner)) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
             if (LivingSurvivors() == 0) return;
             if (ExtractionStarted)
             {
@@ -260,9 +308,15 @@ public partial class Manager
     {
         OutbreakPhase = CoopPhase.Preparing;
         CoopLastStand = TickTimer.None;
-        CoopDeadline = TickTimer.CreateFromSeconds(Runner, WaveRules.PreparationSeconds);
+        CoopDeadline = TickTimer.CreateFromSeconds(Runner, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
+        pendingCoopReady.Clear();
         foreach (PlayerRef player in StatsKeys())
         {
+            if (Stats.TryGet(player, out PlayerStats stats))
+            {
+                stats.CoopReady = false;
+                Stats.Set(player, stats);
+            }
             Player body = Player.FindPlayer(player);
             if (body == null || body.IsDead) ScheduleSpawn(player);
             else body.RecoverForCoop();
@@ -447,6 +501,11 @@ public partial class Manager
                 + (OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
+        if (CanReadyForCoop)
+        {
+            int ready = CoopReadyCount(out int humans);
+            label += $"  ·  READY {ready}/{humans}";
+        }
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
         {

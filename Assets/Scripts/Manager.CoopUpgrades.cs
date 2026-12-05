@@ -46,6 +46,7 @@ public partial class Manager
         stats.Downs = 0;
         stats.ScrapEarned = 0;
         stats.Mods = 0;
+        stats.CoopReady = false;
     }
 
     // The run upgrades of a player (0 outside Outbreak). Read by Player and Weapon in prediction too:

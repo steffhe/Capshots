@@ -716,7 +716,7 @@ public partial class Manager
         string who = contributor == Runner.LocalPlayer ? "YOU" : Stats.TryGet(contributor, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
-        ShowMessage($"{who} CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}");
+        ShowMessage($"{who} AND SQUAD CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -828,6 +828,7 @@ public partial class Manager
                     ? $"{InteractKey()}  START REACTOR DEFENSE"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"
+                        : !CoopCombatActive ? "REACTOR DEFENSE  ·  AWAITING NEXT WAVE"
                         : $"DEFEND REACTOR CONSOLE  ·  {ReactorDefenseSecondsRemaining}s";
             }
         }

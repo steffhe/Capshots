@@ -79,6 +79,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private int corner;
     private TickTimer decisionTimer;
     private TickTimer strandedTimer;
+    private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
     // its stutter-steps (the next one, the freeze, the lurch after it)
     private TickTimer dashCooldown, stutterNext, stutterHold, stutterBurst;
@@ -368,9 +369,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // Boss identity, health, armour and quest state all survive recovery.
     private void TryRecover(Manager match)
     {
+        if (!recoveryRetry.ExpiredOrNotRunning(Runner)) return;
         if (!match.TryRecoverInfected(Kind, out Vector3 position))
         {
-            strandedTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+            recoveryRetry = TickTimer.CreateFromSeconds(Runner, 2f);
             return;
         }
         controller.enabled = false;
