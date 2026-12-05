@@ -450,20 +450,22 @@ public partial class Manager
         foreach (Transform point in InfectedSpawnPoints())
         {
             if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
-            bool reachable = false, seen = false;
+            // Cheap distance rejection first, then line of sight for the existing score.
             float nearest = float.MaxValue;
-            Vector3 body = ground + Vector3.up * 1.3f;
             foreach (Player player in Player.All)
             {
                 if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                 nearest = Mathf.Min(nearest, (player.transform.position - ground).sqrMagnitude);
-                if (!reachable)
-                    reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
-                if (!seen) seen = !Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore);
             }
             float min = fallback ? 2.5f : CoopRules.InfectedSpawnMinDistance;
-            if (!reachable || nearest < min * min) continue;
-            if (!fallback && focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
+            if (nearest == float.MaxValue || nearest < min * min) continue;
+            bool seen = false;
+            Vector3 body = ground + Vector3.up * 1.3f;
+            foreach (Player player in Player.All)
+            {
+                if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
+                if (!Physics.Linecast(player.EyePosition, body, Player.WorldMask, QueryTriggerInteraction.Ignore)) { seen = true; break; }
+            }
             // Out of sight and at a middle distance first; seeded jitter breaks ties deterministically
             int jitter = Runner.Tick.Raw + InfectedToSpawn * 17 + point.GetSiblingIndex() * 31;
             float score = CoopRules.InfectedSpawnScore(Mathf.Sqrt(nearest), seen, jitter);
@@ -471,6 +473,11 @@ public partial class Manager
             int candidateEntrance = BreachEntranceIndex(point);
             if (breach && candidateEntrance >= 0) score += BreachStageRules.Priority(EntranceStage[candidateEntrance]);
             if (score <= best) continue;
+            // A lower-scoring entrance cannot replace an already reachable winner.
+            // Only now pay for full NavMesh path searches; ties retain the original order.
+            if (!SpawnCanReachSurvivor(ground)) continue;
+            if (!fallback && focus.HasValue && (!BotNavigation.FindPath(ground, focus.Value,
+                coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool focusReachable) || !focusReachable)) continue;
             best = score;
             entrance = candidateEntrance;
             position = ground + Vector3.up * 0.1f;
@@ -483,19 +490,29 @@ public partial class Manager
             foreach (Transform point in spawnPoints)
             {
                 if (!TrySpawnGround(point, out Vector3 ground) || InfectedSpawnOccupied(ground)) continue;
-                bool reachable = false, safe = true;
+                bool safe = true;
                 foreach (Player player in Player.All)
                 {
                     if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
                     if ((player.transform.position - ground).sqrMagnitude < 6.25f) { safe = false; break; }
-                    if (!reachable) reachable = BotNavigation.FindPath(ground, player.transform.position, coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete;
                 }
-                if (!safe || !reachable) continue;
+                if (!safe || !SpawnCanReachSurvivor(ground)) continue;
                 position = ground + Vector3.up * 0.1f;
                 return true;
             }
         }
         return found && (!breach || TryBreachEntrance(entrance));
+    }
+
+    private bool SpawnCanReachSurvivor(Vector3 ground)
+    {
+        foreach (Player player in Player.All)
+        {
+            if (player == null || player.IsDead || player.Object == null || !player.Object.IsValid) continue;
+            if (BotNavigation.FindPath(ground, player.transform.position,
+                coopSpawnPath ??= new UnityEngine.AI.NavMeshPath(), out bool complete) && complete) return true;
+        }
+        return false;
     }
 
     private UnityEngine.AI.NavMeshPath coopSpawnPath; // Created on first use: Unity forbids NavMeshPath in field initializers.
