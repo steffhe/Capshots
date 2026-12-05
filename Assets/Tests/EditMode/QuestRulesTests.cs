@@ -167,4 +167,12 @@ public class QuestRulesTests
         Assert.AreEqual(9, QuestRules.ReactorReinforcementBudget(1));
         Assert.AreEqual(18, QuestRules.ReactorReinforcementBudget(4));
     }
+    [Test]
+    public void EvacuationRequiresEntireLivingSquadAtShuttle()
+    {
+        Assert.IsFalse(QuestRules.EvacuationArrived(0, 0));
+        Assert.IsFalse(QuestRules.EvacuationArrived(1, 2));
+        Assert.IsTrue(QuestRules.EvacuationArrived(1, 1));
+        Assert.IsTrue(QuestRules.EvacuationArrived(4, 4));
+    }
 }

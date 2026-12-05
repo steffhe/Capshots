@@ -66,6 +66,8 @@ public static class QuestRules
     // Extraction: the squad gathers this close to the shuttle for this long
     public const float ExtractionRadius = 7f;
     public const float ExtractionSeconds = 25f;
+    public const float EvacuationTravelSeconds = 90f;
+    public static bool EvacuationArrived(int gathered, int living) => living > 0 && gathered == living;
     public const int CorePityKills = 3;
     public const float ExtractionContestRadius = 5f;
 

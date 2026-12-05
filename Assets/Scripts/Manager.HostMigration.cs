@@ -51,6 +51,8 @@ public partial class Manager
         public bool questCoreDropped, extractionStarted;
         public Vector3 questCorePosition;
         public float questCoreLeft;
+        public bool evacuationTravel;
+        public float evacuationLeft;
         public bool questDecoded, questComplete, questWave;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;

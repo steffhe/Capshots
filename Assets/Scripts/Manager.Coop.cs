@@ -216,7 +216,7 @@ public partial class Manager
                     InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 2f);
                     for (int i = 0; i < Mathf.Clamp(CoopSquadSize + 1, 2, 5); i++)
                     {
-                        if (!TryInfectedSpawn(out Vector3 reinforcement)) break;
+                        if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
                         InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
                         SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
                     }
