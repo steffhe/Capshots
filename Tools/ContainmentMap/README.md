@@ -60,10 +60,15 @@ The powered Cargo Yard contains three staggered arc-grid floor traps. Once React
 they warn for 1.5 seconds, discharge for one second, and repeat every eight seconds during active waves.
 Each discharge deals 25 damage to survivors and 40 to infected inside the marked floor area.
 
+## Combat-layout revision
+
+The room graph and thirteen gate IDs are retained. Engineering and Crew offer complementary early upgrades; Overdrive moves to the Hub to make the shared mid-map route worthwhile. Cargo now has a Workshop, giving the eastern late-game branch the same upgrade access as the Biodome. Six low cover islands improve routes through the Hub, Labs, Biodome and Cargo. Optional anchors are redistributed away from upgrade prompts and breach points, including the recovery pickup and Reactor discharge. The containment device sits farther inside the Labs, while extraction has a dedicated east-side boarding zone distinct from the basic refill console. Main mission machinery has visible low-poly equipment housings, colour-coded floor interfaces, and sector route/utility markings. The room geometry, gate prices, quest IDs and power rules otherwise remain unchanged. Revised ambient light and lower fog density improve sightlines in dark areas without removing their emergency lighting. Objective markers use calmer motion and a smaller extraction beacon. Generator checks also enforce 3.5 m separation between optional anchors and same-deck spawn or upgrade positions.
+
 ## Files
 
 - `generate.py`: materials, door costs, the output and top-down preview.
 - `facility.py`: the ten named areas on three levels, boundaries, gates, landmarks and objectives.
+- `art_pass.py`: collision-free industrial art layer: directional bulkheads, individual machine finishes, mission hardware, sector panels, cargo detailing and the 7 m boarding perimeter (clipped to the usable hangar).
 - `kit.py`: boxes (optionally turned about y), n-sided prisms and rings, stairs, posted decks,
   railings, pipes, I-beams, columns, stripes and floor arrows; the lists everything goes into.
 - `props.py`: crates, consoles, server racks, lockers, lab tables, energy cells, containment tanks,

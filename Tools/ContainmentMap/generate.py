@@ -148,16 +148,16 @@ for _area, (_base, _accent, _light) in AREAS.items():
 SKY = (0.62, 0.66, 0.74)
 ATMOSPHERE = {
     "landing": ("#8E9AA8", 0.006, "hangar", False, 1.0),
-    "workshop": ("#7F7766", 0.007, "machinery", False, 0.92),
-    "crew": ("#7F9690", 0.005, "quarters", False, 0.95),
+    "workshop": ("#7F7766", 0.006, "machinery", False, 0.98),
+    "crew": ("#7F9690", 0.004, "quarters", False, 0.98),
     "hub": ("#93A6B5", 0.004, "hub", False, 1.05),
-    "labs": ("#6E5A80", 0.008, "labs", True, 0.85),
-    "reactor": ("#8A5A40", 0.009, "reactor", True, 0.8),
-    "biodome": ("#4F7A5A", 0.010, "biodome", True, 0.9),
-    "observatory": ("#5A6B9A", 0.003, "observatory", True, 0.75),
+    "labs": ("#6E5A80", 0.006, "labs", True, 0.95),
+    "reactor": ("#8A5A40", 0.006, "reactor", True, 0.9),
+    "biodome": ("#4F7A5A", 0.007, "biodome", True, 0.98),
+    "observatory": ("#5A6B9A", 0.003, "observatory", True, 0.92),
     "cargo": ("#8C9BB8", 0.003, "cargo", True, 1.0),
-    "vault": ("#6A3050", 0.012, "vault", True, 0.65),
-    "tunnels": ("#5C5048", 0.014, "machinery", True, 0.6),
+    "vault": ("#6A3050", 0.008, "vault", True, 0.78),
+    "tunnels": ("#5C5048", 0.009, "machinery", True, 0.72),
 }
 AREA_LIGHT = {area: light for area, (_, _, light) in AREAS.items()}
 AREA_LIGHT["tunnels"] = "#F0A060"
@@ -245,6 +245,10 @@ def preview(path, scale=8):
         dot(x, z, (240, 140, 160), 8)
     for _, x, _, z, _ in kit.quest:
         dot(x, z, (115, 235, 255), 4)
+    for kind, _, _, x, _, z in kit.facility_anchors:
+        colour = {"utility": (255, 206, 100), "contract": (255, 126, 90), "archive": (180, 155, 230),
+                  "relay": (120, 230, 175), "pickup": (220, 220, 220), "cache": (170, 240, 255)}[kind]
+        dot(x, z, colour, 3)
     write_png(path, width, height, pixels)
 
 

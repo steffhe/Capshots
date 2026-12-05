@@ -1,0 +1,28 @@
+name: Containment Map Validation
+on:
+  pull_request:
+    paths:
+      - 'Tools/ContainmentMap/**'
+      - 'Tools/MapPalette/**'
+      - 'Assets/Resources/Maps/Containment 09.txt'
+      - '.github/workflows/containment-map.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate and validate navigation, interaction clearance and progression
+        run: python3 Tools/ContainmentMap/generate.py --preview
+      - name: Check committed generated geometry
+        run: git diff --exit-code -- 'Assets/Resources/Maps/Containment 09.txt'
+      - name: Upload generated layout preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: containment-map-preview
+          path: Tools/ContainmentMap/preview.png

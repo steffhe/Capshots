@@ -2,6 +2,7 @@
 on a 0.25 m grid, with the player's size and step."""
 from collections import deque
 import kit
+import math
 from kit import HALF, SPAWN_LIFT, f
 
 X_HALF, Z_HALF = 40.0, 40.0
@@ -24,7 +25,7 @@ def blocked(solid, x, feet, z):
 def points():
     out = [("spawn", x, y - SPAWN_LIFT, z, -1) for x, y, z, _ in kit.spawns]
     out += [("infected spawn", x, y - SPAWN_LIFT, z, d) for x, y, z, d in kit.infected]
-    workshop_doors = (1, 2, 4, 6)
+    workshop_doors = (1, 2, 4, 6, 7)
     out += [("workshop", x, y, z, workshop_doors[i]) for i, (x, y, z) in enumerate(kit.workshops)]
     out += [("hub balcony", 0, 5, -29, 3), ("hub balcony", 0, 5, -7, 3)]
     for position, _, landing in kit.launch_pads:
@@ -54,6 +55,14 @@ def check(materials, door_ids):
         if key in seen or (door != 0 and door not in door_ids):
             problems.append("invalid or duplicate facility anchor %s %d" % key)
         seen.add(key)
+    # Optional props should not overlap pickup, repair or upgrade prompts, or sit on an infected spawn.
+    fixed = [(kind, x, y, z) for kind, x, y, z, _ in points()
+             if kind in ("spawn", "infected spawn", "workshop", "cooling terminal", "power console", "ammo station") or kind.startswith("station ")]
+    optional = [(kind + " " + str(index), x, y, z) for kind, index, _, x, y, z in kit.facility_anchors]
+    for i, (name, x, y, z) in enumerate(optional):
+        for other, ox, oy, oz in fixed + optional[i + 1:]:
+            if abs(y - oy) < 2.5 and math.hypot(x - ox, z - oz) < 3.5:
+                problems.append("facility %s is crowded by %s" % (name, other))
     for kind, x, feet, z, _ in points():
         if not standing(solid, x, feet, z):
             problems.append("%s (%s, %s) isn't standing on anything" % (kind, f(x), f(z)))

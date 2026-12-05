@@ -711,7 +711,8 @@ public partial class Manager
                     break;
                 case QuestPointKind.Calibration:
                     bool calibrated = (QuestCalibrated & (1 << questCalibrationPoints.IndexOf(i))) != 0;
-                    color = calibrated ? QuestDoneColor : canCalibrate ? QuestReadyColor : QuestIdleColor;
+                    color = calibrated ? QuestDoneColor : ActiveCalibration == questCalibrationPoints.IndexOf(i) + 1 ? QuestColor : canCalibrate ? QuestReadyColor : QuestIdleColor;
+                    if (!calibrated && ActiveCalibration == questCalibrationPoints.IndexOf(i) + 1) glow = 2.8f + Mathf.Sin(time * 2f) * 0.45f;
                     break;
                 case QuestPointKind.Device:
                     float charge = (float)QuestCharge / QuestRules.ChargeRequired;
@@ -724,15 +725,15 @@ public partial class Manager
                 case QuestPointKind.Extraction:
                     show = QuestComplete;
                     color = QuestDoneColor;
-                    glow = 3f + Mathf.Sin(time * 2f);
+                    glow = ExtractionStarted ? 2.5f + Mathf.Sin(time * 2f) * 0.45f : 1.5f;
                     break;
             }
             if (point.marker.gameObject.activeSelf != show) point.marker.gameObject.SetActive(show);
             if (!show) continue;
             if (point.kind != QuestPointKind.Extraction)
             {
-                point.marker.rotation = Quaternion.Euler(45f, time * 70f + i * 40f, 45f);
-                point.marker.position = point.markerRest + Vector3.up * (Mathf.Sin(time * 1.6f + i) * 0.1f);
+                point.marker.rotation = Quaternion.Euler(45f, HudFeedback.DecorativeMotion ? time * 45f + i * 40f : 0f, 45f);
+                point.marker.position = point.markerRest + Vector3.up * (HudFeedback.DecorativeMotion ? Mathf.Sin(time * 1.6f + i) * 0.07f : 0f);
             }
             if (point.glow == null) continue;
             questBlock.SetColor("_BaseColor", color);
