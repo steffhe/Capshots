@@ -679,7 +679,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         foreach (Player candidate in All)
         {
             if (candidate == null || candidate == this || !candidate.IsDowned || candidate.IsDead
-                || candidate.IsBot || candidate.Object == null || !candidate.Object.IsValid) continue;
+                || candidate.Object == null || !candidate.Object.IsValid) continue;
             float distance = (candidate.transform.position - transform.position).sqrMagnitude;
             if (distance > nearestDistance) continue;
             nearest = candidate;
@@ -714,7 +714,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         PlayerRef reviver = PlayerRef.None;
         foreach (Player player in All)
         {
-            if (player == null || player.IsDead || player.IsDowned || player.IsBot
+            if (player == null || player.IsDead || player.IsDowned
                 || player.Object == null || !player.Object.IsValid || player.ReviveTargetActor != ActorId) continue;
             if ((player.transform.position - transform.position).sqrMagnitude <= ReviveRange * ReviveRange)
             {
@@ -757,7 +757,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager.CanSelfRevive) return true;
         foreach (Player player in All)
         {
-            if (player == null || player == this || player.IsBot || player.Object == null || !player.Object.IsValid) continue;
+            if (player == null || player == this || player.Object == null || !player.Object.IsValid) continue;
             if (!player.IsDead && !player.IsDowned) return true;
         }
         return false;

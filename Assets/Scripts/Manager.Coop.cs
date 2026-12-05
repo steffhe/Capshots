@@ -214,7 +214,7 @@ public partial class Manager
         int alive = 0;
         foreach (Player player in Player.All)
         {
-            if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead && !player.IsBot) alive++;
+            if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead) alive++;
         }
         return alive;
     }
@@ -358,7 +358,7 @@ public partial class Manager
             spectateCandidates.Clear();
             foreach (Player player in Player.All)
             {
-                if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead && !player.IsBot)
+                if (player != null && player.Object != null && player.Object.IsValid && !player.IsDead)
                     spectateCandidates.Add(player);
             }
             spectateCandidates.Sort((a, b) => a.Owner.PlayerId.CompareTo(b.Owner.PlayerId));

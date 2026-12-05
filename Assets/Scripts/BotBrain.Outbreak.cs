@@ -1,0 +1,281 @@
+using UnityEngine;
+
+// A bot's mind in Outbreak (host only): a squadmate against the infected rather than a rival.
+// Downed, it keeps shooting the nearest infected it can see with the downed pistol. Up, it goes to
+// revive a downed squadmate (person or bot) close by, holding Snatch beside them like a person would,
+// unless infected are right on top of it; otherwise it fights the nearest infected in sight with the
+// same aim, reaction and gun-form rules as a competitive bot, and between fights it keeps near the
+// nearest person in the squad (or hunts the infected when no person is up). It doesn't buy upgrades,
+// open doors or use stations.
+public partial class BotBrain
+{
+    private InfectedDrone infectedTarget;
+    // Goes to revive a downed squadmate this far away at most
+    private const float CoopReviveSearch = 25f;
+    // Close enough to hold Snatch and revive (inside Player's revive range)
+    private const float CoopReviveReach = 1.8f;
+    // Infected this close leave a revive for later (unless it's already within reach)
+    private const float CoopDangerClose = 5f;
+    // Keeps this far from the person it follows
+    private const float FollowNear = 4f, FollowFar = 8f;
+
+    private PlayerInputData ThinkCoop(float dt)
+    {
+        PlayerInputData data = default;
+        float now = Time.time;
+        Vector3 eye = player.EyePosition;
+        Vector3 position = player.transform.position;
+        Vector3 feet = position + Vector3.up * player.bodyBottom;
+        bool downed = player.IsDowned;
+
+        UpdateInfectedTarget(now, eye);
+        bool fighting = infectedTarget != null;
+        float distance = fighting ? Vector3.Distance(eye, InfectedPoint(infectedTarget)) : -1f;
+
+        // Gun form for the distance (downed, it's the pistol whatever it asks for)
+        if (!downed && weapon != null && now >= nextGunChangeAt)
+        {
+            int wanted = BotLogic.ChooseGun(weapon.loadout, distance, style.shotgunRange, style.sniperRange);
+            if (wanted != weapon.EquippedIndex)
+            {
+                data.WeaponSlot = (byte)(wanted + 1);
+                nextGunChangeAt = now + Random.Range(2.5f, 4f);
+            }
+        }
+        Gun gun = weapon != null ? weapon.CurrentGun : null;
+
+        Vector3 moveDirection = Vector3.zero;
+        bool sprint = false;
+        bool reviving = false;
+        Player ally = downed ? null : DownedAllyToRevive(position, fighting ? distance : float.MaxValue);
+        if (!downed) CheckStuck(now, position);
+        if (downed) hasGoal = false;
+        else if (ally != null)
+        {
+            if (FlatDistance(position, ally.transform.position) <= CoopReviveReach)
+            {
+                reviving = true;
+                hasGoal = false;
+            }
+            else
+            {
+                moveDirection = CoopPathTo(now, feet, ally.transform.position + Vector3.up * player.bodyBottom);
+                sprint = true;
+            }
+        }
+        else if (fighting)
+        {
+            moveDirection = CombatMovement(now, distance, gun, infectedTarget.transform.position);
+            hasGoal = false;
+        }
+        else
+        {
+            moveDirection = FollowMovement(now, feet, out sprint);
+        }
+
+        // Where to look: at the infected being fought, the ally being revived, or the way it's going
+        Vector2 wantLook;
+        if (fighting)
+        {
+            if (now >= nextAimOffsetAt)
+            {
+                float error = BotLogic.AimError(now - targetSince, skill);
+                float metres = Mathf.Tan(error * Mathf.Deg2Rad) * Mathf.Max(distance, 1f);
+                aimOffset = Random.insideUnitSphere * metres;
+                nextAimOffsetAt = now + Random.Range(0.25f, 0.5f);
+            }
+            wantLook = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget) + aimOffset);
+        }
+        else if (reviving) wantLook = BotLogic.LookAngles(eye, ally.transform.position);
+        else if (moveDirection != Vector3.zero) wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
+        else wantLook = new Vector2(yaw, 0f);
+
+        yaw = BotLogic.TurnTowards(yaw, wantLook.x, dt, skill.turnSpeed, skill.aimSharpness);
+        pitch = Mathf.Clamp(BotLogic.TurnTowards(pitch, wantLook.y, dt, skill.turnSpeed, skill.aimSharpness), -85f, 85f);
+        data.Yaw = Mathf.Repeat(yaw + 180f, 360f) - 180f;
+        data.Pitch = pitch;
+
+        data.Move = BotLogic.MoveInput(yaw, moveDirection);
+        sprint &= data.Move.y > 0.7f;
+        data.Buttons.Set(InputButton.Sprint, sprint);
+        if (!downed && !reviving) ApplyMovementManeuvers(ref data, now, fighting, distance, moveDirection);
+        if (jumpNextTick)
+        {
+            data.Buttons.Set(InputButton.Jump, true);
+            jumpNextTick = false;
+        }
+
+        // Reviving: hold Snatch beside them (Player.IsReviving); it can't shoot meanwhile
+        data.Buttons.Set(InputButton.Snatch, reviving);
+
+        bool trigger = false;
+        bool aim = false;
+        bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
+        bool armed = weapon != null && !weapon.Unarmed && gun != null;
+        if (fighting && !reviving && armed && now >= fireAllowedAt && !eyeInWall)
+        {
+            Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
+            if (BotLogic.OnTarget(Mathf.DeltaAngle(yaw, exact.x), Mathf.DeltaAngle(pitch, exact.y), distance))
+                trigger = gun.burst == 1 || !triggerWasDown;
+            aim = !downed && gun.scopeFov > 0f && distance > 20f;
+            if (aim && weapon.AimProgress < 1f) trigger = false;
+        }
+
+        // The odd plasma grenade at a mid-range infected it's looking right at
+        if (fighting && !downed && !reviving && armed && !eyeInWall && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
+            && distance >= style.grenadeMinRange && distance <= style.grenadeMaxRange)
+        {
+            Vector2 exact = BotLogic.LookAngles(eye, InfectedPoint(infectedTarget));
+            bool lookingAtIt = Mathf.Abs(Mathf.DeltaAngle(yaw, exact.x)) < 4f && Mathf.Abs(Mathf.DeltaAngle(pitch, exact.y)) < 4f;
+            if (lookingAtIt && Random.value < 0.3f)
+            {
+                grenadeHeldUntil = now + Random.Range(0.3f, 1f);
+                nextGrenadeAt = now + Random.Range(style.grenadeIntervalMin, style.grenadeIntervalMax);
+            }
+            else nextGrenadeAt = now + Random.Range(0.8f, 1.6f);
+        }
+        if (now < grenadeHeldUntil && !downed)
+        {
+            data.Buttons.Set(InputButton.Grenade, true);
+            trigger = false;
+        }
+
+        triggerWasDown = trigger;
+        data.Buttons.Set(InputButton.Fire, trigger);
+        data.Buttons.Set(InputButton.Aim, aim);
+
+        // Top up the energy between fights
+        if (!fighting && !reviving && weapon != null && weapon.EnergyFraction < 0.3f && !reloadNextTick)
+        {
+            data.Buttons.Set(InputButton.Reload, true);
+            reloadNextTick = true;
+        }
+        else reloadNextTick = false;
+
+        return data;
+    }
+
+    // Keeps the infected it's fighting while it can see it; otherwise the nearest one in sight
+    private void UpdateInfectedTarget(float now, Vector3 eye)
+    {
+        if (infectedTarget != null && infectedTarget.IsDead) infectedTarget = null;
+        if (now < nextScanAt) return;
+        nextScanAt = now + 0.2f;
+
+        if (infectedTarget != null && CanSeeInfected(eye, infectedTarget)) return;
+        infectedTarget = null;
+
+        InfectedDrone best = null;
+        float bestDistance = float.MaxValue;
+        foreach (InfectedDrone infected in InfectedDrone.All)
+        {
+            if (infected == null || infected.IsDead) continue;
+            float d = Vector3.Distance(eye, InfectedPoint(infected));
+            if (d >= bestDistance || !CanSeeInfected(eye, infected)) continue;
+            bestDistance = d;
+            best = infected;
+        }
+        if (best == null) return;
+
+        infectedTarget = best;
+        targetSince = now;
+        fireAllowedAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
+        nextAimOffsetAt = 0f;
+    }
+
+    // The middle of an infected's body
+    private static Vector3 InfectedPoint(InfectedDrone infected)
+    {
+        Collider body = infected.GetComponent<Collider>();
+        return body != null ? body.bounds.center : infected.transform.position;
+    }
+
+    // In sight range with a clear line to it (another infected in the way counts as clear: it's a
+    // target too). Squadmates watch every way, so there's no field of view.
+    private bool CanSeeInfected(Vector3 eye, InfectedDrone infected)
+    {
+        Vector3 point = InfectedPoint(infected);
+        if (Vector3.Distance(eye, point) > skill.sightRange) return false;
+        if (Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore)) return false;
+        if (!Physics.Linecast(eye, point, out RaycastHit hit, sightMask, QueryTriggerInteraction.Ignore)) return true;
+        return hit.collider.GetComponentInParent<InfectedDrone>() != null;
+    }
+
+    // The nearest downed squadmate worth going to: within CoopReviveSearch, and not with infected
+    // right here (threatDistance) unless it's already within reach
+    private Player DownedAllyToRevive(Vector3 position, float threatDistance)
+    {
+        Player best = null;
+        float bestDistance = CoopReviveSearch;
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p == player || p.Object == null || !p.Object.IsValid || p.IsDead || !p.IsDowned) continue;
+            float d = FlatDistance(position, p.transform.position);
+            if (d >= bestDistance) continue;
+            if (threatDistance < CoopDangerClose && d > CoopReviveReach) continue;
+            bestDistance = d;
+            best = p;
+        }
+        return best;
+    }
+
+    // Keeps near the nearest person in the squad who's up; with nobody to follow, hunts the nearest infected
+    private Vector3 FollowMovement(float now, Vector3 feet, out bool sprint)
+    {
+        sprint = false;
+        Player leader = null;
+        float leaderDistance = float.MaxValue;
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p == player || p.IsBot || p.Object == null || !p.Object.IsValid || p.IsDead || p.IsDowned) continue;
+            float d = FlatDistance(feet, p.transform.position);
+            if (d < leaderDistance) { leaderDistance = d; leader = p; }
+        }
+
+        Vector3 to;
+        if (leader != null)
+        {
+            // Close enough: wait, until it's drifted out past the far edge
+            if (leaderDistance < FollowNear || (!hasGoal && leaderDistance < FollowFar))
+            {
+                hasGoal = false;
+                return Vector3.zero;
+            }
+            to = leader.transform.position + Vector3.up * player.bodyBottom;
+            sprint = leaderDistance > FollowFar * 1.5f;
+        }
+        else
+        {
+            InfectedDrone nearest = null;
+            float nearestDistance = float.MaxValue;
+            foreach (InfectedDrone infected in InfectedDrone.All)
+            {
+                if (infected == null || infected.IsDead) continue;
+                float d = FlatDistance(feet, infected.transform.position);
+                if (d < nearestDistance) { nearestDistance = d; nearest = infected; }
+            }
+            if (nearest == null)
+            {
+                hasGoal = false;
+                return Vector3.zero;
+            }
+            to = nearest.transform.position;
+            sprint = true;
+        }
+        return CoopPathTo(now, feet, to);
+    }
+
+    // Along the walkable path to a point, planned again every so often as it moves
+    private Vector3 CoopPathTo(float now, Vector3 feet, Vector3 to)
+    {
+        if (!hasGoal || pathForCombat || now >= nextRepathAt)
+        {
+            PlanPath(feet, to);
+            pathForCombat = false;
+            hasGoal = true;
+            goal = to;
+            nextRepathAt = now + Random.Range(0.6f, 0.9f);
+        }
+        return FollowPath(feet);
+    }
+}

@@ -224,7 +224,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             killcount = 0;
             matchlength = 0;
-            botSetting = 0;
+            // Bot squadmates: at most the places a squad has left, and as sharp as the run is hard
+            botSetting = Mathf.Clamp(botSetting, 0, WaveRules.MaxSurvivors - 1);
+            BotSkill = OutbreakDifficulty == CoopDifficulty.Hard || OutbreakDifficulty == CoopDifficulty.Nightmare
+                ? BotLogic.Hard : BotLogic.Normal;
             minPlayersToStart = 1;
         }
     }

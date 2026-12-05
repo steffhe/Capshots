@@ -1,6 +1,6 @@
 // Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
-// with a preview of the picked one), difficulty (Casual, Normal, Hard, Nightmare) and run length (10 waves, 20 on Containment 09, or Endless), each picked from a dropdown
-// (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
+// with a preview of the picked one), difficulty (Casual, Normal, Hard, Nightmare), run length (10 waves, 20 on Containment 09, or Endless) and bot squadmates
+// (0-3, filling empty places), each picked from a dropdown (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -21,13 +21,14 @@ public partial class Launcher
     private CoopDifficulty selectedCoopDifficulty;
     private bool selectedCoopEndless;
     private int selectedCoopMap;
+    private int selectedCoopBots;
 
     // The Outbreak tab: built in code on first open, a panel docked on the left like the create tab
     // (DockLeft), with the run's options, host / solo / join and the player's records
     private GameObject tabCoop;
     private RectTransform coopPanel;
     private Text coopRecordsText;
-    private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopHostButton;
+    private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopBotsButton, coopHostButton;
     private Image coopMapPreview;
     private const float CoopPreviewHeight = 190f;
 
@@ -36,6 +37,7 @@ public partial class Launcher
         selectedCoopDifficulty = CoopDifficulty.Normal;
         selectedCoopEndless = false;
         selectedCoopMap = 0;
+        selectedCoopBots = 0;
         if (tabCoop == null) BuildCoopTab();
         TabCloseAll();
         tabCoop.SetActive(true);
@@ -113,6 +115,13 @@ public partial class Launcher
             selectedCoopEndless = i == 1;
             RefreshCoopTab();
         }));
+        string[] botCounts = new string[WaveRules.MaxSurvivors];
+        for (int i = 0; i < botCounts.Length; i++) botCounts[i] = CoopBotsText(i);
+        coopBotsButton = CoopSelector(() => OptionPicker.Open(coopBotsButton, botCounts, selectedCoopBots, i =>
+        {
+            selectedCoopBots = i;
+            RefreshCoopTab();
+        }));
 
         CoopCaption("PLAY");
         coopHostButton = UITheme.NewButton(coopPanel, CoopHostLabel(), UITheme.ButtonStyle.Primary,
@@ -146,6 +155,8 @@ public partial class Launcher
     private string CoopMapLabel() => UITheme.Option("MAP", coopMaps[selectedCoopMap, 1].ToUpperInvariant());
     private string CoopDifficultyLabel() => UITheme.Option("DIFFICULTY", selectedCoopDifficulty.ToString().ToUpperInvariant());
     private string CoopLengthLabel() => UITheme.Option("RUN", selectedCoopEndless ? "ENDLESS" : $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES");
+    private static string CoopBotsText(int bots) => bots == 0 ? "NONE" : $"UP TO {bots}";
+    private string CoopBotsLabel() => UITheme.Option("BOTS", CoopBotsText(selectedCoopBots));
     private string CoopHostLabel() => $"HOST {selectedCoopDifficulty.ToString().ToUpperInvariant()}{(selectedCoopEndless ? " ENDLESS" : "")} OUTBREAK";
 
     private void RefreshCoopTab()
@@ -153,6 +164,7 @@ public partial class Launcher
         SetButtonText(coopMapButton, CoopMapLabel());
         SetButtonText(coopDifficultyButton, CoopDifficultyLabel());
         SetButtonText(coopLengthButton, CoopLengthLabel());
+        SetButtonText(coopBotsButton, CoopBotsLabel());
         SetButtonText(coopHostButton, CoopHostLabel());
         RefreshCoopPreview();
     }
@@ -192,8 +204,8 @@ public partial class Launcher
         int map = System.Array.FindIndex(maps, entry => entry.scene == scene);
         string title = $"OUTBREAK / {difficulty.ToString().ToUpperInvariant()}{(endless ? " / ENDLESS" : "")}";
         // Fusion allows at most 10 custom session properties (NetworkSession.Host adds "web"). The
-        // kill limit, match length and bots aren't sent: Manager.ReadMatchSettings turns them off
-        // for Outbreak anyway.
+        // kill limit and match length aren't sent: Manager.ReadMatchSettings turns them off for
+        // Outbreak anyway. With "mapname" and "bots" that's all ten.
         var properties = new Dictionary<string, SessionProperty>
         {
             ["mode"] = (int)MatchMode.Outbreak,
@@ -206,6 +218,8 @@ public partial class Launcher
         };
         // Named by its number if it's on the menu's map list, otherwise by name (NetworkSession.MapName)
         if (map < 0) properties["mapname"] = mapName;
+        // Bot squadmates fill places nobody has taken (Manager.UpdateBots)
+        if (selectedCoopBots > 0) properties["bots"] = selectedCoopBots;
         LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "HOSTING OUTBREAK", mapName, title);
         StartGameResult result = solo
             ? await NetworkSession.Practice(properties, scene)

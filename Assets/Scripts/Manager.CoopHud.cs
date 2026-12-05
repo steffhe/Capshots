@@ -220,7 +220,7 @@ public partial class Manager
             foreach (Player body in Player.All)
             {
                 if (used >= downedMarkers.Length) break;
-                if (body == null || body == me || body.IsBot || !body.IsDowned) continue;
+                if (body == null || body == me || !body.IsDowned) continue;
                 DownedMarker marker = downedMarkers[used++];
                 if (!marker.root.gameObject.activeSelf) marker.root.gameObject.SetActive(true);
 
@@ -419,7 +419,7 @@ public partial class Manager
         teammates.Clear();
         foreach (PlayerRef player in StatsKeys())
         {
-            if (player != Runner.LocalPlayer && !IsBot(player)) teammates.Add(player);
+            if (player != Runner.LocalPlayer) teammates.Add(player);
         }
         teammates.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
         for (int i = 0; i < teammateRows.Length; i++)

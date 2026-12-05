@@ -480,7 +480,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         float distance = float.MaxValue;
         foreach (Player player in Player.All)
         {
-            if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned || player.IsBot) continue;
+            if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned) continue;
             float next = (player.transform.position - transform.position).sqrMagnitude;
             if (next >= distance) continue;
             distance = next;
@@ -698,7 +698,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     }
 
     private static bool IsLivingSurvivor(Player survivor) =>
-        survivor != null && survivor.Object != null && survivor.Object.IsValid && !survivor.IsDead && !survivor.IsDowned && !survivor.IsBot;
+        survivor != null && survivor.Object != null && survivor.Object.IsValid && !survivor.IsDead && !survivor.IsDowned;
 
     private void DamageSurvivor(Player survivor, int damage, string attackName, Vector3 direction)
     {
