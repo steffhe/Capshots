@@ -1002,8 +1002,12 @@ public partial class Manager
                             PowerRestored ? "POWERED ROUTES AND EQUIPMENT AVAILABLE" : "REGROUP AND RETRY THE REACTOR CONSOLE",
                             PowerRestored ? UITheme.HudAccent : UITheme.Warning, 3f, 2);
                     else if (wave > 0)
-                        ShowEncounterIntro("OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
-                            "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE", UITheme.HudAccent, 3f, 1, GameSfx.TeamCapture);
+                    {
+                        bool milestone = (OutbreakEndless || QuestComplete) && wave >= 30 && wave % 10 == 0 && ContainmentClearedWave >= wave;
+                        ShowEncounterIntro(milestone ? "OUTBREAK / ENDLESS MILESTONE" : "OUTBREAK / RECOVERY", $"WAVE {wave} CLEAR",
+                            milestone ? "SQUAD SURVIVAL MILESTONE  /  KEEP THE STREAK ALIVE" : "REGROUP  /  SPEND SCRAP  /  PREPARE THE NEXT DEFENSE",
+                            milestone ? UITheme.Capshot : UITheme.HudAccent, milestone ? 4f : 3f, milestone ? 2 : 1, GameSfx.TeamCapture);
+                    }
                     else
                         ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
                             "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
