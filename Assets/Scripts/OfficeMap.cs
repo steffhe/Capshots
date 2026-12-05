@@ -689,7 +689,7 @@ public class OfficeMap : MonoBehaviour
             CoopMapSpawn entry = new CoopMapSpawn { point = go.transform, door = data.infectedSpawns[i].door };
             if (data.hasPowerConsole && i < CoopRules.MaxBreachEntrances)
             {
-                // Existing generated entrances are floor service hatches. Pure presentation: no obstacle or collider.
+                // Low-profile entrance variants, authored by section. No new obstacle or collider.
                 int metal = data.materials.FindIndex(m => m.name == "frame");
                 int glow = data.materials.FindIndex(m => m.name == "glow_warm");
                 Material frame = metal >= 0 ? Get(metal) : GunParts.MaterialOf(GunDesign.Finish.Graphite);
@@ -708,8 +708,35 @@ public class OfficeMap : MonoBehaviour
                     renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     return part;
                 }
-                HatchPart("Service hatch frame", Vector3.up * 0.025f, new Vector3(2.1f, 0.05f, 2.1f), frame);
-                entry.leaf = HatchPart("Sliding hatch", Vector3.up * 0.08f, new Vector3(1.75f, 0.08f, 1.75f), frame).transform;
+                entry.entrance = AtmosphereRules.Entrance(entry.door);
+                entry.leafTravel = entry.entrance == FacilityEntrance.Pod ? Vector3.up * 0.55f : Vector3.right * 1.7f;
+                HatchPart("Entrance frame", Vector3.up * 0.025f, new Vector3(2.1f, 0.05f, 2.1f), frame);
+                entry.breachCore = HatchPart("Exposed breach core", Vector3.up * 0.065f, new Vector3(1.52f, 0.035f, 1.52f), light);
+                entry.breachCore.SetActive(false);
+                entry.leaf = HatchPart(entry.entrance.ToString() + " cover", Vector3.up * 0.12f, new Vector3(1.75f, 0.08f, 1.75f), frame).transform;
+                void CoverDetail(string name, Vector3 offset, Vector3 scale, Material material)
+                {
+                    var detail = HatchPart(name, offset, scale, material);
+                    detail.transform.SetParent(entry.leaf, true);
+                }
+                if (entry.entrance == FacilityEntrance.Vent)
+                {
+                    for (int slat = -2; slat <= 2; slat++)
+                        CoverDetail("Vent slat", new Vector3(0f, 0.19f, slat * 0.29f), new Vector3(1.55f, 0.05f, 0.09f), light);
+                }
+                else if (entry.entrance == FacilityEntrance.Pod)
+                {
+                    CoverDetail("Pod window", Vector3.up * 0.19f, new Vector3(0.8f, 0.06f, 1.28f), light);
+                    for (int side = -1; side <= 1; side += 2)
+                        HatchPart("Pod rail", new Vector3(side * 0.97f, 0.16f, 0f), new Vector3(0.12f, 0.28f, 1.85f), frame);
+                }
+                else if (entry.entrance == FacilityEntrance.Fabricator)
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                        HatchPart("Fabricator actuator", new Vector3(side * 0.98f, 0.28f, 0f), new Vector3(0.13f, 0.55f, 1.75f), frame);
+                    CoverDetail("Fabricator track", Vector3.up * 0.19f, new Vector3(1.4f, 0.06f, 0.18f), light);
+                }
+                else CoverDetail("Service hatch stripe", Vector3.up * 0.19f, new Vector3(1.5f, 0.05f, 0.12f), light);
                 entry.leafRest = entry.leaf.localPosition;
                 entry.warning = HatchPart("Breach warning", new Vector3(0f, 0.13f, 0.95f), new Vector3(1.5f, 0.06f, 0.12f), light);
                 entry.warning.SetActive(false);

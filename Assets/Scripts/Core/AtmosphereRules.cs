@@ -14,6 +14,7 @@ public enum KineticMotion { Spin, Swing, Bob }
 // power is restored, then running smoothly
 public enum KineticPower { Always, Powered, Faulty }
 
+public enum FacilityEntrance { Hatch, Vent, Pod, Fabricator }
 public enum FacilityMood { Quiet, Combat, Critical, Evacuation }
 
 public static class AtmosphereRules
@@ -29,6 +30,17 @@ public static class AtmosphereRules
 
     public static readonly Color EmergencyTint = new Color(0.62f, 0.2f, 0.18f);
     public static readonly Color CorruptionTint = new Color(0.6f, 0.2f, 0.48f);
+
+    public static FacilityEntrance Entrance(int door)
+    {
+        switch (door)
+        {
+            case 1: case 2: case 10: case 11: return FacilityEntrance.Vent;
+            case 4: case 6: case 9: return FacilityEntrance.Pod;
+            case 5: case 7: return FacilityEntrance.Fabricator;
+            default: return FacilityEntrance.Hatch;
+        }
+    }
 
     public static FacilityMood Mood(bool active, bool boss, bool reactor, bool extracting, bool special)
     {
