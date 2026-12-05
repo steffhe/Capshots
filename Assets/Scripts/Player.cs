@@ -795,6 +795,15 @@ public class Player : NetworkBehaviour, IDamageTarget
         bleedingOut = false;
     }
 
+    internal bool CoopRepairUsed => RepairUsed;
+
+    internal void RestoreHealthForMigration(int health, bool repairUsed)
+    {
+        if (!HasStateAuthority) return;
+        Health = Mathf.Clamp(health, 1, MaxHealthNow);
+        RepairUsed = repairUsed;
+    }
+
     internal void RestoreDownedForMigration(float bleedOutLeft)
     {
         if (!HasStateAuthority) return;
