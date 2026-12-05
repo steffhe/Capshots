@@ -65,6 +65,18 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Mission & Environment Revision
+
+Reactor defense begins at the console during preparation, as a standalone assault. It does not increment the numbered wave or award a numbered-wave Facility Fund grant. Its bounded reinforcement budget, coolant faults and watchdog remain; after success or timeout the squad clears remaining enemies and returns to preparation. A stalled assault can time out even when the squad abandons the area.
+
+Calibration is no longer a single interaction. Research Labs require five local eliminations, Reactor stability requires 15 uncontested seconds, and Biodome purification requires three terminal pulses separated by four combat seconds. One challenge runs at a time, with a 90-second combat timeout and retry; preparation pauses progress/time. Labs and Reactor have bounded local reinforcements. Calibration state survives migration; HUD and bot defense follow the active terminal. Existing map calibration order is Labs/Reactor/Biodome.
+
+Entrance warning begins before an infected is spawned: 0.9 seconds warning, cover begins opening during the final 0.4 seconds, then a ready window. Eligible ready entrances are preferred; spawn slots are consumed only on successful spawning. Barricades absorb attempts with sparks and a 1.5-second retry, and warnings use a shorter retry. Stage counters are replicated and migration-carried. The enemy still spawns on the existing navigation mesh, not via animated traversal of a physical vent. Recovery and fallback positions are intentionally exempt.
+
+The turret operates for 20 seconds at 90 raw damage per pulse; discharge is a shorter five-second burst at 140 damage, and crusher eight seconds at 120 damage. Both area effects cap at three targets per pulse. Team repair restores up to 40% of maximum health per nearby, visible living squadmate without reviving. Purchasers receive ordinary damage/kill credit for utility damage while their actor remains valid; ownership is cleared during host migration to avoid misattribution. Personal damage multipliers do not scale facility weapons. These values are provisional.
+
+Successful evacuation receives a five-second synchronized shuttle reveal, hover and departure with a revised procedural model and tracked camera. Match result/departure deadlines account for the longer cinematic. Physical boarding avatars and a fully animated in-world shuttle are not implemented. All changes require actual Unity testing.
+
 ### Outbreak: Combat & Squad Intelligence
 
 Host-controlled bots still produce the ordinary PlayerInputData. They seek affordable Workshop upgrades during preparation using complete navigation routes and the same reserve/purchase rules as before. They assist human-led Reactor, Vault, research-device and contract defense, escort the squad during evacuation travel, and defend the shuttle during boarding. They do not independently activate mission interactions. Revive selection checks a complete route when needed, and actual revive reach now requires same-deck vertical tolerance and world line of sight for humans and bots. Bots periodically check shockwave, bolt and explosion telegraphs and seek a walkable escape direction; the final Patient Zero phase favors precise head aim over starting grenades.

@@ -680,7 +680,7 @@ public partial class Manager
             switch (questPoints[promptQuest].kind)
             {
                 case QuestPointKind.Log: return "RECOVER RESEARCH LOG";
-                case QuestPointKind.Calibration: return "CALIBRATE RESEARCH TERMINAL";
+                case QuestPointKind.Calibration: return ActiveCalibration == 3 ? "RELEASE PURIFICATION PULSE" : "START CALIBRATION";
                 case QuestPointKind.Decoder: return "DECODE THE TRANSMISSION";
                 case QuestPointKind.Extraction: return "CALL EXTRACTION";
             }

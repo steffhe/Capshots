@@ -14,6 +14,8 @@ public partial class Manager
 {
     // How long everyone stays frozen on the result banner before the cut to the results
     private const float FinalPlayTime = 1.5f;
+    private const float ExtractionFinalPlayTime = 5f;
+    private float FinalPlayDuration => IsCoop && CoopExtracted && HasQuest ? ExtractionFinalPlayTime : FinalPlayTime;
     private const float BannerTime = 1.6f;
     private const float BannerRevealTime = 0.65f;
     private const float CutFadeTime = 0.5f;
@@ -212,7 +214,7 @@ public partial class Manager
         mapcam.SetActive(true);
         Vector3 pad = questPoints[questExtractionPoint].position;
         Vector3 start = pad + Vector3.up * 9f - Vector3.forward * 7f;
-        Vector3 finish = start + new Vector3(0f, 20f, 22f);
+        Vector3 finish = start + new Vector3(0f, 24f, 32f);
         var rescue = new GameObject("Rescue shuttle cinematic");
         rescue.transform.SetParent(transform, true);
         rescue.transform.position = start;
@@ -234,14 +236,28 @@ public partial class Manager
             Part("Wing", new Vector3(side * 1.3f, 0f, -0.35f), new Vector3(1.4f, 0.16f, 1.35f), hull);
             Part("Engine", new Vector3(side * 0.78f, -0.1f, -1.55f), new Vector3(0.5f, 0.45f, 0.75f), DroneBody.GlowMaterial);
         }
-        GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
-        camera.fieldOfView = 60f;
+        // Wide reveal, brief hover, then a tracked departure. Timing is shared with the host's result deadline.
+        Part("Rescue stripe", new Vector3(0f, 0.43f, -0.3f), new Vector3(0.3f, 0.07f, 2.4f), DroneBody.GlowMaterial);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Part("Landing skid", new Vector3(side * 0.52f, -0.6f, 0f), new Vector3(0.15f, 0.16f, 2.7f), hull);
+            Part("Nacelle", new Vector3(side * 1.26f, 0f, -0.75f), new Vector3(0.62f, 0.52f, 1.75f), hull);
+            Part("Engine nozzle", new Vector3(side * 1.26f, 0f, -1.66f), new Vector3(0.42f, 0.34f, 0.28f), DroneBody.GlowMaterial);
+        }
+        GameSfx.Play2D(GameSfx.ReactorStartup, 0.42f);
+        bool launched = false;
+        camera.fieldOfView = 58f;
         for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
         {
-            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
-            rescue.transform.position = Vector3.Lerp(start, finish, progress);
-            rescue.transform.rotation = Quaternion.Euler(-12f * progress, 0f, 0f);
-            camera.transform.position = start + new Vector3(12f, 6f + progress * 4f, -15f);
+            float normalized = Mathf.Clamp01(t / Mathf.Max(0.1f, duration));
+            float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normalized - 0.30f) / 0.70f));
+            rescue.transform.position = Vector3.Lerp(start, finish, lift);
+            rescue.transform.rotation = Quaternion.Euler(-16f * lift, 0f, 0f);
+            if (!launched && normalized >= 0.30f)
+            { launched = true; GameSfx.PlayAt(GameSfx.Breach(FacilityEntrance.Fabricator), rescue.transform.position, 0.6f, 65f, 0.7f); }
+            Vector3 wide = start + new Vector3(16f, 8f, -19f);
+            Vector3 tracking = rescue.transform.position + new Vector3(12f, 5f, -21f);
+            camera.transform.position = Vector3.Lerp(wide, tracking, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(normalized * 1.2f)));
             camera.transform.rotation = Quaternion.LookRotation(rescue.transform.position - camera.transform.position);
             yield return null;
         }
@@ -282,7 +298,7 @@ public partial class Manager
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
         float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayTime);
+        float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);

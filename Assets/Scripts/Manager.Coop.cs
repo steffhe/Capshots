@@ -327,7 +327,7 @@ public partial class Manager
             {
                 if (spawnWaitingOnBreach)
                 {
-                    InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 0.35f);
+                    InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, breachRetrySeconds);
                     break;
                 }
                 ordinarySpawnFailures++;

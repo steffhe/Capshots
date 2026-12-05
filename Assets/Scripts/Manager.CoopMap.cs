@@ -103,6 +103,7 @@ public partial class Manager
     [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<byte> BarricadeIntegrity => default;
     [Networked, Capacity(CoopRules.MaxBreachEntrances)] private NetworkArray<int> EntranceStage => default;
     private bool spawnWaitingOnBreach;
+    private float breachRetrySeconds;
     private readonly Dictionary<PlayerRef, byte> pendingBarricades = new Dictionary<PlayerRef, byte>();
     private readonly float[] entranceFlashUntil = new float[CoopRules.MaxBreachEntrances];
     private readonly float[] entranceOpenUntil = new float[CoopRules.MaxBreachEntrances];
@@ -281,7 +282,7 @@ public partial class Manager
             {
                 if (!TryInfectedSpawn(out Vector3 entry, console, true, InfectedAlive == 0))
                 {
-                    if (spawnWaitingOnBreach) ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, 0.35f);
+                    if (spawnWaitingOnBreach) ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, breachRetrySeconds);
                     break;
                 }
                 InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
@@ -609,6 +610,7 @@ public partial class Manager
             EntranceStage.Set(index, 0);
             RPC_EntranceBreach((byte)index, false);
             spawnWaitingOnBreach = true;
+            breachRetrySeconds = 1.5f;
             return false;
         }
         int stage = EntranceStage[index];
@@ -620,6 +622,7 @@ public partial class Manager
                 RPC_EntranceWarning((byte)index);
             }
             spawnWaitingOnBreach = true;
+            breachRetrySeconds = 0.35f;
             return false;
         }
         EntranceStage.Set(index, 0);
