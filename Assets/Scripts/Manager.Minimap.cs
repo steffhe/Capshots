@@ -19,6 +19,7 @@ public partial class Manager
     private RectTransform minimap;
     private RectTransform minimapField;
     private readonly List<Image> minimapDots = new List<Image>();
+    private readonly List<Text> minimapSquadSymbols = new List<Text>();
     private RectTransform minimapPointLayer;
     private Image[] minimapPoints;
     // Enemies on the radar and since when (for the ping), and the ping rings
@@ -54,13 +55,17 @@ public partial class Manager
         foreach (Player other in Player.All)
         {
             if (other == null || other == local || other.Object == null || !other.Object.IsValid || other.IsDead) continue;
-            bool teammate = IsTeamMode && SameTeam(other.ActorId, me);
+            bool teammate = IsCoop || (IsTeamMode && SameTeam(other.ActorId, me));
             if (!teammate)
             {
                 Weapon weapon = other.OwnWeapon;
                 if (weapon == null || !weapon.RevealedOnMinimap) continue;
             }
-            Vector2 at = PlaceMinimapDot(used++, other.transform.position - origin, yaw, half, teammate ? UITheme.HudAccent : UITheme.Opponent, false);
+            Vector3 offset = other.transform.position - origin;
+            bool downed = IsCoop && other.IsDowned;
+            Color color = downed ? UITheme.Danger : teammate ? UITheme.HudAccent : UITheme.Opponent;
+            string symbol = IsCoop ? (downed ? "+" : offset.y > 2.5f ? "↑" : offset.y < -2.5f ? "↓" : "") : "";
+            Vector2 at = PlaceMinimapDot(used++, offset, yaw, half, color, false, symbol);
             if (teammate) continue;
             minimapSeenNow.Add(other);
             if (!minimapSeenAt.TryGetValue(other, out float seenAt)) minimapSeenAt[other] = seenAt = Time.unscaledTime;
@@ -118,13 +123,14 @@ public partial class Manager
         if (!ping.gameObject.activeSelf) ping.gameObject.SetActive(true);
     }
 
-    private Vector2 PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap)
+    private Vector2 PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap, string squadSymbol = "")
     {
         while (minimapDots.Count <= index)
         {
             Image created = UITheme.NewImage("Dot", minimapField, Color.white, MinimapDotSize * 0.5f);
             created.rectTransform.anchorMin = created.rectTransform.anchorMax = created.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             minimapDots.Add(created);
+            minimapSquadSymbols.Add(null);
         }
         Image dot = minimapDots[index];
         Vector2 p = HudRules.RadarPoint(new Vector2(offset.x, offset.z), yaw, MinimapRange, half, out bool atEdge);
@@ -135,9 +141,23 @@ public partial class Manager
             dot.type = cap ? Image.Type.Simple : Image.Type.Sliced;
             if (!cap) UITheme.Round(dot, MinimapDotSize * 0.5f);
         }
-        float size = cap ? MinimapDotSize + 4f : MinimapDotSize;
+        bool symbolVisible = !string.IsNullOrEmpty(squadSymbol);
+        float size = cap || symbolVisible ? MinimapDotSize + 4f : MinimapDotSize;
         dot.rectTransform.sizeDelta = new Vector2(size, size);
-        color.a *= atEdge ? 0.55f : 1f;
+        if (symbolVisible && minimapSquadSymbols[index] == null)
+        {
+            Text marker = UITheme.CreateHudLabel(dot.transform, "Squad state", "", 12, Color.white, TextAnchor.MiddleCenter);
+            UITheme.Stretch(marker.rectTransform);
+            marker.raycastTarget = false;
+            minimapSquadSymbols[index] = marker;
+        }
+        Text state = minimapSquadSymbols[index];
+        if (state != null)
+        {
+            if (state.gameObject.activeSelf != symbolVisible) state.gameObject.SetActive(symbolVisible);
+            if (state.text != squadSymbol) state.text = squadSymbol;
+        }
+        color.a *= atEdge ? (IsCoop ? 0.85f : 0.55f) : 1f;
         dot.color = color;
         dot.rectTransform.anchoredPosition = p;
         if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
