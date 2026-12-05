@@ -166,15 +166,22 @@ public partial class Manager
         if (HasQuest && CoopExtracted)
         {
             int complete = QuestRules.Count(FacilityContractsDone);
-            reportTitle = complete == facilityContracts.Count && SecretPuzzleComplete ? "EXTRACTION / FULL CLEAR"
-                : complete > 0 ? "EXTRACTION / SIDE OBJECTIVES" : "EXTRACTION / PRIMARY COMPLETE";
+            int archives = QuestRules.Count(SecretArchives);
+            int downs = 0;
+            foreach (PlayerInfo member in squad) downs += member.downs;
+            // Transparent 100-point rubric; no reward or matchmaking consequences.
+            int score = 60 + Mathf.RoundToInt(15f * complete / Mathf.Max(1, facilityContracts.Count))
+                + Mathf.RoundToInt(10f * archives / Mathf.Max(1, SecretRules.ArchiveCount))
+                + (SecretPuzzleComplete ? 5 : 0) + Mathf.Max(0, 10 - downs * 2);
+            string grade = score >= 95 ? "S" : score >= 85 ? "A" : score >= 70 ? "B" : "C";
+            reportTitle = $"EXTRACTION / {grade} · {score}/100";
         }
         ResultText(mission, "Heading", reportTitle, 25, UITheme.AccentText, 9f, 35f);
         if (HasQuest)
         {
             DebriefLine(mission, 0, "REACTOR", PowerRestored ? "ONLINE" : "OFFLINE", PowerRestored);
             DebriefLine(mission, 1, "PATIENT ZERO", QuestComplete ? "CONTAINED" : "INCOMPLETE", QuestComplete);
-            DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS" : "NOT EXTRACTED", CoopExtracted);
+            DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS · 60 PTS" : "NOT EXTRACTED", CoopExtracted);
             DebriefLine(mission, 3, "CONTRACTS", $"{QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}", false);
             DebriefLine(mission, 4, "ARCHIVES", $"{QuestRules.Count(SecretArchives)}/{SecretRules.ArchiveCount}", false);
             DebriefLine(mission, 5, "CLASSIFIED CACHE", SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
