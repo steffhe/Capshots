@@ -1085,7 +1085,7 @@ public partial class Manager
         string text = null;
         Player me = Player.FindPlayer(Runner.LocalPlayer);
         bool able = State == GameState.Playing && me != null && !me.IsDead && !me.IsDowned
-            && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
+            && !CoopMigrationPaused && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
         // A downed teammate in reach comes first: hold Snatch to revive them, with the revive's progress
         float revive = -1f;
         Player downed = able && CoopCombatActive ? me.FindDownedAllyInRange() : null;
@@ -1195,17 +1195,10 @@ public partial class Manager
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
         if (text == null) text = CoopSpectatePrompt();
-        SetCoopPrompt(text, revive);
-        if (MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
-        if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
-        else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
-        else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
-        else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
-        else if (promptAmmoStation) RPC_RequestAmmo();
-        else if (promptSecret >= 0) RPC_SecretInteract((byte)promptSecret);
-        else if (promptFacility >= 0) RPC_FacilityInteract((byte)promptFacility);
-        else if (promptBarricade >= 0) RPC_RepairBarricade((byte)promptBarricade);
-        else InteractWithStationPrompt();
+        if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
+        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : text, revive);
+        if (!able || Pause.paused || MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
+        InteractWithOutbreakPrompt();
     }
 
     // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding
@@ -1242,7 +1235,11 @@ public partial class Manager
 
     public void InteractWithOutbreakPrompt()
     {
-        if (Object == null || !Object.IsValid) return;
+        // Explicit pause-menu action remains available for touch; the gameplay shortcut is guarded above.
+        if (Object == null || !Object.IsValid || !IsCoop || State != GameState.Playing || CoopMigrationPaused
+            || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        Player me = Player.FindPlayer(Runner.LocalPlayer);
+        if (me == null || me.IsDead || me.IsDowned) return;
         if (promptDoor != null) RPC_ContributeDoor((byte)promptDoor.id);
         else if (promptCoolingTerminal.HasValue) RPC_ActivateCoolingTerminal(promptCoolingTerminal.Value);
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
@@ -1268,7 +1265,11 @@ public partial class Manager
             UITheme.Place(coopPromptPanel, new Vector2(0.5f, 0f), new Vector2(0f, 222f), new Vector2(320f, 44f));
             coopPrompt = UITheme.CreateHudLabel(coopPromptPanel, "Text", "", UITheme.HudLabelSize, UITheme.HudText, TextAnchor.MiddleCenter);
             UITheme.SetFont(coopPrompt, UITheme.FontRole.Data);
-            coopPrompt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            coopPrompt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            coopPrompt.verticalOverflow = VerticalWrapMode.Truncate;
+            coopPrompt.resizeTextForBestFit = true;
+            coopPrompt.resizeTextMinSize = 12;
+            coopPrompt.resizeTextMaxSize = UITheme.HudLabelSize;
             UITheme.Stretch(coopPrompt.rectTransform);
             Image track = UITheme.NewImage("Progress", coopPromptPanel, new Color(UITheme.HudAccent.r, UITheme.HudAccent.g, UITheme.HudAccent.b, 0.2f), 0f);
             track.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -1290,6 +1291,7 @@ public partial class Manager
         }
         if (!show || coopPrompt.text == text) return;
         coopPrompt.text = text;
-        coopPromptPanel.sizeDelta = new Vector2(Mathf.Min(coopPrompt.preferredWidth, 900f) + UITheme.HudPadding * 3f, 44f);
+        float width = Mathf.Min(900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
+        coopPromptPanel.sizeDelta = new Vector2(width, 58f);
     }
 }
