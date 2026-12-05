@@ -121,6 +121,12 @@ public partial class Manager
         {
             if (!CoopDeadline.Expired(Runner) || pendingSpawns.Count > 0 || !BotNavigation.Ready) return;
             if (LivingSurvivors() == 0) return;
+            if (ExtractionStarted)
+            {
+                OutbreakPhase = CoopPhase.WaveActive;
+                InfectedSpawnTimer = TickTimer.None;
+                return;
+            }
             OutbreakWave++;
             CoopSquadSize = Mathf.Clamp(Stats.Count, 1, WaveRules.MaxSurvivors);
             CoopPoweredWave = CoopPowerRestored;
@@ -149,6 +155,21 @@ public partial class Manager
         }
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
+            // Extraction has its own reinforcements; do not start another preparation or boss wave.
+            if (ExtractionStarted)
+            {
+                if (InfectedSpawnTimer.ExpiredOrNotRunning(Runner))
+                {
+                    InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, 2f);
+                    for (int i = 0; i < Mathf.Clamp(CoopSquadSize + 1, 2, 5); i++)
+                    {
+                        if (!TryInfectedSpawn(out Vector3 reinforcement)) break;
+                        InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
+                        SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty));
+                    }
+                }
+                return;
+            }
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
             CoopQuestWave = false;

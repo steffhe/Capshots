@@ -229,7 +229,7 @@ public partial class Manager
             }
         }
         PowerConsoleContested = contested;
-        if (!defended || contested) return;
+        if (!CoopCombatActive || !defended || contested) return;
 
         int required = ReactorDefenseTicksRequired;
         PowerDefenseTicks = Mathf.Min(required, PowerDefenseTicks + 1);

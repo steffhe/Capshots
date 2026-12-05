@@ -53,7 +53,9 @@ public static class QuestRules
     public const float VaultHeadroom = 2.5f;
     // Extraction: the squad gathers this close to the shuttle for this long
     public const float ExtractionRadius = 7f;
-    public const float ExtractionSeconds = 10f;
+    public const float ExtractionSeconds = 25f;
+    public const int CorePityKills = 3;
+    public const float ExtractionContestRadius = 5f;
 
     private const int AllThree = (1 << 3) - 1;
 
@@ -98,8 +100,15 @@ public static class QuestRules
         || kind == InfectedKind.Overloader || kind == InfectedKind.Corruptor;
 
     // roll: 0..99. One core lies on the floor at a time, and only while more are needed.
-    public static bool DropsCore(InfectedKind kind, bool powered, int cores, bool coreOnFloor, int roll) =>
-        powered && IsSpecial(kind) && !coreOnFloor && cores < CoreCount && roll >= 0 && roll < CoreDropChance;
+    public static bool DropsCore(InfectedKind kind, bool powered, int cores, bool coreOnFloor, int roll, int misses = 0) =>
+        powered && IsSpecial(kind) && !coreOnFloor && cores < CoreCount && roll >= 0 && roll < 100 && (roll < CoreDropChance || misses >= CorePityKills - 1);
+
+    // Boarding requires the whole squad in the zone; enemy pressure pauses it.
+    public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp)
+    {
+        if (squad <= 0 || gathered != squad) return 0;
+        return contested || !humanUp ? ticks : ticks + 1;
+    }
 
     public static bool InVault(Vector3 position, Vector3 arena)
     {
