@@ -1173,6 +1173,8 @@ public partial class Manager
                 int next = OutbreakWave + 1;
                 if (InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
                 if (LocalUpgradeAvailable) detail += "  /  UPGRADE READY";
+                Weapon weapon = Player.Local != null ? Player.Local.OwnWeapon : null;
+                if (weapon != null && weapon.Object != null && weapon.Object.IsValid) detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
             }
             if (seconds <= 3) accent = UITheme.Danger;
             if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
@@ -1180,7 +1182,7 @@ public partial class Manager
             lastCountdownSecond = seconds;
         }
         // Avoid stacking a routine intro above a critical countdown/evacuation status.
-        if (bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
+        if ((extraction || seconds <= 5) && bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
             bossIntro.gameObject.SetActive(false);
         if (encounterStatusTitle.text != title) encounterStatusTitle.text = title;
         if (encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
@@ -1273,7 +1275,10 @@ public partial class Manager
             else
             {
                 fraction = Mathf.Clamp01((float)body.currentHealth / Mathf.Max(1, body.MaxHealthNow));
-                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S";
+                Weapon weapon = body.OwnWeapon;
+                string form = weapon != null && weapon.CurrentGun != null ? weapon.CurrentGun.gunName : "";
+                string shortForm = form == "Machine Gun" ? "MG" : form == "Sniper Rifle" ? "SR" : form == "Shotgun" ? "SG" : form == "Pistol" ? "PI" : "";
+                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S" + (shortForm.Length > 0 ? " · " + shortForm : "");
                 color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
             }
             if (!Mathf.Approximately(row.fill.anchorMax.x, fraction)) row.fill.anchorMax = new Vector2(fraction, 1f);
