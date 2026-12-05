@@ -646,25 +646,9 @@ public partial class Manager
         if (announcedCoopPhase == OutbreakPhase && announcedCoopWave == OutbreakWave) return;
         announcedCoopPhase = OutbreakPhase;
         announcedCoopWave = OutbreakWave;
-        if (OutbreakPhase == CoopPhase.WaveActive)
-        {
-            if (DedicatedReactor) { ShowMessage("REACTOR ASSAULT / DEFEND THE CONSOLE", PopupQueue.Kind.Urgent); return; }
-            if (FacilityBalanceEnabled && !ExtractionStarted && (CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave)))
-                ShowBossIntro(CoopQuestWave ? BossVariant.PatientZero : OutbreakBossVariant, CoopQuestWave);
-            if (CoopQuestWave) ShowMessage($"WAVE {OutbreakWave} / CONTAINMENT BREACH / DEFEAT PATIENT ZERO", PopupQueue.Kind.Urgent);
-            else if (OutbreakEncounter != WaveEncounter.None) ShowMessage($"WAVE {OutbreakWave} / {InfectedRules.EncounterName(OutbreakEncounter)} / {InfectedRules.EncounterBlurb(OutbreakEncounter)}", PopupQueue.Kind.Urgent);
-            else ShowMessage(InfectedRules.IsBossWave(OutbreakWave)
-                ? $"BOSS WAVE {OutbreakWave} / {InfectedRules.BossName(OutbreakBossVariant)} INCOMING"
-                : OutbreakModifier != WaveModifier.None
-                    ? $"WAVE {OutbreakWave} / {InfectedRules.ModifierName(OutbreakModifier)} / {InfectedRules.ModifierBlurb(OutbreakModifier)}"
-                    : $"OUTBREAK / {OutbreakDifficulty.ToString().ToUpperInvariant()} / WAVE {OutbreakWave}",
-                InfectedRules.IsBossWave(OutbreakWave) || OutbreakModifier != WaveModifier.None ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
-        }
-        else if (OutbreakPhase == CoopPhase.Preparing)
-        {
-            ShowMessage(OutbreakWave == 0 ? "PREPARE YOUR DRONES" : $"WAVE {OutbreakWave} CLEAR  /  SQUAD RECOVERED");
-            RecordCoopWave(OutbreakWave);
-        }
+        // Encounter cards and cues are presented by the local HUD's replicated-state observer.
+        // Keep the existing progression receipt path independent of presentation visibility.
+        if (OutbreakPhase == CoopPhase.Preparing) RecordCoopWave(OutbreakWave);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
