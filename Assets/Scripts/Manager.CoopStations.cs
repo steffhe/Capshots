@@ -113,7 +113,7 @@ public partial class Manager
         pendingTrapRequests.Clear();
     }
 
-    private bool CoopPurchasesOpen => IsCoop && State == GameState.Playing
+    private bool CoopPurchasesOpen => IsCoop && !CoopMigrationPaused && State == GameState.Playing
         && OutbreakPhase != CoopPhase.Victory && OutbreakPhase != CoopPhase.Defeat;
 
     private void BuyMod(PlayerRef player, byte index)

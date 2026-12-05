@@ -11,7 +11,11 @@ public partial class Manager
 {
     public bool IsCoop => mode == MatchMode.Outbreak;
     public bool CoopCombatActive => IsCoop && State == GameState.Playing && OutbreakPhase == CoopPhase.WaveActive;
-    internal bool CoopMigrationPaused => coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
+    internal bool CoopMigrationPaused => Object != null && Object.IsValid && coopResumeGrace.IsRunning && !coopResumeGrace.Expired(Runner);
+    internal float CoopMigrationGraceLeft => CoopMigrationPaused ? coopResumeGrace.RemainingTime(Runner) ?? 0f : 0f;
+    private const float MigrationGraceSeconds = 12f;
+    private float SaveEncounterTimer(TickTimer timer) => EncounterReliability.TimerRemaining(timer.IsRunning, timer.RemainingTime(Runner) ?? 0f, CoopMigrationGraceLeft);
+    private TickTimer RestoreEncounterTimer(float remaining) => remaining < 0f ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, Mathf.Max(Runner.DeltaTime, remaining + CoopMigrationGraceLeft));
     public CoopDifficulty OutbreakDifficulty { get; private set; }
     public WaveEncounter OutbreakEncounter => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
         ? InfectedRules.EncounterFor(OutbreakWave, OutbreakRunSeed, OutbreakFinalWave == WaveRules.FacilityFinalWave, CoopPoweredWave, CoopQuestWave)
@@ -68,7 +72,7 @@ public partial class Manager
     private int ordinarySpawnFailures;
     private TickTimer extractionSpawnTimer;
     private bool EncounterCanSpawn => BotNavigation.Ready && !CoopMigrationPaused && CoopCombatActive;
-    private int SpawnSlots(int requested) => EncounterReliability.SpawnSlots(CoopActiveLimit, InfectedAlive, requested);
+    private int SpawnSlots(int requested) => EncounterReliability.SpawnSlots(CoopActiveLimit, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), requested);
     private int plannedWave = -1;
     private bool plannedQuest;
     private readonly Dictionary<PlayerRef, bool> pendingCoopReady = new Dictionary<PlayerRef, bool>();
@@ -136,7 +140,7 @@ public partial class Manager
     private const float LastStandSeconds = 5.5f;
 
     private NetworkObject infectedPrefab;
-    private TickTimer coopResumeGrace;
+    [Networked] private TickTimer coopResumeGrace { get; set; }
     private bool coopSetupErrorShown;
     private List<InfectedCarry> pendingInfectedRestore;
     private HashSet<int> returningSurvivors;
@@ -184,7 +188,10 @@ public partial class Manager
                     infected.BossPhase = enemy.bossPhase;
                     infected.Telegraphing = enemy.telegraphing;
                     infected.TelegraphTargetPosition = enemy.telegraphTargetPosition;
-                    infected.AttackTimer = TickTimer.CreateFromSeconds(Runner, enemy.attackLeft);
+                    infected.AttackTimer = RestoreEncounterTimer(enemy.attackLeft);
+                    infected.SummonTimer = RestoreEncounterTimer(enemy.summonLeft);
+                    infected.PhaseGrace = RestoreEncounterTimer(enemy.phaseGraceLeft);
+                    infected.Shielded = enemy.shielded;
                 });
             }
             pendingInfectedRestore = null;
@@ -192,6 +199,7 @@ public partial class Manager
         if (OutbreakRunSeed == 0) OutbreakRunSeed = UnityEngine.Random.Range(1, int.MaxValue);
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
+        if (CoopMigrationPaused) return;
         TickCoopPower();
         TickCoopTraps();
         TickCoopQuest();
@@ -589,6 +597,7 @@ public partial class Manager
             int ready = CoopReadyCount(out int humans);
             label += $"  ·  READY {ready}/{humans}";
         }
+        if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
         if (FacilityContractActive != 0) label += "  ·  CONTRACT ACTIVE";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
@@ -657,7 +666,8 @@ public partial class Manager
         public byte bossPhase;
         public bool telegraphing;
         public Vector3 telegraphTargetPosition;
-        public float attackLeft;
+        public float attackLeft, summonLeft, phaseGraceLeft;
+        public bool shielded;
     }
 
     private struct CoopPlayerCarry
@@ -680,7 +690,14 @@ public partial class Manager
         saved.coopSpawnIndex = InfectedSpawnIndex;
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPoweredWave = CoopPoweredWave;
-        saved.coopPreparationLeft = CoopDeadline.RemainingTime(Runner) ?? 0f;
+        saved.coopPreparationLeft = SaveEncounterTimer(CoopDeadline);
+        saved.coopSpawnLeft = SaveEncounterTimer(InfectedSpawnTimer);
+        saved.coopExtractionSpawnLeft = SaveEncounterTimer(extractionSpawnTimer);
+        saved.coopLastStandLeft = SaveEncounterTimer(CoopLastStand);
+        saved.coopFallPosition = CoopFallPosition;
+        saved.ordinarySpawnFailures = ordinarySpawnFailures;
+        saved.reactorStallTicks = ReactorStallTicks;
+        saved.coopExtracted = CoopExtracted;
         saved.coopDoors = OpenDoors;
         saved.coopDoorContributions = new int[CoopRules.MaxDoorId + 1];
         for (int door = 0; door < saved.coopDoorContributions.Length; door++)
@@ -693,7 +710,7 @@ public partial class Manager
         saved.reactorFault = ReactorFault;
         saved.reactorFaultsResolved = ReactorFaultsResolved;
         saved.reactorReinforcements = ReactorReinforcements;
-        saved.reactorReinforcementLeft = ReactorReinforcementTimer.RemainingTime(Runner) ?? 0f;
+        saved.reactorReinforcementLeft = SaveEncounterTimer(ReactorReinforcementTimer);
         saved.coopPowerRestored = CoopPowerRestored;
         SaveCoopTraps(saved);
         SaveFacilitySystems(saved);
@@ -731,7 +748,9 @@ public partial class Manager
                 telegraphing = enemy.Telegraphing, kind = enemy.Kind,
                 questBoss = enemy.QuestBoss, bossPhase = enemy.BossPhase,
                 telegraphTargetPosition = enemy.TelegraphTargetPosition,
-                attackLeft = enemy.AttackTimer.RemainingTime(Runner) ?? 0f,
+                attackLeft = SaveEncounterTimer(enemy.AttackTimer),
+                summonLeft = SaveEncounterTimer(enemy.SummonTimer), phaseGraceLeft = SaveEncounterTimer(enemy.PhaseGrace),
+                shielded = enemy.Shielded,
             });
         }
     }
@@ -739,6 +758,7 @@ public partial class Manager
     private void RestoreCoop(MigrationCarry saved)
     {
         if (!IsCoop) return;
+        coopResumeGrace = TickTimer.CreateFromSeconds(Runner, MigrationGraceSeconds);
         OutbreakRunSeed = saved.coopRunSeed;
         FacilityFund = saved.facilityFund;
         FacilityFundedThroughWave = saved.facilityFundedThroughWave;
@@ -751,7 +771,14 @@ public partial class Manager
         InfectedSpawnIndex = saved.coopSpawnIndex;
         CoopSquadSize = saved.coopSquadSize;
         CoopPoweredWave = saved.coopPoweredWave;
-        CoopDeadline = TickTimer.CreateFromSeconds(Runner, saved.coopPreparationLeft);
+        CoopDeadline = RestoreEncounterTimer(saved.coopPreparationLeft);
+        InfectedSpawnTimer = RestoreEncounterTimer(saved.coopSpawnLeft);
+        extractionSpawnTimer = RestoreEncounterTimer(saved.coopExtractionSpawnLeft);
+        CoopLastStand = RestoreEncounterTimer(saved.coopLastStandLeft);
+        CoopFallPosition = saved.coopFallPosition;
+        ordinarySpawnFailures = saved.ordinarySpawnFailures;
+        ReactorStallTicks = saved.reactorStallTicks;
+        CoopExtracted = saved.coopExtracted;
         OpenDoors = saved.coopDoors;
         for (int door = 0; door <= CoopRules.MaxDoorId; door++)
         {
@@ -768,7 +795,7 @@ public partial class Manager
         ReactorFault = saved.reactorFault;
         ReactorFaultsResolved = saved.reactorFaultsResolved;
         ReactorReinforcements = saved.reactorReinforcements;
-        ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, saved.reactorReinforcementLeft);
+        ReactorReinforcementTimer = RestoreEncounterTimer(saved.reactorReinforcementLeft);
         CoopPowerRestored = saved.coopPowerRestored;
         RestoreCoopTraps(saved);
         RestoreFacilitySystems(saved);
@@ -783,6 +810,6 @@ public partial class Manager
         returningSurvivors = saved.coopSurvivors;
         returningCoopPlayers = saved.coopPlayers;
         pendingCoopPlayerRestore.Clear();
-        coopResumeGrace = TickTimer.CreateFromSeconds(Runner, 12f);
+        // Grace established before restoring deadlines.
     }
 }

@@ -637,4 +637,12 @@ public class CoopRulesTests
         Assert.AreEqual(0, EncounterReliability.NextStall(10, true, true, true));
         Assert.AreEqual(0, EncounterReliability.NextStall(10, false, true, false));
     }
+    [Test]
+    public void MigrationTimerSnapshotsDoNotConsumeReconnectGrace()
+    {
+        Assert.AreEqual(-1f, EncounterReliability.TimerRemaining(false, 0f, 12f));
+        Assert.AreEqual(7f, EncounterReliability.TimerRemaining(true, 19f, 12f));
+        Assert.AreEqual(7f, EncounterReliability.TimerRemaining(true, 10f, 3f));
+        Assert.AreEqual(0f, EncounterReliability.TimerRemaining(true, 1f, 3f));
+    }
 }

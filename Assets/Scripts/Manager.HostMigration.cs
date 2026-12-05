@@ -35,7 +35,10 @@ public partial class Manager
         public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
-        public float coopPreparationLeft;
+        public float coopPreparationLeft, coopSpawnLeft, coopExtractionSpawnLeft, coopLastStandLeft;
+        public Vector3 coopFallPosition;
+        public int ordinarySpawnFailures, reactorStallTicks;
+        public bool coopExtracted;
         // Containment 09's opened doors and contributed Scrap (Manager.CoopMap.cs)
         public ushort coopDoors;
         public int[] coopDoorContributions;

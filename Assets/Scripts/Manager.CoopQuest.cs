@@ -381,11 +381,11 @@ public partial class Manager
         saved.questCoreMisses = QuestCoreMisses;
         saved.questCoreDropped = QuestCoreDropped;
         saved.questCorePosition = QuestCorePosition;
-        saved.questCoreLeft = QuestCoreTimer.RemainingTime(Runner) ?? 0f;
+        saved.questCoreLeft = SaveEncounterTimer(QuestCoreTimer);
         saved.extractionStarted = ExtractionStarted;
         saved.extractionTicks = ExtractionTicks;
         saved.evacuationTravel = EvacuationTravel;
-        saved.evacuationLeft = EvacuationDeadline.RemainingTime(Runner) ?? 0f;
+        saved.evacuationLeft = SaveEncounterTimer(EvacuationDeadline);
     }
 
     private void RestoreCoopQuest(MigrationCarry saved)
@@ -400,11 +400,11 @@ public partial class Manager
         QuestCoreMisses = saved.questCoreMisses;
         QuestCoreDropped = saved.questCoreDropped;
         QuestCorePosition = saved.questCorePosition;
-        QuestCoreTimer = TickTimer.CreateFromSeconds(Runner, saved.questCoreLeft);
+        QuestCoreTimer = RestoreEncounterTimer(saved.questCoreLeft);
         ExtractionStarted = saved.extractionStarted;
         ExtractionTicks = saved.extractionTicks;
         EvacuationTravel = saved.evacuationTravel;
-        EvacuationDeadline = saved.evacuationTravel ? TickTimer.CreateFromSeconds(Runner, saved.evacuationLeft) : TickTimer.None;
+        EvacuationDeadline = saved.evacuationTravel ? RestoreEncounterTimer(saved.evacuationLeft) : TickTimer.None;
     }
 
     #endregion

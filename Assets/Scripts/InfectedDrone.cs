@@ -41,9 +41,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // The main quest's Patient Zero (Manager.CoopQuest.cs) and its phase (1-4, InfectedRules.NextQuestBossPhase)
     [Networked] public NetworkBool QuestBoss { get; set; }
     [Networked] public byte BossPhase { get; set; }
-    [Networked] private TickTimer SummonTimer { get; set; }
+    [Networked] internal TickTimer SummonTimer { get; set; }
     // Overload can't end before its nodes have had a tick to appear
-    [Networked] private TickTimer PhaseGrace { get; set; }
+    [Networked] internal TickTimer PhaseGrace { get; set; }
     // A glitch dash (InfectedRules.TryDash): the tell, then the burst along MoveDirection. Not carried
     // through host migration (a restored infected starts without one).
     [Networked] public InfectedMove Move { get; set; }
@@ -1193,7 +1193,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         if (!HasStateAuthority || !Runner.IsForward || IsDead || damage <= 0) return false;
         Manager match = Manager.Instance;
-        if (match == null || !match.CoopCombatActive) return false;
+        if (match == null || !match.CoopCombatActive || match.CoopMigrationPaused) return false;
         damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot);
         bool snatched = weaponName == Manager.SnatchWeaponName;
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
