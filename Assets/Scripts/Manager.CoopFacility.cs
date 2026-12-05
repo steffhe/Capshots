@@ -237,7 +237,8 @@ public partial class Manager
             if (!FacilityRules.CanActivate(stats.Scrap, kind, PowerRestored, CoopCombatActive, FacilityActive[action], FacilityCooldown[action])) continue;
             Player caller = Player.FindPlayer(request.Key);
             if (kind == FacilityUtility.Repair && (caller == null || !RepairSquad(utility.position, false))) continue;
-            stats.Scrap -= FacilityRules.Cost(kind); Stats.Set(request.Key, stats);
+            int price = FacilityRules.Cost(kind);
+            stats.Scrap -= price; stats.ScrapSpent += price; Stats.Set(request.Key, stats);
             FacilityActive.Set(action, TicksFor(FacilityRules.Duration(kind)));
             facilityOwners[action] = request.Key;
             if (kind == FacilityUtility.Repair) RepairSquad(utility.position, true);
