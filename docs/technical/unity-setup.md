@@ -71,3 +71,7 @@ GitHub Pages one-time setup:
 - `BrowserGraphics` lowers render scale (down to 60%) when FPS drops below about 52 and forces lighter shadows/FXAA.
 - Crouch is bound to `Z` in the browser (Ctrl+W closes tabs).
 - Template: `Assets/WebGLTemplates/`.
+
+### Managed Windows installation
+
+Stable releases additionally package the self-contained Windows launcher and game with Velopack. See [Windows installations and updates](windows-updates.md) for the installer, update lifecycle, publication rules and manual verification checklist.

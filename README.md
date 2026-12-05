@@ -15,7 +15,7 @@ Networking uses [Photon Fusion](https://www.photonengine.com/fusion) in Host mod
 
 **In your browser:** [steffhe.github.io/Capshots](https://steffhe.github.io/Capshots/) (Chrome, Edge or Firefox on desktop; phones and tablets get touch controls). Click the game to lock the mouse; **Esc** releases it and opens the pause menu. A controller works after you press a button on it with the game open.
 
-**On Windows:** download the build from the [latest release](https://github.com/steffhe/Capshots/releases/latest), extract it and run the `.exe`.
+**On Windows:** download the installer (`*-Setup.exe`, when available) from the [latest release](https://github.com/steffhe/Capshots/releases/latest) for automatic updates. Alternatively, download the portable Windows ZIP, extract it and run `Capshots.exe`.
 
 Pick a username, then **Quick play**, create a room, join one from the list, type a friend's 4-letter room code, or open an invite link. **Practice** plays offline against bots. Browser and Windows players on the same release can play together.
 
