@@ -1096,7 +1096,7 @@ public partial class Manager
         if (bossBar.gameObject.activeSelf != show) bossBar.gameObject.SetActive(show);
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
-        bossFill.anchorMax = new Vector2(fraction, 1f);
+        if (!Mathf.Approximately(bossFill.anchorMax.x, fraction)) bossFill.anchorMax = new Vector2(fraction, 1f);
         Color accent = AtmosphereRules.BossAccent(boss.Variant);
         if (bossFillImage != null) bossFillImage.color = accent;
         bossLabel.color = accent;
@@ -1170,7 +1170,7 @@ public partial class Manager
                 status = $"{body.currentHealth} HP  ·  {stats.Scrap} S";
                 color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
             }
-            row.fill.anchorMax = new Vector2(fraction, 1f);
+            if (!Mathf.Approximately(row.fill.anchorMax.x, fraction)) row.fill.anchorMax = new Vector2(fraction, 1f);
             if (row.fillImage.color != color) row.fillImage.color = color;
             if (row.status.text != status) row.status.text = status;
             if (row.status.color != color) row.status.color = color;
