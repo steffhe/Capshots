@@ -121,16 +121,18 @@ public partial class Manager
             UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
         if (TryFacilityGuidance(Player.Local != null ? Player.Local.transform.position : Vector3.zero, out Vector3 target, out _))
             UITheme.NewButton(dialog.Content, "PING CURRENT OBJECTIVE", UITheme.ButtonStyle.Secondary,
-                () => { RPC_RequestPing(target, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                () => { SendContextPing(target, PingCategory.Objective); dialog.Close(); }, UITheme.MenuBodySize, 48f);
         if (Player.Local != null)
         {
             Vector3 position = Player.Local.transform.position;
             UITheme.NewButton(dialog.Content, "REQUEST ASSISTANCE HERE", UITheme.ButtonStyle.Secondary,
-                () => { RPC_RequestPing(position, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                () => { SendContextPing(position, PingCategory.Assistance); dialog.Close(); }, UITheme.MenuBodySize, 48f);
         }
         if (coopAmmoStation.HasValue)
             UITheme.NewButton(dialog.Content, "PING ENERGY REFILL", UITheme.ButtonStyle.Secondary,
-                () => { RPC_RequestPing(coopAmmoStation.Value, default); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                () => { SendContextPing(coopAmmoStation.Value, PingCategory.Energy); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+        UITheme.NewButton(dialog.Content, "OPEN PING WHEEL", UITheme.ButtonStyle.Primary,
+            () => { dialog.Close(); StartCoroutine(OpenPingWheelNextFrame()); }, UITheme.MenuBodySize, 48f);
         if (CanReadyForCoop)
             foreach (var entry in Stats)
             {
@@ -140,6 +142,12 @@ public partial class Manager
                     UITheme.ButtonStyle.Secondary, () => { RPC_DonateScrap(recipient); dialog.Close(); }, UITheme.MenuBodySize, 48f);
                 button.interactable = LocalScrap >= ScrapDonation;
             }
+    }
+
+    private System.Collections.IEnumerator OpenPingWheelNextFrame()
+    {
+        yield return null;
+        OpenPingWheel();
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
