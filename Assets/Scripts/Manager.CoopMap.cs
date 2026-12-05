@@ -229,6 +229,7 @@ public partial class Manager
         ProcessCoopQuestRequests();
         ProcessBarricadeRequests();
         TickFacilitySystems();
+        TickContainmentSecrets();
         if (State != GameState.Playing || CoopMigrationPaused || !HasReactorPowerSystem
             || PowerRestored || !PowerDefenseStarted) return;
 
@@ -950,6 +951,8 @@ public partial class Manager
         ApplyCoopTrapVisuals();
         UpdateBreachEntrances();
         UpdateFacilitySystemsVisuals();
+        UpdateContainmentSecretVisuals();
+        promptSecret = -1;
         promptFacility = -1;
         promptBarricade = -1;
         promptDoor = null;
@@ -1065,6 +1068,7 @@ public partial class Manager
         }
         if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.WaveActive && AtWorkshop(Runner.LocalPlayer, 0f))
             text = "WORKSHOP  ·  OPENS BETWEEN WAVES";
+        if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
         if (text == null) text = CoopSpectatePrompt();
@@ -1075,6 +1079,7 @@ public partial class Manager
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
         else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
         else if (promptAmmoStation) RPC_RequestAmmo();
+        else if (promptSecret >= 0) RPC_SecretInteract((byte)promptSecret);
         else if (promptFacility >= 0) RPC_FacilityInteract((byte)promptFacility);
         else if (promptBarricade >= 0) RPC_RepairBarricade((byte)promptBarricade);
         else InteractWithStationPrompt();
@@ -1105,6 +1110,7 @@ public partial class Manager
             if (promptPowerConsole && !PowerDefenseStarted) return "START REACTOR DEFENSE";
             if (LocalQuestActionLabel != null) return LocalQuestActionLabel;
             if (promptAmmoStation) return "REFILL WEAPON ENERGY";
+            if (promptSecret >= 0) return SecretActionLabel(promptSecret);
             if (promptFacility >= 0) return FacilityActionLabel(promptFacility);
             if (promptBarricade >= 0) return $"REINFORCE ENTRANCE  ·  {CoopRules.BarricadeRepairCost} SCRAP";
             return LocalStationActionLabel;
@@ -1119,6 +1125,7 @@ public partial class Manager
         else if (promptPowerConsole && !PowerDefenseStarted) RPC_StartReactorDefense();
         else if (promptQuest >= 0) RPC_QuestInteract((byte)promptQuest);
         else if (promptAmmoStation) RPC_RequestAmmo();
+        else if (promptSecret >= 0) RPC_SecretInteract((byte)promptSecret);
         else if (promptFacility >= 0) RPC_FacilityInteract((byte)promptFacility);
         else if (promptBarricade >= 0) RPC_RepairBarricade((byte)promptBarricade);
         else InteractWithStationPrompt();

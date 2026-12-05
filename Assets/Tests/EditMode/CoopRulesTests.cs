@@ -604,4 +604,22 @@ public class CoopRulesTests
         records.RecordExtraction(CoopDifficulty.Nightmare, 700);
         Assert.IsTrue(records.NightmareCapEarned);
     }
+    [Test]
+    public void RelayPuzzleIsDeterministicAndRequiresCorrectSequence()
+    {
+        for (int seed = 0; seed < 12; seed++)
+        {
+            int progress = 0, seen = 0;
+            for (int step = 0; step < SecretRules.RelayCount; step++)
+            {
+                int relay = SecretRules.RelayAt(seed, step);
+                Assert.AreEqual(0, seen & (1 << relay));
+                seen |= 1 << relay;
+                progress = SecretRules.NextRelay(seed, progress, relay);
+                Assert.AreEqual(step + 1, progress);
+            }
+            Assert.AreEqual(7, seen);
+            Assert.AreEqual(0, SecretRules.NextRelay(seed, 0, SecretRules.RelayAt(seed, 1)));
+        }
+    }
 }

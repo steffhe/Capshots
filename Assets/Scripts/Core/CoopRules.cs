@@ -70,6 +70,16 @@ public static class SecretRules
 {
     public const int ArchiveCount = 6, RelayCount = 3, ArchiveMask = 63;
     public const int PuzzleReward = 250;
+    public static string RelayName(int index) => index == 0 ? "ALPHA" : index == 1 ? "BETA" : "GAMMA";
+    public static readonly string[] ArchiveNames = { "ARRIVAL MANIFEST", "QUARANTINE ORDER", "SIGNAL ANALYSIS", "COOLANT FAILURE", "SAMPLE TRANSFER", "LAST TRANSMISSION" };
+    public static readonly string[] ArchiveText = {
+        "The shuttle arrived with one more drone than the manifest recorded.",
+        "Crew were ordered to seal Engineering after the first unexpected cap signal.",
+        "The signal repeats in three parts. It is not a distress beacon.",
+        "The coolant faults were deliberately triggered from inside the network.",
+        "A sample was transferred to the Biodome. The plants began to answer.",
+        "The Observatory logged a final response from the sealed Vault. No operator was present."
+    };
     public static int Count(int mask) { int n = 0; for (; mask != 0; mask &= mask - 1) n++; return n; }
     // Six permutations; stable for this run, including after migration.
     public static int RelayAt(int seed, int step)

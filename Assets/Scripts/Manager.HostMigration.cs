@@ -49,6 +49,9 @@ public partial class Manager
         public int[] coopTrapBoost, coopTrapCooldown;
         public int[] facilityActive, facilityCooldown;
         public byte facilityContractsDone, facilityContractActive;
+        public byte secretArchives, secretRelayProgress;
+        public bool secretPuzzleComplete;
+        public int secretRunTicks;
         public int facilityContractProgress, facilityContractTime, facilityContractKills, facilityContractReinforcements, facilityContractSpawnDelay;
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs, questCores, questCalibrated;

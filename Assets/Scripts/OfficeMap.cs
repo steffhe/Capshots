@@ -838,7 +838,11 @@ public class OfficeMap : MonoBehaviour
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
             manager.SetCoopQuest(quest);
             manager.SetFacilityZones(data.zones);
-            if (data.hasPowerConsole && data.questPoints.Count > 0) manager.BuildFacilitySystems(parent);
+            if (data.hasPowerConsole && data.questPoints.Count > 0)
+            {
+                manager.BuildFacilitySystems(parent);
+                manager.BuildContainmentSecrets(parent);
+            }
         }
     }
 
