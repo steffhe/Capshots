@@ -241,6 +241,23 @@ public class ContainmentMapTests
     }
 
     [Test]
+    public void FacilityAnchorsAreUniqueCompleteAndStandClear()
+    {
+        var anchors = Data.facilityAnchors;
+        Assert.AreEqual(22, anchors.Count);
+        Assert.AreEqual(22, anchors.Select(a => a.kind + ":" + a.id).Distinct().Count());
+        Assert.AreEqual(FacilityRules.UtilityCount, anchors.Count(a => a.kind == "utility"));
+        Assert.AreEqual(FacilityRules.ContractCount, anchors.Count(a => a.kind == "contract"));
+        Assert.AreEqual(SecretRules.ArchiveCount, anchors.Count(a => a.kind == "archive"));
+        Assert.AreEqual(SecretRules.RelayCount, anchors.Count(a => a.kind == "relay"));
+        foreach (var a in anchors)
+        {
+            Assert.IsTrue(a.door == 0 || Data.doors.Exists(d => d.id == a.door));
+            AssertStandsClear(a.position, a.kind + " " + a.id);
+        }
+    }
+
+    [Test]
     public void MainQuest_HasEveryLocation_StandingClear()
     {
         var points = Data.questPoints;

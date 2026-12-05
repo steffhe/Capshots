@@ -286,6 +286,8 @@ def main():
         lines.append("a %s %s %s" % (f(x), f(y), f(z)))
     for kind, x, y, z, _ in kit.quest:
         lines.append("o %s %s %s %s" % (kind, f(x), f(y), f(z)))
+    for kind, index, door, x, y, z in kit.facility_anchors:
+        lines.append("h %s %d %d %s %s %s" % (kind, index, door, f(x), f(y), f(z)))
     for name, (x0, x1, y0, y1, z0, z1), ambient, fog, density, sound, dark in kit.zones:
         lines.append("z %s %s %s %s %s %s %s %s %s %s %s %d" % (
             name, f(x0), f(x1), f(y0), f(y1), f(z0), f(z1), " ".join(f(v) for v in ambient),

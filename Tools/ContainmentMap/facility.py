@@ -436,7 +436,7 @@ def _paid_trap(x, z, lit, label_x, facing, door):
 def _reset():
     for values in (kit.boxes, kit.doors, kit.door_visuals, kit.signs, kit.spawns, kit.infected,
                    kit.workshops, kit.cooling_terminals, kit.launch_pads, kit.traps, kit.stations, kit.arena,
-                   kit.quest, kit.kinetics, kit.parts, kit.zones):
+                   kit.quest, kit.facility_anchors, kit.kinetics, kit.parts, kit.zones):
         values.clear()
     kit.power_console = None
     kit.ammo_station = None
@@ -1124,3 +1124,32 @@ def layout(door_definitions):
     _vault()
     _exterior()
     _quest()
+    _facility_anchors()
+
+
+def _facility_anchors():
+    """Optional facility interactions. Stable IDs match the append-only runtime enums."""
+    kit.facility_anchors.extend((
+        ("utility", 0, 1, -26, 0, -47),
+        ("utility", 1, 2, 26, 0, -47),
+        ("utility", 2, 3, -12, 0, -18),
+        ("utility", 3, 4, -50.5, 0, -3.5),
+        ("utility", 4, 5, 39.5, -4, -9),
+        ("utility", 5, 6, -44, 0, 33),
+        ("utility", 6, 7, 60, 0, 44),
+        ("utility", 7, 12, -10, 0, 16),
+        ("contract", 0, 1, -29, 0, -44.5),
+        ("contract", 1, 12, 10, 0, 20),
+        ("contract", 2, 7, 66, 0, 25),
+        ("pickup", 0, 4, -50.5, 0, 0.25),
+        ("archive", 0, 0, -10, 0, -44),
+        ("archive", 1, 1, -33.5, 0, -45.5),
+        ("archive", 2, 4, -47.4, 0, 4),
+        ("archive", 3, 5, 37, -4, -4),
+        ("archive", 4, 6, -53, 0, 17.5),
+        ("archive", 5, 12, -10, 0, 21),
+        ("relay", 0, 1, -23, 0, -48.5),
+        ("relay", 1, 4, -47.5, 0, -3.5),
+        ("relay", 2, 12, -10, 0, 13),
+        ("cache", 0, 12, 10.4, 0, 15),
+    ))

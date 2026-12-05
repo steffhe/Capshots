@@ -27,7 +27,7 @@ public partial class Manager
     [Networked] private int FacilityContractKills { get; set; }
     [Networked] private int FacilityContractReinforcements { get; set; }
     [Networked] private int FacilityContractSpawnDelay { get; set; }
-    private static readonly Vector3 RecoveryPickup = new Vector3(-50.5f, 0f, 0.25f);
+    private Vector3 RecoveryPickup;
     private const int ContractAction = 16;
     private int promptFacility = -1;
     private readonly List<FacilityConsole> facilityUtilities = new List<FacilityConsole>();
@@ -37,21 +37,23 @@ public partial class Manager
     private MaterialPropertyBlock facilityBlock;
 
     // Authoring anchors based on the existing generated facility. No solid geometry is added.
-    internal void BuildFacilitySystems(Transform parent)
+    internal void BuildFacilitySystems(Transform parent, List<OfficeMapData.FacilityAnchor> anchors)
     {
         facilityUtilities.Clear(); facilityContracts.Clear(); facilityRequests.Clear();
         if (!HasQuest) return;
-        AddFacility(parent, 1, new Vector3(-26f, 0f, -47f), 0);
-        AddFacility(parent, 2, new Vector3(26f, 0f, -47f), 1);
-        AddFacility(parent, 3, new Vector3(-12f, 0f, -18f), 2);
-        AddFacility(parent, 4, new Vector3(-50.5f, 0f, -2.5f), 3);
-        AddFacility(parent, 5, new Vector3(39.5f, -4f, -6.5f), 4);
-        AddFacility(parent, 6, new Vector3(-44f, 0f, 33f), 5);
-        AddFacility(parent, 7, new Vector3(60f, 0f, 44f), 6);
-        AddFacility(parent, 12, new Vector3(-10f, 0f, 16f), 7);
-        AddFacility(parent, 1, new Vector3(-29f, 0f, -44f), ContractAction);
-        AddFacility(parent, 12, new Vector3(10f, 0f, 20f), ContractAction + 1);
-        AddFacility(parent, 7, new Vector3(66f, 0f, 25f), ContractAction + 2);
+        var utilities = anchors.FindAll(a => a.kind == "utility");
+        var contracts = anchors.FindAll(a => a.kind == "contract");
+        var pickups = anchors.FindAll(a => a.kind == "pickup");
+        if (utilities.Count != FacilityRules.UtilityCount || contracts.Count != FacilityRules.ContractCount || pickups.Count != 1)
+        {
+            Debug.LogWarning("Outbreak: incomplete optional facility anchors; utilities and contracts disabled.");
+            return;
+        }
+        utilities.Sort((a, b) => a.id.CompareTo(b.id));
+        contracts.Sort((a, b) => a.id.CompareTo(b.id));
+        foreach (var a in utilities) AddFacility(parent, a.door, a.position, a.id);
+        foreach (var a in contracts) AddFacility(parent, a.door, a.position, ContractAction + a.id);
+        RecoveryPickup = pickups[0].position;
     }
 
     private bool FacilityAccessible(int door) => CoopRules.IsDoorOpen(OpenDoors, door)

@@ -24,21 +24,21 @@ public partial class Manager
     private MaterialPropertyBlock secretBlock;
     private int promptSecret = -1;
 
-    internal void BuildContainmentSecrets(Transform parent)
+    internal void BuildContainmentSecrets(Transform parent, List<OfficeMapData.FacilityAnchor> anchors)
     {
         secrets.Clear(); secretRequests.Clear();
         if (!HasQuest) return;
-        // Compact archive cartridges in existing rooms and relay alcoves; no new walkable geometry.
-        AddSecret(parent, 0, 0, new Vector3(-10f, 0f, -44f));
-        AddSecret(parent, 1, 1, new Vector3(-34f, 0f, -43.5f));
-        AddSecret(parent, 2, 4, new Vector3(-48.4f, 0f, 4f));
-        AddSecret(parent, 3, 5, new Vector3(37.5f, -4f, -6.5f));
-        AddSecret(parent, 4, 6, new Vector3(-54f, 0f, 17.5f));
-        AddSecret(parent, 5, 12, new Vector3(-10f, 0f, 21f));
-        AddSecret(parent, RelayAction, 1, new Vector3(-24f, 0f, -47f));
-        AddSecret(parent, RelayAction + 1, 4, new Vector3(-48.5f, 0f, -2.5f));
-        AddSecret(parent, RelayAction + 2, 12, new Vector3(-10f, 0f, 13.5f));
-        AddSecret(parent, CacheAction, 12, new Vector3(10.4f, 0f, 14.5f));
+        var archives = anchors.FindAll(a => a.kind == "archive");
+        var relays = anchors.FindAll(a => a.kind == "relay");
+        var caches = anchors.FindAll(a => a.kind == "cache");
+        if (archives.Count != SecretRules.ArchiveCount || relays.Count != SecretRules.RelayCount || caches.Count != 1)
+        {
+            Debug.LogWarning("Outbreak: incomplete optional archive anchors; secret quest disabled.");
+            return;
+        }
+        foreach (var a in archives) AddSecret(parent, a.id, a.door, a.position);
+        foreach (var a in relays) AddSecret(parent, RelayAction + a.id, a.door, a.position);
+        foreach (var a in caches) AddSecret(parent, CacheAction, a.door, a.position);
     }
 
     private void AddSecret(Transform parent, int action, int door, Vector3 position)

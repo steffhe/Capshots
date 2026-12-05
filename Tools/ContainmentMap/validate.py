@@ -41,12 +41,19 @@ def points():
         out.append(("ammo station", x, y, z, 0))
     out += [("arena", x, y, z, 9) for x, y, z in kit.arena]
     out += [("quest " + kind, x, y, z, door) for kind, x, y, z, door in kit.quest]
+    out += [("facility " + kind + " " + str(index), x, y, z, door) for kind, index, door, x, y, z in kit.facility_anchors]
     return out
 
 
 def check(materials, door_ids):
     problems = []
     solid = [b for b in kit.boxes if b.collider] + [d for _, d in kit.doors]
+    seen = set()
+    for kind, index, door, x, y, z in kit.facility_anchors:
+        key = (kind, index)
+        if key in seen or (door != 0 and door not in door_ids):
+            problems.append("invalid or duplicate facility anchor %s %d" % key)
+        seen.add(key)
     for kind, x, feet, z, _ in points():
         if not standing(solid, x, feet, z):
             problems.append("%s (%s, %s) isn't standing on anything" % (kind, f(x), f(z)))

@@ -840,8 +840,8 @@ public class OfficeMap : MonoBehaviour
             manager.SetFacilityZones(data.zones);
             if (data.hasPowerConsole && data.questPoints.Count > 0)
             {
-                manager.BuildFacilitySystems(parent);
-                manager.BuildContainmentSecrets(parent);
+                manager.BuildFacilitySystems(parent, data.facilityAnchors);
+                manager.BuildContainmentSecrets(parent, data.facilityAnchors);
             }
         }
     }
