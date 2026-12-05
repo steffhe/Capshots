@@ -1,11 +1,12 @@
-// Windows-only entry point. The launcher remains alive while Unity runs and applies
-// updates only when the game has exited. Player data remains owned by Unity.
+// Windows-only entry point for the installed game. Shows the launcher window (LauncherWindow):
+// checks GitHub Releases for a newer stable package, downloads and applies it (restarting into the
+// new launcher), and starts Unity when the player presses PLAY. The launcher stays alive, hidden,
+// while Unity runs; the game's UPDATE button (exit code 42) brings it back to update. Updates are
+// applied only when the game has exited. Player data remains owned by Unity.
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using Velopack;
 using Velopack.Sources;
 
@@ -33,10 +34,9 @@ internal static class Program
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Startup += async (_, _) =>
             {
-                var window = new UpdateWindow();
                 try
                 {
-                    await RunAsync(window);
+                    await RunAsync();
                 }
                 catch (Exception ex)
                 {
@@ -50,7 +50,7 @@ internal static class Program
         finally { mutex.ReleaseMutex(); }
     }
 
-    private static async Task RunAsync(UpdateWindow window)
+    private static async Task RunAsync()
     {
         string gameDirectory = Path.Combine(AppContext.BaseDirectory, "Game");
         string gameExe = Path.Combine(gameDirectory, "Capshots.exe");
@@ -58,25 +58,24 @@ internal static class Program
             throw new FileNotFoundException("The game files are missing. Reinstall Capshots.", gameExe);
 
         var manager = new UpdateManager(new GithubSource(Repository, null, false));
+        string installed = manager.IsInstalled && manager.CurrentVersion != null
+            ? "Version " + manager.CurrentVersion
+            : "Development copy (not installed)";
+        var window = new LauncherWindow(installed);
         bool requested = false;
-        do
+        while (true)
         {
+            if (!await PrepareAsync(manager, window, requested)) return;
+
             // Also guard against a game started directly, or an orphaned game after
             // a launcher crash. Be conservative about locked Unity files.
-            var running = Process.GetProcessesByName("Capshots");
-            try
+            if (GameRunning())
             {
-                if (running.Length != 0)
-                {
-                    MessageBox.Show("Close the running Capshots game before opening the launcher.",
-                        "Capshots", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
+                window.Ready("Capshots is already running", "Close the running game, then press Play.");
+                if (await window.WaitForChoiceAsync() != LauncherChoice.Play) return;
+                requested = false;
+                continue;
             }
-            finally { foreach (var process in running) process.Dispose(); }
-
-            if (manager.IsInstalled)
-                await CheckAndUpdateAsync(manager, window, requested);
 
             window.Hide();
             var start = new ProcessStartInfo(gameExe)
@@ -88,98 +87,75 @@ internal static class Program
             using var game = Process.Start(start)
                 ?? throw new InvalidOperationException("Failed to start the game.");
             await game.WaitForExitAsync();
+            // The home menu's UPDATE button: come back to check and update. Otherwise the session is over.
             requested = manager.IsInstalled && game.ExitCode == ManagedUpdateExitCode;
-        } while (requested);
+            if (!requested) return;
+        }
     }
 
-    private static async Task CheckAndUpdateAsync(UpdateManager manager, UpdateWindow window, bool requested)
+    private static bool GameRunning()
     {
+        var running = Process.GetProcessesByName("Capshots");
+        try { return running.Length != 0; }
+        finally { foreach (var process in running) process.Dispose(); }
+    }
+
+    // Shows the window until the player picks: true to play, false to quit. An available update
+    // is downloaded and applied at once (Velopack then restarts this launcher, already updated).
+    private static async Task<bool> PrepareAsync(UpdateManager manager, LauncherWindow window, bool requested)
+    {
+        if (!manager.IsInstalled)
+        {
+            window.Ready("Ready to play", "This copy isn't installed, so it can't update itself.");
+            return await window.WaitForChoiceAsync() == LauncherChoice.Play;
+        }
+
         while (true)
         {
+            window.Busy("Checking for updates…", "You can start playing now; the check stops if you do.", null, playable: true);
+            var choice = window.WaitForChoiceAsync();
+            // Do not make an unavailable GitHub service prevent offline practice.
+            var check = manager.CheckForUpdatesAsync().WaitAsync(TimeSpan.FromSeconds(12));
+            if (await Task.WhenAny(check, choice) == choice)
+                return await choice == LauncherChoice.Play;
+
+            UpdateInfo? update;
+            try { update = await check; }
+            catch (Exception ex)
+            {
+                window.Ready("Ready to play", "Couldn't reach the update server, so the installed version will start. " +
+                    "Online matches need the same version as the other players.\n" + ex.Message, canRetry: true);
+                var picked = await choice;
+                if (picked == LauncherChoice.Retry) continue;
+                return picked == LauncherChoice.Play;
+            }
+            if (update == null)
+            {
+                window.Ready("Ready to play", requested ? "No newer version is available yet." : "You have the latest version.");
+                return await choice == LauncherChoice.Play;
+            }
+
+            string target = update.TargetFullRelease.Version.ToString();
             try
             {
-                if (requested) window.Status("Checking for updates…", "Please wait", null);
-                // Do not make an unavailable GitHub service prevent offline practice.
-                var update = await manager.CheckForUpdatesAsync().WaitAsync(TimeSpan.FromSeconds(12));
-                if (update == null)
-                {
-                    if (requested)
-                        MessageBox.Show("No newer installable version is available yet.",
-                            "Capshots", MessageBoxButton.OK, MessageBoxImage.Information);
-                    return;
-                }
-
-                window.Status("Updating Capshots", "Preparing download…", 0);
-                if (!window.IsVisible) window.Show();
+                window.Busy("Updating to version " + target, "Preparing download…", 0, playable: false);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
-                await manager.DownloadUpdatesAsync(update, progress =>
-                    window.Dispatcher.Invoke(() => window.Status("Updating Capshots",
-                        $"Downloading and verifying · {progress}%", progress)), timeout.Token);
-                window.Status("Installing update", "Capshots will restart automatically.", null);
+                await manager.DownloadUpdatesAsync(update, percent =>
+                    window.Dispatcher.Invoke(() => window.Busy("Updating to version " + target,
+                        $"Downloading and verifying · {percent}%", percent, playable: false)), timeout.Token);
+                window.Busy("Installing version " + target, "Capshots will restart automatically.", null, playable: false);
                 // Unity is not running. Velopack exits this process and starts the
-                // updated launcher, which will then start the updated Unity build.
+                // updated launcher, which shows this window again for PLAY.
                 manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
-                return;
+                return false;
             }
             catch (Exception ex)
             {
-                if (!requested && !window.IsVisible) return;
-                window.Status("Update unavailable", "Your installed game is still available.", 0);
-                var retry = MessageBox.Show("The update could not be completed.\n\n" + ex.Message +
-                    "\n\nRetry the update? Choose No to play the installed version.",
-                    "Capshots", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (retry != MessageBoxResult.Yes) return;
+                window.Ready("Update failed", "The installed version still works. Retry the update, or play now.\n" + ex.Message, canRetry: true);
+                var picked = await window.WaitForChoiceAsync();
+                if (picked == LauncherChoice.Retry) continue;
+                return picked == LauncherChoice.Play;
             }
         }
     }
-}
-
-internal sealed class UpdateWindow : Window
-{
-    private readonly TextBlock heading = new() { FontSize = 25, FontWeight = FontWeights.SemiBold };
-    private readonly TextBlock detail = new() { FontSize = 14, Margin = new Thickness(0, 12, 0, 18), TextWrapping = TextWrapping.Wrap };
-    private readonly ProgressBar progress = new() { Height = 7, Minimum = 0, Maximum = 100 };
-
-    public UpdateWindow()
-    {
-        Title = "Capshots";
-        Width = 480;
-        Height = 230;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Brush("#101A2A");
-        Foreground = Brush("#F1F5FA");
-        FontFamily = new FontFamily("Segoe UI");
-        heading.Foreground = Foreground;
-        detail.Foreground = Brush("#AABCD2");
-        progress.Foreground = Brush("#E8BD68");
-        progress.Background = Brush("#29394F");
-        var layout = new StackPanel { Margin = new Thickness(28) };
-        layout.Children.Add(new TextBlock
-        {
-            Text = "CAPSHOTS  /  HELGELAND GAMES",
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            Foreground = Brush("#E8BD68"),
-            Margin = new Thickness(0, 0, 0, 18)
-        });
-        layout.Children.Add(heading);
-        layout.Children.Add(detail);
-        layout.Children.Add(progress);
-        Content = layout;
-        // Do not interrupt package application or leave Unity orphaned by closing
-        // the transient progress window. Normal game exit shuts down the app.
-        Closing += (_, e) => { if (!Application.Current.Dispatcher.HasShutdownStarted) e.Cancel = true; };
-    }
-
-    public void Status(string title, string message, int? percent)
-    {
-        heading.Text = title;
-        detail.Text = message;
-        progress.IsIndeterminate = !percent.HasValue;
-        progress.Value = Math.Clamp(percent ?? 0, 0, 100);
-    }
-
-    private static SolidColorBrush Brush(string hex) =>
-        new((Color)ColorConverter.ConvertFromString(hex));
 }
