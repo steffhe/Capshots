@@ -83,7 +83,9 @@ appears beside the squad (the west one is offset to keep 3.5 m from archive 0).
 `_dress_walls` (run after `art_pass.layout()`) dresses every long inner wall face recorded by
 `_wall` with a non-colliding `{area}_panel` wainscot and trim rail, framed pilasters every 3.6 m, and
 on faces at least 4.5 m tall a backed area-coloured light band. A pilaster is skipped where a box,
-door or sign sits within 0.7 m of the wall, so dressing never covers doorways, stations or signage.
+door or sign sits within 0.7 m of the wall, so dressing never covers doorways, stations or signage;
+a blocked pilaster first shifts up to 0.9 m along the wall, and the end pilasters frame corners and
+jambs. `validate.py` rejects stations other than the Overcharger and quest calibration points.
 `kit.stairs` adds risers and side stringers to every flight. `_sign_boards` puts backing boards (and
 posts where free-standing) behind signs that floated on open space; "07 / CARGO SERVICE" now faces
 into the map. The Labs cover island moved north off the tunnel 10 stair exit, and the Biodome planter

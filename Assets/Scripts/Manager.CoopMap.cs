@@ -1199,7 +1199,7 @@ public partial class Manager
         {
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
-            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODIFICATIONS ANY TIME");
+            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME");
             else if (CurrentQuestStep == QuestStep.ChargeDevice && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
                 ShowFacilityContextTip("device", "INFECTED DESTROYED BESIDE THE DEVICE CHARGE IT / DEFENDING IT DRAWS MORE IN");
         }

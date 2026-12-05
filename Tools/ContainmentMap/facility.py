@@ -1196,11 +1196,16 @@ def _dress_walls():
         put(axis, at, inner, "trim", u0 + 0.05, u1 - 0.05, y0 + 1.1, y0 + 1.17, 0.0, 0.045)
         if y1 - y0 < 3.5 or u1 - u0 < 3.0:
             continue
-        n = max(1, int(round((u1 - u0 - 1.4) / PILASTER_SPACING)))
+        # The end pilasters sit close to the face's corners or jambs, so rooms read as framed
+        n = max(1, int(round((u1 - u0 - 0.9) / PILASTER_SPACING)))
         for i in range(n + 1):
-            u = u0 + 0.7 + (u1 - u0 - 1.4) * i / n
-            # The ceiling zone (beams, ribs, light strips under the roof) is left out of the check
-            if not clear(axis, at, inner, u, y0, y1 - 0.8):
+            base = u0 + 0.45 + (u1 - u0 - 0.9) * i / n
+            # A blocked slot shifts along the wall before it is given up, keeping the rhythm even.
+            # The ceiling zone (beams, ribs, light strips under the roof) is left out of the check.
+            u = next((base + shift for shift in (0.0, -0.5, 0.5, -0.9, 0.9)
+                      if u0 + 0.3 <= base + shift <= u1 - 0.3
+                      and clear(axis, at, inner, base + shift, y0, y1 - 0.8)), None)
+            if u is None:
                 continue
             put(axis, at, inner, "frame", u - 0.2, u + 0.2, y0, y1 - 0.05, 0.0, 0.1)
             put(axis, at, inner, "trim", u - 0.26, u + 0.26, y0, y0 + 0.32, 0.0, 0.13)
