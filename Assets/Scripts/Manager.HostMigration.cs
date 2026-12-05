@@ -199,6 +199,7 @@ public partial class Manager
             Revives = p.revives,
             Downs = p.downs,
             ScrapEarned = p.scrapEarned,
+            Mods = p.mods,
             Team = p.team,
             Ping = 0,
             Hat = (byte)p.hat,
@@ -206,7 +207,16 @@ public partial class Manager
         };
         Stats.Set(bot, stats);
         bots.Add(bot);
-        ScheduleSpawn(bot);
+        if (IsCoop && returningSurvivors != null && returningSurvivors.Remove(p.actor))
+        {
+            if (returningCoopPlayers != null && returningCoopPlayers.TryGetValue(p.actor, out CoopPlayerCarry state))
+            {
+                pendingCoopPlayerRestore[bot] = state;
+                returningCoopPlayers.Remove(p.actor);
+            }
+            pendingSpawns[bot] = TickTimer.CreateFromSeconds(Runner, 0.1f);
+        }
+        else ScheduleSpawn(bot);
     }
 
     // New host: a player registering after a migration gets back the score and team they had
@@ -235,6 +245,7 @@ public partial class Manager
         stats.Revives = p.revives;
         stats.Downs = p.downs;
         stats.ScrapEarned = p.scrapEarned;
+        stats.Mods = p.mods;
         if (IsTeamMode) stats.Team = p.team;
         // Still ready in a lobby that starts over on the new host
         stats.Ready = p.ready;
