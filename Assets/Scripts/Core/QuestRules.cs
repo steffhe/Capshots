@@ -47,6 +47,14 @@ public static class QuestRules
     public const int LogCount = 3;
     public const int CoreCount = 3;
     public const int CalibrationCount = 3;
+    // Authored calibration order: Research Labs, Reactor, Biodome.
+    public const int LabCalibrationKills = 5, BiodomeCalibrationPulses = 3;
+    public const float ReactorCalibrationHold = 15f, CalibrationTimeout = 90f, BiodomePulseSeconds = 4f, CalibrationRadius = 9f;
+    public static string CalibrationName(int index) => index == 0 ? "LAB SAMPLE ANALYSIS" : index == 1 ? "REACTOR STABILITY" : "BIODOME PURIFICATION";
+    public static int CalibrationGoal(int index, int holdTicks) => index == 0 ? LabCalibrationKills : index == 1 ? holdTicks : BiodomeCalibrationPulses;
+    public static bool CalibrationComplete(int index, int progress, int holdTicks) =>
+        index >= 0 && index < CalibrationCount && progress >= CalibrationGoal(index, holdTicks);
+    public static int CalibrationHoldProgress(int progress, bool present, bool contested) => present && !contested ? progress + 1 : progress;
     // Eliminations near the containment device it takes to charge it
     public const int ChargeRequired = 25;
     public const float ChargeRadius = 10f;

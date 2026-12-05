@@ -175,4 +175,15 @@ public class QuestRulesTests
         Assert.IsTrue(QuestRules.EvacuationArrived(1, 1));
         Assert.IsTrue(QuestRules.EvacuationArrived(4, 4));
     }
+    [Test]
+    public void CalibrationChallengesHaveDistinctGoals()
+    {
+        Assert.IsFalse(QuestRules.CalibrationComplete(0, 4, 600));
+        Assert.IsTrue(QuestRules.CalibrationComplete(0, 5, 600));
+        Assert.IsFalse(QuestRules.CalibrationComplete(1, 599, 600));
+        Assert.IsTrue(QuestRules.CalibrationComplete(1, 600, 600));
+        Assert.IsTrue(QuestRules.CalibrationComplete(2, 3, 600));
+        Assert.AreEqual(10, QuestRules.CalibrationHoldProgress(10, true, true));
+        Assert.AreEqual(11, QuestRules.CalibrationHoldProgress(10, true, false));
+    }
 }

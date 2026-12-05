@@ -59,7 +59,8 @@ public partial class Manager
         public int secretRunTicks;
         public int facilityContractProgress, facilityContractTime, facilityContractKills, facilityContractReinforcements, facilityContractSpawnDelay;
         // Containment 09's main quest (Manager.CoopQuest.cs)
-        public byte questLogs, questCores, questCalibrated;
+        public byte questLogs, questCores, questCalibrated, activeCalibration;
+        public int calibrationProgress, calibrationTime, calibrationPulseWait, calibrationReinforcements, calibrationSpawnDelay;
         public int questCharge, questCoreMisses, extractionTicks;
         public bool questCoreDropped, extractionStarted;
         public Vector3 questCorePosition;

@@ -44,12 +44,21 @@ public partial class Manager
         EvacuationCalled,
         EvacuationExpired,
         EvacuationArrived,
+        CalibrationStarted,
+        CalibrationFailed,
+        CalibrationPulse,
     }
 
     // Recovered research logs and calibrated terminals: bit n for the n-th point of that kind
     [Networked] private byte QuestLogs { get; set; }
     [Networked] private byte QuestCores { get; set; }
     [Networked] private byte QuestCalibrated { get; set; }
+    [Networked] private byte ActiveCalibration { get; set; }
+    [Networked] private int CalibrationProgress { get; set; }
+    [Networked] private int CalibrationTime { get; set; }
+    [Networked] private int CalibrationPulseWait { get; set; }
+    [Networked] private int CalibrationReinforcements { get; set; }
+    [Networked] private int CalibrationSpawnDelay { get; set; }
     [Networked] private int QuestCharge { get; set; }
     [Networked] private NetworkBool QuestDecoded { get; set; }
     [Networked] private NetworkBool QuestComplete { get; set; }
@@ -181,11 +190,23 @@ public partial class Manager
             }
             case QuestPointKind.Calibration:
             {
-                int bit = 1 << questCalibrationPoints.IndexOf(index);
-                if ((QuestCalibrated & bit) != 0 || !QuestRules.CanCalibrate(PowerRestored, QuestLogs, QuestCores)) return;
-                QuestCalibrated |= (byte)bit;
-                AwardTeamScrap(QuestRules.CalibrationScrap);
-                RPC_QuestEvent((byte)QuestEvent.Calibrated, (byte)QuestRules.Count(QuestCalibrated), player);
+                int task = questCalibrationPoints.IndexOf(index);
+                if (task < 0 || (QuestCalibrated & (1 << task)) != 0 || !QuestRules.CanCalibrate(PowerRestored, QuestLogs, QuestCores)) return;
+                if (ActiveCalibration == 0)
+                {
+                    if (CoopQuestWave || ExtractionStarted || DedicatedReactor) return;
+                    ActiveCalibration = (byte)(task + 1);
+                    CalibrationProgress = 0; CalibrationTime = TicksFor(QuestRules.CalibrationTimeout);
+                    CalibrationPulseWait = 0; CalibrationSpawnDelay = 0;
+                    CalibrationReinforcements = task == 0 ? 7 : task == 1 ? 4 : 0;
+                    RPC_QuestEvent((byte)QuestEvent.CalibrationStarted, (byte)task, player);
+                }
+                else if (ActiveCalibration == task + 1 && task == 2 && CoopCombatActive && CalibrationPulseWait == 0)
+                {
+                    CalibrationProgress++;
+                    CalibrationPulseWait = TicksFor(QuestRules.BiodomePulseSeconds);
+                    RPC_QuestEvent((byte)QuestEvent.CalibrationPulse, (byte)CalibrationProgress, player);
+                }
                 break;
             }
             case QuestPointKind.Decoder:
@@ -231,6 +252,8 @@ public partial class Manager
                 }
             }
         }
+
+        TickResearchCalibration();
 
         if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen
             && SquadCount(position => QuestRules.InVault(position, coopArena.Value), out int alive) == alive && alive > 0)
@@ -293,11 +316,74 @@ public partial class Manager
         return count;
     }
 
+    private bool TryCalibrationPosition(out Vector3 position)
+    {
+        position = default;
+        if (ActiveCalibration == 0 || ActiveCalibration > questCalibrationPoints.Count) return false;
+        position = questPoints[questCalibrationPoints[ActiveCalibration - 1]].position;
+        return true;
+    }
+
+    private string CalibrationStatus()
+    {
+        int task = ActiveCalibration - 1;
+        if (task < 0 || task >= QuestRules.CalibrationCount) return "";
+        int seconds = Mathf.CeilToInt(Mathf.Max(0, CalibrationTime) * Runner.DeltaTime);
+        string progress = task == 0 ? $"{CalibrationProgress}/{QuestRules.LabCalibrationKills} LOCAL ELIMINATIONS"
+            : task == 1 ? $"{Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ReactorCalibrationHold) - CalibrationProgress) * Runner.DeltaTime)}s HOLD"
+            : $"{CalibrationProgress}/{QuestRules.BiodomeCalibrationPulses} PULSES" + (CalibrationPulseWait > 0 ? $" / RECHARGE {Mathf.CeilToInt(CalibrationPulseWait * Runner.DeltaTime)}s" : " / READY");
+        return QuestRules.CalibrationName(task) + " / " + progress + " / " + seconds + "s";
+    }
+
+    private void TickResearchCalibration()
+    {
+        if (!TryCalibrationPosition(out Vector3 position) || !CoopCombatActive) return;
+        int task = ActiveCalibration - 1;
+        bool present = false, contested = false;
+        foreach (Player human in Player.All)
+            if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, QuestRules.CalibrationRadius))
+            { present = true; break; }
+        if (task == 1)
+        {
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+                if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, position, 4f)) { contested = true; break; }
+            CalibrationProgress = QuestRules.CalibrationHoldProgress(CalibrationProgress, present, contested);
+        }
+        if (CalibrationPulseWait > 0) CalibrationPulseWait--;
+        CalibrationTime--;
+        if (QuestRules.CalibrationComplete(task, CalibrationProgress, TicksFor(QuestRules.ReactorCalibrationHold)))
+        {
+            QuestCalibrated |= (byte)(1 << task);
+            ActiveCalibration = 0; CalibrationReinforcements = 0;
+            AwardTeamScrap(QuestRules.CalibrationScrap);
+            RPC_QuestEvent((byte)QuestEvent.Calibrated, (byte)QuestRules.Count(QuestCalibrated), PlayerRef.None);
+            return;
+        }
+        if (CalibrationTime <= 0)
+        {
+            ActiveCalibration = 0; CalibrationReinforcements = 0;
+            RPC_QuestEvent((byte)QuestEvent.CalibrationFailed, (byte)task, PlayerRef.None);
+            return;
+        }
+        if (!present || CalibrationReinforcements <= 0 || !EncounterCanSpawn) return;
+        CalibrationSpawnDelay = Mathf.Max(0, CalibrationSpawnDelay - 1);
+        if (CalibrationSpawnDelay > 0 || SpawnSlots(1) == 0) return;
+        CalibrationSpawnDelay = TicksFor(3f);
+        if (TryInfectedSpawn(out Vector3 entry, position, true, InfectedAlive == 0))
+        {
+            InfectedKind kind = task == 1 ? InfectedKind.Rusher : InfectedKind.Standard;
+            if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave)))
+                CalibrationReinforcements--;
+        }
+    }
+
     // Host, from InfectedKilled (any elimination in combat, credited or not): device charge nearby and
     // the chance of a corrupted core
     private void QuestInfectedKilled(InfectedKind kind, Vector3 position)
     {
         if (!HasQuest || !HasStateAuthority) return;
+        if (ActiveCalibration == 1 && kind != InfectedKind.EnergyNode && TryCalibrationPosition(out Vector3 sample) && NearObjective(position, sample, QuestRules.CalibrationRadius))
+            CalibrationProgress = Mathf.Min(QuestRules.LabCalibrationKills, CalibrationProgress + 1);
         if (QuestRules.CanCharge(QuestCalibrated, QuestCharge) && kind != InfectedKind.EnergyNode
             && NearObjective(position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
         {
@@ -374,6 +460,9 @@ public partial class Manager
         saved.questLogs = QuestLogs;
         saved.questCores = QuestCores;
         saved.questCalibrated = QuestCalibrated;
+        saved.activeCalibration = ActiveCalibration;
+        saved.calibrationProgress = CalibrationProgress; saved.calibrationTime = CalibrationTime;
+        saved.calibrationPulseWait = CalibrationPulseWait; saved.calibrationReinforcements = CalibrationReinforcements; saved.calibrationSpawnDelay = CalibrationSpawnDelay;
         saved.questCharge = QuestCharge;
         saved.questDecoded = QuestDecoded;
         saved.questComplete = QuestComplete;
@@ -393,6 +482,9 @@ public partial class Manager
         QuestLogs = saved.questLogs;
         QuestCores = saved.questCores;
         QuestCalibrated = saved.questCalibrated;
+        ActiveCalibration = saved.activeCalibration;
+        CalibrationProgress = saved.calibrationProgress; CalibrationTime = saved.calibrationTime;
+        CalibrationPulseWait = saved.calibrationPulseWait; CalibrationReinforcements = saved.calibrationReinforcements; CalibrationSpawnDelay = saved.calibrationSpawnDelay;
         QuestCharge = saved.questCharge;
         QuestDecoded = saved.questDecoded;
         QuestComplete = saved.questComplete;
@@ -432,6 +524,13 @@ public partial class Manager
             case QuestEvent.CoreLost:
                 FeedbackUI.AddKillFeedNote("THE CORRUPTED CORE DISSOLVED");
                 break;
+            case QuestEvent.CalibrationStarted:
+                ShowMessage(QuestRules.CalibrationName(value) + " / COMPLETE LOCAL OBJECTIVE DURING COMBAT", PopupQueue.Kind.Urgent); break;
+            case QuestEvent.CalibrationFailed:
+                ShowMessage(QuestRules.CalibrationName(value) + " / TIMED OUT / RETRY AT TERMINAL"); break;
+            case QuestEvent.CalibrationPulse:
+                GameSfx.Play2D(GameSfx.StationInstall, 0.45f);
+                ShowMessage($"PURIFICATION PULSE {value}/{QuestRules.BiodomeCalibrationPulses}"); break;
             case QuestEvent.Calibrated:
                 GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
                 ShowMessage(value >= QuestRules.CalibrationCount
@@ -531,8 +630,15 @@ public partial class Manager
                 if (!PowerRestored) return "RESEARCH TERMINAL  ·  NO POWER";
                 if (!QuestRules.CanCalibrate(true, QuestLogs, QuestCores))
                     return $"RESEARCH TERMINAL  ·  AWAITING DATA  ·  LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORES {QuestCores}/{QuestRules.CoreCount}";
+                int task = questCalibrationPoints.IndexOf(index);
+                if (ActiveCalibration != 0)
+                {
+                    if (ActiveCalibration != task + 1) return "ANOTHER CALIBRATION ACTIVE";
+                    if (task == 2 && CoopCombatActive && CalibrationPulseWait == 0) { promptQuest = index; return InteractKey() + "  RELEASE PURIFICATION PULSE"; }
+                    return CalibrationStatus();
+                }
                 promptQuest = index;
-                return $"{InteractKey()}  CALIBRATE RESEARCH TERMINAL";
+                return InteractKey() + "  START " + QuestRules.CalibrationName(task);
             case QuestPointKind.Device:
                 return QuestRules.AllCalibrated(QuestCalibrated)
                     ? QuestCharge >= QuestRules.ChargeRequired ? "CONTAINMENT DEVICE  ·  CHARGED"
@@ -698,7 +804,7 @@ public partial class Manager
             case QuestStep.RecoverLogs:
             case QuestStep.CollectCores:
                 objective = $"FIND RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORRUPTED CORES {QuestCores}/{QuestRules.CoreCount}"; break;
-            case QuestStep.Calibrate: objective = $"CALIBRATE RESEARCH TERMINALS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}"; break;
+            case QuestStep.Calibrate: objective = ActiveCalibration != 0 ? CalibrationStatus() : $"CALIBRATE RESEARCH TERMINALS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}"; break;
             case QuestStep.ChargeDevice: objective = $"CHARGE THE LABS' CONTAINMENT DEVICE {QuestCharge}/{QuestRules.ChargeRequired}"; break;
             case QuestStep.DecodeTransmission: objective = "DECODE THE TRANSMISSION IN THE OBSERVATORY"; break;
             case QuestStep.OpenVault: objective = "OPEN THE CONTAINMENT VAULT"; break;
