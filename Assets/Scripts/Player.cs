@@ -648,6 +648,21 @@ public class Player : NetworkBehaviour, IDamageTarget
     // How far a revive of this downed drone has got (0 to 1), for the reviver's HUD prompt
     public float ReviveFraction => IsDowned ? Mathf.Clamp01(ReviveProgress) : 0f;
 
+    // The teammate holding Snatch over this downed drone, or null (from the reviver's networked target)
+    public Player Reviver
+    {
+        get
+        {
+            if (!IsDowned) return null;
+            foreach (Player player in All)
+            {
+                if (player != null && player != this && player.Object != null && player.Object.IsValid && !player.IsDead
+                    && !player.IsDowned && player.ReviveTargetActor == ActorId) return player;
+            }
+            return null;
+        }
+    }
+
     // The nearest downed teammate within reach of a revive, or null
     internal Player FindDownedAllyInRange()
     {
@@ -1408,14 +1423,10 @@ public class Player : NetworkBehaviour, IDamageTarget
     {
         if (!IsDowned) return;
         string prompt;
-        if (ReviveProgress > 0f) prompt = "REVIVING...";
-        else if (manager != null && manager.CanSelfRevive)
-        {
-            string key = TouchControls.UsingTouch ? "GRAB"
-                : "[" + GameInput.BindingText(GameInput.Snatch, MenuNavigation.UsingGamepad
-                    ? GameInput.GamepadBindingIndex(GameInput.Snatch) : GameInput.KeyboardBindingIndex(GameInput.Snatch)) + "]";
-            prompt = $"HOLD {key} TO SELF-REVIVE  ·  ONCE PER RUN";
-        }
+        Player reviver = ReviveProgress > 0f ? Reviver : null;
+        if (reviver != null && manager != null) prompt = $"{manager.CoopName(reviver.Owner)} IS REVIVING YOU";
+        else if (ReviveProgress > 0f) prompt = "REVIVING...";
+        else if (manager != null && manager.CanSelfRevive) prompt = $"HOLD {Manager.SnatchKey()} TO SELF-REVIVE  ·  ONCE PER RUN";
         else prompt = "HANG ON  ·  A SQUADMATE CAN REVIVE YOU";
         FeedbackUI.Downed(DownedTimeLeft, BleedOutSecondsNow, ReviveProgress, prompt);
     }

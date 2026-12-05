@@ -741,7 +741,7 @@ public partial class Manager
         if (downed != null)
         {
             revive = downed.ReviveFraction;
-            string name = Stats.TryGet(downed.Owner, out PlayerStats downedStats) ? downedStats.Username.ToString() : "SQUADMATE";
+            string name = CoopName(downed.Owner);
             text = revive > 0f ? $"REVIVING {name}  ·  {Mathf.RoundToInt(revive * 100f)}%"
                 : $"HOLD {SnatchKey()}  REVIVE {name}";
         }
@@ -843,12 +843,16 @@ public partial class Manager
     }
 
     // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding
-    private static string SnatchKey() => TouchControls.UsingTouch ? "GRAB"
-        : "[" + GameInput.BindingText(GameInput.Snatch, MenuNavigation.UsingGamepad
-            ? GameInput.GamepadBindingIndex(GameInput.Snatch) : GameInput.KeyboardBindingIndex(GameInput.Snatch)) + "]";
+    internal static string SnatchKey() => TouchControls.UsingTouch ? "GRAB" : "[" + KeyFor(GameInput.Snatch) + "]";
 
-    private static string InteractKey() => TouchControls.UsingTouch ? "MENU:"
-        : "[" + GameInput.BindingText(GameInput.Ready, GameInput.KeyboardBindingIndex(GameInput.Ready)) + "]";
+    private static string InteractKey() => TouchControls.UsingTouch ? "MENU:" : "[" + KeyFor(GameInput.Ready) + "]";
+
+    // An action's binding on the device in use: the controller's while it's what's being used, else the keyboard's
+    internal static string KeyFor(UnityEngine.InputSystem.InputAction action)
+    {
+        int index = MenuNavigation.UsingGamepad ? GameInput.GamepadBindingIndex(action) : -1;
+        return GameInput.BindingText(action, index >= 0 ? index : GameInput.KeyboardBindingIndex(action));
+    }
 
     // The pause menu's Outbreak interaction button (touch players have no Ready key)
     public string LocalOutbreakActionLabel

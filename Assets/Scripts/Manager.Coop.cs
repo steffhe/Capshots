@@ -322,15 +322,26 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopDowned(PlayerRef player)
     {
-        // The local player's own prompt and countdown are on the downed overlay (FeedbackUI.Downed)
-        if (player != Runner.LocalPlayer) ShowMessage("SQUADMATE DOWNED / HOLD SNATCH TO REVIVE");
+        // The local player's own prompt and countdown are on the downed overlay (FeedbackUI.Downed);
+        // the squad hears a warning and is told who and how (the marker shows where, Manager.CoopHud.cs)
+        if (player == Runner.LocalPlayer) return;
+        ShowMessage($"{CoopName(player)} DOWNED  /  HOLD {SnatchKey()} NEAR THEM TO REVIVE");
+        GameSfx.Play2D(GameSfx.SquadmateDown, 0.05f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CoopRevived(PlayerRef player)
     {
-        ShowMessage(player == Runner.LocalPlayer ? "REVIVED / GET BACK IN THE FIGHT" : "SQUADMATE REVIVED");
+        bool me = player == Runner.LocalPlayer;
+        ShowMessage(me ? "REVIVED / GET BACK IN THE FIGHT" : $"{CoopName(player)} REVIVED");
+        Player body = Player.FindPlayer(player);
+        if (me) GameSfx.Play2D(GameSfx.Revived, 0.06f);
+        else if (body != null) GameSfx.PlayAt(GameSfx.Revived, body.transform.position, 0.6f, 30f);
     }
+
+    // A squadmate's name for prompts and messages
+    internal string CoopName(PlayerRef player) =>
+        Stats.TryGet(player, out PlayerStats stats) && stats.Username.ToString().Length > 0 ? stats.Username.ToString() : "SQUADMATE";
 
     internal void ApplyPendingCoopPlayerState(PlayerRef player, Player body)
     {
