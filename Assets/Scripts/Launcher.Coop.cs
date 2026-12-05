@@ -134,8 +134,28 @@ public partial class Launcher
             browsingCoop = true;
             if (roomList != null) OnRoomListUpdate(roomList);
         }, UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(coopPanel, "CONTAINMENT FIELD JOURNAL", UITheme.ButtonStyle.Secondary, OpenContainmentJournal, UITheme.MenuBodySize, 44f);
         UITheme.NewButton(coopPanel, "BACK", UITheme.ButtonStyle.Ghost, TabOpenMain, UITheme.MenuBodySize, 48f);
         tabCoop.SetActive(false);
+    }
+
+    private void OpenContainmentJournal()
+    {
+        if (MenuDialog.IsOpen) return;
+        OutbreakRecords records = myProfile != null && myProfile.outbreak != null ? myProfile.outbreak : new OutbreakRecords();
+        var dialog = MenuDialog.Open("CONTAINMENT FIELD JOURNAL", "PERSONAL RECORDS / CLASSIFIED ARCHIVE", "CLOSE",
+            UITheme.ButtonStyle.Primary, null, null, null, 780f);
+        string TimeLabel(int seconds) => seconds > 0 ? $"{seconds / 60:00}:{seconds % 60:00}" : "—";
+        UITheme.NewLabel(dialog.Content, $"EXTRACTIONS {records.containmentExtractions}  ·  CONTRACTS {records.containmentContracts}  ·  RELAY PUZZLES {records.containmentPuzzleCompletions}", 16, UITheme.TextColor, TextAnchor.MiddleCenter, 30f);
+        UITheme.NewLabel(dialog.Content, $"CASUAL  WAVE {records.containmentBestCasual}  /  {records.extractionCasual} EXTRACTED  /  {TimeLabel(records.fastestExtractionCasual)}\nNORMAL  WAVE {records.containmentBestNormal}  /  {records.extractionNormal} EXTRACTED  /  {TimeLabel(records.fastestExtractionNormal)}\nHARD  WAVE {records.containmentBestHard}  /  {records.extractionHard} EXTRACTED  /  {TimeLabel(records.fastestExtractionHard)}\nNIGHTMARE  WAVE {records.containmentBestNightmare}  /  {records.extractionNightmare} EXTRACTED  /  {TimeLabel(records.fastestExtractionNightmare)}\nENDLESS  WAVE {records.containmentBestEndless}", 16, UITheme.TextColor, TextAnchor.MiddleLeft, 110f);
+        UITheme.NewLabel(dialog.Content, $"ARCHIVE  {records.ArchiveCount}/{SecretRules.ArchiveCount}", UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleLeft, 28f);
+        for (int i = 0; i < SecretRules.ArchiveCount; i++)
+        {
+            bool found = (records.containmentArchive & (1 << i)) != 0;
+            Text entry = UITheme.NewLabel(dialog.Content, found ? SecretRules.ArchiveNames[i] + " — " + SecretRules.ArchiveText[i] : $"FILE {i + 1:00} / CLASSIFIED", 14, found ? UITheme.TextColor : UITheme.MutedText, TextAnchor.MiddleLeft, 48f);
+            entry.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
+        UITheme.NewLabel(dialog.Content, "Best extraction time includes preparation and combat; migration pauses are excluded.", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
     }
 
     private void CoopCaption(string caption)

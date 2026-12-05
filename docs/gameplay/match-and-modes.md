@@ -65,6 +65,12 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### Outbreak foundation
 
+### Containment 09: Challenges, Secrets & Rewards
+
+Six optional archive cartridges in existing Containment rooms contain collectible lore. Three reveal a run-seeded order for the Alpha/Beta/Gamma relays; correct activation unlocks a classified cache in the Observatory with 250 team scrap. Archive collection and puzzle progress are squad-owned and migration-safe; eligible local profiles retain unique collected entries and puzzle completions. The side quest does not gate the main operation. This uses the existing rooms/alcoves, not a newly generated secret chamber.
+
+The Outbreak setup includes a Containment Field Journal with difficulty-specific best waves, successful extractions, fastest active-run times, contract totals and recovered lore. New daily/weekly challenge pool entries cover contracts and extraction. Three append-only exclusive cosmetic hats: Archivist (six unique archives and puzzle completion), Evacuation Commander (Hard or Nightmare extraction) and Nightmare Sentinel (Nightmare extraction). Each has an independent profile unlock and procedural model; no persistent combat stats. Existing Patient Zero Crown unlock remains unchanged. Secret props and timings require runtime validation.
+
 ### Containment 09: Audio & Visual Polish
 
 Containment has adaptive music through the existing MatchMusic crossfade and volume settings: two original, incrementally generated preparation/combat loops, and the existing tension track at different levels for critical encounters and evacuation. Existing multiplayer and result music selection remains intact. Reactor combat and evacuation blend toward emergency lighting without rapid flashes; restored power adds a brief ambient startup transition, localized startup cue and PA announcement. The preparation PA identifies the upcoming miniboss correctly.

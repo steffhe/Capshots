@@ -670,6 +670,10 @@ public partial class Manager
         saved.coopPowerRestored = CoopPowerRestored;
         SaveCoopTraps(saved);
         SaveFacilitySystems(saved);
+        saved.secretArchives = SecretArchives;
+        saved.secretRelayProgress = SecretRelayProgress;
+        saved.secretPuzzleComplete = SecretPuzzleComplete;
+        saved.secretRunTicks = SecretRunTicks;
         SaveCoopQuest(saved);
         saved.coopSurvivors = new HashSet<int>();
         saved.coopPlayers = new Dictionary<int, CoopPlayerCarry>();
@@ -741,6 +745,11 @@ public partial class Manager
         CoopPowerRestored = saved.coopPowerRestored;
         RestoreCoopTraps(saved);
         RestoreFacilitySystems(saved);
+        SecretArchives = saved.secretArchives;
+        SecretRelayProgress = saved.secretRelayProgress;
+        SecretPuzzleComplete = saved.secretPuzzleComplete;
+        SecretRunTicks = saved.secretRunTicks;
+        secretRequests.Clear();
         RestoreCoopQuest(saved);
         PowerConsoleContested = false;
         pendingInfectedRestore = saved.infected;

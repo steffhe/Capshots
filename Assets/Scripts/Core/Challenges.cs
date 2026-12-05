@@ -15,7 +15,9 @@ public enum ChallengeStat
     Wins = 5,
     GrenadeKills = 6,
     MultiKills = 7,
-    OutbreakWaves = 8
+    OutbreakWaves = 8,
+    OutbreakContracts = 9,
+    ContainmentExtractions = 10,
 }
 
 public struct ChallengeDefinition
@@ -46,6 +48,8 @@ public struct ChallengeDefinition
                 case ChallengeStat.GrenadeKills: return $"GET {Target} GRENADE KILLS";
                 case ChallengeStat.MultiKills: return Target == 1 ? "GET A MULTI KILL" : $"GET {Target} MULTI KILLS";
                 case ChallengeStat.OutbreakWaves: return $"CLEAR {Target} OUTBREAK WAVES";
+                case ChallengeStat.OutbreakContracts: return $"COMPLETE {Target} FACILITY CONTRACTS";
+                case ChallengeStat.ContainmentExtractions: return $"EXTRACT FROM CONTAINMENT {Target} TIMES";
             }
             return "";
         }
@@ -67,6 +71,7 @@ public static class ChallengeRules
         new ChallengeDefinition(ChallengeStat.GrenadeKills, 2, 250),
         new ChallengeDefinition(ChallengeStat.MultiKills, 1, 250),
         new ChallengeDefinition(ChallengeStat.OutbreakWaves, 5, 250),
+        new ChallengeDefinition(ChallengeStat.OutbreakContracts, 2, 300),
     };
 
     public static readonly ChallengeDefinition[] WeeklyPool =
@@ -76,6 +81,7 @@ public static class ChallengeRules
         new ChallengeDefinition(ChallengeStat.Wins, 7, 1500),
         new ChallengeDefinition(ChallengeStat.MatchesPlayed, 15, 1200),
         new ChallengeDefinition(ChallengeStat.OutbreakWaves, 30, 1500),
+        new ChallengeDefinition(ChallengeStat.ContainmentExtractions, 2, 1500),
     };
 
     private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
