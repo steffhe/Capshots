@@ -66,6 +66,27 @@ public static class FacilityBalance
     public static int BotReserve(bool powered, bool hasLockedRoutes) => hasLockedRoutes ? (powered ? 150 : 250) : 0;
 }
 
+public static class SecretRules
+{
+    public const int ArchiveCount = 6, RelayCount = 3, ArchiveMask = 63;
+    public const int PuzzleReward = 250;
+    public static int Count(int mask) { int n = 0; for (; mask != 0; mask &= mask - 1) n++; return n; }
+    // Six permutations; stable for this run, including after migration.
+    public static int RelayAt(int seed, int step)
+    {
+        if (step < 0 || step >= RelayCount) return -1;
+        int order = (seed & int.MaxValue) % 6;
+        int first = order / 2;
+        int second = (first + 1 + order % 2) % 3;
+        return step == 0 ? first : step == 1 ? second : 3 - first - second;
+    }
+    public static int NextRelay(int seed, int progress, int relay)
+    {
+        if (progress < 0 || progress >= RelayCount || relay < 0 || relay >= RelayCount) return progress;
+        return RelayAt(seed, progress) == relay ? progress + 1 : RelayAt(seed, 0) == relay ? 1 : 0;
+    }
+}
+
 public static class FacilityRules
 {
     public const int UtilityCount = 8, ContractCount = 3;
@@ -351,6 +372,47 @@ public static class CoopRules
 [Serializable]
 public class OutbreakRecords
 {
+    public int containmentArchive;
+    public int containmentContracts;
+    public int containmentPuzzleCompletions;
+    public int containmentExtractions;
+    public int extractionCasual, extractionNormal, extractionHard, extractionNightmare;
+    public int fastestExtractionCasual, fastestExtractionNormal, fastestExtractionHard, fastestExtractionNightmare;
+    public int containmentBestCasual, containmentBestNormal, containmentBestHard, containmentBestNightmare;
+    public int containmentBestEndless;
+    public bool ArchiveCapEarned => (containmentArchive & 63) == 63 && containmentPuzzleCompletions > 0;
+    public bool EvacuationCapEarned => extractionHard > 0 || extractionNightmare > 0;
+    public bool NightmareCapEarned => extractionNightmare > 0;
+    public int ArchiveCount => SecretRules.Count(containmentArchive & 63);
+
+    public bool CollectArchive(int index)
+    {
+        if (index < 0 || index >= SecretRules.ArchiveCount) return false;
+        int bit = 1 << index;
+        if ((containmentArchive & bit) != 0) return false;
+        containmentArchive |= bit; return true;
+    }
+    public void RecordContainmentWave(CoopDifficulty difficulty, bool endless, int wave)
+    {
+        if (endless) containmentBestEndless = Math.Max(containmentBestEndless, wave);
+        else if (difficulty == CoopDifficulty.Casual) containmentBestCasual = Math.Max(containmentBestCasual, wave);
+        else if (difficulty == CoopDifficulty.Hard) containmentBestHard = Math.Max(containmentBestHard, wave);
+        else if (difficulty == CoopDifficulty.Nightmare) containmentBestNightmare = Math.Max(containmentBestNightmare, wave);
+        else containmentBestNormal = Math.Max(containmentBestNormal, wave);
+    }
+    private static int Faster(int old, int seconds) => seconds <= 0 ? old : old <= 0 ? seconds : Math.Min(old, seconds);
+    public void RecordExtraction(CoopDifficulty difficulty, int seconds)
+    {
+        containmentExtractions++;
+        switch (difficulty)
+        {
+            case CoopDifficulty.Casual: extractionCasual++; fastestExtractionCasual = Faster(fastestExtractionCasual, seconds); break;
+            case CoopDifficulty.Hard: extractionHard++; fastestExtractionHard = Faster(fastestExtractionHard, seconds); break;
+            case CoopDifficulty.Nightmare: extractionNightmare++; fastestExtractionNightmare = Faster(fastestExtractionNightmare, seconds); break;
+            default: extractionNormal++; fastestExtractionNormal = Faster(fastestExtractionNormal, seconds); break;
+        }
+    }
+
     public int bestWaveNormal;
     public int bestWaveHard;
     public int bestWaveCasual;

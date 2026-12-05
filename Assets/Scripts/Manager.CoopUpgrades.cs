@@ -369,6 +369,7 @@ public partial class Manager
         if (InRange || wave <= 0 || wave == recordedCoopWave || !Stats.ContainsKey(Runner.LocalPlayer)) return;
         recordedCoopWave = wave;
         bool best = Profile.outbreak.ClearWave(OutbreakDifficulty, OutbreakEndless, wave);
+        if (FacilityBalanceEnabled) Profile.outbreak.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, wave);
         TrackChallenge(ChallengeStat.OutbreakWaves, 1, false);
         Data.SaveProfile(Launcher.myProfile);
         if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2);
@@ -381,6 +382,14 @@ public partial class Manager
         bool victory = OutbreakPhase == CoopPhase.Victory;
         if (victory) RecordCoopWave(OutbreakWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
+        if (FacilityBalanceEnabled && CoopExtracted)
+        {
+            bool hard = Profile.outbreak.EvacuationCapEarned, nightmare = Profile.outbreak.NightmareCapEarned;
+            Profile.outbreak.RecordExtraction(OutbreakDifficulty, Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime));
+            TrackChallenge(ChallengeStat.ContainmentExtractions, 1, false);
+            if (!hard && Profile.outbreak.EvacuationCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.EvacuationCap), 3);
+            if (!nightmare && Profile.outbreak.NightmareCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.NightmareCap), 3);
+        }
         Data.SaveProfile(Launcher.myProfile);
     }
 

@@ -584,4 +584,24 @@ public class CoopRulesTests
         Assert.LessOrEqual(openedAt[2], 8);
         TestContext.WriteLine("Affordability milestones: " + string.Join(", ", openedAt));
     }
+    [Test]
+    public void ContainmentRewardGatesAreIndependentAndRecordsOnlyImprove()
+    {
+        var records = new OutbreakRecords { patientZeroOperations = 1 };
+        Assert.IsTrue(Hats.Earned(Hats.PatientZeroCrown, records));
+        Assert.IsFalse(Hats.Earned(Hats.ArchiveCap, records));
+        Assert.IsFalse(Hats.Earned(Hats.EvacuationCap, records));
+        for (int n = 0; n < SecretRules.ArchiveCount; n++) Assert.IsTrue(records.CollectArchive(n));
+        Assert.IsFalse(records.CollectArchive(0));
+        Assert.IsFalse(records.ArchiveCapEarned);
+        records.containmentPuzzleCompletions++;
+        Assert.IsTrue(records.ArchiveCapEarned);
+        records.RecordExtraction(CoopDifficulty.Hard, 500);
+        records.RecordExtraction(CoopDifficulty.Hard, 600);
+        Assert.AreEqual(500, records.fastestExtractionHard);
+        Assert.IsTrue(records.EvacuationCapEarned);
+        Assert.IsFalse(records.NightmareCapEarned);
+        records.RecordExtraction(CoopDifficulty.Nightmare, 700);
+        Assert.IsTrue(records.NightmareCapEarned);
+    }
 }

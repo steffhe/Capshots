@@ -340,6 +340,11 @@ public partial class Manager
         {
             int i = action - ContractAction; if (i >= facilityContracts.Count) return;
             string name = FacilityRules.ContractName(i);
+            if (result == 1 && !InRange && Stats.ContainsKey(Runner.LocalPlayer))
+            {
+                Profile.outbreak.containmentContracts++;
+                TrackChallenge(ChallengeStat.OutbreakContracts);
+            }
             ShowMessage(result == 1 ? name + " COMPLETE / +" + FacilityRules.ContractReward + " SCRAP EACH" :
                 result == 2 ? name + " EXPIRED / RETRY LATER" : result == 3 ? "EQUIPMENT RECOVERED / RETURN TO ENGINEERING" :
                 i == (int)FacilityContract.Recovery ? name + " / FIND EQUIPMENT IN THE RESEARCH LABS" :

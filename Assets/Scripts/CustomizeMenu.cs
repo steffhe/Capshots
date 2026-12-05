@@ -456,7 +456,7 @@ public class CustomizeMenu : MenuPanel
 
     #region Picking
 
-    private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level, GameSettings.ExclusiveHatsEarned);
+    private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level, Hats.Earned(hat, Launcher.myProfile.outbreak));
 
     // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
     private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
@@ -632,7 +632,7 @@ public class CustomizeMenu : MenuPanel
             label = previewingThis ? "PREVIEW" : UnlockText(unlockLevel);
             fill = previewingThis ? UITheme.Border : UITheme.Track;
             ink = previewingThis ? UITheme.TextColor : UITheme.MutedText;
-            card.description.text = unlockLevel == Hats.Exclusive ? "Complete a secret Outbreak operation" : "Unlocks at level " + unlockLevel;
+            card.description.text = unlockLevel == Hats.Exclusive ? Hats.Requirement(card.index) : "Unlocks at level " + unlockLevel;
         }
         else if (isNew)
         {

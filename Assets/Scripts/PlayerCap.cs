@@ -219,6 +219,9 @@ public class PlayerCap : MonoBehaviour
             case Hats.RingedPlanet: BuildRingedPlanet(r); break;
             case Hats.GoldenCap: BuildGoldenCap(r); break;
             case Hats.PatientZeroCrown: BuildPatientZeroCrown(r); break;
+            case Hats.ArchiveCap: BuildFacilityReward(r, 0); break;
+            case Hats.EvacuationCap: BuildFacilityReward(r, 1); break;
+            case Hats.NightmareCap: BuildFacilityReward(r, 2); break;
             default: BuildCap(r, 1f); break;
         }
     }
@@ -798,6 +801,49 @@ public class PlayerCap : MonoBehaviour
     // blades with an oval gem and a three-lobed tip, between tall thin spikes
     // Patient Zero's crown (exclusive: Operation: Patient Zero): a cracked charcoal band with jagged,
     // uneven spikes, corruption flickering up their faces and a core gem pulsing at the front
+    private void BuildFacilityReward(float r, int kind)
+    {
+        surface = Surface.Metal;
+        Generated("Armored band", Frustum(0.91f, false), Shade.Charcoal, Vector3.up * (0.3f * r), new Vector3(r, 0.34f * r, r), Vector3.zero, true);
+        Generated("Trim", Torus(0.045f), Shade.Light, Vector3.up * (0.65f * r), Vector3.one * r, Vector3.zero, false);
+        if (kind == 0)
+        {
+            for (int i = -1; i <= 1; i++)
+            {
+                surface = Surface.Metal;
+                Primitive("Archive cartridge", PrimitiveType.Cube, Shade.Dark, new Vector3(i * 0.37f, 0.77f, 0f) * r, new Vector3(0.28f, 0.25f, 0.7f) * r, Vector3.zero, false);
+                surface = Surface.Glow;
+                Primitive("Data strip", PrimitiveType.Cube, Shade.Light, new Vector3(i * 0.37f, 0.91f, 0f) * r, new Vector3(0.15f, 0.035f, 0.52f) * r, Vector3.zero, false);
+            }
+        }
+        else if (kind == 1)
+        {
+            surface = Surface.Metal;
+            Primitive("Command visor", PrimitiveType.Cube, Shade.Dark, new Vector3(0f, 0.48f, 0.98f) * r, new Vector3(1.15f, 0.13f, 0.55f) * r, Vector3.zero, false);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Primitive("Flight fin", PrimitiveType.Cube, Shade.Dark, new Vector3(side * 0.76f, 0.75f, -0.25f) * r, new Vector3(0.12f, 0.45f, 0.75f) * r, new Vector3(-18f, 0f, -side * 15f), false);
+                surface = Surface.Glow;
+                Primitive("Rank stripe", PrimitiveType.Cube, Shade.Light, new Vector3(side * 0.36f, 0.54f, 1.2f) * r, new Vector3(0.23f, 0.05f, 0.05f) * r, Vector3.zero, false);
+                surface = Surface.Metal;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = i * 60f;
+                Quaternion turn = Quaternion.Euler(0f, angle, 0f);
+                Vector3 at = turn * Vector3.forward * (0.83f * r) + Vector3.up * (0.67f * r);
+                surface = Surface.Metal;
+                Generated("Sentinel blade", Frustum(0.08f, false), Shade.Charcoal, at, new Vector3(0.2f, 0.55f, 0.13f) * r, (turn * Quaternion.Euler(18f, 0f, 0f)).eulerAngles, true);
+            }
+            surface = Surface.Glow; glowBoost = 1.2f;
+            Renderer gem = Primitive("Sentinel core", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.68f, 0.93f) * r, new Vector3(0.32f, 0.25f, 0.12f) * r, Vector3.zero, false);
+            HatMotion.Add(gem.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1f, 0.25f);
+        }
+    }
+
     private void BuildPatientZeroCrown(float r)
     {
         const float bottom = 0.3f, height = 0.3f, radius = 0.98f;
