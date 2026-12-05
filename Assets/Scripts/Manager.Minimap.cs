@@ -48,6 +48,8 @@ public partial class Manager
         int used = 0;
 
         UpdateMinimapPoints(origin, yaw, half);
+        if (IsCoop && TryFacilityGuidance(origin, out Vector3 objective, out _))
+            PlaceMinimapDot(used++, objective - origin, yaw, half, UITheme.Warning, true, "!");
 
         int me = LocalActor;
         int pings = 0;
