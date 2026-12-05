@@ -549,8 +549,9 @@ public class Player : NetworkBehaviour, IDamageTarget
     // The input to move with this tick. Like ReadInput, but when the host has no input from a player
     // for this tick (a late or lost packet), it carries on with their last one for a few ticks: their
     // own game kept moving them, so stopping here would snap them back when the correction arrives.
-    // Only continuous things carry on (movement, where they look, sprint, aim), never presses (jump,
-    // crouch, slide) or firing; Weapon reads the plain ReadInput, so a missing tick never fires.
+    // Only continuous things carry on (movement, where they look, sprint, aim, the grab held to revive
+    // a teammate), never presses (jump, crouch, slide) or firing; Weapon reads the plain ReadInput, so a
+    // missing tick never fires or grabs.
     private bool ReadMovementInput(out PlayerInputData input, out bool bridged)
     {
         bridged = false;
@@ -562,6 +563,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         NetworkButtons held = default;
         held.Set(InputButton.Sprint, lastInput.Buttons.IsSet(InputButton.Sprint));
         held.Set(InputButton.Aim, lastInput.Buttons.IsSet(InputButton.Aim));
+        held.Set(InputButton.Snatch, lastInput.Buttons.IsSet(InputButton.Snatch));
         input.Buttons = held;
         bridged = true;
         return true;
@@ -633,6 +635,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     private const float DownedCameraDrop = 0.55f;
     private const float ReviveRange = 3f;
     private const float ReviveDuration = 3f;
+    private const float ReviveDrain = 0.6f;
     private const float BleedOutDuration = 20f;
     // The Reboot station lengthens it
     private float BleedOutSecondsNow => BleedOutDuration * StationRules.BleedOutScale(Mods);
@@ -708,7 +711,9 @@ public class Player : NetworkBehaviour, IDamageTarget
                 return;
             }
         }
-        else ReviveProgress = 0f;
+        // Nobody reviving: the progress drains away quickly rather than at once, so a reviver's input
+        // missing for a moment (a lost packet) doesn't throw away their whole hold
+        else ReviveProgress = Mathf.Max(0f, ReviveProgress - dt / ReviveDrain);
 
         if (DownedTimer.Expired(Runner) || transform.position.y <= (manager != null ? manager.killHeight : float.MinValue))
             BleedOut();

@@ -458,8 +458,15 @@ public class DroneHands : MonoBehaviour
         // Gun Game's unarmed step: the gun is hidden (Weapon.ShowUnarmed), so the hands let go of it
         // and float in the lower middle of the view (fistGrips are in the mount's space)
         Transform mount = gun.transform.parent != null ? gun.transform.parent : gun.transform;
-        if ((weapon != null && weapon.Unarmed) || ReplayUnarmed)
+        unarmed = (weapon != null && weapon.Unarmed) || ReplayUnarmed;
+        if (unarmed)
+        {
             for (int i = 0; i < 2; i++) localGrips[i] = gunDesign.InverseTransformPoint(mount.TransformPoint(fistGrips[i]));
+            // The snatch is placed from the eye too: the gun's offsets would carry the cap off screen
+            Vector3 eye = EyeFromMount();
+            unarmedReach = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedReach));
+            unarmedShow = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedShow));
+        }
         else System.Array.Copy(gunGrips, localGrips, 2);
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
@@ -577,6 +584,12 @@ public class DroneHands : MonoBehaviour
     private float grabStart = -10f;
     private GrabKind grabKind;
     private Transform heldCap;
+    // Gun Game's unarmed step: the snatch reaches and shows the cap from the eye (in the mount's space,
+    // metres in the camera's frame), low left of the crosshair with room above for the toss; smaller cap
+    private bool unarmed;
+    private Vector3 unarmedReach, unarmedShow;
+    private static readonly Vector3 UnarmedReach = new Vector3(-0.04f, -0.06f, 0.8f), UnarmedShow = new Vector3(-0.16f, -0.17f, 0.55f);
+    private const float UnarmedCapScale = 0.35f, UnarmedToss = 0.09f;
 
     // A kill replay's hands follow the replay's clock (KillReplayView plays a grab kill with them)
     private float GrabClock => ReplayClock != null ? ReplayClock.Time : Time.time;
@@ -638,10 +651,10 @@ public class DroneHands : MonoBehaviour
         // In the hand once it gets to the cap, not on the way out
         float grow = Mathf.SmoothStep(0f, 1f, (p - SnatchOut * 0.8f) / 0.08f);
         float shrink = 1f - Ease(SnatchBack, 0.97f, p);
-        heldCap.localScale = Vector3.one * (HeldCapScale * grow * shrink);
+        heldCap.localScale = Vector3.one * ((unarmed ? UnarmedCapScale : HeldCapScale) * grow * shrink);
         float flip = Ease(FlipStart, FlipEnd, p);
         float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - FlipStart) / (FlipEnd - FlipStart)));
-        heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * 0.16f, 0f);
+        heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * (unarmed ? UnarmedToss : 0.16f), 0f);
         // A full flip end over end, and a quarter turn on the way so the peak faces the camera after
         heldCap.localRotation = Quaternion.Euler(-360f * flip, -30f + 90f * flip + Mathf.Sin(p * 20f) * 6f * (1f - flip), 0f);
     }
@@ -658,7 +671,7 @@ public class DroneHands : MonoBehaviour
             if (p < 0.2f) return Vector3.Lerp(rest, punch, Ease(0f, 0.2f, p));
             return Vector3.Lerp(punch, rest, Ease(0.3f, 1f, p));
         }
-        Vector3 reach = rest + new Vector3(-0.14f, 0.2f, 0.65f);
+        Vector3 reach = unarmed ? unarmedReach : rest + new Vector3(-0.14f, 0.2f, 0.65f);
         if (grabKind != GrabKind.Snatch)
         {
             if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
@@ -666,7 +679,8 @@ public class DroneHands : MonoBehaviour
         }
         // Well down and left of the crosshair, about 28% across the screen and 75% down (1 m to the
         // side at the hand's depth is about a quarter of the screen's width)
-        Vector3 show = rest + new Vector3(-1.28f, -0.26f, 0f);
+        // (unarmed: from the eye instead, low left of the crosshair)
+        Vector3 show = unarmed ? unarmedShow : rest + new Vector3(-1.28f, -0.26f, 0f);
         if (p < SnatchOut) return Vector3.Lerp(rest, reach, Ease(0f, SnatchOut, p));
         if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);

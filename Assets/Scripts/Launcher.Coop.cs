@@ -1,5 +1,6 @@
-// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office), difficulty and run length (10 waves,
-// 20 on Containment 09, or Endless), a four-player online lobby or offline solo, and the player's Outbreak records.
+// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
+// with a preview of the picked one), difficulty and run length (10 waves, 20 on Containment 09, or Endless), each picked from a dropdown
+// (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -27,6 +28,8 @@ public partial class Launcher
     private RectTransform coopPanel;
     private Text coopRecordsText;
     private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopHostButton;
+    private Image coopMapPreview;
+    private const float CoopPreviewHeight = 190f;
 
     private void OpenCoop()
     {
@@ -78,21 +81,33 @@ public partial class Launcher
         UITheme.Size(coopRecordsText, 20f);
 
         CoopCaption("RUN");
-        coopMapButton = CoopSelector(() =>
+        // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
+        Image previewFrame = UITheme.NewImage("Map Preview", coopPanel, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Size(previewFrame, CoopPreviewHeight);
+        previewFrame.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+        coopMapPreview = UITheme.NewImage("Thumbnail", previewFrame.transform, Color.white, 0f);
+        UITheme.Stretch(coopMapPreview.rectTransform);
+        coopMapPreview.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+
+        string[] mapNames = new string[coopMaps.GetLength(0)];
+        for (int i = 0; i < mapNames.Length; i++) mapNames[i] = coopMaps[i, 1].ToUpperInvariant();
+        coopMapButton = CoopSelector(() => OptionPicker.Open(coopMapButton, mapNames, selectedCoopMap, i =>
         {
-            selectedCoopMap = (selectedCoopMap + 1) % coopMaps.GetLength(0);
+            selectedCoopMap = i;
             RefreshCoopTab();
-        });
-        coopDifficultyButton = CoopSelector(() =>
+        }));
+        coopDifficultyButton = CoopSelector(() => OptionPicker.Open(coopDifficultyButton, new[] { "NORMAL", "HARD" },
+            selectedCoopDifficulty == CoopDifficulty.Hard ? 1 : 0, i =>
         {
-            selectedCoopDifficulty = selectedCoopDifficulty == CoopDifficulty.Normal ? CoopDifficulty.Hard : CoopDifficulty.Normal;
+            selectedCoopDifficulty = i == 1 ? CoopDifficulty.Hard : CoopDifficulty.Normal;
             RefreshCoopTab();
-        });
-        coopLengthButton = CoopSelector(() =>
+        }));
+        coopLengthButton = CoopSelector(() => OptionPicker.Open(coopLengthButton,
+            new[] { $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES", "ENDLESS" }, selectedCoopEndless ? 1 : 0, i =>
         {
-            selectedCoopEndless = !selectedCoopEndless;
+            selectedCoopEndless = i == 1;
             RefreshCoopTab();
-        });
+        }));
 
         CoopCaption("PLAY");
         coopHostButton = UITheme.NewButton(coopPanel, CoopHostLabel(), UITheme.ButtonStyle.Primary,
@@ -134,6 +149,19 @@ public partial class Launcher
         SetButtonText(coopDifficultyButton, CoopDifficultyLabel());
         SetButtonText(coopLengthButton, CoopLengthLabel());
         SetButtonText(coopHostButton, CoopHostLabel());
+        RefreshCoopPreview();
+    }
+
+    private void RefreshCoopPreview()
+    {
+        if (coopMapPreview == null) return;
+        Sprite thumb = UITheme.MapThumbnail(SceneUtility.GetBuildIndexByScenePath(coopMaps[selectedCoopMap, 0]));
+        coopMapPreview.sprite = thumb != null ? thumb : UITheme.Gradient(Vector2.left);
+        coopMapPreview.color = thumb != null ? Color.white : UITheme.Surface;
+        AspectRatioFitter fit = coopMapPreview.GetComponent<AspectRatioFitter>();
+        fit.enabled = thumb != null;
+        if (thumb != null) fit.aspectRatio = thumb.rect.width / thumb.rect.height;
+        else UITheme.Stretch(coopMapPreview.rectTransform);
     }
 
     private static void SetButtonText(Button button, string text)
