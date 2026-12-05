@@ -162,7 +162,14 @@ public partial class Manager
         }
 
         RectTransform mission = ResultsPanel("Mission report", 1026f, 324f, 414f, 330f);
-        ResultText(mission, "Heading", HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT", 25, UITheme.AccentText, 9f, 35f);
+        string reportTitle = HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT";
+        if (HasQuest && CoopExtracted)
+        {
+            int complete = QuestRules.Count(FacilityContractsDone);
+            reportTitle = complete == facilityContracts.Count && SecretPuzzleComplete ? "EXTRACTION / FULL CLEAR"
+                : complete > 0 ? "EXTRACTION / SIDE OBJECTIVES" : "EXTRACTION / PRIMARY COMPLETE";
+        }
+        ResultText(mission, "Heading", reportTitle, 25, UITheme.AccentText, 9f, 35f);
         if (HasQuest)
         {
             DebriefLine(mission, 0, "REACTOR", PowerRestored ? "ONLINE" : "OFFLINE", PowerRestored);
