@@ -439,6 +439,10 @@ public class ContainmentRunReceipt
     public long runId;
     public int clearedWave, bosses, contracts;
     public bool puzzle, operation, extraction, finished;
+    // Optional journal metadata; old receipts keep their known progress without invented difficulty or outcome.
+    public bool journalMetadata, journalEndless, journalVictory;
+    public CoopDifficulty journalDifficulty;
+    public int journalSeconds;
     public int TakeContracts(int mask)
     {
         int fresh = (mask & 7) & ~contracts;

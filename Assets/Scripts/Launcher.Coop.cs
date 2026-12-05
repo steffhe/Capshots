@@ -141,21 +141,164 @@ public partial class Launcher
 
     private void OpenContainmentJournal()
     {
-        if (MenuDialog.IsOpen) return;
-        OutbreakRecords records = myProfile != null && myProfile.outbreak != null ? myProfile.outbreak : new OutbreakRecords();
-        var dialog = MenuDialog.Open("CONTAINMENT FIELD JOURNAL", "PERSONAL RECORDS / CLASSIFIED ARCHIVE", "CLOSE",
-            UITheme.ButtonStyle.Primary, null, null, null, 780f);
-        string TimeLabel(int seconds) => seconds > 0 ? $"{seconds / 60:00}:{seconds % 60:00}" : "—";
-        UITheme.NewLabel(dialog.Content, $"EXTRACTIONS {records.containmentExtractions}  ·  CONTRACTS {records.containmentContracts}  ·  RELAY PUZZLES {records.containmentPuzzleCompletions}", 16, UITheme.TextColor, TextAnchor.MiddleCenter, 30f);
-        UITheme.NewLabel(dialog.Content, $"CASUAL  WAVE {records.containmentBestCasual}  /  {records.extractionCasual} EXTRACTED  /  {TimeLabel(records.fastestExtractionCasual)}\nNORMAL  WAVE {records.containmentBestNormal}  /  {records.extractionNormal} EXTRACTED  /  {TimeLabel(records.fastestExtractionNormal)}\nHARD  WAVE {records.containmentBestHard}  /  {records.extractionHard} EXTRACTED  /  {TimeLabel(records.fastestExtractionHard)}\nNIGHTMARE  WAVE {records.containmentBestNightmare}  /  {records.extractionNightmare} EXTRACTED  /  {TimeLabel(records.fastestExtractionNightmare)}\nENDLESS  WAVE {records.containmentBestEndless}", 16, UITheme.TextColor, TextAnchor.MiddleLeft, 110f);
-        UITheme.NewLabel(dialog.Content, $"ARCHIVE  {records.ArchiveCount}/{SecretRules.ArchiveCount}", UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleLeft, 28f);
-        for (int i = 0; i < SecretRules.ArchiveCount; i++)
+        OpenFieldJournal(myProfile != null ? myProfile.outbreak : null);
+    }
+
+    // Shared by the menu and the in-match journal. Run clues are supplied only from the current
+    // replicated discovery mask; lifetime archive ownership never reveals a new run's sequence.
+    internal static MenuDialog OpenFieldJournal(OutbreakRecords records, int runArchiveMask = -1,
+        string operation = null, System.Func<int, string> runClue = null)
+    {
+        if (MenuDialog.IsOpen) return null;
+        records ??= new OutbreakRecords();
+        bool inRun = runArchiveMask >= 0;
+        int mask = (inRun ? runArchiveMask : records.containmentArchive) & SecretRules.ArchiveMask;
+        var dialog = MenuDialog.Open("CONTAINMENT FIELD JOURNAL", inRun
+            ? "CURRENT OPERATION / SNAPSHOT AT OPENING" : "PERSONAL DOSSIER / CLASSIFIED INTELLIGENCE",
+            "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, 840f);
+        var tabs = UITheme.NewRect("Journal navigation", dialog.Content);
+        UITheme.Columns(tabs.gameObject, UITheme.Space2);
+        UITheme.Size(tabs, 46f);
+        var pages = new List<RectTransform>();
+        var buttons = new List<Button>();
+        void Select(int index)
         {
-            bool found = (records.containmentArchive & (1 << i)) != 0;
-            Text entry = UITheme.NewLabel(dialog.Content, found ? SecretRules.ArchiveNames[i] + " — " + SecretRules.ArchiveText[i] : $"FILE {i + 1:00} / CLASSIFIED", 14, found ? UITheme.TextColor : UITheme.MutedText, TextAnchor.MiddleLeft, 48f);
-            entry.horizontalOverflow = HorizontalWrapMode.Wrap;
+            for (int i = 0; i < pages.Count; i++)
+            {
+                pages[i].gameObject.SetActive(i == index);
+                buttons[i].interactable = i != index;
+            }
         }
-        UITheme.NewLabel(dialog.Content, "Best extraction time includes preparation and combat; migration pauses are excluded.", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        RectTransform Page(string title)
+        {
+            int index = pages.Count;
+            var panel = UITheme.NewImage(title, dialog.Content, UITheme.Surface, UITheme.ControlRadius);
+            UITheme.Size(panel, 360f);
+            UITheme.Stack(panel.gameObject, UITheme.Space2, new RectOffset(14, 14, 12, 12));
+            pages.Add(panel.rectTransform);
+            buttons.Add(UITheme.NewButton(tabs, title, UITheme.ButtonStyle.Secondary, () => Select(index), 16, 46f));
+            return panel.rectTransform;
+        }
+
+        RectTransform overview = Page(inRun ? "OPERATION" : "RECORDS");
+        if (inRun)
+        {
+            JournalLabel(overview, "OPERATION: PATIENT ZERO", 22, UITheme.AccentText, 30f);
+            JournalLabel(overview, operation ?? "AWAITING FACILITY DATA", 19, UITheme.TextColor, 250f, TextAnchor.UpperLeft);
+            JournalLabel(overview, "CURRENT RUN ONLY  /  REOPEN FOR UPDATED PROGRESS", 14, UITheme.MutedText, 25f);
+        }
+        else
+        {
+            JournalLabel(overview, $"OPERATIONS {records.patientZeroOperations}   ·   EXTRACTIONS {records.containmentExtractions}   ·   CONTRACTS {records.containmentContracts}", 19, UITheme.AccentText, 40f);
+            JournalLabel(overview, "DIFFICULTY                 BEST WAVE       EXTRACTED       FASTEST", 15, UITheme.MutedText, 24f);
+            JournalRecord(overview, "CASUAL", records.containmentBestCasual, records.extractionCasual, records.fastestExtractionCasual);
+            JournalRecord(overview, "NORMAL", records.containmentBestNormal, records.extractionNormal, records.fastestExtractionNormal);
+            JournalRecord(overview, "HARD", records.containmentBestHard, records.extractionHard, records.fastestExtractionHard);
+            JournalRecord(overview, "NIGHTMARE", records.containmentBestNightmare, records.extractionNightmare, records.fastestExtractionNightmare);
+            JournalRecord(overview, "ENDLESS", records.containmentBestEndless, -1, 0);
+            JournalLabel(overview, "Extraction times include preparation and combat, excluding migration pauses.", 14, UITheme.MutedText, 28f);
+        }
+
+        RectTransform archive = Page("ARCHIVE");
+        int found = SecretRules.Count(mask);
+        JournalLabel(archive, $"{found}/{SecretRules.ArchiveCount} FILES DECLASSIFIED", 20, UITheme.AccentText, 28f);
+        var entries = new Button[SecretRules.ArchiveCount];
+        Text fileTitle = null, fileBody = null, clue = null;
+        void Read(int file)
+        {
+            bool discovered = (mask & (1 << file)) != 0;
+            fileTitle.text = discovered ? SecretRules.ArchiveNames[file] : $"FILE {file + 1:00} / CLASSIFIED";
+            fileTitle.color = discovered ? UITheme.AccentText : UITheme.MutedText;
+            fileBody.text = discovered ? SecretRules.ArchiveText[file] : "ACCESS DENIED. Recover this archive in Containment 09 to declassify its contents.";
+            // Even a previously discovered lifetime file cannot disclose this run's relay key.
+            clue.text = discovered && inRun && runClue != null ? runClue(file).TrimStart(' ', '/') : "";
+            if (!inRun && discovered && file % 2 == 0) clue.text = "RELAY INTELLIGENCE / The sequence changes each run.";
+            for (int i = 0; i < entries.Length; i++) entries[i].interactable = i != file;
+        }
+        for (int row = 0; row < 2; row++)
+        {
+            var files = UITheme.NewRect("Archive files", archive);
+            UITheme.Columns(files.gameObject, UITheme.Space2);
+            UITheme.Size(files, 44f);
+            for (int col = 0; col < 3; col++)
+            {
+                int index = row * 3 + col;
+                bool discovered = (mask & (1 << index)) != 0;
+                entries[index] = UITheme.NewButton(files, $"FILE {index + 1:00} / " + (discovered ? "OPEN" : "LOCKED"),
+                    UITheme.ButtonStyle.Secondary, () => Read(index), 15, 44f);
+            }
+        }
+        fileTitle = JournalLabel(archive, "", 22, UITheme.AccentText, 32f, TextAnchor.MiddleLeft);
+        fileBody = JournalLabel(archive, "", 18, UITheme.TextColor, 96f, TextAnchor.UpperLeft);
+        clue = JournalLabel(archive, "", 17, UITheme.Warning, 40f, TextAnchor.MiddleLeft);
+        int first = 0;
+        while (first + 1 < entries.Length && (mask & (1 << first)) == 0) first++;
+        Read(mask == 0 ? 0 : first);
+
+        if (!inRun)
+        {
+            RectTransform unlocks = Page("REWARDS");
+            JournalLabel(unlocks, "EXCLUSIVE CONTAINMENT COSMETICS", 20, UITheme.AccentText, 34f);
+            JournalUnlock(unlocks, Hats.Name(Hats.PatientZeroCrown), records.PatientZeroCrownEarned, "Complete Operation: Patient Zero.");
+            JournalUnlock(unlocks, Hats.Name(Hats.ArchiveCap), records.ArchiveCapEarned, "Recover all archive files and complete the classified cache.");
+            JournalUnlock(unlocks, Hats.Name(Hats.EvacuationCap), records.EvacuationCapEarned, "Extract on Hard or Nightmare.");
+            JournalUnlock(unlocks, Hats.Name(Hats.NightmareCap), records.NightmareCapEarned, "Extract on Nightmare.");
+            RectTransform history = Page("HISTORY");
+            JournalLabel(history, "RECENT CONTAINMENT RUNS / SAVED LOCALLY", 19, UITheme.AccentText, 30f);
+            int shown = 0;
+            var receipts = records.containmentReceipts;
+            if (receipts != null)
+                for (int i = receipts.Count - 1; i >= 0 && shown < 5; i--)
+                {
+                    var receipt = receipts[i];
+                    if (receipt == null) continue;
+                    string mode = receipt.journalMetadata ? receipt.journalDifficulty.ToString().ToUpperInvariant()
+                        + (receipt.journalEndless ? " ENDLESS" : "") : "LEGACY RUN";
+                    string result = receipt.extraction ? "EXTRACTED" : receipt.finished
+                        ? (receipt.journalMetadata ? (receipt.journalVictory ? "SURVIVED" : "OVERRUN") : "FINISHED")
+                        : "LAST SAVED PROGRESS";
+                    string details = $"WAVES {receipt.clearedWave}  ·  BOSSES {receipt.bosses}  ·  CONTRACTS {SecretRules.Count(receipt.contracts)}";
+                    if (receipt.operation) details += "  ·  PATIENT ZERO";
+                    if (receipt.journalSeconds > 0) details += "  ·  " + JournalTime(receipt.journalSeconds);
+                    JournalLabel(history, mode + "  /  " + result + "\n" + details, 16,
+                        receipt.extraction ? UITheme.AccentText : UITheme.TextColor, 52f, TextAnchor.MiddleLeft);
+                    shown++;
+                }
+            if (shown == 0) JournalLabel(history, "NO SAVED RUNS YET. Play Containment 09 to establish your dossier.", 18, UITheme.MutedText, 90f);
+        }
+        Select(0);
+        return dialog;
+    }
+
+    private static Text JournalLabel(Transform parent, string value, int size, Color color, float height,
+        TextAnchor anchor = TextAnchor.MiddleCenter)
+    {
+        Text label = UITheme.NewLabel(parent, value, size, color, anchor, height);
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 12;
+        label.resizeTextMaxSize = size;
+        return label;
+    }
+
+    private static string JournalTime(int seconds) => seconds > 0 ? $"{seconds / 60:00}:{seconds % 60:00}" : "—";
+
+    private static void JournalRecord(Transform parent, string name, int wave, int extractions, int seconds)
+    {
+        var row = UITheme.NewRect(name, parent);
+        UITheme.Columns(row.gameObject, UITheme.Space2);
+        UITheme.Size(row, 34f);
+        JournalLabel(row, name, 17, UITheme.TextColor, 34f);
+        JournalLabel(row, wave.ToString(), 19, UITheme.AccentText, 34f);
+        JournalLabel(row, extractions < 0 ? "—" : extractions.ToString(), 17, UITheme.TextColor, 34f);
+        JournalLabel(row, JournalTime(seconds), 17, UITheme.TextColor, 34f);
+    }
+
+    private static void JournalUnlock(Transform parent, string title, bool unlocked, string requirement)
+    {
+        JournalLabel(parent, (unlocked ? "UNLOCKED  /  " : "LOCKED  /  ") + title.ToUpperInvariant()
+            + "\n" + requirement, 18, unlocked ? UITheme.AccentText : UITheme.MutedText, 62f, TextAnchor.MiddleLeft);
     }
 
     private void CoopCaption(string caption)

@@ -208,6 +208,7 @@ public partial class Manager
         if (coopHudLayer.gameObject.activeSelf != show) coopHudLayer.gameObject.SetActive(show);
         if (!show)
         {
+            if (runJournal != null) runJournal.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
             if (bossIntro != null) bossIntro.gameObject.SetActive(false);
             if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);

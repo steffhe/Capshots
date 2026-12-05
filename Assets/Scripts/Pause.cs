@@ -183,7 +183,7 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
-    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton;
+    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton;
     private UnityEngine.UI.Text readyLabel, doorLabel;
 
     private void AddLobbyButtons()
@@ -242,6 +242,14 @@ public class Pause : MonoBehaviour
             facilityMapButton = facility.gameObject;
         }
 
+        UnityEngine.UI.Button journal = CopyMenuButton(buttons, "Field Journal", resume.GetSiblingIndex() + 1, out var journalLabel);
+        if (journal != null)
+        {
+            journalLabel.text = "FIELD JOURNAL";
+            journal.onClick.AddListener(() => { if (Manager.Instance != null) Manager.Instance.OpenRunJournal(); });
+            fieldJournalButton = journal.gameObject;
+        }
+
         UnityEngine.UI.Button ready = CopyMenuButton(buttons, "Ready", resume.GetSiblingIndex() + 1, out readyLabel);
         if (ready != null)
         {
@@ -270,6 +278,11 @@ public class Pause : MonoBehaviour
         {
             bool showMap = m != null && m.CanOpenFacilityMap;
             if (facilityMapButton.activeSelf != showMap) facilityMapButton.SetActive(showMap);
+        }
+        if (fieldJournalButton != null)
+        {
+            bool showJournal = m != null && m.CanOpenRunJournal;
+            if (fieldJournalButton.activeSelf != showJournal) fieldJournalButton.SetActive(showJournal);
         }
         if (readyButton != null)
         {
