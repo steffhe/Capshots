@@ -1,3 +1,4 @@
+using Fusion;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,7 +14,7 @@ public partial class Manager
     private RectTransform liveBoard;
     private Text liveBoardContext;
     private RectTransform liveUpgradePanel;
-    private Text liveRunContribution;
+    private Text liveRunContribution, liveUpgradeTitle;
     private Text liveUpgradeSummary, liveWorkshopHeading, liveStationHeading, liveWorkshopEmpty, liveStationEmpty;
     private readonly List<Text> liveWorkshopCards = new List<Text>();
     private readonly List<Text> liveStationCards = new List<Text>();
@@ -77,7 +78,8 @@ public partial class Manager
         {
             Image panel = UITheme.NewImage("Personal upgrades", liveBoard, UITheme.Surface, UITheme.ControlRadius);
             liveUpgradePanel = panel.rectTransform;
-            UITheme.SetFont(ResultText(liveUpgradePanel, "Heading", "YOUR UPGRADES", 22, UITheme.AccentText, 4f, 32f, TextAnchor.MiddleLeft, 0f, 0.48f), UITheme.FontRole.Display);
+            liveUpgradeTitle = ResultText(liveUpgradePanel, "Heading", "YOUR UPGRADES", 22, UITheme.AccentText, 4f, 32f, TextAnchor.MiddleLeft, 0f, 0.48f);
+            UITheme.SetFont(liveUpgradeTitle, UITheme.FontRole.Display);
             liveUpgradeSummary = ResultText(liveUpgradePanel, "Summary", "", 16, UITheme.MutedText, 4f, 32f, TextAnchor.MiddleRight, 0.43f, 1f);
             liveWorkshopHeading = ResultText(liveUpgradePanel, "Workshop heading", "", 16, UITheme.AccentText, 37f, 24f, TextAnchor.MiddleLeft, 0f, 0.66f);
             liveStationHeading = ResultText(liveUpgradePanel, "Station heading", "", 16, UITheme.Capshot, 37f, 24f, TextAnchor.MiddleLeft, 0.66f, 1f);
@@ -85,7 +87,9 @@ public partial class Manager
             liveStationEmpty = ResultText(liveUpgradePanel, "Stations empty", "No modifications installed", 16, UITheme.MutedText, 64f, UpgradeEntryHeight, TextAnchor.MiddleLeft, 0.66f, 1f);
         }
 
-        Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats);
+        PlayerRef inspected = spectating != PlayerRef.None ? spectating : Runner.LocalPlayer;
+        Stats.TryGet(inspected, out PlayerStats stats);
+        liveUpgradeTitle.text = inspected == Runner.LocalPlayer ? "YOUR UPGRADES" : TextRules.Escape(stats.Username.ToString()) + " / UPGRADES";
         int workshop = 0, stations = 0, tiers = 0;
         for (int i = 0; i < CoopRules.UpgradeCount; i++)
         {
@@ -116,7 +120,12 @@ public partial class Manager
         liveUpgradeSummary.text = $"{tiers} TIERS  ·  {stats.Scrap} SCRAP" + (stats.FreePicks > 0 ? $"  ·  {stats.FreePicks} FREE PICKS" : "");
         if (liveRunContribution == null)
             liveRunContribution = ResultText(liveUpgradePanel, "Run contributions", "", 15, UITheme.MutedText, 0f, 24f, TextAnchor.MiddleCenter);
-        liveRunContribution.text = $"{stats.DamageDealt:N0} DAMAGE  ·  {stats.ScrapSpent:N0} SPENT  ·  {stats.DoorScrap:N0} GATE SCRAP";
+        Player inspectedBody = Player.FindPlayer(inspected);
+        string repair = CoopRules.Level(stats.Upgrades, CoopUpgrade.EmergencyRepair) > 0
+            ? inspectedBody != null && !inspectedBody.IsDead && !inspectedBody.CoopRepairUsed ? "  ·  REPAIR READY" : "  ·  REPAIR USED / UNAVAILABLE" : "";
+        liveRunContribution.text = $"{stats.DamageDealt:N0} DAMAGE  ·  {stats.ScrapSpent:N0} SPENT  ·  {stats.DoorScrap:N0} GATE SCRAP" + repair;
+        if (CoopRules.Level(stats.Upgrades, CoopUpgrade.ChainReaction) > 0 && StationRules.Level(stats.Mods, CoopMod.CapAmplifier) > 0)
+            liveUpgradeSummary.text += "  ·  CAP SYNERGY +5%";
         int rows = Mathf.Max(1, Mathf.Max((workshop + 1) / 2, stations));
         float height = 104f + rows * UpgradeEntryHeight;
         UITheme.Row(liveRunContribution.rectTransform, height - 32f, 24f);
