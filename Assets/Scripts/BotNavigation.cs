@@ -175,6 +175,17 @@ public static class BotNavigation
         return true;
     }
 
+    // Authored spawn and objective anchors describe a specific deck. Sample close to that
+    // surface, never accept a neighbouring floor merely because it is inside a 3D radius.
+    public static bool SnapOnDeck(Vector3 floor, float maxDistance, float verticalTolerance, out Vector3 snapped)
+    {
+        snapped = floor;
+        if (!Snap(floor, maxDistance, out Vector3 candidate)) return false;
+        if (Mathf.Abs(candidate.y - floor.y) > verticalTolerance) return false;
+        snapped = candidate;
+        return true;
+    }
+
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
     // False if there's no navigation mesh yet or no way there. complete is false when there's no way
     // all the way there and the path only leads as close as the walkable area gets.
