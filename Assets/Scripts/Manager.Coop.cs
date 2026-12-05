@@ -65,7 +65,7 @@ public partial class Manager
         FacilityFundedThroughWave = OutbreakWave;
         if (CoopQuestWave || ExtractionStarted) return;
         int before = FacilityFund;
-        FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave));
+        FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave, OutbreakDifficulty));
         if (FacilityFund > before) RPC_FacilityFundAward(FacilityFund - before);
     }
 
@@ -286,9 +286,11 @@ public partial class Manager
         // allowed to replenish a small group even if a surviving enemy is still elsewhere.
         if (ExtractionStarted && EncounterCanSpawn && extractionSpawnTimer.ExpiredOrNotRunning(Runner))
         {
-            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, EncounterReliability.ExtractionReinforcementSeconds);
+            float interval = FacilityBalanceEnabled ? FacilityBalance.ExtractionInterval(CoopSquadSize, OutbreakDifficulty) : EncounterReliability.ExtractionReinforcementSeconds;
+            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, interval);
             int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
-            int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), 2);
+            int burst = FacilityBalanceEnabled ? FacilityBalance.ExtractionBurst(CoopSquadSize) : 2;
+            int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), burst);
             for (int i = 0; i < reinforcementCount; i++)
             {
                 if (!TryInfectedSpawn(out Vector3 reinforcement, EvacuationTravel ? (Vector3?)null : questPoints[questExtractionPoint].position)) break;
