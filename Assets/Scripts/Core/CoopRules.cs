@@ -98,6 +98,7 @@ public static class EncounterReliability
     public const float ExtractionReinforcementSeconds = 2f;
     public static float TimerRemaining(bool running, float seconds, float grace) => running ? Math.Max(0f, seconds - Math.Max(0f, grace)) : -1f;
     public static int SpawnSlots(int limit, int active, int requested) => Math.Max(0, Math.Min(requested, limit - active));
+    public static bool RecoverySeparated(float horizontalSquared, float vertical) => Math.Abs(vertical) > 2.5f || horizontalSquared >= 6.25f;
     public static bool AllowFallback(int failures, int livingEnemies) => failures >= SpawnFallbackAttempts && livingEnemies == 0;
     public static bool CanEndWave(int pending, int active, bool extraction, bool reactorHolding) =>
         pending <= 0 && active <= 0 && !extraction && !reactorHolding;

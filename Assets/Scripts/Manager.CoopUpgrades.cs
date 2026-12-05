@@ -45,6 +45,7 @@ public partial class Manager
         stats.Revives = 0;
         stats.Downs = 0;
         stats.ScrapEarned = 0;
+        stats.DamageDealt = stats.ScrapSpent = stats.DoorScrap = 0;
         stats.Mods = 0;
         stats.CoopReady = false;
     }
