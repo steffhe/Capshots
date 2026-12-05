@@ -123,7 +123,8 @@ public partial class Manager
         if (!StationRules.IsValid((int)station.kind) || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (!PlayerNearObjective(player, station.position, StationRules.StationReach + CoopRules.ReachSlack)) return;
         if (!StationRules.CanBuy(stats.Mods, station.kind, stats.Scrap, PowerRestored)) return;
-        stats.Scrap -= StationRules.Cost(stats.Mods, station.kind);
+        int price = StationRules.Cost(stats.Mods, station.kind);
+        stats.Scrap -= price; stats.ScrapSpent += price;
         stats.Mods = StationRules.AddLevel(stats.Mods, station.kind);
         Stats.Set(player, stats);
         RPC_ModInstalled(player, index, (byte)StationRules.Level(stats.Mods, station.kind));
@@ -140,6 +141,7 @@ public partial class Manager
         if (body == null || body.IsDead || body.IsDowned
             || coopTraps[index].bounds.SqrDistance(body.transform.position) > reach * reach) return;
         stats.Scrap -= StationRules.TrapCost;
+        stats.ScrapSpent += StationRules.TrapCost;
         Stats.Set(player, stats);
         TrapBoostTicks.Set(index, TicksFor(StationRules.TrapBoostSeconds));
         RPC_TrapActivated(player, index);

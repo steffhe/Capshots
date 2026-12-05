@@ -471,9 +471,11 @@ public partial class Manager
     // Host, from InfectedDrone.TakeDamage: Scrap for the health a survivor's hit took off
     internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter)
     {
-        if (!hasScrapDoors || !HasStateAuthority) return;
-        int scrap = CoopRules.DamageScrap(healthBefore, healthAfter);
-        if (scrap <= 0 || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        if (!IsCoop || !HasStateAuthority || !Stats.TryGet(attacker, out PlayerStats stats)) return;
+        int damage = Mathf.Max(0, healthBefore - Mathf.Max(0, healthAfter));
+        if (damage == 0) return;
+        stats.DamageDealt = (int)System.Math.Min(int.MaxValue, (long)stats.DamageDealt + damage);
+        int scrap = hasScrapDoors ? CoopRules.DamageScrap(healthBefore, healthAfter) : 0;
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
@@ -691,6 +693,7 @@ public partial class Manager
             if (!PlayerNearObjective(request.Key, entry.point.position, CoopRules.BarricadeReach + CoopRules.ReachSlack)) continue;
             if (!CoopRules.CanRepairBarricade(BarricadeIntegrity[index], stats.Scrap, OutbreakPhase == CoopPhase.Preparing)) continue;
             stats.Scrap -= CoopRules.BarricadeRepairCost;
+            stats.ScrapSpent += CoopRules.BarricadeRepairCost;
             Stats.Set(request.Key, stats);
             BarricadeIntegrity.Set(index, (byte)CoopRules.BarricadeMaxIntegrity);
         }
@@ -934,6 +937,7 @@ public partial class Manager
             // Preserve the original personal-first ordering on other maps.
             int share = FacilityBalance.Contribution(stats.Scrap, remaining);
             stats.Scrap -= share;
+            stats.ScrapSpent += share; stats.DoorScrap += share;
             contributed += share;
             amount += share;
         }
@@ -945,12 +949,14 @@ public partial class Manager
             int share = Mathf.Min(botStats.Scrap, door.cost - contributed);
             if (share <= 0) continue;
             botStats.Scrap -= share;
+            botStats.ScrapSpent += share; botStats.DoorScrap += share;
             Stats.Set(bot.Owner, botStats);
             contributed += share;
             amount += share;
         }
         int personal = FacilityBalance.Contribution(stats.Scrap, door.cost - contributed);
         stats.Scrap -= personal;
+        stats.ScrapSpent += personal; stats.DoorScrap += personal;
         Stats.Set(player, stats);
         contributed += personal;
         amount += personal;
@@ -1068,6 +1074,12 @@ public partial class Manager
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
+    private readonly HashSet<string> facilityTutorialsSeen = new HashSet<string>();
+    private void ShowFacilityContextTip(string id, string tip)
+    {
+        if (facilityTutorialsSeen.Add(id)) ShowMessage(tip);
+    }
+
     private void UpdateCoopMap()
     {
         ApplyCoopDoors();
@@ -1194,6 +1206,13 @@ public partial class Manager
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
+        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
+        {
+            if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
+            else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
+            else if (HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f)) ShowFacilityContextTip("workshop", "WORKSHOP: ONE PAID UPGRADE EACH PREPARATION / BOSSES GRANT FREE PICKS");
+            else if (CurrentQuestStep == QuestStep.CollectCores) ShowFacilityContextTip("cores", "SPECIAL INFECTED CAN DROP CORES / COLLECT THEM BEFORE THEY EXPIRE");
+        }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
         SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : text, revive);
