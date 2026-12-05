@@ -302,7 +302,8 @@ public partial class Manager
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
             // A finished Vault encounter (won or not) is over; once the operation is complete the run
             // has no final wave: it ends by extraction or the squad's last stand
-            if (FacilityBalanceEnabled) ContainmentClearedWave = Mathf.Max(ContainmentClearedWave, OutbreakWave);
+            // The cleared-wave watermark also serves non-facility results and late joiners.
+            ContainmentClearedWave = Mathf.Max(ContainmentClearedWave, OutbreakWave);
             GrantFacilityFund();
             CoopQuestWave = false;
             if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave))
