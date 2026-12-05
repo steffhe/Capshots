@@ -163,16 +163,18 @@ public partial class Manager
 
         RectTransform mission = ResultsPanel("Mission report", 1026f, 324f, 414f, 330f);
         string reportTitle = HasQuest ? "OPERATION REPORT" : "SURVIVAL REPORT";
+        int complete = QuestRules.Count(FacilityContractsDone);
+        int archives = QuestRules.Count(SecretArchives);
+        int downs = 0;
+        foreach (PlayerInfo member in squad) downs += member.downs;
+        int contractPoints = Mathf.Clamp(Mathf.RoundToInt(15f * complete / Mathf.Max(1, facilityContracts.Count)), 0, 15);
+        int archivePoints = Mathf.Clamp(Mathf.RoundToInt(10f * archives / Mathf.Max(1, SecretRules.ArchiveCount)), 0, 10);
+        int cachePoints = SecretPuzzleComplete ? 5 : 0;
+        int survivalPoints = Mathf.Clamp(10 - downs * 2, 0, 10);
         if (HasQuest && CoopExtracted)
         {
-            int complete = QuestRules.Count(FacilityContractsDone);
-            int archives = QuestRules.Count(SecretArchives);
-            int downs = 0;
-            foreach (PlayerInfo member in squad) downs += member.downs;
             // Transparent 100-point rubric; no reward or matchmaking consequences.
-            int score = 60 + Mathf.RoundToInt(15f * complete / Mathf.Max(1, facilityContracts.Count))
-                + Mathf.RoundToInt(10f * archives / Mathf.Max(1, SecretRules.ArchiveCount))
-                + (SecretPuzzleComplete ? 5 : 0) + Mathf.Max(0, 10 - downs * 2);
+            int score = 60 + contractPoints + archivePoints + cachePoints + survivalPoints;
             string grade = score >= 95 ? "S" : score >= 85 ? "A" : score >= 70 ? "B" : "C";
             reportTitle = $"EXTRACTION / {grade} · {score}/100";
         }
@@ -182,10 +184,10 @@ public partial class Manager
             DebriefLine(mission, 0, "REACTOR", PowerRestored ? "ONLINE" : "OFFLINE", PowerRestored);
             DebriefLine(mission, 1, "PATIENT ZERO", QuestComplete ? "CONTAINED" : "INCOMPLETE", QuestComplete);
             DebriefLine(mission, 2, "EXTRACTION", CoopExtracted ? "SUCCESS · 60 PTS" : "NOT EXTRACTED", CoopExtracted);
-            DebriefLine(mission, 3, "CONTRACTS", $"{QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}", false);
-            DebriefLine(mission, 4, "ARCHIVES", $"{QuestRules.Count(SecretArchives)}/{SecretRules.ArchiveCount}", false);
-            DebriefLine(mission, 5, "CLASSIFIED CACHE", SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
-            DebriefLine(mission, 6, "RUN TIME", HudRules.ClockText(Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime)), false);
+            DebriefLine(mission, 3, "CONTRACTS", $"{complete}/{facilityContracts.Count}" + (CoopExtracted ? $" · {contractPoints}/15 PTS" : ""), false);
+            DebriefLine(mission, 4, "ARCHIVES", $"{archives}/{SecretRules.ArchiveCount}" + (CoopExtracted ? $" · {archivePoints}/10 PTS" : ""), false);
+            DebriefLine(mission, 5, "CLASSIFIED CACHE", CoopExtracted ? $"{cachePoints}/5 PTS" : SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND", SecretPuzzleComplete);
+            DebriefLine(mission, 6, "RUN TIME / SURVIVAL", HudRules.ClockText(Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime)) + (CoopExtracted ? $" · {survivalPoints}/10 PTS" : ""), false);
         }
         else
         {
