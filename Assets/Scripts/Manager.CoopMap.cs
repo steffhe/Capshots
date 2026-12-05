@@ -1074,6 +1074,12 @@ public partial class Manager
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
+    private readonly HashSet<string> facilityTutorialsSeen = new HashSet<string>();
+    private void ShowFacilityContextTip(string id, string tip)
+    {
+        if (facilityTutorialsSeen.Add(id)) ShowMessage(tip);
+    }
+
     private void UpdateCoopMap()
     {
         ApplyCoopDoors();
@@ -1200,6 +1206,13 @@ public partial class Manager
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
+        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
+        {
+            if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
+            else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
+            else if (HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f)) ShowFacilityContextTip("workshop", "WORKSHOP: ONE PAID UPGRADE EACH PREPARATION / BOSSES GRANT FREE PICKS");
+            else if (CurrentQuestStep == QuestStep.CollectCores) ShowFacilityContextTip("cores", "SPECIAL INFECTED CAN DROP CORES / COLLECT THEM BEFORE THEY EXPIRE");
+        }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
         SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : text, revive);
