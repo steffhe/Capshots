@@ -120,7 +120,7 @@ public partial class Manager
         AddResultMetric(performance, 2, "SQUAD REVIVES", revives.ToString());
         AddResultMetric(performance, 3, "SCRAP EARNED", scrap.ToString(), UITheme.Capshot);
         string personal = local != null
-            ? $"YOUR RUN  ·  {local.kills} KILLS  ·  {local.capshots} CAPSHOTS  ·  {local.revives} REVIVES  ·  {local.downs} DOWNS"
+            ? $"YOUR RUN  ·  {local.damageDealt:N0} DAMAGE  ·  {local.scrapSpent:N0} SPENT  ·  {local.doorScrap:N0} GATE SCRAP  ·  {local.revives} REVIVES"
             : "YOUR RUN  ·  NO PLAYER STATISTICS AVAILABLE";
         ResultText(performance, "Personal", personal, 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
 
