@@ -70,16 +70,36 @@ public partial class Manager
     private string paText;
     private float paStarted = -1f;
     private float paJitter;
+    private bool paRoutine;
+    private int paRoutineWave;
+    private int paShownCharacters = -1;
+    private string paShownCursor;
 
     // Everyone, from ContainmentAtmosphere: the PA speaks (the same message again while it shows is ignored)
-    public void ShowFacilityPa(string message)
+    public void ShowFacilityPa(string message, bool routine = false)
     {
+        if (string.IsNullOrEmpty(message) || matchEnded || CoopMigrationPaused) return;
         if (coopHudLayer == null && !BuildCoopHud()) return;
-        if (paStarted >= 0f && paText == message) return;
+        if (routine && (OutbreakPhase != CoopPhase.Preparing || ExtractionStarted
+            || DedicatedReactor || CoopQuestWave || (CoopDeadline.RemainingTime(Runner) ?? 0f) <= 5f)) return;
+        // Routine advice must never replace an urgent facility message.
+        if (paStarted >= 0f && (paText == message || (routine && !paRoutine))) return;
+        paRoutine = routine;
+        paRoutineWave = OutbreakWave;
         paText = message;
+        paShownCharacters = -1;
+        paShownCursor = null;
         paStarted = Time.unscaledTime;
         paBanner.gameObject.SetActive(true);
+        if (routine) GameSfx.Play2D(GameSfx.PaChime, 0.22f);
         UpdatePaBanner();
+    }
+
+    private void ClearFacilityPa()
+    {
+        paStarted = -1f;
+        paJitter = 0f;
+        if (paBanner != null) paBanner.gameObject.SetActive(false);
     }
 
     // An announcement card with the warning accent: a blinking speaker light and FACILITY PA over the
@@ -115,25 +135,32 @@ public partial class Manager
     private void UpdatePaBanner()
     {
         if (paBanner == null || paStarted < 0f) return;
-        float t = Time.unscaledTime - paStarted;
-        float total = paText.Length / PaTypeRate + PaHoldSeconds;
-        if (t > total + PaFadeSeconds)
+        if (CoopMigrationPaused || (paRoutine && (OutbreakPhase != CoopPhase.Preparing
+            || paRoutineWave != OutbreakWave || ExtractionStarted || DedicatedReactor || CoopQuestWave
+            || (CoopDeadline.RemainingTime(Runner) ?? 0f) <= 5f)))
         {
-            paStarted = -1f;
-            paBanner.gameObject.SetActive(false);
+            ClearFacilityPa();
             return;
         }
-        int shown = Mathf.Clamp(Mathf.FloorToInt((t - 0.3f) * PaTypeRate), 0, paText.Length);
-        bool typing = shown < paText.Length;
-        string cursor = typing || Mathf.Repeat(t, 0.9f) < 0.45f ? "_" : " ";
-        string text = paText.Substring(0, shown) + (t < total ? cursor : "");
-        if (paMessage.text != text) paMessage.text = text;
-        float alpha = Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((total + PaFadeSeconds - t) / PaFadeSeconds);
-        bool motion = HudFeedback.DecorativeMotion;
-        if (motion && Mathf.PerlinNoise(t * 7f, 0.3f) > 0.8f) alpha *= 0.6f;
-        paGroup.alpha = alpha;
-        paLight.color = new Color(UITheme.Warning.r, UITheme.Warning.g, UITheme.Warning.b, Mathf.Repeat(t, 0.8f) < 0.4f || !motion ? 1f : 0.25f);
-        paJitter = motion && Mathf.PerlinNoise(0.7f, t * 11f) > 0.9f ? Random.Range(-2f, 2f) : 0f;
+        float t = Time.unscaledTime - paStarted;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        float total = (motion ? paText.Length / PaTypeRate : 0f) + PaHoldSeconds;
+        if (t > total + PaFadeSeconds)
+        {
+            ClearFacilityPa();
+            return;
+        }
+        int shown = motion ? Mathf.Clamp(Mathf.FloorToInt((t - 0.3f) * PaTypeRate), 0, paText.Length) : paText.Length;
+        string cursor = motion && t < total && (shown < paText.Length || Mathf.Repeat(t, 0.9f) < 0.45f) ? "_" : "";
+        if (shown != paShownCharacters || cursor != paShownCursor)
+        {
+            paShownCharacters = shown;
+            paShownCursor = cursor;
+            paMessage.text = paText.Substring(0, shown) + cursor;
+        }
+        paGroup.alpha = motion ? Mathf.Clamp01(t / 0.25f) * Mathf.Clamp01((total + PaFadeSeconds - t) / PaFadeSeconds) : 1f;
+        paLight.color = UITheme.Warning;
+        paJitter = 0f;
     }
 
     // A single-line label that shrinks (down to min) rather than spilling out of its panel
@@ -212,6 +239,7 @@ public partial class Manager
         if (coopHudLayer.gameObject.activeSelf != show) coopHudLayer.gameObject.SetActive(show);
         if (!show)
         {
+            ClearFacilityPa();
             if (runJournal != null) runJournal.Close();
             if (facilityDialog != null) facilityDialog.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
@@ -659,7 +687,7 @@ public partial class Manager
         if (downedMarkers == null) BuildDownedMarkers();
         Player me = Player.Local;
         Camera cam = CoopViewCamera();
-        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
+        float pulse = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0.5f + 0.5f * Mathf.Sin(Time.time * 6f) : 0f;
         int used = 0;
         if (cam != null)
         {
@@ -858,7 +886,7 @@ public partial class Manager
         encounterIntroDuration = duration;
         encounterIntroPriority = priority;
         bossIntroAt = Time.unscaledTime;
-        bossIntroGroup.alpha = HudFeedback.DecorativeMotion ? 0f : 1f;
+        bossIntroGroup.alpha = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0f : 1f;
         bossIntro.gameObject.SetActive(true);
         if (sound != null) GameSfx.Play2D(sound, 0.32f);
     }
@@ -874,9 +902,10 @@ public partial class Manager
             return;
         }
         float enter = Mathf.Clamp01(elapsed / 0.22f);
-        bossIntroGroup.alpha = HudFeedback.DecorativeMotion
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        bossIntroGroup.alpha = motion
             ? enter * Mathf.Clamp01((encounterIntroDuration - elapsed) / 0.5f) : 1f;
-        bossIntro.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
+        bossIntro.localScale = Vector3.one * (motion ? Mathf.Lerp(0.97f, 1f, enter) : 1f);
     }
 
     // Read edges of replicated state. A newly joined or migrated client starts from the current
