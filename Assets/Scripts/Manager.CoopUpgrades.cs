@@ -81,7 +81,7 @@ public partial class Manager
     }
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
-        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()));
+        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()), OutbreakRunSeed);
 
     // Local: an upgrade can be picked and afforded right now (shows the hint and the pause menu button)
     public bool LocalUpgradeAvailable => LocalUpgradeReady(true);

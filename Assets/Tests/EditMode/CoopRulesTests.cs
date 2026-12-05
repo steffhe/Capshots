@@ -386,4 +386,17 @@ public class CoopRulesTests
             InfectedRules.Speed(InfectedKind.Standard, 7, CoopDifficulty.Normal));
         Assert.Greater(InfectedRules.ModifierScrap(WaveModifier.ScrapSurge), 1f);
     }
+    [Test]
+    public void SeededRunsAreRepeatableAndVaryAcrossSeeds()
+    {
+        var first = InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, 123);
+        CollectionAssert.AreEqual(first, InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, 123));
+        bool different = false;
+        for (int seed = 124; seed < 135; seed++)
+            if (!System.Linq.Enumerable.SequenceEqual(first, InfectedRules.BuildWave(12, 2, CoopDifficulty.Normal, true, WaveModifier.None, seed))) different = true;
+        Assert.IsTrue(different);
+        CollectionAssert.AreEqual(CoopRules.Offer(5, 0, 42, 123), CoopRules.Offer(5, 0, 42, 123));
+        for (int wave = 5; wave <= 20; wave += 5)
+            Assert.AreEqual(WaveModifier.None, InfectedRules.WaveModifierFor(wave, false, 123));
+    }
 }

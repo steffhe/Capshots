@@ -219,12 +219,28 @@ public static class InfectedRules
     public const int FirstModifiedWave = 3;
 
     // The same on every machine: from the wave number alone. questWave: the Vault encounter, never modified.
-    public static WaveModifier WaveModifierFor(int wave, bool questWave = false)
+    public static WaveModifier WaveModifierFor(int wave, bool questWave = false, int runSeed = 0)
     {
         if (wave < FirstModifiedWave || IsBossWave(wave) || questWave) return WaveModifier.None;
-        int roll = (wave * 37 + 11) % 100;
+        int roll = SeededRoll((wave * 37 + 11) % 100, runSeed, wave, 0);
         if (roll >= 55) return WaveModifier.None;
         return (WaveModifier)(1 + roll % 4);
+    }
+
+    // Zero preserves legacy fixtures. A live run uses its own nonzero seed.
+    private static int SeededRoll(int legacy, int seed, int wave, int index)
+    {
+        if (seed == 0) return legacy;
+        unchecked
+        {
+            uint hash = (uint)seed ^ ((uint)wave * 0x9E3779B9u) ^ ((uint)index * 0x85EBCA6Bu);
+            hash ^= hash >> 16;
+            hash *= 0x7FEB352Du;
+            hash ^= hash >> 15;
+            hash *= 0x846CA68Bu;
+            hash ^= hash >> 16;
+            return (int)(hash % 100u);
+        }
     }
 
     public static string ModifierName(WaveModifier modifier)
@@ -369,9 +385,9 @@ public static class InfectedRules
         phase == 4 ? 2 + Math.Max(1, survivors) / 2 : 2;
 
     // The Vault encounter: the quest's Patient Zero and half the wave's usual escort
-    public static List<InfectedKind> BuildQuestEncounter(int wave, int survivors, CoopDifficulty difficulty, bool powered)
+    public static List<InfectedKind> BuildQuestEncounter(int wave, int survivors, CoopDifficulty difficulty, bool powered, int runSeed = 0)
     {
-        List<InfectedKind> escort = BuildWave(wave, survivors, difficulty, powered);
+        List<InfectedKind> escort = BuildWave(wave, survivors, difficulty, powered, WaveModifier.None, runSeed);
         escort.RemoveAll(kind => kind == InfectedKind.PatientZero);
         List<InfectedKind> composition = new List<InfectedKind> { InfectedKind.PatientZero };
         composition.AddRange(escort.GetRange(0, (escort.Count + 1) / 2));
@@ -511,7 +527,7 @@ public static class InfectedRules
     public const int PoweredRollBoost = 10;
 
     public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
-        WaveModifier modifier = WaveModifier.None)
+        WaveModifier modifier = WaveModifier.None, int runSeed = 0)
     {
         int remaining = WaveRules.Budget(wave, survivors);
         float budget = DifficultyFor(difficulty).budget * ModifierBudget(modifier);
@@ -528,7 +544,7 @@ public static class InfectedRules
         while (remaining > 0)
         {
             int spawnIndex = composition.Count;
-            int roll = (wave * 31 + survivors * 13 + spawnIndex * 37) % 100;
+            int roll = SeededRoll((wave * 31 + survivors * 13 + spawnIndex * 37) % 100, runSeed, wave, spawnIndex + survivors * 10000);
             if (powered) roll = Math.Min(99, roll + PoweredRollBoost);
             InfectedKind kind = InfectedKind.Standard;
             // New kinds take rolls that fall back to what earlier waves already had

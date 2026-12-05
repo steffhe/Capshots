@@ -15,11 +15,16 @@ public partial class Manager
     public CoopDifficulty OutbreakDifficulty { get; private set; }
     // The current wave's twist, worked out from the wave on every machine (InfectedRules.WaveModifierFor)
     public WaveModifier OutbreakModifier => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
-        ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave) : WaveModifier.None;
+        ? InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed) : WaveModifier.None;
     // Endless run (room property "coopendless"): no final wave, until the squad is wiped out
     public bool OutbreakEndless { get; private set; }
     // The standard run's length on this map (WaveRules.FinalWaveFor, from the room's map)
     public int OutbreakFinalWave { get; private set; } = WaveRules.FinalWave;
+
+    [Networked] public int OutbreakRunSeed { get; private set; }
+    private List<InfectedKind> coopWavePlan;
+    private int plannedWave = -1;
+    private bool plannedQuest;
 
     [Networked] public CoopPhase OutbreakPhase { get; set; }
     [Networked] public int OutbreakWave { get; set; }
@@ -94,6 +99,7 @@ public partial class Manager
             }
             pendingInfectedRestore = null;
         }
+        if (OutbreakRunSeed == 0) OutbreakRunSeed = UnityEngine.Random.Range(1, int.MaxValue);
         InfectedAlive = InfectedDrone.All.Count;
         ApplyCoopDoors();
         TickCoopPower();
@@ -176,10 +182,19 @@ public partial class Manager
     }
 
     // This wave's deterministic composition: the Vault encounter's, or the usual one
-    private List<InfectedKind> CoopWaveComposition() => CoopQuestWave
-        ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave)
-        : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
-            InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave));
+    private List<InfectedKind> CoopWaveComposition()
+    {
+        if (coopWavePlan == null || plannedWave != OutbreakWave || plannedQuest != CoopQuestWave)
+        {
+            plannedWave = OutbreakWave;
+            plannedQuest = CoopQuestWave;
+            coopWavePlan = CoopQuestWave
+                ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave, OutbreakRunSeed)
+                : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
+                    InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed), OutbreakRunSeed);
+        }
+        return coopWavePlan;
+    }
 
     // Host: one infected (Patient Zero with its armour; the quest's in its first phase)
     private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false)
@@ -484,6 +499,8 @@ public partial class Manager
     private void SaveCoop(MigrationCarry saved)
     {
         if (!IsCoop) return;
+        saved.coopRunSeed = OutbreakRunSeed;
+        saved.coopSoloReviveUsed = SoloReviveUsed;
         saved.coopPhase = OutbreakPhase;
         saved.coopWave = OutbreakWave;
         saved.coopRemaining = InfectedToSpawn;
@@ -538,6 +555,9 @@ public partial class Manager
     private void RestoreCoop(MigrationCarry saved)
     {
         if (!IsCoop) return;
+        OutbreakRunSeed = saved.coopRunSeed;
+        SoloReviveUsed = saved.coopSoloReviveUsed;
+        coopWavePlan = null;
         OutbreakPhase = saved.coopPhase;
         OutbreakWave = saved.coopWave;
         InfectedToSpawn = saved.coopRemaining;
