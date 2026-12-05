@@ -155,7 +155,7 @@ public partial class Launcher
             Text entry = UITheme.NewLabel(dialog.Content, found ? SecretRules.ArchiveNames[i] + " — " + SecretRules.ArchiveText[i] : $"FILE {i + 1:00} / CLASSIFIED", 14, found ? UITheme.TextColor : UITheme.MutedText, TextAnchor.MiddleLeft, 48f);
             entry.horizontalOverflow = HorizontalWrapMode.Wrap;
         }
-        UITheme.NewLabel(dialog.Content, "Best extraction time is total active run time; migration pauses are excluded.", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
+        UITheme.NewLabel(dialog.Content, "Best extraction time includes preparation and combat; migration pauses are excluded.", 12, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
     }
 
     private void CoopCaption(string caption)

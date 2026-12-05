@@ -89,7 +89,10 @@ public partial class Manager
                 if (SecretRelayProgress >= SecretRules.RelayCount) return "RELAY NETWORK DECODED";
             }
             if (action < RelayAction && (SecretArchives & (1 << action)) != 0)
-                return SecretRules.ArchiveNames[action] + " / ARCHIVED" + SecretClue(action);
+            {
+                promptSecret = action;
+                return InteractKey() + " REREAD " + SecretRules.ArchiveNames[action] + SecretClue(action);
+            }
             promptSecret = action;
             return InteractKey() + " " + SecretActionLabel(action);
         }
@@ -117,7 +120,11 @@ public partial class Manager
             if (action < SecretRules.ArchiveCount)
             {
                 int bit = 1 << action;
-                if ((SecretArchives & bit) != 0) continue;
+                if ((SecretArchives & bit) != 0)
+                {
+                    RPC_ReadArchive(request.Key, (byte)action);
+                    continue;
+                }
                 SecretArchives |= (byte)bit;
                 RPC_SecretNotice((byte)action, 0);
             }
@@ -133,10 +140,28 @@ public partial class Manager
                 if (!PowerRestored || SecretRelayProgress >= SecretRules.RelayCount) continue;
                 int before = SecretRelayProgress;
                 SecretRelayProgress = (byte)SecretRules.NextRelay(OutbreakRunSeed, before, action - RelayAction);
-                RPC_SecretNotice((byte)action, (byte)(SecretRelayProgress > before ? SecretRelayProgress : 0));
+                RPC_SecretNotice((byte)action, SecretRelayProgress);
             }
         }
         secretRequests.Clear();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ReadArchive([RpcTarget] PlayerRef player, byte action)
+    {
+        if (action < SecretRules.ArchiveCount) PresentArchive(action);
+    }
+
+    private void PresentArchive(byte action)
+    {
+        GameSfx.Play2D(GameSfx.PaChime, 0.35f);
+        ShowMessage($"ARCHIVE {action + 1} / {SecretRules.ArchiveNames[action]}" + SecretClue(action));
+        FeedbackUI.AddKillFeedNote(SecretRules.ArchiveText[action]);
+        if (InRange || !Stats.ContainsKey(Runner.LocalPlayer)) return;
+        bool earned = Profile.outbreak.ArchiveCapEarned;
+        if (!Profile.outbreak.CollectArchive(action)) return;
+        Data.SaveProfile(Launcher.myProfile);
+        if (!earned && Profile.outbreak.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -145,16 +170,7 @@ public partial class Manager
         bool eligible = !InRange && Stats.ContainsKey(Runner.LocalPlayer);
         if (action < SecretRules.ArchiveCount)
         {
-            GameSfx.Play2D(GameSfx.PaChime, 0.35f);
-            ShowMessage($"ARCHIVE {action + 1} / {SecretRules.ArchiveNames[action]}" + SecretClue(action));
-            FeedbackUI.AddKillFeedNote(SecretRules.ArchiveText[action]);
-            if (eligible)
-            {
-                bool earned = Profile.outbreak.ArchiveCapEarned;
-                Profile.outbreak.CollectArchive(action);
-                Data.SaveProfile(Launcher.myProfile);
-                if (!earned && Profile.outbreak.ArchiveCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.ArchiveCap), 3);
-            }
+            PresentArchive(action);
         }
         else if (action == CacheAction)
         {

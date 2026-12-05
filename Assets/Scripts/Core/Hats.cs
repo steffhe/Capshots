@@ -86,7 +86,7 @@ public static class Hats
         List<int> unlocked = new List<int>();
         for (int i = 0; i < names.Length; i++)
         {
-            if (unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) unlocked.Add(i);
+            if (!IsExclusive(i) && unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) unlocked.Add(i);
         }
         return unlocked;
     }
@@ -96,7 +96,7 @@ public static class Hats
     {
         for (int i = 0; i < unlockLevels.Length; i++)
         {
-            if (unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) return true;
+            if (!IsExclusive(i) && unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) return true;
         }
         return false;
     }

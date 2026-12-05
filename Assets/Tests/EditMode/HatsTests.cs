@@ -14,7 +14,8 @@ public class HatsTests
     {
         for (int i = 1; i < Hats.Count; i++)
         {
-            Assert.Greater(Hats.UnlockLevel(i), Hats.UnlockLevel(i - 1), Hats.Name(i));
+            if (Hats.IsExclusive(i)) Assert.AreEqual(Hats.Exclusive, Hats.UnlockLevel(i));
+            else Assert.Greater(Hats.UnlockLevel(i), Hats.UnlockLevel(i - 1), Hats.Name(i));
         }
     }
 
