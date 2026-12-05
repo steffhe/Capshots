@@ -501,6 +501,47 @@ public class CoopRulesTests
         Assert.IsFalse(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 7));
         Assert.IsTrue(FacilityRules.ContractSucceeded(FacilityContract.Lockdown, 1000, 1000, 8));
     }
+    [TestCase(1, 6, 8, 10)]
+    [TestCase(2, 8, 11, 14)]
+    [TestCase(3, 10, 14, 17)]
+    [TestCase(4, 12, 16, 20)]
+    public void ActivePressureScalesProportionally(int squad, int normal, int hard, int nightmare)
+    {
+        Assert.AreEqual(normal, FacilityBalance.ActiveLimit(12, squad));
+        Assert.AreEqual(hard, FacilityBalance.ActiveLimit(16, squad));
+        Assert.AreEqual(nightmare, FacilityBalance.ActiveLimit(20, squad));
+    }
+
+    [Test]
+    public void CasualRouteFundCompensatesForLowerEnemyIncome()
+    {
+        Assert.AreEqual(0, FacilityBalance.WaveFund(0, CoopDifficulty.Casual));
+        Assert.AreEqual(157, FacilityBalance.WaveFund(1, CoopDifficulty.Casual));
+        Assert.AreEqual(375, FacilityBalance.WaveFund(20, CoopDifficulty.Casual));
+        foreach (var difficulty in new[] { CoopDifficulty.Normal, CoopDifficulty.Hard, CoopDifficulty.Nightmare })
+            Assert.AreEqual(FacilityBalance.WaveFund(8), FacilityBalance.WaveFund(8, difficulty));
+    }
+
+    [TestCase(1, CoopDifficulty.Casual, 4.5f, 1)]
+    [TestCase(1, CoopDifficulty.Normal, 3.5f, 1)]
+    [TestCase(1, CoopDifficulty.Hard, 3f, 1)]
+    [TestCase(1, CoopDifficulty.Nightmare, 2.5f, 1)]
+    [TestCase(4, CoopDifficulty.Normal, 2f, 2)]
+    [TestCase(4, CoopDifficulty.Nightmare, 2f, 2)]
+    public void ExtractionPressureRespectsSquadAndDifficulty(int squad, CoopDifficulty difficulty, float interval, int burst)
+    {
+        Assert.AreEqual(interval, FacilityBalance.ExtractionInterval(squad, difficulty));
+        Assert.AreEqual(burst, FacilityBalance.ExtractionBurst(squad));
+    }
+
+    [Test]
+    public void ShieldedBossIsDeprioritizedComparedWithEnergyNodes()
+    {
+        Assert.Greater(SquadCombatRules.TargetWeight(InfectedKind.PatientZero, true, false, 5f), 1f);
+        Assert.Less(SquadCombatRules.TargetWeight(InfectedKind.EnergyNode, false, false, 10f), 1f);
+        Assert.AreEqual(1f, SquadCombatRules.TargetWeight(InfectedKind.PatientZero, false, false, 5f));
+    }
+
     [Test]
     public void FacilityFundAndDoorCostsRemainBounded()
     {

@@ -62,6 +62,8 @@ public static class SquadCombatRules
         if (kind == InfectedKind.EnergyNode) return 0.42f;
         if (kind == InfectedKind.Overloader && distance < 7f) return telegraphing ? 0.38f : 0.65f;
         if (kind == InfectedKind.Corruptor) return 0.55f;
+        // Do not keep wasting shots on an invulnerable overload boss while a node is visible.
+        if (kind == InfectedKind.PatientZero && shielded) return 4f;
         return shielded ? 1.2f : 1f;
     }
     public static bool BossWantsSpace(BossVariant variant, float distance) =>
@@ -108,11 +110,35 @@ public static class FacilityBalance
     private static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 1200, 1500, 300, 300, 400, 1200 };
     public static int DoorCost(int id, int authoredCost) => authoredCost <= 0 || id <= 0 || id >= DoorPrices.Length ? authoredCost : DoorPrices[id];
     public static int WaveFund(int wave) => wave <= 0 ? 0 : 100 + 25 * Math.Min(wave, 8);
+    // Casual generates fewer enemies and therefore less personal Scrap. Compensate in the
+    // route-only fund without inflating weapon/mod purchasing power or rewarding farming.
+    public static int WaveFund(int wave, CoopDifficulty difficulty)
+    {
+        int baseline = WaveFund(wave);
+        return difficulty == CoopDifficulty.Casual ? baseline + (baseline + 3) / 4 : baseline;
+    }
+
     public static int AddFund(int balance, int award) => Math.Min(MaximumFund, Math.Max(0, balance) + Math.Max(0, award));
     public static int Contribution(int available, int remaining) => Math.Max(0, Math.Min(available, remaining));
     // Two AI allies count roughly as one human when setting a wave's threat budget.
     public static int EffectiveSquad(int humans, int bots) => Math.Max(1, Math.Min(WaveRules.MaxSurvivors, Math.Max(0, humans) + (Math.Max(0, bots) + 1) / 2));
-    public static int ActiveLimit(int difficultyLimit, int squad) => Math.Min(difficultyLimit, Math.Max(6, difficultyLimit - 2 * (WaveRules.MaxSurvivors - Math.Max(1, Math.Min(4, squad)))));
+    public static int ActiveLimit(int difficultyLimit, int squad)
+    {
+        int count = Math.Max(1, Math.Min(WaveRules.MaxSurvivors, squad));
+        // Preserve Normal's 6/8/10/12 curve, but scale the harder modes proportionally.
+        return Math.Min(difficultyLimit, Math.Max(6, (int)Math.Ceiling(difficultyLimit * (count + 2) / 6.0)));
+    }
+
+    public static float ExtractionInterval(int squad, CoopDifficulty difficulty)
+    {
+        int count = Math.Max(1, Math.Min(WaveRules.MaxSurvivors, squad));
+        float smallSquadGrace = (4 - count) * 0.5f;
+        float difficultyGrace = difficulty == CoopDifficulty.Casual ? 1f
+            : difficulty == CoopDifficulty.Hard ? -0.5f : difficulty == CoopDifficulty.Nightmare ? -1f : 0f;
+        return Math.Max(2f, EncounterReliability.ExtractionReinforcementSeconds + smallSquadGrace + difficultyGrace);
+    }
+
+    public static int ExtractionBurst(int squad) => squad <= 2 ? 1 : 2;
     public static int BotReserve(bool powered, bool hasLockedRoutes) => hasLockedRoutes ? (powered ? 150 : 250) : 0;
 }
 

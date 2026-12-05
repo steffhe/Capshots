@@ -387,9 +387,10 @@ public partial class Manager
         if (QuestRules.CanCharge(QuestCalibrated, QuestCharge) && kind != InfectedKind.EnergyNode
             && NearObjective(position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
         {
-            QuestCharge++;
+            int before = QuestCharge;
+            QuestCharge = QuestRules.AddCharge(QuestCharge, kind);
             if (QuestCharge >= QuestRules.ChargeRequired) RPC_QuestEvent((byte)QuestEvent.Charged, 0, PlayerRef.None);
-            else if (QuestCharge % 5 == 0) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
+            else if (QuestCharge / 5 > before / 5) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);
         }
         if (!PowerRestored || !QuestRules.IsSpecial(kind) || QuestCoreDropped || QuestCores >= QuestRules.CoreCount) return;
         int roll = (int)(unchecked((uint)(Runner.Tick.Raw * 7919 + QuestCores * 104729 + Mathf.RoundToInt(position.x * 13f + position.z * 7f))) % 100u);
@@ -642,7 +643,7 @@ public partial class Manager
             case QuestPointKind.Device:
                 return QuestRules.AllCalibrated(QuestCalibrated)
                     ? QuestCharge >= QuestRules.ChargeRequired ? "CONTAINMENT DEVICE  ·  CHARGED"
-                    : $"CONTAINMENT DEVICE  ·  {QuestCharge}/{QuestRules.ChargeRequired}  ·  ELIMINATE INFECTED NEARBY"
+                    : $"CONTAINMENT DEVICE  ·  {QuestCharge}/{QuestRules.ChargeRequired}  ·  ELIMINATE INFECTED NEARBY / SPECIALS CHARGE FASTER"
                     : "CONTAINMENT DEVICE  ·  OFFLINE";
             case QuestPointKind.Decoder:
                 if (QuestDecoded) return "OBSERVATORY RECEIVER  ·  PATIENT ZERO: CONTAINMENT VAULT";
