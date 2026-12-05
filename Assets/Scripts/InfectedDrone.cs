@@ -575,9 +575,14 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         supportEscort = Kind == InfectedKind.Corruptor || (IsBoss && !QuestBoss && Variant == BossVariant.HiveMind) ? FindSupportEscort(target) : null;
         Vector3 desired = PursuitPoint(target, definition);
         desiredPursuit = desired;
-        if (!SquadCombatRules.ShouldRepath((desired - plannedPursuit).sqrMagnitude, completePursuit, target != plannedTarget)
-            && !pathRefreshTimer.ExpiredOrNotRunning(Runner)) return;
-        pathRefreshTimer = TickTimer.CreateFromSeconds(Runner, 1.2f + ((int)Object.Id.Raw & 7) * 0.06f);
+        bool targetChanged = target != plannedTarget;
+        bool moved = (desired - plannedPursuit).sqrMagnitude >= 2.25f;
+        // Unchanged unreachable targets used to trigger a full path search every decision.
+        // Retry sooner than the ordinary refresh, staggered by object id; target changes and
+        // meaningful movement still bypass the timer.
+        if (!targetChanged && !moved && !pathRefreshTimer.ExpiredOrNotRunning(Runner)) return;
+        float stagger = ((int)Object.Id.Raw & 7) * 0.06f;
+        pathRefreshTimer = TickTimer.CreateFromSeconds(Runner, 1.2f + stagger);
         path ??= new NavMeshPath();
         bool found = BotNavigation.FindPath(transform.position, desired, path, out bool complete);
         // A flank/stand-off point may be obstructed; try the actual survivor before changing victim.
@@ -599,6 +604,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             }
         }
         plannedTarget = target; plannedPursuit = desired; desiredPursuit = desired;
+        if (!completePursuit) pathRefreshTimer = TickTimer.CreateFromSeconds(Runner, 0.65f + stagger * 0.5f);
         if (corners != null) corner = corners.Length > 1 ? 1 : 0;
     }
 

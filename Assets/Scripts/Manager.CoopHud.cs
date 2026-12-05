@@ -201,6 +201,9 @@ public partial class Manager
         }
     }
 
+    // Numeric summaries do not need the render frame rate. World-space markers, input,
+    // countdown audio and encounter transitions remain on their existing per-frame path.
+    private float nextCoopSummaryRefresh;
     private void UpdateCoopHudPanels()
     {
         if (!IsCoop || Object == null || !Object.IsValid) return;
@@ -216,13 +219,18 @@ public partial class Manager
             if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
             encounterPresentationSeen = false;
             lastCountdownSecond = -1;
+            nextCoopSummaryRefresh = 0f;
             return;
         }
-        UpdateBossBar();
+        if (Time.unscaledTime >= nextCoopSummaryRefresh)
+        {
+            nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
+            UpdateBossBar();
+            UpdateTeammates();
+        }
         UpdateEncounterPresentation();
         UpdateBossIntro();
         UpdateEncounterStatus();
-        UpdateTeammates();
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
@@ -1088,7 +1096,7 @@ public partial class Manager
         if (bossBar.gameObject.activeSelf != show) bossBar.gameObject.SetActive(show);
         if (!show) return;
         float fraction = Mathf.Clamp01((float)boss.Health / Mathf.Max(1, boss.CombatMaxHealth));
-        bossFill.anchorMax = new Vector2(fraction, 1f);
+        if (!Mathf.Approximately(bossFill.anchorMax.x, fraction)) bossFill.anchorMax = new Vector2(fraction, 1f);
         Color accent = AtmosphereRules.BossAccent(boss.Variant);
         if (bossFillImage != null) bossFillImage.color = accent;
         bossLabel.color = accent;
@@ -1124,9 +1132,10 @@ public partial class Manager
     private void UpdateTeammates()
     {
         teammates.Clear();
-        foreach (PlayerRef player in StatsKeys())
+        // This is read-only, so there is no need for StatsKeys' defensive allocation.
+        foreach (var entry in Stats)
         {
-            if (player != Runner.LocalPlayer) teammates.Add(player);
+            if (entry.Key != Runner.LocalPlayer) teammates.Add(entry.Key);
         }
         teammates.Sort((a, b) => a.PlayerId.CompareTo(b.PlayerId));
         for (int i = 0; i < teammateRows.Length; i++)
@@ -1161,7 +1170,7 @@ public partial class Manager
                 status = $"{body.currentHealth} HP  ·  {stats.Scrap} S";
                 color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
             }
-            row.fill.anchorMax = new Vector2(fraction, 1f);
+            if (!Mathf.Approximately(row.fill.anchorMax.x, fraction)) row.fill.anchorMax = new Vector2(fraction, 1f);
             if (row.fillImage.color != color) row.fillImage.color = color;
             if (row.status.text != status) row.status.text = status;
             if (row.status.color != color) row.status.color = color;
