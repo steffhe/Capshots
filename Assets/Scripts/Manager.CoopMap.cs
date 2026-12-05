@@ -754,6 +754,7 @@ public partial class Manager
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         if (!IsCoop || State != GameState.Playing || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        if (CoopMigrationPaused || !player.IsRealPlayer || IsBotActor(player.PlayerId)) return;
         pendingDoorRequests[player] = id;
     }
 
@@ -775,6 +776,7 @@ public partial class Manager
     private void ContributeDoor(PlayerRef player, byte id)
     {
         if (!IsCoop || State != GameState.Playing || OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat) return;
+        if (CoopMigrationPaused || !player.IsRealPlayer || IsBotActor(player.PlayerId)) return;
         CoopMapDoor door = DoorWithId(id);
         if (door == null || !door.ForSale || !Stats.TryGet(player, out PlayerStats stats)) return;
         if (door.effect == CoopMapDoor.PoweredEffect && !PowerRestored) return;
@@ -798,6 +800,14 @@ public partial class Manager
             FacilityFund -= shared;
             contributed += shared;
             amount += shared;
+        }
+        else
+        {
+            // Preserve the original personal-first ordering on other maps.
+            int share = FacilityBalance.Contribution(stats.Scrap, remaining);
+            stats.Scrap -= share;
+            contributed += share;
+            amount += share;
         }
         // The human initiates the door purchase; living AI squadmates can help fund the remainder.
         foreach (Player bot in Player.All)

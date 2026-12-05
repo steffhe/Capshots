@@ -206,6 +206,7 @@ public partial class Manager
         {
             if (CoopMigrationPaused) return;
             ApplyCoopReadyRequests();
+            ApplyCoopUpgradeRequests();
             if (Runner.Tick.Raw % 40 == 0) TickBotUpgrades();
             int ready = CoopReadyCount(out int humans);
             bool allReady = CanReadyForCoop && humans > 0 && ready == humans;
@@ -217,6 +218,7 @@ public partial class Manager
                 InfectedSpawnTimer = TickTimer.None;
                 return;
             }
+            pendingCoopUpgradePicks.Clear();
             OutbreakWave++;
             CoopSquadSize = WaveSquadSize();
             CoopPoweredWave = CoopPowerRestored;
@@ -356,6 +358,7 @@ public partial class Manager
         CoopLastStand = TickTimer.None;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
         pendingCoopReady.Clear();
+        pendingCoopUpgradePicks.Clear();
         foreach (PlayerRef player in StatsKeys())
         {
             if (Stats.TryGet(player, out PlayerStats stats))

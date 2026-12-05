@@ -117,12 +117,23 @@ public partial class Manager
     private void RPC_ChooseUpgrade(byte upgrade, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        ChooseCoopUpgrade(player, upgrade);
+        if (!player.IsRealPlayer || IsBotActor(player.PlayerId) || CoopMigrationPaused || OutbreakPhase != CoopPhase.Preparing) return;
+        pendingCoopUpgradePicks[player] = upgrade;
+    }
+
+    private readonly Dictionary<PlayerRef, byte> pendingCoopUpgradePicks = new Dictionary<PlayerRef, byte>();
+
+    private void ApplyCoopUpgradeRequests()
+    {
+        foreach (var request in pendingCoopUpgradePicks) ChooseCoopUpgrade(request.Key, request.Value);
+        pendingCoopUpgradePicks.Clear();
     }
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
-        if (!HasStateAuthority || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused || !CoopRules.IsValid(upgrade) || !Stats.TryGet(player, out PlayerStats stats)) return;
+        Player survivor = Player.FindPlayer(player);
+        if (survivor == null || survivor.IsDead || survivor.IsDowned) return;
         if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack)) return;
         CoopUpgrade choice = (CoopUpgrade)upgrade;
         if (!OfferFor(stats).Contains(choice)) return;
