@@ -14,10 +14,12 @@ using UnityEngine;
 //    (Suspension; Player also lets the local player's gun ride it).
 //  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust).
 //  - A soft glow on the ground under the body (brightest in the middle, fading to nothing at its edge, so
-//    it reads as light rather than a solid disc), with a small light that tints the ground, in the
-//    player's colour (the team colour in Team Deathmatch). It pulses with the bob and brightens while
-//    moving. It stays on the ground during a jump, fading and spreading with height, so it shows where
-//    a player in the air is over.
+//    it reads as light rather than a solid disc), in the player's colour (the team colour in Team
+//    Deathmatch). It pulses with the bob and brightens while moving. It stays on the ground during a
+//    jump, fading and spreading with height, so it shows where a player in the air is over. Only the
+//    local player's drone adds a small real-time light that tints the ground: one per drone made every
+//    nearby (and static-batched) mesh pay for up to four extra per-pixel lights, a cost that grew with
+//    every bot on every machine.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
 public class HoverVisuals : MonoBehaviour
 {
@@ -66,6 +68,7 @@ public class HoverVisuals : MonoBehaviour
     // Wider than the old solid disc (0.9), as the glow fades out well before its edge
     private const float GlowSize = 1.3f;
     private static Texture2D glowTexture;
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), ColorId = Shader.PropertyToID("_Color");
 
     private static Material glowMaterial;
     private static bool glowMaterialLooked;
@@ -134,6 +137,13 @@ public class HoverVisuals : MonoBehaviour
             block.SetTexture("_BaseMap", GlowTexture()); // URP
             block.SetTexture("_MainTex", GlowTexture()); // built-in shaders
             glowRenderer.SetPropertyBlock(block);
+        }
+
+        // Only your own drone gets a real light (see the header); everyone else's glow is the disc alone
+        if (!player.IsLocal)
+        {
+            RefreshColor();
+            return;
         }
 
         GameObject lightObject = new GameObject("Light");
@@ -337,8 +347,8 @@ public class HoverVisuals : MonoBehaviour
             glowRenderer.transform.localScale = new Vector3(GlowSize, GlowSize * (1f + 0.35f * stretch), 1f) * (1f - 0.08f * bob) * spread;
             glowRenderer.GetPropertyBlock(block);
             Color c = new Color(color.r, color.g, color.b, 0.75f * strength);
-            block.SetColor("_BaseColor", c); // URP
-            block.SetColor("_Color", c);     // built-in shaders
+            block.SetColor(BaseColorId, c); // URP
+            block.SetColor(ColorId, c);     // built-in shaders
             glowRenderer.SetPropertyBlock(block);
         }
         if (glowLight != null)
