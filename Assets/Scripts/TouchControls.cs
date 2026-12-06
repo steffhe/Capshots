@@ -99,7 +99,10 @@ public class TouchControls : MonoBehaviour
     // grenade dot is under the touch buttons, so it's hidden while they show)
     private TouchButton grenadeButton;
     // Outbreak and team modes: marks what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
-    private TouchButton pingButton;
+    private TouchButton pingButton, interactButton, readyButton, toolsButton, startButton, pauseButton, scoreButton;
+    private CanvasGroup controlOpacity;
+    private Rect layoutSafe;
+    private float layoutUnit, layoutSize;
     private bool usingTouch;
     private int lastPointerType;
 
@@ -242,6 +245,7 @@ public class TouchControls : MonoBehaviour
         root = (RectTransform)transform;
         canvas = GetComponent<Canvas>();
         circle = MakeCircle();
+        controlOpacity = gameObject.AddComponent<CanvasGroup>();
 
         // Right thumb cluster
         AddButton("FIRE", new[] { GameInput.Fire }, new Vector2(1f, 0f), new Vector2(-250f, 340f), 105f).look = true;
@@ -261,8 +265,35 @@ public class TouchControls : MonoBehaviour
         // Top middle, either side of the score strip (HudRules.TopButtonOffset), clear of the kill feed
         // (top right) and the player card (top left)
         float topX = HudRules.TopButtonOffset(UITheme.TimerSize.x, UITheme.ScoreSideWidth, 45f, 16f);
-        AddButton("II", null, new Vector2(0.5f, 1f), new Vector2(topX, -70f), 45f).onPress = OpenPauseMenu;
-        AddButton("SCORE", new[] { GameInput.Scoreboard }, new Vector2(0.5f, 1f), new Vector2(-topX, -70f), 45f);
+        pauseButton = AddButton("II", null, new Vector2(0.5f, 1f), new Vector2(topX, -70f), 45f);
+        pauseButton.onPress = OpenPauseMenu;
+        scoreButton = AddButton("SCORE", new[] { GameInput.Scoreboard }, new Vector2(0.5f, 1f), new Vector2(-topX, -70f), 45f);
+        interactButton = AddButton("USE", null, new Vector2(0.5f, 0f), new Vector2(0f, 260f), 58f);
+        interactButton.onPress = () =>
+        {
+            Manager m = Manager.Instance;
+            if (m == null || !m.IsCoop || MenuDialog.IsOpen) return;
+            if (m.LocalOutbreakActionLabel != null) m.InteractWithOutbreakPrompt();
+            else if (m.LocalUpgradeAvailable) m.OpenUpgradePicker();
+        };
+        readyButton = AddButton("READY", null, new Vector2(0.5f, 0f), new Vector2(-140f, 260f), 52f);
+        readyButton.onPress = () =>
+        {
+            Manager m = Manager.Instance;
+            if (m == null) return;
+            if (m.InLobby) m.ToggleReady();
+            else if (m.CanReadyForCoop) m.ToggleCoopReady();
+        };
+        toolsButton = AddButton("TOOLS", null, new Vector2(0.5f, 0f), new Vector2(140f, 260f), 52f);
+        toolsButton.onPress = OpenTools;
+        startButton = AddButton("START", null, new Vector2(0.5f, 0f), new Vector2(140f, 260f), 52f);
+        startButton.onPress = () =>
+        {
+            Manager m = Manager.Instance;
+            if (m != null && m.CanForceStart) m.ForceStart();
+        };
+        foreach (TouchButton button in new[] { interactButton, readyButton, toolsButton, startButton })
+            button.image.gameObject.SetActive(false);
 
         // Joystick: rests in the lower left and follows the thumb to wherever it lands
         stickBase = NewCircle("Stick", root, StickRadius, new Color(1f, 1f, 1f, 0.12f));
@@ -368,12 +399,15 @@ public class TouchControls : MonoBehaviour
         LookDelta = Vector2.zero;
 
         UpdateMode();
-        canvas.enabled = usingTouch && !Pause.paused;
-        if (!usingTouch || GameInput.Blocked)
+        bool modal = MenuDialog.IsOpen || OptionPicker.Showing || GameInput.LookCaptured;
+        canvas.enabled = usingTouch && !Pause.paused && !modal;
+        if (!usingTouch || GameInput.Blocked || modal)
         {
             ReleaseAll();
             return;
         }
+        RefreshContextButtons();
+        LayoutControls();
         RefreshGrenadeButton();
         bool ping = Manager.Instance != null && (Manager.Instance.IsCoop || Manager.Instance.IsTeamMode);
         if (pingButton.image.gameObject.activeSelf != ping)
@@ -400,6 +434,7 @@ public class TouchControls : MonoBehaviour
                 fingers[id] = finger;
             }
 
+            if (MenuDialog.IsOpen || OptionPicker.Showing || Pause.paused || GameInput.LookCaptured) { ReleaseAll(); return; }
             Vector2 delta = pos - finger.last;
             finger.last = pos;
 
@@ -424,6 +459,85 @@ public class TouchControls : MonoBehaviour
         if (aimButton.held && WasPressed(GameInput.WeaponNext)) SetToggle(aimButton, false);
     }
 
+    private void RefreshContextButtons()
+    {
+        Manager m = Manager.Instance;
+        bool valid = m != null && m.Object != null && m.Object.IsValid;
+        bool coop = valid && m.IsCoop;
+        Player local = Player.Local;
+        bool able = local != null && !local.IsDead && !local.IsDowned;
+        bool interact = coop && able && m.LocalOutbreakActionLabel != null;
+        bool upgrade = coop && able && !interact && m.LocalUpgradeAvailable;
+        ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : "USE");
+        ShowContext(readyButton, valid && (m.InLobby || m.CanReadyForCoop),
+            valid && (m.InLobby ? m.LocalReady : m.LocalCoopReady) ? "WAIT" : "READY");
+        ShowContext(toolsButton, coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal), "TOOLS");
+        ShowContext(startButton, valid && m.CanForceStart, "START");
+    }
+
+    private static void ShowContext(TouchButton button, bool show, string label)
+    {
+        if (button.image.gameObject.activeSelf != show) button.image.gameObject.SetActive(show);
+        if (button.text.text != label) button.text.text = label;
+    }
+
+    private static void OpenTools()
+    {
+        Manager m = Manager.Instance;
+        if (m == null || MenuDialog.IsOpen) return;
+        MenuDialog dialog = MenuDialog.Open("OUTBREAK TOOLS", "", null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 560f);
+        void OpenNext(System.Action action)
+        {
+            dialog.Close();
+            action();
+        }
+        if (m.CanOpenFacilityMap) UITheme.NewButton(dialog.Content, "FACILITY MAP", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenFacilityMap), 22, 60f);
+        if (m.CanOpenRunJournal) UITheme.NewButton(dialog.Content, "FIELD JOURNAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenRunJournal), 22, 60f);
+        if (m.CanOpenSquadTools) UITheme.NewButton(dialog.Content, "SQUAD COMMAND", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenSquadTools), 22, 60f);
+    }
+
+    private void LayoutControls()
+    {
+        float unit = Screen.height / ReferenceHeight;
+        if (unit <= 0f) return;
+        Rect safe = Screen.safeArea;
+        float density = HudRules.TouchDensity(safe.width, safe.height);
+        float size = density * GameSettings.TouchSize;
+        controlOpacity.alpha = GameSettings.TouchOpacity;
+        bool changed = safe != layoutSafe || !Mathf.Approximately(unit, layoutUnit) || !Mathf.Approximately(size, layoutSize);
+        if (changed)
+        {
+            ReleaseAll();
+            layoutSafe = safe; layoutUnit = unit; layoutSize = size;
+            stickBase.localScale = new Vector3(size, size, 1f);
+            ResetStick();
+        }
+        float hudUnit = unit;
+        Manager m = Manager.Instance;
+        if (m != null && m.Hud != null)
+        {
+            Canvas hudCanvas = m.Hud.GetComponentInParent<Canvas>();
+            if (hudCanvas != null) hudUnit = hudCanvas.rootCanvas.scaleFactor;
+        }
+        foreach (TouchButton b in buttons)
+        {
+            float radius = b.radius * size;
+            Vector2 offset = b.offset * density;
+            if (b == pauseButton || b == scoreButton)
+            {
+                float side = b == pauseButton ? 1f : -1f;
+                offset.x = side * (HudRules.TopButtonOffset(UITheme.TimerSize.x, UITheme.ScoreSideWidth, 0f, 12f) * hudUnit / unit + radius);
+                offset.y = -Mathf.Max(70f, radius + 12f);
+            }
+            Vector2 center = HudRules.TouchCenter(safe, b.anchor, offset, unit, radius);
+            RectTransform rect = b.image.rectTransform;
+            rect.anchorMin = rect.anchorMax = Vector2.zero;
+            rect.anchoredPosition = center / unit;
+            rect.sizeDelta = Vector2.one * radius * 2f;
+            b.text.fontSize = Mathf.RoundToInt(Mathf.Clamp(radius * 0.4f, 15f, 30f));
+        }
+    }
+
     private Finger Assign(int id, Vector2 pos, float unit)
     {
         Finger finger = new Finger { last = pos, owner = Owner.Look };
@@ -431,9 +545,9 @@ public class TouchControls : MonoBehaviour
         foreach (TouchButton b in buttons)
         {
             if (!b.image.gameObject.activeSelf) continue;
-            Vector2 center = new Vector2(b.anchor.x * Screen.width, b.anchor.y * Screen.height) + b.offset * unit;
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(null, b.image.rectTransform.position);
             // A little larger than drawn, so near misses still count
-            if (Vector2.Distance(pos, center) <= b.radius * unit * 1.15f)
+            if (Vector2.Distance(pos, center) <= b.image.rectTransform.rect.width * 0.5f * unit * 1.08f)
             {
                 finger.owner = Owner.Button;
                 finger.button = b;
@@ -443,12 +557,15 @@ public class TouchControls : MonoBehaviour
         }
 
         // Lower-left area starts the joystick
-        if (stickFinger < 0 && pos.x < Screen.width * 0.4f && pos.y < Screen.height * 0.75f)
+        Rect safe = Screen.safeArea;
+        if (stickFinger < 0 && safe.Contains(pos) && pos.x < safe.xMin + safe.width * 0.31f && pos.y < safe.yMin + safe.height * 0.46f && pos.y > safe.yMin + safe.height * 0.14f)
         {
             finger.owner = Owner.Stick;
             stickFinger = id;
-            stickOrigin = pos;
-            stickBase.anchoredPosition = pos / unit;
+            float radius = StickRadius * layoutSize * unit;
+            stickOrigin = new Vector2(Mathf.Clamp(pos.x, safe.xMin + radius, safe.xMax - radius),
+                Mathf.Clamp(pos.y, safe.yMin + radius, safe.yMax - radius));
+            stickBase.anchoredPosition = stickOrigin / unit;
             MoveStick(pos, unit);
         }
 
@@ -457,7 +574,7 @@ public class TouchControls : MonoBehaviour
 
     private void MoveStick(Vector2 pos, float unit)
     {
-        Vector2 offset = (pos - stickOrigin) / unit;   // In layout units
+        Vector2 offset = (pos - stickOrigin) / (unit * Mathf.Max(0.1f, layoutSize));   // In layout units
         Vector2 clamped = Vector2.ClampMagnitude(offset, StickRadius);
         stickKnob.anchoredPosition = clamped;
 
@@ -478,7 +595,8 @@ public class TouchControls : MonoBehaviour
         sprinting = false;
         MoveValue = Vector2.zero;
         stickBase.anchorMin = stickBase.anchorMax = Vector2.zero;
-        stickBase.anchoredPosition = StickHome;
+        float unit = Screen.height / ReferenceHeight;
+        if (unit > 0f) stickBase.anchoredPosition = HudRules.TouchCenter(Screen.safeArea, Vector2.zero, StickHome * Mathf.Max(0.7f, layoutSize), unit, StickRadius * Mathf.Max(0.7f, layoutSize)) / unit;
         stickKnob.anchoredPosition = Vector2.zero;
         stickKnobImage.color = Idle;
     }
