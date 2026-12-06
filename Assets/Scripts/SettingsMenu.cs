@@ -30,7 +30,7 @@ public class SettingsMenu : MenuPanel
     private RectTransform panelRect;
 
     private Slider sensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
-    private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider;
+    private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider, touchSizeSlider, touchOpacitySlider;
     private Text sensCaption, stickCaption;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton;
@@ -527,6 +527,12 @@ public class SettingsMenu : MenuPanel
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
         minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
+        if (UITheme.IsPhone || TouchControls.Enabled)
+        {
+            Section(page, "TOUCH CONTROLS");
+            touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
+            touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
+        }
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -646,6 +652,8 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(crosshairThicknessSlider, GameSettings.CrosshairThickness, Whole);
         UITheme.SetSlider(hudScaleSlider, GameSettings.HudScale, Percent);
         UITheme.SetSlider(hudOpacitySlider, GameSettings.HudOpacity, Percent);
+        if (touchSizeSlider != null) UITheme.SetSlider(touchSizeSlider, GameSettings.TouchSize, Percent);
+        if (touchOpacitySlider != null) UITheme.SetSlider(touchOpacitySlider, GameSettings.TouchOpacity, Percent);
         RefreshLabels();
     }
 
