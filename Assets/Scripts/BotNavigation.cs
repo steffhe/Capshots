@@ -230,6 +230,13 @@ public static class BotNavigation
     {
         if (!Ready) return true;
         if (!Snap(from, 3f, out Vector3 start)) return true;
+        return ClearFromSnapped(start, to);
+    }
+
+    // CanWalkStraight from a start already snapped onto the mesh (Snap), for callers that check
+    // several directions from the same spot
+    public static bool ClearFromSnapped(Vector3 start, Vector3 to)
+    {
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         return !NavMesh.Raycast(start, to, out NavMeshHit _, filter);
     }
