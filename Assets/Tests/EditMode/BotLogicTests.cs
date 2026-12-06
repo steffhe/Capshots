@@ -15,6 +15,25 @@ public class BotLogicTests
         Assert.Greater(hard, 0f);
     }
 
+    [Test]
+    public void HarderBotsReactAndAimBetter_SquadmatesSharpestOfAll()
+    {
+        BotLogic.Skill easy = BotLogic.SkillFor(BotLogic.Easy);
+        BotLogic.Skill normal = BotLogic.SkillFor(BotLogic.Normal);
+        BotLogic.Skill hard = BotLogic.SkillFor(BotLogic.Hard);
+        BotLogic.Skill squad = BotLogic.SquadmateSkill(BotLogic.Normal);
+
+        foreach (float t in new[] { 0f, 1f, 10f })
+        {
+            Assert.Greater(BotLogic.AimError(t, easy), BotLogic.AimError(t, normal));
+            Assert.Greater(BotLogic.AimError(t, normal), BotLogic.AimError(t, hard));
+            Assert.Greater(BotLogic.AimError(t, hard), BotLogic.AimError(t, BotLogic.SquadmateSkill(BotLogic.Hard)));
+        }
+        Assert.Greater(easy.reactionMin, normal.reactionMin);
+        Assert.Greater(normal.reactionMin, hard.reactionMin);
+        Assert.Less(squad.reactionMin, normal.reactionMin);
+    }
+
     #region Room filling
 
     [TestCase(0, 1, 8, 0)]

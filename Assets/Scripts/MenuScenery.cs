@@ -279,9 +279,10 @@ public class MenuScenery : MonoBehaviour
     }
 
     // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
-    // region. The volume measured is stable: the body in the model's own space (so turning it doesn't
-    // change it), the gun as a sphere round its pivot (so aiming at the cursor doesn't), and the hover
-    // glow and jet flames left out. The camera starts from its animated pose every frame (Update), and
+    // region. The volume measured is stable: the body in the model's own space, the gun as a sphere round
+    // its pivot (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
+    // While Customize lets it be turned, that volume is widened to all it sweeps as it turns and projected
+    // unturned, so turning the drone doesn't move the camera. The camera starts from its animated pose every frame (Update), and
     // the correction eases in, so it never jumps or accumulates.
     private void LateUpdate()
     {
@@ -303,6 +304,11 @@ public class MenuScenery : MonoBehaviour
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
+        // Turned round in Customize (or turning back): framed by the volume it sweeps as it turns, seen
+        // as if it weren't turned, so the camera holds still at every angle instead of chasing the outline
+        bool turned = Turnable || turnYaw != 0f;
+        if (turned) local = SweptAroundAxis(local);
+        unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
 
         Vector3 start = cam.position;
         // Never zoom in past the animated pose, nor back past half as far again (on a cramped screen the
@@ -390,6 +396,22 @@ public class MenuScenery : MonoBehaviour
         return false;
     }
 
+    // Undoes the Customize turn when projecting the framing volume (FitCorrection)
+    private Quaternion unturn = Quaternion.identity;
+
+    // The box round everything the volume covers at any turn about the model's upright axis (the model
+    // stands upright, so turning it is a turn about its own up axis through its origin)
+    private static Bounds SweptAroundAxis(Bounds local)
+    {
+        float radius = 0f;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector2 corner = new Vector2((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.z : local.max.z);
+            radius = Mathf.Max(radius, corner.magnitude);
+        }
+        return new Bounds(new Vector3(0f, local.center.y, 0f), new Vector3(2f * radius, local.size.y, 2f * radius));
+    }
+
     private bool ProjectBounds(Bounds local, out Rect projected, out float farDepth)
     {
         Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
@@ -400,7 +422,7 @@ public class MenuScenery : MonoBehaviour
         {
             Vector3 corner = local.center + Vector3.Scale(local.extents,
                 new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-            Vector3 p = menuCamera.WorldToScreenPoint(model.TransformPoint(corner));
+            Vector3 p = menuCamera.WorldToScreenPoint(model.TransformPoint(unturn * corner));
             if (p.z <= menuCamera.nearClipPlane) return false;
             min = Vector2.Min(min, new Vector2(p.x, p.y));
             max = Vector2.Max(max, new Vector2(p.x, p.y));

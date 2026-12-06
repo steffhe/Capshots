@@ -7,7 +7,8 @@ using UnityEngine;
 // shape into the new one. Parts only the old form has are copied over and retract into the new body;
 // parts only the new form has extend out of it. In three overlapping steps: the old form's extras
 // fold away, the shared parts reshape, then the new form's extras come out.
-// Added by Weapon to the new model when the equipped form changes; removes itself when done.
+// Added by Weapon to the new model when the equipped form changes; removes itself when done, or
+// finishes at once (Complete) if the model is put away mid-change.
 public class GunMorph : MonoBehaviour
 {
     // Names of copied parts on their way out, so they aren't matched again by a quick second switch
@@ -219,6 +220,15 @@ public class GunMorph : MonoBehaviour
         }
         parts.Clear();
         Destroy(this);
+    }
+
+    // Ends the change of form now, every part in its final place: for a model being put away (Weapon
+    // keeps each form's model). Counts as done straight away, though the component goes at the frame's end.
+    public void Complete()
+    {
+        enabled = false;
+        recordedProgress = 1f;
+        Finish();
     }
 
     // Puts every part in its final place for a moment, e.g. to measure the finished shape, then back

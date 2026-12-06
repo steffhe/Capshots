@@ -27,6 +27,9 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Bot walkability checks share one snap:** a bot's "can I walk straight there" checks in a tick (path corners, sidesteps, backing off, slides) snap its feet onto the navigation mesh once (`BotBrain.CanWalkStraight`, `BotNavigation.ClearFromSnapped`) instead of once per check.
 - **Drone ground lights budgeted:** every drone's ground glow has a point light, but only the 4 drones nearest the camera have it on (`HoverVisuals.MaxLitDrones`, chosen once a frame). One light per drone gave every mesh near one, including large merged map meshes, extra per-pixel lights (URP per-object limit 4), so the cost rose with each bot on every machine.
 - **Warp lights capped:** at most two `WarpFlash` point lights at once (everyone warps in together at the match start).
+- **Muzzle-flash lights budgeted:** your own flash always lights the scene; everyone else's (bots included) share 3 point lights, given once a frame to the flashes nearest the camera (`GunFlash.MaxLitFlashes`). The others show only their glowing core. Kill replay flashes aren't budgeted.
+- **Gun forms kept, not rebuilt:** each body makes a form's model (prefab, `GunModel` parts, layers) the first time it's shown and then hides it on a change of form instead of destroying it (`Weapon.FormModelFor` / `HideGun`). A model put away mid-transformation is finished at once (`GunMorph.Complete`); one shown again is reset to how a new one starts (pose, anchor, `GunModel.Rest`).
+- **Cached lookups on the shot path:** the body's `HitboxRoot` is looked up once (`Weapon.Awake`) for bot shots and grabs; the head check stops at the hit's own root; muzzle-flash shader properties use IDs.
 
 ## Input latency (verified by reading the code; not measured)
 

@@ -9,16 +9,16 @@ public static class BotLogic
 
     // How a bot plays at Normal, the default. Easy and Hard (Skill below) are tuned from these.
     // Seconds between first seeing an enemy and the first shot
-    public const float ReactionTimeMin = 0.35f;
-    public const float ReactionTimeMax = 0.65f;
+    public const float ReactionTimeMin = 0.55f;
+    public const float ReactionTimeMax = 0.9f;
     // How fast a bot can turn, in degrees a second, and how quickly it closes in on where it wants to look
-    public const float MaxTurnSpeed = 540f;
-    public const float AimSharpness = 9f;
+    public const float MaxTurnSpeed = 400f;
+    public const float AimSharpness = 6f;
     // Aim error in degrees: large on first sight, settling to the smaller value the longer the bot
-    // keeps its aim on the same target
-    public const float AimErrorStart = 5f;
-    public const float AimErrorSettled = 1.4f;
-    public const float AimSettleTime = 1.5f;
+    // keeps its aim on the same target. Bots fire where they aim, error included, so it's what makes them miss.
+    public const float AimErrorStart = 7f;
+    public const float AimErrorSettled = 2.2f;
+    public const float AimSettleTime = 2f;
     // How far a bot notices enemies: anywhere within close range, and ahead of it up to max range
     public const float NoticeRange = 10f;
     public const float SightRange = 110f;
@@ -52,25 +52,46 @@ public static class BotLogic
             case Easy:
                 return new Skill
                 {
-                    reactionMin = 0.6f, reactionMax = 1.0f, turnSpeed = 320f, aimSharpness = 5f,
-                    aimErrorStart = 9f, aimErrorSettled = 3.2f, aimSettleTime = 2.5f, sightRange = 70f,
-                    tactical = false, maneuverIntervalScale = 1.5f, headAim = 0.1f,
+                    reactionMin = 0.85f, reactionMax = 1.35f, turnSpeed = 240f, aimSharpness = 3.5f,
+                    aimErrorStart = 11f, aimErrorSettled = 4.5f, aimSettleTime = 3.5f, sightRange = 50f,
+                    tactical = false, maneuverIntervalScale = 1.8f, headAim = 0.05f,
                 };
             case Hard:
                 return new Skill
                 {
-                    reactionMin = 0.2f, reactionMax = 0.38f, turnSpeed = 720f, aimSharpness = 13f,
-                    aimErrorStart = 3f, aimErrorSettled = 0.7f, aimSettleTime = 1f, sightRange = SightRange,
-                    tactical = true, maneuverIntervalScale = 0.75f, headAim = 0.5f,
+                    reactionMin = 0.35f, reactionMax = 0.6f, turnSpeed = 560f, aimSharpness = 9f,
+                    aimErrorStart = 4.5f, aimErrorSettled = 1.2f, aimSettleTime = 1.5f, sightRange = SightRange,
+                    tactical = true, maneuverIntervalScale = 0.85f, headAim = 0.3f,
                 };
             default:
                 return new Skill
                 {
                     reactionMin = ReactionTimeMin, reactionMax = ReactionTimeMax, turnSpeed = MaxTurnSpeed, aimSharpness = AimSharpness,
-                    aimErrorStart = AimErrorStart, aimErrorSettled = AimErrorSettled, aimSettleTime = AimSettleTime, sightRange = SightRange,
-                    tactical = true, maneuverIntervalScale = 1f, headAim = 0.25f,
+                    aimErrorStart = AimErrorStart, aimErrorSettled = AimErrorSettled, aimSettleTime = AimSettleTime, sightRange = 80f,
+                    tactical = true, maneuverIntervalScale = 1.25f, headAim = 0.15f,
                 };
         }
+    }
+
+    // Outbreak squadmates (Normal or Hard, by the run's difficulty): sharper than the competitive bots,
+    // as these fight on the players' side
+    public static Skill SquadmateSkill(int difficulty)
+    {
+        if (difficulty == Hard)
+        {
+            return new Skill
+            {
+                reactionMin = 0.2f, reactionMax = 0.38f, turnSpeed = 720f, aimSharpness = 13f,
+                aimErrorStart = 3f, aimErrorSettled = 0.7f, aimSettleTime = 1f, sightRange = SightRange,
+                tactical = true, maneuverIntervalScale = 0.75f, headAim = 0.5f,
+            };
+        }
+        return new Skill
+        {
+            reactionMin = 0.35f, reactionMax = 0.65f, turnSpeed = 540f, aimSharpness = 9f,
+            aimErrorStart = 5f, aimErrorSettled = 1.4f, aimSettleTime = 1.5f, sightRange = SightRange,
+            tactical = true, maneuverIntervalScale = 1f, headAim = 0.25f,
+        };
     }
 
     #endregion
