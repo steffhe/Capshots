@@ -1,5 +1,5 @@
 // Menu-only Outbreak entry points, on the top bar's CO-OP tab (Launcher.Home), docked like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
-// with a preview of the picked one), difficulty (Casual, Normal, Hard, Nightmare), run length (10 waves, 20 on Containment 09, or Endless) and bot squadmates
+// with a preview of the picked one, marked OPERATION (story quest and waves) or SURVIVAL (waves only), with a line on what that means), difficulty (Casual, Normal, Hard, Nightmare), run length (10 waves, 20 on Containment 09, or Endless) and bot squadmates
 // (0-3, filling empty places), each picked from a dropdown (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
 using Fusion;
@@ -9,13 +9,19 @@ using UnityEngine.UI;
 
 public partial class Launcher
 {
-    // Maps Outbreak can run on: scene path and display name
+    // Maps Outbreak can run on: scene path, display name, and whether it's an Operation (a story quest
+    // as well as the waves: Containment 09's Operation: Patient Zero) or plain wave Survival
     private static readonly string[,] coopMaps =
     {
-        { "Assets/Scenes/Containment 09.unity", "Containment 09" },
-        { "Assets/Scenes/Test Site 07.unity", "Test Site 07" },
-        { "Assets/Scenes/Office.unity", "Office" },
+        { "Assets/Scenes/Containment 09.unity", "Containment 09", "operation" },
+        { "Assets/Scenes/Test Site 07.unity", "Test Site 07", "survival" },
+        { "Assets/Scenes/Office.unity", "Office", "survival" },
     };
+    private static bool CoopMapIsOperation(int map) => coopMaps[map, 2] == "operation";
+    private static string CoopMapKind(int map) => CoopMapIsOperation(map) ? "OPERATION" : "SURVIVAL";
+    private static string CoopMapSummary(int map) => CoopMapIsOperation(map)
+        ? "STORY QUEST + WAVES  ·  RESTORE POWER, UNCOVER THE OUTBREAK, DEFEAT PATIENT ZERO AND EXTRACT  ·  UNLOCK ROUTES AND UPGRADE AT WORKSHOPS"
+        : "WAVES ONLY  ·  HOLD OUT TOGETHER, UPGRADE BETWEEN WAVES AND BEAT A BOSS EVERY 5 WAVES  ·  NO QUEST";
 
     private bool browsingCoop;
     private CoopDifficulty selectedCoopDifficulty;
@@ -30,7 +36,8 @@ public partial class Launcher
     private Text coopRecordsText;
     private Text coopDifficultyText;
     private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopBotsButton, coopHostButton;
-    private Image coopMapPreview;
+    private Image coopMapPreview, coopMapKindTag;
+    private Text coopMapSummary;
     private const float CoopPreviewHeight = 190f;
 
     private void OpenCoop()
@@ -79,7 +86,7 @@ public partial class Launcher
         title.text = "CO-OP / OUTBREAK";
         UITheme.Size(title, 44f);
         Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        blurb.text = "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES\n<color=#FFC74D>IN DEVELOPMENT: EXPECT CHANGES AND ROUGH EDGES</color>";
+        blurb.text = "1-4 PLAYERS / PvE  ·  OPERATIONS HAVE A STORY QUEST, SURVIVAL IS WAVES ONLY\n<color=#FFC74D>IN DEVELOPMENT: EXPECT CHANGES AND ROUGH EDGES</color>";
         UITheme.Size(blurb, 42f);
         coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         // Five records: two lines' room in case they wrap
@@ -94,9 +101,14 @@ public partial class Launcher
         coopMapPreview = UITheme.NewImage("Thumbnail", previewFrame.transform, Color.white, 0f);
         UITheme.Stretch(coopMapPreview.rectTransform);
         coopMapPreview.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        // OPERATION or SURVIVAL over the thumbnail's top left, and what that means under it
+        coopMapKindTag = UITheme.NewTag(previewFrame.transform, "OPERATION", UITheme.Warning, UITheme.AccentInk, new Vector2(0f, 1f), new Vector2(10f, -10f));
+        coopMapSummary = UITheme.NewText("Map Summary", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
+        coopMapSummary.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.Size(coopMapSummary, 42f);
 
         string[] mapNames = new string[coopMaps.GetLength(0)];
-        for (int i = 0; i < mapNames.Length; i++) mapNames[i] = coopMaps[i, 1].ToUpperInvariant();
+        for (int i = 0; i < mapNames.Length; i++) mapNames[i] = $"{coopMaps[i, 1].ToUpperInvariant()}  ·  {CoopMapKind(i)}";
         coopMapButton = CoopSelector(() => OptionPicker.Open(coopMapButton, mapNames, selectedCoopMap, i =>
         {
             selectedCoopMap = i;
@@ -324,7 +336,7 @@ public partial class Launcher
     private string CoopLengthLabel() => UITheme.Option("RUN", selectedCoopEndless ? "ENDLESS" : $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES");
     private static string CoopBotsText(int bots) => bots == 0 ? "NONE" : $"UP TO {bots}";
     private string CoopBotsLabel() => UITheme.Option("BOTS", CoopBotsText(selectedCoopBots));
-    private string CoopHostLabel() => $"HOST {selectedCoopDifficulty.ToString().ToUpperInvariant()}{(selectedCoopEndless ? " ENDLESS" : "")} OUTBREAK";
+    private string CoopHostLabel() => $"HOST {selectedCoopDifficulty.ToString().ToUpperInvariant()}{(selectedCoopEndless ? " ENDLESS" : "")} {CoopMapKind(selectedCoopMap)}";
 
     private void RefreshCoopTab()
     {
@@ -340,6 +352,10 @@ public partial class Launcher
     private void RefreshCoopPreview()
     {
         if (coopMapPreview == null) return;
+        bool operation = CoopMapIsOperation(selectedCoopMap);
+        UITheme.SetTag(coopMapKindTag, operation ? "OPERATION  ·  STORY QUEST" : "SURVIVAL  ·  WAVES ONLY");
+        coopMapKindTag.color = operation ? UITheme.Warning : UITheme.Accent;
+        coopMapSummary.text = CoopMapSummary(selectedCoopMap);
         Sprite thumb = UITheme.MapThumbnail(SceneUtility.GetBuildIndexByScenePath(coopMaps[selectedCoopMap, 0]));
         coopMapPreview.sprite = thumb != null ? thumb : UITheme.Gradient(Vector2.left);
         coopMapPreview.color = thumb != null ? Color.white : UITheme.Surface;
@@ -370,7 +386,7 @@ public partial class Launcher
         starting = true;
         PrepareProfile();
         int map = System.Array.FindIndex(maps, entry => entry.scene == scene);
-        string title = $"OUTBREAK / {difficulty.ToString().ToUpperInvariant()}{(endless ? " / ENDLESS" : "")}";
+        string title = $"OUTBREAK / {CoopMapKind(mapChoice)} / {difficulty.ToString().ToUpperInvariant()}{(endless ? " / ENDLESS" : "")}";
         // Fusion allows at most 10 custom session properties (NetworkSession.Host adds "web"). The
         // kill limit and match length aren't sent: Manager.ReadMatchSettings turns them off for
         // Outbreak anyway. With "mapname" and "bots" that's all ten.
