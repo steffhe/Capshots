@@ -78,6 +78,7 @@ public static class MenuRules
         if (hat >= 0) best = Hats.UnlockLevel(hat);
         for (int face = 0; face < Faces.Count; face++)
         {
+            if (Faces.IsExclusive(face)) continue;
             int at = Faces.UnlockLevel(face);
             if (at > level && (best < 0 || at < best)) best = at;
         }

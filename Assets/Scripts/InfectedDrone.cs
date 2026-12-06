@@ -386,7 +386,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         verticalSpeed = controller.isGrounded ? -2f : Mathf.Max(-30f, verticalSpeed - 22f * Runner.DeltaTime);
         if (!dashing && !IsBoss) movement += Separation();
-        controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime);
+        controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime + StepOutOfPlayers());
         PushVelocity = Vector3.MoveTowards(PushVelocity, Vector3.zero, 25f * Runner.DeltaTime);
 
         // Recover unreachable enemies without awarding a kill or changing the wave composition.
@@ -514,7 +514,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (toBody.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(toBody);
         if (!IsBoss) movement += Separation();
         verticalSpeed = controller.isGrounded ? -2f : Mathf.Max(-30f, verticalSpeed - 22f * Runner.DeltaTime);
-        controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime);
+        controller.Move((movement + PushVelocity + Vector3.up * verticalSpeed) * Runner.DeltaTime + StepOutOfPlayers());
         PushVelocity = Vector3.MoveTowards(PushVelocity, Vector3.zero, 25f * Runner.DeltaTime);
     }
 
@@ -543,6 +543,38 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     }
 
     private float SpacingRadius => controller.radius * transform.lossyScale.x + 0.05f;
+
+    // Patient Zero pushes through drones and energy nodes never move: a drone steps out of all of an overlap with them
+    public bool HoldsGround => IsBoss || IsNode;
+
+    // The body's capsule in world space (end sphere centres and radius), for drones stepping out of it
+    public void BodyCapsule(out Vector3 bottom, out Vector3 top, out float radius)
+    {
+        CharacterController body = controller != null ? controller : GetComponent<CharacterController>();
+        Vector3 scale = transform.lossyScale;
+        radius = body.radius * Mathf.Max(scale.x, scale.z);
+        float half = Mathf.Max(0f, body.height * 0.5f * scale.y - radius);
+        Vector3 center = transform.TransformPoint(body.center);
+        bottom = center - Vector3.up * half;
+        top = center + Vector3.up * half;
+    }
+
+    // Host: stepping out of half of any overlap with a live drone, which steps out of the other half
+    // (Player.StepApart). One that holds its ground leaves it all to the drone.
+    private Vector3 StepOutOfPlayers()
+    {
+        if (HoldsGround) return Vector3.zero;
+        BodyCapsule(out Vector3 bottom, out Vector3 top, out float radius);
+        uint id = Object.Id.Raw;
+        Vector2 push = Vector2.zero;
+        foreach (Player player in Player.All)
+        {
+            if (player == null || player.Object == null || !player.Object.IsValid || player.IsDead || player.IsDowned) continue;
+            player.BodyCapsule(out Vector3 otherBottom, out Vector3 otherTop, out float otherRadius);
+            push += MovementRules.StepApart(bottom, top, radius, otherBottom, otherTop, otherRadius, 0.5f, id < player.Object.Id.Raw);
+        }
+        return new Vector3(push.x, 0f, push.y);
+    }
 
     // Host: the speed share for a stutter-step right now (0 frozen, more in the lurch after, else 1)
     private float StutterScale(float interval)
@@ -1356,6 +1388,21 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         AttackTimer = TickTimer.CreateFromSeconds(Runner, 0.9f);
     }
 
+    // Its visuals besides the drone's own shell and head, for its dead body: the armour, boss plates still
+    // on, and InfectedLook's wounds, scrap and cables (all on InfectedLook's frame once that is built)
+    private IEnumerable<Transform> DeadBodyParts()
+    {
+        Transform frame = shell != null ? shell.parent : null;
+        if (frame != null && frame != transform)
+        {
+            foreach (Transform part in frame)
+                if (part != shell) yield return part;
+            yield break;
+        }
+        foreach (Transform part in bodyArmor)
+            if (part != null) yield return part;
+    }
+
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_Death(Vector3 direction, Vector3 offset, NetworkBool capshot, NetworkBool snatched)
     {
@@ -1376,12 +1423,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Debug.LogError("Outbreak: Dead Player resource has no DeadPlayer component.");
             return;
         }
-        // The body (and its cap and sparks) keeps its kind's colour
+        // The body keeps its kind's shape, armour and wounds, and (with its cap and sparks) its colour
         Color accent = CurrentAccent;
-        dead.Dress(accent, true);
+        dead.DressAsInfected(shell, head, DeadBodyParts(),
+            new[] { head != null ? head.Find("Head Armor") : null, head != null ? head.Find("Infected Face") : null }, accent);
         bool finale = QuestBoss && capshot;
-        // The quest's Patient Zero leaves a body its own size
-        if (QuestBoss) dead.transform.localScale *= 1.6f;
         dead.Launch(Vector3.zero, direction, offset, finale ? 9f : 4f, capshot, accent,
             snatched ? DeadPlayer.NoHat : Hats.Cap, unchecked((int)Object.Id.Raw * 397 ^ Runner.Tick.Raw));
         if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, accent);

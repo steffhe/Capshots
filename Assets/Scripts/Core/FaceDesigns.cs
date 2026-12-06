@@ -224,6 +224,7 @@ public static class FaceDesigns
             else if (face == Faces.Smirk) Smirk(b, drawn);
             else if (face == Faces.Pixel) Pixel(b, drawn);
             else if (face == Faces.Glitch) Glitch(b, drawn);
+            else if (face == Faces.Infected) Infected(b, drawn);
             else Monocle(b, drawn);
         }
         else
@@ -270,7 +271,7 @@ public static class FaceDesigns
     }
 
     private static bool IsDrawnWhole(int face) => face == Faces.Shades || face == Faces.Scanner || face == Faces.Dizzy
-        || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle;
+        || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle || face == Faces.Infected;
 
     // One eye (and what goes with it: a brow, a floating twinkle) of the faces with two
     private static void TwoEyed(Builder b, int face, FaceMood mood, float side)
@@ -921,40 +922,64 @@ public static class FaceDesigns
     // Glitch: eyes cut by dark scan lines, with a slice knocked sideways and a stray pixel off each
     private static void Glitch(Builder b, FaceMood mood)
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 2; i++) GlitchEye(b, mood, i == 0 ? -1f : 1f);
+    }
+
+    private static void GlitchEye(Builder b, FaceMood mood, float side)
+    {
+        float inner = -side;
+        switch (mood)
         {
-            float side = i == 0 ? -1f : 1f;
-            float inner = -side;
-            switch (mood)
-            {
-                case FaceMood.Hurt:
-                    // Scattered into bars
-                    b.Group(side * EyeX, -0.05f, false);
-                    b.Bar(0.05f * side, 0.1f, 0.04f, 0.16f, 90f);
-                    b.Bar(-0.04f * side, 0.03f, 0.05f, 0.12f, 90f);
-                    b.Bar(0.08f * side, -0.04f, 0.04f, 0.1f, 90f);
-                    b.Bar(-0.06f * side, -0.11f, 0.04f, 0.14f, 90f);
-                    break;
-                case FaceMood.Happy:
-                    // A smiling eye with its ghost knocked to the side
-                    b.Group(side * EyeX, -0.02f, true);
-                    b.Chevron();
-                    b.Box(inner * 0.08f, 0.06f, 0.1f, 0.03f);
-                    break;
-                case FaceMood.Tired:
-                    b.Group(side * EyeX, -0.1f, true);
-                    b.HalfLid();
-                    b.Box(side * 0.07f, -0.04f, 0.12f, 0.025f);
-                    break;
-                default:
-                    b.Group(side * EyeX, -0.06f + 0.015f * side, true);
-                    b.Oval(0f, 0f, 0.2f, 0.3f);
-                    b.DarkBox(0f, 0.02f, 0.3f, 0.035f, 12f * side);
-                    b.Box(side * 0.05f, 0.03f, 0.16f, 0.05f, 12f * side, 2);
-                    b.Box(side * 0.16f, 0.12f, 0.05f, 0.05f);
-                    break;
-            }
+            case FaceMood.Hurt:
+                // Scattered into bars
+                b.Group(side * EyeX, -0.05f, false);
+                b.Bar(0.05f * side, 0.1f, 0.04f, 0.16f, 90f);
+                b.Bar(-0.04f * side, 0.03f, 0.05f, 0.12f, 90f);
+                b.Bar(0.08f * side, -0.04f, 0.04f, 0.1f, 90f);
+                b.Bar(-0.06f * side, -0.11f, 0.04f, 0.14f, 90f);
+                break;
+            case FaceMood.Happy:
+                // A smiling eye with its ghost knocked to the side
+                b.Group(side * EyeX, -0.02f, true);
+                b.Chevron();
+                b.Box(inner * 0.08f, 0.06f, 0.1f, 0.03f);
+                break;
+            case FaceMood.Tired:
+                b.Group(side * EyeX, -0.1f, true);
+                b.HalfLid();
+                b.Box(side * 0.07f, -0.04f, 0.12f, 0.025f);
+                break;
+            default:
+                b.Group(side * EyeX, -0.06f + 0.015f * side, true);
+                b.Oval(0f, 0f, 0.2f, 0.3f);
+                b.DarkBox(0f, 0.02f, 0.3f, 0.035f, 12f * side);
+                b.Box(side * 0.05f, 0.03f, 0.16f, 0.05f, 12f * side, 2);
+                b.Box(side * 0.16f, 0.12f, 0.05f, 0.05f);
+                break;
         }
+    }
+
+    // Infected: Outbreak's infected's face (see InfectedLook). One glitch eye; the other blacked out,
+    // only a dead pixel and a torn scan line left in its socket; and a glowing crack across the visor
+    // from the upper corner, dark where it cuts through the glitch eye
+    private static void Infected(Builder b, FaceMood mood)
+    {
+        GlitchEye(b, mood, -1f);
+
+        b.Group(EyeX, -0.06f, false, 0.3f);
+        b.Box(0.05f, -0.07f, 0.04f, 0.04f);
+        b.Box(-0.03f, 0.08f, 0.09f, 0.022f, -8f);
+
+        b.Group(0f, 0f, false, 0f);
+        Vector2[] crack =
+        {
+            new Vector2(-0.46f, 0.1f), new Vector2(-0.36f, 0.03f), new Vector2(-0.29f, 0.07f),
+            new Vector2(-0.2f, -0.08f), new Vector2(-0.15f, -0.25f), new Vector2(-0.05f, -0.3f),
+        };
+        for (int k = 1; k < crack.Length; k++) b.Line(crack[k - 1], crack[k], 0.018f);
+        b.Line(crack[1], new Vector2(-0.42f, -0.04f), 0.013f);
+        b.Line(crack[2], crack[3], 0.03f, 3, FaceInk.Dark);
+        b.Line(crack[3], new Vector2(-0.17f, -0.19f), 0.03f, 3, FaceInk.Dark);
     }
 
     // A monocle: one plain eye, and a glowing ring round the other with a chain hanging from it; the

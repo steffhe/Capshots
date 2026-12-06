@@ -560,6 +560,8 @@ public class OutbreakRecords
     public int bestWaveNightmare;
     public int bestEndlessWave;
     public int victories;
+    // Any victory earns the Infected face (Faces.Infected)
+    public bool InfectedFaceEarned => victories > 0;
     public int bossesDefeated;
     public int wavesCleared;
     public int mostScrap;

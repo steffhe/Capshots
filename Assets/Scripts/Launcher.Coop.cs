@@ -305,11 +305,12 @@ public partial class Launcher
         if (!inRun)
         {
             RectTransform unlocks = Page("REWARDS");
-            JournalLabel(unlocks, "EXCLUSIVE CONTAINMENT COSMETICS", 20, UITheme.AccentText, 34f);
+            JournalLabel(unlocks, "EXCLUSIVE OUTBREAK COSMETICS", 20, UITheme.AccentText, 34f);
             JournalUnlock(unlocks, Hats.Name(Hats.PatientZeroCrown), records.PatientZeroCrownEarned, "Complete Operation: Patient Zero.");
             JournalUnlock(unlocks, Hats.Name(Hats.ArchiveCap), records.ArchiveCapEarned, "Recover all archive files and complete the classified cache.");
             JournalUnlock(unlocks, Hats.Name(Hats.EvacuationCap), records.EvacuationCapEarned, "Extract on Hard or Nightmare.");
             JournalUnlock(unlocks, Hats.Name(Hats.NightmareCap), records.NightmareCapEarned, "Extract on Nightmare.");
+            JournalUnlock(unlocks, Faces.Name(Faces.Infected) + " FACE", records.InfectedFaceEarned, "Win an Outbreak run.");
             RectTransform history = Page("HISTORY");
             JournalLabel(history, "RECENT CONTAINMENT RUNS / SAVED LOCALLY", 19, UITheme.AccentText, 30f);
             int shown = 0;

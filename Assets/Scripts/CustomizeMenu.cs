@@ -52,6 +52,9 @@ public class CustomizeMenu : MenuPanel
     private int previewedFace = -1;
     // The level hats were last looked at, before this opening: hats and faces unlocked since are NEW
     private int seenLevel;
+    // The exclusive hats and faces earned since Customize was last opened, NEW this opening
+    private readonly HashSet<int> newExclusiveHats = new HashSet<int>();
+    private readonly HashSet<int> newExclusiveFaces = new HashSet<int>();
     // What was selected when the panel opened (its button), to go back to with a controller
     private Selectable returnTo;
     // In the main menu: a hint under the model saying it can be turned (see MenuScenery.Turnable)
@@ -137,6 +140,12 @@ public class CustomizeMenu : MenuPanel
         // the Customize tab's NEW badge goes
         seenLevel = GameSettings.HatsSeenLevel;
         GameSettings.HatsSeenLevel = Mathf.Max(seenLevel, Launcher.myProfile.level);
+        // Exclusives earned since last time are NEW this time too
+        newExclusiveHats.Clear();
+        newExclusiveFaces.Clear();
+        for (int i = 0; i < Hats.Count; i++) if (GameSettings.IsNewExclusiveHat(i)) newExclusiveHats.Add(i);
+        for (int i = 0; i < Faces.Count; i++) if (GameSettings.IsNewExclusiveFace(i)) newExclusiveFaces.Add(i);
+        GameSettings.MarkExclusivesSeen();
         // Opens on the first tab with something new, else the one it was left on
         int level = Launcher.myProfile.level;
         if (AnyNewHat(level)) currentTab = HatsTab;
@@ -514,6 +523,8 @@ public class CustomizeMenu : MenuPanel
 
     private static bool IsUnlocked(int hat) => Hats.IsUnlocked(hat, Launcher.myProfile.level, Hats.Earned(hat, Launcher.myProfile.outbreak));
 
+    private static bool IsFaceUnlocked(int face) => Faces.IsUnlocked(face, Launcher.myProfile.level, Faces.Earned(face, Launcher.myProfile.outbreak));
+
     // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
     private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
     {
@@ -555,7 +566,7 @@ public class CustomizeMenu : MenuPanel
     // face is picked
     private void ClickFace(int face)
     {
-        bool unlocked = Faces.IsUnlocked(face, Launcher.myProfile.level);
+        bool unlocked = IsFaceUnlocked(face);
         if (MenuRules.CanEquip(unlocked))
         {
             pinnedFace = -1;
@@ -570,7 +581,7 @@ public class CustomizeMenu : MenuPanel
     {
         int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
         previewedFace = index >= 0 ? index : fallback;
-        Launcher.PreviewFace(previewedFace, !Faces.IsUnlocked(previewedFace, Launcher.myProfile.level));
+        Launcher.PreviewFace(previewedFace, !IsFaceUnlocked(previewedFace));
         Refresh();
     }
 
@@ -614,14 +625,14 @@ public class CustomizeMenu : MenuPanel
         {
             int unlock = Hats.UnlockLevel(card.index);
             bool unlocked = IsUnlocked(card.index);
-            ShowState(card, unlocked, card.index == worn, card.index == previewing, MenuRules.IsNew(unlock, seenLevel, level), unlock);
+            ShowState(card, unlocked, card.index == worn, card.index == previewing, MenuRules.IsNew(unlock, seenLevel, level) || newExclusiveHats.Contains(card.index), unlock, Hats.Requirement(card.index));
         }
         int face = GameSettings.Face;
         foreach (Card card in faceCards)
         {
             int unlock = Faces.UnlockLevel(card.index);
-            bool unlocked = Faces.IsUnlocked(card.index, level);
-            ShowState(card, unlocked, card.index == face, card.index == pinnedFace, MenuRules.IsNew(unlock, seenLevel, level), unlock);
+            bool unlocked = IsFaceUnlocked(card.index);
+            ShowState(card, unlocked, card.index == face, card.index == pinnedFace, MenuRules.IsNew(unlock, seenLevel, level) || newExclusiveFaces.Contains(card.index), unlock, Faces.Requirement(card.index));
         }
         Weapon weapon = PlayerWeapon();
         int slot = StartingSlot();
@@ -654,7 +665,7 @@ public class CustomizeMenu : MenuPanel
             else if (currentTab == FacesTab)
             {
                 int shown = previewedFace >= 0 ? previewedFace : face;
-                previewLabel.text = Faces.Name(shown) + PreviewState(shown == face, Faces.IsUnlocked(shown, level), Faces.UnlockLevel(shown));
+                previewLabel.text = Faces.Name(shown) + PreviewState(shown == face, IsFaceUnlocked(shown), Faces.UnlockLevel(shown));
             }
             else previewLabel.text = slot >= 0 && weapon != null && slot < weapon.loadout.Length
                 ? weapon.loadout[slot].gunName.ToUpperInvariant() + "  ·  EQUIPPED" : "PLAYER PREVIEW";
@@ -662,8 +673,8 @@ public class CustomizeMenu : MenuPanel
     }
 
     // A card's state: equipped (cyan frame), previewing (grey frame), NEW (gold tag), locked (dimmed,
-    // with its level) or available
-    private void ShowState(Card card, bool unlocked, bool equipped, bool previewingThis, bool isNew, int unlockLevel)
+    // with its level, or for an exclusive one what earns it: requirement) or available
+    private void ShowState(Card card, bool unlocked, bool equipped, bool previewingThis, bool isNew, int unlockLevel, string requirement = "")
     {
         MenuRules.CardState state = MenuRules.Cosmetic(unlocked, equipped);
         // In the main menu a locked card can still be clicked, to preview it
@@ -688,7 +699,7 @@ public class CustomizeMenu : MenuPanel
             label = previewingThis ? "PREVIEW" : UnlockText(unlockLevel);
             fill = previewingThis ? UITheme.Border : UITheme.Track;
             ink = previewingThis ? UITheme.TextColor : UITheme.MutedText;
-            card.description.text = unlockLevel == Hats.Exclusive ? Hats.Requirement(card.index) : "Unlocks at level " + unlockLevel;
+            card.description.text = unlockLevel == Hats.Exclusive ? requirement : "Unlocks at level " + unlockLevel;
         }
         else if (isNew)
         {
@@ -713,6 +724,7 @@ public class CustomizeMenu : MenuPanel
 
     private bool AnyNewHat(int level)
     {
+        if (newExclusiveHats.Count > 0) return true;
         for (int i = 0; i < Hats.Count; i++)
         {
             if (MenuRules.IsNew(Hats.UnlockLevel(i), seenLevel, level)) return true;
@@ -722,6 +734,7 @@ public class CustomizeMenu : MenuPanel
 
     private bool AnyNewFace(int level)
     {
+        if (newExclusiveFaces.Count > 0) return true;
         for (int i = 0; i < Faces.Count; i++)
         {
             if (MenuRules.IsNew(Faces.UnlockLevel(i), seenLevel, level)) return true;
@@ -735,6 +748,7 @@ public class CustomizeMenu : MenuPanel
         int next = -1;
         for (int i = 0; i < Faces.Count; i++)
         {
+            if (Faces.IsExclusive(i)) continue;
             int unlock = Faces.UnlockLevel(i);
             if (unlock > level && (next < 0 || unlock < Faces.UnlockLevel(next))) next = i;
         }

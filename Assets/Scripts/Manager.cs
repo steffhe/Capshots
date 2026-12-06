@@ -618,9 +618,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         username = TextRules.CleanName(username);
         stats.Username = username.Length == 0 ? "PLAYER " + player.PlayerId : username;
         stats.Level = Mathf.Max(1, level);
-        // Exclusive hats are earned in the sender's own profile (like RPC_SetHat, taken on trust)
+        // Exclusive hats and faces are earned in the sender's own profile (like RPC_SetHat, taken on trust)
         stats.Hat = (byte)Hats.Wearable(hat, level, Hats.IsExclusive(hat));
-        stats.Face = (byte)Faces.Wearable(face, level);
+        stats.Face = (byte)Faces.Wearable(face, level, Faces.IsExclusive(face));
         RestoreReturningPlayer(ref stats, oldActor, player);
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
         else if (playerKey != 0) playerKeys[player] = playerKey;
