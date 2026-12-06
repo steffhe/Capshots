@@ -461,6 +461,17 @@ public static class GameSettings
         get => Mathf.Clamp(GetFloat("settings.touchSize", 1f), MinTouchSize, MaxTouchSize);
         set { SetFloat("settings.touchSize", Mathf.Clamp(value, MinTouchSize, MaxTouchSize)); PlayerPrefs.Save(); }
     }
+    // Stable control IDs (never the changing contextual caption). Bounded offsets in touch units.
+    public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING" };
+    public static Vector2 TouchOffset(string control) => new Vector2(
+        Mathf.Clamp(GetFloat("settings.touch." + control + ".x", 0f), -40f, 40f),
+        Mathf.Clamp(GetFloat("settings.touch." + control + ".y", 0f), -40f, 40f));
+    public static void SetTouchOffset(string control, Vector2 offset)
+    {
+        SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -40f, 40f));
+        SetFloat("settings.touch." + control + ".y", Mathf.Clamp(offset.y, -40f, 40f));
+        PlayerPrefs.Save();
+    }
     public static float TouchOpacity
     {
         get => Mathf.Clamp(GetFloat("settings.touchOpacity", 1f), 0.4f, 1f);
@@ -573,6 +584,7 @@ public static class GameSettings
         SetFloat(HudScaleKey, 1f);
         SetFloat("settings.touchSize", 1f);
         SetFloat("settings.touchOpacity", 1f);
+        foreach (string control in TouchLayoutControls) SetTouchOffset(control, Vector2.zero);
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
