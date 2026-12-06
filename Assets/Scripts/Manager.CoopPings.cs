@@ -4,7 +4,8 @@
 // picks the target, the host checks the pinger is in the run and not pinging too fast, then tells
 // everyone (RPC_ShowPing). Each ping is a HUD marker in the pinger's colour with what it is, who sent it
 // and the distance, held at the screen's edge with an arrow when out of view, for 8 seconds; one per
-// player at a time. Also the shared edge-clamped marker placement the downed squadmate markers use.
+// player at a time. Also the shared marker and edge-clamped placement that the downed squadmate markers
+// and the team pings of team modes (Manager.TeamPings.cs) use.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -190,7 +191,7 @@ public partial class Manager
         Ping ping = pings.Find(p => p.from == from);
         if (ping == null)
         {
-            ping = NewPing();
+            ping = NewPing(coopHudLayer);
             pings.Add(ping);
         }
         ping.from = from;
@@ -257,10 +258,10 @@ public partial class Manager
         }
     }
 
-    private Ping NewPing()
+    private Ping NewPing(RectTransform layer)
     {
         Ping ping = new Ping();
-        ping.root = UITheme.NewRect("Ping", coopHudLayer);
+        ping.root = UITheme.NewRect("Ping", layer);
         UITheme.Place(ping.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(PingMarkerSize, PingMarkerSize));
         ping.back = UITheme.NewImage("Back", ping.root, Color.white, PingMarkerSize / 2f);
         UITheme.Stretch(ping.back.rectTransform);

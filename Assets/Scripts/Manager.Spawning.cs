@@ -89,6 +89,7 @@ public partial class Manager
                 return;
             }
         }
+        BalanceTeamsOnRespawn(player);
         Transform spawn = InRange ? RangeSpawn(IsBot(player)) : ChooseSpawnPoint(player);
         if (IsBot(player)) SpawnBot(player, spawn);
         else Runner.Spawn(playerPrefabObject, spawn.position, spawn.rotation, player);

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -32,6 +33,42 @@ public partial class Manager
 
     private int announcedTeam = -1;
 
+    // Score kept by a team when one of its players was moved to the other to even the teams
+    // (TeamBalance, Manager.Spawning.cs): their kills stay where they were earned. Remembered here so
+    // the results still add it up once the session has closed.
+    [Networked, Capacity(2)] private NetworkArray<int> TeamScoreAdjust => default;
+    private readonly int[] knownTeamScoreAdjust = new int[2];
+    private int TeamScoreCarried(int team)
+    {
+        if (team < 0 || team > 1) return 0;
+        if (Object != null && Object.IsValid) knownTeamScoreAdjust[team] = TeamScoreAdjust[team];
+        return knownTeamScoreAdjust[team];
+    }
+
+    // Host only: moves a player to the other team, leaving their score with the team they leave
+    private void MoveToOtherTeam(Fusion.PlayerRef player, PlayerStats stats)
+    {
+        int from = stats.Team, to = 1 - stats.Team;
+        TeamScoreAdjust.Set(from, TeamScoreAdjust[from] + stats.Kills);
+        TeamScoreAdjust.Set(to, TeamScoreAdjust[to] - stats.Kills);
+        stats.Team = (byte)to;
+        Stats.Set(player, stats);
+    }
+
+    // Host only, as someone respawns in a team match: moves them if their team is too big (TeamBalance)
+    private void BalanceTeamsOnRespawn(Fusion.PlayerRef player)
+    {
+        if (!IsTeamMode || State != GameState.Playing || InRange || !Stats.TryGet(player, out PlayerStats stats)) return;
+        int own = 0, other = 0, botsOwn = 0;
+        foreach (KeyValuePair<Fusion.PlayerRef, PlayerStats> entry in Stats)
+        {
+            if (entry.Value.Team != stats.Team) { other++; continue; }
+            own++;
+            if (IsBot(entry.Key)) botsOwn++;
+        }
+        if (TeamBalance.ShouldMove(own, other, IsBot(player), botsOwn)) MoveToOtherTeam(player, stats);
+    }
+
     // The player's team in team mode, or -1 in free for all or if they aren't known yet
     public int GetTeam(int actor)
     {
@@ -57,7 +94,7 @@ public partial class Manager
     public int TeamKills(int team)
     {
         if (IsDomination) return DominationScore(team);
-        int kills = 0;
+        int kills = TeamScoreCarried(team);
         foreach (PlayerInfo p in playerInfo)
         {
             if (p.team == team) kills += p.kills;
@@ -105,7 +142,9 @@ public partial class Manager
         int myTeam = GetTeam(LocalActor);
         if (myTeam < 0 || myTeam == announcedTeam) return;
 
+        bool moved = announcedTeam >= 0;
         announcedTeam = myTeam;
-        ShowMessage($"YOU ARE ON <color={TeamHex(myTeam)}>{TeamNames[myTeam]}</color> TEAM");
+        ShowMessage(moved ? $"TEAMS EVENED  ·  YOU'RE NOW ON <color={TeamHex(myTeam)}>{TeamNames[myTeam]}</color> TEAM"
+            : $"YOU ARE ON <color={TeamHex(myTeam)}>{TeamNames[myTeam]}</color> TEAM");
     }
 }

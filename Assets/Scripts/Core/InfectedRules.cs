@@ -254,6 +254,17 @@ public static class InfectedRules
         }
     }
 
+    // What a difficulty changes, for the Outbreak menu (Launcher.Coop.cs), from the same table
+    public static string DifficultySummary(CoopDifficulty difficulty)
+    {
+        DifficultyProfile p = DifficultyFor(difficulty);
+        string Percent(float scale) => (int)Math.Round(scale * 100f) + "%";
+        string extra = difficulty == CoopDifficulty.Casual ? "  ·  LARGER ROUTE FUND"
+            : difficulty == CoopDifficulty.Hard || difficulty == CoopDifficulty.Nightmare ? "  ·  SHARPER BOT SQUADMATES" : "";
+        return $"INFECTED HEALTH {Percent(p.health)}  ·  DAMAGE {Percent(p.damage)}  ·  SPEED {Percent(p.speed)}"
+            + $"  ·  UP TO {p.maxActive} AT ONCE{extra}";
+    }
+
     // Waves from this one on may get a modifier; about half of the ordinary ones do
     public const int FirstModifiedWave = 3;
 

@@ -98,7 +98,7 @@ public class TouchControls : MonoBehaviour
     // Shows whether there's a plasma grenade to throw, and its fuse while it's cooked (the HUD's
     // grenade dot is under the touch buttons, so it's hidden while they show)
     private TouchButton grenadeButton;
-    // Outbreak only: marks what you're looking at for the squad (Manager.CoopPings.cs)
+    // Outbreak and team modes: marks what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
     private TouchButton pingButton;
     private bool usingTouch;
     private int lastPointerType;
@@ -375,7 +375,7 @@ public class TouchControls : MonoBehaviour
             return;
         }
         RefreshGrenadeButton();
-        bool ping = Manager.Instance != null && Manager.Instance.IsCoop;
+        bool ping = Manager.Instance != null && (Manager.Instance.IsCoop || Manager.Instance.IsTeamMode);
         if (pingButton.image.gameObject.activeSelf != ping)
         {
             if (!ping && pingButton.held) ReleaseAll();

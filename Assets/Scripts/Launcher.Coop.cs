@@ -28,6 +28,7 @@ public partial class Launcher
     private GameObject tabCoop;
     private RectTransform coopPanel;
     private Text coopRecordsText;
+    private Text coopDifficultyText;
     private Button coopMapButton, coopDifficultyButton, coopLengthButton, coopBotsButton, coopHostButton;
     private Image coopMapPreview;
     private const float CoopPreviewHeight = 190f;
@@ -109,6 +110,9 @@ public partial class Launcher
             selectedCoopDifficulty = difficulties[i];
             RefreshCoopTab();
         }));
+        coopDifficultyText = UITheme.NewText("Difficulty Detail", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        coopDifficultyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.Size(coopDifficultyText, 40f);
         coopLengthButton = CoopSelector(() => OptionPicker.Open(coopLengthButton,
             new[] { $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES", "ENDLESS" }, selectedCoopEndless ? 1 : 0, i =>
         {
@@ -326,6 +330,7 @@ public partial class Launcher
     {
         SetButtonText(coopMapButton, CoopMapLabel());
         SetButtonText(coopDifficultyButton, CoopDifficultyLabel());
+        coopDifficultyText.text = InfectedRules.DifficultySummary(selectedCoopDifficulty);
         SetButtonText(coopLengthButton, CoopLengthLabel());
         SetButtonText(coopBotsButton, CoopBotsLabel());
         SetButtonText(coopHostButton, CoopHostLabel());

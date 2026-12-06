@@ -84,7 +84,7 @@ public static class GameInput
         PauseMenu = Button("Pause", "<Keyboard>/escape", "<Gamepad>/start");
         // In a created room's lobby: ready to start, or not after all (Manager.Lobby.cs)
         Ready = Button("Ready", "<Keyboard>/f", "<Gamepad>/dpad/up");
-        // Outbreak: mark what you're looking at for the squad (Manager.CoopPings.cs)
+        // Outbreak and team modes: mark what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
 
@@ -103,7 +103,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("SCOREBOARD", Scoreboard));
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK)", Ping));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {
