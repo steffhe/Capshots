@@ -129,4 +129,21 @@ public static class MovementRules
         }
         return best;
     }
+
+    // Bodies don't collide with each other (Player.LetPlayersPassThrough) but don't stay inside one
+    // another either: how far (flat, x and z) a body steps out of an overlap with another, as its share
+    // (0 to 1) of the overlap. Capsules are given by their end sphere centres and radius; ones that don't
+    // overlap in height are left alone. Two in the very same spot part along x, the lower id to +x.
+    public static Vector2 StepApart(Vector3 bottom, Vector3 top, float radius,
+        Vector3 otherBottom, Vector3 otherTop, float otherRadius, float share, bool lowerId)
+    {
+        if (bottom.y - radius >= otherTop.y + otherRadius || otherBottom.y - otherRadius >= top.y + radius)
+            return Vector2.zero;
+        Vector2 away = new Vector2(bottom.x - otherBottom.x, bottom.z - otherBottom.z);
+        float spacing = radius + otherRadius;
+        float distance = away.magnitude;
+        if (distance >= spacing) return Vector2.zero;
+        Vector2 direction = distance < 0.001f ? new Vector2(lowerId ? 1f : -1f, 0f) : away / distance;
+        return direction * ((spacing - distance) * Mathf.Clamp01(share));
+    }
 }

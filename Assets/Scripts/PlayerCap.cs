@@ -219,9 +219,9 @@ public class PlayerCap : MonoBehaviour
             case Hats.RingedPlanet: BuildRingedPlanet(r); break;
             case Hats.GoldenCap: BuildGoldenCap(r); break;
             case Hats.PatientZeroCrown: BuildPatientZeroCrown(r); break;
-            case Hats.ArchiveCap: BuildFacilityReward(r, 0); break;
-            case Hats.EvacuationCap: BuildFacilityReward(r, 1); break;
-            case Hats.NightmareCap: BuildFacilityReward(r, 2); break;
+            case Hats.ArchiveCap: BuildArchivist(r); break;
+            case Hats.EvacuationCap: BuildEvacuationCommander(r); break;
+            case Hats.NightmareCap: BuildNightmareSentinel(r); break;
             default: BuildCap(r, 1f); break;
         }
     }
@@ -796,83 +796,370 @@ public class PlayerCap : MonoBehaviour
         }
     }
 
+    // The Outbreak hats (exclusive, see Hats.Earned). Each is a trophy of what earned it, in the same
+    // corrupted-facility language as the infected: charcoal and hammered metal in the player's
+    // colour, with glowing corruption and facility lights.
+
+    // The Archivist (all six archives and the relay puzzle): a fitted data officer's cap in the
+    // player's colour, with a dark data band of six archive slots that a scan chases round, a reading
+    // lens swung up over the brow on one side and an aerial on the other, and the six recovered
+    // archive cartridges circling overhead on a holographic ring
+    private void BuildArchivist(float r)
+    {
+        Vector3 crown = new Vector3(1.08f * r, 1.0f * r, 1.08f * r);
+        surface = Surface.Twill;
+        Crown(crown, Shade.Main, 6, Shade.Dark, 30f);
+        Seams(r, 1.08f, 3, Shade.Light, 1f / 1.08f, 0.02f);
+        surface = Surface.Metal;
+        Primitive("Button", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(0f, 1.0f * r, 0f), new Vector3(0.2f * r, 0.02f * r, 0.2f * r), Vector3.zero, false);
+
+        // The data band, with six archive slots that light in turn
+        const float bandBottom = 0.24f, bandHeight = 0.24f;
+        Line(Generated("Data Band", Frustum(0.96f, false), Shade.Charcoal, new Vector3(0f, bandBottom * r, 0f), new Vector3(1.1f * r, bandHeight * r, 1.1f * r), Vector3.zero, true), Frustum(0.96f, false, true));
+        Generated("Band Trim", Torus(0.035f), Shade.Main, new Vector3(0f, (bandBottom + bandHeight) * r, 0f), Vector3.one * (1.06f * r), Vector3.zero, false);
+        Generated("Band Trim", Torus(0.035f), Shade.Main, new Vector3(0f, bandBottom * r, 0f), Vector3.one * (1.105f * r), Vector3.zero, false);
+        float phase = Random.value;
+        for (int i = 0; i < 6; i++)
+        {
+            Quaternion around = Quaternion.Euler(0f, 60f * i, 0f);
+            Vector3 outward = around * Vector3.forward;
+            surface = Surface.Metal;
+            Primitive("Archive Slot", PrimitiveType.Cube, Shade.Dark, outward * (1.09f * r) + Vector3.up * ((bandBottom + bandHeight * 0.5f) * r),
+                new Vector3(0.22f * r, 0.12f * r, 0.03f * r), around.eulerAngles, false);
+            surface = Surface.Glow;
+            glowBoost = 1.1f;
+            Renderer light = Primitive("Archive Light", PrimitiveType.Cube, Shade.Light, outward * (1.105f * r) + Vector3.up * ((bandBottom + bandHeight * 0.5f) * r),
+                new Vector3(0.16f * r, 0.035f * r, 0.02f * r), around.eulerAngles, false);
+            HatMotion.Add(light.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.5f, 0.3f, phase + i / 6f);
+        }
+
+        // Earpiece and reading lens on the right, swung up over the brow
+        surface = Surface.Metal;
+        Primitive("Earpiece", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(1.1f * r, 0.1f * r, 0f), new Vector3(0.36f * r, 0.07f * r, 0.36f * r), new Vector3(0f, 0f, 90f), true);
+        Primitive("Earpiece Cap", PrimitiveType.Cylinder, Shade.Main, new Vector3(1.16f * r, 0.1f * r, 0f), new Vector3(0.26f * r, 0.03f * r, 0.26f * r), new Vector3(0f, 0f, 90f), false);
+        Vector3 lensAt = new Vector3(0.5f * r, 0.66f * r, 0.98f * r);
+        Rod("Lens Arm", Shade.Dark, new Vector3(1.13f * r, 0.16f * r, 0.05f * r), new Vector3(0.96f * r, 0.62f * r, 0.62f * r), 0.035f * r);
+        Rod("Lens Arm", Shade.Dark, new Vector3(0.96f * r, 0.62f * r, 0.62f * r), lensAt + new Vector3(0.14f * r, 0f, -0.04f * r), 0.035f * r);
+        Quaternion lensTurn = Quaternion.LookRotation(new Vector3(0.25f, 0.55f, 1f)) * Quaternion.Euler(90f, 0f, 0f);
+        Generated("Lens Rim", Torus(0.14f), Shade.Main, lensAt, Vector3.one * (0.15f * r), lensTurn.eulerAngles, false);
+        surface = Surface.Glass;
+        Primitive("Lens", PrimitiveType.Cylinder, Shade.Light, lensAt, new Vector3(0.29f * r, 0.008f * r, 0.29f * r), lensTurn.eulerAngles, false);
+
+        // An aerial on the left with a blinking tip
+        surface = Surface.Metal;
+        Primitive("Aerial Base", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(-1.08f * r, 0.12f * r, -0.05f * r), new Vector3(0.24f * r, 0.05f * r, 0.24f * r), new Vector3(0f, 0f, 90f), true);
+        Rod("Aerial", Shade.Dark, new Vector3(-1.1f * r, 0.2f * r, -0.08f * r), new Vector3(-1.2f * r, 1.05f * r, -0.2f * r), 0.025f * r);
+        surface = Surface.Glow;
+        Renderer tip = Primitive("Aerial Tip", PrimitiveType.Sphere, Shade.Light, new Vector3(-1.2f * r, 1.08f * r, -0.2f * r), Vector3.one * (0.07f * r), Vector3.zero, false);
+        HatMotion.Add(tip.gameObject, HatMotion.Kind.Blink, Vector3.up, 0.8f, 0.3f);
+
+        // The recovered archives circling overhead on a holographic ring (none on a ragdoll's hat)
+        if (solid) return;
+        Transform halo = Pivot("Archive Ring", new Vector3(0f, 1.5f * r, 0f), new Vector3(-6f, 0f, 0f));
+        HatMotion.Add(halo.gameObject, HatMotion.Kind.Bob, Vector3.up, 0.4f, 0.04f * r);
+        Transform turn = Pivot("Archive Orbit", Vector3.zero, Vector3.zero, halo);
+        HatMotion.Add(turn.gameObject, HatMotion.Kind.Spin, Vector3.up, 26f);
+        surface = Surface.Glow;
+        glowBoost = 0.7f;
+        Renderer ring = Generated("Holo Ring", Torus(0.05f), Shade.Light, Vector3.zero, Vector3.one * (0.62f * r), Vector3.zero, false, turn);
+        HatMotion.Add(ring.gameObject, HatMotion.Kind.Pulse, Vector3.up, 0.5f, 0.35f);
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * 60f;
+            Quaternion around = Quaternion.Euler(0f, a, 0f);
+            Transform file = Pivot("Archive", around * Vector3.forward * (0.62f * r), around.eulerAngles, turn);
+            HatMotion.Add(file.gameObject, HatMotion.Kind.Bob, Vector3.up, 0.7f, 0.03f * r);
+            surface = Surface.Plastic;
+            Primitive("Cartridge", PrimitiveType.Cube, Shade.Main, Vector3.zero, new Vector3(0.15f * r, 0.2f * r, 0.05f * r), Vector3.zero, false, file);
+            surface = Surface.Metal;
+            Primitive("Cartridge Label", PrimitiveType.Cube, Shade.Dark, new Vector3(0f, 0.04f * r, 0.027f * r), new Vector3(0.11f * r, 0.07f * r, 0.01f * r), Vector3.zero, false, file);
+            surface = Surface.Glow;
+            glowBoost = 1f;
+            Renderer strip = Primitive("Data Strip", PrimitiveType.Cube, Shade.Light, new Vector3(0f, -0.05f * r, 0.027f * r), new Vector3(0.11f * r, 0.02f * r, 0.01f * r), Vector3.zero, false, file);
+            HatMotion.Add(strip.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.5f, 0.3f, phase + i / 6f);
+        }
+    }
+
+    // The Evacuation Commander (extract on Hard or Nightmare): a field officer's peaked cap. A stiff
+    // crown in the player's colour flaring out to a wide flat top with piping, a dark band, a glossy
+    // black peak, a gold chin cord on buttons, a gold winged badge, rank chevrons glowing on the
+    // band's sides, and a comms headset with a boom mic and a strobe that blinks for the dropship
+    private void BuildEvacuationCommander(float r)
+    {
+        const float bandBottom = 0.26f, bandHeight = 0.22f, crownHeight = 0.3f, flare = 1.18f;
+        float crownBottom = bandBottom + bandHeight;
+        float topY = (crownBottom + crownHeight) * r;
+        surface = Surface.Twill;
+        Line(Generated("Band", Frustum(1.02f, false), Shade.Charcoal, new Vector3(0f, bandBottom * r, 0f), new Vector3(1.03f * r, bandHeight * r, 1.03f * r), Vector3.zero, true), Frustum(1.02f, false, true));
+        Line(Generated("Crown", Frustum(flare, false), Shade.Main, new Vector3(0f, crownBottom * r, 0f), new Vector3(1.05f * r, crownHeight * r, 1.05f * r), Vector3.zero, true), Frustum(flare, false, true));
+        Ribs("Crown Seam", Shade.Dark, crownBottom * r, 1.055f * r, flare, crownHeight * r, 8, 0.018f * r);
+        Primitive("Top", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, topY, 0f), new Vector3(2.48f * r, 0.2f * r, 2.44f * r), Vector3.zero, true);
+        Generated("Piping", Torus(0.035f), Shade.Light, new Vector3(0f, topY, 0f), Vector3.one * (1.235f * r), Vector3.zero, false);
+        Generated("Band Edge", Torus(0.03f), Shade.Main, new Vector3(0f, crownBottom * r, 0f), Vector3.one * (1.05f * r), Vector3.zero, false);
+
+        // The glossy peak, on a hinge so it flexes a little as the drone moves
+        surface = Surface.Plastic;
+        Vector3 root = new Vector3(0f, 0.33f * r, 0.91f * r);
+        Transform hinge = Pivot("Peak Hinge", root, new Vector3(6f, 0f, 0f));
+        Vector3 peakScale = new Vector3(1.05f, 1f, 0.9f) * r;
+        Generated("Peak", SportVisor(), Shade.Charcoal, -Vector3.Scale(root / r, peakScale), peakScale, Vector3.zero, true, hinge);
+        if (!solid) HatMotion.Add(hinge.gameObject, HatMotion.Kind.Flex, Vector3.right, 0.8f, 3f);
+
+        // Gold chin cord across the front of the band, on a button each end
+        surface = Surface.Metal;
+        float cordY = (bandBottom + 0.07f) * r;
+        Generated("Chin Cord", Torus(0.035f, 150f), Shade.Gold, new Vector3(0f, cordY, 0f), Vector3.one * (1.06f * r), new Vector3(0f, -15f, 0f), false);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            float a = (90f + 75f * s) * Mathf.Deg2Rad;
+            Primitive("Cord Button", PrimitiveType.Sphere, Shade.Gold, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (1.07f * r) + Vector3.up * cordY, Vector3.one * (0.08f * r), Vector3.zero, false);
+        }
+
+        // The winged badge on the front of the crown
+        float badgeY = (crownBottom + crownHeight * 0.45f) * r;
+        float badgeZ = 1.05f * (1f + (flare - 1f) * 0.45f) * r + 0.02f * r;
+        Primitive("Badge", PrimitiveType.Cylinder, Shade.Gold, new Vector3(0f, badgeY, badgeZ), new Vector3(0.17f * r, 0.02f * r, 0.17f * r), new Vector3(90f, 0f, 0f), false);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            for (int f = 0; f < 3; f++)
+            {
+                Primitive("Wing Feather", PrimitiveType.Sphere, Shade.Gold, new Vector3(s * (0.15f + 0.06f * f) * r, badgeY + (0.03f - 0.025f * f) * r, badgeZ - 0.01f * f * r),
+                    new Vector3((0.16f - 0.03f * f) * r, 0.045f * r, 0.02f * r), new Vector3(0f, -s * (8f + 6f * f), s * (12f + 10f * f)), false);
+            }
+        }
+        surface = Surface.Glow;
+        glowBoost = 1.2f;
+        Renderer star = Primitive("Badge Star", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, badgeY, badgeZ + 0.015f * r), new Vector3(0.09f * r, 0.09f * r, 0.02f * r), Vector3.zero, false);
+        HatMotion.Add(star.gameObject, HatMotion.Kind.Twinkle, Vector3.up, 0.6f, 0.5f);
+
+        // Rank chevrons glowing on each side of the band
+        float phase = Random.value;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                for (int arm = -1; arm <= 1; arm += 2)
+                {
+                    Vector3 at = new Vector3(s * 1.05f * r, (bandBottom + 0.07f + 0.08f * k) * r, (-0.06f + arm * 0.055f) * r);
+                    Renderer chevron = Primitive("Rank Chevron", PrimitiveType.Cube, Shade.Light, at, new Vector3(0.02f * r, 0.03f * r, 0.13f * r), new Vector3(arm * 30f, 0f, 0f), false);
+                    HatMotion.Add(chevron.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.4f, 0.4f, phase + k * 0.15f);
+                }
+            }
+        }
+
+        // The comms headset: an ear cup each side, a boom mic on the left, a strobe on the right
+        surface = Surface.Plastic;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Primitive("Ear Cup", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(s * 1.04f * r, -0.02f * r, 0f), new Vector3(0.42f * r, 0.08f * r, 0.42f * r), new Vector3(0f, 0f, 90f), true);
+            Primitive("Ear Cup Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(s * 1.09f * r, -0.02f * r, 0f), new Vector3(0.3f * r, 0.03f * r, 0.3f * r), new Vector3(0f, 0f, 90f), false);
+        }
+        surface = Surface.Metal;
+        Vector3 bend = new Vector3(-0.98f * r, -0.42f * r, 0.5f * r);
+        Rod("Mic Boom", Shade.Dark, new Vector3(-1.08f * r, -0.08f * r, 0.08f * r), bend, 0.03f * r);
+        Rod("Mic Boom", Shade.Dark, bend, new Vector3(-0.56f * r, -0.62f * r, 0.84f * r), 0.03f * r);
+        surface = Surface.Knit;
+        Primitive("Mic", PrimitiveType.Sphere, Shade.Charcoal, new Vector3(-0.54f * r, -0.63f * r, 0.86f * r), new Vector3(0.11f * r, 0.09f * r, 0.13f * r), Vector3.zero, false);
+        surface = Surface.Metal;
+        Primitive("Strobe Housing", PrimitiveType.Cylinder, Shade.Dark, new Vector3(1.14f * r, 0.2f * r, -0.05f * r), new Vector3(0.09f * r, 0.05f * r, 0.09f * r), Vector3.zero, false);
+        surface = Surface.Glow;
+        glowBoost = 1.6f;
+        Renderer strobe = Primitive("Strobe", PrimitiveType.Sphere, Shade.White, new Vector3(1.14f * r, 0.27f * r, -0.05f * r), new Vector3(0.08f * r, 0.07f * r, 0.08f * r), Vector3.zero, false);
+        HatMotion.Add(strobe.gameObject, HatMotion.Kind.Blink, Vector3.up, 1.2f, 0.12f);
+    }
+
+    // The Nightmare Sentinel (extract on Nightmare): the Sentinel's own helm. A dark hammered skull
+    // with a crest in the player's colour, tall swept fins either side edged in glow, a visor slit
+    // across the brow that a scan light sweeps along, a cracked core in the forehead pulsing with
+    // corruption, and a bent, snapped antenna whose tip blinks
+    private void BuildNightmareSentinel(float r)
+    {
+        Vector3 skull = new Vector3(1.1f * r, 1.12f * r, 1.1f * r);
+        surface = Surface.Hammered;
+        Crown(skull, Shade.Charcoal);
+        surface = Surface.Metal;
+        Generated("Rim", Torus(0.08f), Shade.Main, new Vector3(0f, 0.03f * r, 0f), Vector3.one * (1.1f * r), Vector3.zero, false);
+        Primitive("Crest", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, 1.06f * r, -0.1f * r), new Vector3(0.09f * r, 0.42f * r, 1.6f * r), new Vector3(-8f, 0f, 0f), true);
+        for (int i = 0; i < 3; i++)
+        {
+            Generated("Crest Spine", Frustum(0.1f, false), Shade.Charcoal, new Vector3(0f, (1.12f - 0.08f * i) * r, (-0.15f - 0.3f * i) * r),
+                new Vector3(0.05f * r, (0.34f - 0.07f * i) * r, 0.12f * r), new Vector3(-40f - 10f * i, 0f, 0f), false);
+        }
+
+        // Swept fins, a tall one and a short one each side, each edged with a strip of glow
+        float phase = Random.value;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            for (int f = 0; f < 2; f++)
+            {
+                float height = (f == 0 ? 1.0f : 0.62f) * r, depth = (f == 0 ? 0.36f : 0.26f) * r;
+                const float taper = 0.12f;
+                Transform fin = Pivot("Fin", new Vector3(s * (0.92f - 0.06f * f) * r, (0.38f - 0.08f * f) * r, (-0.08f - 0.36f * f) * r),
+                    new Vector3(-28f - 8f * f, 0f, -s * (22f + 6f * f)));
+                surface = Surface.Metal;
+                Generated("Fin", Frustum(taper, false), Shade.Main, Vector3.zero, new Vector3(0.06f * r, height, depth), Vector3.zero, f == 0, fin);
+                Vector3 edge = new Vector3(0f, height, depth * taper - depth);
+                surface = Surface.Glow;
+                glowBoost = 1.1f;
+                Renderer strip = Primitive("Fin Edge", PrimitiveType.Cube, Shade.Light, new Vector3(0f, height * 0.5f, depth * (1f + taper) * 0.5f),
+                    new Vector3(0.075f * r, edge.magnitude * 0.9f, 0.022f * r), Quaternion.FromToRotation(Vector3.up, edge).eulerAngles, false, fin);
+                HatMotion.Add(strip.gameObject, HatMotion.Kind.Pulse, Vector3.up, 0.6f, 0.4f, phase + f * 0.3f);
+            }
+        }
+
+        // The visor slit across the brow, with a scan light sweeping along it
+        surface = Surface.Metal;
+        const float slitY = 0.5f;
+        float slitRadius = 1.1f * Mathf.Sqrt(1f - slitY * slitY / (1.12f * 1.12f)) * r + 0.02f * r;
+        Generated("Visor Slit", Torus(0.1f, 130f), Shade.Dark, new Vector3(0f, slitY * r, 0f), new Vector3(slitRadius, 0.55f * r, slitRadius), new Vector3(0f, -25f, 0f), false);
+        surface = Surface.Glow;
+        glowBoost = 1.4f;
+        const int lights = 9;
+        for (int i = 0; i < lights; i++)
+        {
+            float a = Mathf.Lerp(35f, 145f, i / (lights - 1f));
+            Vector3 outward = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), 0f, Mathf.Sin(a * Mathf.Deg2Rad));
+            Renderer scan = Primitive("Scan Light", PrimitiveType.Cube, Shade.Light, outward * (slitRadius + 0.03f * r) + Vector3.up * (slitY * r),
+                new Vector3(0.09f * r, 0.03f * r, 0.02f * r), Quaternion.LookRotation(outward).eulerAngles, false);
+            HatMotion.Add(scan.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.55f, 0.18f, phase + i * 0.05f);
+        }
+
+        // The cracked core in the forehead, in a ring, with corruption cracks running from it
+        surface = Surface.Metal;
+        Vector3 coreAt = new Vector3(0f, 0.76f * r, 0.86f * r);
+        Quaternion facing = Quaternion.LookRotation(coreAt.normalized) * Quaternion.Euler(90f, 0f, 0f);
+        Generated("Core Ring", Torus(0.3f), Shade.Main, coreAt, Vector3.one * (0.13f * r), facing.eulerAngles, false);
+        surface = Surface.Glow;
+        glowBoost = 1.5f;
+        Renderer core = Primitive("Core", PrimitiveType.Sphere, Shade.Light, coreAt + coreAt.normalized * (0.02f * r), new Vector3(0.16f * r, 0.16f * r, 0.08f * r), Quaternion.LookRotation(coreAt.normalized).eulerAngles, false);
+        HatMotion.Add(core.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1f, 0.5f);
+        glowBoost = 0.9f;
+        Vector3[] cracks = { new Vector3(0.45f, 0.9f, 0.62f), new Vector3(-0.5f, 0.85f, 0.6f), new Vector3(0.1f, 1.05f, 0.25f) };
+        for (int i = 0; i < cracks.Length; i++)
+        {
+            Vector3 end = Vector3.Scale(cracks[i].normalized, skull) * 1.01f;
+            Vector3 start = coreAt + (end - coreAt).normalized * (0.12f * r);
+            Vector3 mid = Vector3.Scale(((start + end) * 0.5f).normalized, skull) * 1.012f;
+            Renderer crack = Rod("Corruption Crack", Shade.Light, start, mid, 0.022f * r);
+            HatMotion.Add(crack.gameObject, HatMotion.Kind.Flicker, Vector3.up, 4f + i, 0.3f);
+            crack = Rod("Corruption Crack", Shade.Light, mid, end, 0.016f * r);
+            HatMotion.Add(crack.gameObject, HatMotion.Kind.Flicker, Vector3.up, 5f + i, 0.3f);
+        }
+
+        // The antenna: up from behind the left fin, bent over and snapped, its tip still blinking
+        surface = Surface.Metal;
+        Vector3 a0 = new Vector3(-0.5f * r, 0.95f * r, -0.5f * r), a1 = new Vector3(-0.58f * r, 1.5f * r, -0.62f * r), a2 = new Vector3(-0.86f * r, 1.62f * r, -0.5f * r);
+        Primitive("Antenna Base", PrimitiveType.Cylinder, Shade.Main, a0, new Vector3(0.1f * r, 0.04f * r, 0.1f * r), Quaternion.FromToRotation(Vector3.up, a0.normalized).eulerAngles, false);
+        Rod("Antenna", Shade.Dark, a0, a1, 0.035f * r);
+        Primitive("Antenna Kink", PrimitiveType.Sphere, Shade.Dark, a1, Vector3.one * (0.045f * r), Vector3.zero, false);
+        Rod("Antenna", Shade.Dark, a1, a2, 0.028f * r);
+        surface = Surface.Glow;
+        glowBoost = 1.5f;
+        Renderer tip = Primitive("Antenna Tip", PrimitiveType.Sphere, Shade.Light, a2, Vector3.one * (0.06f * r), Vector3.zero, false);
+        HatMotion.Add(tip.gameObject, HatMotion.Kind.Blink, Vector3.up, 1.4f, 0.2f);
+    }
+
+    // Patient Zero's crown (Operation: Patient Zero), torn off the boss: a cracked hammered band
+    // trimmed in the player's colour over a dark felt cap, seven crooked shards bent out of true (one
+    // snapped short, its end still burning), corruption veins flickering up them, a core gem held in
+    // claws at the front, and splinters circling slowly overhead
+    private void BuildPatientZeroCrown(float r)
+    {
+        const float bottom = 0.28f, height = 0.32f, radius = 0.98f, flare = 1.05f;
+        float top = (bottom + height) * r;
+        surface = Surface.Felt;
+        Generated("Cap", Dome(), Shade.Dark, new Vector3(0f, bottom * r, 0f), new Vector3(0.94f * r, 0.8f * r, 0.94f * r), Vector3.zero, false);
+        surface = Surface.Hammered;
+        Line(Generated("Band", Frustum(flare, false), Shade.Charcoal, new Vector3(0f, bottom * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true), Frustum(flare, false, true));
+        surface = Surface.Metal;
+        Generated("Lower Rim", Torus(0.06f), Shade.Main, new Vector3(0f, bottom * r, 0f), Vector3.one * (radius * 1.01f * r), Vector3.zero, false);
+        Generated("Upper Rim", Torus(0.05f), Shade.Main, new Vector3(0f, top, 0f), Vector3.one * (radius * flare * 1.01f * r), Vector3.zero, false);
+
+        // Cracks across the band, the corruption glowing through
+        surface = Surface.Glow;
+        glowBoost = 0.8f;
+        for (int i = 0; i < 5; i++)
+        {
+            Quaternion around = Quaternion.Euler(0f, 72f * i + 20f, 0f);
+            Vector3 at = around * Vector3.forward * (radius * 1.04f * r) + Vector3.up * ((bottom + height * (0.4f + 0.12f * (i % 2))) * r);
+            Renderer crack = Primitive("Band Crack", PrimitiveType.Cube, Shade.Light, at, new Vector3(0.022f * r, height * 0.75f * r, 0.015f * r),
+                (around * Quaternion.Euler(0f, 0f, i % 2 == 0 ? 24f : -18f)).eulerAngles, false);
+            HatMotion.Add(crack.gameObject, HatMotion.Kind.Flicker, Vector3.up, 5f + i, 0.3f);
+        }
+
+        // Seven crooked shards, each bent its own way; one snapped short
+        float[] tall = { 0.72f, 0.42f, 0.6f, 0.22f, 0.8f, 0.38f, 0.54f };
+        for (int i = 0; i < tall.Length; i++)
+        {
+            Quaternion around = Quaternion.Euler(0f, 360f * i / tall.Length + (i % 2 == 0 ? 7f : -8f), 0f);
+            Vector3 outward = around * Vector3.forward, sideways = around * Vector3.right;
+            float bend = (i % 3 - 1) * 0.35f, length = tall[i] * r;
+            Vector3 root = outward * (radius * flare * 0.98f * r) + Vector3.up * (top - 0.04f * r);
+            Vector3 rise = (Vector3.up + outward * 0.35f).normalized;
+            if (i == 3)
+            {
+                surface = Surface.Hammered;
+                Generated("Snapped Shard", Frustum(0.6f, true), Shade.Charcoal, root, new Vector3(0.1f * r, length, 0.1f * r), Quaternion.FromToRotation(Vector3.up, rise).eulerAngles, true);
+                surface = Surface.Glow;
+                glowBoost = 1.4f;
+                Renderer ember = Primitive("Burning End", PrimitiveType.Sphere, Shade.Light, root + rise * (length + 0.005f * r), new Vector3(0.11f * r, 0.035f * r, 0.11f * r), Quaternion.FromToRotation(Vector3.up, rise).eulerAngles, false);
+                HatMotion.Add(ember.gameObject, HatMotion.Kind.Pulse, Vector3.up, 2.2f, 0.6f);
+                continue;
+            }
+            Vector3[] ways = { rise, Vector3.up + outward * 0.15f + sideways * bend, Vector3.up * 0.8f + outward * 0.3f - sideways * bend * 0.6f };
+            float[] lengths = { length * 0.45f, length * 0.33f, length * 0.32f };
+            surface = Surface.Hammered;
+            Horn("Shard", root, ways, lengths, 0.1f * r, Shade.Charcoal, true);
+            surface = Surface.Glow;
+            glowBoost = 0.9f;
+            Renderer vein = Primitive("Vein", PrimitiveType.Cube, Shade.Light, root + rise * (lengths[0] * 0.5f) + outward * (0.07f * r),
+                new Vector3(0.022f * r, lengths[0] * 0.85f, 0.015f * r), Quaternion.LookRotation(Vector3.ProjectOnPlane(outward, rise), rise).eulerAngles, false);
+            HatMotion.Add(vein.gameObject, HatMotion.Kind.Flicker, Vector3.up, 4f + i, 0.35f);
+        }
+
+        // The core gem at the front, held in two claws
+        Vector3 front = Vector3.forward * (radius * 1.07f * r) + Vector3.up * ((bottom + height * 0.5f) * r);
+        surface = Surface.Metal;
+        Primitive("Setting", PrimitiveType.Cylinder, Shade.Main, front - Vector3.forward * (0.015f * r), new Vector3(0.26f * r, 0.02f * r, 0.3f * r), new Vector3(90f, 0f, 0f), false);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Horn("Claw", front + new Vector3(0.13f * s * r, -0.12f * r, 0f), new[] { new Vector3(-0.15f * s, 1f, 0.45f), new Vector3(-0.9f * s, 0.5f, 0.2f) },
+                new[] { 0.14f * r, 0.08f * r }, 0.035f * r, Shade.Main, false);
+        }
+        surface = Surface.Glow;
+        glowBoost = 1.5f;
+        Renderer core = Primitive("Core", PrimitiveType.Sphere, Shade.Light, front + Vector3.forward * (0.02f * r), new Vector3(0.19f * r, 0.23f * r, 0.1f * r), Vector3.zero, false);
+        HatMotion.Add(core.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1.1f, 0.5f);
+
+        // Splinters circling overhead (none on a ragdoll's hat)
+        if (solid) return;
+        Transform orbit = Pivot("Splinters", new Vector3(0f, top + 0.78f * r, 0f));
+        HatMotion.Add(orbit.gameObject, HatMotion.Kind.Spin, Vector3.up, -20f);
+        for (int i = 0; i < 5; i++)
+        {
+            float a = i * 72f * Mathf.Deg2Rad;
+            Transform splinter = Pivot("Splinter", new Vector3(Mathf.Cos(a), 0.15f * Mathf.Sin(a * 2f), Mathf.Sin(a)) * (0.42f * r), Vector3.zero, orbit);
+            HatMotion.Add(splinter.gameObject, HatMotion.Kind.Bob, Vector3.up, 0.6f, 0.04f * r);
+            surface = Surface.Hammered;
+            Primitive("Splinter", PrimitiveType.Cube, Shade.Charcoal, Vector3.zero, new Vector3(0.05f * r, 0.15f * r, 0.035f * r), new Vector3(25f * i, 40f * i, 30f), false, splinter);
+            surface = Surface.Glow;
+            glowBoost = 1.2f;
+            Renderer glint = Primitive("Splinter Glow", PrimitiveType.Sphere, Shade.Light, Vector3.up * (0.08f * r), Vector3.one * (0.035f * r), Vector3.zero, false, splinter);
+            HatMotion.Add(glint.gameObject, HatMotion.Kind.Twinkle, Vector3.up, 1.2f, 0.7f);
+        }
+    }
+
+    // A rod (a thin cylinder) from one point to another, thickness across
+    private Renderer Rod(string name, Shade shade, Vector3 from, Vector3 to, float thickness, bool collide = false, Transform parent = null)
+    {
+        Vector3 way = to - from;
+        return Primitive(name, PrimitiveType.Cylinder, shade, (from + to) * 0.5f, new Vector3(thickness, way.magnitude * 0.5f, thickness),
+            Quaternion.FromToRotation(Vector3.up, way).eulerAngles, collide, parent);
+    }
+
     // A royal crown: a velvet cap bulging up inside a tall metal band with a rolled rim at the top
     // and bottom and square gems round it, and flat points splaying out from its top edge: broad
     // blades with an oval gem and a three-lobed tip, between tall thin spikes
-    // Patient Zero's crown (exclusive: Operation: Patient Zero): a cracked charcoal band with jagged,
-    // uneven spikes, corruption flickering up their faces and a core gem pulsing at the front
-    private void BuildFacilityReward(float r, int kind)
-    {
-        surface = Surface.Metal;
-        Generated("Armored band", Frustum(0.91f, false), Shade.Charcoal, Vector3.up * (0.3f * r), new Vector3(r, 0.34f * r, r), Vector3.zero, true);
-        Generated("Trim", Torus(0.045f), Shade.Light, Vector3.up * (0.65f * r), Vector3.one * r, Vector3.zero, false);
-        if (kind == 0)
-        {
-            for (int i = -1; i <= 1; i++)
-            {
-                surface = Surface.Metal;
-                Primitive("Archive cartridge", PrimitiveType.Cube, Shade.Dark, new Vector3(i * 0.37f, 0.77f, 0f) * r, new Vector3(0.28f, 0.25f, 0.7f) * r, Vector3.zero, false);
-                surface = Surface.Glow;
-                Primitive("Data strip", PrimitiveType.Cube, Shade.Light, new Vector3(i * 0.37f, 0.91f, 0f) * r, new Vector3(0.15f, 0.035f, 0.52f) * r, Vector3.zero, false);
-            }
-        }
-        else if (kind == 1)
-        {
-            surface = Surface.Metal;
-            Primitive("Command visor", PrimitiveType.Cube, Shade.Dark, new Vector3(0f, 0.48f, 0.98f) * r, new Vector3(1.15f, 0.13f, 0.55f) * r, Vector3.zero, false);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Primitive("Flight fin", PrimitiveType.Cube, Shade.Dark, new Vector3(side * 0.76f, 0.75f, -0.25f) * r, new Vector3(0.12f, 0.45f, 0.75f) * r, new Vector3(-18f, 0f, -side * 15f), false);
-                surface = Surface.Glow;
-                Primitive("Rank stripe", PrimitiveType.Cube, Shade.Light, new Vector3(side * 0.36f, 0.54f, 1.2f) * r, new Vector3(0.23f, 0.05f, 0.05f) * r, Vector3.zero, false);
-                surface = Surface.Metal;
-            }
-        }
-        else
-        {
-            for (int i = 0; i < 6; i++)
-            {
-                float angle = i * 60f;
-                Quaternion turn = Quaternion.Euler(0f, angle, 0f);
-                Vector3 at = turn * Vector3.forward * (0.83f * r) + Vector3.up * (0.67f * r);
-                surface = Surface.Metal;
-                Generated("Sentinel blade", Frustum(0.08f, false), Shade.Charcoal, at, new Vector3(0.2f, 0.55f, 0.13f) * r, (turn * Quaternion.Euler(18f, 0f, 0f)).eulerAngles, true);
-            }
-            surface = Surface.Glow; glowBoost = 1.2f;
-            Renderer gem = Primitive("Sentinel core", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.68f, 0.93f) * r, new Vector3(0.32f, 0.25f, 0.12f) * r, Vector3.zero, false);
-            HatMotion.Add(gem.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1f, 0.25f);
-        }
-    }
-
-    private void BuildPatientZeroCrown(float r)
-    {
-        const float bottom = 0.3f, height = 0.3f, radius = 0.98f;
-        surface = Surface.Metal;
-        Generated("Band", Frustum(1.04f, false), Shade.Charcoal, new Vector3(0f, bottom * r, 0f), new Vector3(radius * r, height * r, radius * r), Vector3.zero, true);
-        Generated("Rim", Torus(0.05f), Shade.Dark, new Vector3(0f, (bottom + height) * r, 0f), Vector3.one * (radius * 1.04f * r), Vector3.zero, false);
-        float[] tall = { 0.62f, 0.34f, 0.5f, 0.26f, 0.7f, 0.3f, 0.46f };
-        for (int i = 0; i < tall.Length; i++)
-        {
-            float angle = 360f * i / tall.Length + (i % 2 == 0 ? 6f : -9f);
-            Quaternion around = Quaternion.Euler(0f, angle, 0f);
-            Quaternion tilt = around * Quaternion.Euler(10f + 6f * (i % 3), 0f, i % 2 == 0 ? 7f : -11f);
-            Vector3 basePoint = around * Vector3.forward * (radius * 1.02f * r) + Vector3.up * ((bottom + height - 0.03f) * r);
-            surface = Surface.Metal;
-            Generated("Spike", Frustum(0.12f, false), Shade.Charcoal, basePoint, new Vector3(0.13f * r, tall[i] * r, 0.08f * r), tilt.eulerAngles, true);
-            surface = Surface.Glow;
-            glowBoost = 0.9f;
-            Vector3 up = tilt * Vector3.up, front = tilt * Vector3.forward;
-            Renderer crack = Primitive("Crack", PrimitiveType.Cube, Shade.Light, basePoint + up * (tall[i] * 0.35f * r) + front * (0.045f * r),
-                new Vector3(0.025f * r, tall[i] * 0.5f * r, 0.02f * r), tilt.eulerAngles, false);
-            HatMotion.Add(crack.gameObject, HatMotion.Kind.Flicker, Vector3.up, 4f + i, 0.35f);
-        }
-        surface = Surface.Glow;
-        glowBoost = 1.4f;
-        Renderer core = Primitive("Core", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, (bottom + height * 0.5f) * r, radius * 1.04f * r),
-            new Vector3(0.2f * r, 0.2f * r, 0.1f * r), Vector3.zero, false);
-        HatMotion.Add(core.gameObject, HatMotion.Kind.Pulse, Vector3.up, 1.1f, 0.5f);
-    }
-
     private void BuildCrown(float r)
     {
         const float bottom = 0.3f, height = 0.38f, radius = 0.98f, flare = 1.03f;

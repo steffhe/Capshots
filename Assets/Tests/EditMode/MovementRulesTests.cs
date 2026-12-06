@@ -28,6 +28,33 @@ public class MovementRulesTests
     }
 
     [Test]
+    public void StepApart_MovesItsShareOutOfAnOverlap()
+    {
+        Vector2 step = MovementRules.StepApart(new Vector3(0.4f, 0.5f, 0f), new Vector3(0.4f, 1.5f, 0f), 0.5f,
+            Vector3.up * 0.5f, Vector3.up * 1.5f, 0.5f, 0.5f, true);
+        Assert.AreEqual(0.3f, step.x, 1e-5f);
+        Assert.AreEqual(0f, step.y, 1e-5f);
+    }
+
+    [Test]
+    public void StepApart_LeavesSeparateOrStackedBodiesAlone()
+    {
+        Assert.AreEqual(Vector2.zero, MovementRules.StepApart(Vector3.right * 1.2f, new Vector3(1.2f, 1f, 0f), 0.5f,
+            Vector3.zero, Vector3.up, 0.5f, 0.5f, true));
+        Assert.AreEqual(Vector2.zero, MovementRules.StepApart(Vector3.up * 3f, Vector3.up * 4f, 0.5f,
+            Vector3.zero, Vector3.up, 0.5f, 0.5f, true));
+    }
+
+    [Test]
+    public void StepApart_BodiesInTheSameSpotPartOppositeWays()
+    {
+        Vector2 lower = MovementRules.StepApart(Vector3.zero, Vector3.up, 0.5f, Vector3.zero, Vector3.up, 0.5f, 0.5f, true);
+        Vector2 higher = MovementRules.StepApart(Vector3.zero, Vector3.up, 0.5f, Vector3.zero, Vector3.up, 0.5f, 0.5f, false);
+        Assert.AreEqual(0.5f, lower.x, 1e-5f);
+        Assert.AreEqual(-0.5f, higher.x, 1e-5f);
+    }
+
+    [Test]
     public void Ground_ReachesWalkingSpeedInAFewTicks()
     {
         int ticks = TicksUntil(v => MovementRules.GroundStep(v, Vector2.up, Walk, Walk, Tuning, Dt), Vector2.zero, v => v.y >= Walk - 1e-4f);

@@ -484,6 +484,7 @@ public partial class Manager
         var receipt = records.Receipt(ContainmentRunId);
         bool archive = records.ArchiveCapEarned, crown = records.PatientZeroCrownEarned;
         bool hard = records.EvacuationCapEarned, nightmare = records.NightmareCapEarned;
+        bool infectedFace = records.InfectedFaceEarned;
         bool changed = false;
         if (!receipt.journalMetadata && !receipt.finished)
         {
@@ -530,6 +531,14 @@ public partial class Manager
         if (!crown && records.PatientZeroCrownEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.PatientZeroCrown), 3);
         if (!hard && records.EvacuationCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.EvacuationCap), 3);
         if (!nightmare && records.NightmareCapEarned) FeedbackUI.Callout("EXCLUSIVE CAP UNLOCKED", Hats.Name(Hats.NightmareCap), 3);
+        AnnounceInfectedFace(infectedFace);
+    }
+
+    // Your first Outbreak victory unlocks the Infected face
+    private void AnnounceInfectedFace(bool earnedBefore)
+    {
+        if (!earnedBefore && Profile.outbreak.InfectedFaceEarned)
+            FeedbackUI.Callout("EXCLUSIVE FACE UNLOCKED", Faces.Name(Faces.Infected), 3);
     }
 
     private void RecordCoopRun()
@@ -538,10 +547,12 @@ public partial class Manager
         recordedCoopRun = true;
         if (FacilityBalanceEnabled) { ReconcileContainmentRewards(true); return; }
         bool victory = OutbreakPhase == CoopPhase.Victory;
+        bool infectedFace = Profile.outbreak.InfectedFaceEarned;
         if (victory) RecordCoopWave(ContainmentClearedWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
 
         Data.SaveProfile(Launcher.myProfile);
+        AnnounceInfectedFace(infectedFace);
     }
 
     #endregion

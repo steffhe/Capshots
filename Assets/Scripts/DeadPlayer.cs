@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // A dead player's body, tumbling around under physics for a few seconds.
@@ -5,7 +6,9 @@ using UnityEngine;
 // locally, so nothing is synced over the network and the body never gets pulled back to where the
 // player died. On death the head comes off and flies separately, harder on a headshot, which also
 // knocks the cap off the head; the broken neck, on the body and on the head, sparks as it shorts out
-// (NeckSparks). Outbreak's quest finale plays Patient Zero's body in slow motion (PlaySlowMotion).
+// (NeckSparks). Outbreak's infected leave the same body in their own shape and armour
+// (DressAsInfected, from InfectedDrone.RPC_Death). Outbreak's quest finale plays Patient Zero's body
+// in slow motion (PlaySlowMotion).
 public class DeadPlayer : MonoBehaviour
 {
     // For Launch: a head with no hat (in Cap Grab the cap has dropped as a pickup instead)
@@ -42,7 +45,7 @@ public class DeadPlayer : MonoBehaviour
 
     // Makes the body and head look like the player's drone, switched off (eyes shut, lights out).
     // Call before Launch, which takes the head off.
-    public void Dress(Color accent, bool teamMode)
+    public DroneBody Dress(Color accent, bool teamMode)
     {
         SphereCollider headCollider = GetComponentInChildren<SphereCollider>();
         CapsuleCollider bodyCollider = GetComponentInChildren<CapsuleCollider>();
@@ -53,9 +56,79 @@ public class DeadPlayer : MonoBehaviour
             foreach (MeshFilter filter in GetComponentsInChildren<MeshFilter>())
                 if (headCollider == null || filter.transform != headCollider.transform) { bodyMesh = filter; break; }
         }
-        if (bodyMesh == null) return;
-        DroneBody.Dress(bodyMesh.transform, headCollider != null ? headCollider.transform : null, accent, teamMode, true);
+        if (bodyMesh == null) return null;
+        return DroneBody.Dress(bodyMesh.transform, headCollider != null ? headCollider.transform : null, accent, teamMode, true);
     }
+
+    // Outbreak's infected, instead of Dress (before Launch): the body and head (and their colliders)
+    // take the infected's own shell and head size and pose, dressed as a switched-off corrupted drone,
+    // and wear still copies of its other parts: bodyParts (armour, plates, wounds, cables) on the body,
+    // headParts (visor damage, head armour) on the head.
+    public void DressAsInfected(Transform shell, Transform headVisual, IEnumerable<Transform> bodyParts,
+        IEnumerable<Transform> headParts, Color accent)
+    {
+        SphereCollider headCollider = GetComponentInChildren<SphereCollider>();
+        CapsuleCollider bodyCollider = GetComponentInChildren<CapsuleCollider>();
+        if (bodyCollider != null && shell != null) MatchPose(bodyCollider.transform, shell);
+        if (headCollider != null && headVisual != null) MatchPose(headCollider.transform, headVisual);
+        DroneBody drone = Dress(accent, true);
+        if (drone != null) drone.SetColor(accent, true, true);
+        if (bodyParts != null)
+            foreach (Transform part in bodyParts) CopyVisuals(part, transform);
+        if (headParts != null && headCollider != null)
+            foreach (Transform part in headParts) CopyVisuals(part, headCollider.transform);
+    }
+
+    private static void MatchPose(Transform target, Transform source)
+    {
+        target.SetPositionAndRotation(source.position, source.rotation);
+        Vector3 parentScale = target.parent != null ? target.parent.lossyScale : Vector3.one;
+        Vector3 scale = source.lossyScale;
+        target.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
+    }
+
+    // Still copies (mesh and look only, no scripts or colliders) of the visible meshes under source,
+    // in the same place, parented to parent
+    private static void CopyVisuals(Transform source, Transform parent)
+    {
+        if (source == null) return;
+        MaterialPropertyBlock block = null;
+        foreach (MeshRenderer renderer in source.GetComponentsInChildren<MeshRenderer>())
+        {
+            MeshFilter filter = renderer.GetComponent<MeshFilter>();
+            if (!renderer.enabled || filter == null || filter.sharedMesh == null) continue;
+            var copy = new GameObject(renderer.name, typeof(MeshFilter), typeof(MeshRenderer));
+            Transform t = copy.transform;
+            t.SetPositionAndRotation(renderer.transform.position, renderer.transform.rotation);
+            t.localScale = renderer.transform.lossyScale;
+            t.SetParent(parent, true);
+            copy.GetComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            MeshRenderer look = copy.GetComponent<MeshRenderer>();
+            look.sharedMaterials = renderer.sharedMaterials;
+            look.shadowCastingMode = renderer.shadowCastingMode;
+            look.receiveShadows = renderer.receiveShadows;
+            bool glow = renderer.sharedMaterial == DroneBody.GlowMaterial;
+            if (!renderer.HasPropertyBlock() && !glow) continue;
+            if (block == null) block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            if (glow)
+            {
+                // Lights out: the corruption only smoulders on the dead body
+                Color lit = block.HasColor(BaseColorId) ? block.GetColor(BaseColorId)
+                    : renderer.sharedMaterial.HasProperty(BaseColorId) ? renderer.sharedMaterial.GetColor(BaseColorId) : Color.white;
+                block.SetColor(BaseColorId, Color.Lerp(lit, Color.black, 0.6f));
+                block.SetColor(ColorId, Color.Lerp(lit, Color.black, 0.6f));
+                block.SetColor(EmissionColorId, lit * DeadGlow);
+            }
+            look.SetPropertyBlock(block);
+        }
+    }
+
+    // How brightly a dead infected's corruption still glows, of its full colour
+    private const float DeadGlow = 0.25f;
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     // Sets the ragdoll going.
     // velocity: the player's movement at death. hitDirection: the killing bullet's direction.

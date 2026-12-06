@@ -138,20 +138,18 @@ public static class GameSettings
         }
     }
 
-    // Whether this profile has earned the exclusive hats (Containment 09's main quest)
-    public static bool ExclusiveHatsEarned => Launcher.myProfile.outbreak != null && Launcher.myProfile.outbreak.PatientZeroCrownEarned;
-
     // The main menu's player model, or your drone in a match, puts the new hat on at once
     public static event System.Action HatChanged;
 
     // The face shown on the drone's screen (see Faces), saved in the profile. Reads as the classic
-    // face while the one picked is still locked; setting a locked face is ignored.
+    // face while the one picked is still locked (or, if exclusive, not earned yet); setting a locked
+    // face is ignored.
     public static int Face
     {
-        get => Faces.Wearable(Launcher.myProfile.face, Launcher.myProfile.level);
+        get => Faces.Wearable(Launcher.myProfile.face, Launcher.myProfile.level, Faces.Earned(Launcher.myProfile.face, Launcher.myProfile.outbreak));
         set
         {
-            if (!Faces.IsUnlocked(value, Launcher.myProfile.level) || value == Launcher.myProfile.face) return;
+            if (!Faces.IsUnlocked(value, Launcher.myProfile.level, Faces.Earned(value, Launcher.myProfile.outbreak)) || value == Launcher.myProfile.face) return;
             Launcher.myProfile.face = value;
             Data.SaveProfile(Launcher.myProfile);
             FaceChanged?.Invoke();
@@ -171,8 +169,47 @@ public static class GameSettings
         set { SetInt(HatsSeenLevelKey, value); PlayerPrefs.Save(); }
     }
 
-    // (Faces unlock with levels too, so a new face counts as well)
-    public static bool HasNewHats => Hats.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level) || Faces.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level);
+    // (Faces unlock with levels too, so a new face counts as well, and so do earned exclusives)
+    public static bool HasNewHats => Hats.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level)
+        || Faces.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level) || AnyNewExclusive;
+
+    // The exclusive hats and faces (earned, not levelled: Hats.Earned, Faces.Earned) already looked at
+    // in Customize, saved as ",h37,f19," entries. An earned one not listed is new (the same NEW badges
+    // as a levelled unlock). Read once into a set, as HasNewHats is read every frame.
+    private const string SeenExclusivesKey = "cosmetics.seenExclusives";
+    private static System.Collections.Generic.HashSet<string> seenExclusives;
+    private static System.Collections.Generic.HashSet<string> SeenExclusives =>
+        seenExclusives ??= new System.Collections.Generic.HashSet<string>(PlayerPrefs.GetString(SeenExclusivesKey, "").Split(','));
+    private static readonly string[] hatKeys = new string[Hats.Count], faceKeys = new string[Faces.Count];
+    private static string HatKey(int hat) => hatKeys[hat] ??= "h" + hat;
+    private static string FaceKey(int face) => faceKeys[face] ??= "f" + face;
+
+    public static bool IsNewExclusiveHat(int hat) =>
+        Hats.IsExclusive(hat) && Hats.Earned(hat, Launcher.myProfile.outbreak) && !SeenExclusives.Contains(HatKey(hat));
+
+    public static bool IsNewExclusiveFace(int face) =>
+        Faces.IsExclusive(face) && Faces.Earned(face, Launcher.myProfile.outbreak) && !SeenExclusives.Contains(FaceKey(face));
+
+    private static bool AnyNewExclusive
+    {
+        get
+        {
+            for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) return true;
+            for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) return true;
+            return false;
+        }
+    }
+
+    // Customize has been opened: every earned exclusive has now been seen
+    public static void MarkExclusivesSeen()
+    {
+        bool changed = false;
+        for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) changed |= SeenExclusives.Add(HatKey(i));
+        for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) changed |= SeenExclusives.Add(FaceKey(i));
+        if (!changed) return;
+        PlayerPrefs.SetString(SeenExclusivesKey, "," + string.Join(",", SeenExclusives) + ",");
+        PlayerPrefs.Save();
+    }
 
     // The master volume, over both the sound effects and the music
     public static float Volume

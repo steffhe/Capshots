@@ -40,4 +40,16 @@ public class FacesTests
     {
         for (int i = 0; i < Faces.BotFaceCount; i++) Assert.IsTrue(Faces.IsUnlocked(i, 9), Faces.Name(i));
     }
+
+    [Test]
+    public void InfectedFace_IsEarnedByAnOutbreakVictory_NotByLevel()
+    {
+        Assert.IsTrue(Faces.IsExclusive(Faces.Infected));
+        Assert.IsFalse(Faces.IsUnlocked(Faces.Infected, 1000));
+        Assert.AreEqual(Faces.Classic, Faces.Wearable(Faces.Infected, 1000));
+        Assert.IsFalse(Faces.Earned(Faces.Infected, new OutbreakRecords()));
+        Assert.IsTrue(Faces.Earned(Faces.Infected, new OutbreakRecords { victories = 1 }));
+        Assert.AreEqual(Faces.Infected, Faces.Wearable(Faces.Infected, 0, true));
+        Assert.IsFalse(Faces.AnyUnlockedBetween(40, int.MaxValue - 1));
+    }
 }

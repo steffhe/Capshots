@@ -190,7 +190,10 @@ public class MenuBattle : MonoBehaviour
         DestroyImmediate(head.GetComponent<Collider>());
 
         // Each with a face of its own, as in a match
-        bot.drone = DroneBody.Dress(body, head, bot.color, false, false, Random.Range(0, Faces.Count));
+        // Any face but an exclusive one (those are earned, not shown off by menu bots)
+        int face;
+        do face = Random.Range(0, Faces.Count); while (Faces.IsExclusive(face));
+        bot.drone = DroneBody.Dress(body, head, bot.color, false, false, face);
         PlayerCap.Attach(head, bot.color, false, Random.Range(0, Hats.BotHatCount));
 
         bot.holder = new GameObject("Weapon").transform;

@@ -945,7 +945,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         else velocity.y += Physics.gravity.y * dt;
 
         Vector3 before = transform.position;
-        controller.Move(velocity * dt);
+        controller.Move(velocity * dt + StepApart());
         CollisionFlags flags = controller.collisionFlags;
         Vector3 moved = transform.position - before;
 
@@ -1059,7 +1059,8 @@ public class Player : NetworkBehaviour, IDamageTarget
 
     // Players fly through each other instead of blocking: no blocking doorways, and no disagreement
     // between a client (which sees the others slightly in the past) and the host about who bumped whom.
-    // Shots still hit, as they use hitboxes. Only player bodies are on these layers.
+    // They still don't stay inside each other: see StepApart. Shots still hit, as they use hitboxes.
+    // Only player bodies (and infected, on RemotePlayer) are on these layers.
     private static void LetPlayersPassThrough()
     {
         Physics.IgnoreLayerCollision(Layers.LocalPlayer, Layers.LocalPlayer, true);
@@ -1072,6 +1073,32 @@ public class Player : NetworkBehaviour, IDamageTarget
 
     // Seconds as a whole number of ticks
     private int SecondsToTicks(float seconds) => Mathf.Max(0, Mathf.RoundToInt(seconds * Runner.TickRate));
+
+    // This tick's step out of other live drones and infected it overlaps (MovementRules.StepApart): half
+    // of each overlap, as the other steps out of the other half; all of it from an infected that holds
+    // its ground (Patient Zero, energy nodes). Only from positions, never stored in Velocity, so it's the
+    // same on a resimulated tick. A client sees the others slightly in the past, so its prediction can be
+    // off by a little; overlaps are small, so the host's correction is too. Downed drones are left alone.
+    private Vector3 StepApart()
+    {
+        BodyCapsule(out Vector3 bottom, out Vector3 top, out float radius);
+        uint id = Object.Id.Raw;
+        Vector2 push = Vector2.zero;
+        foreach (Player other in All)
+        {
+            if (other == null || other == this || other.Object == null || !other.Object.IsValid || other.IsDead || other.IsDowned) continue;
+            other.BodyCapsule(out Vector3 otherBottom, out Vector3 otherTop, out float otherRadius);
+            push += MovementRules.StepApart(bottom, top, radius, otherBottom, otherTop, otherRadius, 0.5f, id < other.Object.Id.Raw);
+        }
+        foreach (InfectedDrone infected in InfectedDrone.All)
+        {
+            if (infected == null || infected.IsDead) continue;
+            infected.BodyCapsule(out Vector3 otherBottom, out Vector3 otherTop, out float otherRadius);
+            push += MovementRules.StepApart(bottom, top, radius, otherBottom, otherTop, otherRadius,
+                infected.HoldsGround ? 1f : 0.5f, id < infected.Object.Id.Raw);
+        }
+        return new Vector3(push.x, 0f, push.y);
+    }
 
     // Stands up if there's room above the crouched body; returns whether it's standing. The check is
     // against scenery only (the same on every machine), so predicting it is safe.
