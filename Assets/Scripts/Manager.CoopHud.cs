@@ -308,8 +308,7 @@ public partial class Manager
         {
             ClearFacilityPa();
             if (runJournal != null) runJournal.Close();
-            if (pingWheel != null) pingWheel.Close();
-            pingPressedAt = -1f;
+            ClosePingWheel();
             if (facilityDialog != null) facilityDialog.Close();
             if (reviveHum != null && reviveHum.isPlaying) reviveHum.Stop();
             if (bossIntro != null) bossIntro.gameObject.SetActive(false);

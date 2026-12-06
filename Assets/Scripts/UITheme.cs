@@ -254,6 +254,44 @@ public static partial class UITheme
     // confirmation expands one round the crosshair.
     public static Sprite Ring => ring != null ? ring : (ring = MakeRing("UITheme Ring", 64, 0.1f));
 
+    private static Sprite thinRing;
+    // A thin white ring (about 3 pixels on a 256 texture), for the ping wheel's track
+    public static Sprite ThinRing => thinRing != null ? thinRing : (thinRing = MakeRing("UITheme Thin Ring", 256, 0.012f));
+
+    private static readonly System.Collections.Generic.Dictionary<int, Sprite> wheelSegments = new System.Collections.Generic.Dictionary<int, Sprite>();
+
+    // One of count wedges of a ring (inner edge at 52% of the radius), centred on straight up, with a
+    // small gap each side; turn it about z for the others (the ping wheel)
+    public static Sprite WheelSegment(int count)
+    {
+        if (wheelSegments.TryGetValue(count, out Sprite cached) && cached != null) return cached;
+        const int size = 256;
+        float outer = size / 2f - 1f, inner = outer * 0.52f;
+        float halfSpread = 180f / count - 1.6f;
+        Texture2D tex = NewTexture("UITheme Wheel Segment", size, size);
+        Color32[] pixels = new Color32[size * size];
+        Vector2 centre = new Vector2(size / 2f, size / 2f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 offset = new Vector2(x + 0.5f, y + 0.5f) - centre;
+                float d = offset.magnitude;
+                float radial = Mathf.Clamp01(outer - d + 0.5f) * Mathf.Clamp01(d - inner + 0.5f);
+                // Soft edge along the sides, about a pixel wide at the outer edge
+                float off = Mathf.Abs(Mathf.Atan2(offset.x, offset.y) * Mathf.Rad2Deg);
+                float side = Mathf.Clamp01((halfSpread - off) * Mathf.Deg2Rad * Mathf.Max(d, 1f) + 0.5f);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(radial * side * 255f));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        sprite.name = "UITheme Wheel Segment " + count;
+        wheelSegments[count] = sprite;
+        return sprite;
+    }
+
     private static Sprite MakeRing(string name, int size, float thicknessFraction)
     {
         float outer = size / 2f - 1f;
