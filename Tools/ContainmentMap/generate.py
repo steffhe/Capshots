@@ -139,6 +139,7 @@ AREAS = {
 for _area, (_base, _accent, _light) in AREAS.items():
     MATERIALS[_area + "_floor"] = m(mix(_base, P.DEEP, 0.5), "tile", 2.0, 0.15)
     MATERIALS[_area + "_wall"] = m(mix(_base, P.HAZE, 0.45), "panels", 3.0, 0.1)
+    MATERIALS[_area + "_panel"] = m(mix(_base, P.DEEP, 0.3), "panels", 1.0, 0.2)
     MATERIALS[_area + "_accent"] = m(_accent, "tile", 1.0, 0.25)
     MATERIALS[_area + "_glow"] = m(_light, kind="glow", smooth=0.0)
 

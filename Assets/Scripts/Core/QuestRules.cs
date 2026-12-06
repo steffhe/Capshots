@@ -1,6 +1,6 @@
 // Pure rules for Containment 09's optional main quest, Operation: Patient Zero (Manager.CoopQuest.cs):
-// the steps in order, research logs, corrupted cores dropped by special infected, calibration, charging
-// the containment device, decoding the transmission, who counts as inside the Vault and gathered for
+// the five steps in order (power, research logs, charging the Labs' containment device, decoding the
+// transmission that opens the Vault, Patient Zero), who counts as inside the Vault and gathered for
 // extraction, and the Scrap each step pays the squad. Shared by the host (which validates and owns
 // every step), every client's tracker and prompts, the map format ("o" lines) and EditMode tests.
 // Steps are derived from networked state, never sent.
@@ -11,16 +11,13 @@ public enum QuestStep : byte
 {
     RestorePower,
     RecoverLogs,
-    CollectCores,
-    Calibrate,
     ChargeDevice,
     DecodeTransmission,
-    OpenVault,
     DefeatPatientZero,
     Complete
 }
 
-// A quest location on the map ("o kind x y z")
+// A quest location on the map ("o kind x y z"). Calibration is from older maps and is ignored.
 public enum QuestPointKind : byte
 {
     Log,
@@ -45,23 +42,8 @@ public static class QuestRules
     }
 
     public const int LogCount = 3;
-    public const int CoreCount = 3;
-    public const int CalibrationCount = 3;
-    // Authored calibration order: Research Labs, Reactor, Biodome.
-    public const int LabCalibrationKills = 5, BiodomeCalibrationPulses = 3;
-    public const float ReactorCalibrationHold = 15f, CalibrationTimeout = 90f, BiodomePulseSeconds = 4f, CalibrationRadius = 9f;
-    public static string CalibrationName(int index) => index == 0 ? "LAB SAMPLE ANALYSIS" : index == 1 ? "REACTOR STABILITY" : "BIODOME PURIFICATION";
-    public static int CalibrationGoal(int index, int holdTicks) => index == 0 ? LabCalibrationKills : index == 1 ? holdTicks : BiodomeCalibrationPulses;
-    public static bool CalibrationComplete(int index, int progress, int holdTicks) =>
-        index >= 0 && index < CalibrationCount && progress >= CalibrationGoal(index, holdTicks);
-    public static int CalibrationHoldProgress(int progress, bool present, bool contested) => present && !contested ? progress + 1 : progress;
-    // Infected within this of the active terminal contest the Reactor hold and block Biodome pulses
-    public const float CalibrationContestRadius = 4f;
-    // Local reinforcements each calibration brings while a survivor is near its terminal
-    public static int CalibrationReinforcements(int index) => index == 0 ? 7 : index == 1 ? 4 : 5;
-    public static bool CanPulse(bool combat, int pulseWait, bool contested) => combat && pulseWait <= 0 && !contested;
-    // Charge units from eliminations near the device; tougher targets contribute more.
-    public const int ChargeRequired = 25;
+    // Charge units from eliminations near the Labs' containment device; tougher targets contribute more.
+    public const int ChargeRequired = 20;
     public const float ChargeRadius = 10f;
     public static int ChargeGain(InfectedKind kind)
     {
@@ -71,15 +53,13 @@ public static class QuestRules
     }
     public static int AddCharge(int charge, InfectedKind kind) =>
         Math.Min(ChargeRequired, Math.Max(0, charge) + ChargeGain(kind));
+    // Infected the device draws in while a survivor defends it, in total for the step
+    public static int DeviceReinforcementBudget(int squad) => 6 + 2 * Math.Max(1, Math.Min(4, squad));
+    public const float DeviceReinforcementSeconds = 3f;
     public const float InteractReach = 2.5f;
-    public const float CorePickupReach = 2f;
-    public const float CoreLifetime = 40f;
-    // Percent chance that a special infected killed after power is restored drops a core
-    public const int CoreDropChance = 35;
     // Scrap to every player in the run, per step
     public const int LogScrap = 50;
-    public const int CoreScrap = 50;
-    public const int CalibrationScrap = 100;
+    public const int ChargeScrap = 150;
     public const int DecodeScrap = 250;
     // The Vault: inside this far (horizontally) from the arena point and below the ledge
     public const float VaultRadius = 11.5f;
@@ -93,9 +73,6 @@ public static class QuestRules
     // Extraction: the squad gathers this close to the shuttle for this long
     public const float ExtractionRadius = 7f;
     public const float ExtractionSeconds = 25f;
-    public const float EvacuationTravelSeconds = 90f;
-    public static bool EvacuationArrived(int gathered, int living) => living > 0 && gathered == living;
-    public const int CorePityKills = 3;
     public const float ExtractionContestRadius = 5f;
 
     private const int AllThree = (1 << 3) - 1;
@@ -112,37 +89,30 @@ public static class QuestRules
 
     public static bool AllLogs(int logs) => (logs & AllThree) == AllThree;
 
-    public static bool AllCalibrated(int calibrated) => (calibrated & AllThree) == AllThree;
-
-    public static bool CanCalibrate(bool powered, int logs, int cores) => powered && AllLogs(logs) && cores >= CoreCount;
-
-    public static bool CanCharge(int calibrated, int charge) => AllCalibrated(calibrated) && charge < ChargeRequired;
+    // The device charges once power is back and the logs say what it is for
+    public static bool CanCharge(bool powered, int logs, int charge) => powered && AllLogs(logs) && charge < ChargeRequired;
 
     public static bool CanDecode(int charge, bool decoded) => charge >= ChargeRequired && !decoded;
 
-    // The first step not done yet (logs can be found before power; the tracker still shows power first)
-    public static QuestStep Step(bool powered, int logs, int cores, int calibrated, int charge, bool decoded,
-        bool vaultOpen, bool complete)
+    // The first step not done yet (logs can be found before power; the tracker still shows power first).
+    // Decoding the transmission opens the Vault, so there is no separate unlock step.
+    public static QuestStep Step(bool powered, int logs, int charge, bool decoded, bool complete)
     {
         if (complete) return QuestStep.Complete;
         if (!powered) return QuestStep.RestorePower;
         if (!AllLogs(logs)) return QuestStep.RecoverLogs;
-        if (cores < CoreCount) return QuestStep.CollectCores;
-        if (!AllCalibrated(calibrated)) return QuestStep.Calibrate;
         if (charge < ChargeRequired) return QuestStep.ChargeDevice;
         if (!decoded) return QuestStep.DecodeTransmission;
-        if (!vaultOpen) return QuestStep.OpenVault;
         return QuestStep.DefeatPatientZero;
     }
 
-    // Rushers, Brutes, Sentinels, Overloaders and Corruptors carry corrupted cores
+    // How many steps the tracker shows (Complete is not one)
+    public const int StepCount = (int)QuestStep.Complete;
+
+    // Rushers, Brutes, Sentinels, Overloaders and Corruptors charge the device faster
     public static bool IsSpecial(InfectedKind kind) =>
         kind == InfectedKind.Rusher || kind == InfectedKind.Brute || kind == InfectedKind.Sentinel
         || kind == InfectedKind.Overloader || kind == InfectedKind.Corruptor;
-
-    // roll: 0..99. One core lies on the floor at a time, and only while more are needed.
-    public static bool DropsCore(InfectedKind kind, bool powered, int cores, bool coreOnFloor, int roll, int misses = 0) =>
-        powered && IsSpecial(kind) && !coreOnFloor && cores < CoreCount && roll >= 0 && roll < 100 && (roll < CoreDropChance || misses >= CorePityKills - 1);
 
     // Boarding requires the whole squad in the zone; enemy pressure halves its pace (every other tick)
     public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp, int tick)

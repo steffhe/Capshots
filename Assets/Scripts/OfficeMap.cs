@@ -824,6 +824,28 @@ public class OfficeMap : MonoBehaviour
             }
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
         }
+        // Every Workshop terminal gets the same floating upgrade beacon (cosmetic, no collider), so the
+        // places that sell upgrades read alike from across a room
+        foreach (Vector3 workshop in data.workshops)
+        {
+            GameObject beacon = new GameObject("Workshop Beacon");
+            beacon.layer = gameObject.layer;
+            beacon.transform.SetParent(parent, false);
+            beacon.transform.position = workshop + Vector3.up * 3.1f;
+            // Four faces so it reads from any side
+            for (int face = 0; face < 4; face++)
+            {
+                GameObject sign = new GameObject("Upgrade icon");
+                sign.layer = gameObject.layer;
+                sign.transform.SetParent(beacon.transform, false);
+                sign.transform.localRotation = Quaternion.Euler(0f, face * 90f, 0f);
+                sign.transform.localScale = Vector3.one * 0.75f;
+                SpriteRenderer sprite = sign.AddComponent<SpriteRenderer>();
+                sprite.sprite = UITheme.UpgradeIcon;
+                sprite.color = Manager.UpgradeColor;
+                sprite.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
         // The main quest's locations: a floating holographic marker each (no collider), which the
         // Manager tints and hides by quest state
         var quest = new List<CoopQuestPoint>();

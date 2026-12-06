@@ -32,9 +32,8 @@ public partial class Manager
         if (!CanOpenRunJournal || MenuDialog.IsOpen) return;
         string operation = $"WAVE {OutbreakWave}  /  {OutbreakDifficulty.ToString().ToUpperInvariant()}\n"
             + $"REACTOR  /  {(PowerRestored ? "ONLINE" : "OFFLINE")}\n"
-            + $"RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  CORES {QuestCores}/{QuestRules.CoreCount}\n"
-            + $"CALIBRATIONS {QuestRules.Count(QuestCalibrated)}/{QuestRules.CalibrationCount}  ·  DEVICE {QuestCharge}/{QuestRules.ChargeRequired}\n"
-            + $"TRANSMISSION {(QuestDecoded ? "DECODED" : "PENDING")}  ·  VAULT {(VaultOpen ? "OPEN" : "SEALED")}\n"
+            + $"RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  DEVICE {QuestCharge}/{QuestRules.ChargeRequired}\n"
+            + $"RELEASE CODE {(QuestDecoded ? "DECODED" : "PENDING")}  ·  VAULT {(VaultOpen ? "OPEN" : "SEALED")}\n"
             + $"CONTAINMENT {(QuestComplete ? "RESTORED" : "IN PROGRESS")}\n"
             + $"CONTRACTS {QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}  ·  RELAYS {SecretRelayProgress}/{SecretRules.RelayCount}\n"
             + $"CLASSIFIED CACHE {(SecretPuzzleComplete ? "RECOVERED" : "NOT FOUND")}";

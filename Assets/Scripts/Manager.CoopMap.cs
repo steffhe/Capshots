@@ -146,6 +146,8 @@ public partial class Manager
     private byte? promptCoolingTerminal;
     private bool promptPowerConsole;
     private bool promptAmmoStation;
+    // At a Workshop terminal: the interaction opens the Workshop menu
+    private bool promptWorkshop;
     private Text coopPrompt;
 
     public bool HasWorkshop => coopWorkshops.Count > 0;
@@ -507,8 +509,6 @@ public partial class Manager
         if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
         if (ExtractionStarted && questExtractionPoint >= 0)
         {
-            // During travel, escort the humans instead of racing ahead to the shuttle.
-            if (EvacuationTravel) return false;
             position = questPoints[questExtractionPoint].position; radius = 4f; return true;
         }
         if (ReactorSquadNearby() && coopPowerConsole.HasValue)
@@ -527,21 +527,9 @@ public partial class Manager
                 if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
                 { radius = 4f; return true; }
         }
-        if (TryCalibrationPosition(out position))
+        if (DeviceDefended(out Vector3 device))
         {
-            foreach (Player human in Player.All)
-                if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
-                { radius = 4f; return true; }
-        }
-        if (questDevicePoint >= 0 && QuestRules.CanCharge(QuestCalibrated, QuestCharge))
-        {
-            Vector3 device = questPoints[questDevicePoint].position;
-            foreach (Player human in Player.All)
-            {
-                if (human == null || human.IsBot || human.IsDead || human.IsDowned
-                    || !NearObjective(human.transform.position, device, QuestRules.ChargeRadius)) continue;
-                position = device; radius = 5f; return true;
-            }
+            position = device; radius = 5f; return true;
         }
         return false;
     }
@@ -1065,6 +1053,7 @@ public partial class Manager
             ShowMessage($"{door.name} BLAST DOORS OPEN  /  PATIENT ZERO IS IN THE ARENA", PopupQueue.Kind.Urgent);
             return;
         }
+        if (door.effect == CoopMapDoor.VaultEffect && opener == PlayerRef.None) return;
         string who = opener == Runner.LocalPlayer ? "YOU" : Stats.TryGet(opener, out PlayerStats stats) ? stats.Username.ToString() : "A SQUADMATE";
         string effect = door.effect == CoopMapDoor.PowerEffect
             ? $"  /  POWER RESTORED: UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER"
@@ -1094,6 +1083,7 @@ public partial class Manager
         promptCoolingTerminal = null;
         promptPowerConsole = false;
         promptAmmoStation = false;
+        promptWorkshop = false;
         string text = null;
         Player me = Player.FindPlayer(Runner.LocalPlayer);
         bool able = State == GameState.Playing && me != null && !me.IsDead && !me.IsDowned
@@ -1130,7 +1120,7 @@ public partial class Manager
                 }
                 else if (nearest.effect == CoopMapDoor.VaultEffect && !VaultUnsealed)
                 {
-                    text = $"{nearest.name}  ·  SEALED  ·  THE LOCK WAITS FOR A SIGNAL";
+                    text = $"{nearest.name}  ·  SEALED  ·  OPENS WITH THE OBSERVATORY'S RELEASE CODE";
                 }
                 else
                 {
@@ -1195,14 +1185,13 @@ public partial class Manager
             else text = "WEAPON ENERGY FULL";
         }
         text = UpdateCoopStations(me, able, text);
-        if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.Preparing && AtWorkshop(Runner.LocalPlayer, 0f))
+        if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f))
         {
-            text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE"
-                : Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) && stats.UpgradeWave == OutbreakWave + 1 ? "WORKSHOP  ·  UPGRADE TAKEN THIS PREPARATION"
-                : "WORKSHOP  ·  NOT ENOUGH SCRAP";
+            promptWorkshop = true;
+            text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
+                : $"{InteractKey()}  WORKSHOP  ·  MODIFICATIONS"
+                    + (OutbreakPhase == CoopPhase.Preparing ? "" : "  ·  UPGRADE CARDS BETWEEN WAVES");
         }
-        if (text == null && able && HasWorkshop && OutbreakPhase == CoopPhase.WaveActive && AtWorkshop(Runner.LocalPlayer, 0f))
-            text = "WORKSHOP  ·  OPENS BETWEEN WAVES";
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
@@ -1210,8 +1199,9 @@ public partial class Manager
         {
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
-            else if (HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f)) ShowFacilityContextTip("workshop", "WORKSHOP: ONE PAID UPGRADE EACH PREPARATION / BOSSES GRANT FREE PICKS");
-            else if (CurrentQuestStep == QuestStep.CollectCores) ShowFacilityContextTip("cores", "SPECIAL INFECTED CAN DROP CORES / COLLECT THEM BEFORE THEY EXPIRE");
+            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME");
+            else if (CurrentQuestStep == QuestStep.ChargeDevice && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
+                ShowFacilityContextTip("device", "INFECTED DESTROYED BESIDE THE DEVICE CHARGE IT / DEFENDING IT DRAWS MORE IN");
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
@@ -1248,6 +1238,7 @@ public partial class Manager
             if (promptSecret >= 0) return SecretActionLabel(promptSecret);
             if (promptFacility >= 0) return FacilityActionLabel(promptFacility);
             if (promptBarricade >= 0) return $"REINFORCE ENTRANCE  ·  {CoopRules.BarricadeRepairCost} SCRAP";
+            if (promptWorkshop) return "OPEN WORKSHOP";
             return LocalStationActionLabel;
         }
     }
@@ -1267,6 +1258,7 @@ public partial class Manager
         else if (promptSecret >= 0) RPC_SecretInteract((byte)promptSecret);
         else if (promptFacility >= 0) RPC_FacilityInteract((byte)promptFacility);
         else if (promptBarricade >= 0) RPC_RepairBarricade((byte)promptBarricade);
+        else if (promptWorkshop) OpenUpgradePicker();
         else InteractWithStationPrompt();
     }
 

@@ -108,6 +108,12 @@ def check(materials, door_ids):
             problems.append("atmosphere zone %s is malformed" % name)
     if len(kit.cooling_terminals) != 3 or kit.power_console is None:
         problems.append("Reactor requires three cooling terminals and a power console")
+    # Drone mods are sold at Workshops and the quest has no calibration step: only the Observatory's
+    # Overcharger is a station, and no "calibrate" points (kept loadable for old maps only)
+    if [kind for kind, _, _, _ in kit.stations] != [6]:
+        problems.append("only the Overcharger (6) may be a station, not %s" % [k for k, _, _, _ in kit.stations])
+    if any(q[0] == "calibrate" for q in kit.quest):
+        problems.append("the quest no longer has calibration points")
     problems += kit.sign_problems
     problems += connectivity(door_ids)
     return problems

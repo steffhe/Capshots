@@ -281,6 +281,23 @@ def stairs(material, x0, x1, z0, z1, top, going, bottom=0.0, trim=None):
         else:
             a, b, c, d = x0, x1, z1 - (z1 - z0) * t1, z1 - (z1 - z0) * t0
         box(material, a, b, bottom, h, c, d)
+        # Art pass: a darker riser on each step's face and a stepped stringer plate either side
+        prev = bottom + (top - bottom) * t0
+        r = 0.012
+        if going == "+x":
+            deco("trim", a - r, a, prev, h - 0.04, c + 0.05, d - 0.05)
+        elif going == "-x":
+            deco("trim", b, b + r, prev, h - 0.04, c + 0.05, d - 0.05)
+        elif going == "+z":
+            deco("trim", a + 0.05, b - 0.05, prev, h - 0.04, c - r, c)
+        else:
+            deco("trim", a + 0.05, b - 0.05, prev, h - 0.04, d, d + r)
+        if going in ("+x", "-x"):
+            for z in (c - 0.05, d):
+                deco("frame", a, b, bottom, h + 0.12, z, z + 0.05)
+        else:
+            for x in (a - 0.05, b):
+                deco("frame", x, x + 0.05, bottom, h + 0.12, c, d)
         if trim:
             n = 0.06
             if going == "+x":
