@@ -41,6 +41,16 @@ public class MenuRulesTests
         Assert.AreEqual(expected, MenuRules.Columns(width, card, spacing, max));
     }
 
+    [TestCase(440f, 480f, 600f, 554f, 1f)]
+    [TestCase(440f, 620f, 600f, 554f, 554f / 620f)]
+    [TestCase(1192f, 600f, 1000f, 554f, 1000f / 1192f)]
+    [TestCase(1192f, 600f, 1500f, 480f, 0.8f)]
+    [TestCase(440f, 480f, 600f, -10f, 0f)]
+    public void FitScale_RespectsBothAvailableDimensions(float width, float height, float availableWidth, float availableHeight, float expected)
+    {
+        Assert.AreEqual(expected, MenuRules.FitScale(width, height, availableWidth, availableHeight), 1e-5f);
+    }
+
     [Test]
     public void XpProgress_IsTheShareOfTheLevelEarned()
     {
