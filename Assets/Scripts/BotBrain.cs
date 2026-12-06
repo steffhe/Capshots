@@ -7,9 +7,11 @@ using UnityEngine.AI;
 //
 // What it does: heads for the nearest enemy along the map's walkable paths (BotNavigation), and once
 // it can see one, turns to aim (with a reaction delay and some aim error that settles the longer it
-// tracks), sidesteps, keeps a sensible distance for its gun form and fires when on target, with the odd
+// tracks), sidesteps, keeps a sensible distance for its gun form and fires when its aim (error
+// included, so it can miss) is on the target, with the odd
 // plasma grenade at mid range, and grabs at enemies within reach (a cap from behind). It briefly
-// ducks during fights and slides along clear approaches.
+// ducks during fights and slides along clear approaches. Stuck against something mid-fight, it jumps,
+// then breaks off along a walkable path for a moment (CheckBlocked).
 // On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt,
 // and gets clear of a plasma grenade about to go off nearby. With the scoped form it holds its ground.
 // It goes for the head (a cap shot) now and then, more often the better it is and in Cap Grab, where
@@ -86,6 +88,11 @@ public partial class BotBrain : MonoBehaviour
     private float nextStuckCheckAt;
     private int stuckCount;
     private bool jumpNextTick;
+    // While fighting: how long it has been pushing against something without moving, where it was last
+    // tick, and until when it's breaking off along a path instead (CheckBlocked)
+    private float blockedFor;
+    private Vector3 lastFightPosition;
+    private float escapeUntil;
 
     // Gun handling
     private float nextGunChangeAt;
@@ -117,7 +124,8 @@ public partial class BotBrain : MonoBehaviour
         player = body;
         weapon = body.GetComponent<Weapon>();
         manager = Manager.Instance;
-        skill = BotLogic.SkillFor(manager != null ? manager.BotSkill : BotLogic.Normal);
+        int botSkill = manager != null ? manager.BotSkill : BotLogic.Normal;
+        skill = manager != null && manager.IsCoop ? BotLogic.SquadmateSkill(botSkill) : BotLogic.SkillFor(botSkill);
         personality = BotLogic.PersonalityFor(body.BotId.RawEncoded - Manager.BotRawBase);
         style = BotLogic.StyleFor(personality);
         yaw = body.transform.eulerAngles.y;
@@ -131,6 +139,8 @@ public partial class BotBrain : MonoBehaviour
         nextCrouchAt = Time.time + Random.Range(0.5f, 1.5f);
         nextSlideAt = Time.time + Random.Range(1.5f, 3f);
         grenadeHeldUntil = 0f;
+        escapeUntil = 0f;
+        blockedFor = 0f;
 
         int shootable = weapon != null ? weapon.canBeShot.value : ~0;
         sightMask = shootable & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Hitbox) | (1 << Layers.Glass));
@@ -224,22 +234,32 @@ public partial class BotBrain : MonoBehaviour
         }
         else if (fighting)
         {
-            moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
-            hasGoal = false;
             Vector3 position = player.transform.position;
-            if (manager.IsCapGrab && manager.NearestCap(position + Vector3.up * player.bodyBottom, 7f, out Vector3 cap))
+            Vector3 feet = position + Vector3.up * player.bodyBottom;
+            hasGoal = false;
+            if (now < escapeUntil)
             {
-                // A dropped cap within a few steps: onto it, still fighting
-                moveDirection = Flat(cap - position);
+                // Breaking off from something it was stuck against (CheckBlocked), still shooting
+                moveDirection = FollowPath(feet);
             }
-            else if (manager.IsDomination && manager.PointToHold(manager.GetTeam(player.ActorId), position, out Vector3 centre, out float radius))
+            else
             {
-                // Taking or defending a point: fight from inside its ring rather than wandering off it
-                Vector3 offset = position - centre;
-                offset.y = 0f;
-                if ((offset + moveDirection * 1.2f).magnitude > radius * 0.75f)
-                    moveDirection = Flat(centre - position) * 0.7f;
+                moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
+                if (manager.IsCapGrab && manager.NearestCap(feet, 7f, out Vector3 cap) && CanWalkStraight(feet, cap))
+                {
+                    // A dropped cap within a few steps, with nothing in the way: onto it, still fighting
+                    moveDirection = Flat(cap - position);
+                }
+                else if (manager.IsDomination && manager.PointToHold(manager.GetTeam(player.ActorId), position, out Vector3 centre, out float radius))
+                {
+                    // Taking or defending a point: fight from inside its ring rather than wandering off it
+                    Vector3 offset = position - centre;
+                    offset.y = 0f;
+                    if ((offset + moveDirection * 1.2f).magnitude > radius * 0.75f)
+                        moveDirection = Flat(centre - position) * 0.7f;
+                }
             }
+            CheckBlocked(now, dt, position, moveDirection);
         }
         else
         {
@@ -291,7 +311,9 @@ public partial class BotBrain : MonoBehaviour
         bool unarmed = weapon != null && weapon.Unarmed;
         if (fighting && !unarmed && gun != null && now >= fireAllowedAt && !eyeInWall)
         {
-            Vector2 exact = BotLogic.LookAngles(eye, TargetPoint());
+            // On where it's aiming, aim error included: the error is what makes a bot miss (a check
+            // against the exact target would only hold its fire until the error happened to be small)
+            Vector2 exact = BotLogic.LookAngles(eye, TargetPoint() + aimOffset);
             float yawError = Mathf.DeltaAngle(yaw, exact.x);
             float pitchError = Mathf.DeltaAngle(pitch, exact.y);
             if (BotLogic.OnTarget(yawError, pitchError, targetDistance))
@@ -899,6 +921,34 @@ public partial class BotBrain : MonoBehaviour
         a.y = 0f;
         b.y = 0f;
         return Vector3.Distance(a, b);
+    }
+
+    // While fighting: trying to move but not getting anywhere (pressed against a wall, gun poking
+    // through it). After a moment it jumps; if that doesn't free it, it breaks off for a moment along
+    // a walkable path to a spot near by, still aiming and shooting.
+    private const float BlockedJumpAfter = 0.6f, BlockedEscapeAfter = 1.2f, EscapeSeconds = 1.5f;
+    private void CheckBlocked(float now, float dt, Vector3 position, Vector3 moveDirection)
+    {
+        // Under about 0.4 m a second: a body walking into something, not one sliding along it
+        bool moved = FlatDistance(position, lastFightPosition) > 0.01f;
+        lastFightPosition = position;
+        if (moved || moveDirection.sqrMagnitude < 0.01f || now < escapeUntil)
+        {
+            blockedFor = 0f;
+            return;
+        }
+
+        blockedFor += dt;
+        if (blockedFor >= BlockedJumpAfter && blockedFor - dt < BlockedJumpAfter) jumpNextTick = true;
+        if (blockedFor < BlockedEscapeAfter) return;
+
+        blockedFor = 0f;
+        if (BotNavigation.RandomPoint(position, 8f, out Vector3 away))
+        {
+            PlanPath(position + Vector3.up * player.bodyBottom, away);
+            pathForCombat = false;
+            escapeUntil = now + EscapeSeconds;
+        }
     }
 
     #endregion

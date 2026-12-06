@@ -16,13 +16,15 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 
 - Bots produce the same input a person sends, so `Player` and `Weapon` treat them identically (movement, gun rules, damage, spawn protection).
 - Count: up to 7 (`Launcher.MaxBots`); quick play fills an empty room with 5. A bot leaves when a person joins a full room and returns when they leave. Teams are filled evenly.
-- Skill (`BotLogic.Easy/Normal/Hard`): reaction time, aim error and sight range. Normal and Hard retreat to heal when badly hurt.
+- Skill (`BotLogic.Easy/Normal/Hard`): reaction time, aim error and sight range. Bots fire when their aim, error included, is on the target, so the error makes them miss rather than just wait. Normal and Hard retreat to heal when badly hurt. Outbreak squadmates use their own, sharper table (`BotLogic.SquadmateSkill`).
 - Personality by bot slot: Balanced, Rusher, Sniper, Grenadier (`BotLogic.Personality`).
 - Form choice by distance: `ShotgunRange` 9 m, `PistolRange` 18 m, `SniperRange` 40 m thresholds in `BotLogic`.
 - Bot shots use `Weapon.BotRaycast` (no lag-compensation rewind needed on the host).
 - Bots briefly crouch during fights and slide while sprinting between fights or closing on an enemy along a clear stretch of NavMesh. Harder bots use both moves more often. The Shooting Range dummy uses its scripted movement.
 - Bots go for nearby caps in Cap Grab modes (while fighting too, for a cap within 7 m) and throw grenades at mid range.
-- Aim: chest, or the head for a cap shot on a share of targets chosen when the target is picked (`BotLogic.Skill.headAim`: Easy 10%, Normal 25%, Hard 50%; +30% in Cap Grab modes, where only cap shots drop caps; `BotLogic.HeadAimChance`).
+- Aim: chest, or the head for a cap shot on a share of targets chosen when the target is picked (`BotLogic.Skill.headAim`: Easy 5%, Normal 15%, Hard 30%; +30% in Cap Grab modes, where only cap shots drop caps; `BotLogic.HeadAimChance`).
+- Getting unstuck: roaming, a bot that hasn't moved for a second jumps, then picks a new goal (`CheckStuck`). Fighting, one pushing against something without moving jumps after 0.6 s and after 1.2 s breaks off for 1.5 s along a walkable path to a spot within 8 m, still shooting (`CheckBlocked`). It only steps straight onto a nearby cap mid-fight when nothing is in the way.
+- Navigation needs readable collision meshes: `BotNavigation` turns a mesh collider whose model has Read/Write off into a solid box the size of the mesh. The StarterAssets structure, ramp and stairs models on Orbit have Read/Write on for this; without it, bots treated the middle construction as one solid block and walked into its walls.
 - Hearing: an enemy firing within 30 m (`Weapon.RevealedOnMinimap`) is noticed in any direction, like an attacker.
 - Grenades (`Manager.GrenadeThreat`, host): a bot with a plasma grenade stuck to it sprints at the nearest enemy; Normal and Hard bots sprint clear of one within its blast radius plus 1.5 m (sideways if straight away is blocked).
 - In Domination, a bot fighting on a point its team doesn't fully hold, or holds with an enemy on it (`Manager.PointToHold`), keeps inside 75% of the ring instead of drifting off it.
