@@ -127,7 +127,7 @@ public static class GameInput
     #region Reading input
 
     // Gameplay input is ignored while paused, typing in chat or changing a key binding
-    public static bool Blocked => Pause.paused || ChatUI.IsTyping || IsRebinding;
+    public static bool Blocked => Pause.paused || ChatUI.IsTyping || IsRebinding || (TouchControls.UsingTouch && (MenuDialog.IsOpen || OptionPicker.Showing || LookCaptured));
     public static bool IsRebinding { get; set; }
 
     public static Vector2 MoveValue => Blocked ? Vector2.zero : Vector2.ClampMagnitude(Move.ReadValue<Vector2>() + TouchControls.MoveValue, 1f);
