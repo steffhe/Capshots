@@ -471,7 +471,7 @@ public class TouchControls : MonoBehaviour
         ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : "USE");
         ShowContext(readyButton, valid && (m.InLobby || m.CanReadyForCoop),
             valid && (m.InLobby ? m.LocalReady : m.LocalCoopReady) ? "WAIT" : "READY");
-        ShowContext(toolsButton, coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal), "TOOLS");
+        ShowContext(toolsButton, valid && (m.InRange || (coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal))), "TOOLS");
         ShowContext(startButton, valid && m.CanForceStart, "START");
     }
 
@@ -485,11 +485,19 @@ public class TouchControls : MonoBehaviour
     {
         Manager m = Manager.Instance;
         if (m == null || MenuDialog.IsOpen) return;
-        MenuDialog dialog = MenuDialog.Open("OUTBREAK TOOLS", "", null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 560f);
+        MenuDialog dialog = MenuDialog.Open(m.InRange ? "RANGE TOOLS" : "OUTBREAK TOOLS", "", null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 560f);
         void OpenNext(System.Action action)
         {
             dialog.Close();
             StartCoroutine(OpenToolNextFrame(action));
+        }
+        if (m.InRange)
+        {
+            UITheme.NewButton(dialog.Content, $"TARGET DISTANCE · {m.TargetDistance} m", UITheme.ButtonStyle.Secondary, () => OpenNext(m.CycleRangeDistance), 22, 60f);
+            UITheme.NewButton(dialog.Content, "TOGGLE TARGET MOTION", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ToggleRangeMotion), 22, 60f);
+            UITheme.NewButton(dialog.Content, "REPLAY TUTORIAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ReplayRangeTutorial), 22, 60f);
+            UITheme.NewButton(dialog.Content, "TRY A MATCH", UITheme.ButtonStyle.Primary, () => OpenNext(m.StartRangeMatch), 22, 60f);
+            return;
         }
         if (m.CanOpenFacilityMap) UITheme.NewButton(dialog.Content, "FACILITY MAP", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenFacilityMap), 22, 60f);
         if (m.CanOpenRunJournal) UITheme.NewButton(dialog.Content, "FIELD JOURNAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenRunJournal), 22, 60f);
@@ -518,6 +526,7 @@ public class TouchControls : MonoBehaviour
             stickBase.localScale = new Vector3(size, size, 1f);
             ResetStick();
         }
+        if (stickFinger < 0) ResetStick();
         float hudUnit = unit;
         Rect score = default;
         Manager m = Manager.Instance;
@@ -530,7 +539,7 @@ public class TouchControls : MonoBehaviour
         foreach (TouchButton b in buttons)
         {
             float radius = b.radius * size;
-            Vector2 offset = b.offset * density;
+            Vector2 offset = (b.offset + GameSettings.TouchOffset(b.label)) * density;
             if (b == pauseButton || b == scoreButton)
             {
                 float side = b == pauseButton ? 1f : -1f;
@@ -609,7 +618,7 @@ public class TouchControls : MonoBehaviour
         MoveValue = Vector2.zero;
         stickBase.anchorMin = stickBase.anchorMax = Vector2.zero;
         float unit = Screen.height / ReferenceHeight;
-        if (unit > 0f) stickBase.anchoredPosition = HudRules.TouchCenter(Screen.safeArea, Vector2.zero, StickHome * Mathf.Max(0.7f, layoutSize), unit, StickRadius * Mathf.Max(0.7f, layoutSize)) / unit;
+        if (unit > 0f) stickBase.anchoredPosition = HudRules.TouchCenter(Screen.safeArea, Vector2.zero, (StickHome + GameSettings.TouchOffset("STICK")) * Mathf.Max(0.7f, layoutSize), unit, StickRadius * Mathf.Max(0.7f, layoutSize)) / unit;
         stickKnob.anchoredPosition = Vector2.zero;
         stickKnobImage.color = Idle;
     }
