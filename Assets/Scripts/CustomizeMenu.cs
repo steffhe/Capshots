@@ -220,6 +220,20 @@ public class CustomizeMenu : MenuPanel
         float parentScale = anchor.lossyScale.y;
         if (parentScale <= 0f) return;
         Rect safe = Screen.safeArea;
+        if (inMainMenu && UITheme.IsPhone)
+        {
+            float margin = MenuRules.MobileSideMargin * parentScale;
+            float bottom = safe.yMin + MenuRules.MobileBottomClearance * parentScale;
+            float top = safe.yMax - MenuRules.MobileTopClearance * parentScale;
+            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(PanelWidth, PanelHeight,
+                (safe.width - margin * 2f) / parentScale, (top - bottom) / parentScale));
+            RectTransform rect = (RectTransform)panel.transform;
+            rect.localScale = new Vector3(mobileFit, mobileFit, 1f);
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(anchor,
+                new Vector2(safe.xMin + margin, (top + bottom) * 0.5f), null, out Vector3 world))
+                rect.position = world;
+            return;
+        }
         float width = safe.width / parentScale - (inMainMenu ? MainMenuMargin + 24f : 48f);
         float scale = Mathf.Min(1f, width / PanelWidth, safe.height * 0.94f / (parentScale * PanelHeight));
         scale = Mathf.Max(0.01f, scale);
