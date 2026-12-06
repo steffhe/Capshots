@@ -1152,17 +1152,22 @@ public class FeedbackUI : MonoBehaviour
         {
             HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
                 out float left, out float right, out float _, out float top);
-            float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, canvasRect.rect.width - left - right - 40f));
+            bool touch = TouchControls.UsingTouch;
+            float safeWidth = canvasRect.rect.width - left - right;
+            float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? safeWidth * 0.23f : safeWidth - 40f));
+            if (touch)
+                while (feedRows.Count > 3) ReleaseFeedRow(feedRows[feedRows.Count - 1]);
             if (!Mathf.Approximately(width, killFeed.sizeDelta.x))
             {
                 killFeed.sizeDelta = new Vector2(width, killFeed.sizeDelta.y);
                 foreach (FeedRow row in feedRows) LayoutFeedEntry(row);
             }
+            if (touch) killFeed.anchoredPosition = new Vector2(-20f - right, -112f - top);
+            else killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
             Vector2 inset = new Vector2(right, top);
             if (inset != killFeedInset || !Mathf.Approximately(placedClearance, TopClearance))
             {
                 killFeedInset = inset;
-                killFeed.anchoredPosition = new Vector2(-20f - right, -20f - top);
                 TopInset = top;
                 PlaceTopCards();
             }
