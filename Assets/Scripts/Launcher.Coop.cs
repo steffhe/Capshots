@@ -1,4 +1,4 @@
-// Menu-only Outbreak entry points, on their own docked tab like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
+// Menu-only Outbreak entry points, on the top bar's CO-OP tab (Launcher.Home), docked like Create Match: map (Containment 09, the dedicated map, then Test Site 07 or Office,
 // with a preview of the picked one), difficulty (Casual, Normal, Hard, Nightmare), run length (10 waves, 20 on Containment 09, or Endless) and bot squadmates
 // (0-3, filling empty places), each picked from a dropdown (OptionPicker), a four-player online lobby or offline solo, and the player's Outbreak records.
 using System.Collections.Generic;
@@ -79,8 +79,8 @@ public partial class Launcher
         title.text = "CO-OP / OUTBREAK";
         UITheme.Size(title, 44f);
         Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        blurb.text = "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES";
-        UITheme.Size(blurb, 20f);
+        blurb.text = "1-4 PLAYERS / PvE  ·  BOSS EVERY 5 WAVES  ·  UPGRADES BETWEEN WAVES\n<color=#FFC74D>IN DEVELOPMENT: EXPECT CHANGES AND ROUGH EDGES</color>";
+        UITheme.Size(blurb, 42f);
         coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         // Five records: two lines' room in case they wrap
         coopRecordsText.horizontalOverflow = HorizontalWrapMode.Wrap;
