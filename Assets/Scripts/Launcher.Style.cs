@@ -39,7 +39,7 @@ public partial class Launcher
         UITheme.UseFontIn(canvas);
 
         AddSidebar(canvas);
-        StyleColumn(tabMain);
+        StyleColumn(tabMain, false);
         StyleColumn(tabRooms);
         StyleColumn(tabCreate);
         MenuColumnMargin.Attach(canvas, tabRooms, tabCreate);
@@ -72,7 +72,7 @@ public partial class Launcher
     }
 
     // Each tab's "Anchor" column: logo, then rows stacked top to bottom
-    private static void StyleColumn(GameObject tab)
+    private static void StyleColumn(GameObject tab, bool animateScale = true)
     {
         Transform anchor = tab.transform.Find("Anchor");
         if (anchor == null) return;
@@ -105,7 +105,7 @@ public partial class Launcher
         }
 
         // Each tab fades in and settles as it opens (the column is shown again after a panel too)
-        UITheme.Reveal(anchor.gameObject, tab != tabMain && !UITheme.IsPhone);
+        UITheme.Reveal(anchor.gameObject, animateScale && !UITheme.IsPhone);
     }
 
     // Groups loose elements into a fixed-size block that sits in a tab's column
