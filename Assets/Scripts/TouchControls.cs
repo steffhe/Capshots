@@ -519,11 +519,13 @@ public class TouchControls : MonoBehaviour
             ResetStick();
         }
         float hudUnit = unit;
+        Rect score = default;
         Manager m = Manager.Instance;
         if (m != null && m.Hud != null)
         {
             Canvas hudCanvas = m.Hud.GetComponentInParent<Canvas>();
             if (hudCanvas != null) hudUnit = hudCanvas.rootCanvas.scaleFactor;
+            score = m.TouchScoreBounds;
         }
         foreach (TouchButton b in buttons)
         {
@@ -534,6 +536,11 @@ public class TouchControls : MonoBehaviour
                 float side = b == pauseButton ? 1f : -1f;
                 offset.x = side * (HudRules.TopButtonOffset(UITheme.TimerSize.x, UITheme.ScoreSideWidth, 0f, 12f) * hudUnit / unit + radius);
                 offset.y = -Mathf.Max(70f, radius + 12f);
+                if (score.width > 0f && score.height > 0f)
+                {
+                    offset.x = ((b == pauseButton ? score.xMax : score.xMin) - safe.center.x) / unit + side * (radius + 12f);
+                    offset.y = (score.center.y - safe.yMax) / unit;
+                }
             }
             Vector2 center = HudRules.TouchCenter(safe, b.anchor, offset, unit, radius);
             RectTransform rect = b.image.rectTransform;
