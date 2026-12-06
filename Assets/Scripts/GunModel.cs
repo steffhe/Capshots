@@ -154,6 +154,14 @@ public class GunModel : MonoBehaviour
 
     public void Drive(State s) => Drive(s, Time.time, Time.deltaTime);
 
+    // Back to how a newly built model starts (cool, no shot seen), for a kept model shown again (Weapon)
+    internal void Rest()
+    {
+        heat = 0f;
+        seenShot = -1f;
+        lockPlayed = false;
+    }
+
     internal void Drive(State s, float now, float dt)
     {
         if (items == null) return;

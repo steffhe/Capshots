@@ -71,6 +71,18 @@ public class Weapon : NetworkBehaviour
     private const float StartingFormSeconds = 1f;
 
     private GameObject currentWeapon;
+    // Each form's model, made the first time it's shown and then kept (hidden) for the next change of
+    // form, so changing form doesn't build and destroy a whole gun on every machine
+    private sealed class FormModel
+    {
+        public GameObject model;
+        public global::GunModel parts;
+        public LineRenderer line;
+        public Transform anchor, ads, hip;
+        public Vector3 anchorPosition;
+        public Quaternion anchorRotation;
+    }
+    private FormModel[] formModels;
     // The gun model being shown, for the drone's hand-orbs
     internal int PreviousForm { get; private set; } = -1;
     public GameObject GunModel => currentWeapon;
@@ -83,6 +95,7 @@ public class Weapon : NetworkBehaviour
     // Looked up once instead of every shot or frame
     private Player player;
     private Look look;
+    private HitboxRoot hitboxRoot;
     // The HUD's centre dot, faded out while aiming so the gun's own sights take over
     private Graphic crosshairDot;
     private float crosshairAlpha = 1f;
@@ -177,6 +190,7 @@ public class Weapon : NetworkBehaviour
     {
         player = GetComponent<Player>();
         look = GetComponent<Look>();
+        hitboxRoot = GetComponent<HitboxRoot>();
         if (loadout.Length > MaxGuns) Debug.LogError($"Weapon supports at most {MaxGuns} guns");
         // Grenades bounce off whatever bullets hit
         PlasmaGrenade.SetWorldMask(canBeShot.value);
@@ -827,7 +841,7 @@ public class Weapon : NetworkBehaviour
                     bool friendly = survivor != null && Manager.Instance != null && !Manager.Instance.AreEnemies(player.ActorId, survivor.ActorId);
                     if (!friendly && dealDamage)
                     {
-                        bool headshot = IsHead(hit.Hitbox.transform);
+                        bool headshot = IsHead(hit.Hitbox.transform, hit.Hitbox.Root.transform);
                         KillReplayClip.Pose? replayVictim = player.IsBot || survivor == null ? null : survivor.ReplayPoseAtHit(hit);
                         int damage = gun.DamageAt(hit.Distance, headshot);
                         if (player.IsDowned) damage = Mathf.Max(1, Mathf.RoundToInt(damage * CoopRules.DownedDamageScale));
@@ -904,7 +918,7 @@ public class Weapon : NetworkBehaviour
         if (player.IsBot) Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, PlayerRef.None, snatchHits, mask, HitOptions.None, true, QueryTriggerInteraction.Ignore);
         else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.IgnoreInputAuthority, true, QueryTriggerInteraction.Ignore);
 
-        HitboxRoot own = GetComponent<HitboxRoot>();
+        HitboxRoot own = hitboxRoot;
         if (manager.IsCoop)
         {
             SnatchInfected(input, eye);
@@ -1071,7 +1085,7 @@ public class Weapon : NetworkBehaviour
         botHits.Clear();
         Runner.LagCompensation.RaycastAll(origin, direction, 1000f, PlayerRef.None, botHits, mask, true, HitOptions.IncludePhysX, QueryTriggerInteraction.Ignore);
 
-        HitboxRoot own = GetComponent<HitboxRoot>();
+        HitboxRoot own = hitboxRoot;
         bool found = false;
         foreach (LagCompensatedHit h in botHits)
         {
@@ -1115,13 +1129,13 @@ public class Weapon : NetworkBehaviour
     static Vector3 PelletDirection(Quaternion view, float spread, int shotSeed, int pellet, int pellets)
         => ShotRules.PelletDirection(view, spread, shotSeed, pellet, pellets);
 
-    // The head hitbox sits on (or under) the object tagged Head
-    static bool IsHead(Transform hitbox)
+    // The head hitbox sits on (or under) the object tagged Head, below the body's HitboxRoot
+    static bool IsHead(Transform hitbox, Transform root)
     {
         for (Transform t = hitbox; t != null; t = t.parent)
         {
             if (t.CompareTag("Head")) return true;
-            if (t.GetComponent<HitboxRoot>() != null) break;
+            if (t == root) break;
         }
         return false;
     }
@@ -1303,7 +1317,8 @@ public class Weapon : NetworkBehaviour
     }
 
     // Shows the equipped form. A change of form transforms the old model into the new one
-    // (GunMorph) when animate is set, and otherwise just swaps it.
+    // (GunMorph) when animate is set, and otherwise just swaps it. The old model is hidden, not
+    // destroyed, and shown again the next time its form is picked (FormModelFor).
     void ShowGun(int ind, bool animate = false, float seconds = -1f)
     {
         if (ind == shownIndex && currentWeapon != null) return;
@@ -1317,30 +1332,75 @@ public class Weapon : NetworkBehaviour
             if (sounds != null) { sounds.StopReload(); sounds.StopCycle(); }
         }
         shownIndex = ind;
-        GameObject newWeapon = Instantiate(loadout[ind].prefab, weaponParent.position, weaponParent.rotation, weaponParent) as GameObject;
+        FormModel form = FormModelFor(ind);
+        GameObject newWeapon = form.model;
+        // Back as a freshly made one: at rest in the hand, held at the hip, no kick or sway left over
         newWeapon.transform.localPosition = Vector3.zero;
-        newWeapon.transform.localEulerAngles = Vector3.zero;
-        newWeapon.GetComponent<Sway>().isMine = HasInputAuthority;
-        // Bullets never hit guns, and a collider here would block the player's own character controller
-        foreach (Collider c in newWeapon.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-        // The machined body every form is built from (before the morph, which moves its parts)
-        global::GunModel.Build(newWeapon, loadout[ind]);
+        newWeapon.transform.localRotation = Quaternion.identity;
+        if (form.anchor != null) form.anchor.SetLocalPositionAndRotation(form.anchorPosition, form.anchorRotation);
+        if (form.parts != null) form.parts.Rest();
+        newWeapon.SetActive(true);
 
         currentWeapon = newWeapon;
-        if (oldWeapon != null)
+        if (oldWeapon != null && oldWeapon != newWeapon)
         {
             if (animate) GunMorph.Begin(newWeapon, oldWeapon, seconds > 0f ? seconds : MorphSeconds);
-            Destroy(oldWeapon);
+            HideGun(oldWeapon);
         }
         // The gun's own line is only a template for the laser beams (see ShotLine)
-        lineRend = currentWeapon.GetComponentInChildren<LineRenderer>();
-        if (lineRend != null) lineRend.enabled = false;
-        SetGunLayers(newWeapon);
-        weaponAnchor = currentWeapon.transform.Find("Anchor");
-        stateAds = currentWeapon.transform.Find("States/ADS");
-        stateHip = currentWeapon.transform.Find("States/Hip");
+        lineRend = form.line;
+        weaponAnchor = form.anchor;
+        stateAds = form.ads;
+        stateHip = form.hip;
 
         // The HUD's form strip and form name follow the equipped form (RefreshAmmo, every frame)
+    }
+
+    // The model of form ind, made the first time it's asked for
+    FormModel FormModelFor(int ind)
+    {
+        if (formModels == null || formModels.Length != loadout.Length) formModels = new FormModel[loadout.Length];
+        FormModel form = formModels[ind];
+        if (form != null && form.model != null) return form;
+
+        GameObject model = Instantiate(loadout[ind].prefab, weaponParent.position, weaponParent.rotation, weaponParent) as GameObject;
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localEulerAngles = Vector3.zero;
+        model.GetComponent<Sway>().isMine = HasInputAuthority;
+        // Bullets never hit guns, and a collider here would block the player's own character controller
+        foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+        // The machined body every form is built from (before the morph, which moves its parts)
+        global::GunModel parts = global::GunModel.Build(model, loadout[ind]);
+        SetGunLayers(model);
+
+        form = new FormModel
+        {
+            model = model,
+            parts = parts,
+            line = model.GetComponentInChildren<LineRenderer>(),
+            anchor = model.transform.Find("Anchor"),
+            ads = model.transform.Find("States/ADS"),
+            hip = model.transform.Find("States/Hip"),
+        };
+        if (form.line != null) form.line.enabled = false;
+        if (form.anchor != null) form.anchor.GetLocalPositionAndRotation(out form.anchorPosition, out form.anchorRotation);
+        formModels[ind] = form;
+        return form;
+    }
+
+    // Puts a form's model away until it's picked again: its own change of form (if one was still
+    // running) is finished so it's whole next time, and Gun Game's unarmed step stops hiding it
+    void HideGun(GameObject gun)
+    {
+        GunMorph morph = gun.GetComponent<GunMorph>();
+        if (morph != null) morph.Complete();
+        if (shownUnarmed)
+        {
+            gun.GetComponentsInChildren(true, unarmedRenderers);
+            foreach (Renderer r in unarmedRenderers) r.forceRenderingOff = false;
+            unarmedRenderers.Clear();
+        }
+        gun.SetActive(false);
     }
 
     // The local player's gun goes on the LocalGun layer, which only the viewmodel camera draws, so it
@@ -1565,6 +1625,8 @@ public class Weapon : NetworkBehaviour
         if (currentWeapon == null) return;
         flashAt = Time.time;
         flashFrame = Time.frameCount;
+        // Your own flash always lights the scene; everyone else's share a budget (GunFlash)
+        flash.Budgeted = !HasInputAuthority;
         flash.Fire(transform, gun, ShotColor(), currentWeapon.layer, HasInputAuthority && isAiming && gun.scopeViewmodelFov > 0f, flashAt);
         UpdateMuzzleFlash();
     }
@@ -1583,8 +1645,24 @@ public class Weapon : NetworkBehaviour
     #endregion
 }
 
+// The muzzle flash: a short point light and a glowing core at the muzzle (Weapon, and the kill replay's
+// guns). Budgeted flashes (everyone's but your own) share MaxLitFlashes lights, given once a frame to the
+// ones nearest the camera; the rest show only their glowing core. A light on every gun in a big firefight
+// went past URP's per-object light limit, so far ones were dropped anyway, while every pixel near one paid.
 internal sealed class GunFlash
 {
+    private const int MaxLitFlashes = 3;
+    private static readonly List<GunFlash> budgeted = new List<GunFlash>();
+    private static readonly GunFlash[] lit = new GunFlash[MaxLitFlashes];
+    private static readonly float[] litDistance = new float[MaxLitFlashes];
+    private static int litFrame = -1;
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+    // Set before Fire: whether this flash's light counts against the budget
+    public bool Budgeted;
+    bool active;
     Light flashLight;
     Transform flashCore;
     Renderer flashCoreRenderer;
@@ -1592,6 +1670,38 @@ internal sealed class GunFlash
     float flashStart = -1f, flashDuration, flashPeak, flashCoreSize;
     Color flashColor;
 
+    private bool IsLit()
+    {
+        if (litFrame != Time.frameCount) SelectLit();
+        for (int i = 0; i < MaxLitFlashes; i++) if (lit[i] == this) return true;
+        return false;
+    }
+
+    // The MaxLitFlashes burning flashes closest to the camera (insertion into a short sorted list)
+    private static void SelectLit()
+    {
+        litFrame = Time.frameCount;
+        for (int i = 0; i < MaxLitFlashes; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
+        Camera cam = Camera.main;
+        Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
+        for (int f = budgeted.Count - 1; f >= 0; f--)
+        {
+            GunFlash flash = budgeted[f];
+            // Its body is gone
+            if (flash.flashLight == null) { budgeted.RemoveAt(f); continue; }
+            float distance = (flash.flashLight.transform.position - eye).sqrMagnitude;
+            if (distance >= litDistance[MaxLitFlashes - 1]) continue;
+            int at = MaxLitFlashes - 1;
+            while (at > 0 && litDistance[at - 1] > distance)
+            {
+                lit[at] = lit[at - 1];
+                litDistance[at] = litDistance[at - 1];
+                at--;
+            }
+            lit[at] = flash;
+            litDistance[at] = distance;
+        }
+    }
 
     public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now)
     {
@@ -1623,7 +1733,15 @@ internal sealed class GunFlash
         flashStart = now;
         flashLight.color = flashColor;
         flashLight.range = gun.flashRange;
-        flashLight.enabled = true;
+        flashLight.enabled = !Budgeted;
+        active = true;
+        if (Budgeted)
+        {
+            if (!budgeted.Contains(this)) budgeted.Add(this);
+            // Chosen again with this one in the running
+            litFrame = -1;
+        }
+        else budgeted.Remove(this);
 
         // No core through the sniper scope: the gun model is enlarged to bring the scope to the eye, so
         // the core would sit right in front of it
@@ -1637,10 +1755,12 @@ internal sealed class GunFlash
     // Fades the muzzle flash, following the muzzle. Always shown for at least the frame it fired in.
     public void Sample(float now, Transform model, Vector3 muzzle)
     {
-        if (flashLight == null || !flashLight.enabled) return;
+        if (flashLight == null || !active) return;
         float t = (now - flashStart) / flashDuration;
         if (model == null || t >= 1f)
         {
+            active = false;
+            if (Budgeted) budgeted.Remove(this);
             flashLight.enabled = false;
             flashCore.gameObject.SetActive(false);
             return;
@@ -1648,6 +1768,7 @@ internal sealed class GunFlash
 
         float left = 1f - Mathf.Clamp01(t);
         left *= left;
+        flashLight.enabled = !Budgeted || IsLit();
         flashLight.transform.position = muzzle;
         flashLight.intensity = flashPeak * left;
 
@@ -1660,9 +1781,9 @@ internal sealed class GunFlash
             flashCore.localScale = new Vector3(size, size, size * 1.8f) / Mathf.Max(0.0001f, flashCore.parent.lossyScale.x);
             Color glow = flashColor * (3f + flashPeak * 0.4f) * left;
             flashCoreRenderer.GetPropertyBlock(flashBlock);
-            flashBlock.SetColor("_BaseColor", new Color(flashColor.r, flashColor.g, flashColor.b, 1f));
-            flashBlock.SetColor("_Color", new Color(flashColor.r, flashColor.g, flashColor.b, 1f));
-            flashBlock.SetColor("_EmissionColor", glow);
+            flashBlock.SetColor(BaseColorId, new Color(flashColor.r, flashColor.g, flashColor.b, 1f));
+            flashBlock.SetColor(ColorId, new Color(flashColor.r, flashColor.g, flashColor.b, 1f));
+            flashBlock.SetColor(EmissionColorId, glow);
             flashCoreRenderer.SetPropertyBlock(flashBlock);
         }
     }
