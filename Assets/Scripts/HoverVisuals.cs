@@ -16,10 +16,10 @@ using UnityEngine;
 //  - A soft glow on the ground under the body (brightest in the middle, fading to nothing at its edge, so
 //    it reads as light rather than a solid disc), in the player's colour (the team colour in Team
 //    Deathmatch). It pulses with the bob and brightens while moving. It stays on the ground during a
-//    jump, fading and spreading with height, so it shows where a player in the air is over. Only the
-//    local player's drone adds a small real-time light that tints the ground: one per drone made every
-//    nearby (and static-batched) mesh pay for up to four extra per-pixel lights, a cost that grew with
-//    every bot on every machine.
+//    jump, fading and spreading with height, so it shows where a player in the air is over. A small
+//    real-time light tints the ground too, but only on the MaxLitDrones drones nearest the camera
+//    (chosen once a frame, SelectLitDrones): a light on every drone made each mesh near one pay for
+//    extra per-pixel lights, a cost that grew with every bot on every machine.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
 public class HoverVisuals : MonoBehaviour
 {
@@ -68,6 +68,47 @@ public class HoverVisuals : MonoBehaviour
     // Wider than the old solid disc (0.9), as the glow fades out well before its edge
     private const float GlowSize = 1.3f;
     private static Texture2D glowTexture;
+
+    // The ground lights' budget: only the drones nearest the camera have theirs on (see the header)
+    private const int MaxLitDrones = 4;
+    private static readonly System.Collections.Generic.List<HoverVisuals> all = new System.Collections.Generic.List<HoverVisuals>();
+    private static readonly HoverVisuals[] lit = new HoverVisuals[MaxLitDrones];
+    private static readonly float[] litDistance = new float[MaxLitDrones];
+    private static int litFrame = -1;
+
+    private void OnEnable() => all.Add(this);
+    private void OnDisable() => all.Remove(this);
+
+    private bool IsLit()
+    {
+        if (litFrame != Time.frameCount) SelectLitDrones();
+        for (int i = 0; i < MaxLitDrones; i++) if (lit[i] == this) return true;
+        return false;
+    }
+
+    // Once a frame: the MaxLitDrones drones closest to the camera (insertion into a short sorted list)
+    private static void SelectLitDrones()
+    {
+        litFrame = Time.frameCount;
+        for (int i = 0; i < MaxLitDrones; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
+        Camera cam = Camera.main;
+        Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
+        foreach (HoverVisuals visuals in all)
+        {
+            if (visuals == null || visuals.glowLight == null) continue;
+            float distance = (visuals.glow.position - eye).sqrMagnitude;
+            if (distance >= litDistance[MaxLitDrones - 1]) continue;
+            int at = MaxLitDrones - 1;
+            while (at > 0 && litDistance[at - 1] > distance)
+            {
+                lit[at] = lit[at - 1];
+                litDistance[at] = litDistance[at - 1];
+                at--;
+            }
+            lit[at] = visuals;
+            litDistance[at] = distance;
+        }
+    }
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), ColorId = Shader.PropertyToID("_Color");
 
     private static Material glowMaterial;
@@ -137,13 +178,6 @@ public class HoverVisuals : MonoBehaviour
             block.SetTexture("_BaseMap", GlowTexture()); // URP
             block.SetTexture("_MainTex", GlowTexture()); // built-in shaders
             glowRenderer.SetPropertyBlock(block);
-        }
-
-        // Only your own drone gets a real light (see the header); everyone else's glow is the disc alone
-        if (!player.IsLocal)
-        {
-            RefreshColor();
-            return;
         }
 
         GameObject lightObject = new GameObject("Light");
@@ -353,7 +387,7 @@ public class HoverVisuals : MonoBehaviour
         }
         if (glowLight != null)
         {
-            glowLight.enabled = strength > 0.01f;
+            glowLight.enabled = strength > 0.01f && IsLit();
             glowLight.intensity = 1.6f * strength;
         }
     }
