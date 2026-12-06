@@ -52,7 +52,7 @@ MonoBehaviour:
   m_Script: {fileID: -1552182283, guid: e725a070cec140c4caffb81624c8c787, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Fusion.Runtime.dll::Fusion.NetworkObject
-  SortKey: 0
+  SortKey: 1406424946
   SendPriority: 1
   EnableInterpolation: 1
   Flags: 262402
@@ -115,6 +115,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 951bb0b4b1f943758ce0b86de0941c71, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _Health: 0
+  _Telegraphing:
+    RawValue: 0
+  _Kind: 0
+  _TelegraphTargetPosition: {x: 0, y: 0, z: 0}
+  _SpawnHealth: 0
+  _BossAttack: 0
+  _ArmorPlates: 0
+  _PlateHealth: 0
+  _Shielded:
+    RawValue: 0
 --- !u!143 &1100004
 CharacterController:
   m_ObjectHideFlags: 0
