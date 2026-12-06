@@ -174,9 +174,38 @@ public partial class Manager
     private void UpdateScoreStripMotion()
     {
         if (leftSide == null) return;
+        FitScoreStrip();
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         AnimateSide(leftSide, motion);
         AnimateSide(rightSide, motion);
+    }
+
+    internal Rect TouchScoreBounds => scorePanel != null ? Launcher.ScreenBounds(scorePanel) : default;
+
+    private void FitScoreStrip()
+    {
+        if (scorePanel == null || !(scorePanel.parent is RectTransform strip) || !(strip.parent is RectTransform parent)) return;
+        Canvas canvas = strip.GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        Camera camera = canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.rootCanvas.worldCamera;
+        Rect safe = Screen.safeArea;
+        float unit = parent.lossyScale.x;
+        if (unit <= 0f) return;
+        float scale = TouchControls.UsingTouch ? Mathf.Clamp(safe.width * 0.40f / (520f * unit), 0.35f, 0.9f) : 1f;
+        strip.localScale = new Vector3(scale, scale, 1f);
+        if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent,
+            new Vector2(safe.center.x, safe.yMax - 20f * unit), camera, out Vector3 world))
+            strip.position = world;
+        if (scoreGoal != null)
+        {
+            scoreGoal.horizontalOverflow = HorizontalWrapMode.Wrap;
+            scoreGoal.resizeTextForBestFit = true;
+            scoreGoal.resizeTextMinSize = 10;
+            scoreGoal.resizeTextMaxSize = UITheme.HudCaptionSize;
+            scoreGoal.rectTransform.sizeDelta = new Vector2(TouchControls.UsingTouch ? 520f : 480f, 22f);
+            if (scoreGoalBackdrop != null)
+                scoreGoalBackdrop.rectTransform.sizeDelta = new Vector2(Mathf.Min(scoreGoal.rectTransform.sizeDelta.x + 24f, scoreGoal.preferredWidth + 24f), 22f);
+        }
     }
 
     private static void AnimateSide(ScoreSide s, bool motion)
