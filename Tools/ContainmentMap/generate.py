@@ -303,8 +303,9 @@ def main():
     for gid, b in kit.parts:
         lines.append("x %d %s %s%s" % (gid, b.material, b.fields(), " " + f(b.yaw) if b.yaw else ""))
     lines.append("c %s %s %s %s %s" % tuple(f(v) for v in CAMERA))
-    # Merge meshes by quadrant: about 150 draw groups instead of about 350 in 32 m squares
-    lines.append("g 48")
+    # Merge meshes by quadrant (the map spans about +-70 m, so 72 m cells split it only at the
+    # centre): about 230 draw groups instead of about 460 in 48 m squares
+    lines.append("g 72")
     with open(OUT, "w", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
     solid = sum(1 for b in kit.boxes if b.collider)
