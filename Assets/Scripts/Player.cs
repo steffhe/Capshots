@@ -986,7 +986,7 @@ public class Player : NetworkBehaviour, IDamageTarget
 
     private OutbreakLaunchPad FindLaunchPad()
     {
-        if (manager != null && !manager.LaunchPadsPowered) return null;
+        if (OutbreakLaunchPad.Count == 0 || (manager != null && !manager.LaunchPadsPowered)) return null;
         Vector3 feet = transform.position + Vector3.up * bodyBottom;
         int count = Physics.OverlapSphereNonAlloc(feet + Vector3.up * 0.3f, 0.8f, launchPadOverlaps,
             WorldMask, QueryTriggerInteraction.Collide);

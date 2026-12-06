@@ -381,7 +381,7 @@ public partial class BotBrain : MonoBehaviour
         {
             Vector3 feet = player.transform.position + Vector3.up * player.bodyBottom;
             nextSlideAt = now + 0.3f;
-            if (BotNavigation.CanWalkStraight(feet, feet + moveDirection.normalized * 8f))
+            if (CanWalkStraight(feet, feet + moveDirection.normalized * 8f))
             {
                 data.Buttons.Set(InputButton.Sprint, true);
                 data.Buttons.Set(InputButton.Slide, true);
@@ -698,10 +698,27 @@ public partial class BotBrain : MonoBehaviour
         return length;
     }
 
-    private static bool CanStep(Vector3 feet, Vector3 direction)
+    private bool CanStep(Vector3 feet, Vector3 direction)
     {
         if (direction.sqrMagnitude < 0.0001f) return false;
-        return BotNavigation.CanWalkStraight(feet, feet + direction.normalized * StepCheck);
+        return CanWalkStraight(feet, feet + direction.normalized * StepCheck);
+    }
+
+    // BotNavigation.CanWalkStraight, with the feet snapped onto the mesh once per tick: a fighting bot
+    // checks several directions (path corners, sidesteps, backing off, slides) from the same spot
+    private int snappedTick = -1;
+    private Vector3 snappedFrom, snappedFeet;
+    private bool snappedOk;
+    private bool CanWalkStraight(Vector3 feet, Vector3 to)
+    {
+        if (!BotNavigation.Ready) return true;
+        if (snappedTick != inputTick || snappedFrom != feet)
+        {
+            snappedTick = inputTick;
+            snappedFrom = feet;
+            snappedOk = BotNavigation.Snap(feet, 3f, out snappedFeet);
+        }
+        return !snappedOk || BotNavigation.ClearFromSnapped(snappedFeet, to);
     }
 
     // Not fighting: follow a path to the last place an enemy was seen, or else to the nearest enemy,
@@ -744,7 +761,7 @@ public partial class BotBrain : MonoBehaviour
             corners = path.corners;
             pathIncomplete = !complete;
         }
-        else if (BotNavigation.CanWalkStraight(feet, to))
+        else if (CanWalkStraight(feet, to))
         {
             corners = new[] { to };
             pathIncomplete = false;
@@ -764,7 +781,7 @@ public partial class BotBrain : MonoBehaviour
         if (corners.Length == 0) return Vector3.zero;
         while (cornerIndex < corners.Length - 1 &&
                (FlatDistance(feet, corners[cornerIndex]) < CornerReach ||
-                BotNavigation.CanWalkStraight(feet, corners[cornerIndex + 1])))
+                CanWalkStraight(feet, corners[cornerIndex + 1])))
         {
             cornerIndex++;
         }

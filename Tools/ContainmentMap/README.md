@@ -112,7 +112,7 @@ On top of the Office map format (see `Core/OfficeMapData`), which Containment 09
   collider gets its own turned `BoxCollider`.
 - A material kind `pulse` is a glow that breathes slowly (`OfficeMap.Update`): the reactor core and
   restored power.
-- `g size`: merge meshes in squares this big (48: one per quadrant, about 150 draw groups).
+- `g size`: merge meshes in squares this big (72: one per quadrant of the ±70 m map, about 230 draw groups; 48 gave a 4 × 4 grid and about 460).
 
 Outbreak lines:
 

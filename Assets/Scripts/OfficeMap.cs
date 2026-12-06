@@ -151,6 +151,8 @@ public class OfficeMap : MonoBehaviour
 
     #region Materials
 
+    private static Material mapGlow;
+
     private Material CreateMaterial(OfficeMapData.MaterialDef def)
     {
         Material material;
@@ -160,7 +162,11 @@ public class OfficeMap : MonoBehaviour
                 material = new Material(glassTemplate);
                 break;
             case OfficeMapData.MaterialKind.Glow:
-                material = new Material(glowTemplate);
+                // Simple Lit with emission (Resources/MapGlow.mat, which also keeps that shader variant in
+                // the build): the glow is almost all emission, so Lit's reflections and highlights only
+                // cost per-pixel work on thousands of lamps and strips. The Lit template if it's missing.
+                if (mapGlow == null) mapGlow = Resources.Load<Material>("MapGlow");
+                material = new Material(mapGlow != null ? mapGlow : glowTemplate);
                 break;
             default:
                 // Simple Lit: flat colours and patterns need no PBR, and it is much cheaper per pixel in

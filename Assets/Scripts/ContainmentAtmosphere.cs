@@ -136,6 +136,10 @@ public class ContainmentAtmosphere : MonoBehaviour
             equator = Color.Lerp(equator, restored * 0.75f, 0.15f * startup);
             ground = Color.Lerp(ground, restored * 0.45f, 0.12f * startup);
         }
+        // Settled: leave RenderSettings alone (each ambient write makes Unity rebuild the ambient lighting)
+        if (Close(RenderSettings.ambientSkyColor, sky) && Close(RenderSettings.ambientEquatorColor, equator)
+            && Close(RenderSettings.ambientGroundColor, ground) && Close(RenderSettings.fogColor, fog)
+            && Mathf.Abs(RenderSettings.fogDensity - density) < 0.00005f) return;
         float k = 1f - Mathf.Exp(-Time.deltaTime * BlendRate);
         RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, sky, k);
         RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, equator, k);
@@ -143,6 +147,9 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, fog, k);
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
     }
+
+    private static bool Close(Color a, Color b) =>
+        Mathf.Abs(a.r - b.r) < 0.002f && Mathf.Abs(a.g - b.g) < 0.002f && Mathf.Abs(a.b - b.b) < 0.002f;
 
     private void Animate(bool powered)
     {

@@ -298,7 +298,7 @@ public partial class BotBrain
             for (int i = 0; i < 3; i++)
             {
                 Vector3 step = Quaternion.Euler(0f, i == 1 ? 60f : i == 2 ? -60f : 0f, 0f) * direction;
-                if (!BotNavigation.CanWalkStraight(feet, feet + step * 2.5f)) continue;
+                if (!CanWalkStraight(feet, feet + step * 2.5f)) continue;
                 movement = step; return true;
             }
         }
