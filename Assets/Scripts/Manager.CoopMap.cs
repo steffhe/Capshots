@@ -1064,10 +1064,17 @@ public partial class Manager
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
-    private readonly HashSet<string> facilityTutorialsSeen = new HashSet<string>();
+    // Facility tips show once per device (PlayerPrefs, like the mode tips), not once per match
+    internal const string FacilityTipsKey = "FacilityTipsSeen";
+    private HashSet<string> facilityTutorialsSeen;
     private void ShowFacilityContextTip(string id, string tip, Sprite icon)
     {
-        if (facilityTutorialsSeen.Add(id)) ShowTip(TipText(tip), icon);
+        if (facilityTutorialsSeen == null)
+            facilityTutorialsSeen = new HashSet<string>(PlayerPrefs.GetString(FacilityTipsKey, "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries));
+        if (!facilityTutorialsSeen.Add(id)) return;
+        PlayerPrefs.SetString(FacilityTipsKey, string.Join(",", facilityTutorialsSeen));
+        PlayerPrefs.Save();
+        ShowTip(TipText(tip), icon);
     }
 
     private void UpdateCoopMap()

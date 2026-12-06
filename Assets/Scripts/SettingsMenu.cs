@@ -429,6 +429,15 @@ public class SettingsMenu : MenuPanel
         invertButton = SwitchSetting(page, "INVERT Y", null, GameSettings.InvertY, v => GameSettings.InvertY = v);
         shakeButton = SwitchSetting(page, "CAMERA EFFECTS", "Screen shake and the view widening with speed", GameSettings.ScreenShake, v => GameSettings.ScreenShake = v);
         vibrationButton = SwitchSetting(page, "CONTROLLER VIBRATION", "Shots, kills, hits and blasts", GameSettings.ControllerVibration, v => GameSettings.ControllerVibration = v);
+
+        Section(page, "TIPS");
+        // The first-match tips, facility tips and controls card come back the next time they apply
+        Button tips = null;
+        tips = UITheme.NewButton(page, "SHOW TIPS AGAIN", UITheme.ButtonStyle.Secondary, () =>
+        {
+            Manager.ResetTips();
+            UITheme.SetLabel(tips, "TIPS WILL SHOW AGAIN");
+        }, UITheme.MenuBodySize, 48f);
     }
 
     // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion

@@ -1,7 +1,8 @@
 // First-match tips: the first time this device plays a mode, a few short tips about it appear (one at a
-// time, as tips with an illustration that stay up long enough to read) once the player has spawned and the map intro has had its moment. Which modes
+// time, as tips with an illustration (after two about the on-screen controls, the first time on touch) that stay up long enough to read) once the player has spawned and the map intro has had its moment. Which modes
 // have shown their tips is remembered in PlayerPrefs (a bit per MatchMode value), so they never repeat.
-// Local only; the shooting range has its own tutorial (Manager.Range.cs).
+// Settings can show them all again (ResetTips). Local only; the shooting range has its own tutorial
+// (Manager.Range.cs).
 using System.Collections;
 using UnityEngine;
 
@@ -11,17 +12,37 @@ public partial class Manager
     private const float ModeTipsDelay = 5f, ModeTipsGap = 1.5f;
     private bool modeTipsStarted;
 
+    // Settings' SHOW TIPS AGAIN: every tip shows again the next time it applies
+    public static void ResetTips()
+    {
+        PlayerPrefs.DeleteKey(ModeTipsKey);
+        PlayerPrefs.DeleteKey(FacilityTipsKey);
+        ControlsHint.ResetShown();
+        PlayerPrefs.Save();
+    }
+
     // Local, every frame
     private void UpdateModeTips()
     {
         if (modeTipsStarted || InRange || state != GameState.Playing || Player.Local == null || Player.Local.IsDead) return;
         modeTipsStarted = true;
+        var tips = new System.Collections.Generic.List<Tip>();
+        // Touch players get no controls card (ControlsHint): two tips about the on-screen controls instead
+        if (TouchControls.UsingTouch && ControlsHint.ClaimTouchIntro())
+        {
+            tips.Add(new Tip("LEFT THUMB: MOVE  ·  PUSH FAR FORWARD TO SPRINT", UITheme.Ring));
+            tips.Add(new Tip("DRAG ANYWHERE ELSE TO LOOK  ·  DRAG ON FIRE TO AIM WHILE SHOOTING", GunTipIcon()));
+        }
         int bit = 1 << (int)mode;
         int seen = PlayerPrefs.GetInt(ModeTipsKey, 0);
-        if ((seen & bit) != 0) return;
-        PlayerPrefs.SetInt(ModeTipsKey, seen | bit);
+        if ((seen & bit) == 0)
+        {
+            PlayerPrefs.SetInt(ModeTipsKey, seen | bit);
+            tips.AddRange(ModeTips());
+        }
+        if (tips.Count == 0) return;
         PlayerPrefs.Save();
-        StartCoroutine(ShowModeTips(ModeTips()));
+        StartCoroutine(ShowModeTips(tips.ToArray()));
     }
 
     private struct Tip

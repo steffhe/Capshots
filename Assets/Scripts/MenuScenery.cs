@@ -7,12 +7,13 @@ using UnityEngine.Rendering.Universal;
 // Makes the main menu's 3D backdrop feel alive: a lunar station round the player model (MenuStation:
 // the Moon's black sky, the Earth and a low sun, replacing the scene's town), an earthlight rim on
 // the player, a soft-focus background, a camera that drifts slowly and leans with the
-// mouse, and a player model that breathes and glances towards the cursor (held still with
+// mouse (not towards taps on a touch screen), and a player model that breathes and glances towards the cursor (held still with
 // GameSettings.ReducedMotion). Built at runtime by
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
 // in Customize, with its hand-orbs and floating pieces, as in a match, shifted right to clear the
 // menu cards, and kept inside the screen space the menus leave free (eased, from a framing volume
-// that ignores aiming, turning, the hover glow and jet flames). Behind it, three bots fight
+// that ignores aiming, turning, the hover glow and jet flames; pulled back at most half as far again).
+// Behind it, three bots fight
 // (MenuBattle).
 [DefaultExecutionOrder(100)]
 public class MenuScenery : MonoBehaviour
@@ -22,6 +23,8 @@ public class MenuScenery : MonoBehaviour
     private const float DriftSpeed = 0.18f;
     private const float ParallaxMove = 0.25f;
     private const float ParallaxTurn = 1.5f;
+    // How far the fit may pull the camera back, as a share of its distance to the drone
+    private const float MaxPullBack = 0.5f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -238,7 +241,9 @@ public class MenuScenery : MonoBehaviour
         // Mouse position from the screen centre, -1 to 1 (centred when there's no mouse)
         Vector2 mouse = Vector2.zero;
         Mouse device = Mouse.current;
-        if (device != null && Screen.width > 0 && Screen.height > 0)
+        // Not on a touch screen: a tap on a menu button isn't somewhere to look
+        bool touch = Browser.LastPointerType == Browser.PointerTouch || (Touchscreen.current != null && Touchscreen.current.press.isPressed);
+        if (device != null && !touch && Screen.width > 0 && Screen.height > 0)
         {
             Vector2 pointer = device.position.ReadValue();
             mouse = new Vector2(pointer.x / Screen.width * 2f - 1f, pointer.y / Screen.height * 2f - 1f);
@@ -300,7 +305,10 @@ public class MenuScenery : MonoBehaviour
         if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
 
         Vector3 start = cam.position;
-        // Never zoom in past the animated pose; pull back and pan parallel to the image plane
+        // Never zoom in past the animated pose, nor back past half as far again (on a cramped screen the
+        // menus may then overlap the drone a little, rather than it shrinking to a speck); pull back
+        // and pan parallel to the image plane
+        float maxPull = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z * MaxPullBack, pulled = 0f;
         for (int pass = 0; pass < 3; pass++)
         {
             if (!ProjectBounds(local, out Rect projected, out float farDepth)) return Vector3.zero;
@@ -308,7 +316,12 @@ public class MenuScenery : MonoBehaviour
             if (ratio > 1f)
             {
                 if (menuCamera.orthographic) menuCamera.orthographicSize *= ratio * 1.02f;
-                else cam.position -= cam.forward * (farDepth * (ratio - 1f) + 0.02f);
+                else
+                {
+                    float step = Mathf.Min(farDepth * (ratio - 1f) + 0.02f, Mathf.Max(0f, maxPull - pulled));
+                    pulled += step;
+                    cam.position -= cam.forward * step;
+                }
                 if (!ProjectBounds(local, out projected, out _)) return Vector3.zero;
             }
 

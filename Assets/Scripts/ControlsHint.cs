@@ -5,14 +5,30 @@ using UnityEngine.UI;
 // The first time a player spawns in a match, a card in the bottom left lists the controls (as they
 // are bound now: the keys someone changed in Settings show as changed), for a gamepad if one is in
 // use. It fades away after a while and never shows again. Touch controls have their own on-screen
-// buttons, so they get none.
+// buttons, so they get two tips about them instead (ClaimTouchIntro, Manager.ModeTips). Settings' SHOW
+// TIPS AGAIN brings both back.
 public class ControlsHint : MonoBehaviour
 {
-    private const string ShownKey = "hints.controlsShown";
+    private const string ShownKey = "hints.controlsShown", TouchShownKey = "hints.touchControlsShown";
     private const float ShowTime = 14f, FadeTime = 0.6f;
 
     private CanvasGroup group;
     private float age;
+
+    // Touch players get tips about the on-screen controls instead (Manager.ModeTips): true the first time
+    public static bool ClaimTouchIntro()
+    {
+        if (PlayerPrefs.GetInt(TouchShownKey, 0) != 0) return false;
+        PlayerPrefs.SetInt(TouchShownKey, 1);
+        return true;
+    }
+
+    // Settings' SHOW TIPS AGAIN
+    public static void ResetShown()
+    {
+        PlayerPrefs.DeleteKey(ShownKey);
+        PlayerPrefs.DeleteKey(TouchShownKey);
+    }
 
     // Called by Player when the local player spawns
     public static void ShowOnce()
