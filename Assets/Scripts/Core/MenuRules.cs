@@ -9,6 +9,23 @@ public static class MenuRules
     public const float CompactAspect = 1.5f;
     public const float CompactHeight = 640f;
 
+    // Main-menu content reserves the navigation (including the co-op tag) and footer.
+    public const float MobileTopClearance = 110f, MobileBottomClearance = 56f, MobileSideMargin = 24f;
+
+    // Both home columns together use at most 64% of the space between their outer edges,
+    // leaving a centre lane even on a narrow tablet or resized browser.
+    public static float HomeSideWidth(float safeWidth, float leftInset, float rightInset)
+    {
+        return System.Math.Max(0f, (safeWidth - leftInset - rightInset) * 0.32f);
+    }
+
+    // Uniformly fit content into a bounded area without enlarging it.
+    public static float FitScale(float width, float height, float availableWidth, float availableHeight)
+    {
+        if (width <= 0f || height <= 0f) return 1f;
+        return Clamp01(System.Math.Min(availableWidth / width, availableHeight / height));
+    }
+
     // The safe area (in pixels, from the bottom-left) as anchors from 0 to 1, for a full-screen
     // rect to keep its content clear of notches and rounded corners. A broken safe area (empty, or
     // a screen of no size) gives the whole screen.

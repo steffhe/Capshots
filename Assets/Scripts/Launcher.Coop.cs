@@ -67,7 +67,7 @@ public partial class Launcher
         root.anchorMax = Vector2.one;
         root.offsetMin = root.offsetMax = Vector2.zero;
 
-        const float width = 620f;
+        float width = UITheme.IsPhone ? 1160f : 620f;
         Image panel = UITheme.NewImage("Outbreak Setup", root, UITheme.Panel, UITheme.PanelRadius);
         coopPanel = panel.rectTransform;
         coopPanel.sizeDelta = new Vector2(width + CreatePadding * 2f, 400f);
@@ -91,12 +91,13 @@ public partial class Launcher
         coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         // Five records: two lines' room in case they wrap
         coopRecordsText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.Size(coopRecordsText, 40f);
+        UITheme.Size(coopRecordsText, UITheme.IsPhone ? 30f : 40f);
 
+        int runStart = coopPanel.childCount;
         CoopCaption("RUN");
         // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
         Image previewFrame = UITheme.NewImage("Map Preview", coopPanel, UITheme.Surface, UITheme.ControlRadius);
-        UITheme.Size(previewFrame, CoopPreviewHeight);
+        UITheme.Size(previewFrame, UITheme.IsPhone ? 136f : CoopPreviewHeight);
         previewFrame.gameObject.AddComponent<Mask>().showMaskGraphic = true;
         coopMapPreview = UITheme.NewImage("Thumbnail", previewFrame.transform, Color.white, 0f);
         UITheme.Stretch(coopMapPreview.rectTransform);
@@ -139,6 +140,7 @@ public partial class Launcher
             RefreshCoopTab();
         }));
 
+        int playStart = coopPanel.childCount;
         CoopCaption("PLAY");
         coopHostButton = UITheme.NewButton(coopPanel, CoopHostLabel(), UITheme.ButtonStyle.Primary,
             () => StartCoop(false, selectedCoopDifficulty, selectedCoopEndless, selectedCoopMap), 22, 56f);
@@ -152,7 +154,56 @@ public partial class Launcher
         }, UITheme.MenuBodySize, 52f);
         UITheme.NewButton(coopPanel, "CONTAINMENT FIELD JOURNAL", UITheme.ButtonStyle.Secondary, OpenContainmentJournal, UITheme.MenuBodySize, 44f);
         UITheme.NewButton(coopPanel, "BACK", UITheme.ButtonStyle.Ghost, TabOpenMain, UITheme.MenuBodySize, 48f);
+        if (UITheme.IsPhone) ArrangeMobileCoop(runStart, playStart);
         tabCoop.SetActive(false);
+    }
+
+    // Use the landscape screen's width instead of shrinking a long single column.
+    // The existing buttons and callbacks are reparented, not duplicated.
+    private void ArrangeMobileCoop(int runStart, int playStart)
+    {
+        var children = new List<Transform>();
+        foreach (Transform child in coopPanel) children.Add(child);
+        RectTransform body = UITheme.NewRect("Run and options", coopPanel);
+        body.SetSiblingIndex(runStart);
+        UITheme.Columns(body.gameObject, UITheme.Space3);
+        RectTransform map = UITheme.NewRect("Map", body);
+        RectTransform options = UITheme.NewRect("Run options", body);
+        foreach (RectTransform column in new[] { map, options })
+        {
+            UITheme.Stack(column.gameObject, UITheme.Space2);
+            LayoutElement equal = column.gameObject.AddComponent<LayoutElement>();
+            equal.minWidth = equal.preferredWidth = 0f;
+            equal.flexibleWidth = 1f;
+        }
+
+        bool mapComplete = false;
+        for (int i = runStart; i < playStart; i++)
+        {
+            Transform child = children[i];
+            child.SetParent(mapComplete ? options : map, false);
+            if (child == coopMapButton.transform) mapComplete = true;
+        }
+
+        // Two wide rows: the primary online/offline actions, then the secondary actions.
+        RectTransform primary = UITheme.NewRect("Host and solo", coopPanel);
+        UITheme.Columns(primary.gameObject, UITheme.Space2);
+        UITheme.Size(primary, 60f);
+        RectTransform secondary = UITheme.NewRect("Join, journal and back", coopPanel);
+        UITheme.Columns(secondary.gameObject, UITheme.Space2);
+        UITheme.Size(secondary, 56f);
+        for (int i = playStart + 1; i < children.Count; i++)
+        {
+            Transform child = children[i];
+            child.SetParent(i <= playStart + 2 ? primary : secondary, false);
+            LayoutElement equal = child.GetComponent<LayoutElement>();
+            if (equal != null)
+            {
+                equal.minWidth = equal.preferredWidth = 0f;
+                equal.flexibleWidth = 1f;
+            }
+        }
+        LayoutRebuilder.MarkLayoutForRebuild(coopPanel);
     }
 
     private void OpenContainmentJournal()
@@ -326,7 +377,7 @@ public partial class Launcher
 
     private Button CoopSelector(UnityEngine.Events.UnityAction onClick)
     {
-        Button button = UITheme.NewButton(coopPanel, "", UITheme.ButtonStyle.Secondary, onClick, UITheme.MenuBodySize, 52f);
+        Button button = UITheme.NewButton(coopPanel, "", UITheme.ButtonStyle.Secondary, onClick, UITheme.IsPhone ? 22 : UITheme.MenuBodySize, UITheme.IsPhone ? 58f : 52f);
         UITheme.StyleSelector(button);
         return button;
     }

@@ -39,10 +39,10 @@ public partial class Launcher
         UITheme.UseFontIn(canvas);
 
         AddSidebar(canvas);
-        StyleColumn(tabMain);
+        StyleColumn(tabMain, false);
         StyleColumn(tabRooms);
         StyleColumn(tabCreate);
-        MenuColumnMargin.Attach(canvas, tabMain, tabRooms, tabCreate);
+        MenuColumnMargin.Attach(canvas, tabRooms, tabCreate);
         BuildProfileCard();
         BuildChallengesCard();
         BuildRoomList();
@@ -72,7 +72,7 @@ public partial class Launcher
     }
 
     // Each tab's "Anchor" column: logo, then rows stacked top to bottom
-    private static void StyleColumn(GameObject tab)
+    private static void StyleColumn(GameObject tab, bool animateScale = true)
     {
         Transform anchor = tab.transform.Find("Anchor");
         if (anchor == null) return;
@@ -105,7 +105,7 @@ public partial class Launcher
         }
 
         // Each tab fades in and settles as it opens (the column is shown again after a panel too)
-        UITheme.Reveal(anchor.gameObject, true);
+        UITheme.Reveal(anchor.gameObject, animateScale && !UITheme.IsPhone);
     }
 
     // Groups loose elements into a fixed-size block that sits in a tab's column
@@ -559,6 +559,23 @@ public partial class Launcher
 
         rootRect.GetWorldCorners(canvasCorners);
         Camera camera = root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
+        if (UITheme.IsPhone)
+        {
+            Rect safe = Screen.safeArea;
+            float margin = MenuRules.MobileSideMargin * unit;
+            float bottom = safe.yMin + MenuRules.MobileBottomClearance * unit;
+            float top = safe.yMax - MenuRules.MobileTopClearance * unit;
+            float parentScale = panel.parent.lossyScale.y;
+            if (parentScale <= 0f || panel.rect.height <= 0f) return;
+            Vector2 mobileLeft = new Vector2(safe.xMin + margin, (bottom + top) * 0.5f);
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)panel.parent, mobileLeft, camera, out Vector3 mobileWorld))
+                panel.position = mobileWorld;
+            float mobileFit = MenuRules.FitScale(panel.rect.width, panel.rect.height,
+                (safe.width - margin * 2f) / parentScale, (top - bottom) / parentScale);
+            panel.localScale = new Vector3(Mathf.Max(0.01f, mobileFit), Mathf.Max(0.01f, mobileFit), 1f);
+            return;
+        }
+
         float safeLeft = RectTransformUtility.WorldToScreenPoint(camera, canvasCorners[0]).x;
         safeLeft = Mathf.Max(safeLeft, Screen.safeArea.xMin);
         Vector2 screenMiddle = RectTransformUtility.WorldToScreenPoint(camera, (canvasCorners[0] + canvasCorners[2]) * 0.5f);

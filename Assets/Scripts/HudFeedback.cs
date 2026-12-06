@@ -39,7 +39,7 @@ public class HudFeedback : MonoBehaviour
     public static HudFeedback Instance { get; private set; }
 
     private RectTransform hudRect;
-    private RectTransform canvasRect;
+    private RectTransform canvasRect, crosshairRect;
     private Vector2 appliedCanvas = new Vector2(-1f, -1f);
     private Rect appliedSafe;
     private bool appliedTouch;
@@ -265,6 +265,7 @@ public class HudFeedback : MonoBehaviour
         if (bar != null && shield == null) BuildShield(bar.parent);
 
         if (ammo != null && meter == null) BuildMeter(ammo);
+        crosshairRect = crosshair as RectTransform;
         if (crosshair != null && ticks == null) BuildTicks(crosshair);
         if (crosshair != null && killRing == null) BuildKillConfirm(crosshair);
         if (crosshair != null && marks == null) BuildHitMarker(crosshair);
@@ -995,6 +996,7 @@ public class HudFeedback : MonoBehaviour
     {
         appliedTouch = TouchControls.UsingTouch;
         float s = HudRules.ClusterScale(GameSettings.HudScale, appliedTouch);
+        if (appliedTouch && hudRect != null) s = Mathf.Min(s, HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height));
         Vector3 scale = new Vector3(s, s, 1f);
         if (healthRoot != null) healthRoot.localScale = scale;
         if (ammoRoot != null)
@@ -1198,6 +1200,9 @@ public class HudFeedback : MonoBehaviour
             out float left, out float right, out float bottom, out float top);
         hudRect.offsetMin = new Vector2(left, bottom);
         hudRect.offsetMax = new Vector2(-right, -top);
+        // Safe-area insets may be asymmetric; the crosshair must remain at the true camera centre.
+        if (crosshairRect != null) crosshairRect.anchoredPosition = new Vector2((right - left) * 0.5f, (top - bottom) * 0.5f);
+        ApplyHudSettings();
     }
 
     // Setting a value only when it changes, so steady readouts don't make the canvas redraw them

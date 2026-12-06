@@ -212,6 +212,13 @@ public partial class Manager
         UITheme.Place(wheel.hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), new Vector2(150f, 24f));
         UITheme.AddCombatOutline(wheel.hint);
 
+        // A dedicated close target is needed on touch while the normal controls are hidden.
+        if (TouchControls.UsingTouch)
+        {
+            Button close = UITheme.NewButton(wheel.root, "CANCEL", UITheme.ButtonStyle.Secondary,
+                () => ChoosePingWheel(-1), UITheme.MenuCaptionSize, 36f);
+            UITheme.Place((RectTransform)close.transform, new Vector2(0.5f, 0f), new Vector2(0f, -48f), new Vector2(130f, 36f));
+        }
         pingWheel = wheel;
         GameInput.LookCaptured = true;
         RefreshPingWheel();
@@ -418,6 +425,8 @@ public partial class Manager
     private void PlaceMarker(RectTransform layer, RectTransform root, Image arrow, Camera cam, Vector3 world, float margin, float size)
     {
         Vector2 half = layer.rect.size / 2f - new Vector2(margin, margin);
+        if (TouchControls.UsingTouch) half = Vector2.Min(half, new Vector2(layer.rect.width * 0.24f, layer.rect.height * 0.27f));
+        half = Vector2.Max(half, Vector2.one);
         Vector3 view = cam.WorldToViewportPoint(world);
         // Through screen space, so a layer inset for a notch still lines up with the world
         RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, new Vector2(view.x * Screen.width, view.y * Screen.height),

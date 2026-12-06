@@ -40,6 +40,9 @@ public partial class Manager
         }
         if (minimap == null) BuildMinimap();
         if (!minimap.gameObject.activeSelf) minimap.gameObject.SetActive(true);
+        RectTransform hudRect = (RectTransform)Hud.transform;
+        float fit = TouchControls.UsingTouch ? HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height) : 1f;
+        minimap.localScale = new Vector3(fit, fit, 1f);
 
         Transform view = local.normalCam != null ? local.normalCam.transform : local.transform;
         Vector3 origin = local.transform.position;

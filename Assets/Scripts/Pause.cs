@@ -105,18 +105,60 @@ public class Pause : MonoBehaviour
         RectTransform buttons = anchor.Find("Buttons") as RectTransform;
         if (buttons == null) return;
 
-        float height = UnityEngine.UI.LayoutUtility.GetPreferredHeight(buttons);
-        buttons.sizeDelta = new Vector2(360f, height);
+        bool compact = UITheme.IsPhone || TouchControls.Enabled;
+        float buttonWidth = compact ? 548f : 360f;
+        float height = compact ? LayoutMobilePauseButtons(buttons, buttonWidth) : UnityEngine.UI.LayoutUtility.GetPreferredHeight(buttons);
+        buttons.sizeDelta = new Vector2(buttonWidth, height);
         float tallest = Mathf.Max(height, summaryCard.rect.height);
         Canvas canvas = anchor.GetComponentInParent<Canvas>().rootCanvas;
         Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
         Rect safe = Screen.safeArea;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(anchor, safe.center, camera, out Vector2 centre)) return;
-        float fit = Mathf.Clamp(Mathf.Min((safe.width - 64f) / (848f * anchor.lossyScale.x),
-            (safe.height - 128f) / (tallest * anchor.lossyScale.y)), 0.01f, 1f);
+        float gap = compact ? 24f : 48f;
+        float totalWidth = buttonWidth + gap + summaryCard.rect.width;
+        float fit = Mathf.Clamp(Mathf.Min((safe.width - (compact ? 32f : 64f)) / (totalWidth * anchor.lossyScale.x),
+            (safe.height - (compact ? 32f : 128f)) / (tallest * anchor.lossyScale.y)), 0.01f, 1f);
         buttons.localScale = summaryCard.localScale = new Vector3(fit, fit, 1f);
-        buttons.anchoredPosition = centre + new Vector2(-244f * fit, 0f);
-        summaryCard.anchoredPosition = centre + new Vector2(204f * fit, 0f);
+        buttons.anchoredPosition = centre + new Vector2(-(summaryCard.rect.width + gap) * 0.5f * fit, 0f);
+        summaryCard.anchoredPosition = centre + new Vector2((buttonWidth + gap) * 0.5f * fit, 0f);
+    }
+
+    // Keep the actual scene button objects (settings and range code look them up by name).
+    // Only layout changes on mobile; resume/leave and non-button rows span both columns.
+    private static float LayoutMobilePauseButtons(RectTransform buttons, float width)
+    {
+        var layout = buttons.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        if (layout != null) layout.enabled = false;
+        const float pad = 16f, gap = 8f, rowHeight = 56f;
+        float full = width - pad * 2f;
+        float half = (full - gap) * 0.5f;
+        float y = pad;
+        int column = 0;
+        foreach (RectTransform child in buttons)
+        {
+            if (!child.gameObject.activeSelf) continue;
+            var button = child.GetComponent<UnityEngine.UI.Button>();
+            bool wide = button == null || child.name == "Button (1)" || child.name == "Button";
+            if (wide && column != 0) { y += rowHeight + gap; column = 0; }
+            float h = button != null ? rowHeight : child.name == "Logo" ? 70f : 28f;
+            UITheme.Place(child, new Vector2(0f, 1f),
+                new Vector2(pad + (wide ? 0f : column * (half + gap)), -y),
+                new Vector2(wide ? full : half, h));
+            if (button != null)
+            {
+                var label = button.GetComponentInChildren<UnityEngine.UI.Text>(true);
+                if (label != null)
+                {
+                    label.resizeTextForBestFit = true;
+                    label.resizeTextMinSize = 14;
+                    label.resizeTextMaxSize = 20;
+                }
+            }
+            if (wide || column == 1) { y += h + gap; column = 0; }
+            else column = 1;
+        }
+        if (column != 0) y += rowHeight + gap;
+        return y + pad - gap;
     }
 
     private void OnDestroy()

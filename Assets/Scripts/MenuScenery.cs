@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -12,6 +13,7 @@ using UnityEngine.Rendering.Universal;
 // in Customize, with its hand-orbs and floating pieces, as in a match, shifted right to clear the
 // menu cards. Behind it, three bots fight
 // (MenuBattle).
+[DefaultExecutionOrder(100)]
 public class MenuScenery : MonoBehaviour
 {
     // Camera drift: a slow figure-of-eight, plus a lean towards the mouse
@@ -21,8 +23,11 @@ public class MenuScenery : MonoBehaviour
     private const float ParallaxTurn = 1.5f;
 
     private Transform cam;
+    private Camera menuCamera;
+    private readonly List<Renderer> previewRenderers = new List<Renderer>();
     private Vector3 camPosition;
     private Quaternion camRotation;
+    private float authoredOrthoSize;
     private Vector2 lean;
 
     private Transform model;
@@ -60,9 +65,11 @@ public class MenuScenery : MonoBehaviour
         Camera main = Camera.main;
         if (main != null)
         {
+            menuCamera = main;
             cam = main.transform;
             camPosition = cam.position;
             camRotation = cam.rotation;
+            authoredOrthoSize = main.orthographicSize;
         }
 
         Player player = FindAnyObjectByType<Player>(FindObjectsInactive.Include);
@@ -247,6 +254,7 @@ public class MenuScenery : MonoBehaviour
             Vector3 drift = new Vector3(Mathf.Sin(time * DriftSpeed), Mathf.Sin(time * DriftSpeed * 2f) * 0.5f, 0f) * DriftAmount * motion;
             Vector2 tilt = lean * motion;
             Vector3 offset = camRotation * (drift + new Vector3(tilt.x * ParallaxMove, tilt.y * ParallaxMove * 0.5f, -settle * 0.8f));
+            if (menuCamera != null && menuCamera.orthographic) menuCamera.orthographicSize = authoredOrthoSize;
             cam.position = camPosition + offset;
             cam.rotation = camRotation * Quaternion.Euler(-tilt.y * ParallaxTurn * 0.6f, tilt.x * ParallaxTurn, Mathf.Sin(time * DriftSpeed * 0.7f) * 0.4f * motion);
         }
@@ -259,6 +267,82 @@ public class MenuScenery : MonoBehaviour
             model.rotation = Quaternion.Euler(0f, modelYaw + turnYaw, 0f) * modelRotation;
             model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f * motion);
         }
+    }
+
+    // After menu layout and the model's animations, fit its actual visible geometry (including
+    // its equipped cap and weapon) into the free region. The camera starts from its original
+    // animated pose every frame, so resizing never accumulates an offset or moves the drone off its pad.
+    private void LateUpdate()
+    {
+        Launcher launcher = Launcher.Instance;
+        if (menuCamera == null || model == null || launcher == null ||
+            !launcher.TryGetDroneDisplayRect(out Rect region)) return;
+
+        float inset = Mathf.Min(region.width, region.height) * 0.06f;
+        region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset,
+            region.xMax - inset, region.yMax - inset);
+        if (region.width <= 0f || region.height <= 0f) return;
+
+        previewRenderers.Clear();
+        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        Bounds bounds = default;
+        bool found = false;
+        foreach (Renderer renderer in previewRenderers)
+        {
+            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                (menuCamera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
+                !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer || renderer is SpriteRenderer))
+                continue;
+            if (!found) { bounds = renderer.bounds; found = true; }
+            else bounds.Encapsulate(renderer.bounds);
+        }
+        if (!found) return;
+
+        // Fit the projected bounds, then translate parallel to the image plane. Repeat to account
+        // for perspective changes at the corners; never zoom in past the authored camera pose.
+        for (int pass = 0; pass < 4; pass++)
+        {
+            if (!ProjectBounds(bounds, out Rect projected, out float farDepth)) return;
+            float ratio = Mathf.Max(projected.width / region.width, projected.height / region.height);
+            if (ratio > 1f)
+            {
+                if (menuCamera.orthographic) menuCamera.orthographicSize *= ratio * 1.02f;
+                else cam.position -= cam.forward * (farDepth * (ratio - 1f) + 0.02f);
+                if (!ProjectBounds(bounds, out projected, out _)) return;
+            }
+
+            Vector2 half = projected.size * 0.5f;
+            Vector2 target = Turnable ? region.center : new Vector2(
+                projected.width <= region.width ? Mathf.Clamp(projected.center.x, region.xMin + half.x, region.xMax - half.x) : region.center.x,
+                projected.height <= region.height ? Mathf.Clamp(projected.center.y, region.yMin + half.y, region.yMax - half.y) : region.center.y);
+            Vector2 delta = target - projected.center;
+            if (delta.sqrMagnitude < 0.25f && ratio <= 1f) break;
+            float depth = menuCamera.WorldToScreenPoint(bounds.center).z;
+            if (depth <= menuCamera.nearClipPlane) return;
+            Vector3 from = menuCamera.ScreenToWorldPoint(new Vector3(projected.center.x, projected.center.y, depth));
+            Vector3 to = menuCamera.ScreenToWorldPoint(new Vector3(target.x, target.y, depth));
+            cam.position -= to - from;
+        }
+    }
+
+    private bool ProjectBounds(Bounds bounds, out Rect projected, out float farDepth)
+    {
+        Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+        Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+        farDepth = 0f;
+        projected = default;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = bounds.center + Vector3.Scale(bounds.extents,
+                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            Vector3 p = menuCamera.WorldToScreenPoint(corner);
+            if (p.z <= menuCamera.nearClipPlane) return false;
+            min = Vector2.Min(min, new Vector2(p.x, p.y));
+            max = Vector2.Max(max, new Vector2(p.x, p.y));
+            farDepth = Mathf.Max(farDepth, p.z);
+        }
+        projected = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        return true;
     }
 
     // Turns the model round while Customize is open (see Turnable), or back to face the camera

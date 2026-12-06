@@ -252,6 +252,67 @@ public partial class Manager
         UITheme.Place(effectsDetail.rectTransform, new Vector2(0,1), new Vector2(12,-26), new Vector2(TeammateRowWidth-24,height-30));
     }
 
+    // The radar, persistent objective and squad/effects rows share a single left-side stack.
+    // On touch, the bottom half belongs to the movement thumb and health readout.
+    private void LayoutMobileCoopSidebar()
+    {
+        if (coopHudLayer == null) return;
+        RectTransform tracker = questTracker != null ? questTracker.transform.parent as RectTransform : null;
+        if (!TouchControls.UsingTouch)
+        {
+            if (tracker != null)
+            {
+                tracker.localScale = Vector3.one;
+                UITheme.Place(tracker, new Vector2(0f, 0.5f),
+                    new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + 73f), new Vector2(360f, 146f));
+            }
+            for (int i = 0; i < teammateRows.Length; i++)
+            {
+                RectTransform row = teammateRows[i].root;
+                row.localScale = Vector3.one;
+                UITheme.Place(row, new Vector2(0f, 0.5f), new Vector2(UITheme.HudMargin, 120f - i * (TeammateRowHeight + UITheme.HudGap)), new Vector2(TeammateRowWidth, TeammateRowHeight));
+            }
+            if (effectsPanel != null) effectsPanel.localScale = Vector3.one;
+            return;
+        }
+
+        float width = coopHudLayer.rect.width, height = coopHudLayer.rect.height;
+        float y = UITheme.HudMargin, x = UITheme.HudMargin;
+        if (minimap != null && minimap.gameObject.activeInHierarchy)
+        {
+            Vector3 corner = coopHudLayer.InverseTransformPoint(minimap.TransformPoint(minimap.rect.min));
+            y = Mathf.Max(y, coopHudLayer.rect.yMax - corner.y + 8f);
+            x = Mathf.Max(x, corner.x - coopHudLayer.rect.xMin);
+        }
+        float total = 0f;
+        void Measure(RectTransform card)
+        {
+            if (card != null && card.gameObject.activeInHierarchy) total += card.rect.height + 8f;
+        }
+        Measure(tracker);
+        foreach (TeammateRow row in teammateRows) Measure(row.root);
+        Measure(effectsPanel);
+        float fit = Mathf.Min(HudRules.TouchSideHudScale(width, height), Mathf.Clamp01((height * 0.54f - y) / Mathf.Max(1f, total)));
+        fit = Mathf.Max(0.25f, fit);
+        void PlaceCard(RectTransform card)
+        {
+            if (card == null || !card.gameObject.activeInHierarchy) return;
+            UITheme.Place(card, new Vector2(0f, 1f), new Vector2(x, -y), card.sizeDelta);
+            card.localScale = new Vector3(fit, fit, 1f);
+            y += (card.rect.height + 8f) * fit;
+        }
+        PlaceCard(tracker);
+        foreach (TeammateRow row in teammateRows) PlaceCard(row.root);
+        PlaceCard(effectsPanel);
+    }
+
+    private float CoopCardFit(RectTransform card)
+    {
+        float available = coopHudLayer.rect.width - 2f * UITheme.HudMargin;
+        if (TouchControls.UsingTouch) available *= 0.48f;
+        return Mathf.Clamp01(available / Mathf.Max(1f, card.sizeDelta.x));
+    }
+
     private void LayoutCoopColumn()
     {
         float y = CoopColumnTop;
@@ -266,7 +327,7 @@ public partial class Manager
         bool any = false;
         bool introShowing = bossIntro != null && bossIntro.gameObject.activeSelf;
         // Cards shrink to fit narrow screens (bossIntro's own scale is set by UpdateBossIntro)
-        float Fit(RectTransform card) => Mathf.Clamp01((coopHudLayer.rect.width - 2f * UITheme.HudMargin) / Mathf.Max(1f, card.sizeDelta.x));
+        float Fit(RectTransform card) => CoopCardFit(card);
         void StackCard(RectTransform card, float height, float x)
         {
             float fit = Fit(card);
@@ -329,6 +390,7 @@ public partial class Manager
         UpdateBossIntro();
         UpdateEncounterStatus();
         // Placement order is marker priority: downed squadmates, pings, the objective, the contract
+        LayoutMobileCoopSidebar();
         ClearMarkers();
         UpdateDownedMarkers();
         UpdateCoopPings();
@@ -1050,7 +1112,7 @@ public partial class Manager
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         bossIntroGroup.alpha = motion
             ? enter * Mathf.Clamp01((encounterIntroDuration - elapsed) / 0.5f) : 1f;
-        float fit = Mathf.Clamp01((coopHudLayer.rect.width - 2f * UITheme.HudMargin) / Mathf.Max(1f, bossIntro.sizeDelta.x));
+        float fit = CoopCardFit(bossIntro);
         bossIntro.localScale = Vector3.one * (fit * (motion ? Mathf.Lerp(0.97f, 1f, enter) : 1f));
     }
 

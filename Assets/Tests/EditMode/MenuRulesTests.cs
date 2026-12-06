@@ -41,6 +41,28 @@ public class MenuRulesTests
         Assert.AreEqual(expected, MenuRules.Columns(width, card, spacing, max));
     }
 
+    [TestCase(960f, 24f, 24f)]
+    [TestCase(1280f, 24f, 24f)]
+    [TestCase(1920f, 240f, 32f)]
+    [TestCase(2560f, 252f, 32f)]
+    public void HomeSideWidth_ReservesCentralDroneLane(float width, float left, float right)
+    {
+        float available = width - left - right;
+        float side = MenuRules.HomeSideWidth(width, left, right);
+        Assert.GreaterOrEqual(available - side * 2f, available * 0.35f);
+        Assert.Greater(side, 0f);
+    }
+
+    [TestCase(440f, 480f, 600f, 554f, 1f)]
+    [TestCase(440f, 620f, 600f, 554f, 554f / 620f)]
+    [TestCase(1192f, 600f, 1000f, 554f, 1000f / 1192f)]
+    [TestCase(1192f, 600f, 1500f, 480f, 0.8f)]
+    [TestCase(440f, 480f, 600f, -10f, 0f)]
+    public void FitScale_RespectsBothAvailableDimensions(float width, float height, float availableWidth, float availableHeight, float expected)
+    {
+        Assert.AreEqual(expected, MenuRules.FitScale(width, height, availableWidth, availableHeight), 1e-5f);
+    }
+
     [Test]
     public void XpProgress_IsTheShareOfTheLevelEarned()
     {

@@ -80,6 +80,35 @@ public class HudRulesTests
         Assert.AreEqual(168f * 0.5f + 176f + 16f, offset - 45f, 0.001f);
     }
 
+    [TestCase(1440f, 1080f)]
+    [TestCase(1728f, 1080f)]
+    [TestCase(1920f, 1080f)]
+    [TestCase(2400f, 1080f)]
+    [TestCase(2520f, 1080f)]
+    [TestCase(3840f, 1080f)]
+    public void TouchCenter_KeepsButtonInsideAsymmetricSafeArea(float width, float height)
+    {
+        Rect safe = new Rect(72f, 24f, width - 96f, height - 48f);
+        float density = HudRules.TouchDensity(safe.width, safe.height);
+        float radius = 105f * density;
+        Vector2 at = HudRules.TouchCenter(safe, new Vector2(1f, 0f), new Vector2(-10f, 10f), 1f, radius);
+        Assert.GreaterOrEqual(at.x - radius, safe.xMin - 0.01f);
+        Assert.LessOrEqual(at.x + radius, safe.xMax + 0.01f);
+        Assert.GreaterOrEqual(at.y - radius, safe.yMin - 0.01f);
+        Assert.LessOrEqual(at.y + radius, safe.yMax + 0.01f);
+    }
+
+    [TestCase(960f, 720f)]
+    [TestCase(1280f, 720f)]
+    [TestCase(1440f, 900f)]
+    [TestCase(1920f, 1080f)]
+    public void TouchSideHudScale_ReservesSpaceForCombat(float width, float height)
+    {
+        float scale = HudRules.TouchSideHudScale(width, height);
+        Assert.LessOrEqual(scale * 360f, width * 0.25f + 0.01f);
+        Assert.LessOrEqual(scale, 0.85f);
+    }
+
     [Test]
     public void RadarPoint_TurnsWithYouAndPinsFarThingsToTheEdge()
     {

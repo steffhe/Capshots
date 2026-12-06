@@ -28,7 +28,7 @@ public partial class Launcher
     private Button quickPlayButton;
     private Button rangeButton;
     private Button editNameButton;
-    private RectTransform menuChrome;
+    private RectTransform menuChrome, mobileHomeAnchor, mobileWordmark;
     private UITheme.Tabs topNav;
     private Image newCosmeticsTag;
     private RectTransform profileCard;
@@ -64,11 +64,18 @@ public partial class Launcher
 
         Transform logo = anchor.Find("Logo");
         if (logo != null) logo.gameObject.SetActive(false);
+        mobileHomeAnchor = (RectTransform)anchor;
+        if (UITheme.IsPhone)
+        {
+            var layout = anchor.GetComponent<VerticalLayoutGroup>();
+            if (layout != null) layout.spacing = 8f;
+        }
         int index = 0;
-        RectTransform heading = ColumnBlock(tabMain, "Play Heading", index++, 76f);
-        heading.sizeDelta = new Vector2(HomeWidth, 76f);
+        float headingHeight = UITheme.IsPhone ? 56f : 76f;
+        RectTransform heading = ColumnBlock(tabMain, "Play Heading", index++, headingHeight);
+        heading.sizeDelta = new Vector2(HomeWidth, headingHeight);
         if (!UITheme.IsPhone) UITheme.TextBand(heading, "Caption", "MULTIPLAYER ARENA", UITheme.MenuCaptionSize, UITheme.AccentText, 0f, 0f, 0f, 20f);
-        Text playTitle = UITheme.TextBand(heading, "Title", "PLAY", UITheme.MenuDisplaySize, UITheme.TextColor, 0f, 0f, 20f, 56f);
+        Text playTitle = UITheme.TextBand(heading, "Title", "PLAY", UITheme.MenuDisplaySize, UITheme.TextColor, 0f, 0f, UITheme.IsPhone ? 0f : 20f, 56f);
         UITheme.SetFont(playTitle, UITheme.FontRole.Display);
 
         AddRejoinCard(anchor, ref index);
@@ -101,7 +108,11 @@ public partial class Launcher
     private Button HomeCard(Transform anchor, ref int index, string title, string description, UITheme.ButtonStyle style, UnityAction onClick, float height, int titleSize = UITheme.MenuHeadingSize, bool essential = false)
     {
         // On a phone the cards keep just their titles (they say what they do), unless the line matters (rejoin)
-        if (UITheme.IsPhone && !essential) description = null;
+        if (UITheme.IsPhone && !essential)
+        {
+            description = null;
+            height = style == UITheme.ButtonStyle.Primary ? 82f : 60f;
+        }
         Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
         card.transform.SetSiblingIndex(index++);
         ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);
@@ -183,6 +194,7 @@ public partial class Launcher
             brand.text = "CAPSHOTS";
             UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
         }
+        mobileWordmark = chrome.Find("Wordmark") as RectTransform;
         topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CO-OP", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
         UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(760f, 44f));
         topNav.Select(0, false);
@@ -535,6 +547,7 @@ public partial class Launcher
             if (reconnect != null) { Rejoin(reconnect, automatic: true); return; }
         }
 
+        if (screen >= 0) FitResponsiveHomeAndChrome(screen == 0);
         if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
         if (coopPanel != null && tabCoop.activeInHierarchy) DockLeft(coopPanel);
@@ -566,6 +579,112 @@ public partial class Launcher
             bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !AnyFieldFocused();
             if (escape || MenuNavigation.TakeBack()) TabOpenMain();
         }
+    }
+
+    // The phone canvas is deliberately enlarged for readability. Keep the header and the
+    // home content in separate safe-area regions rather than letting fixed desktop offsets overlap.
+    private void FitResponsiveHomeAndChrome(bool home)
+    {
+        if (menuChrome == null || topNav == null) return;
+        Rect area = menuChrome.rect;
+        float width = area.width, height = area.height;
+        if (width <= 0f || height <= 0f) return;
+        const float margin = MenuRules.MobileSideMargin;
+        bool compact = UITheme.IsPhone || width < 1500f;
+        float brandWidth = compact ? Mathf.Min(180f, width * 0.19f) : 210f;
+        if (mobileWordmark != null)
+            UITheme.Place(mobileWordmark, new Vector2(0f, 1f), new Vector2(compact ? margin : 48f, compact ? -20f : -28f), new Vector2(brandWidth, 44f));
+        float navLeft = compact ? margin + brandWidth + 16f : 292f;
+        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(navLeft, compact ? -20f : -28f),
+            new Vector2(Mathf.Max(1f, Mathf.Min(760f, width - navLeft - margin)), 44f));
+        if (!home || mobileHomeAnchor == null) return;
+
+        float bodyHeight = Mathf.Max(1f, height - MenuRules.MobileTopClearance - MenuRules.MobileBottomClearance);
+        float leftInset = compact ? margin : Mathf.Clamp((width - 1440f) * 0.5f, 80f, 252f);
+        // Reserve a real centre lane for the live model, including on 4:3 tablets.
+        float columnWidth = Mathf.Max(1f, MenuRules.HomeSideWidth(width, leftInset, margin));
+        var layout = mobileHomeAnchor.GetComponent<VerticalLayoutGroup>();
+        float contentHeight = layout != null ? layout.padding.vertical : 0f;
+        int visible = 0;
+        foreach (RectTransform child in mobileHomeAnchor)
+        {
+            if (!child.gameObject.activeSelf) continue;
+            if (visible++ > 0 && layout != null) contentHeight += layout.spacing;
+            contentHeight += child.rect.height;
+        }
+        if (contentHeight <= 0f) return;
+        mobileHomeAnchor.anchorMin = mobileHomeAnchor.anchorMax = mobileHomeAnchor.pivot = new Vector2(0f, 1f);
+        mobileHomeAnchor.sizeDelta = new Vector2(HomeWidth, contentHeight);
+        float fit = Mathf.Max(0.01f, MenuRules.FitScale(HomeWidth, contentHeight, columnWidth, bodyHeight));
+        mobileHomeAnchor.localScale = new Vector3(fit, fit, 1f);
+        float verticalInset = compact ? 0f : Mathf.Max(0f, (bodyHeight - contentHeight * fit) * 0.5f);
+        mobileHomeAnchor.position = menuChrome.TransformPoint(new Vector3(area.xMin + leftInset,
+            area.yMax - MenuRules.MobileTopClearance - verticalInset, 0f));
+
+        // Keep the profile, next unlock and challenges together on the right, below the tabs.
+        float rightHeight = bodyHeight;
+        if (updateBanner != null && updateBanner.gameObject.activeSelf) rightHeight -= 88f;
+        float stackHeight = 146f + (challengesCard != null ? challengesCard.rect.height : 0f);
+        float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(400f, stackHeight, columnWidth, rightHeight));
+        PlaceHomeCard(profileCard, compact ? 110f : 24f, rightFit, compact);
+        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, compact ? 110f + 100f * rightFit : 124f, rightFit, compact);
+        PlaceHomeCard(challengesCard, compact ? 110f + 146f * rightFit : 170f, rightFit, compact);
+    }
+
+    private static void PlaceHomeCard(RectTransform card, float top, float fit, bool compact)
+    {
+        if (card == null) return;
+        card.anchoredPosition = new Vector2(compact ? -MenuRules.MobileSideMargin : -32f, -top);
+        card.localScale = new Vector3(fit, fit, 1f);
+    }
+
+    // Screen-space bounds, not a guessed aspect-ratio offset. Used by the menu camera.
+    internal static Rect ScreenBounds(RectTransform rect)
+    {
+        Canvas canvas = rect.GetComponentInParent<Canvas>();
+        Camera camera = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.rootCanvas.worldCamera : null;
+        Vector2 a = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.min));
+        Vector2 b = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.max));
+        return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+    }
+
+    internal bool TryGetDroneDisplayRect(out Rect region)
+    {
+        region = default;
+        if (menuChrome == null || !menuChrome.gameObject.activeInHierarchy) return false;
+        int screen = MenuScreen();
+        if (screen == 1 && customizeMenu != null) return customizeMenu.TryGetDroneRegion(out region);
+        if (screen != 0 && screen != 3 && screen != CoopScreen) return false;
+        Rect safe = ScreenBounds(menuChrome);
+        float unit = menuChrome.rect.height > 0f ? safe.height / menuChrome.rect.height : 0f;
+        if (unit <= 0f) return false;
+        float gap = 20f * unit;
+        float left = safe.xMin + gap, right = safe.xMax - gap;
+        float bottom = safe.yMin + MenuRules.MobileBottomClearance * unit;
+        float top = safe.yMax - MenuRules.MobileTopClearance * unit;
+        if (screen == 0)
+        {
+            if (mobileHomeAnchor == null) return false;
+            left = ScreenBounds(mobileHomeAnchor).xMax + gap;
+            foreach (RectTransform card in new[] { profileCard, unlockChip != null ? unlockChip.rectTransform : null, challengesCard })
+                if (card != null && card.gameObject.activeInHierarchy)
+                    right = Mathf.Min(right, ScreenBounds(card).xMin - gap);
+            if (updateBanner != null && updateBanner.gameObject.activeInHierarchy)
+            {
+                Rect banner = ScreenBounds(updateBanner);
+                if (banner.xMin < right && banner.xMax > left) bottom = Mathf.Max(bottom, banner.yMax + gap);
+            }
+        }
+        else
+        {
+            RectTransform panel = screen == CoopScreen ? coopPanel : tabCreate.activeInHierarchy ? createPanel : joinPanel;
+            if (panel == null) return false;
+            left = ScreenBounds(panel).xMax + gap;
+        }
+        region = Rect.MinMaxRect(left, bottom, right, top);
+        // Setup panels take priority if there is no meaningful space left over.
+        return region.width >= safe.width * 0.15f && region.height >= safe.height * 0.25f;
     }
 
     // A made-up username for the welcome dialog's RANDOM NAME: a word and a number
