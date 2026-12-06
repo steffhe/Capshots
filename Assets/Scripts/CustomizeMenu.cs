@@ -220,18 +220,20 @@ public class CustomizeMenu : MenuPanel
         float parentScale = anchor.lossyScale.y;
         if (parentScale <= 0f) return;
         Rect safe = Screen.safeArea;
-        if (inMainMenu && UITheme.IsPhone)
+        if (inMainMenu)
         {
-            float margin = MenuRules.MobileSideMargin * parentScale;
+            float margin = (UITheme.IsPhone ? MenuRules.MobileSideMargin : MainMenuMargin) * parentScale;
             float bottom = safe.yMin + MenuRules.MobileBottomClearance * parentScale;
             float top = safe.yMax - MenuRules.MobileTopClearance * parentScale;
+            // Keep at least 38% of the safe width for the actual cosmetic preview.
             float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(PanelWidth, PanelHeight,
-                (safe.width - margin * 2f) / parentScale, (top - bottom) / parentScale));
+                (safe.width * 0.62f - margin) / parentScale, (top - bottom) / parentScale));
             RectTransform rect = (RectTransform)panel.transform;
             rect.localScale = new Vector3(mobileFit, mobileFit, 1f);
-            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(anchor,
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2(safe.xMin + margin, (top + bottom) * 0.5f), null, out Vector3 world))
                 rect.position = world;
+            PositionPreviewLabels(safe, rect, parentScale);
             return;
         }
         float width = safe.width / parentScale - (inMainMenu ? MainMenuMargin + 24f : 48f);
@@ -239,6 +241,42 @@ public class CustomizeMenu : MenuPanel
         scale = Mathf.Max(0.01f, scale);
         if (!Mathf.Approximately(panel.transform.localScale.x, scale))
             panel.transform.localScale = new Vector3(scale, scale, 1f);
+    }
+
+    private void PositionPreviewLabels(Rect safe, RectTransform panelRect, float unit)
+    {
+        float left = Launcher.ScreenBounds(panelRect).xMax + 20f * unit;
+        float right = safe.xMax - 20f * unit;
+        float width = Mathf.Max(1f, (right - left) / unit);
+        float fit = Mathf.Clamp(width / 420f, 0.01f, 1f);
+        foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+        {
+            if (label == null) continue;
+            float offset = label == (previewLabel != null ? previewLabel.rectTransform : null) ? 92f
+                : label == (turnHint != null ? turnHint.rectTransform : null) ? 56f : 136f;
+            label.localScale = new Vector3(fit, fit, 1f);
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
+                new Vector2((left + right) * 0.5f, safe.yMin + offset * unit * fit), null, out Vector3 position))
+                label.position = position;
+        }
+    }
+
+    internal bool TryGetDroneRegion(out Rect region)
+    {
+        region = default;
+        if (!inMainMenu || !IsOpen || anchor == null) return false;
+        float unit = anchor.lossyScale.y;
+        Rect safe = Screen.safeArea;
+        float left = Launcher.ScreenBounds((RectTransform)panel.transform).xMax + 20f * unit;
+        float right = safe.xMax - 20f * unit;
+        float bottom = safe.yMin + 56f * unit;
+        foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+            if (label != null && label.gameObject.activeInHierarchy)
+                bottom = Mathf.Max(bottom, Launcher.ScreenBounds(label).yMax + 16f * unit);
+        region = Rect.MinMaxRect(left, bottom, right, safe.yMax - MenuRules.MobileTopClearance * unit);
+        return region.width > 0f && region.height > 0f;
     }
 
     private void BuildPanel()
