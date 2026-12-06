@@ -32,6 +32,9 @@ public class SettingsMenu : MenuPanel
     private Slider sensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider, touchSizeSlider, touchOpacitySlider;
     private Text sensCaption, stickCaption;
+    private Button touchControlSelector;
+    private Slider touchHorizontal, touchVertical;
+    private int touchControlIndex;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
@@ -236,6 +239,7 @@ public class SettingsMenu : MenuPanel
         if (!Mathf.Approximately(panelRect.sizeDelta.x, width)) panelRect.sizeDelta = new Vector2(width, PanelHeight);
         float fit = Mathf.Min(1f, safe.height * 0.98f / (PanelHeight * parentScale), room / width);
         if (!Mathf.Approximately(panel.transform.localScale.x, fit)) panel.transform.localScale = new Vector3(fit, fit, 1f);
+        if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)parent, safe.center, null, out Vector3 safeCentre)) panelRect.position = safeCentre;
     }
 
     #region Tabs
@@ -532,6 +536,32 @@ public class SettingsMenu : MenuPanel
             Section(page, "TOUCH CONTROLS");
             touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
             touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
+            touchControlSelector = SelectorSetting(page, "ADJUST CONTROL", null, () =>
+            {
+                OptionPicker.Open(touchControlSelector, GameSettings.TouchLayoutControls, touchControlIndex, index =>
+                {
+                    touchControlIndex = index;
+                    RefreshTouchEditor();
+                });
+            }, false);
+            touchHorizontal = SliderSetting(page, "HORIZONTAL OFFSET", null, -40f, 40f, true, 0f, Whole, v =>
+            {
+                string key = GameSettings.TouchLayoutControls[touchControlIndex];
+                Vector2 offset = GameSettings.TouchOffset(key);
+                GameSettings.SetTouchOffset(key, new Vector2(v, offset.y));
+            });
+            touchVertical = SliderSetting(page, "VERTICAL OFFSET", null, -40f, 40f, true, 0f, Whole, v =>
+            {
+                string key = GameSettings.TouchLayoutControls[touchControlIndex];
+                Vector2 offset = GameSettings.TouchOffset(key);
+                GameSettings.SetTouchOffset(key, new Vector2(offset.x, v));
+            });
+            UITheme.NewButton(page, "RESET CONTROL POSITIONS", UITheme.ButtonStyle.Secondary, () =>
+            {
+                foreach (string control in GameSettings.TouchLayoutControls) GameSettings.SetTouchOffset(control, Vector2.zero);
+                RefreshTouchEditor();
+            }, UITheme.MenuBodySize, 48f);
+            RefreshTouchEditor();
         }
     }
 
@@ -654,7 +684,18 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(hudOpacitySlider, GameSettings.HudOpacity, Percent);
         if (touchSizeSlider != null) UITheme.SetSlider(touchSizeSlider, GameSettings.TouchSize, Percent);
         if (touchOpacitySlider != null) UITheme.SetSlider(touchOpacitySlider, GameSettings.TouchOpacity, Percent);
+        RefreshTouchEditor();
         RefreshLabels();
+    }
+
+    private void RefreshTouchEditor()
+    {
+        if (touchControlSelector == null) return;
+        string control = GameSettings.TouchLayoutControls[touchControlIndex];
+        Vector2 offset = GameSettings.TouchOffset(control);
+        UITheme.SetLabel(touchControlSelector, control);
+        UITheme.SetSlider(touchHorizontal, offset.x, Whole);
+        UITheme.SetSlider(touchVertical, offset.y, Whole);
     }
 
     private void RefreshLabels()
