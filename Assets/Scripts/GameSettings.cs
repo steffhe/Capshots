@@ -455,6 +455,18 @@ public static class GameSettings
     public const float MinHudScale = 0.75f, MaxHudScale = 1.25f;
     public const float MinHudOpacity = 0.4f, MaxHudOpacity = 1f;
 
+    public const float MinTouchSize = 0.8f, MaxTouchSize = 1.1f;
+    public static float TouchSize
+    {
+        get => Mathf.Clamp(GetFloat("settings.touchSize", 1f), MinTouchSize, MaxTouchSize);
+        set { SetFloat("settings.touchSize", Mathf.Clamp(value, MinTouchSize, MaxTouchSize)); PlayerPrefs.Save(); }
+    }
+    public static float TouchOpacity
+    {
+        get => Mathf.Clamp(GetFloat("settings.touchOpacity", 1f), 0.4f, 1f);
+        set { SetFloat("settings.touchOpacity", Mathf.Clamp(value, 0.4f, 1f)); PlayerPrefs.Save(); }
+    }
+
     public static float HudScale
     {
         get => Mathf.Clamp(GetFloat(HudScaleKey, 1f), MinHudScale, MaxHudScale);
@@ -559,6 +571,8 @@ public static class GameSettings
         SetInt(CrosshairThicknessKey, 2);
         SetInt(CrosshairOutlineKey, 1);
         SetFloat(HudScaleKey, 1f);
+        SetFloat("settings.touchSize", 1f);
+        SetFloat("settings.touchOpacity", 1f);
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
