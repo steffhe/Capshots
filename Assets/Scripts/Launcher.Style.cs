@@ -105,7 +105,7 @@ public partial class Launcher
         }
 
         // Each tab fades in and settles as it opens (the column is shown again after a panel too)
-        UITheme.Reveal(anchor.gameObject, !UITheme.IsPhone);
+        UITheme.Reveal(anchor.gameObject, tab != tabMain && !UITheme.IsPhone);
     }
 
     // Groups loose elements into a fixed-size block that sits in a tab's column
