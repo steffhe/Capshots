@@ -22,6 +22,9 @@ public partial class Manager
     private int targetDistance = 8;
     private bool movingTarget, freeRange, changingScene, offerMatch;
     private float hintUntil, offerAfter;
+    private RectTransform rangePanel;
+    private string rangeHintShown = "";
+    private const float RangeHintWidth = 500f;
     private bool playDrillComplete;
     private PlayerRef targetAwaitingPickup;
     private const int TutorialShots = 4;
@@ -186,8 +189,22 @@ public partial class Manager
     public void RangeBodyHit()
     {
         if (freeRange || rangeGrabStep > 0) return;
-        rangeHintText = "BODY HIT   ·   AIM UP AT THE HAT";
-        hintUntil = Time.unscaledTime + 2f;
+        ShowRangeHint("BODY HIT   ·   AIM UP AT THE HAT", 2f);
+    }
+
+    // A coaching line under the crosshair, up at least long enough to read
+    private void ShowRangeHint(string text, float seconds)
+    {
+        rangeHintText = text;
+        hintUntil = Time.unscaledTime + Mathf.Max(seconds, PopupQueue.HoldSeconds(text, PopupQueue.Kind.Info, false));
+    }
+
+    // The coaching panel at the top, tall enough for its wrapped text
+    private void FitRangePanel()
+    {
+        if (rangePanel == null || rangeTitle == null) return;
+        float height = Mathf.Max(96f, rangeTitle.preferredHeight + 28f);
+        rangePanel.sizeDelta = new Vector2(rangePanel.sizeDelta.x, height);
     }
 
     private bool SnatchStep => !freeRange && rangeGrabStep == 2;
@@ -200,8 +217,7 @@ public partial class Manager
         {
             if (behind)
             {
-                rangeHintText = "THAT WAS A SNATCH   ·   SHOVE IT FROM THE FRONT";
-                hintUntil = Time.unscaledTime + 2.5f;
+                ShowRangeHint("THAT WAS A SNATCH   ·   SHOVE IT FROM THE FRONT", 2.5f);
                 return;
             }
             rangeGrabStep = 2;
@@ -211,8 +227,7 @@ public partial class Manager
         }
         if (!behind)
         {
-            rangeHintText = "SHOVED   ·   GET BEHIND IT TO TAKE THE CAP";
-            hintUntil = Time.unscaledTime + 2.5f;
+            ShowRangeHint("SHOVED   ·   GET BEHIND IT TO TAKE THE CAP", 2.5f);
             return;
         }
         FinishRangeTutorial();
@@ -292,14 +307,17 @@ public partial class Manager
         }
         if (rangeTitle == null)
         {
-            var top = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
+            rangePanel = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
+            RectTransform top = rangePanel;
             // The announcement style: a dark card with a blue accent on its top edge
             Image plate = UITheme.NewAnnounceCard("Coaching panel", top, UITheme.HudAccent);
             UITheme.Stretch(plate.rectTransform);
             plate.raycastTarget = false;
             rangeTitle = UITheme.NewText("Caps", top, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
             UITheme.SetFont(rangeTitle, UITheme.FontRole.Data);
-            UITheme.Inset(rangeTitle.rectTransform, 0, 0);
+            UITheme.Inset(rangeTitle.rectTransform, 20f, 20f);
+            // Long coaching wraps; the panel grows to fit (FitRangePanel)
+            rangeTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
             UITheme.AddShadow(rangeTitle);
             var aim = NewLayer("Range coaching", new Vector2(0.5f, 0.43f), new Vector2(540f, 40f), Hud.transform);
             rangeHintPlate = UITheme.NewImage("Hint plate", aim, UITheme.AnnounceSurface, UITheme.AnnounceRadius);
@@ -307,7 +325,7 @@ public partial class Manager
             rangeHintPlate.gameObject.SetActive(false);
             rangeHint = UITheme.NewText("Hint", aim, 20, UITheme.HudAccent, TextAnchor.MiddleCenter);
             UITheme.SetFont(rangeHint, UITheme.FontRole.Body);
-            UITheme.Inset(rangeHint.rectTransform, 0, 0);
+            UITheme.Place(rangeHint.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RangeHintWidth, 40f));
             UITheme.AddShadow(rangeHint);
         }
         if (displayedCaps != rangeCaps || displayedDistance != targetDistance || displayedMotion != movingTarget)
@@ -331,13 +349,21 @@ public partial class Manager
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
                 rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Try another gun, or pause to change the target or start a match.</size>";
             }
+            FitRangePanel();
         }
         string hint = Time.unscaledTime < hintUntil ? rangeHintText : "";
-        if (rangeHint.text != hint)
+        if (rangeHintShown != hint)
         {
+            rangeHintShown = hint;
             rangeHint.text = hint;
             rangeHintPlate.gameObject.SetActive(hint.Length > 0);
-            UITheme.Place(rangeHintPlate.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(rangeHint.preferredWidth + 40f, 40f));
+            // One line if it fits, otherwise its parts on lines of their own, wrapped to the hint's width
+            rangeHint.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (rangeHint.preferredWidth > RangeHintWidth) rangeHint.text = TipText(hint.Replace("   ·   ", "  ·  "));
+            rangeHint.horizontalOverflow = HorizontalWrapMode.Wrap;
+            float width = Mathf.Min(rangeHint.preferredWidth, RangeHintWidth), height = Mathf.Max(40f, rangeHint.preferredHeight + 14f);
+            rangeHint.rectTransform.sizeDelta = new Vector2(RangeHintWidth, height);
+            UITheme.Place(rangeHintPlate.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(width + 40f, height));
         }
         if (offerMatch && Time.unscaledTime >= offerAfter)
         {

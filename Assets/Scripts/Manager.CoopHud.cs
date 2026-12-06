@@ -350,7 +350,7 @@ public partial class Manager
             if (xpPopup != null && xpPopup.gameObject.activeSelf)
             {
                 Vector2 position = new Vector2(0f, -FeedbackUI.CalloutBottom - FeedbackUI.TopInset);
-                xpPopup.rectTransform.anchoredPosition = position - new Vector2(0f, 10f);
+                xpPopup.rectTransform.anchoredPosition = new Vector2(xpPopup.rectTransform.anchoredPosition.x, position.y - 10f);
                 xpPlate.anchoredPosition = position;
             }
         }

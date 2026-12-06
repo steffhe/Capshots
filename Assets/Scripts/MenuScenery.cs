@@ -7,11 +7,13 @@ using UnityEngine.Rendering.Universal;
 // Makes the main menu's 3D backdrop feel alive: a lunar station round the player model (MenuStation:
 // the Moon's black sky, the Earth and a low sun, replacing the scene's town), an earthlight rim on
 // the player, a soft-focus background, a camera that drifts slowly and leans with the
-// mouse, and a player model that breathes and glances towards the cursor (held still with
+// mouse (not towards taps on a touch screen), and a player model that breathes and glances towards the cursor (held still with
 // GameSettings.ReducedMotion). Built at runtime by
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
 // in Customize, with its hand-orbs and floating pieces, as in a match, shifted right to clear the
-// menu cards. Behind it, three bots fight
+// menu cards, and kept inside the screen space the menus leave free (eased, from a framing volume
+// that ignores aiming, turning, the hover glow and jet flames; pulled back at most half as far again).
+// Behind it, three bots fight
 // (MenuBattle).
 [DefaultExecutionOrder(100)]
 public class MenuScenery : MonoBehaviour
@@ -21,6 +23,8 @@ public class MenuScenery : MonoBehaviour
     private const float DriftSpeed = 0.18f;
     private const float ParallaxMove = 0.25f;
     private const float ParallaxTurn = 1.5f;
+    // How far the fit may pull the camera back, as a share of its distance to the drone
+    private const float MaxPullBack = 0.5f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -28,6 +32,9 @@ public class MenuScenery : MonoBehaviour
     private Vector3 camPosition;
     private Quaternion camRotation;
     private float authoredOrthoSize;
+    // Eased camera correction that keeps the drone inside the free screen region (LateUpdate)
+    private Vector3 fitOffset;
+    private bool fitReady;
     private Vector2 lean;
 
     private Transform model;
@@ -234,7 +241,9 @@ public class MenuScenery : MonoBehaviour
         // Mouse position from the screen centre, -1 to 1 (centred when there's no mouse)
         Vector2 mouse = Vector2.zero;
         Mouse device = Mouse.current;
-        if (device != null && Screen.width > 0 && Screen.height > 0)
+        // Not on a touch screen: a tap on a menu button isn't somewhere to look
+        bool touch = Browser.LastPointerType == Browser.PointerTouch || (Touchscreen.current != null && Touchscreen.current.press.isPressed);
+        if (device != null && !touch && Screen.width > 0 && Screen.height > 0)
         {
             Vector2 pointer = device.position.ReadValue();
             mouse = new Vector2(pointer.x / Screen.width * 2f - 1f, pointer.y / Screen.height * 2f - 1f);
@@ -269,63 +278,119 @@ public class MenuScenery : MonoBehaviour
         }
     }
 
-    // After menu layout and the model's animations, fit its actual visible geometry (including
-    // its equipped cap and weapon) into the free region. The camera starts from its original
-    // animated pose every frame, so resizing never accumulates an offset or moves the drone off its pad.
+    // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
+    // region. The volume measured is stable: the body in the model's own space (so turning it doesn't
+    // change it), the gun as a sphere round its pivot (so aiming at the cursor doesn't), and the hover
+    // glow and jet flames left out. The camera starts from its animated pose every frame (Update), and
+    // the correction eases in, so it never jumps or accumulates.
     private void LateUpdate()
     {
+        if (menuCamera == null || cam == null) return;
+        Vector3 start = cam.position;
+        Vector3 wanted = FitCorrection(out bool fitted);
+        cam.position = start;
+        if (!fitted) wanted = Vector3.zero;
+        fitOffset = fitReady ? Vector3.Lerp(fitOffset, wanted, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4f)) : wanted;
+        fitReady = true;
+        cam.position = start + fitOffset;
+    }
+
+    private Vector3 FitCorrection(out bool fitted)
+    {
+        fitted = false;
         Launcher launcher = Launcher.Instance;
-        if (menuCamera == null || model == null || launcher == null ||
-            !launcher.TryGetDroneDisplayRect(out Rect region)) return;
-
+        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
-        region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset,
-            region.xMax - inset, region.yMax - inset);
-        if (region.width <= 0f || region.height <= 0f) return;
+        region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
+        if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
 
-        previewRenderers.Clear();
-        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
-        Bounds bounds = default;
-        bool found = false;
-        foreach (Renderer renderer in previewRenderers)
+        Vector3 start = cam.position;
+        // Never zoom in past the animated pose, nor back past half as far again (on a cramped screen the
+        // menus may then overlap the drone a little, rather than it shrinking to a speck); pull back
+        // and pan parallel to the image plane
+        float maxPull = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z * MaxPullBack, pulled = 0f;
+        for (int pass = 0; pass < 3; pass++)
         {
-            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
-                (menuCamera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
-                !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer || renderer is SpriteRenderer))
-                continue;
-            if (!found) { bounds = renderer.bounds; found = true; }
-            else bounds.Encapsulate(renderer.bounds);
-        }
-        if (!found) return;
-
-        // Fit the projected bounds, then translate parallel to the image plane. Repeat to account
-        // for perspective changes at the corners; never zoom in past the authored camera pose.
-        for (int pass = 0; pass < 4; pass++)
-        {
-            if (!ProjectBounds(bounds, out Rect projected, out float farDepth)) return;
+            if (!ProjectBounds(local, out Rect projected, out float farDepth)) return Vector3.zero;
             float ratio = Mathf.Max(projected.width / region.width, projected.height / region.height);
             if (ratio > 1f)
             {
                 if (menuCamera.orthographic) menuCamera.orthographicSize *= ratio * 1.02f;
-                else cam.position -= cam.forward * (farDepth * (ratio - 1f) + 0.02f);
-                if (!ProjectBounds(bounds, out projected, out _)) return;
+                else
+                {
+                    float step = Mathf.Min(farDepth * (ratio - 1f) + 0.02f, Mathf.Max(0f, maxPull - pulled));
+                    pulled += step;
+                    cam.position -= cam.forward * step;
+                }
+                if (!ProjectBounds(local, out projected, out _)) return Vector3.zero;
             }
 
             Vector2 half = projected.size * 0.5f;
-            Vector2 target = Turnable ? region.center : new Vector2(
+            Vector2 target = new Vector2(
                 projected.width <= region.width ? Mathf.Clamp(projected.center.x, region.xMin + half.x, region.xMax - half.x) : region.center.x,
                 projected.height <= region.height ? Mathf.Clamp(projected.center.y, region.yMin + half.y, region.yMax - half.y) : region.center.y);
             Vector2 delta = target - projected.center;
             if (delta.sqrMagnitude < 0.25f && ratio <= 1f) break;
-            float depth = menuCamera.WorldToScreenPoint(bounds.center).z;
-            if (depth <= menuCamera.nearClipPlane) return;
+            float depth = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
+            if (depth <= menuCamera.nearClipPlane) return Vector3.zero;
             Vector3 from = menuCamera.ScreenToWorldPoint(new Vector3(projected.center.x, projected.center.y, depth));
             Vector3 to = menuCamera.ScreenToWorldPoint(new Vector3(target.x, target.y, depth));
             cam.position -= to - from;
         }
+        fitted = true;
+        return cam.position - start;
     }
 
-    private bool ProjectBounds(Bounds bounds, out Rect projected, out float farDepth)
+    // The drone's framing volume in the model's own space
+    private bool MeasureModel(out Bounds local)
+    {
+        local = default;
+        bool found = false;
+        float gunRadius = 0f;
+        previewRenderers.Clear();
+        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        foreach (Renderer renderer in previewRenderers)
+        {
+            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                (menuCamera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
+                !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || Ignored(renderer.transform))
+                continue;
+            Bounds b = renderer.localBounds;
+            Matrix4x4 toModel = model.worldToLocalMatrix * renderer.localToWorldMatrix;
+            bool gun = gunHolder != null && renderer.transform.IsChildOf(gunHolder);
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = b.center + Vector3.Scale(b.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                if (gun)
+                {
+                    gunRadius = Mathf.Max(gunRadius, Vector3.Distance(renderer.localToWorldMatrix.MultiplyPoint3x4(corner), gunHolder.position));
+                    continue;
+                }
+                Vector3 p = toModel.MultiplyPoint3x4(corner);
+                if (!found) { local = new Bounds(p, Vector3.zero); found = true; }
+                else local.Encapsulate(p);
+            }
+        }
+        if (gunRadius > 0f)
+        {
+            Vector3 pivot = model.InverseTransformPoint(gunHolder.position);
+            Bounds sphere = new Bounds(pivot, Vector3.one * (2f * gunRadius / Mathf.Max(0.0001f, model.lossyScale.x)));
+            if (!found) { local = sphere; found = true; }
+            else local.Encapsulate(sphere);
+        }
+        return found;
+    }
+
+    // The ground glow and the jet flames pulse and flicker: not part of the drone's silhouette
+    private bool Ignored(Transform t)
+    {
+        for (; t != null && t != model; t = t.parent)
+            if (t.name == "Hover Glow" || t.name == "Lift Flame" || t.name == "Push Flames") return true;
+        return false;
+    }
+
+    private bool ProjectBounds(Bounds local, out Rect projected, out float farDepth)
     {
         Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
         Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
@@ -333,9 +398,9 @@ public class MenuScenery : MonoBehaviour
         projected = default;
         for (int i = 0; i < 8; i++)
         {
-            Vector3 corner = bounds.center + Vector3.Scale(bounds.extents,
+            Vector3 corner = local.center + Vector3.Scale(local.extents,
                 new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-            Vector3 p = menuCamera.WorldToScreenPoint(corner);
+            Vector3 p = menuCamera.WorldToScreenPoint(model.TransformPoint(corner));
             if (p.z <= menuCamera.nearClipPlane) return false;
             min = Vector2.Min(min, new Vector2(p.x, p.y));
             max = Vector2.Max(max, new Vector2(p.x, p.y));
