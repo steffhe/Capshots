@@ -226,7 +226,7 @@ public class SettingsMenu : MenuPanel
             panelRect.sizeDelta = new Vector2(mobileWidth, PanelHeight);
             float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(mobileWidth, PanelHeight, availableWidth, (top - bottom) / parentScale));
             panelRect.localScale = new Vector3(mobileFit, mobileFit, 1f);
-            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(anchor,
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2(safe.center.x, (top + bottom) * 0.5f), null, out Vector3 world))
                 panelRect.position = world;
             return;
