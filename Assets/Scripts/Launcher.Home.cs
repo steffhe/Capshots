@@ -4,16 +4,17 @@ using UnityEngine.Events;
 using UnityEngine.UI;
 
 // The main menu's front page, rearranged at runtime on top of the scene's column:
-//  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CUSTOMIZE /
-//    SETTINGS tabs, with a gold NEW tag on Customize while there are hats unlocked since it was last
+//  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CO-OP /
+//    CUSTOMIZE / SETTINGS tabs, an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
 //    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
-//    a browser by MainMenu).
+//    a browser by MainMenu). Co-op / Outbreak isn't on this page: it has its own CO-OP tab in the top
+//    bar (tagged IN DEVELOPMENT), so the front page stays about PvP for new players.
 //  - A controller starts on Quick Play (MenuNavigation), B goes back from the other tabs, and LT / RT
-//    switch between PLAY, CUSTOMIZE and SETTINGS.
+//    switch between PLAY, CO-OP, CUSTOMIZE and SETTINGS.
 // The scene's own column buttons (Room List, Create, the copies made by CreateColumnButton) are
 // kept, inactive, under "Templates": the Settings and Customize panels are built from copies of them.
 public partial class Launcher
@@ -76,7 +77,6 @@ public partial class Launcher
 
         HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
         HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
-        HomeCard(anchor, ref index, "Co-op / Outbreak", "1-4 players / PvE survival", UITheme.ButtonStyle.Secondary, OpenCoop, HomeCardHeight);
 
         bool drilled = myProfile.completedRangeDrill;
         rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
@@ -183,8 +183,8 @@ public partial class Launcher
             brand.text = "CAPSHOTS";
             UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
         }
-        topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
-        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(640f, 44f));
+        topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CO-OP", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
+        UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(760f, 44f));
         topNav.Select(0, false);
         for (int i = 0; i < topNav.Buttons.Count; i++)
         {
@@ -195,7 +195,9 @@ public partial class Launcher
                 selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : editNameButton,
             };
         }
-        newCosmeticsTag = UITheme.NewTag(topNav.Buttons[1].transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
+        // Under the CO-OP tab, centred (in its corner it would cover the short label)
+        UITheme.NewTag(topNav.Buttons[CoopTab].transform, "IN DEVELOPMENT", UITheme.Warning, UITheme.AccentInk, new Vector2(0.5f, 0f), new Vector2(0f, -22f));
+        newCosmeticsTag = UITheme.NewTag(topNav.Buttons[CustomizeTab].transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
         newCosmeticsTag.gameObject.SetActive(false);
         if (editNameButton != null)
         {
@@ -217,26 +219,41 @@ public partial class Launcher
         shownScreen = -2;
     }
 
-    // -1: no menu screen (welcome, loading), 0: home, 1: Customize, 2: Settings, 3: rooms, create or co-op tab
+    // Menu screens: -1 none (welcome, loading), 0 home, 1 Customize, 2 Settings, 3 the room list or
+    // create tab (under PLAY), 4 the co-op tab
+    private const int CoopScreen = 4;
+    // The top bar's tabs, in order
+    private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3;
+
     private int MenuScreen()
     {
         if (welcome != null || LoadingScreen.Visible) return -1;
         if (customizeMenu != null && customizeMenu.IsOpen) return 1;
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
         if (tabMain != null && tabMain.activeSelf) return 0;
-        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf) || (tabCoop != null && tabCoop.activeSelf)) return 3;
+        if (tabCoop != null && tabCoop.activeSelf) return CoopScreen;
+        if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf)) return 3;
         return -1;
     }
+
+    // The top bar tab that's lit on a screen (the room list and create tab count as PLAY)
+    private static int TabForScreen(int screen) =>
+        screen == CoopScreen ? CoopTab : screen == 1 ? CustomizeTab : screen == 2 ? SettingsTab : PlayTab;
 
     private void OnTopNav(int tab)
     {
         int screen = MenuScreen();
-        if (tab == screen || (tab == 0 && screen == 0)) return;
+        if (tab == TabForScreen(screen) && screen != 3) return;
         if (customizeMenu != null && customizeMenu.IsOpen) customizeMenu.Close();
         if (settingsMenu != null && settingsMenu.IsOpen) settingsMenu.Close();
-        if (tab == 0 || !tabMain.activeSelf) TabOpenMain();
-        if (tab == 1 && customizeMenu != null) customizeMenu.Open();
-        if (tab == 2 && settingsMenu != null) settingsMenu.Open();
+        if (tab == CoopTab)
+        {
+            OpenCoop();
+            return;
+        }
+        if (tab == PlayTab || !tabMain.activeSelf) TabOpenMain();
+        if (tab == CustomizeTab && customizeMenu != null) customizeMenu.Open();
+        if (tab == SettingsTab && settingsMenu != null) settingsMenu.Open();
     }
 
     // Shows what belongs to this screen: the profile and next unlock on the home page only, the
@@ -248,7 +265,7 @@ public partial class Launcher
         menuChrome.gameObject.SetActive(screen >= 0);
         if (screen < 0) return;
         bool home = screen == 0;
-        if (topNav != null) topNav.Select(screen == 3 ? 0 : screen, false);
+        if (topNav != null) topNav.Select(TabForScreen(screen), false);
         if (profileCard != null) profileCard.gameObject.SetActive(home);
         RefreshUpdateBanner();
         if (unlockChip != null) unlockChip.gameObject.SetActive(home && unlockText != null && unlockText.text.Length > 0);
@@ -277,7 +294,7 @@ public partial class Launcher
                 editNameButton.navigation = nav;
             }
             Selectable current = MenuNavigation.Current;
-            if (screen == 3 && entry != null && (current == null || !MenuNavigation.Usable(current.gameObject) || current.transform.IsChildOf(menuChrome))) MenuNavigation.Focus(entry);
+            if (screen >= 3 && entry != null && (current == null || !MenuNavigation.Usable(current.gameObject) || current.transform.IsChildOf(menuChrome))) MenuNavigation.Focus(entry);
         }
         if (menuHints == null) return;
         var select = new MenuInputHints.Hint("ENTER", "A", "SELECT");
@@ -533,17 +550,17 @@ public partial class Launcher
 
         UpdateCodePicker();
 
-        // LT / RT step through the top bar's PLAY / CUSTOMIZE / SETTINGS (the room list and create tab
+        // LT / RT step through the top bar's PLAY / CO-OP / CUSTOMIZE / SETTINGS (the room list and create tab
         // count as PLAY), unless a dialog or option list is open
         if (screen >= 0 && topNav != null && !OptionPicker.Showing && !MenuDialog.IsOpen && MenuNavigation.Modal == null)
         {
             UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
             int step = pad == null ? 0 : pad.leftTrigger.wasPressedThisFrame ? -1 : pad.rightTrigger.wasPressedThisFrame ? 1 : 0;
-            if (step != 0) OnTopNav(MenuRules.StepTab(screen == 3 ? 0 : screen, step, topNav.Buttons.Count));
+            if (step != 0) OnTopNav(MenuRules.StepTab(TabForScreen(screen), step, topNav.Buttons.Count));
         }
 
-        // Back to the front page from the room list or the create tab: Esc, or a controller's B
-        if (screen == 3 && !OptionPicker.Showing && !MenuDialog.IsOpen)
+        // Back to the front page from the room list, the create tab or co-op: Esc, or a controller's B
+        if (screen >= 3 && !OptionPicker.Showing && !MenuDialog.IsOpen)
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
             bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !AnyFieldFocused();

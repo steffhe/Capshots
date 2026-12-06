@@ -784,4 +784,14 @@ public class CoopRulesTests
         Assert.IsTrue(FacilityRules.IsUtilityWeapon(FacilityRules.Name(FacilityUtility.Turret)));
         Assert.IsFalse(FacilityRules.IsUtilityWeapon("Pistol"));
     }
+
+    [Test]
+    public void DifficultySummary_ComesFromTheDifficultyTable()
+    {
+        StringAssert.Contains("HEALTH 100%", InfectedRules.DifficultySummary(CoopDifficulty.Normal));
+        StringAssert.Contains($"UP TO {WaveRules.MaxActive} AT ONCE", InfectedRules.DifficultySummary(CoopDifficulty.Normal));
+        StringAssert.Contains("HEALTH 80%", InfectedRules.DifficultySummary(CoopDifficulty.Casual));
+        StringAssert.Contains("DAMAGE 65%", InfectedRules.DifficultySummary(CoopDifficulty.Casual));
+        StringAssert.Contains("DAMAGE 150%", InfectedRules.DifficultySummary(CoopDifficulty.Nightmare));
+    }
 }

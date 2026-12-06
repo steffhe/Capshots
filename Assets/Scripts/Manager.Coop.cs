@@ -351,6 +351,7 @@ public partial class Manager
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
             if (InfectedRules.IsBossWave(OutbreakWave)) OpenBossDoors();
+            PacingWaveStarted();
             return;
         }
         if (OutbreakPhase != CoopPhase.WaveActive) return;
@@ -400,6 +401,7 @@ public partial class Manager
             // has no final wave: it ends by extraction or the squad's last stand
             // The cleared-wave watermark also serves non-facility results and late joiners.
             ContainmentClearedWave = Mathf.Max(ContainmentClearedWave, OutbreakWave);
+            PacingWaveCleared();
             GrantFacilityFund();
             CoopQuestWave = false;
             if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave))

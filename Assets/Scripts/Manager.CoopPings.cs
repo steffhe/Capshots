@@ -4,7 +4,8 @@
 // picks the target, the host checks the pinger is in the run and not pinging too fast, then tells
 // everyone (RPC_ShowPing). Each ping is a HUD marker in the pinger's colour with what it is, who sent it
 // and the distance, held at the screen's edge with an arrow when out of view, for 8 seconds; one per
-// player at a time. Also the shared edge-clamped marker placement the downed squadmate markers use.
+// player at a time. Also the shared marker and edge-clamped placement that the downed squadmate markers
+// and the team pings of team modes (Manager.TeamPings.cs) use.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -18,8 +19,27 @@ public partial class Manager
     private enum PingCategory : byte { Position, Enemy, Objective, Energy, Door, Assistance, Regroup }
     private const float PingHoldSeconds = 0.35f;
     private float pingPressedAt = -1f;
-    private MenuDialog pingWheel;
-    private bool resumeAfterPingWheel;
+    private PingWheel pingWheel;
+
+    // The ping wheel: a ring of callouts round the screen's centre, no panel behind it. Opened by holding
+    // Ping: moving the mouse or the right stick picks a callout and letting go sends it (letting go in
+    // the middle cancels). Opened from Squad Command (or on touch) it stays up: tap a callout, or aim
+    // and press Ping again; Pause closes it. The view doesn't turn while it's up (GameInput.LookCaptured).
+    private const float WheelSize = 320f, WheelDeadZone = 0.35f, WheelMouseScale = 0.012f;
+    private class PingWheel
+    {
+        public RectTransform root;
+        public Image[] segments;
+        public Text[] labels;
+        public bool[] enabled;
+        public System.Action[] send;
+        public string[] names;
+        public Image pointer;
+        public Text centre, hint;
+        public bool hold;
+        public Vector2 aim;
+        public int selected = -1;
+    }
 
     private class Ping
     {
@@ -45,14 +65,14 @@ public partial class Manager
     // squadmate while eliminated)
     private Camera CoopViewCamera() => Player.Local != null ? Player.Local.normalCam : mapCamera;
 
-    // Local, every frame in Outbreak: the Ping key marks an infected near the aim, or the spot looked at
+    // Local, every frame in Outbreak: a tap of the Ping key marks an infected near the aim, or the spot
+    // looked at; holding it opens the ping wheel
     private void UpdateCoopPingInput()
     {
-        if (resumeAfterPingWheel && !MenuDialog.IsOpen)
+        if (pingWheel != null)
         {
-            resumeAfterPingWheel = false;
-            Pause pause = FindAnyObjectByType<Pause>();
-            if (pause != null && Pause.paused) pause.TogglePause();
+            UpdatePingWheel();
+            return;
         }
         if (MenuDialog.IsOpen || Pause.paused || GameInput.Blocked) { pingPressedAt = -1f; return; }
         if (GameInput.Pressed(GameInput.Ping)) pingPressedAt = Time.unscaledTime;
@@ -61,7 +81,7 @@ public partial class Manager
         {
             if (Time.unscaledTime - pingPressedAt < PingHoldSeconds) return;
             pingPressedAt = -1f;
-            OpenPingWheel();
+            OpenPingWheel(!TouchControls.UsingTouch);
             return;
         }
         pingPressedAt = -1f;
@@ -103,24 +123,13 @@ public partial class Manager
             (byte)(enemy != null ? PingCategory.Enemy : PingCategory.Position));
     }
 
-    public void OpenPingWheel()
+    public void OpenPingWheel() => OpenPingWheel(false);
+
+    private void OpenPingWheel(bool hold)
     {
         Player me = Player.Local;
         if (!CanOpenSquadTools || me == null || me.IsDead || pingWheel != null || MenuDialog.IsOpen) return;
-        Pause pause = FindAnyObjectByType<Pause>();
-        if (pause != null && !Pause.paused)
-        {
-            pause.TogglePause();
-            resumeAfterPingWheel = Pause.paused;
-        }
-        pingWheel = MenuDialog.Open("SQUAD PING", "Choose a callout. The marker is shared with your squad.", null,
-            UITheme.ButtonStyle.Primary, null, "CANCEL", null, 760f);
-        RectTransform wheel = UITheme.NewRect("Radial choices", pingWheel.Content);
-        UITheme.Size(wheel, 316f);
-        Image center = UITheme.NewImage("Wheel center", wheel, UITheme.Surface, 48f);
-        UITheme.Place(center.rectTransform, new Vector2(.5f,.5f), Vector2.zero, new Vector2(94f,94f));
-        Text centerLabel = UITheme.CreateHudLabel(center.transform, "Center label", "SQUAD", 18, UITheme.AccentText, TextAnchor.MiddleCenter);
-        UITheme.Stretch(centerLabel.rectTransform);
+        if (coopHudLayer == null && !BuildCoopHud()) return;
         Vector3 here = me.transform.position;
         Vector3 objective, doorPoint = here;
         bool hasObjective = TryFacilityGuidance(here, out objective, out _);
@@ -132,26 +141,149 @@ public partial class Manager
             if (distance >= nearest) continue;
             nearest = distance; doorPoint = door.bounds.center; hasDoor = true;
         }
-        // Keep explicit button navigation and touch targets rather than relying on mouse gestures.
-        Button first = null;
-        void Choice(string label, Vector2 position, bool enabled, System.Action send)
+
+        // Clockwise from the top
+        var wheel = new PingWheel { hold = hold };
+        wheel.names = new[] { "OBJECTIVE", "ENEMY / AIM", "ENERGY", "NEED HELP", "REGROUP", "LOCKED GATE" };
+        string[] glyphs = { "O", "!", "E", "+", "R", "D" };
+        wheel.enabled = new[] { hasObjective, true, coopAmmoStation.HasValue, true, true, hasDoor };
+        wheel.send = new System.Action[]
         {
-            Button button = UITheme.NewButton(wheel, label, UITheme.ButtonStyle.Secondary, () =>
-            {
-                send();
-                if (pingWheel != null) pingWheel.Close();
-            }, 18, 52f);
-            UITheme.Place(button.GetComponent<RectTransform>(), new Vector2(.5f,.5f), position, new Vector2(208f,60f));
-            button.interactable = enabled;
-            if (first == null && enabled) first = button;
+            () => SendContextPing(objective, PingCategory.Objective),
+            PingAimedTarget,
+            () => SendContextPing(coopAmmoStation.GetValueOrDefault(), PingCategory.Energy),
+            () => SendContextPing(here, PingCategory.Assistance),
+            () => SendContextPing(here, PingCategory.Regroup),
+            () => SendContextPing(doorPoint, PingCategory.Door),
+        };
+        int count = wheel.names.Length;
+
+        wheel.root = UITheme.NewRect("Ping Wheel", coopHudLayer);
+        UITheme.Place(wheel.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(WheelSize, WheelSize));
+        // Its own canvas, so the callouts take taps and clicks while the rest of the HUD doesn't
+        Canvas canvas = wheel.root.gameObject.AddComponent<Canvas>();
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 50;
+        wheel.root.gameObject.AddComponent<GraphicRaycaster>();
+
+        Image track = UITheme.NewImage("Track", wheel.root, new Color(1f, 1f, 1f, 0.18f), 0f);
+        track.sprite = UITheme.ThinRing;
+        UITheme.Stretch(track.rectTransform);
+
+        wheel.segments = new Image[count];
+        wheel.labels = new Text[count];
+        Sprite segment = UITheme.WheelSegment(count);
+        float half = WheelSize / 2f;
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            float angle = i * 360f / count;
+            Image image = UITheme.NewImage(wheel.names[i], wheel.root, Color.white, 0f);
+            image.sprite = segment;
+            image.raycastTarget = true;
+            UITheme.Stretch(image.rectTransform);
+            image.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -angle);
+            Button button = image.gameObject.AddComponent<Button>();
+            button.transition = Selectable.Transition.None;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener(() => ChoosePingWheel(index));
+            wheel.segments[i] = image;
+
+            float radians = angle * Mathf.Deg2Rad;
+            Vector2 at = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians)) * half * 0.77f;
+            Text label = UITheme.CreateHudLabel(wheel.root, "Label", $"<size={UITheme.HudLabelSize + 4}>{glyphs[i]}</size>\n{wheel.names[i]}",
+                UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.SetFont(label, UITheme.FontRole.Data);
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UITheme.Place(label.rectTransform, new Vector2(0.5f, 0.5f), at, new Vector2(110f, 52f));
+            UITheme.AddCombatOutline(label);
+            wheel.labels[i] = label;
         }
-        Choice("OBJECTIVE", new Vector2(0,118), hasObjective, () => SendContextPing(objective, PingCategory.Objective));
-        Choice("ENEMY / AIM", new Vector2(220,62), true, PingAimedTarget);
-        Choice("ENERGY REFILL", new Vector2(220,-62), coopAmmoStation.HasValue, () => SendContextPing(coopAmmoStation.GetValueOrDefault(), PingCategory.Energy));
-        Choice("NEED HELP", new Vector2(0,-118), true, () => SendContextPing(here, PingCategory.Assistance));
-        Choice("REGROUP", new Vector2(-220,-62), true, () => SendContextPing(here, PingCategory.Regroup));
-        Choice("LOCKED GATE", new Vector2(-220,62), hasDoor, () => SendContextPing(doorPoint, PingCategory.Door));
-        if (first != null) MenuNavigation.Focus(first);
+
+        wheel.pointer = UITheme.NewImage("Pointer", wheel.root, UITheme.HudAccent, 7f);
+        UITheme.Place(wheel.pointer.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(14f, 14f));
+        wheel.centre = UITheme.CreateHudLabel(wheel.root, "Choice", "PING", UITheme.HudLabelSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.SetFont(wheel.centre, UITheme.FontRole.Data);
+        UITheme.Place(wheel.centre.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(150f, 30f));
+        UITheme.AddCombatOutline(wheel.centre);
+        wheel.hint = UITheme.CreateHudLabel(wheel.root, "Hint", hold ? "RELEASE TO SEND" : "TAP OR PRESS PING",
+            UITheme.HudCaptionSize - 2, UITheme.HudMuted, TextAnchor.MiddleCenter);
+        UITheme.SetFont(wheel.hint, UITheme.FontRole.Data);
+        UITheme.Place(wheel.hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), new Vector2(150f, 24f));
+        UITheme.AddCombatOutline(wheel.hint);
+
+        pingWheel = wheel;
+        GameInput.LookCaptured = true;
+        RefreshPingWheel();
+        GameSfx.Play2D(GameSfx.Ping, 0.02f);
+    }
+
+    // Local, every frame the wheel is up
+    private void UpdatePingWheel()
+    {
+        PingWheel wheel = pingWheel;
+        Player me = Player.Local;
+        if (me == null || me.IsDead || !CanOpenSquadTools || Pause.paused || MenuDialog.IsOpen || ChatUI.IsTyping)
+        {
+            ClosePingWheel();
+            return;
+        }
+        // The mouse moves a pointer that stays inside the ring; the stick points straight at a callout
+        wheel.aim = Vector2.ClampMagnitude(wheel.aim + GameInput.Look.ReadValue<Vector2>() * WheelMouseScale, 1f);
+        Vector2 stick = GameInput.LookStick.ReadValue<Vector2>();
+        if (stick.sqrMagnitude > 0.16f) wheel.aim = Vector2.ClampMagnitude(stick, 1f);
+        int count = wheel.segments.Length;
+        int selected = -1;
+        if (wheel.aim.magnitude >= WheelDeadZone)
+        {
+            float angle = Mathf.Repeat(Mathf.Atan2(wheel.aim.x, wheel.aim.y) * Mathf.Rad2Deg + 180f / count, 360f);
+            selected = Mathf.Clamp(Mathf.FloorToInt(angle / (360f / count)), 0, count - 1);
+            if (!wheel.enabled[selected]) selected = -1;
+        }
+        if (selected != wheel.selected)
+        {
+            wheel.selected = selected;
+            if (selected >= 0) GameSfx.Play2D(GameSfx.Ping, 0.012f);
+            RefreshPingWheel();
+        }
+        wheel.pointer.rectTransform.anchoredPosition = wheel.aim * WheelSize * 0.25f;
+
+        if (wheel.hold)
+        {
+            if (!GameInput.Ping.IsPressed() && !TouchControls.IsHeld(GameInput.Ping)) ChoosePingWheel(wheel.selected);
+        }
+        else if (GameInput.Ping.WasPressedThisFrame() || TouchControls.WasPressed(GameInput.Ping)) ChoosePingWheel(wheel.selected);
+    }
+
+    private void RefreshPingWheel()
+    {
+        PingWheel wheel = pingWheel;
+        for (int i = 0; i < wheel.segments.Length; i++)
+        {
+            bool on = i == wheel.selected;
+            wheel.segments[i].color = on ? new Color(UITheme.HudAccent.r, UITheme.HudAccent.g, UITheme.HudAccent.b, 0.85f)
+                : new Color(UITheme.HudSurface.r, UITheme.HudSurface.g, UITheme.HudSurface.b, wheel.enabled[i] ? 0.55f : 0.22f);
+            wheel.segments[i].rectTransform.localScale = Vector3.one * (on ? 1.05f : 1f);
+            wheel.labels[i].color = !wheel.enabled[i] ? UITheme.HudMuted * new Color(1f, 1f, 1f, 0.5f) : on ? Color.white : UITheme.HudText;
+        }
+        wheel.centre.text = wheel.selected >= 0 ? wheel.names[wheel.selected] : "PING";
+    }
+
+    // Sends the callout (or nothing, for -1) and closes the wheel
+    private void ChoosePingWheel(int index)
+    {
+        PingWheel wheel = pingWheel;
+        if (wheel == null) return;
+        ClosePingWheel();
+        if (index >= 0 && index < wheel.send.Length && wheel.enabled[index]) wheel.send[index]();
+    }
+
+    private void ClosePingWheel()
+    {
+        if (pingWheel != null && pingWheel.root != null) Destroy(pingWheel.root.gameObject);
+        pingWheel = null;
+        pingPressedAt = -1f;
+        GameInput.LookCaptured = false;
     }
 
     private void SendContextPing(Vector3 point, PingCategory category)
@@ -190,7 +322,7 @@ public partial class Manager
         Ping ping = pings.Find(p => p.from == from);
         if (ping == null)
         {
-            ping = NewPing();
+            ping = NewPing(coopHudLayer);
             pings.Add(ping);
         }
         ping.from = from;
@@ -257,10 +389,10 @@ public partial class Manager
         }
     }
 
-    private Ping NewPing()
+    private Ping NewPing(RectTransform layer)
     {
         Ping ping = new Ping();
-        ping.root = UITheme.NewRect("Ping", coopHudLayer);
+        ping.root = UITheme.NewRect("Ping", layer);
         UITheme.Place(ping.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(PingMarkerSize, PingMarkerSize));
         ping.back = UITheme.NewImage("Back", ping.root, Color.white, PingMarkerSize / 2f);
         UITheme.Stretch(ping.back.rectTransform);

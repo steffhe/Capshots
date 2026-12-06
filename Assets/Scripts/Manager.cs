@@ -91,6 +91,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void OnDestroy()
     {
+        GameInput.LookCaptured = false;
         if (Instance == this) Instance = null;
         StopReplay();
         SavePlayTime();
@@ -263,6 +264,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateMatchMusic();
         UpdateScoreStripMotion();
         UpdateCoopHud();
+        UpdateTeamPings();
+        UpdateModeTips();
 
         if (state == GameState.Ending) return;
 
@@ -942,7 +945,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private int HostTeamKills(int team)
     {
         if (IsDomination) return DominationScore(team);
-        int kills = 0;
+        int kills = TeamScoreCarried(team);
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
             if (entry.Value.Team == team) kills += entry.Value.Kills;
@@ -956,6 +959,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void EndMatch()
     {
         if (State == GameState.Ending) return;
+        FinishPacingRecord();
         PublishFinalReplay();
         State = GameState.Ending;
         pendingSpawns.Clear();

@@ -305,6 +305,7 @@ public partial class Manager
         if (PowerDefenseTicks >= required)
         {
             CoopPowerRestored = true;
+            PacingMark("power restored");
             ReactorReinforcements = 0;
             PowerConsoleContested = false;
             AwardTeamScrap(CoopRules.PowerRestoredScrap);

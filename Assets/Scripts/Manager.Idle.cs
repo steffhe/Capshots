@@ -7,8 +7,10 @@ using UnityEngine;
 // without input they're warned, again ten seconds before the end, and after IdleRules.Kick seconds
 // they're disconnected, so a bot takes their place as for anyone who leaves (PlayerLeft). Bots, the
 // host and practice matches are left alone; warmup, the countdown and the end of the match don't
-// count (the clock starts again when the match does). After a host migration the new host starts
-// everyone's clock afresh.
+// count (the clock starts again when the match does). In Outbreak the same applies to a run being
+// played (a bot squadmate fills the place if the run has bots), except that an eliminated survivor
+// waiting to be brought back, or a paused migration, doesn't count as idle. After a host migration the
+// new host starts everyone's clock afresh.
 public partial class Manager
 {
     // Host only: when each person last gave input (simulation time), and the last warning they got
@@ -37,7 +39,7 @@ public partial class Manager
         }
         idleKicks.Clear();
 
-        if (State != GameState.Playing || matchEnded || InRange || IsCoop || NetworkSession.IsPractice(Runner))
+        if (State != GameState.Playing || matchEnded || InRange || NetworkSession.IsPractice(Runner) || (IsCoop && CoopMigrationPaused))
         {
             lastActive.Clear();
             idleStage.Clear();
@@ -49,6 +51,17 @@ public partial class Manager
         {
             PlayerRef player = entry.Key;
             if (IsBot(player) || player == Runner.LocalPlayer) continue;
+            // Eliminated in Outbreak: spectating until revived or the next wave, nothing to do
+            if (IsCoop)
+            {
+                Player body = Player.FindPlayer(player);
+                if (body == null || body.IsDead)
+                {
+                    lastActive[player] = now;
+                    idleStage.Remove(player);
+                    continue;
+                }
+            }
             if (!lastActive.TryGetValue(player, out float since))
             {
                 lastActive[player] = now;

@@ -27,6 +27,8 @@ public partial class Manager
         public int xpStartLevel, xpStartXp, xpGained;
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
+        // Score each team kept from players moved to even the teams (Manager.Teams.cs)
+        public int[] teamScoreAdjust;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
         public int coopRunSeed;
@@ -94,6 +96,7 @@ public partial class Manager
             xpStartXp = xpStartXp,
             xpGained = xpGained,
             domination = SaveDomination(),
+            teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
         SaveCoop(carry);
@@ -132,6 +135,11 @@ public partial class Manager
             State = GameState.Playing;
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
+            if (from.teamScoreAdjust != null && from.teamScoreAdjust.Length == 2)
+            {
+                TeamScoreAdjust.Set(0, from.teamScoreAdjust[0]);
+                TeamScoreAdjust.Set(1, from.teamScoreAdjust[1]);
+            }
             RestoreCoop(from);
             departedPlayers.Clear();
             if (from.departed != null) foreach (KeyValuePair<int, PlayerStats> entry in from.departed) departedPlayers[entry.Key] = entry.Value;

@@ -583,8 +583,9 @@ public class OfficeMap : MonoBehaviour
         if (manager != null && points.Length > 0) manager.spawnPoints = points;
     }
 
-    // Outbreak's doors (each a solid block with its name and price on both faces, under an unscaled
-    // root that the door's leaf detail moves with), the detail shown by door state, the infected spawn
+    // Outbreak's doors (each a solid block under an unscaled root that the door's leaf detail moves
+    // with; on maps without signs of their own, the name and price on both faces: Containment 09 signs
+    // its rooms above the doors and the HUD prompt gives the price), the detail shown by door state, the infected spawn
     // points, arc traps, modification stations' emblems, Workshop, Reactor objective points, boss
     // landing point and main-quest markers, for the Manager
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
@@ -613,10 +614,12 @@ public class OfficeMap : MonoBehaviour
             if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
             string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {effectiveCost} SCRAP</size>"
                 : door.cost > 0 ? $"{door.name}\n<size=60%>{effectiveCost} SCRAP</size>" : $"{door.name}\n<size=60%>OPENS FOR THE BOSS</size>";
-            // Text on the long faces, facing out both ways, sized to fit the face (wrapping if it must)
+            // Text on the long faces, facing out both ways, sized to fit the face (wrapping if it must),
+            // unless the map signs its doors itself (the quest map, Containment 09)
             bool alongX = door.size.x >= door.size.z;
             float faceWidth = Mathf.Max(door.size.x, door.size.z);
-            for (int side = -1; side <= 1; side += 2)
+            bool signedMap = data.questPoints.Count > 0;
+            for (int side = -1; side <= 1 && !signedMap; side += 2)
             {
                 var go = new GameObject("Label");
                 go.transform.SetParent(root.transform, false);

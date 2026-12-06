@@ -84,7 +84,7 @@ public static class GameInput
         PauseMenu = Button("Pause", "<Keyboard>/escape", "<Gamepad>/start");
         // In a created room's lobby: ready to start, or not after all (Manager.Lobby.cs)
         Ready = Button("Ready", "<Keyboard>/f", "<Gamepad>/dpad/up");
-        // Outbreak: mark what you're looking at for the squad (Manager.CoopPings.cs)
+        // Outbreak and team modes: mark what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
 
@@ -103,7 +103,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("SCOREBOARD", Scoreboard));
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK)", Ping));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {
@@ -133,8 +133,10 @@ public static class GameInput
     public static Vector2 MoveValue => Blocked ? Vector2.zero : Vector2.ClampMagnitude(Move.ReadValue<Vector2>() + TouchControls.MoveValue, 1f);
 
     // Mouse (or touch drag) look in the same units as the old "Mouse X"/"Mouse Y" axes
-    public static Vector2 MouseLookValue => Blocked ? Vector2.zero : Look.ReadValue<Vector2>() * MouseScale + TouchControls.LookDelta;
-    public static Vector2 StickLookValue => Blocked ? Vector2.zero : LookStick.ReadValue<Vector2>();
+    // True while the Outbreak ping wheel is up: the mouse and the stick pick a callout instead of turning the view
+    public static bool LookCaptured;
+    public static Vector2 MouseLookValue => Blocked || LookCaptured ? Vector2.zero : Look.ReadValue<Vector2>() * MouseScale + TouchControls.LookDelta;
+    public static Vector2 StickLookValue => Blocked || LookCaptured ? Vector2.zero : LookStick.ReadValue<Vector2>();
 
     public static bool Held(InputAction action) => !Blocked && (action.IsPressed() || TouchControls.IsHeld(action));
     public static bool Pressed(InputAction action) => !Blocked && (action.WasPressedThisFrame() || TouchControls.WasPressed(action));

@@ -289,6 +289,7 @@ public partial class Manager
     private void QuestBossDefeated()
     {
         QuestComplete = true;
+        PacingMark("Patient Zero defeated");
         InfectedToSpawn = 0;
         foreach (InfectedDrone enemy in InfectedDrone.All.ToArray())
         {
@@ -370,6 +371,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_QuestEvent(byte questEvent, byte value, PlayerRef player)
     {
+        if (HasStateAuthority) PacingQuestEvent((QuestEvent)questEvent);
         string who = player == Runner.LocalPlayer ? "YOU" : Stats.TryGet(player, out PlayerStats stats) ? stats.Username.ToString() : "A SQUADMATE";
         switch ((QuestEvent)questEvent)
         {
