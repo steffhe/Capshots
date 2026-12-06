@@ -1214,7 +1214,7 @@ public partial class Manager
     // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding
     internal static string SnatchKey() => TouchControls.UsingTouch ? "GRAB" : "[" + KeyFor(GameInput.Snatch) + "]";
 
-    private static string InteractKey() => TouchControls.UsingTouch ? "MENU:" : "[" + KeyFor(GameInput.Ready) + "]";
+    private static string InteractKey() => TouchControls.UsingTouch ? "USE:" : "[" + KeyFor(GameInput.Ready) + "]";
 
     // An action's binding on the device in use: the controller's while it's what's being used, else the keyboard's
     internal static string KeyFor(UnityEngine.InputSystem.InputAction action)
@@ -1301,9 +1301,10 @@ public partial class Manager
             if (track.gameObject.activeSelf != bar) track.gameObject.SetActive(bar);
             if (bar) coopPromptFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
         }
+        if (show) coopPromptPanel.anchoredPosition = new Vector2(0f, TouchControls.UsingTouch ? 330f : 222f);
         if (!show || coopPrompt.text == text) return;
         coopPrompt.text = text;
-        float width = Mathf.Min(900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
+        float width = Mathf.Min(TouchControls.UsingTouch ? coopHudLayer.rect.width * 0.48f : 900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
         coopPromptPanel.sizeDelta = new Vector2(width, 58f);
     }
 }
