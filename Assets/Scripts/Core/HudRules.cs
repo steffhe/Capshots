@@ -75,6 +75,22 @@ public static class HudRules
 
     #region Touch layout
 
+    // Touch positions and hit testing share the same screen-pixel safe rectangle.
+    public static Vector2 TouchCenter(Rect safe, Vector2 anchor, Vector2 offset, float unit, float radius)
+    {
+        Vector2 point = safe.min + Vector2.Scale(safe.size, anchor) + offset * unit;
+        float x = Mathf.Min(radius * unit, safe.width * 0.5f);
+        float y = Mathf.Min(radius * unit, safe.height * 0.5f);
+        return new Vector2(Mathf.Clamp(point.x, safe.xMin + x, safe.xMax - x),
+            Mathf.Clamp(point.y, safe.yMin + y, safe.yMax - y));
+    }
+
+    public static float TouchDensity(float safeWidth, float safeHeight)
+        => safeHeight <= 0f ? 1f : Mathf.Clamp(safeWidth / safeHeight / 1.6f, 0.7f, 1f);
+
+    public static float TouchSideHudScale(float width, float height)
+        => Mathf.Clamp(Mathf.Min(width * 0.25f / 360f, height / 900f), 0.35f, 0.85f);
+
     // With the on-screen controls the HUD's clusters shrink a little, and the weapon cluster moves to
     // the bottom centre, clear of the fire, jump and crouch buttons in the bottom-right corner
     public const float TouchClusterScale = 0.85f;
