@@ -304,7 +304,7 @@ public partial class Manager
         lobbyKeyChip.gameObject.SetActive(!touch);
         if (touch)
         {
-            lobbyHint.text = $"MENU (II) TO {action}";
+            lobbyHint.text = $"TAP READY / WAIT TO {action}";
         }
         else
         {
@@ -324,7 +324,7 @@ public partial class Manager
         lobbyHostHint.gameObject.SetActive(hostHint);
         if (hostHint)
         {
-            lobbyHostHint.text = "HOST: START NOW FROM THE PAUSE MENU";
+            lobbyHostHint.text = touch ? "HOST: TAP START" : "HOST: START NOW FROM THE PAUSE MENU";
             LobbyPlace(lobbyHostHint.rectTransform, y, 22f, LobbyPadding, LobbyPadding);
             y += 24f;
         }
