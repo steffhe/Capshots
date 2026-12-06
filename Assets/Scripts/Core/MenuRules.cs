@@ -12,6 +12,13 @@ public static class MenuRules
     // Main-menu content reserves the navigation (including the co-op tag) and footer.
     public const float MobileTopClearance = 110f, MobileBottomClearance = 56f, MobileSideMargin = 24f;
 
+    // Both home columns together use at most 64% of the space between their outer edges,
+    // leaving a centre lane even on a narrow tablet or resized browser.
+    public static float HomeSideWidth(float safeWidth, float leftInset, float rightInset)
+    {
+        return System.Math.Max(0f, (safeWidth - leftInset - rightInset) * 0.32f);
+    }
+
     // Uniformly fit content into a bounded area without enlarging it.
     public static float FitScale(float width, float height, float availableWidth, float availableHeight)
     {
