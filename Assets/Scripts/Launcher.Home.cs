@@ -10,7 +10,8 @@ using UnityEngine.UI;
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
 //  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
-//    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
+//    short descriptions, Co-op / Outbreak (tagged IN DEVELOPMENT), then the offline Shooting Range
+//    and Practice vs Bots, then Quit (hidden in
 //    a browser by MainMenu).
 //  - A controller starts on Quick Play (MenuNavigation), B goes back from the other tabs, and LT / RT
 //    switch between PLAY, CUSTOMIZE and SETTINGS.
@@ -76,7 +77,8 @@ public partial class Launcher
 
         HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
         HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
-        HomeCard(anchor, ref index, "Co-op / Outbreak", "1-4 players / PvE survival", UITheme.ButtonStyle.Secondary, OpenCoop, HomeCardHeight);
+        Button coop = HomeCard(anchor, ref index, "Co-op / Outbreak", "1-4 players / PvE survival", UITheme.ButtonStyle.Secondary, OpenCoop, HomeCardHeight);
+        UITheme.NewTag(coop.transform, "IN DEVELOPMENT", UITheme.Warning, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-48f, -10f));
 
         bool drilled = myProfile.completedRangeDrill;
         rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
