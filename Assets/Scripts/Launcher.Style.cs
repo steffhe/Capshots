@@ -42,7 +42,7 @@ public partial class Launcher
         StyleColumn(tabMain);
         StyleColumn(tabRooms);
         StyleColumn(tabCreate);
-        MenuColumnMargin.Attach(canvas, tabMain, tabRooms, tabCreate);
+        MenuColumnMargin.Attach(canvas, tabRooms, tabCreate);
         BuildProfileCard();
         BuildChallengesCard();
         BuildRoomList();
