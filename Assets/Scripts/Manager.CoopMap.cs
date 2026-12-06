@@ -1301,9 +1301,14 @@ public partial class Manager
             if (track.gameObject.activeSelf != bar) track.gameObject.SetActive(bar);
             if (bar) coopPromptFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
         }
-        if (show) coopPromptPanel.anchoredPosition = new Vector2(0f, TouchControls.UsingTouch ? 330f : 222f);
-        if (!show || coopPrompt.text == text) return;
-        coopPrompt.text = text;
+        if (show)
+        {
+            float unit = coopHudLayer.lossyScale.y;
+            float promptY = TouchControls.UsingTouch && unit > 0f ? Screen.height * 0.34f / unit : 222f;
+            coopPromptPanel.anchoredPosition = new Vector2(0f, promptY);
+        }
+        if (!show) return;
+        if (coopPrompt.text != text) coopPrompt.text = text;
         float width = Mathf.Min(TouchControls.UsingTouch ? coopHudLayer.rect.width * 0.48f : 900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
         coopPromptPanel.sizeDelta = new Vector2(width, 58f);
     }
