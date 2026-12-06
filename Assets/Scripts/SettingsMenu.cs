@@ -216,6 +216,21 @@ public class SettingsMenu : MenuPanel
         float parentScale = parent != null ? parent.lossyScale.y : 1f;
         if (parentScale <= 0f) return;
         Rect safe = Screen.safeArea;
+        if (inMainMenu && UITheme.IsPhone)
+        {
+            float margin = MenuRules.MobileSideMargin * parentScale;
+            float bottom = safe.yMin + MenuRules.MobileBottomClearance * parentScale;
+            float top = safe.yMax - MenuRules.MobileTopClearance * parentScale;
+            float availableWidth = (safe.width - margin * 2f) / parentScale;
+            float mobileWidth = Mathf.Clamp(availableWidth, PanelMinWidth, PanelMaxWidth);
+            panelRect.sizeDelta = new Vector2(mobileWidth, PanelHeight);
+            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(mobileWidth, PanelHeight, availableWidth, (top - bottom) / parentScale));
+            panelRect.localScale = new Vector3(mobileFit, mobileFit, 1f);
+            if (RectTransformUtility.ScreenPointToWorldPointInRectangle(anchor,
+                new Vector2(safe.center.x, (top + bottom) * 0.5f), null, out Vector3 world))
+                panelRect.position = world;
+            return;
+        }
         float room = safe.width * 0.96f / parentScale;
         float width = Mathf.Clamp(room, PanelMinWidth, PanelMaxWidth);
         if (!Mathf.Approximately(panelRect.sizeDelta.x, width)) panelRect.sizeDelta = new Vector2(width, PanelHeight);
