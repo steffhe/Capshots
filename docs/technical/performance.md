@@ -23,6 +23,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 
 - **Synthesized audio is made off the hot path:** `GameSfx.Prewarm` makes the match's effect clips one a frame when the map loads; `TensionMusic` is built and mixed in slices during the warmup (`MatchMusic.PrepareTension`), so the final minute never stalls on it; the menu and victory loops were already built a step a frame.
 - **Containment 09 moods without lights:** area moods are ambient and fog changes (`ContainmentAtmosphere`), not real-time lights; moving machinery is about 25 merged meshes with no shadows or colliders, and the ambience loops are made once when the map is built.
+- **Launch-pad check only where there are pads:** `Player.FindLaunchPad` (an overlap query per body per tick, resimulation included) is skipped while the map has no `OutbreakLaunchPad` (`OutbreakLaunchPad.Count`), i.e. on every non-Outbreak map.
 - **Warp lights capped:** at most two `WarpFlash` point lights at once (everyone warps in together at the match start).
 
 ## Input latency (verified by reading the code; not measured)
