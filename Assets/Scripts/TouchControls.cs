@@ -481,7 +481,7 @@ public class TouchControls : MonoBehaviour
         if (button.text.text != label) button.text.text = label;
     }
 
-    private static void OpenTools()
+    private void OpenTools()
     {
         Manager m = Manager.Instance;
         if (m == null || MenuDialog.IsOpen) return;
@@ -489,11 +489,17 @@ public class TouchControls : MonoBehaviour
         void OpenNext(System.Action action)
         {
             dialog.Close();
-            action();
+            StartCoroutine(OpenToolNextFrame(action));
         }
         if (m.CanOpenFacilityMap) UITheme.NewButton(dialog.Content, "FACILITY MAP", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenFacilityMap), 22, 60f);
         if (m.CanOpenRunJournal) UITheme.NewButton(dialog.Content, "FIELD JOURNAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenRunJournal), 22, 60f);
         if (m.CanOpenSquadTools) UITheme.NewButton(dialog.Content, "SQUAD COMMAND", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenSquadTools), 22, 60f);
+    }
+
+    private System.Collections.IEnumerator OpenToolNextFrame(System.Action action)
+    {
+        yield return null;
+        if (!MenuDialog.IsOpen && !Pause.paused) action();
     }
 
     private void LayoutControls()
