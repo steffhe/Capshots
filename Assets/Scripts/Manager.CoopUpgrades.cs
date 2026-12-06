@@ -332,7 +332,7 @@ public partial class Manager
         if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
         {
             upgradeHintWave = OutbreakWave;
-            string key = TouchControls.UsingTouch ? "OPEN THE MENU"
+            string key = TouchControls.UsingTouch ? "TAP UPGRADE"
                 : "PRESS " + KeyFor(GameInput.Ready);
             ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
@@ -353,7 +353,7 @@ public partial class Manager
         bool mods = LocalAtModWorkshop;
         if (offer.Count == 0 && !mods) return;
         Pause pause = FindAnyObjectByType<Pause>();
-        if (pause != null && !Pause.paused)
+        if (pause != null && !Pause.paused && !TouchControls.UsingTouch)
         {
             pause.TogglePause();
             resumeAfterUpgrade = Pause.paused;
