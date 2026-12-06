@@ -6,11 +6,13 @@ using System.Collections.Generic;
 //  - Info (YOU ARE ON BLUE TEAM, YOU'RE STUCK!, FIGHT!) waits its turn, but cuts an XP message short.
 //  - Xp (+100 XP KILL) replaces an XP message showing or waiting (the newest is the one that counts),
 //    and waits behind info.
+//  - Tip (first-match and facility tutorials) queues like info and stays up long enough to read; info
+//    cuts it short, and it is shown again in full after.
 // The same text as the one showing or one waiting is dropped. Pure logic, so the EditMode tests can
-// check it; the Manager does the showing and the timing.
+// check it, with how long each message stays up (HoldSeconds); the Manager does the showing.
 public sealed class PopupQueue
 {
-    public enum Kind { Xp, Info, Urgent }
+    public enum Kind { Xp, Info, Urgent, Tip }
 
     public struct Popup
     {
@@ -50,10 +52,11 @@ public sealed class PopupQueue
             return false;
         }
 
-        // Info: cuts an XP message short (it's shown again after, if nothing newer came)
-        if (current.kind == Kind.Xp)
+        // Info cuts an XP message or a tip short (shown again after, if nothing newer came); a tip
+        // only cuts an XP message short
+        if (current.kind == Kind.Xp || (current.kind == Kind.Tip && popup.kind == Kind.Info))
         {
-            waiting.RemoveAll(w => w.kind == Kind.Xp);
+            if (current.kind == Kind.Xp) waiting.RemoveAll(w => w.kind == Kind.Xp);
             waiting.Insert(0, current);
             return Show(popup);
         }
@@ -63,6 +66,29 @@ public sealed class PopupQueue
         else waiting.Insert(at, popup);
         Trim();
         return false;
+    }
+
+    // Seconds a message stays up before it fades: XP briefly, info and tips long enough to read
+    // (by word count, markup ignored), shorter for info while others are waiting
+    public static float HoldSeconds(string text, Kind kind, bool othersWaiting)
+    {
+        float quick = othersWaiting ? 1f : 1.5f;
+        if (kind == Kind.Xp || string.IsNullOrEmpty(text)) return quick;
+        int words = 0;
+        bool inWord = false, inTag = false;
+        foreach (char c in text)
+        {
+            if (c == '<') inTag = true;
+            else if (c == '>') { inTag = false; continue; }
+            if (inTag) continue;
+            bool letter = char.IsLetterOrDigit(c);
+            if (letter && !inWord) words++;
+            inWord = letter;
+        }
+        float reading = 0.8f + words * 0.3f;
+        if (kind == Kind.Tip) return reading < 4f ? 4f : reading > 9f ? 9f : reading;
+        float most = othersWaiting ? 3f : 5f;
+        return reading < quick ? quick : reading > most ? most : reading;
     }
 
     // The message showing has finished. True with the next one to show, if any.

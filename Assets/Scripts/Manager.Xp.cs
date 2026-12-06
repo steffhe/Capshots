@@ -8,7 +8,8 @@ using Fusion;
 // popup by importance (PopupQueue): urgent ones at once, match information before XP, the newest XP
 // replacing older XP, so one message never silently wipes out another that matters more. The popup
 // sits on a dark announcement plate under the streak callouts: blue for XP and match information,
-// gold for a level up (LEVEL UP over the new level), amber for urgent news.
+// gold for a level up (LEVEL UP over the new level), amber for urgent news. Tips (ShowTip) get a drawn
+// icon on the left; any message too wide for the screen wraps, and each stays up long enough to read.
 public partial class Manager
 {
     [Header("XP")]
@@ -26,6 +27,9 @@ public partial class Manager
     private Image xpPlateAccent;
     private const string LevelUpHeading = "LEVEL UP";
     private readonly PopupQueue popups = new PopupQueue();
+    // Each tip's illustration, by its text (the queue only carries text)
+    private readonly Dictionary<string, Sprite> tipIcons = new Dictionary<string, Sprite>();
+    private const float PopupIconSize = 40f, PopupIconGap = 12f, PopupMaxWidth = 560f;
 
     public static string UsernameWithLevel(ProfileData profile)
     {
@@ -158,19 +162,53 @@ public partial class Manager
         UITheme.Place(plate, new Vector2(0.5f, 1f), rect.anchoredPosition, new Vector2(200f, 40f));
         plate.gameObject.SetActive(false);
 
+        // A tip's illustration, left of the text (a child, so the popup's fade covers it)
+        Image icon = UITheme.NewImage("Icon", popupObject.transform, UITheme.HudAccent, 0f);
+        icon.preserveAspect = true;
+        RectTransform iconRect = icon.rectTransform;
+        iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
+        iconRect.pivot = new Vector2(1f, 0.5f);
+        iconRect.anchoredPosition = new Vector2(-PopupIconGap, 0f);
+        iconRect.sizeDelta = new Vector2(PopupIconSize, PopupIconSize);
+        icon.gameObject.SetActive(false);
+
         popupObject.SetActive(false);
         return popup;
     }
 
     // Shows a message in the popup: under the callouts and the screen's top inset, on a plate sized to the text
-    public static void LayoutXpPopup(Text popup, RectTransform plate, Image accent, string message, PopupQueue.Kind kind)
+    public static void LayoutXpPopup(Text popup, RectTransform plate, Image accent, string message, PopupQueue.Kind kind, Sprite icon = null)
     {
         UITheme.SetFont(popup, message.Contains(LevelUpHeading) ? UITheme.FontRole.Display : UITheme.FontRole.Interface);
         popup.text = message;
+        Transform iconChild = popup.transform.Find("Icon");
+        Image iconImage = iconChild != null ? iconChild.GetComponent<Image>() : null;
+        bool showIcon = icon != null && iconImage != null;
+        float iconWidth = showIcon ? PopupIconSize + PopupIconGap : 0f;
+
+        // One line if it fits; otherwise wrapped to the room the screen has
+        RectTransform area = plate.parent as RectTransform;
+        float room = area != null && area.rect.width > 0f ? area.rect.width - 64f - iconWidth : PopupMaxWidth;
+        float maxWidth = Mathf.Max(200f, Mathf.Min(PopupMaxWidth, room));
+        popup.horizontalOverflow = HorizontalWrapMode.Overflow;
+        float width = popup.preferredWidth;
+        bool wrap = width > maxWidth;
+        popup.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+        popup.alignment = showIcon ? TextAnchor.UpperLeft : TextAnchor.UpperCenter;
+        if (wrap) width = maxWidth;
+        popup.rectTransform.sizeDelta = new Vector2(width, 84f);
+        float height = popup.preferredHeight;
+        popup.rectTransform.sizeDelta = new Vector2(width, Mathf.Max(height, showIcon ? PopupIconSize : 0f));
+        if (iconImage != null)
+        {
+            iconImage.sprite = icon;
+            iconImage.gameObject.SetActive(showIcon);
+        }
+
         Vector2 position = new Vector2(0f, -FeedbackUI.CalloutBottom - FeedbackUI.TopInset);
-        popup.rectTransform.anchoredPosition = position - new Vector2(0f, 10f);
+        popup.rectTransform.anchoredPosition = new Vector2(iconWidth * 0.5f, position.y - 10f);
         plate.anchoredPosition = position;
-        plate.sizeDelta = new Vector2(Mathf.Max(160f, Mathf.Min(popup.preferredWidth, 760f) + 48f), popup.preferredHeight + 22f);
+        plate.sizeDelta = new Vector2(Mathf.Max(160f, width + iconWidth + 48f), Mathf.Max(height, showIcon ? PopupIconSize : 0f) + 22f);
         accent.color = message.Contains(LevelUpHeading) ? UITheme.Capshot : kind == PopupQueue.Kind.Urgent ? UITheme.Warning : UITheme.HudAccent;
         plate.SetAsLastSibling();
         popup.transform.SetAsLastSibling();
@@ -179,6 +217,13 @@ public partial class Manager
     }
 
     // A message in the popup: shown now, or after the one showing (see PopupQueue for the order)
+    // A tutorial tip with its illustration: wraps, and stays up long enough to read (PopupQueue)
+    private void ShowTip(string message, Sprite icon)
+    {
+        if (icon != null) tipIcons[message] = icon;
+        ShowMessage(message, PopupQueue.Kind.Tip);
+    }
+
     private void ShowMessage(string message, PopupQueue.Kind kind = PopupQueue.Kind.Info)
     {
         if (xpPopup == null) return;
@@ -200,11 +245,12 @@ public partial class Manager
 
     private IEnumerator XpPopup(string message, PopupQueue.Kind kind)
     {
-        // Shorter while others are waiting, so a queue doesn't drag on
-        float holdTime = popups.Waiting > 0 ? 1f : 1.5f;
+        // Long enough to read; shorter while others are waiting, so a queue doesn't drag on
+        float holdTime = PopupQueue.HoldSeconds(message, kind, popups.Waiting > 0);
         const float fadeTime = 0.5f;
 
-        LayoutXpPopup(xpPopup, xpPlate, xpPlateAccent, message, kind);
+        LayoutXpPopup(xpPopup, xpPlate, xpPlateAccent, message, kind,
+            kind == PopupQueue.Kind.Tip && tipIcons.TryGetValue(message, out Sprite icon) ? icon : null);
 
         Image plate = xpPlate.GetComponent<Image>();
         SetPopupAlpha(plate, 1f);

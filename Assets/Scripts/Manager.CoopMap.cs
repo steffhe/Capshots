@@ -1065,9 +1065,9 @@ public partial class Manager
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
     private readonly HashSet<string> facilityTutorialsSeen = new HashSet<string>();
-    private void ShowFacilityContextTip(string id, string tip)
+    private void ShowFacilityContextTip(string id, string tip, Sprite icon)
     {
-        if (facilityTutorialsSeen.Add(id)) ShowMessage(tip);
+        if (facilityTutorialsSeen.Add(id)) ShowTip(TipText(tip), icon);
     }
 
     private void UpdateCoopMap()
@@ -1198,11 +1198,11 @@ public partial class Manager
         if (text == null && able) text = BarricadePrompt(me);
         if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
         {
-            if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP");
-            else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION");
-            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME");
+            if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP", UITheme.EquipmentIcon((int)CoopMod.ShieldPlus, true));
+            else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION", UITheme.EquipmentIcon((int)CoopMod.QuickCharge, true));
+            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME", UITheme.UpgradeIcon);
             else if (CurrentQuestStep == QuestStep.ChargeDevice && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
-                ShowFacilityContextTip("device", "INFECTED DESTROYED BESIDE THE DEVICE CHARGE IT / DEFENDING IT DRAWS MORE IN");
+                ShowFacilityContextTip("device", "INFECTED DESTROYED BESIDE THE DEVICE CHARGE IT / DEFENDING IT DRAWS MORE IN", UITheme.Sparkle);
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
