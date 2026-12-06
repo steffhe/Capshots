@@ -241,6 +241,10 @@ public class CustomizeMenu : MenuPanel
         scale = Mathf.Max(0.01f, scale);
         if (!Mathf.Approximately(panel.transform.localScale.x, scale))
             panel.transform.localScale = new Vector3(scale, scale, 1f);
+        Canvas canvas = panel.GetComponentInParent<Canvas>();
+        Camera camera = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
+        if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor, safe.center, camera, out Vector3 safeCentre))
+            panel.transform.position = safeCentre;
     }
 
     private void PositionPreviewLabels(Rect safe, RectTransform panelRect, float unit)
