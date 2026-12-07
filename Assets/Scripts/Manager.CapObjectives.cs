@@ -17,6 +17,7 @@ public partial class Manager
     [Networked, Capacity(2)] private NetworkArray<int> ObjectiveReturnTicks => default;
     [Networked, Capacity(2)] private NetworkArray<int> HeistScores => default;
     private TickTimer goldenPointTimer;
+    private TickTimer nextObjectiveSetup;
     private readonly CapPickup[] objectivePickups = new CapPickup[2];
     private readonly PlayerCap[] objectiveCarriedViews = new PlayerCap[2];
     private readonly Text[] objectiveMarkers = new Text[3];
@@ -27,6 +28,13 @@ public partial class Manager
     private int HeistScore(int team) => Object != null && Object.IsValid && team >= 0 && team < 2 ? HeistScores[team] : 0;
     public bool IsGoldenCarrier(int actor) => IsGoldenCap && actor >= 0 && Object != null && Object.IsValid &&
         CapObjectivesReady && ObjectiveCarriers[0] == actor + 1;
+
+    public bool IsCapObjectiveCarrier(int actor)
+    {
+        if (!IsObjectiveCapMode || actor < 0 || Object == null || !Object.IsValid || !CapObjectivesReady) return false;
+        for (int i = 0; i < ObjectiveCount; i++) if (ObjectiveCarriers[i] == actor + 1) return true;
+        return false;
+    }
 
     private Player ObjectivePlayer(int encoded)
     {
@@ -151,7 +159,12 @@ public partial class Manager
     private void TickCapObjectives()
     {
         if (!IsObjectiveCapMode || InRange || State != GameState.Playing || !Runner.IsForward) return;
-        if (!CapObjectivesReady && !InitializeCapObjectives()) return;
+        if (!CapObjectivesReady)
+        {
+            if (!nextObjectiveSetup.ExpiredOrNotRunning(Runner)) return;
+            nextObjectiveSetup = TickTimer.CreateFromSeconds(Runner, 1f);
+            if (!InitializeCapObjectives()) return;
+        }
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
             int encoded = ObjectiveCarriers[i];

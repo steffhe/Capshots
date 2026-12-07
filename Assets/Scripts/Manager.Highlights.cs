@@ -22,6 +22,7 @@ public partial class Manager
     private readonly ObjectiveClip[] teamHighlights = new ObjectiveClip[2];
     private KillReplayClip bestPlay;
     private int bestPlayScore, bestPlayReason;
+    private int lastScoringSnatchActor = -1;
     private bool objectiveReplayActive;
 
     [Networked] private byte FinalHighlightKind { get; set; }
@@ -42,6 +43,7 @@ public partial class Manager
         teamHighlights[0] = teamHighlights[1] = null;
         bestPlay = lastKillReplay = null;
         bestPlayScore = bestPlayReason = 0;
+        lastScoringSnatchActor = -1;
         FinalHighlightKind = 0;
         FinalIsBestPlay = false;
     }
@@ -71,6 +73,7 @@ public partial class Manager
     private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team)
     {
         if (!HasStateAuthority || State != GameState.Playing || InRange || IsCoop) return;
+        if (kind == HighlightKind.CapCollection) lastScoringSnatchActor = -1;
         var clip = new ObjectiveClip { Kind = kind, Actor = actor != null ? actor.ActorId : -1, Team = team,
             Hat = actor != null ? GetPlayerHat(actor.ActorId) : Hats.Cap,
             Face = actor != null ? GetPlayerFace(actor.ActorId) : 0,
@@ -109,11 +112,11 @@ public partial class Manager
         }
 
         // On a cap-snatch score-limit finish the real final kill already depicts the decisive play.
-        if (IsCapGrab && HasKillLimit && lastKillReplay != null && lastKillReplay.Snatched)
+        if (IsCapGrab && HasKillLimit && lastKillReplay != null && lastKillReplay.Snatched && lastKillReplay.Killer == lastScoringSnatchActor)
         {
             bool decisive = IsTeamMode ? HostTeamKills(GetTeam(lastKillReplay.Killer)) >= killcount :
                 Stats.TryGet(PlayerRef.FromEncoded(lastKillReplay.Killer + 1), out PlayerStats s) && s.Kills >= killcount;
-            if (decisive && objective == null) return;
+            if (decisive) return;
         }
         if (objective != null)
         {
@@ -125,7 +128,7 @@ public partial class Manager
             FinalHighlightTarget = objective.Target;
             for (int i = 0; i < HighlightFrames; i++) FinalHighlightFrames.Set(i, objective.Frames[i]);
         }
-        bool objectiveMode = IsObjectiveCapMode || IsDomination || objective != null;
+        bool objectiveMode = IsObjectiveCapMode || IsDomination || IsCapGrab;
         // Keep decisive combat kills for kill-limit matches; show the best combat play at time
         // limit or after an objective highlight (when there is something worth showing).
         bool timed = HasTimeLimit && MatchTime <= 0;

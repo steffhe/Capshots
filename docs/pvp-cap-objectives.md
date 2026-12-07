@@ -6,5 +6,5 @@ Both modes are available through Play, not Co-op. Existing mode IDs are preserve
 - Dropped objectives return after 15 seconds, invalid carriers return the objective home, and spawn-protected drones cannot pick up either objective.
 - Positions prefer authored A/B/C markers when available, otherwise derive from map spawns. Both objective modes need map-by-map reachability, symmetry and pacing playtests. Bots pursue objectives using their existing navigation; escort and coordinated defense are not implemented.
 - Replicated positions and ownership support late join. Migration restores scores but resets the objectives to their homes.
-- Final sequence suppresses unrelated kill replay in objective modes; the actual objective replay/cinematic and best-play selection remain separate work.
+- Final objective highlights record host-side scoring player pose history for cap collections, Golden Cap holds, and Cap Heist captures; Domination shows the scoring point and a defender when present. The replay reconstructs movement and the cap, not every shot or pose animation. Timed matches and objective matches can also play the highest-rated combat clip; score-limit elimination modes retain their decisive kill. A scoring snatch retains its kill replay.
 - New modes need Unity compilation, multiplayer/host migration, bot, mobile layout and arena tests before merge.

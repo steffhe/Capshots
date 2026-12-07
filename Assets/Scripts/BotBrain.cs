@@ -493,6 +493,7 @@ public partial class BotBrain : MonoBehaviour
 
             float distance = Vector3.Distance(eye, p.EyePosition);
             if (p == lastAttacker && hurt) distance *= 0.25f;
+            if (manager.IsCapObjectiveCarrier(p.ActorId)) distance *= 0.45f;
             if (distance < bestDistance)
             {
                 bestDistance = distance;

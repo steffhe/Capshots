@@ -833,7 +833,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             // from behind scores at once (Manager.CapGrab.cs). In Gun Game gun kills move you up the ladder,
             // and a snatch or shove kill once unarmed (Manager.GunGame.cs).
             bool scores = IsObjectiveCapMode ? false : IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
-            if (killer.IsRealPlayer && killer != victim && scores) ChangeStats(killer, 1, 0);
+            if (killer.IsRealPlayer && killer != victim && scores)
+            {
+                if (IsCapGrab && weaponName == SnatchWeaponName) lastScoringSnatchActor = killer.PlayerId;
+                ChangeStats(killer, 1, 0);
+            }
             // Every cap shot kill counts on the scoreboard, whether or not the mode scores it
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
