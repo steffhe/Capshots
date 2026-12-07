@@ -54,6 +54,7 @@ public class CapPickup : MonoBehaviour
     private Transform pivot;
     private Renderer[] renderers;
     private LineRenderer ring;
+    private LineRenderer[] padTicks;
     private BeaconPillar beam;
     private Renderer pool;
     // How much of the ring is drawn (the time left), so it's only rebuilt when that changes
@@ -114,6 +115,22 @@ public class CapPickup : MonoBehaviour
         ring.transform.localPosition = Vector3.up * (0.03f - GroundOffset);
         ring.startWidth = ring.endWidth = 0.06f;
         DrawRing(1f);
+        padTicks = new LineRenderer[8];
+        for (int i = 0; i < padTicks.Length; i++)
+        {
+            float a = i * Mathf.PI * 2f / padTicks.Length;
+            Vector3 radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            Vector3 tangent = new Vector3(-radial.y, radial.x, 0f);
+            LineRenderer tick = MarkerLine("Pickup pad bracket", color, Texture2D.whiteTexture);
+            tick.transform.SetParent(ring.transform, false);
+            tick.alignment = LineAlignment.TransformZ;
+            tick.startWidth = tick.endWidth = 0.045f;
+            tick.positionCount = 3;
+            tick.SetPosition(0, radial * (RingRadius - 0.15f) - tangent * 0.10f);
+            tick.SetPosition(1, radial * (RingRadius - 0.05f));
+            tick.SetPosition(2, radial * (RingRadius - 0.15f) + tangent * 0.10f);
+            padTicks[i] = tick;
+        }
 
         pool = FloorPool(color);
 
@@ -200,6 +217,7 @@ public class CapPickup : MonoBehaviour
         tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, OwnerActor * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
         ring.enabled = pool.enabled = false;
+        foreach (LineRenderer tick in padTicks) tick.enabled = false;
         beam.SetVisible(false);
         glow.intensity = 0f;
         Fly(launchedAt);
@@ -305,6 +323,7 @@ public class CapPickup : MonoBehaviour
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
+            foreach (LineRenderer tick in padTicks) tick.enabled = true;
             beam.SetVisible(true);
             GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }

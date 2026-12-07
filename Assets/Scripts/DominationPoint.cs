@@ -17,6 +17,7 @@ public class DominationPoint : MonoBehaviour
 
     private LineRenderer ring;
     private LineRenderer arc;
+    private readonly LineRenderer[] sectors = new LineRenderer[8];
     private Renderer pool;
     private BeaconPillar pillar;
     private TextMesh letter;
@@ -61,6 +62,18 @@ public class DominationPoint : MonoBehaviour
             ring.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius);
         }
         ring.startWidth = ring.endWidth = 0.14f;
+        for (int i = 0; i < sectors.Length; i++)
+        {
+            LineRenderer segment = Line("Control pad sector", Texture2D.whiteTexture, 0.065f);
+            segment.startWidth = segment.endWidth = 0.09f;
+            segment.positionCount = 6;
+            for (int j = 0; j < 6; j++)
+            {
+                float a = (i + 0.12f + 0.76f * j / 5f) * Mathf.PI * 2f / sectors.Length;
+                segment.SetPosition(j, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * Mathf.Max(0.1f, radius - 0.45f));
+            }
+            sectors[i] = segment;
+        }
 
         arc = Line("Capture", Texture2D.whiteTexture, 0.06f);
         arc.startWidth = arc.endWidth = 0.22f;
@@ -173,6 +186,7 @@ public class DominationPoint : MonoBehaviour
         if (presence == 2) ringColor = Color.Lerp(Manager.TeamColors[0], Manager.TeamColors[1], 0.5f + 0.5f * Mathf.Sin(time * 10f));
         Paint(ring, ringColor, (presence >= 0 ? 2.2f : 1.5f) + 6f * flash);
         ring.widthMultiplier = 1f + 1.5f * flash;
+        foreach (LineRenderer segment in sectors) Paint(segment, ringColor, 0.7f + 1.5f * flash);
 
         // The capture arc: from the top, clockwise, as far as the capture has gone (gone once it's owned)
         float arcShare = settled ? 0f : share;
