@@ -20,7 +20,7 @@ public sealed class MapArtPass : SetDressing
     private readonly Dictionary<Vector2Int, StaticGeometry> sectors = new();
     private readonly Dictionary<Vector2Int, int> counts = new();
     private readonly Dictionary<Vector2Int,List<OfficeMapData.Box>> occupied = new();
-    private readonly StaticGeometry[] infection = { new(),new(),new() };
+    private readonly Dictionary<Vector2Int, StaticGeometry>[] infection = { new(),new(),new() };
     private readonly StaticGeometry orbital = new();
     private Transform orbitGroup;
     private float nextCull;
@@ -38,6 +38,13 @@ public sealed class MapArtPass : SetDressing
     {
         Vector2Int k=Key(p);
         if(!sectors.TryGetValue(k,out StaticGeometry batch))sectors[k]=batch=new StaticGeometry();
+        return batch;
+    }
+    private StaticGeometry InfectionBatch(int stage,Vector3 p)
+    {
+        Vector2Int key=Key(p);
+        if(!infection[stage].TryGetValue(key,out StaticGeometry batch))
+            infection[stage][key]=batch=new StaticGeometry();
         return batch;
     }
     private bool Reserve(Vector3 p,int max)
@@ -99,7 +106,7 @@ public sealed class MapArtPass : SetDressing
         {
             Face(b,side,out Vector3 p,out Quaternion q,out float w);
             float h=b.size.y;if(!ClearFace(p,q,w,h))continue;
-            if(!Reserve(p,12))return;
+            if(!Reserve(p,16))return;
             StaticGeometry batch=Batch(p);
             int variant=Mathf.Abs(Mathf.RoundToInt(b.center.x*71f+b.center.z*113f))%3;
             Panel(batch,Ink,p,q,0,0,.007f,w*.94f,h*.93f);
@@ -211,39 +218,48 @@ public sealed class MapArtPass : SetDressing
         }
     }
 
-    private void InfectionSurface(OfficeMapData.Box b,string name)
+    private void InfectionSurface(OfficeMapData.Box box,string name)
     {
-        // Select solid, upright panel surfaces in infected areas, away from doors, floors,
-        // glass and consoles. More growth appears as the existing networked wave stage rises.
-        if(!b.collider||b.pitch!=0||b.size.y<1.7f||b.size.y>5f||b.center.y<1f||b.center.y>4f)return;
-        if(name!="labs_wall"&&name!="reactor_wall"&&name!="observatory_wall"&&name!="biodome_wall")return;
-        float narrow=Mathf.Min(b.size.x,b.size.z),longSide=Mathf.Max(b.size.x,b.size.z);
-        if(narrow>.65f||longSide<2.5f||longSide>12f||!Reserve(b.center,3))return;
-        int side=b.size.x>=b.size.z?0:1;
+        // These are the actual pre-authored lower wall panels on the room side of the walls
+        // (not arbitrary structural walls, or the opening/door mesh). Only use the flat front.
+        if(box.glass||box.pitch!=0||box.size.y<.65f||box.size.y>1.2f||box.center.y<.35f||box.center.y>1.2f)return;
+        if(name!="labs_panel"&&name!="reactor_panel"&&name!="observatory_panel"&&name!="biodome_panel")return;
+        float narrow=Mathf.Min(box.size.x,box.size.z),longSide=Mathf.Max(box.size.x,box.size.z);
+        if(narrow>.065f||longSide<2.6f)return;
+        int side=box.size.x>=box.size.z?0:1;
         for(int j=side;j<4;j+=2)
         {
-            Face(b,j,out Vector3 p,out Quaternion q,out float w);
-            if(!ClearFace(p,q,w,b.size.y))continue;
-            int seed=Mathf.Abs(Mathf.RoundToInt(p.x*103f+p.z*79f));
-            float x=w*(.18f+(seed%17)*.012f)*(seed%2==0?1:-1);
-            float y=-b.size.y*.22f;
-            for(int stage=0;stage<3;stage++)
+            Face(box,j,out Vector3 face,out Quaternion q,out float w);
+            // The other side is buried in the wall. Choose only the exposed side.
+            if(!ClearFace(face,q,w,box.size.y))continue;
+            int sites=Mathf.Clamp(Mathf.FloorToInt(w/5f),1,3);
+            for(int site=0;site<sites;site++)
             {
-                StaticGeometry batch=infection[stage];
-                float k=stage+1f;
-                Vector3 a=new Vector3(x,y,.026f);
-                for(int i=0;i<3;i++)
+                float x=w*((site+.5f)/sites-.5f);
+                Vector3 p=face+q*new Vector3(x,0f,0f);
+                if(!ClearFace(p,q,1.15f,.75f)||!Reserve(p,3))continue;
+                int seed=Mathf.Abs(Mathf.RoundToInt(p.x*103f+p.z*79f));
+                // Stage one starts near the bottom, the next stages branch sideways. Nothing
+                // sticks out further than 4 cm, and all pieces stay on the existing wall panel.
+                float handed=seed%2==0?1f:-1f;
+                for(int stage=0;stage<3;stage++)
                 {
-                    Vector3 end=a+new Vector3((i%2==0?1:-1)*(.13f+.07f*k),.19f+.04f*k,0);
-                    Vector3 mid=(a+end)*.5f;
-                    Quaternion slope=Quaternion.Euler(0,0,-Mathf.Atan2(end.x-a.x,end.y-a.y)*Mathf.Rad2Deg);
-                    Part(batch,Corrupt,p+q*mid,q*slope,new Vector3(.045f+k*.013f,(end-a).magnitude,.025f));
-                    Part(batch,Rose,p+q*(mid+Vector3.forward*.016f),q*slope,new Vector3(.016f,(end-a).magnitude*.74f,.006f));
-                    a=end;
+                    StaticGeometry batch=InfectionBatch(stage,p);
+                    float k=stage+1f;
+                    Vector3 a=new Vector3((stage==0?0f:stage==1?.21f:-.24f)*handed,-.33f+stage*.045f,.018f);
+                    for(int i=0;i<3;i++)
+                    {
+                        Vector3 end=a+new Vector3((i%2==0?1f:-1f)*handed*(.09f+.035f*k),.16f+stage*.015f,0f);
+                        Vector3 mid=(a+end)*.5f;
+                        Quaternion slope=Quaternion.Euler(0,0,-Mathf.Atan2(end.x-a.x,end.y-a.y)*Mathf.Rad2Deg);
+                        Part(batch,Corrupt,p+q*mid,q*slope,new Vector3(.045f+k*.012f,(end-a).magnitude,.022f));
+                        Part(batch,Rose,p+q*(mid+Vector3.forward*.014f),q*slope,new Vector3(.015f,(end-a).magnitude*.74f,.005f));
+                        a=end;
+                    }
+                    Part(batch,Corrupt,p+q*(a+Vector3.forward*.007f),q,new Vector3(.13f,.12f,.028f),PrimitiveType.Sphere);
                 }
-                Part(batch,Corrupt,p+q*(a+Vector3.forward*.015f),q,new Vector3(.18f,.14f,.045f),PrimitiveType.Sphere);
-                x+=seed%2==0?.35f:-.35f;y+=.11f;
             }
+            return;
         }
     }
 
@@ -352,7 +368,11 @@ public sealed class MapArtPass : SetDressing
         foreach(var item in sectors)item.Value.Flush(this,"District art "+item.Key);
         for(int i=0;i<infection.Length;i++)
         {
-            infection[i].Flush(this,"Infection stage "+(i+1));infection[i].SetVisible(false);
+            foreach(var entry in infection[i])
+            {
+                entry.Value.Flush(this,"Infection stage "+(i+1)+" sector "+entry.Key);
+                entry.Value.SetVisible(false);
+            }
         }
         occupied.Clear();counts.Clear();
     }
@@ -380,17 +400,22 @@ public sealed class MapArtPass : SetDressing
         {
             Manager manager=Manager.Instance;
             int stage=manager!=null&&manager.Object!=null&&manager.Object.IsValid&&manager.IsCoop?AtmosphereRules.InfectionStage(manager.OutbreakWave):0;
-            if(stage!=shownStage)
+            shownStage=stage;
+            Vector3 eye=cam!=null?cam.transform.position:Vector3.zero;
+            float range=Application.isMobilePlatform?42f:65f;
+            for(int i=0;i<infection.Length;i++)
+            foreach(var entry in infection[i])
             {
-                shownStage=stage;
-                for(int i=0;i<infection.Length;i++)infection[i].SetVisible(i<stage);
+                float dx=Mathf.Max(0f,Mathf.Abs(eye.x-(entry.Key.x+.5f)*Cell)-Cell*.5f);
+                float dz=Mathf.Max(0f,Mathf.Abs(eye.z-(entry.Key.y+.5f)*Cell)-Cell*.5f);
+                entry.Value.SetVisible(i<shownStage&&(cam==null||dx*dx+dz*dz<range*range));
             }
         }
     }
     private void OnDestroy()
     {
         foreach(var batch in sectors.Values)batch.Release();
-        foreach(var batch in infection)batch.Release();
+        foreach(var stage in infection)foreach(var batch in stage.Values)batch.Release();
         orbital.Release();
     }
 }
