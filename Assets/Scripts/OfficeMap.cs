@@ -578,7 +578,7 @@ public class OfficeMap : MonoBehaviour
             text.alignment = TextAlignmentOptions.Center;
             text.rectTransform.sizeDelta = new Vector2(30f, sign.height * 2f);
             text.overflowMode = TextOverflowModes.Overflow;
-            if (layout == null || layout.name == "Office") FitOfficeSign(text, sign);
+            if (layout == null || layout.name == "Office" || layout.name == "Downtown") FitOfficeSign(text, sign);
         }
     }
 
