@@ -107,10 +107,11 @@ public sealed class DowntownDistrict : SetDressing
         {
             Vector3 right = Vector3.Cross(Vector3.up, normal);
             float span = Mathf.Abs(right.x) * bounds.size.x + Mathf.Abs(right.z) * bounds.size.z;
-            float width = Mathf.Min(4.4f, span * 0.68f);
-            if (width < 2.2f || bounds.size.y < 2.5f) continue;
+            float maxWidth = Mathf.Min(4.4f, span * 0.68f);
+            if (maxWidth < 2.2f || bounds.size.y < 2.5f) continue;
             // Search a small set of elevations/offsets for a genuinely flat facade, skipping
             // window recesses, corners, roof overhangs and doors rather than covering them blindly.
+            foreach (float width in new[] { maxWidth, Mathf.Max(2.2f, maxWidth * 0.72f) })
             foreach (float y in new[] { 3.45f, 4.15f, 2.75f })
             foreach (float shift in new[] { 0f, -0.18f, 0.18f })
             {
