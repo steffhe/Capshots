@@ -144,7 +144,7 @@ namespace TestSite07
             // Outside: awning over the front door, lettering, rooftop units
             p.Box("Coral", V(10f, 3.45f, -0.75f), V(6.4f, 0.14f, 1.5f), false);
             for (int i = 0; i < 4; i++) p.Box("OffWhite", V(7.6f + i * 1.6f, 3.37f, -0.75f), V(0.8f, 0.04f, 1.52f), false);
-            Color pink = new Color(1f, 0.5f, 0.65f), cream = new Color(0.99f, 0.95f, 0.85f);
+            Color pink = UITheme.TextColor, cream = UITheme.TextColor;
             p.Text("ATOMIC DINER", V(W / 2f, 5.75f, -0.24f), 0f, 1.25f, cream, 16f);
             p.Text("ATOMIC DINER", V(W + 0.24f, 5.75f, D / 2f), -90f, 1.0f, cream, 14f);
             p.Text("OPEN 24 HRS", V(W / 2f, 4.95f, -0.24f), 0f, 0.4f, pink, 8f);
@@ -227,7 +227,7 @@ namespace TestSite07
             // Outside: awning, lettering, the antenna on the roof
             p.Box("Turquoise", V(12f, 3.4f, D + 0.7f), V(5.2f, 0.14f, 1.4f), false);
             p.Box("Coral", V(12f, 3.95f, D + 0.2f), V(3.2f, 0.8f, 0.12f), false);
-            Color ink = new Color(0.13f, 0.38f, 0.40f), cream = new Color(0.99f, 0.95f, 0.85f);
+            Color ink = UITheme.AccentInk, cream = UITheme.TextColor;
             p.Text("RADIO REPAIR", V(W / 2f, 9.7f, D + 0.25f), 180f, 0.85f, ink, 14f);
             p.Text("RADIO REPAIR", V(-0.25f, 9.7f, D / 2f), 90f, 0.85f, ink, 12f);
             p.Text("RADIO + TV", V(12f, 3.95f, D + 0.27f), 180f, 0.42f, cream, 3f);
@@ -274,7 +274,7 @@ namespace TestSite07
                 p.Nest(Kit.Prop("Crate"), V(9.5f, 0.12f, 1.0f), 8f);
             }
 
-            Color ink = depot ? new Color(0.16f, 0.17f, 0.19f) : new Color(0.99f, 0.95f, 0.85f);
+            Color ink = UITheme.AccentInk;
             float y = S + s.fasciaHeight * 0.62f;
             p.Text(sign, V(W / 2f, y, D + 0.24f), 180f, 1.0f, ink, 14f);
             p.Text(sign, V(W / 2f, y, -0.24f), 0f, 1.0f, ink, 14f);
@@ -283,7 +283,7 @@ namespace TestSite07
                 // Civil defence badge over the wide door
                 p.CylZ("Yellow", V(W / 2f, 3.85f, D + 0.05f), 0.55f, 0.1f, 16);
                 p.Shape(Shapes.Prism, "Dark", V(W / 2f, 3.6f, D + 0.12f), V(0.7f, 0.6f, 0.04f));
-                p.Text("FALLOUT SHELTER", V(W / 2f, 2.55f, -0.24f), 0f, 0.35f, ink, 6f);
+                p.Text("FALLOUT SHELTER", V(W / 2f, 3.85f, -0.24f), 0f, 0.35f, ink, 6f);
             }
             p.Nest(Kit.Prop("AC Unit"), V(4f, S + s.fasciaHeight - 0.3f, 7f));
             p.Save(Kit.BuildingDir);
@@ -304,11 +304,11 @@ namespace TestSite07
             p.BoxRot("Yellow", V(-1.6f, 9.35f, 0), V(0.9f, 0.18f, 0.12f), Quaternion.Euler(0, 0, 60f), false);
             p.BoxRot("Yellow", V(-1.3f, 9.6f, 0), V(0.7f, 0.18f, 0.12f), Quaternion.Euler(0, 0, -10f), false);
             p.BoxRot("Yellow", V(-1.0f, 9.85f, 0), V(0.9f, 0.18f, 0.12f), Quaternion.Euler(0, 0, 60f), false);
-            Color ink = new Color(0.13f, 0.38f, 0.40f), cream = new Color(0.99f, 0.95f, 0.85f);
+            Color ink = UITheme.AccentInk;
             p.Text("RADIO", V(0, 7.6f, -0.27f), 0f, 1.5f, ink, 4.6f);
             p.Text("RADIO", V(0, 7.6f, 0.27f), 180f, 1.5f, ink, 4.6f);
-            p.Text("TV", V(0, 1.6f, -0.62f), 0f, 0.8f, cream, 2.6f);
-            p.Text("TV", V(0, 1.6f, 0.62f), 180f, 0.8f, cream, 2.6f);
+            p.Text("TV", V(0, 1.6f, -0.62f), 0f, 0.8f, ink, 2.6f);
+            p.Text("TV", V(0, 1.6f, 0.62f), 180f, 0.8f, ink, 2.6f);
             p.Save(Kit.PropDir);
         }
     }
