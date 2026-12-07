@@ -332,7 +332,7 @@ internal sealed class KillReplayClip
     private static int PackContact(ShotEffects.Surface surface, Vector3 normal, ContactKind kind)
     {
         if (kind == ContactKind.Miss) return 0;
-        int material = kind == ContactKind.Drone ? 5 : kind == ContactKind.Field ? 6 : 1 + (int)surface;
+        int material = kind == ContactKind.Drone ? 5 : kind == ContactKind.Field ? 6 : surface == ShotEffects.Surface.Glass ? 7 : 1 + (int)surface;
         // Octahedral encoding preserves sloped surfaces in ten bits.
         normal /= Mathf.Max(0.00001f, Mathf.Abs(normal.x) + Mathf.Abs(normal.y) + Mathf.Abs(normal.z));
         Vector2 uv = new Vector2(normal.x, normal.y);
@@ -352,7 +352,7 @@ internal sealed class KillReplayClip
     }
 
     public static ShotEffects.Surface ShotSurface(Vector4 shot) =>
-        Kind(shot) == ContactKind.Scenery ? (ShotEffects.Surface)((Contact(shot) & 7) - 1) : ShotEffects.Surface.Default;
+        Kind(shot) == ContactKind.Scenery ? ((Contact(shot) & 7) == 7 ? ShotEffects.Surface.Glass : (ShotEffects.Surface)((Contact(shot) & 7) - 1)) : ShotEffects.Surface.Default;
 
     public static Vector3 ShotNormal(Vector4 shot)
     {

@@ -288,6 +288,8 @@ public class OfficeGlass : MonoBehaviour
         }
         else if (state == Cracked)
         {
+            Vector3 normal = pane.data.size.x >= pane.data.size.z ? Vector3.forward : Vector3.right;
+            ShotEffects.Sparks(pane.data.center, normal, new Color(0.65f, 0.85f, 1f), 3, ShotEffects.Surface.Glass);
             QueueSound(pane.data.center, false);
         }
     }
