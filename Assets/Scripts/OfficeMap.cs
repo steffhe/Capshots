@@ -433,6 +433,9 @@ public class OfficeMap : MonoBehaviour
     {
         // Merge boxes by material, shadow casting and square
         var groups = new Dictionary<(int material, bool shadows, bool far, int cx, int cz), MeshBuilder>();
+        int cargoTrim = data.materials.FindIndex(m => m.name == "trim");
+        int cargoFrame = data.materials.FindIndex(m => m.name == "frame");
+        if (cargoFrame < 0) cargoFrame = data.materials.FindIndex(m => m.name == "edge");
         foreach (OfficeMapData.Box box in data.boxes)
         {
             if (box.material < 0) continue;
@@ -440,7 +443,19 @@ public class OfficeMap : MonoBehaviour
             var key = (box.material, box.castShadows, box.far, Mathf.FloorToInt(box.center.x / cell), Mathf.FloorToInt(box.center.z / cell));
             if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = new MeshBuilder();
             float bevel = OfficeMapData.CargoChamfer(box, data.materials[box.material].name);
-            if (bevel > 0f) AddCargoHull(builder, box, data.materials[box.material].tile, bevel);
+            if (bevel > 0f)
+            {
+                int trim = cargoTrim >= 0 ? cargoTrim : box.material;
+                int frame = cargoFrame >= 0 ? cargoFrame : trim;
+                MeshBuilder Section(int material)
+                {
+                    var section = (material, box.castShadows, box.far, key.Item4, key.Item5);
+                    if (!groups.TryGetValue(section, out MeshBuilder result)) groups[section] = result = new MeshBuilder();
+                    return result;
+                }
+                AddCargoHull(builder, Section(trim), Section(frame), box, data.materials[box.material].tile,
+                    data.materials[trim].tile, data.materials[frame].tile, bevel);
+            }
             else AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
         }
 
@@ -507,7 +522,8 @@ public class OfficeMap : MonoBehaviour
 
     // Eight-sided cargo hull with full-height broad faces and a flat top at exactly the authored
     // cover height. It uses the existing material/sector mesh, not an extra renderer per crate.
-    private static void AddCargoHull(MeshBuilder b, OfficeMapData.Box box, float tile, float bevel)
+    private static void AddCargoHull(MeshBuilder b, MeshBuilder trim, MeshBuilder frame, OfficeMapData.Box box,
+        float tile, float trimTile, float frameTile, float bevel)
     {
         float x = box.size.x * 0.5f, z = box.size.z * 0.5f, y = box.size.y * 0.5f;
         Vector2[] outline = {
@@ -520,7 +536,22 @@ public class OfficeMap : MonoBehaviour
         {
             Vector3 a = Point(outline[i], -y), next = Point(outline[(i + 1) % outline.Length], -y);
             Vector3 u = next - a, v = Vector3.up * box.size.y;
-            AddFace(b, Vector3.Cross(v, u).normalized, a, u, v, tile);
+            Vector3 normal = Vector3.Cross(v, u).normalized;
+            // Partition the actual hull surface instead of layering coplanar decals.
+            // Corners and structural rails retain the crate's exact original extents.
+            if ((i & 1) != 0)
+            {
+                AddFace(frame, normal, a, u, v, frameTile);
+                continue;
+            }
+            Vector3 foot = v * 0.12f, crown = v * 0.10f;
+            Vector3 middle = v - foot - crown;
+            Vector3 side = u * Mathf.Min(0.09f, 0.075f / u.magnitude);
+            AddFace(trim, normal, a, u, foot, trimTile);
+            AddFace(trim, normal, a + v - crown, u, crown, trimTile);
+            AddFace(frame, normal, a + foot, side, middle, frameTile);
+            AddFace(frame, normal, a + foot + u - side, side, middle, frameTile);
+            AddFace(b, normal, a + foot + side, u - side * 2f, middle, tile);
         }
         void Cap(float height, bool top)
         {
