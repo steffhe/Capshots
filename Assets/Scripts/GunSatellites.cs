@@ -37,7 +37,7 @@ public class GunSatellites : MonoBehaviour
     private const float MaxTrail = 0.3f;
     // The machine gun's rotary barrel: turns this fast at rest (radians a second), faster with
     // every shot up to MaxSpin, and slows back down after
-    private const float RestSpin = 1f, SpinPerShot = 6f, MaxSpin = 36f, SpinDown = 1.2f;
+    private const float RestSpin = 1f, MaxSpin = 36f;
 
     private Player player;
     private Weapon weapon;
@@ -62,12 +62,13 @@ public class GunSatellites : MonoBehaviour
     private Transform heldSpace;
     private Quaternion[] shownRotations;
 
-    private float spin, spinSpeed = RestSpin;
+    private float spin, spinSpeed = RestSpin, spinDrive;
     private float seenShotTime = -1f;
     private float aim;
     private float phase;
     private Color color = Color.white;
     private float shownGlow = -1f;
+    private readonly float[] shownStripGlow = new float[Count];
     private MaterialPropertyBlock block;
 
     // On a display model (the main menu) there's no Player or Weapon: the gun and its form are
@@ -77,6 +78,9 @@ public class GunSatellites : MonoBehaviour
     private Gun displayForm;
     private float displayShotTime = -1f, nextDemoAt;
     private int demoShotsLeft;
+    private float previewFxUntil = -1f;
+    private GunFlash previewFlash;
+    private Transform previewMuzzle;
     // Off when something else says when the display gun fires (the menu's background bots, MenuBattle)
     public bool demoShots = true;
     internal ReplayGunClock ReplayClock;
@@ -127,6 +131,7 @@ public class GunSatellites : MonoBehaviour
         if (displayForm == null || weapon != null) return;
         demoShotsLeft = 0;
         nextDemoAt = Time.time;
+        previewFxUntil = Time.time + 1.8f;
     }
 
     // A display gun fired: the pieces react as to a real shot
@@ -197,16 +202,20 @@ public class GunSatellites : MonoBehaviour
     }
 
     // glow: 0 dark to 1 full, from the energy left
-    private void Paint(float glow)
+    private void Paint(float glow, float shotAge = 100f, float loose = 0f)
     {
         if (block == null || plates == null) return;
-        if (Mathf.Abs(glow - shownGlow) < 0.01f) return;
+        bool repaint = shownGlow < 0f;
         shownGlow = glow;
-        Color strip = Color.Lerp(color * 0.35f, color, glow);
         for (int i = 0; i < Count; i++)
         {
-            Set(plates[i], plateColor, Color.black);
-            Set(strips[i], strip, color * (Glow * glow));
+            if (repaint) Set(plates[i], plateColor, Color.black);
+            float pulse = form == GunSatelliteLayout.Form.Rail
+                ? GunSatelliteLayout.Kick(shotAge - i * 0.028f) * (1f - loose) : 0f;
+            float emission = glow + 1.4f * pulse;
+            if (!repaint && Mathf.Abs(emission - shownStripGlow[i]) < 0.015f) continue;
+            shownStripGlow[i] = emission;
+            Set(strips[i], Color.Lerp(color * 0.35f, color, Mathf.Clamp01(emission)), color * (Glow * emission));
         }
     }
 
@@ -293,6 +302,10 @@ public class GunSatellites : MonoBehaviour
         design = newDesign;
         shape = newShape;
         form = GunSatelliteLayout.FormOf(CurrentForm);
+        shownGlow = -1f;
+        spinSpeed = RestSpin;
+        spinDrive = 0f;
+        previewMuzzle = weapon == null && gun != null ? gun.GetComponentInChildren<LineRenderer>(true)?.transform : null;
 
         // Made of the same material as the gun: its Body's, else its first part's. Read from the
         // gun's prefab, as the model itself may be drawn see-through (spawn protection) right now.
@@ -372,9 +385,22 @@ public class GunSatellites : MonoBehaviour
         if (lastShot > seenShotTime)
         {
             seenShotTime = lastShot;
-            if (form == GunSatelliteLayout.Form.Orbit) spinSpeed = Mathf.Min(spinSpeed + SpinPerShot, MaxSpin);
+            if (form == GunSatelliteLayout.Form.Orbit) spinDrive = Mathf.Min(1f, spinDrive + 0.18f);
+            // Explicit inspection uses the very same muzzle effect as live play and replay, but
+            // without a realtime light or a tracer across the menu.
+            if (weapon == null && ReplayClock == null && demoShots && displayForm != null &&
+                previewMuzzle != null && now <= previewFxUntil)
+            {
+                if (previewFlash == null) previewFlash = new GunFlash();
+                previewFlash.Fire(transform, displayForm, Weapon.TracerColor(color), design.gameObject.layer, false, now, visualOnly: true);
+            }
         }
-        spinSpeed = Mathf.Lerp(spinSpeed, RestSpin, 1f - Mathf.Exp(-dt * SpinDown));
+        spinDrive = Mathf.MoveTowards(spinDrive, 0f, dt * 0.85f);
+        if (previewFlash != null) previewFlash.Sample(now, design, previewMuzzle != null ? previewMuzzle.position : design.position);
+        float shotAge = lastShot >= 0f ? Mathf.Max(0f, now - lastShot) : 100f;
+        float targetSpin = form == GunSatelliteLayout.Form.Orbit && CurrentForm != null
+            ? GunSatelliteLayout.RotorTarget(shotAge, CurrentForm.fireRate, spinDrive) : RestSpin;
+        spinSpeed = Mathf.Lerp(spinSpeed, targetSpin, 1f - Mathf.Exp(-dt * (targetSpin > spinSpeed ? 8f : 3.8f)));
         spin = Mathf.Repeat(spin + spinSpeed * dt, Mathf.PI * 2f);
         aim = Mathf.MoveTowards(aim, Aiming ? 1f : 0f, dt * 5f);
 
@@ -397,7 +423,7 @@ public class GunSatellites : MonoBehaviour
         if (form == GunSatelliteLayout.Form.Orbit) power *= Mathf.Lerp(0.75f, 1.25f, Mathf.InverseLerp(RestSpin, MaxSpin, spinSpeed));
         else if (form == GunSatelliteLayout.Form.Fan && CurrentForm != null)
             power *= Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(motion.shotAge / Mathf.Max(0.025f, CurrentForm.fireRate)));
-        Paint(Mathf.Lerp(power, 0.15f, loose));
+        Paint(Mathf.Lerp(power, 0.15f, loose), motion.shotAge, loose);
 
         float trail = 1f - Mathf.Exp(-dt * TrailRate);
         // Sizes are in the gun model's units; the pieces hang off this holder, which may be scaled differently

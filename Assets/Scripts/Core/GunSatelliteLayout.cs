@@ -90,6 +90,36 @@ public static class GunSatelliteLayout
         return Mathf.Sin(Mathf.PI * (age - start) / length);
     }
 
+    // Normalized age, sampled in both live and replay time. A rail pulse leaves a full
+    // straight afterimage, the other forms have distinct tapering tails.
+    public static float TracerRetraction(Form form, float age)
+    {
+        float t = Mathf.Clamp01(age);
+        switch (form)
+        {
+            case Form.Orbit: return 0.88f * t;
+            case Form.Fan: return 0.68f * t * t;
+            case Form.Rail: return 0f;
+            default: return 0.78f * Mathf.SmoothStep(0f, 1f, t);
+        }
+    }
+
+    public static float TracerWidth(Form form, float age)
+    {
+        float t = Mathf.Clamp01(age);
+        float left = (1f - t) * (1f - t);
+        if (form == Form.Rail) return Mathf.Lerp(0.18f, 1f, 1f - t);
+        if (form == Form.Fan) return (1f + 0.20f * Mathf.Sin(t * Mathf.PI)) * Mathf.Lerp(0.15f, 1f, left);
+        return Mathf.Lerp(form == Form.Orbit ? 0.12f : 0.25f, 1f, left);
+    }
+
+    // Smooth rotor inertia: quick acceleration under fire, slower spin-down.
+    public static float RotorTarget(float shotAge, float fireInterval, float drive = 1f)
+    {
+        float hold = Mathf.Max(0.075f, fireInterval) * 1.6f;
+        return Mathf.Lerp(1f, 36f, Mathf.Clamp01(drive) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(hold, hold + 0.65f, shotAge))));
+    }
+
     // First-person only; replay and live weapon pose use the same local-space offset.
     public static Vector3 HipOffset(Form form)
     {
@@ -202,8 +232,9 @@ public static class GunSatelliteLayout
         Vector3 outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
         float length = body.size.z * 0.26f;
         // Opens wide with the blast, breathes a little at rest, and narrows while aiming
-        float flare = (14f + 3f * Mathf.Sin(m.time * 1.4f + i * 1.1f)) * (1f - 0.5f * m.aim) + 74f * kick;
-        float radius = Mathf.Max(body.size.x, body.size.y) * 0.4f + kick * width * 0.45f;
+        float reset = Pump(m.shotAge);
+        float flare = (14f + 3f * Mathf.Sin(m.time * 1.4f + i * 1.1f)) * (1f - 0.5f * m.aim) + 74f * kick - 5f * reset;
+        float radius = Mathf.Max(body.size.x, body.size.y) * (0.4f - 0.045f * reset) + kick * width * 0.45f;
 
         Vector3 along = Quaternion.AngleAxis(flare, Vector3.Cross(Vector3.forward, outward)) * Vector3.forward;
         Vector3 root = muzzle + outward * radius - Vector3.forward * width * 0.15f;

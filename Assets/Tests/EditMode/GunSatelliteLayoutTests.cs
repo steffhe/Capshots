@@ -209,4 +209,26 @@ public class GunSatelliteLayoutTests
             }
         }
     }
+    [Test]
+    public void TracerProfilesStartAtTheRecordedRayAndStayBounded()
+    {
+        foreach (Layout.Form form in System.Enum.GetValues(typeof(Layout.Form)))
+        {
+            Assert.AreEqual(0f, Layout.TracerRetraction(form, 0f));
+            Assert.AreEqual(1f, Layout.TracerWidth(form, 0f), 0.0001f);
+            float previous = 0f;
+            for (int i = 1; i <= 20; i++)
+            {
+                float t = i / 20f;
+                float tail = Layout.TracerRetraction(form, t);
+                Assert.That(tail, Is.InRange(previous, 1f));
+                Assert.That(Layout.TracerWidth(form, t), Is.InRange(0f, 1.2f));
+                previous = tail;
+            }
+        }
+        Assert.AreEqual(0f, Layout.TracerRetraction(Layout.Form.Rail, 1f));
+        Assert.Greater(Layout.RotorTarget(0.02f, 0.075f), Layout.RotorTarget(0.5f, 0.075f));
+        Assert.AreEqual(1f, Layout.RotorTarget(2f, 0.075f), 0.0001f);
+        Assert.Less(Layout.RotorTarget(0.02f, 0.075f, 0.18f), Layout.RotorTarget(0.02f, 0.075f, 1f));
+    }
 }
