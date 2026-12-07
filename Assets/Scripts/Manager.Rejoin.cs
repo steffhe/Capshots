@@ -110,6 +110,7 @@ public partial class Manager
         stats.Kills = old.Kills;
         stats.Deaths = old.Deaths;
         stats.Capshots = old.Capshots;
+        stats.Assists = old.Assists;
         stats.Snatches = old.Snatches;
         stats.Denies = old.Denies;
         stats.Captures = old.Captures;

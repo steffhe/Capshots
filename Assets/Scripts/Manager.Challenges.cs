@@ -23,7 +23,10 @@ public partial class Manager
     private void TrackKill(string weapon, bool headshot, int multiKill, int streak)
     {
         if (InRange) return;
-        LifetimeStats life = Profile.stats;
+        ProfileData profile = Profile;
+        if (!IsCoop && profile.Mastery.Record(weapon, headshot))
+            ShowMessage($"{weapon.ToUpperInvariant()}  ·  MASTERY {profile.Mastery.Level(WeaponMastery.Slot(weapon))}", PopupQueue.Kind.Info);
+        LifetimeStats life = profile.stats;
         life.bestStreak = Mathf.Max(life.bestStreak, streak);
         TrackChallenge(ChallengeStat.Kills, 1, false);
         if (headshot) TrackChallenge(ChallengeStat.Capshots, 1, false);
