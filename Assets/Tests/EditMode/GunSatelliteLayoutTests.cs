@@ -229,5 +229,6 @@ public class GunSatelliteLayoutTests
         Assert.AreEqual(0f, Layout.TracerRetraction(Layout.Form.Rail, 1f));
         Assert.Greater(Layout.RotorTarget(0.02f, 0.075f), Layout.RotorTarget(0.5f, 0.075f));
         Assert.AreEqual(1f, Layout.RotorTarget(2f, 0.075f), 0.0001f);
+        Assert.Less(Layout.RotorTarget(0.02f, 0.075f, 0.18f), Layout.RotorTarget(0.02f, 0.075f, 1f));
     }
 }

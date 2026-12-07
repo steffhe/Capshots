@@ -114,10 +114,10 @@ public static class GunSatelliteLayout
     }
 
     // Smooth rotor inertia: quick acceleration under fire, slower spin-down.
-    public static float RotorTarget(float shotAge, float fireInterval)
+    public static float RotorTarget(float shotAge, float fireInterval, float drive = 1f)
     {
         float hold = Mathf.Max(0.075f, fireInterval) * 1.6f;
-        return Mathf.Lerp(1f, 36f, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(hold, hold + 0.65f, shotAge)));
+        return Mathf.Lerp(1f, 36f, Mathf.Clamp01(drive) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(hold, hold + 0.65f, shotAge))));
     }
 
     // First-person only; replay and live weapon pose use the same local-space offset.

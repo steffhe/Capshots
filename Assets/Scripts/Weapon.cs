@@ -1685,7 +1685,7 @@ internal sealed class GunFlash
 
     // Set before Fire: whether this flash's light counts against the budget
     public bool Budgeted;
-    bool active;
+    bool active, visualOnly;
     Light flashLight;
     Transform flashCore;
     Renderer flashCoreRenderer;
@@ -1728,7 +1728,7 @@ internal sealed class GunFlash
         }
     }
 
-    public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now)
+    public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now, bool visualOnly = false)
     {
 
         if (flashLight == null)
@@ -1754,6 +1754,7 @@ internal sealed class GunFlash
             flashBlock = new MaterialPropertyBlock();
         }
 
+        this.visualOnly = visualOnly;
         flashForm = GunSatelliteLayout.FormOf(gun);
         flashColor = color;
         flashPeak = gun.flashIntensity * Random.Range(0.85f, 1.15f);
@@ -1761,9 +1762,9 @@ internal sealed class GunFlash
         flashStart = now;
         flashLight.color = flashColor;
         flashLight.range = gun.flashRange;
-        flashLight.enabled = !Budgeted;
+        flashLight.enabled = !visualOnly && !Budgeted;
         active = true;
-        if (Budgeted)
+        if (Budgeted && !visualOnly)
         {
             if (!budgeted.Contains(this)) budgeted.Add(this);
             // Chosen again with this one in the running
@@ -1822,7 +1823,7 @@ internal sealed class GunFlash
 
         float left = 1f - Mathf.Clamp01(t);
         left *= left;
-        flashLight.enabled = !Budgeted || IsLit();
+        flashLight.enabled = !visualOnly && (!Budgeted || IsLit());
         flashLight.transform.position = muzzle;
         flashLight.intensity = flashPeak * left;
 
