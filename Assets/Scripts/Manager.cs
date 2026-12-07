@@ -223,6 +223,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (mode == MatchMode.GunGame) killcount = GunGameRules.KillsToWin;
         // Domination is won on team score, not kills: the room's number only says it isn't timed
         if (mode == MatchMode.Domination && HasKillLimit) killcount = DominationRules.ScoreToWin;
+        if (IsGoldenCap && HasKillLimit) killcount = CapObjectiveRules.GoldenScoreToWin;
+        if (IsCapHeist && HasKillLimit) killcount = CapObjectiveRules.HeistScoreToWin;
         if (IsCoop)
         {
             killcount = 0;
@@ -260,6 +262,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
+        UpdateCapObjectiveView();
         UpdateDomination();
         UpdateMinimap();
         UpdateLobby();
@@ -665,6 +668,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         SpawnWaitingPlayers();
         CheckCaps();
+        TickCapObjectives();
         if (!InRange) DominationCapture();
         UpdateGrenades();
         BotNavigation.Tick();
@@ -826,7 +830,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores, and a cap snatched
             // from behind scores at once (Manager.CapGrab.cs). In Gun Game gun kills move you up the ladder,
             // and a snatch or shove kill once unarmed (Manager.GunGame.cs).
-            bool scores = IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
+            bool scores = IsObjectiveCapMode ? false : IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
             if (killer.IsRealPlayer && killer != victim && scores) ChangeStats(killer, 1, 0);
             // Every cap shot kill counts on the scoreboard, whether or not the mode scores it
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
@@ -947,6 +951,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private int HostTeamKills(int team)
     {
         if (IsDomination) return DominationScore(team);
+        if (IsCapHeist) return HeistScore(team);
         int kills = TeamScoreCarried(team);
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
@@ -962,6 +967,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (State == GameState.Ending) return;
         FinishPacingRecord();
+        if (IsObjectiveCapMode || IsDomination) lastKillReplay = null; // do not show an unrelated kill as the decisive event
         PublishFinalReplay();
         State = GameState.Ending;
         pendingSpawns.Clear();

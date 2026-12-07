@@ -64,6 +64,7 @@ public partial class Manager
     {
         if (IsCoop) return new[] { "CAPSHOTS", "KILLS", "REVIVES", "SCRAP" };
         if (IsDomination) return new[] { "CAPTURES", "ZONE TIME", "KILLS", "DEATHS" };
+        if (IsObjectiveCapMode) return new[] { "CAPSHOTS", ScoreWord, "DEATHS", "SNATCHES" };
         if (IsCapGrab) return new[] { "CAPSHOTS", "CAPS", "SNATCHES", "DENIES" };
         if (IsGunGame) return new[] { "CAPSHOTS", "STEP", "KILLS", "DEATHS" };
         return new[] { "CAPSHOTS", "KILLS", "DEATHS", "K/D" };
@@ -78,6 +79,7 @@ public partial class Manager
         string capshots = $"<color={UITheme.Hex(UITheme.Capshot)}>{p.capshots}</color>";
         if (IsCoop) return new[] { capshots, p.kills.ToString(), p.revives.ToString(), p.scrapEarned.ToString() };
         if (IsDomination) return new[] { p.captures.ToString(), HudRules.ClockText(p.zoneSeconds), p.kills.ToString(), p.deaths.ToString() };
+        if (IsObjectiveCapMode) return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), p.snatches.ToString() };
         if (IsCapGrab) return new[] { capshots, p.kills.ToString(), p.snatches.ToString(), p.denies.ToString() };
         if (IsGunGame)
         {

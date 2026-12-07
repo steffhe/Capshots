@@ -1682,6 +1682,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager != null)
         {
             Vector3 ground = GroundPosition();
+            manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground);
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
@@ -1790,6 +1791,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     // The hat this player wears: your own pick, or the one the host has for everyone else (bots included)
     private int WornHat()
     {
+        if (manager != null && manager.IsGoldenCarrier(ActorId)) return Hats.GoldenCap;
         if (IsLocal && !IsBot) return GameSettings.Hat;
         return manager != null ? manager.GetPlayerHat(ActorId) : Hats.Cap;
     }
