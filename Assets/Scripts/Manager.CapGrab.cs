@@ -111,6 +111,7 @@ public partial class Manager
                 // Only a match being played counts; in the warmup a cap is just picked up
                 if (!denied && State == GameState.Playing)
                 {
+                    RememberObjectiveHighlight(HighlightKind.CapCollection, p, cap.PickupPoint, IsTeamMode ? GetTeam(p.ActorId) : -1);
                     ChangeStats(p.Owner, 1, 0);
                     ScoreCheck();
                 }

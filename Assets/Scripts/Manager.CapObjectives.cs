@@ -170,6 +170,7 @@ public partial class Manager
                 {
                     if (goldenPointTimer.Expired(Runner))
                     {
+                        RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1);
                         ChangeStats(carrier.Owner, 1, 0);
                         goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
                         ScoreCheck();
@@ -181,6 +182,7 @@ public partial class Manager
                     if (team < 0 || team == i) { ReturnObjective(i); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
+                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
                         ReturnObjective(i);

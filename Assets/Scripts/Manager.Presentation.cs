@@ -371,12 +371,15 @@ public partial class Manager
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
         float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayDuration);
+        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
 
+        remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
+        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - BannerTime);
+        if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float replaySlot = Mathf.Min(replayLength, remaining - BannerTime);
         if (clip != null && replaySlot > 0.25f)
