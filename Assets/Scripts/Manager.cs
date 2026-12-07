@@ -551,6 +551,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Kept for a while in case they come back (a dropped connection; Manager.Rejoin.cs)
         RememberDeparted(player);
+        capRuns.Remove(player.PlayerId);
+        foreach (int id in new List<int>(capShooters.Keys))
+            if (capShooters[id] == player) capShooters.Remove(id);
         if (State != GameState.Ending) Stats.Remove(player);
         if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
@@ -713,6 +716,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
                     ResetHighlights();
                     streaks.Clear();
+                    ClearCapRewards();
+                    if (IsCapGrab && !IsLobby)
+                    {
+                        capExpiry.Clear();
+                        RPC_ClearWarmupCaps();
+                    }
                     lastKillers.Clear();
                     firstBloodTaken = false;
                     awardCounts.Clear();
@@ -827,6 +836,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool counts = State == GameState.Playing;
         if (counts)
         {
+            capRuns.Remove(victim.PlayerId);
             extras = KillEvents(victim, killer);
             ChangeStats(victim, 0, 1);
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores, and a cap snatched

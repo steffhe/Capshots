@@ -14,6 +14,10 @@ public partial class Manager
     public const float CapLifetime = 15f;
     public int xpPerCap = 50;
     public int xpPerDeny = 25;
+    private const int AirCatchXp = 25, CapAssistXp = 25;
+    private readonly Dictionary<int, PlayerRef> capShooters = new Dictionary<int, PlayerRef>();
+    private readonly Dictionary<int, KillReplayClip> capReplays = new Dictionary<int, KillReplayClip>();
+    private readonly Dictionary<int, (float time, int count)> capRuns = new Dictionary<int, (float, int)>();
     // Kill feed weapon names of the grabs (Weapon.Snatch): a cap taken from behind, and a shove that killed
     public const string SnatchWeaponName = "SNATCH";
     public const string ShoveWeaponName = "SHOVE";
@@ -38,15 +42,38 @@ public partial class Manager
     }
 
     // Called for deaths that passed CapDrops, after spawning the hatless ragdoll.
-    public Vector3 DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap)
+    public Vector3 DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap, PlayerRef shooter, out int id)
     {
+        id = 0;
         if (!HasStateAuthority) return position;
         position = CapLanding(position, shotDirection);
-        int id = ++capCounter;
-        // A flying cap can't be taken until it lands, and its time on the ground starts then
+        id = ++capCounter;
+        if (!lessonCap && State == GameState.Playing && shooter.IsRealPlayer) capShooters[id] = shooter;
+        // The time on the ground starts when the cap lands; aerial catches are allowed after CatchDelay.
         capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + CapPickup.FlightTime;
         RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), head);
         return position;
+    }
+
+    internal void RememberCapReplay(int id, KillReplayClip replay)
+    {
+        if (id > 0 && replay != null && capExpiry.ContainsKey(id) && State == GameState.Playing) capReplays[id] = replay;
+    }
+
+    private int NextCapRun(int actor)
+    {
+        float now = Runner.SimulationTime;
+        capRuns.TryGetValue(actor, out var previous);
+        int count = CapFlight.NextRun(previous.count, now - previous.time);
+        capRuns[actor] = (now, count);
+        return count;
+    }
+
+    private void ClearCapRewards()
+    {
+        capShooters.Clear();
+        capReplays.Clear();
+        capRuns.Clear();
     }
 
     // Where a knocked-off cap comes down: a little way on along the shot, if there's open floor there
@@ -84,7 +111,7 @@ public partial class Manager
     // Host only, every tick: the first living player on a cap takes it, on the ground or in the air
     private void CheckCaps()
     {
-        if (capExpiry.Count == 0) return;
+        if (capExpiry.Count == 0 || State == GameState.Ending) return;
         float now = Runner.SimulationTime;
         List<int> done = null;
 
@@ -97,44 +124,73 @@ public partial class Manager
                 done.Add(id);
                 continue;
             }
-            // Just knocked off a head: a moment before it can be caught in the air
-            if (!cap.Catchable) continue;
-            Vector3 at = cap.PickupPoint;
-
+            // Use host simulation time, rather than a rendered transform or frame clock.
+            float elapsed = now - (entry.Value - CapLifetime - CapPickup.FlightTime);
+            if (float.IsInfinity(entry.Value)) elapsed = cap.VisualFlightElapsed;
+            if (elapsed < CapPickup.CatchDelay) continue;
+            bool aerial = elapsed < CapPickup.FlightTime;
+            Vector3 at = cap.PickupPointAt(elapsed);
+            Player taker = null;
+            float best = float.PositiveInfinity;
+            int world = Physics.DefaultRaycastLayers & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
             foreach (Player p in Player.All)
             {
                 if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
-                if (Vector3.Distance(p.transform.position, at) > CapPickup.PickupRadius) continue;
-
-                // Its owner, or in teams a teammate, takes it back: denied
-                bool denied = p.ActorId == cap.OwnerActor || SameTeam(p.ActorId, cap.OwnerActor);
-                // Only a match being played counts; in the warmup a cap is just picked up
-                if (!denied && State == GameState.Playing)
+                float distance = (p.transform.position - at).sqrMagnitude;
+                if (distance > CapPickup.PickupRadius * CapPickup.PickupRadius) continue;
+                if (!CapFlight.PreferCollector(distance, p.ActorId, best, taker != null ? taker.ActorId : int.MaxValue)) continue;
+                if (Physics.Linecast(p.transform.position, at, world, QueryTriggerInteraction.Ignore)) continue;
+                taker = p;
+                best = distance;
+            }
+            if (taker == null) continue;
+            bool denied = taker.ActorId == cap.OwnerActor || SameTeam(taker.ActorId, cap.OwnerActor);
+            bool counts = State == GameState.Playing && !InRange;
+            int assist = -1, run = 0;
+            if (counts && !denied)
+            {
+                RememberObjectiveHighlight(HighlightKind.CapCollection, taker, at, IsTeamMode ? GetTeam(taker.ActorId) : -1);
+                ChangeStats(taker.Owner, 1, 0);
+                run = NextCapRun(taker.ActorId);
+                if (capShooters.TryGetValue(id, out PlayerRef shooter) && Stats.TryGet(shooter, out _) &&
+                    CapFlight.AssistEligible(shooter.PlayerId, taker.ActorId, cap.OwnerActor, !IsTeamMode || SameTeam(shooter.PlayerId, taker.ActorId)))
+                    assist = shooter.PlayerId;
+            }
+            if (counts && denied) CountModeStat(taker.Owner, ModeStat.Denies);
+            if (done == null) done = new List<int>();
+            done.Add(id);
+            RPC_CapTaken(id, taker.ActorId, cap.OwnerActor, denied, counts, aerial, assist, run);
+            if (InRange && !freeRange && rangeGrabStep == 0 && !denied && taker.IsLocal) StartGrabDrill();
+            if (counts && !denied)
+            {
+                // A winning pickup should replay the shot which actually created that cap, not an unrelated later kill.
+                if (HasKillLimit && (IsTeamMode ? HostTeamKills(GetTeam(taker.ActorId)) >= killcount :
+                    Stats.TryGet(taker.Owner, out PlayerStats score) && score.Kills >= killcount))
                 {
-                    RememberObjectiveHighlight(HighlightKind.CapCollection, p, cap.PickupPoint, IsTeamMode ? GetTeam(p.ActorId) : -1);
-                    ChangeStats(p.Owner, 1, 0);
-                    ScoreCheck();
+                    if (capReplays.TryGetValue(id, out KillReplayClip decisive)) lastKillReplay = decisive;
                 }
-                if (denied && State == GameState.Playing) CountModeStat(p.Owner, ModeStat.Denies);
-                if (done == null) done = new List<int>();
-                done.Add(id);
-                RPC_CapTaken(id, p.ActorId, cap.OwnerActor, denied);
-                if (InRange && !freeRange && rangeGrabStep == 0 && !denied && p.IsLocal) StartGrabDrill();
-                break;
+                ScoreCheck();
+                if (State == GameState.Ending) break;
             }
         }
 
-        if (done != null) foreach (int id in done) { capExpiry.Remove(id); RemoveCap(id); }
+        if (done != null) foreach (int id in done)
+        {
+            capExpiry.Remove(id);
+            capShooters.Remove(id);
+            capReplays.Remove(id);
+            RemoveCap(id);
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_CapTaken(int id, int takerActor, int ownerActor, NetworkBool denied)
+    private void RPC_CapTaken(int id, int takerActor, int ownerActor, NetworkBool denied, NetworkBool counts, NetworkBool aerial, int assist, int run)
     {
         if (caps.TryGetValue(id, out CapPickup cap) && cap != null) cap.Collected(denied);
         caps.Remove(id);
 
         int me = LocalActor;
-        bool counts = state == GameState.Playing && !matchEnded;
+        // The host supplies the scoring flag so the match-winning pickup still pays its XP.
         // The cap's owner looks crestfallen (now if they're back in play, else when they respawn);
         // whoever grabbed it is pleased
         if (!denied && takerActor != ownerActor)
@@ -163,10 +219,17 @@ public partial class Manager
             }
             else
             {
-                AwardXp(xpPerCap, "CAP GRABBED", showAwardPopup: false);
-                FeedbackUI.Objective("CAP COLLECTED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+                int xp = xpPerCap + (aerial ? AirCatchXp : 0);
+                AwardXp(xp, "CAP GRABBED", showAwardPopup: false);
+                string title = aerial ? "AIR CATCH" : "CAP COLLECTED";
+                string chain = run >= 2 ? $"  ·  {run} CAP STREAK" : "";
+                FeedbackUI.Objective(title, "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP{chain}", UITheme.HudAccent);
                 TrackChallenge(ChallengeStat.CapsGrabbed);
             }
+        }
+        else if (counts && assist == me)
+        {
+            AwardXp(CapAssistXp, "CAP ASSIST");
         }
         else if (ownerActor == me && !denied && counts)
         {
@@ -229,7 +292,7 @@ public partial class Manager
     }
 
     // Host only (bots): the nearest cap on the ground within reach, theirs or anyone's
-    public bool NearestCap(Vector3 from, float maxDistance, out Vector3 position)
+    public bool NearestCap(Vector3 from, float maxDistance, out Vector3 position, int actor = -1)
     {
         position = from;
         float best = maxDistance;
@@ -238,8 +301,12 @@ public partial class Manager
         {
             if (entry.Value == null) continue;
             float d = Vector3.Distance(from, entry.Value.BasePosition);
-            if (d >= best) continue;
-            best = d;
+            if (d >= maxDistance) continue;
+            // Enemy caps score; nearby friendly caps can still be worth recovering.
+            bool friendly = actor == entry.Value.OwnerActor || SameTeam(actor, entry.Value.OwnerActor);
+            float priority = d + (friendly ? 3f : 0f);
+            if (found && priority >= best) continue;
+            best = priority;
             position = entry.Value.BasePosition;
             found = true;
         }

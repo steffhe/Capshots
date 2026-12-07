@@ -42,6 +42,27 @@ public class CapFlightTests
         Assert.AreEqual(720f, CapFlight.Tumble(CapFlight.TumbleShare), 0.001f);
     }
 
+    [Test]
+    public void CapAssistsOnlyRewardAnotherEligibleShooter()
+    {
+        Assert.IsTrue(CapFlight.AssistEligible(1, 2, 3, true));
+        Assert.IsFalse(CapFlight.AssistEligible(1, 1, 3, true));
+        Assert.IsFalse(CapFlight.AssistEligible(3, 2, 3, true));
+        Assert.IsFalse(CapFlight.AssistEligible(1, 2, 3, false));
+        Assert.IsFalse(CapFlight.AssistEligible(-1, 2, 3, true));
+    }
+
+    [Test]
+    public void CapRunsExpireAndNearestCollectorWins()
+    {
+        Assert.AreEqual(1, CapFlight.NextRun(0, 0));
+        Assert.AreEqual(3, CapFlight.NextRun(2, 8));
+        Assert.AreEqual(1, CapFlight.NextRun(2, 8.01f));
+        Assert.IsTrue(CapFlight.PreferCollector(0.4f, 5, 0.5f, 1));
+        Assert.IsFalse(CapFlight.PreferCollector(0.6f, 1, 0.5f, 5));
+        Assert.IsTrue(CapFlight.PreferCollector(0.5f, 1, 0.5f, 5));
+    }
+
     private static float Y(float s) => CapFlight.Position(From, To, Side, 2.6f, s).y;
 
     [Test]

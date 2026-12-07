@@ -245,7 +245,7 @@ public partial class BotBrain : MonoBehaviour
             else
             {
                 moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
-                if (manager.IsCapGrab && manager.NearestCap(feet, 7f, out Vector3 cap) && CanWalkStraight(feet, cap))
+                if (manager.IsCapGrab && manager.NearestCap(feet, 7f, out Vector3 cap, player.ActorId) && CanWalkStraight(feet, cap))
                 {
                     // A dropped cap within a few steps, with nothing in the way: onto it, still fighting
                     moveDirection = Flat(cap - position);
@@ -837,7 +837,7 @@ public partial class BotBrain : MonoBehaviour
 
         // Cap Grab: a cap on the ground nearby is worth more than a fight (an enemy's scores, its own
         // denies it to them)
-        if (manager.IsCapGrab && manager.NearestCap(feet, 25f, out Vector3 cap))
+        if (manager.IsCapGrab && manager.NearestCap(feet, 25f, out Vector3 cap, player.ActorId))
         {
             goal = cap;
             return;
