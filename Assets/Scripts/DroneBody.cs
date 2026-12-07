@@ -497,7 +497,9 @@ public class DroneBody : MonoBehaviour
         {
             if (detachableArmor[i] == null || exposedCore[i] == null) continue;
             bool exposed = health < (i == 0 ? 0.42f : 0.20f);
-            if (detachableArmor[i].enabled != !exposed) detachableArmor[i].enabled = !exposed;
+            // Disable the panel's children (including the enemy outline) with the panel itself.
+            if (detachableArmor[i].gameObject.activeSelf != !exposed)
+                detachableArmor[i].gameObject.SetActive(!exposed);
             if (exposedCore[i].enabled != exposed)
             {
                 exposedCore[i].enabled = exposed;
