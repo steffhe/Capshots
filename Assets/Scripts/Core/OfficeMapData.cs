@@ -65,6 +65,16 @@ public class OfficeMapData
         }
     }
 
+    // Only full, solid transport crates are eligible for the shallow visual chamfer.
+    // The collider stays a box; the maximum 2 cm corner cut is smaller than typical prop detailing.
+    public static float CargoChamfer(Box box, string material)
+    {
+        if (material != "crate" || !box.collider || box.glass || box.far || box.pitch != 0f ||
+            box.size.x < 0.8f || box.size.z < 0.8f || box.size.y < 0.7f ||
+            Mathf.Max(box.size.x, box.size.z) > 3.8f || box.size.y > 3.2f) return 0f;
+        return Mathf.Min(0.02f, Mathf.Min(box.size.x, box.size.z) * 0.025f);
+    }
+
     public static Bounds TurnedBounds(Vector3 center, Vector3 size, float yaw)
     {
         if (yaw == 0f) return new Bounds(center, size);

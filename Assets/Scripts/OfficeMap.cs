@@ -439,7 +439,9 @@ public class OfficeMap : MonoBehaviour
             float cell = box.far ? FarCellSize : data.cellSize > 0f ? data.cellSize : CellSize;
             var key = (box.material, box.castShadows, box.far, Mathf.FloorToInt(box.center.x / cell), Mathf.FloorToInt(box.center.z / cell));
             if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = new MeshBuilder();
-            AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
+            float bevel = OfficeMapData.CargoChamfer(box, data.materials[box.material].name);
+            if (bevel > 0f) AddCargoHull(builder, box, data.materials[box.material].tile, bevel);
+            else AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
         }
 
         Transform parent = new GameObject("Meshes").transform;
@@ -501,6 +503,45 @@ public class OfficeMap : MonoBehaviour
             b.normals[i] = turn * b.normals[i];
             if (tile > 0f && Mathf.Abs(b.normals[i].y) > 0.5f) b.uvs[i] = new Vector2(b.vertices[i].x, b.vertices[i].z) / tile;
         }
+    }
+
+    // Eight-sided cargo hull with full-height broad faces and a flat top at exactly the authored
+    // cover height. It uses the existing material/sector mesh, not an extra renderer per crate.
+    private static void AddCargoHull(MeshBuilder b, OfficeMapData.Box box, float tile, float bevel)
+    {
+        float x = box.size.x * 0.5f, z = box.size.z * 0.5f, y = box.size.y * 0.5f;
+        Vector2[] outline = {
+            new(-x + bevel, -z), new(x - bevel, -z), new(x, -z + bevel), new(x, z - bevel),
+            new(x - bevel, z), new(-x + bevel, z), new(-x, z - bevel), new(-x, -z + bevel)
+        };
+        Quaternion turn = box.Rotation;
+        Vector3 Point(Vector2 p, float height) => box.center + turn * new Vector3(p.x, height, p.y);
+        for (int i = 0; i < outline.Length; i++)
+        {
+            Vector3 a = Point(outline[i], -y), next = Point(outline[(i + 1) % outline.Length], -y);
+            Vector3 u = next - a, v = Vector3.up * box.size.y;
+            AddFace(b, Vector3.Cross(v, u).normalized, a, u, v, tile);
+        }
+        void Cap(float height, bool top)
+        {
+            int start = b.vertices.Count;
+            foreach (Vector2 p in outline)
+            {
+                Vector3 point = Point(p, height);
+                b.vertices.Add(point);
+                b.normals.Add(top ? Vector3.up : Vector3.down);
+                b.uvs.Add(tile > 0f ? new Vector2(point.x, point.z) / tile :
+                    new Vector2((p.x + x) / box.size.x, (p.y + z) / box.size.z));
+            }
+            for (int i = 1; i < outline.Length - 1; i++)
+            {
+                b.triangles.Add(start);
+                b.triangles.Add(start + (top ? i + 1 : i));
+                b.triangles.Add(start + (top ? i : i + 1));
+            }
+        }
+        if (box.drawTop) Cap(y, true);
+        if (box.drawBottom) Cap(-y, false);
     }
 
     private static void AddFace(MeshBuilder b, Vector3 normal, Vector3 origin, Vector3 u, Vector3 v, float tile)

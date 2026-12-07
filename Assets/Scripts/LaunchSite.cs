@@ -28,6 +28,7 @@ public class LaunchSite : SetDressing
     private static readonly Color Beacon = new Color(1f, 0.25f, 0.2f);
 
     private StaticGeometry downtownGeometry;
+    private readonly StaticGeometry serviceAssets = new();
     private Vector3 centre;
     private Quaternion turn;
 
@@ -53,7 +54,12 @@ public class LaunchSite : SetDressing
         site.turn = Quaternion.Euler(0f, heading, 0f);
         site.BuildGantry();
         site.BuildMasts();
-        if (full) site.BuildSupport();
+        if (full)
+        {
+            site.BuildSupport();
+            site.BuildServiceAssets();
+            site.serviceAssets.Flush(site, "Launch engineering equipment");
+        }
         if (downtown)
         {
             site.BuildDowntownServices();
@@ -70,7 +76,11 @@ public class LaunchSite : SetDressing
     private Vector3 At(Vector3 local) => centre + turn * local;
     private Vector3 At(float x, float y, float z) => At(new Vector3(x, y, z));
 
-    private void OnDestroy() => downtownGeometry?.Release();
+    private void OnDestroy()
+    {
+        downtownGeometry?.Release();
+        serviceAssets.Release();
+    }
 
     private void Piece(string name, PrimitiveType type, Vector3 local, Quaternion rotation, Vector3 scale, Color color)
     {
@@ -192,6 +202,18 @@ public class LaunchSite : SetDressing
     }
 
     // On the gantry's side: propellant spheres, the blockhouse and a radar dish aimed at the rocket
+    private void BuildServiceAssets()
+    {
+        // Separate machinery skids beside the blockhouse, clear of the rocket and flame trench.
+        // These large-scale assets are scenery only, on the existing distant launch site.
+        Quaternion q = turn * Quaternion.Euler(0f, 145f, 0f);
+        Vector3 at = At(-24f, 0.03f, -23f);
+        AddServiceAsset(serviceAssets, ServiceAsset.PowerSkid, at, q, 2.8f);
+        AddServiceAsset(serviceAssets, ServiceAsset.CoolingRack, At(-17f, 0.03f, -24f), q, 2.6f);
+        AddServiceAsset(serviceAssets, ServiceAsset.AvionicsCabinet, At(-24f, 0.03f, -31f), q, 2.8f);
+        AddServiceAsset(serviceAssets, ServiceAsset.SurveyMast, At(-14f, 0.03f, -31f), q, 3.1f);
+    }
+
     private void BuildSupport()
     {
         foreach (Vector2 s in new[] { new Vector2(-28f, 18f), new Vector2(-20f, 26f) })

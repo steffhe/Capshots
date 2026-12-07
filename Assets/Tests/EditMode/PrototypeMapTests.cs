@@ -86,4 +86,25 @@ public class PrototypeMapTests
             Assert.GreaterOrEqual(box.Bounds.min.z, -Half - 1.001f);
         }
     }
+    [Test]
+    public void CargoHullChamfersAreShallowAndDoNotApplyToLongCover()
+    {
+        int cargo = 0;
+        foreach (OfficeMapData.Box box in Data.boxes)
+        {
+            if (box.material < 0) continue;
+            string name = Data.materials[box.material].name;
+            float bevel = OfficeMapData.CargoChamfer(box, name);
+            Assert.That(bevel, Is.InRange(0f, 0.02f));
+            if (bevel <= 0f) continue;
+            cargo++;
+            Assert.AreEqual("crate", name);
+            Assert.IsTrue(box.collider);
+            Assert.LessOrEqual(Mathf.Max(box.size.x, box.size.z), 3.8f);
+            var wide = box;
+            wide.size.x = 6f;
+            Assert.AreEqual(0f, OfficeMapData.CargoChamfer(wide, name));
+        }
+        Assert.Greater(cargo, 0);
+    }
 }
