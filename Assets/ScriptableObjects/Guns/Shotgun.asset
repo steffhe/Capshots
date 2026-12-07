@@ -13,12 +13,12 @@ MonoBehaviour:
   m_Name: Shotgun
   m_EditorClassIdentifier: 
   gunName: Shotgun
-  fireRate: 0.6
-  bloom: 78
+  fireRate: 0.5
+  bloom: 62
   recoil: 22
   kickback: 0.4
   aimSpeed: 8
-  damage: 140
+  damage: 160
   energyPerShot: 14
   burst: 0
   pellets: 8
@@ -26,15 +26,16 @@ MonoBehaviour:
   image: {fileID: 2800000, guid: 02a964b8f9304b58bbd8b4c4b12db61c, type: 3}
   shootingSound: {fileID: 0}
   headshotMultiplier: 1.5
-  falloffStart: 6
-  falloffEnd: 18
+  falloffStart: 7
+  falloffEnd: 16
   minDamageMultiplier: 0.25
   aimBloomDivisor: 1.3
   adsTime: 0.15
   movingBloomMultiplier: 1.1
-  kickUp: 4.5
+  airborneBloomScale: 0.7
+  kickUp: 3.5
   kickSide: 1.2
-  kickRecovery: 6
+  kickRecovery: 9
   patternedRecoil: 0
   shake: 0.9
   fovPunch: 3.5
@@ -46,5 +47,5 @@ MonoBehaviour:
   beamWidth: 0.55
   beamTime: 0.2
   impactSparks: 3
-  moveSpeedMultiplier: 1
+  moveSpeedMultiplier: 1.05
   aimMoveSpeedMultiplier: 0.8

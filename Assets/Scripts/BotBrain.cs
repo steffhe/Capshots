@@ -182,7 +182,7 @@ public partial class BotBrain : MonoBehaviour
         bool fighting = target != null;
         float targetDistance = fighting ? Vector3.Distance(eye, TargetPoint()) : -1f;
 
-        // Gun form for the distance (not too often: changing form takes half a second)
+        // Gun form for the distance (not too often: changing form takes 0.35 seconds)
         if (weapon != null && now >= nextGunChangeAt)
         {
             int wanted = BotLogic.ChooseGun(weapon.loadout, targetDistance, style.shotgunRange, style.sniperRange);
@@ -620,8 +620,9 @@ public partial class BotBrain : MonoBehaviour
         }
 
         float preferred = 18f;
-        if (gun != null && gun.pellets > 1) preferred = 4f;
+        if (gun != null && gun.pellets > 1) preferred = 5f;
         else if (scoped) preferred = 45f;
+        else if (gun != null && gun.burst == 1) preferred = 12f;
         // A rusher gets in close, a sniper hangs back
         preferred *= style.distanceScale;
 

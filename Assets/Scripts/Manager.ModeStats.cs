@@ -11,6 +11,53 @@ public partial class Manager
 {
     private enum ModeStat { Snatches, Denies, Captures, ZoneSeconds }
 
+    // Local, aggregate PvP balance record. No names, player IDs or network traffic.
+    // Like the Outbreak pacing log, a migrated host starts a fresh segment.
+    private sealed class WeaponBalanceEntry
+    {
+        public int shots, hits, damage, kills, contacts;
+        public float distance;
+    }
+    private readonly Dictionary<(string gun, bool bot), WeaponBalanceEntry> weaponBalance =
+        new Dictionary<(string, bool), WeaponBalanceEntry>();
+
+    internal bool RecordsWeaponBalance => HasStateAuthority && Runner != null && Runner.IsForward &&
+        !IsCoop && !InRange && State == GameState.Playing;
+
+    internal void RecordWeaponBalance(string gun, bool bot, int damage, int kills, int contacts, float distance)
+    {
+        if (!RecordsWeaponBalance) return;
+        var key = (gun, bot);
+        if (!weaponBalance.TryGetValue(key, out WeaponBalanceEntry entry))
+            weaponBalance[key] = entry = new WeaponBalanceEntry();
+        entry.shots++;
+        if (contacts > 0) entry.hits++;
+        entry.damage += damage;
+        entry.kills += kills;
+        entry.contacts += contacts;
+        entry.distance += distance;
+    }
+
+    private void FinishWeaponBalanceRecord()
+    {
+        if (!HasStateAuthority || weaponBalance.Count == 0) return;
+        var report = new System.Text.StringBuilder();
+        report.AppendLine($"Weapon balance | {CurrentMapName()} | {System.DateTime.Now:yyyy-MM-dd HH:mm}{(resumed ? " | post-migration segment" : "")}");
+        foreach (var pair in weaponBalance)
+        {
+            WeaponBalanceEntry e = pair.Value;
+            float accuracy = 100f * e.hits / Mathf.Max(1, e.shots);
+            float range = e.contacts > 0 ? e.distance / e.contacts : 0f;
+            report.AppendLine($"  {pair.Key.gun} ({(pair.Key.bot ? "bots" : "humans")}): {e.shots} shots, {e.hits} damaging shots, {accuracy:F1}% accuracy, {e.damage} damage, {e.kills} kills, {range:F1} m mean hit distance");
+        }
+        Debug.Log(report.ToString());
+#if !UNITY_WEBGL || UNITY_EDITOR
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(Application.persistentDataPath, "weapon-balance.txt"), report.ToString() + "\n"); }
+        catch (System.Exception e) { Debug.LogWarning("Couldn't save weapon balance: " + e.Message); }
+#endif
+        weaponBalance.Clear();
+    }
+
     // Host-only recent effective damage, cleared on death, full heal or departure.
     private readonly Dictionary<PlayerRef, Dictionary<PlayerRef, (int damage, float time)>> assistDamage =
         new Dictionary<PlayerRef, Dictionary<PlayerRef, (int, float)>>();

@@ -82,6 +82,8 @@ public class BotLogicTests
     }
 
     [TestCase(3f, 0)]
+    [TestCase(9.25f, 0)]
+    [TestCase(10f, 1)]
     [TestCase(12f, 1)]
     [TestCase(20f, 2)]
     [TestCase(35f, 2)]
