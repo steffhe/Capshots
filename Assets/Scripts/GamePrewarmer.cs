@@ -47,8 +47,12 @@ public sealed class GamePrewarmer : MonoBehaviour
 
     private static void Step(Action work)
     {
+        // Procedural visuals use UnityEngine.Random for cosmetic variation. Don't perturb
+        // the live game's random stream while a scene-local warmup runs.
+        UnityEngine.Random.State random = UnityEngine.Random.state;
         try { using (StepMarker.Auto()) work(); }
         catch (Exception e) { Debug.LogWarning("Capshots warmup step skipped: " + e.Message); }
+        finally { UnityEngine.Random.state = random; }
     }
 
     private IEnumerator RunSafely()
@@ -270,11 +274,22 @@ public sealed class GamePrewarmer : MonoBehaviour
     public static IEnumerator PrepareMapEffects(bool outbreak)
     {
         GameObject mark = Resources.Load<GameObject>("Bullethole");
-        yield return ShotEffects.Prewarm(mark);
-        yield return WarpFlash.Prewarm();
-        yield return KillSpark.Prewarm();
-        yield return CapshotBurst.PrewarmPool();
-        yield return PlasmaBlast.PrewarmPool();
+        // Spawn flashes are used as soon as bodies arrive. Prime them before lower-priority
+        // decal capacity. Round-robin the independent pools to avoid a long serial backlog.
+        var queues = new List<IEnumerator>
+        {
+            WarpFlash.Prewarm(), KillSpark.Prewarm(), ShotEffects.Prewarm(mark),
+            CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool()
+        };
+        while (queues.Count > 0)
+        {
+            for (int i = queues.Count - 1; i >= 0; i--)
+            {
+                if (!Advance(queues[i])) queues.RemoveAt(i);
+                // Only one allocation batch per frame, even when several pools need filling.
+                yield return null;
+            }
+        }
         if (!outbreak) yield break;
 
         GameObject prefab = Resources.Load<GameObject>("Infected Drone");

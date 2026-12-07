@@ -22,6 +22,7 @@ public sealed class GraphicsWarmup : MonoBehaviour
         TextAsset data = Resources.Load<TextAsset>("GraphicsStates/" + Key);
         if (data == null) yield break;
         GraphicsStateCollection states = new GraphicsStateCollection();
+        Unity.Jobs.JobHandle pending = default;
         try
         {
             if (!states.LoadFromJson(data.text) ||
@@ -32,15 +33,14 @@ public sealed class GraphicsWarmup : MonoBehaviour
             while (!states.isWarmedUp && remaining > 0)
             {
                 int batch = Mathf.Min(32, remaining);
-                var handle = states.WarmUpProgressively(batch);
-                // Complete each batch before starting the next. Don't leave a job referencing a
-                // collection that is being destroyed if startup is cancelled.
-                handle.Complete();
+                pending = states.WarmUpProgressively(batch);
+                while (!pending.IsCompleted) yield return null;
+                pending.Complete();
                 remaining -= batch;
                 yield return null;
             }
         }
-        finally { Destroy(states); }
+        finally { pending.Complete(); Destroy(states); }
 #endif
     }
 
@@ -53,12 +53,28 @@ public sealed class GraphicsWarmup : MonoBehaviour
     {
         GameObject root = new GameObject("Graphics state capture (F9)");
         DontDestroyOnLoad(root);
-        root.AddComponent<GraphicsWarmup>();
+        GraphicsWarmup capture = root.AddComponent<GraphicsWarmup>();
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-capshots-trace-graphics") >= 0)
+            capture.BeginCapture();
     }
 
     private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame)
+        bool toggle = Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame;
+        // Android development builds can capture without attaching a physical keyboard.
+        // A three-finger chord in the menu only; never intercept touch input during combat.
+        if (!toggle && Application.isMobilePlatform && Manager.Instance == null && Touchscreen.current != null)
+        {
+            int held = 0;
+            bool pressed = false;
+            foreach (var touch in Touchscreen.current.touches)
+            {
+                if (touch.press.isPressed) held++;
+                if (touch.press.wasPressedThisFrame) pressed = true;
+            }
+            toggle = held >= 3 && pressed;
+        }
+        if (toggle)
         {
             if (trace == null) BeginCapture();
             else EndCapture();
@@ -68,10 +84,25 @@ public sealed class GraphicsWarmup : MonoBehaviour
     public void BeginCapture()
     {
         if (trace != null) return;
+        if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12 &&
+            SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
+        {
+            Debug.Log("Capshots PSO capture requires Vulkan or Direct3D12.");
+            return;
+        }
         captureKey = Key;
-        trace = new GraphicsStateCollection();
-        trace.BeginTrace();
-        Debug.Log("Capshots graphics state trace started: " + captureKey);
+        try
+        {
+            trace = new GraphicsStateCollection();
+            trace.BeginTrace();
+            Debug.Log("Capshots graphics state trace started: " + captureKey);
+        }
+        catch (Exception e)
+        {
+            if (trace != null) Destroy(trace);
+            trace = null;
+            Debug.LogWarning("Capshots PSO trace unavailable: " + e.Message);
+        }
     }
 
     public void EndCapture()
@@ -84,9 +115,11 @@ public sealed class GraphicsWarmup : MonoBehaviour
             trace.SaveToFile(path);
             Debug.Log("Capshots graphics state trace saved to " + path + " (" + trace.totalGraphicsStateCount + " states)");
         }
+        catch (Exception e) { Debug.LogWarning("Capshots PSO trace could not be saved: " + e.Message); }
         finally { Destroy(trace); trace = null; }
     }
 
+    private void OnApplicationQuit() => EndCapture();
     private void OnDestroy() => EndCapture();
 #endif
 }

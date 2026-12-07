@@ -8,7 +8,8 @@ The first match should not be the first time a client synthesizes common sound e
 - PlayerSounds synthesis yields between groups/shot variants and has a synchronous fallback if an early player or preview needs the clips.
 - Common gun meshes/materials, selected/bot hats and faces for both poses, the capshot asset, shared SFX and endgame music are prepared.
 - A small camera draws representative meshes/materials into a temporary render target. This reduces first-draw work but does not guarantee all pipeline states are warmed. An optional curated Resources/CapshotsWarmup.shadervariants collection is supported.
-- Scene-local pools prime inactive spark/beam/mark objects in batches, preserving active entries and the existing capacity/lifetime rules. Outbreak warms the infected visual geometry using the actual prefab and same visual shape transformation.
+- Scene-local pools prime inactive spark/beam/mark objects, warp flashes, full and small kill sparks, capshot bursts, and plasma blasts in round-robin batches. Live and replay instances are isolated; warmup never plays effects or audio. Outbreak warms infected visual geometry using the actual prefab and same visual shape transformation.
+- Unity's build callback bakes deterministic player, UI, match, grenade, ambience and music audio as PCM WAVs, plus weapon shape, star and beacon meshes, into ignored GeneratedProcedural resources. Runtime consumers load the baked version if present and otherwise use the original generator.
 - No change to Fusion authority, tick rate, gameplay timings, graphics quality or VSync defaults.
 
 ## Validate in real players
@@ -17,6 +18,20 @@ Use a Development build and the same resolution, quality, VSync, bot count and m
 
 Test first shot for every gun, first capshot, grenade, death, respawn, remote custom hat, late join, map voting, host migration, and low-memory Android/WebGL. Verify no visible warmup geometry, audio, incorrect enemy scale, loading deadlock or pool reset. Check startup/menu latency and peak memory as well as FPS. Target first-vs-second 1% low within 10%, with substantially fewer >33ms and >50ms frames. Do not call these results achieved until measured.
 
-## Next profiling-driven work
+## Bake and verify assets
 
-Capture actual shader variants from representative gameplay on each quality/API. For Vulkan/D3D12, record graphics states on target hardware using Unity GraphicsStateCollection and validate the captured collection before shipping. Offscreen rendering is not a substitute for this. Bake deterministic audio/meshes at build time if startup time is still excessive; no generated binary assets are included in this change. Expand other effect pools or stagger expensive scene-local presentation only after profiling and lifetime checks. Keep simulation authoritative and never delay an already-running multiplayer match for a local warmup.
+Player builds automatically run the baker. To prepare editor play mode, select Capshots > Performance > Bake procedural assets in edit mode. The generated folder is deliberately ignored by Git. After changing a procedural generator, rebuild or rerun the menu command. The callback logs the number of assets baked; if a headless runner cannot synthesize/import audio it logs a warning, removes incomplete assets and retains runtime generation. Compare sound levels, loop seams and peak memory with the previous build. PCM avoids lossy compression but can increase build size; measure before choosing any compression overrides.
+
+## Capture actual graphics states
+
+1. Make a Development player build for the target platform/API (Windows D3D12 or Android Vulkan). Select a graphics quality level and keep it fixed while tracing.
+2. On desktop, press F9 in the menu to start tracing, or launch with -capshots-trace-graphics to include startup. On Android, touch the menu with three fingers simultaneously. Press F9 / repeat the menu chord after completing the capture.
+3. Exercise each map, all four guns, cosmetics, spawn/death, explosions, replay and Outbreak. The trace is written into Application.persistentDataPath with a filename containing platform, API and quality. The player log prints its exact path. On Android use adb to retrieve the file (run-as for a debuggable package if necessary).
+4. Copy the captured JSON-formatted .graphicsstate file into Assets/Resources/GraphicsStates/, keeping the basename but using .json so Unity imports it as a TextAsset. Commit the capture and its Unity meta file. Do not reuse an editor, different API, different platform or different quality capture.
+5. Build and repeat the cold test. The runtime validates the collection metadata and warms PSOs in batches of 32, yielding while each job runs. Unsupported APIs, unavailable parallel PSO creation or absent captures keep the existing representative render/shader-variant fallback. Capture again after changing shaders, render pipeline settings or Unity version.
+
+Actual collection data cannot be generated by source code alone: it requires real gameplay and target graphics APIs. Offscreen rendering is not a substitute for this. See https://docs.unity.com/en-us/engine/6000.6/manual/materials-and-shaders/shaders/shader-troubleshooting/shader-reduce-stalling/shader-prevent-stutter/shader-pso-trace-warming/shader-prewarm .
+
+## Remaining profiling-driven work
+
+Ragdoll bodies, rare cosmetic variants, map-specific assets and individual grenade flight visuals still construct presentation objects at runtime; pool or bake those only after measuring their costs and verifying the lifetimes. Compare device frame times and memory before increasing pools. Keep simulation authoritative and never delay an already-running multiplayer match for a local warmup.

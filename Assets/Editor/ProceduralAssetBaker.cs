@@ -12,7 +12,18 @@ using UnityEngine;
 public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
 {
     public int callbackOrder => -100;
-    public void OnPreprocessBuild(BuildReport report) => Bake();
+    public void OnPreprocessBuild(BuildReport report)
+    {
+        try { Bake(); }
+        catch (Exception e)
+        {
+            // Some headless build agents cannot create/read AudioClips. Do not make a release
+            // depend on the optimization: remove incomplete generated assets and use the
+            // original runtime generators. The explicit editor menu command still fails loudly.
+            AssetDatabase.DeleteAsset("Assets/Resources/GeneratedProcedural");
+            Debug.LogWarning("Capshots procedural baking unavailable; using runtime warmup: " + e);
+        }
+    }
 
     [MenuItem("Capshots/Performance/Bake procedural assets")]
     public static void Bake()
