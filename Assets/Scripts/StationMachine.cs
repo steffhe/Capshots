@@ -17,6 +17,7 @@ public sealed class StationMachine : MonoBehaviour
         public Transform rotor;
         public Renderer energy;
         public Renderer[] lamps;
+        public SpriteRenderer icon;
         public Quaternion rest;
         public int state = -1, level = -1;
         public bool lit;
@@ -25,10 +26,11 @@ public sealed class StationMachine : MonoBehaviour
 
     private readonly List<Module> modules = new List<Module>();
     private readonly List<Mesh> owned = new List<Mesh>();
-    private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+    private MaterialPropertyBlock block;
+    private readonly List<(Renderer renderer, MaterialPropertyBlock original)> legacyLights = new();
     private TextMeshPro label;
     private bool workshop;
-    private float nextRefresh, nextAnimate;
+    private float nextAnimate;
     private int lastMods = -1, lastScrap = -1;
     private bool lastPower;
     public Vector3 Interaction { get; private set; }
@@ -108,6 +110,7 @@ public sealed class StationMachine : MonoBehaviour
         go.transform.SetPositionAndRotation(origin,Quaternion.LookRotation(facing,Vector3.up));
         var machine = go.AddComponent<StationMachine>();
         machine.Interaction=at;
+        machine.block=new MaterialPropertyBlock();
         return machine;
     }
 
@@ -194,7 +197,15 @@ public sealed class StationMachine : MonoBehaviour
         int max=StationRules.Definition(kind).MaxLevel;
         var lamps=new Renderer[max];
         for(int i=0;i<max;i++) lamps[i]=Part(root,"Tier "+(i+1),shell,new Vector3((i-(max-1)*.5f)*.20f,-.24f,.16f),new Vector3(.15f,.07f,.035f),id,Locked,true);
-        modules.Add(new Module{kind=kind,rotor=rotor,energy=energy,lamps=lamps,rest=rotor.localRotation});
+        var glyph=new GameObject("Equipment identity"){layer=gameObject.layer};
+        glyph.transform.SetParent(root,false);
+        glyph.transform.localPosition=new Vector3(0,.24f,.21f);
+        glyph.transform.localScale=Vector3.one*.17f;
+        var icon=glyph.AddComponent<SpriteRenderer>();
+        icon.sprite=UITheme.EquipmentIcon((int)kind,true);
+        icon.color=color;
+        icon.shadowCastingMode=ShadowCastingMode.Off;
+        modules.Add(new Module{kind=kind,rotor=rotor,energy=energy,lamps=lamps,icon=icon,rest=rotor.localRotation});
     }
 
     private void BuildLabel(Vector3 position,float width,float height)
@@ -208,10 +219,36 @@ public sealed class StationMachine : MonoBehaviour
         label.color=Color.white;go.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
     }
 
+    // The original map's colored light strips are merged in dedicated station-only material
+    // meshes. Override their renderer, not the shared material: OfficeMap may still animate it.
+    // This also works with a baked floor, and leaves other stations/materials untouched.
+    public void BindLegacyLights(Transform meshRoot, CoopMod kind)
+    {
+        if(meshRoot==null||!StationRules.Definition(kind).NeedsPower)return;
+        string steady="Office station_"+(int)kind, pulse="Office station_pulse_"+(int)kind;
+        foreach(MeshRenderer renderer in meshRoot.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if(renderer.name!=steady&&renderer.name!=pulse)continue;
+            var original=new MaterialPropertyBlock();renderer.GetPropertyBlock(original);
+            legacyLights.Add((renderer,original));
+        }
+        SetLegacyLights(lastPower);
+    }
+    private void SetLegacyLights(bool powered)
+    {
+        foreach(var entry in legacyLights)
+        {
+            if(entry.renderer==null)continue;
+            if(powered)entry.renderer.SetPropertyBlock(entry.original);
+            else Paint(entry.renderer,Locked*.65f,0f);
+        }
+    }
+
     public void ShowState(bool powered,int packed,int scrap)
     {
         // Personal levels are derived from the replicated local player's stats, never from the last buyer.
         if (lastMods==packed && lastScrap==scrap && lastPower==powered) return;
+        if(lastPower!=powered)SetLegacyLights(powered);
         lastMods=packed;lastScrap=scrap;lastPower=powered;
         int installed=0,total=0,ready=0;
         foreach(Module m in modules)
@@ -227,14 +264,18 @@ public sealed class StationMachine : MonoBehaviour
             Color color=Manager.StationColor(m.kind);
             for(int i=0;i<m.lamps.Length;i++)Paint(m.lamps[i],!lit?Locked:i<level?color:Locked,i<level&&lit?1.4f:0f);
             Paint(m.energy,lit?color:Locked,lit?(state==1?.3f:1f):0f);
+            if(m.icon!=null)m.icon.color=lit?Color.Lerp(color,Color.white,.25f):Locked;
         }
         if(label==null)return;
-        if(workshop)label.text=ready>0?$"MODS  {installed}/{total}   ·   {ready} READY":$"MODS  {installed}/{total}   ·   {(installed==total?"COMPLETE":"NOT READY")}";
+        string status;
+        if(workshop)status=ready>0?$"MODS  {installed}/{total}   ·   {ready} READY":$"MODS  {installed}/{total}   ·   {(installed==total?"COMPLETE":"NOT READY")}";
         else if(modules.Count>0)
         {
-            Module m=modules[0];label.text=m.state==0?"OFFLINE · POWER REQUIRED":m.state==3?"MAXIMUM TIER":$"TIER {m.level}/{m.lamps.Length} · {(m.state==2?"READY":"SCRAP NEEDED")}";
+            Module m=modules[0];status=m.state==0?"OFFLINE · POWER REQUIRED":m.state==3?"MAXIMUM TIER":$"TIER {m.level}/{m.lamps.Length} · {(m.state==2?"READY":"SCRAP NEEDED")}";
             label.color=m.state==0?Locked:Manager.StationColor(m.kind);
         }
+        else return;
+        if(label.text!=status)label.text=status;
     }
 
     public void Purchase(CoopMod? kind)

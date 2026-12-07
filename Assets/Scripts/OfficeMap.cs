@@ -916,6 +916,11 @@ public class OfficeMap : MonoBehaviour
             // It follows the existing powered visibility, rotation and upgrade-tier scale.
             AddStationFrame(emblem.transform, (CoopMod)station.kind, glow >= 0 ? Get(glow) : DroneBody.GlowMaterial);
             StationMachine machine = StationMachine.BuildStation(parent, station);
+            if (machine != null)
+            {
+                Transform meshRoot = (baked != null ? baked.transform : transform).Find("Meshes");
+                machine.BindLegacyLights(meshRoot, (CoopMod)station.kind);
+            }
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform, machine = machine });
         }
         // Every Workshop terminal gets the same floating upgrade beacon (cosmetic, no collider), so the
