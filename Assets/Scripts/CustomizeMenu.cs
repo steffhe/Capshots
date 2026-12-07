@@ -385,7 +385,7 @@ public class CustomizeMenu : MenuPanel
             turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
             // Above the label, under the model
-            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => PreviewReaction(previewedReaction + 1), UITheme.MenuLabelSize, 40f);
+            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else PreviewReaction(previewedReaction + 1); }, UITheme.MenuLabelSize, 40f);
             UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
             ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
             reactionButton.gameObject.SetActive(false);
@@ -523,7 +523,9 @@ public class CustomizeMenu : MenuPanel
         {
             bool faces = currentTab == FacesTab && panel != null && panel.activeSelf;
             if (!faces || !reactionButton.gameObject.activeSelf) PreviewReaction(0);
-            reactionButton.gameObject.SetActive(faces);
+            bool weapons = currentTab == WeaponTab && panel != null && panel.activeSelf;
+            if (weapons) UITheme.SetLabel(reactionButton, "PREVIEW FIRING ANIMATION");
+            reactionButton.gameObject.SetActive(faces || weapons);
         }
         Refresh();
     }
