@@ -80,6 +80,22 @@ public class DominationPoint : MonoBehaviour
         arc.positionCount = 0;
 
         pool = FloorPool(radius);
+        // A low-profile control terminal plate, visually distinct from the cap pickup.
+        var deck = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        deck.name = "Control terminal deck";
+        deck.transform.SetParent(transform, false);
+        deck.transform.localPosition = Vector3.up * 0.009f;
+        float deckSize = Mathf.Min(2.2f, radius * 1.25f);
+        deck.transform.localScale = new Vector3(deckSize, 0.012f, deckSize);
+        Collider deckCollider = deck.GetComponent<Collider>();
+        deckCollider.enabled = false;
+        Destroy(deckCollider);
+        var deckRenderer = deck.GetComponent<Renderer>();
+        deckRenderer.sharedMaterial = DroneBody.ShellMaterial;
+        deckRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        block.Clear();
+        block.SetColor("_BaseColor", new Color(0.10f, 0.15f, 0.20f));
+        deckRenderer.SetPropertyBlock(block);
 
         pillar = BeaconPillar.Create(transform, Vector3.up * 0.02f, PillarHeight, PillarRadius, Color.white);
 

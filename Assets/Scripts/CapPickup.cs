@@ -55,6 +55,8 @@ public class CapPickup : MonoBehaviour
     private Renderer[] renderers;
     private LineRenderer ring;
     private LineRenderer[] padTicks;
+    private SpriteRenderer[] sparkles;
+    private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
     // How much of the ring is drawn (the time left), so it's only rebuilt when that changes
@@ -133,6 +135,37 @@ public class CapPickup : MonoBehaviour
         }
 
         pool = FloorPool(color);
+        // Brand-shaped glints, not more point lights. They become visible on landing.
+        sparkles = new SpriteRenderer[2];
+        for (int i = 0; i < sparkles.Length; i++)
+        {
+            var star = new GameObject("Capshot sparkle", typeof(SpriteRenderer));
+            star.transform.SetParent(transform, false);
+            star.transform.localScale = Vector3.one * 0.20f;
+            var sprite = star.GetComponent<SpriteRenderer>();
+            sprite.sprite = UITheme.Sparkle;
+            sprite.color = Color.Lerp(color, Color.white, 0.45f);
+            sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sparkles[i] = sprite;
+        }
+        if (Id < 0 && hat == Hats.GoldenCap)
+        {
+            var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disk.name = "Golden cap presentation pad";
+            disk.transform.SetParent(transform, false);
+            disk.transform.localPosition = Vector3.up * (0.008f - GroundOffset);
+            disk.transform.localScale = new Vector3(1.65f, 0.012f, 1.65f);
+            Collider col = disk.GetComponent<Collider>();
+            col.enabled = false;
+            Destroy(col);
+            goldenPedestal = disk.GetComponent<Renderer>();
+            goldenPedestal.sharedMaterial = DroneBody.ShellMaterial;
+            goldenPedestal.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            block.Clear();
+            block.SetColor("_BaseColor", new Color(0.16f, 0.13f, 0.09f));
+            goldenPedestal.SetPropertyBlock(block);
+        }
+        UpdateSparkles(0f);
 
         // A soft column of light rising from the floor through the hat keeps it findable from across the map
         beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.6f));
@@ -218,6 +251,8 @@ public class CapPickup : MonoBehaviour
         // The ground marks come up once it lands
         ring.enabled = pool.enabled = false;
         foreach (LineRenderer tick in padTicks) tick.enabled = false;
+        foreach (SpriteRenderer star in sparkles) star.enabled = false;
+        if (goldenPedestal != null) goldenPedestal.enabled = false;
         beam.SetVisible(false);
         glow.intensity = 0f;
         Fly(launchedAt);
@@ -283,6 +318,8 @@ public class CapPickup : MonoBehaviour
         collectedAt = Time.time;
         if (flightTrail != null) flightTrail.emitting = false;
         collectFrom = pivot.localPosition;
+        foreach (SpriteRenderer star in sparkles) star.enabled = false;
+        if (goldenPedestal != null) goldenPedestal.enabled = false;
         if (beam != null) beam.SetVisible(false);
         ring.enabled = markerSize > 0f;
         DrawRing(1f);
@@ -354,6 +391,8 @@ public class CapPickup : MonoBehaviour
         pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin(landedFor * 2.2f) * 0.05f);
         pivot.Rotate(0f, 70f * Time.deltaTime, 0f, Space.World);
 
+        UpdateSparkles(landedFor);
+
         // Blink faster and faster in its last seconds
         float left = expiresAt - time;
         // A tick each second while it blinks
@@ -365,5 +404,19 @@ public class CapPickup : MonoBehaviour
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
         foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
         if (glow != null) glow.enabled = visible;
+    }
+
+    private void UpdateSparkles(float time)
+    {
+        Camera cam = Camera.main;
+        bool motion = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion;
+        for (int i = 0; i < sparkles.Length; i++)
+        {
+            float a = i * Mathf.PI + (motion ? time * 1.25f : 0f);
+            Transform star = sparkles[i].transform;
+            star.localPosition = new Vector3(Mathf.Cos(a) * 0.38f, FloatHeight + 0.13f + (motion ? 0.045f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.38f);
+            if (cam != null) star.rotation = cam.transform.rotation;
+            star.localScale = Vector3.one * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
+        }
     }
 }
