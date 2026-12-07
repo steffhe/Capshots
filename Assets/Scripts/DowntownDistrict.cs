@@ -41,9 +41,12 @@ public sealed class DowntownDistrict : SetDressing
     public static void Build(Scene scene)
     {
         Transform town = null;
+        TownOutskirts outskirts = null;
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             if (root.GetComponent<DowntownDistrict>() != null) return;
+            if (root.TryGetComponent(out TownOutskirts backdrop)) outskirts = backdrop;
+            if (town != null) continue;
             foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
                 if (child.name == "Town") { town = child; break; }
         }
@@ -57,6 +60,8 @@ public sealed class DowntownDistrict : SetDressing
         {
             if (Shops.TryGetValue(child.name, out var shop))
                 district.DressBuilding(child, shop.title, shop.number, shop.accent);
+            if (outskirts != null && (child.name == "sptp_building_10 (3)" || child.name == "sptp_building_16"))
+                DressRoof(child, outskirts);
             if (child.name.StartsWith("sptp_road_segment_", StringComparison.Ordinal))
             {
                 Collider collider = child.GetComponent<Collider>();
@@ -65,6 +70,7 @@ public sealed class DowntownDistrict : SetDressing
         }
         district.BuildStreetMarkings(roads);
         district.Flush();
+        district.enabled = false;
     }
 
     private void Panel(Vector3 center, Quaternion rotation, Vector3 size, Color color)
@@ -118,19 +124,36 @@ public sealed class DowntownDistrict : SetDressing
                 Vector3 target = bounds.center + right * (span * shift);
                 target.y = bounds.min.y + y;
                 const float height = 0.64f;
-                if (!FlatSurface(collider, target, normal, right, width, height, out Vector3 hit)) continue;
+                if (!FlatSurface(collider, target, normal, right, Vector3.up, width, height, out Vector3 hit)) continue;
                 Quaternion rotation = Quaternion.LookRotation(-normal, Vector3.up);
                 Panel(hit + normal * 0.025f, rotation, new Vector3(width, height, 0.04f), Ink);
                 Panel(hit + normal * 0.051f + Vector3.up * (height * 0.5f - 0.055f), rotation,
                     new Vector3(width - 0.10f, 0.075f, 0.012f), accent);
-                Text(title + "  /  " + number, hit + normal * 0.058f - Vector3.up * 0.035f,
+                WorldLabel(transform, title + "  /  " + number, hit + normal * 0.058f - Vector3.up * 0.035f,
                     rotation, width - 0.24f, height - 0.19f);
                 return;
             }
         }
     }
 
-    private static bool FlatSurface(Collider collider, Vector3 target, Vector3 normal, Vector3 right,
+    private static void DressRoof(Transform building, TownOutskirts outskirts)
+    {
+        if (!building.TryGetComponent(out MeshCollider roof) || !roof.enabled) return;
+        Bounds bounds = roof.bounds;
+        // Only the highest flat tier qualifies. Keep the whole antenna footprint over the roof.
+        foreach (float offset in new[] { -0.2f, 0.2f, 0f })
+        {
+            Vector3 target = bounds.center + Vector3.right * (bounds.size.x * offset);
+            if (FlatSurface(roof, target, Vector3.up, building.right, building.forward, 3f, 4.8f, out Vector3 hit)
+                && hit.y >= bounds.max.y - 0.25f && hit.y >= 6f)
+            {
+                outskirts.AddRoofAerial(hit, building.rotation);
+                return;
+            }
+        }
+    }
+
+    private static bool FlatSurface(Collider collider, Vector3 target, Vector3 normal, Vector3 right, Vector3 vertical,
         float width, float height, out Vector3 point)
     {
         point = default;
@@ -142,7 +165,7 @@ public sealed class DowntownDistrict : SetDressing
         for (int i = -2; i <= 2; i++)
         for (int j = -1; j <= 1; j++)
         {
-            Vector3 origin = target + right * (i * width * 0.25f) + Vector3.up * (j * height * 0.5f) + normal * reach;
+            Vector3 origin = target + right * (i * width * 0.25f) + vertical * (j * height * 0.5f) + normal * reach;
             if (!collider.Raycast(new Ray(origin, -normal), out RaycastHit sample, reach * 2f)
                 || Vector3.Dot(sample.normal, normal) < 0.98f
                 || Mathf.Abs(Vector3.Dot(sample.point - center.point, normal)) > 0.025f) return false;
@@ -151,10 +174,10 @@ public sealed class DowntownDistrict : SetDressing
         return true;
     }
 
-    private void Text(string label, Vector3 position, Quaternion rotation, float width, float height)
+    internal static void WorldLabel(Transform parent, string label, Vector3 position, Quaternion rotation, float width, float height)
     {
         var go = new GameObject("District Sign " + label);
-        go.transform.SetParent(transform, false);
+        go.transform.SetParent(parent, false);
         go.transform.SetPositionAndRotation(position, rotation);
         var text = go.AddComponent<TextMeshPro>();
         UITheme.SetWorldFont(text);

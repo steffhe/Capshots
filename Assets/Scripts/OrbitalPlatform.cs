@@ -275,53 +275,7 @@ public class OrbitalPlatform : SetDressing
     private void BuildReflector(string name, Vector3 center, Quaternion rotation, float radius, float depth)
     {
         const int rings = 6, sides = 32;
-        int perFace = 1 + rings * sides;
-        var vertices = new Vector3[perFace * 2];
-        var normals = new Vector3[vertices.Length];
-        var uv = new Vector2[vertices.Length];
-        var indices = new List<int>(sides * (rings * 2 - 1) * 6);
-        for (int face = 0; face < 2; face++)
-        {
-            int offset = face * perFace;
-            float sign = face == 0 ? 1f : -1f;
-            float back = face == 0 ? 0f : -0.12f;
-            vertices[offset] = new Vector3(0f, 0f, back);
-            normals[offset] = Vector3.forward * sign;
-            uv[offset] = Vector2.one * 0.5f;
-            for (int ring = 1; ring <= rings; ring++)
-            {
-                float r = radius * ring / rings;
-                for (int i = 0; i < sides; i++)
-                {
-                    float a = i * Mathf.PI * 2f / sides;
-                    float x = r * Mathf.Cos(a), y = r * Mathf.Sin(a);
-                    int index = offset + 1 + (ring - 1) * sides + i;
-                    vertices[index] = new Vector3(x, y, depth * r * r / (radius * radius) + back);
-                    normals[index] = new Vector3(-2f * depth * x / (radius * radius), -2f * depth * y / (radius * radius), 1f).normalized * sign;
-                    uv[index] = new Vector2(x / radius, y / radius) * 0.5f + Vector2.one * 0.5f;
-                }
-            }
-            void Triangle(int a, int b, int c)
-            {
-                indices.Add(a);
-                indices.Add(face == 0 ? b : c);
-                indices.Add(face == 0 ? c : b);
-            }
-            for (int i = 0; i < sides; i++)
-            {
-                int next = (i + 1) % sides;
-                Triangle(offset, offset + 1 + i, offset + 1 + next);
-                for (int ring = 1; ring < rings; ring++)
-                {
-                    int a = offset + 1 + (ring - 1) * sides + i;
-                    int b = offset + 1 + (ring - 1) * sides + next;
-                    Triangle(a, a + sides, b + sides);
-                    Triangle(a, b + sides, b);
-                }
-            }
-        }
-        var mesh = new Mesh { name = name, vertices = vertices, normals = normals, uv = uv, triangles = indices.ToArray() };
-        mesh.RecalculateBounds();
+        Mesh mesh = ReflectorMesh(name, radius, depth, 0.12f, rings, sides);
         reflectorMeshes.Add(mesh);
         Transform part = Part(name, PrimitiveType.Cube, center, rotation, Vector3.one, Hull);
         part.GetComponent<MeshFilter>().sharedMesh = mesh;

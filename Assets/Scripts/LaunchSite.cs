@@ -7,9 +7,8 @@ using UnityEngine.SceneManagement;
 //    the backdrop's mesas, so both teams see it side-on; with propellant spheres, a blockhouse and a
 //    radar dish turned towards the rocket on the arena side. The rest of the backdrop (desert,
 //    highways, mesas) is the kit's (Editor/TestSite07/Layout.cs).
-//  - Downtown (Distant): just the pad, rocket, gantry and masts about 190 m east of the town, at the
-//    end of the road out of town on the outskirts' ground (TownOutskirts), as if the launch site
-//    were out of town.
+//  - Downtown: a static, batched pad and tank farm at the end of the east road, with
+//    the service tower and boosters presented side-on to the town.
 // The complex is laid out in its own frame (x: from the rocket towards the flame trench, z: across),
 // turned by heading. Scenery only (no colliders, no shadows), in the map palette; local on every peer.
 public class LaunchSite : SetDressing
@@ -28,22 +27,40 @@ public class LaunchSite : SetDressing
     private static readonly Color Sand = new Color(0.78f, 0.69f, 0.55f);
     private static readonly Color Beacon = new Color(1f, 0.25f, 0.2f);
 
+    private StaticGeometry downtownGeometry;
     private Vector3 centre;
     private Quaternion turn;
 
     // full: the support buildings too (close enough to read); ground: a patch of ground under it
     public static void Build(Scene scene, Vector3 padCentre, float heading, bool full, bool ground)
     {
+        bool downtown = scene.name == "Downtown";
+        if (downtown)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+                if (root.GetComponent<LaunchSite>() != null) return;
+        }
         LaunchSite site = new GameObject("Launch Site").AddComponent<LaunchSite>();
         SceneManager.MoveGameObjectToScene(site.gameObject, scene);
         site.centre = padCentre;
         site.turn = Quaternion.Euler(0f, heading, 0f);
+        if (downtown) site.downtownGeometry = new StaticGeometry();
         if (ground) site.Cylinder("Ground", new Vector3(0f, -0.2f, 0f), 80f, 0.2f, Sand);
         site.BuildPad();
+        // Offset the boosters from the gantry axis in Downtown's west-facing profile.
+        if (downtown) site.turn = Quaternion.Euler(0f, heading - 55f, 0f);
         site.BuildRocket();
+        site.turn = Quaternion.Euler(0f, heading, 0f);
         site.BuildGantry();
         site.BuildMasts();
         if (full) site.BuildSupport();
+        if (downtown)
+        {
+            site.BuildDowntownServices();
+            site.downtownGeometry.Flush(site, "Downtown launch complex");
+            site.enabled = false;
+            return;
+        }
         // Too far for the sun's shadows to reach, so none are drawn
         foreach (Renderer r in site.GetComponentsInChildren<Renderer>())
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -53,17 +70,58 @@ public class LaunchSite : SetDressing
     private Vector3 At(Vector3 local) => centre + turn * local;
     private Vector3 At(float x, float y, float z) => At(new Vector3(x, y, z));
 
-    private Transform Piece(string name, PrimitiveType type, Vector3 local, Quaternion rotation, Vector3 scale, Color color, bool lit = false)
-        => Part(name, type, At(local), turn * rotation, scale, color, lit);
+    private void OnDestroy() => downtownGeometry?.Release();
 
-    private Transform Cylinder(string name, Vector3 local, float radius, float height, Color color)
+    private void Piece(string name, PrimitiveType type, Vector3 local, Quaternion rotation, Vector3 scale, Color color)
+    {
+        if (downtownGeometry == null) Part(name, type, At(local), turn * rotation, scale, color);
+        else downtownGeometry.Add(type, color, Matrix4x4.TRS(At(local), turn * rotation, scale));
+    }
+
+    private void Cylinder(string name, Vector3 local, float radius, float height, Color color)
         => Piece(name, PrimitiveType.Cylinder, local, Quaternion.identity, new Vector3(radius * 2f, height * 0.5f, radius * 2f), color);
 
-    private Transform Box(string name, Vector3 local, Vector3 size, Color color, float yaw = 0f, float roll = 0f)
+    private void Box(string name, Vector3 local, Vector3 size, Color color, float yaw = 0f, float roll = 0f)
         => Piece(name, PrimitiveType.Cube, local, Quaternion.Euler(0f, yaw, roll), size, color);
 
     private void BeaconAt(string name, Vector3 local, float size, float phase)
-        => Blink(Piece(name, PrimitiveType.Sphere, local, Quaternion.identity, Vector3.one * size, Beacon, lit: true), Beacon, 1.8f, phase);
+    {
+        if (downtownGeometry != null)
+        {
+            Piece(name, PrimitiveType.Sphere, local, Quaternion.identity, Vector3.one * size, Rose);
+            return;
+        }
+        Blink(Part(name, PrimitiveType.Sphere, At(local), turn, Vector3.one * size, Beacon, lit: true), Beacon, 1.8f, phase);
+    }
+
+    private void BuildDowntownServices()
+    {
+        // Enclosed lift shaft and a glazed control level inside the existing lattice.
+        Box("Lift shaft", new Vector3(-11f, 33f, 0f), new Vector3(2.6f, 66f, 2.6f), Steel);
+        Box("Service cab", new Vector3(-11f, 67.5f, 0f), new Vector3(7.2f, 3f, 7.2f), Mist);
+        Box("Service cab glazing", new Vector3(-11f, 68f, 0f), new Vector3(7.3f, 1.1f, 7.3f), Navy);
+        for (int level = 0; level < 12; level++)
+        {
+            Quaternion slope = Quaternion.Euler(level % 2 == 0 ? 45f : -45f, 0f, 0f);
+            for (int side = -1; side <= 1; side += 2)
+                Piece("Tower side brace", PrimitiveType.Cube, new Vector3(-11f + side * 3f, level * 6f + 3f, 0f),
+                    slope, new Vector3(0.35f, 8.45f, 0.35f), Steel);
+        }
+        // Service apron and paired storage vessels behind the flame trench, clear of the access road.
+        Box("Storage apron", new Vector3(21f, 0.1f, 19f), new Vector3(27f, 0.2f, 14f), Mist);
+        for (int i = 0; i < 2; i++)
+        {
+            float x = 14f + i * 13f;
+            Cylinder("Tank footing", new Vector3(x, 0.7f, 19f), 4.6f, 1f, Steel);
+            Cylinder("Tank shell", new Vector3(x, 6.7f, 19f), 4f, 11f, Light);
+            Piece("Tank dome", PrimitiveType.Sphere, new Vector3(x, 12.2f, 19f), Quaternion.identity,
+                new Vector3(8f, 3.4f, 8f), Light);
+            Cylinder("Tank band", new Vector3(x, 8.5f, 19f), 4.06f, 0.9f, Navy);
+        }
+        Box("Pipe rack", new Vector3(9.5f, 3.2f, 11.5f), new Vector3(21f, 0.65f, 1.1f), Steel);
+        for (int i = 0; i < 4; i++)
+            Box("Pipe support", new Vector3(i * 6f, 1.5f, 11.5f), new Vector3(0.5f, 3f, 0.8f), Deep);
+    }
 
     // A round concrete pad with a darker flame trench running out away from the gantry
     private void BuildPad()

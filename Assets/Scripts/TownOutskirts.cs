@@ -1,19 +1,10 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Downtown's outskirts, built by MapLook when the map loads: the town used to end at its ring of
-// streets with nothing but sky past it. Round it now, all outside the play area's walls:
-//  - Ground out to the fog, a ring road round the town and four roads leading away, with lane dashes
-//    and street lights; the east road runs out towards the distant rocket (LaunchSite).
-//  - Along the ring road: apartment blocks with window bands and rooftop units, and warehouses with
-//    loading doors; further out, a suburb of gabled houses with trees in their yards.
-//  - A power line on pylons to the west, a water tower, billboards facing the town, a skyline of
-//    towers (with blinking red lights) fading into the haze, and low hills on the horizon.
-// The view east to the rocket is kept low (houses and trees only). Laid out from a fixed seed, so
-// every peer sees the same; parts of one colour are merged into one mesh (SetDressing.Merged), so the
-// whole backdrop is a few dozen draw calls. Scenery only: no colliders, no shadows.
-public class TownOutskirts : SetDressing
+// Downtown's local backdrop, built once per scene. The seeded ring blocks, suburbs and
+// distant skyline surround reserved aerospace lots and an open approach to the eastern pad.
+// Static scenery is batched by tint, with separate bounds for each aerospace landmark.
+public partial class TownOutskirts : SetDressing
 {
     // The play area's middle, and the town's footprint (its outer streets) with a margin
     private static readonly Vector2 Centre = new Vector2(-1f, 25f);
@@ -30,12 +21,14 @@ public class TownOutskirts : SetDressing
 
     private static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
 
-    private readonly Dictionary<(PrimitiveType, Color), List<Matrix4x4>> batches = new Dictionary<(PrimitiveType, Color), List<Matrix4x4>>();
+    private readonly StaticGeometry geometry = new();
     private System.Random random;
     private Rect ring;
 
     public static void Build(Scene scene)
     {
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.GetComponent<TownOutskirts>() != null) return;
         TownOutskirts outskirts = new GameObject("Town Outskirts").AddComponent<TownOutskirts>();
         SceneManager.MoveGameObjectToScene(outskirts.gameObject, scene);
         outskirts.Lay();
@@ -51,21 +44,24 @@ public class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Moss, new Vector3(Centre.x, -0.15f, Centre.y), Quaternion.identity, new Vector3(GroundRadius * 2f, 0.05f, GroundRadius * 2f));
         BuildRoads();
         BuildRingBlocks();
-        BuildCivicLandmarks();
         BuildSuburb();
         BuildPowerLine();
         BuildWaterTower(new Vector3(ring.xMin - 28f, 0f, ring.yMax + 28f));
-        BuildBillboard(new Vector3(Centre.x + 14f, 0f, ring.yMax + 29f), 180f, Rose);
-        BuildBillboard(new Vector3(ring.xMin - 29f, 0f, Centre.y - 14f), 90f, Teal);
-        BuildBillboard(new Vector3(Centre.x - 14f, 0f, ring.yMin - 29f), 0f, Navy);
         BuildSkyline();
         BuildHills();
+        geometry.Flush(this, "Town backdrop");
 
-        foreach (KeyValuePair<(PrimitiveType, Color), List<Matrix4x4>> batch in batches)
-        {
-            Renderer r = Merged("Outskirts " + batch.Key.Item1, batch.Key.Item1, batch.Value, batch.Key.Item2, false);
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        }
+        BuildCivicLandmarks();
+        BuildBillboard(NorthBoard, 180f, "CAPSHOTS", "SPACE PROGRAM", Navy, BoardArt.Launcher);
+        BuildBillboard(WestBoard, 90f, "MOONLINK", "LUNAR RELAY NETWORK", Teal, BoardArt.Relay);
+        BuildBillboard(SouthBoard, 0f, "LUNAR SYSTEMS", "ORBITAL ENGINEERING", Slate, BoardArt.Lander);
+        BuildSatellite();
+    }
+
+    private void OnDestroy()
+    {
+        geometry.Release();
+        if (ownsReflector) Destroy(reflector);
     }
 
     #region Helpers
@@ -75,10 +71,7 @@ public class TownOutskirts : SetDressing
     private T Pick<T>(params T[] options) => options[random.Next(options.Length)];
 
     private void Add(PrimitiveType type, Color color, Matrix4x4 placement)
-    {
-        if (!batches.TryGetValue((type, color), out List<Matrix4x4> list)) batches[(type, color)] = list = new List<Matrix4x4>();
-        list.Add(placement);
-    }
+        => geometry.Add(type, color, placement);
 
     private void Add(PrimitiveType type, Color color, Vector3 position, Quaternion rotation, Vector3 scale)
         => Add(type, color, Matrix4x4.TRS(position, rotation, scale));
@@ -90,7 +83,7 @@ public class TownOutskirts : SetDressing
     // Whether a spot is in the low view east, out to the rocket
     private static bool InRocketView(Vector2 p) => p.x > 30f && Mathf.Abs(p.y - Centre.y) < 12f + (p.x - 30f) * 0.25f;
 
-    // The launch pad's own ground (LaunchSite.DowntownPad, with its gantry and masts)
+    // Keep suburban houses and their yards out of the landmark lots.
     private static bool NearCivicLot(Vector2 p)
     {
         foreach (Vector2 lot in CivicLots)
@@ -119,7 +112,7 @@ public class TownOutskirts : SetDressing
         // (from the town's edge, under its own streets, so they join up)
         Strip(new Vector2(Centre.x, TownFootprint.yMax - 8f), new Vector2(Centre.x, Centre.y + reach));
         Strip(new Vector2(Centre.x, TownFootprint.yMin + 8f), new Vector2(Centre.x, Centre.y - reach));
-        Strip(new Vector2(TownFootprint.xMax - 8f, Centre.y), new Vector2(Centre.x + reach, Centre.y));
+        Strip(new Vector2(TownFootprint.xMax - 8f, Centre.y), new Vector2(LaunchSite.DowntownPad.x - 24f, Centre.y));
         Strip(new Vector2(TownFootprint.xMin + 8f, Centre.y), new Vector2(Centre.x - reach, Centre.y));
     }
 
@@ -172,9 +165,9 @@ public class TownOutskirts : SetDressing
             for (float d = spacing * 0.5f; d < length; d += spacing)
             {
                 Vector2 p = a + dir * d;
-                if (OnRoad(p, 9f)) continue;
+                if (OnRoad(p, 9f) || InRocketView(p) || NearBoard(p)) continue;
                 Vector3 at = new Vector3(p.x, 0f, p.y);
-                if (InRocketView(p) || Chance(0.14f)) { Grove(at, 3); continue; }
+                if (Chance(0.14f)) { Grove(at, 3); continue; }
                 if (Chance(0.78f)) Apartments(at, turn, random.Next(3, 9));
                 else Warehouse(at, turn);
             }
@@ -251,7 +244,7 @@ public class TownOutskirts : SetDressing
 
     // Civic skyline anchors stand behind the ring blocks and in front of the distant towers.
     // Keep their footprints off the arterial roads and the suburb grid (explicit reserved lots).
-    private static readonly Vector2[] CivicLots = { new Vector2(-118f, 122f), new Vector2(-120f, -70f) };
+    private static readonly Vector2[] CivicLots = { new Vector2(-118f, 122f), new Vector2(-120f, -70f), new Vector2(51f, 159f) };
 
     private void BuildCivicLandmarks()
     {
@@ -262,7 +255,6 @@ public class TownOutskirts : SetDressing
         Box(Mist, at, q, new Vector3(0f, 8.45f, 0f), new Vector3(12f, 35f, 12f));
         Box(Slate, at, q, new Vector3(0f, 43.45f, 0f), new Vector3(13.2f, 1.2f, 13.2f));
         Box(Haze, at, q, new Vector3(0f, 44.65f, 0f), new Vector3(8f, 4f, 8f));
-        Box(Deep, at, q, new Vector3(0f, 48.65f, 0f), new Vector3(1.2f, 7f, 1.2f));
         for (int f = 0; f < 9; f++)
         for (int side = -1; side <= 1; side += 2)
         {
@@ -273,6 +265,11 @@ public class TownOutskirts : SetDressing
                 Box(Navy, at, q, new Vector3(side * 6.04f, y, i * 3f), new Vector3(0.1f, 2.1f, 1.75f));
             }
         }
+        Vector3 roof = at + q * new Vector3(0f, 48.65f, 0f);
+        TelemetryMast(roof, q, 7f);
+        FacadeSign(at, q, new Vector3(0f, 45.95f, 4f), 7.8f, 2.3f, "CAPTECH", Teal);
+        FacadeSign(at, q, new Vector3(0f, 6f, 10f), 19f, 2.4f, "CAPTECH AEROSPACE", Teal);
+        geometry.Flush(this, "Captech research tower");
         // Broad transit hall with a raised roof and repeated structural entrance bays.
         at = new Vector3(CivicLots[1].x, 0f, CivicLots[1].y);
         q = Quaternion.Euler(0f, 45f, 0f);
@@ -285,6 +282,11 @@ public class TownOutskirts : SetDressing
             Box(Steel, at, q, new Vector3(i * 4.4f + 2.0f, 0f, 10.2f), new Vector3(0.5f, 6f, 0.5f));
         }
         Box(Deep, at, q, new Vector3(0f, 6f, 10.2f), new Vector3(35f, 0.42f, 3.2f));
+        FacadeSign(at, q, new Vector3(0f, 10.95f, 5.5f), 22f, 2.7f, "ORBITAL TRANSIT", Teal);
+        SolarRack(at + q * new Vector3(-6f, 13.15f, 0f), q);
+        EquipmentCabinet(at + q * new Vector3(6f, 13.15f, 0f), q);
+        geometry.Flush(this, "Orbital Transit hall");
+        BuildCommunicationsCentre();
     }
 
     // The suburb further out: houses on a grid between the roads, a tree or two in each yard
@@ -297,7 +299,7 @@ public class TownOutskirts : SetDressing
             for (float z = Centre.y - outer; z <= Centre.y + outer; z += spacing)
             {
                 Vector2 p = new Vector2(x + Range(-3f, 3f), z + Range(-3f, 3f));
-                if (skip.Contains(p) || (p - Centre).magnitude > outer || OnRoad(p, 9f) || NearRocket(p) || NearCivicLot(p)) continue;
+                if (skip.Contains(p) || (p - Centre).magnitude > outer || OnRoad(p, 9f) || NearRocket(p) || NearCivicLot(p) || InRocketView(p) || NearBoard(p)) continue;
                 Vector3 at = new Vector3(p.x, 0f, p.y);
                 if (Chance(0.18f)) { Grove(at, random.Next(3, 7)); continue; }
                 // Facing the nearer road out of town
@@ -397,17 +399,6 @@ public class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Light, at + Vector3.up * (legs + 3.5f), Quaternion.identity, new Vector3(11f, 3.5f, 11f));
         Add(PrimitiveType.Cylinder, Navy, at + Vector3.up * (legs + 4f), Quaternion.identity, new Vector3(11.1f, 0.8f, 11.1f));
         Add(PrimitiveType.Sphere, Light, at + Vector3.up * (legs + 7f), Quaternion.identity, new Vector3(11f, 4f, 11f));
-    }
-
-    // A billboard on two legs by a road, facing the town
-    private void BuildBillboard(Vector3 at, float yaw, Color panel)
-    {
-        Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
-        for (int side = -1; side <= 1; side += 2) Box(Steel, at, turn, new Vector3(side * 4f, 0f, 0f), new Vector3(0.4f, 9f, 0.4f));
-        Box(Light, at, turn, new Vector3(0f, 8f, 0.3f), new Vector3(14f, 6f, 0.4f));
-        Box(panel, at, turn, new Vector3(0f, 8.6f, 0.52f), new Vector3(12.6f, 4.8f, 0.1f));
-        Box(Light, at, turn, new Vector3(-2.5f, 10.2f, 0.6f), new Vector3(6f, 1f, 0.06f));
-        Box(Light, at, turn, new Vector3(-3.5f, 9f, 0.6f), new Vector3(4f, 0.5f, 0.06f));
     }
 
     // Towers in the haze all round (taller towards the north-west), none in the view to the rocket
