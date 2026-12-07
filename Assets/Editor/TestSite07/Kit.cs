@@ -564,7 +564,7 @@ namespace TestSite07
                 tmp.color = color;
                 tmp.textWrappingMode = TextWrappingModes.NoWrap;
                 tmp.rectTransform.sizeDelta = new Vector2(width > 0f ? width : text.Length * height, height * 1.6f);
-                tmp.characterSpacing = 4f;
+                UITheme.FitWorldSign(tmp);
                 MeshRenderer r = go.GetComponent<MeshRenderer>();
                 if (r != null) r.shadowCastingMode = ShadowCastingMode.Off;
             });

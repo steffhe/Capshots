@@ -183,11 +183,32 @@ public static partial class UITheme
         SceneManager.sceneLoaded += StyleWorldText;
     }
 
+    // Fit world signs to their authored physical bounds, including after the Barlow font swap.
+    public static void FitWorldSign(TextMeshPro text)
+    {
+        float authoredSize = text.enableAutoSizing ? text.fontSizeMax : text.fontSize;
+        text.alignment = TextAlignmentOptions.Center;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.characterSpacing = 0f;
+        Vector2 size = text.rectTransform.rect.size;
+        float horizontal = Mathf.Max(0f, size.x * 0.06f);
+        float vertical = Mathf.Max(0f, size.y * 0.06f);
+        text.margin = new Vector4(horizontal, vertical, horizontal, vertical);
+        text.fontSizeMin = Mathf.Max(0.1f, authoredSize * 0.12f);
+        text.fontSizeMax = authoredSize;
+        text.enableAutoSizing = true;
+        text.overflowMode = TextOverflowModes.Truncate;
+    }
+
     private static void StyleWorldText(Scene scene, LoadSceneMode mode)
     {
         foreach (GameObject root in scene.GetRootGameObjects())
             foreach (TextMeshPro text in root.GetComponentsInChildren<TextMeshPro>(true))
+            {
                 SetWorldFont(text);
+                if (scene.name == "Test Site 07" && root.name == "Map" && text.name.StartsWith("Text "))
+                    FitWorldSign(text);
+            }
     }
 
     #endregion

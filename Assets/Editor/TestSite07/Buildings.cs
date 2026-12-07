@@ -283,7 +283,7 @@ namespace TestSite07
                 // Civil defence badge over the wide door
                 p.CylZ("Yellow", V(W / 2f, 3.85f, D + 0.05f), 0.55f, 0.1f, 16);
                 p.Shape(Shapes.Prism, "Dark", V(W / 2f, 3.6f, D + 0.12f), V(0.7f, 0.6f, 0.04f));
-                p.Text("FALLOUT SHELTER", V(W / 2f, 2.55f, -0.24f), 0f, 0.35f, ink, 6f);
+                p.Text("FALLOUT SHELTER", V(W / 2f, 3.85f, -0.24f), 0f, 0.35f, ink, 6f);
             }
             p.Nest(Kit.Prop("AC Unit"), V(4f, S + s.fasciaHeight - 0.3f, 7f));
             p.Save(Kit.BuildingDir);

@@ -308,7 +308,7 @@ namespace TestSite07
         {
             var p = new Proto("Planter Wall 4m") { structure = true };
             p.Box("Brick", V(0, 0.45f, 0), V(4f, 0.9f, 1f));
-            p.Box("Sidewalk", V(0, 0.93f, 0), V(4.06f, 0.06f, 1.06f), false);
+            p.Box("Sidewalk", V(0, 0.93f, 0), V(3.96f, 0.06f, 1.06f), false);
             p.Box("Bark", V(0, 0.92f, 0), V(3.8f, 0.04f, 0.8f), false);
             for (int i = 0; i < 4; i++)
                 p.Shape(Shapes.Rock(30 + i), i % 2 == 0 ? "Foliage" : "FoliageDark", V(-1.45f + i * 0.97f, 1.1f, 0), V(1.0f, 0.55f, 0.75f));
@@ -320,8 +320,9 @@ namespace TestSite07
         {
             var p = new Proto("Blast Wall 5m") { structure = true };
             p.Box("Concrete", V(0, 1.3f, 0), V(5f, 2.6f, 0.6f));
+            // Leave a narrow joint between stripes and at the wall ends: no coincident faces.
             for (int i = 0; i < 10; i++)
-                p.Box(i % 2 == 0 ? "Yellow" : "Dark", V(-2.25f + i * 0.5f, 0.3f, 0), V(0.5f, 0.3f, 0.64f), false);
+                p.Box(i % 2 == 0 ? "Yellow" : "Dark", V(-2.25f + i * 0.5f, 0.3f, 0), V(0.48f, 0.3f, 0.64f), false);
             p.Box("Sidewalk", V(0, 2.65f, 0), V(5.08f, 0.1f, 0.7f), false);
             return p;
         }
