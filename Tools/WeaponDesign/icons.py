@@ -78,7 +78,7 @@ def draw(form):
             # The rotary barrel: slats with gaps between
             for k in range(3):
                 box(z, y + (k - 1) * h / 3, l, h / 3 - GAP, WHITE)
-        elif form == "fan" and l < 0.3:
+        elif form == "fan" and l <= 0.30:
             # The claw: petals flaring open
             for k in range(3):
                 zz = z - l / 2 + l * (k + 0.5) / 3

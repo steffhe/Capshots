@@ -85,9 +85,21 @@ public static class GunSatelliteLayout
     // The shotgun's pump: back and forward again, after the shot
     public static float Pump(float age)
     {
-        const float start = 0.12f, length = 0.45f;
+        const float start = 0.08f, length = 0.38f;
         if (age < start || age > start + length) return 0f;
         return Mathf.Sin(Mathf.PI * (age - start) / length);
+    }
+
+    // First-person only; replay and live weapon pose use the same local-space offset.
+    public static Vector3 HipOffset(Form form)
+    {
+        switch (form)
+        {
+            case Form.Fan: return new Vector3(0.035f, -0.065f, 0.025f);
+            case Form.Rail: return new Vector3(0.025f, -0.055f, 0.04f);
+            case Form.Orbit: return new Vector3(0.02f, -0.025f, 0.015f);
+            default: return new Vector3(0.04f, -0.045f, 0.025f);
+        }
     }
 
     public static Pose Arrange(Form form, int i, Shape shape, Motion motion)
@@ -112,10 +124,10 @@ public static class GunSatelliteLayout
         Bounds barrel = shape.Barrel;
         float segment = barrel.size.z / Count;
         // Closer together while aiming
-        float fill = Mathf.Lerp(0.76f, 0.86f, m.aim);
+        float fill = Mathf.Lerp(0.66f, 0.92f, m.aim);
         // The shot's wave runs from the back segment to the front one
         float kick = Kick(m.shotAge - i * 0.028f);
-        float idle = 1f - 0.6f * m.aim;
+        float idle = 1f - 0.85f * m.aim;
 
         float z = barrel.min.z + segment * (i + 0.5f);
         z += Mathf.Sin(m.time * 1.6f - i * 0.55f) * segment * 0.06f * idle;
@@ -188,10 +200,10 @@ public static class GunSatelliteLayout
         float kick = Kick(m.shotAge);
         float angle = PetalAngle(i);
         Vector3 outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
-        float length = body.size.z * 0.22f;
+        float length = body.size.z * 0.26f;
         // Opens wide with the blast, breathes a little at rest, and narrows while aiming
-        float flare = (14f + 3f * Mathf.Sin(m.time * 1.4f + i * 1.1f)) * (1f - 0.5f * m.aim) + 68f * kick;
-        float radius = Mathf.Max(body.size.x, body.size.y) * 0.4f + kick * width * 0.35f;
+        float flare = (14f + 3f * Mathf.Sin(m.time * 1.4f + i * 1.1f)) * (1f - 0.5f * m.aim) + 74f * kick;
+        float radius = Mathf.Max(body.size.x, body.size.y) * 0.4f + kick * width * 0.45f;
 
         Vector3 along = Quaternion.AngleAxis(flare, Vector3.Cross(Vector3.forward, outward)) * Vector3.forward;
         Vector3 root = muzzle + outward * radius - Vector3.forward * width * 0.15f;
@@ -218,11 +230,11 @@ public static class GunSatelliteLayout
             // Down the sides: hover a little off the body, tighter while aiming, and recoil back
             float side = i == 0 ? -1f : 1f;
             float gap = width * (0.1f + 0.03f * breathe) * (1f - 0.5f * m.aim) + kick * width * 0.28f;
-            float length = body.size.z * 0.7f;
+            float length = body.size.z * 0.60f;
             return new Pose
             {
                 position = new Vector3(body.center.x + side * (body.extents.x + gap + width * 0.05f), body.center.y + height * 0.1f,
-                                       body.center.z + body.size.z * 0.05f - kick * body.size.z * 0.38f),
+                                       body.center.z + body.size.z * 0.05f - kick * body.size.z * 0.46f),
                 rotation = Quaternion.LookRotation(Vector3.forward, side < 0f ? Vector3.left : Vector3.right),
                 size = new Vector3(height * 0.55f, width * 0.1f, length),
             };
@@ -236,7 +248,7 @@ public static class GunSatelliteLayout
             {
                 position = new Vector3(muzzle.x, body.center.y + height * 0.1f, muzzle.z + width * (0.22f + 0.03f * breathe) + kick * width * 1.3f),
                 rotation = Quaternion.identity,
-                size = new Vector3(width * 0.9f * swell, height * 0.5f * swell, width * 0.16f),
+                size = new Vector3(width * 0.78f * swell, height * 0.42f * swell, width * 0.16f),
             };
         }
         // Under the front of the body, dipping with the shot

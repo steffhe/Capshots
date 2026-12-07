@@ -51,7 +51,7 @@ def shared():
 def front(form):
     g = []
     sf, sw, sb, st = {"tight": (1.643, 0.13, 0.193, TOP), "orbit": (1.77, 0.145, 0.193, TOP),
-                      "fan": (2.025, 0.20, 0.158, 0.418), "rail": (2.1265, 0.12, 0.213, TOP)}[form]
+                      "fan": (2.025, 0.23, 0.158, 0.418), "rail": (2.1265, 0.12, 0.213, TOP)}[form]
     g.append(P("Shroud", "chamfer", "graphite", (X, (st + sb) / 2, (1.46 + sf) / 2), (sw, st - sb, sf - 1.46)))
     vents, vh = {"orbit": ([1.50, 1.56, 1.62, 1.68], 0.09), "fan": ([1.60, 1.70, 1.80, 1.90], 0.14),
                  "rail": ([1.60, 1.72, 1.84, 1.96], 0.07)}.get(form, (None, 0))
@@ -62,8 +62,8 @@ def front(form):
     g.append(P("Energy Line", "box", "glow", (X + lx, ly, (1.34 + sf - 0.03) / 2), (0.008, 0.016, sf - 0.03 - 1.34)))
     rx = max(0.07, sw / 2) + 0.0055
     g.append(P("Rail", "box", "steel", (X + rx, 0.365, (0.97 + sf - 0.04) / 2), (0.011, 0.014, sf - 0.04 - 0.97)))
-    m, ms, mx = {"orbit": ((0.29, 1.61), (0.016, 0.11, 0.21), 0.088), "fan": ((0.36, 1.675), (0.016, 0.08, 0.35), 0.114),
-                 "rail": ((0.31, 0.91), (0.014, 0.11, 0.18), 0.078), "tight": ((0.30, 0.98), (0.014, 0.12, 0.15), 0.078)}[form]
+    m, ms, mx = {"orbit": ((0.29, 1.61), (0.016, 0.11, 0.21), 0.088), "fan": ((0.36, 1.675), (0.018, 0.085, 0.35), 0.13),
+                 "rail": ((0.31, 0.91), (0.014, 0.11, 0.18), 0.078), "tight": ((0.30, 0.98), (0.012, 0.10, 0.13), 0.078)}[form]
     g.append(P("Side Module", "chamfer", "gunmetal", (X + mx, m[0], m[1]), ms, float_=True))
     g.append(P("Side Glow", "box", "glow", (X + mx + ms[0] / 2 + 0.002, m[0], m[1]), (0.004, 0.03, ms[2] * 0.8), float_=True))
     if form == "orbit":
@@ -71,7 +71,7 @@ def front(form):
               P("Muzzle", "ring", "gunmetal", (X, CY, 2.14), (0.16, 0.16, 0.022), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 2.14), (0.14, 0.14, 0.026), float_=True)]
     elif form == "fan":
         g += [P("Spindle", "cyl", "steel", (X, CY, 2.045), (0.12, 0.12, 0.04)), P("Bore Glow", "cyl", "glow", (X, CY, 2.067), (0.09, 0.09, 0.006)),
-              P("Muzzle", "ring", "gunmetal", (X, CY, 2.02), (0.17, 0.17, 0.02), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 2.02), (0.15, 0.15, 0.024), float_=True)]
+              P("Muzzle", "ring", "gunmetal", (X, CY, 2.02), (0.19, 0.19, 0.02), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 2.02), (0.165, 0.165, 0.024), float_=True)]
     elif form == "rail":
         g += [P("Spindle", "cyl", "steel", (X, 0.34, 2.66), (0.03, 0.03, 1.50)), P("Bore Glow", "cyl", "glow", (X, 0.34, 3.42), (0.03, 0.03, 0.01)),
               P("Muzzle", "ring", "gunmetal", (X, 0.34, 3.45), (0.10, 0.085, 0.03), float_=True), P("Muzzle Glow", "ring", "glow", (X, 0.34, 3.45), (0.088, 0.074, 0.034), float_=True)]
@@ -85,8 +85,8 @@ def front(form):
         g.append(P("Scope Mount", "box", "gunmetal", (X, 0.4095, 1.05), (0.05, 0.025, 0.04)))
         g.append(P("Scope Mount", "box", "gunmetal", (X, 0.4095, 1.52), (0.05, 0.025, 0.04)))
     if form in ("rail", "orbit"):
-        full = form == "rail"; y = 0.27 if full else 0.29; back = 0.47 if full else 0.69; fr = 0.745
-        size = (0.10, 0.20 if full else 0.12, fr - back)
+        full = form == "rail"; y = 0.27 if full else 0.29; back = 0.51 if full else 0.69; fr = 0.745
+        size = (0.10, 0.16 if full else 0.12, fr - back)
         g += [P("Stock", "chamfer", "graphite", (X, y, (fr + back) / 2), size, float_=True),
               P("Stock Pad", "chamfer", "rubber", (X, y, back - 0.015), (0.11, size[1] + 0.01, 0.03), float_=True),
               P("Stock Glow", "box", "glow", (X, y, (fr + back) / 2), (0.104, 0.012, size[2] * 0.75), float_=True),
@@ -110,12 +110,12 @@ def satellites(form):
         out.append((z0 + L / 2, CY, L, 0.14 * 0.48 * 2 + 0.02))
     elif form == "rail":
         seg = 1.496 / 8
-        for i in range(8): out.append((1.912 + seg * (i + 0.5), 0.34, seg * 0.76, 0.075 * 1.08))
+        for i in range(8): out.append((1.912 + seg * (i + 0.5), 0.34, seg * 0.66, 0.075 * 1.08))
     elif form == "fan":
-        out.append((2.025 + 0.06, CY, 0.25, 0.30))
+        out.append((2.025 + 0.08, CY, 0.30, 0.32))
         out.append((1.68, 0.12, 0.40, 0.09))
     else:
-        out.append((1.333 + 0.031, 0.31, 0.434, 0.12))
+        out.append((1.333 + 0.031, 0.31, 0.372, 0.12))
         out.append((1.643 + 0.031, 0.31, 0.0224, 0.109))
     return out
 
