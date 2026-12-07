@@ -359,7 +359,7 @@ public partial class Manager
             ? BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
                 title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
                 tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted)
-            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
+            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;

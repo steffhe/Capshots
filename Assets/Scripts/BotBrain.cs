@@ -250,6 +250,10 @@ public partial class BotBrain : MonoBehaviour
                     // A dropped cap within a few steps, with nothing in the way: onto it, still fighting
                     moveDirection = Flat(cap - position);
                 }
+                else if (manager.TryCapObjectiveGoal(player, out Vector3 objective) && (objective - position).sqrMagnitude < 49f && CanWalkStraight(feet, objective))
+                {
+                    moveDirection = Flat(objective - position);
+                }
                 else if (manager.IsDomination && manager.PointToHold(manager.GetTeam(player.ActorId), position, out Vector3 centre, out float radius))
                 {
                     // Taking or defending a point: fight from inside its ring rather than wandering off it
@@ -823,6 +827,12 @@ public partial class BotBrain : MonoBehaviour
     private void ChooseGoal(float now, Vector3 feet)
     {
         hasGoal = true;
+
+        if (manager.TryCapObjectiveGoal(player, out Vector3 objective))
+        {
+            goal = objective;
+            return;
+        }
 
         // Cap Grab: a cap on the ground nearby is worth more than a fight (an enemy's scores, its own
         // denies it to them)

@@ -112,6 +112,10 @@ public partial class Manager
             case MatchMode.Domination:
                 return new[] { new Tip("STAND IN A POINT TO CAPTURE IT  ·  HELD POINTS SCORE OVER TIME", UITheme.ThinRing),
                     new Tip("AN ENEMY IN THE POINT CONTESTS IT: CLEAR THEM OUT", gunIcon), teamPing };
+            case MatchMode.GoldenCap:
+                return new[] { new Tip("FIND THE GOLDEN CAP · EACH SECOND YOU HOLD IT SCORES", UITheme.SnatchIcon), new Tip("ELIMINATE ITS CARRIER OR SNATCH THE CAP FROM BEHIND", cap) };
+            case MatchMode.CapHeist:
+                return new[] { new Tip("STEAL THE ENEMY CAP AND BRING IT TO YOUR BASE", UITheme.SnatchIcon), new Tip("YOUR OWN CAP MUST BE HOME TO SCORE · TOUCH IT TO RETURN IT", UITheme.ThinRing), teamPing };
             case MatchMode.Outbreak:
                 return new[] { new Tip("SHOOT TOGETHER: INFECTED HIT HARD AND COME IN WAVES", gunIcon),
                     new Tip($"A DOWNED SQUADMATE CAN BE REVIVED: HOLD {grab} BESIDE THEM", UITheme.EquipmentIcon((int)CoopUpgrade.FieldMedic, false)),

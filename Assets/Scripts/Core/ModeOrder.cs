@@ -5,5 +5,5 @@
 public static class ModeOrder
 {
     // FreeForAll, TeamDeathmatch, CapGrab, TeamCapGrab, Domination, GunGame
-    public static readonly int[] Menu = { 0, 1, 2, 4, 5, 3 };
+    public static readonly int[] Menu = { 0, 1, 2, 4, 5, 3, 7, 8 };
 }

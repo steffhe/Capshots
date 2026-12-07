@@ -87,6 +87,14 @@ public partial class Manager
         {
             if (minimapPings[i].gameObject.activeSelf) minimapPings[i].gameObject.SetActive(false);
         }
+        if (IsObjectiveCapMode && CapObjectivesReady)
+        {
+            for (int i = 0; i < ObjectiveCount; i++)
+                PlaceMinimapDot(used++, ObjectiveAt(i) - origin, yaw, half, ObjectiveColor(i), true, IsGoldenCap ? "G" : TeamNames[i].Substring(0, 1));
+            int team = GetTeam(LocalActor);
+            if (IsCapHeist && team >= 0 && team <= 1 && ObjectiveCarriers[1 - team] == LocalActor + 1)
+                PlaceMinimapDot(used++, ObjectiveHomes[team] - origin, yaw, half, ObjectiveColor(team), true, "H");
+        }
         if (IsCapGrab)
         {
             foreach (KeyValuePair<int, CapPickup> entry in caps)
