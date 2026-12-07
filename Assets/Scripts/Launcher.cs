@@ -49,10 +49,10 @@ public partial class Launcher : MonoBehaviour
     private int currentmap = 0;
 
     // In MatchMode's order
-    private static readonly string[] modeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "CAP GRAB", "GUN GAME", "TEAM CAP GRAB", "DOMINATION" };
+    private static readonly string[] modeNames = { "FREE FOR ALL", "TEAM DEATHMATCH", "CAP GRAB", "GUN GAME", "TEAM CAP GRAB", "DOMINATION", "OUTBREAK", "GOLDEN CAP", "CAP HEIST" };
     // The order the mode list shows them in (ModeOrder: Team Cap Grab right under Cap Grab)
     private static int[] modeOrder => ModeOrder.Menu;
-    private static readonly string[] modeShortNames = { "FFA", "TDM", "CAP", "GUN", "TEAM CAP", "DOM", "OUTBREAK" };
+    private static readonly string[] modeShortNames = { "FFA", "TDM", "CAP", "GUN", "TEAM CAP", "DOM", "OUTBREAK", "GOLD", "HEIST" };
     private int currentmode = 0;
     private Text modeValue;
 
@@ -317,7 +317,7 @@ public partial class Launcher : MonoBehaviour
         // name to "map" (NetworkSession.MapName), keeps a hosted lobby well within Fusion's 10 custom
         // session properties (9, with "lobby", "coop" and "web").
         if (currentWinBy == WinByTime) properties.Add("matchlength", matchMinutes * 60);
-        else properties.Add("killcount", killsToWin);
+        else properties.Add("killcount", FixedObjectiveTarget > 0 ? FixedObjectiveTarget : killsToWin);
         properties.Add("mode", currentmode);
         properties.Add("coop", 0);
         properties.Add("bots", currentbots);
@@ -423,7 +423,7 @@ public partial class Launcher : MonoBehaviour
 
     public void ChangeWinBy()
     {
-        string[] names = { GunGamePicked ? "LADDER" : DominationPicked ? "SCORE" : ScoreWord, "TIME" };
+        string[] names = { GunGamePicked ? "LADDER" : FixedObjectiveTarget > 0 ? "SCORE" : ScoreWord, "TIME" };
         OptionPicker.Open(ButtonOf(winByValue), names, currentWinBy, i =>
         {
             currentWinBy = i;
@@ -432,22 +432,23 @@ public partial class Launcher : MonoBehaviour
     }
 
     // What a score counts in the mode picked: caps in Cap Grab, kills otherwise
-    private string ScoreWord => currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab ? "CAPS" : "KILLS";
+    private string ScoreWord => currentmode == (int)MatchMode.GoldenCap ? "SECONDS" : currentmode == (int)MatchMode.CapHeist ? "CAPTURES" : currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab ? "CAPS" : "KILLS";
     private bool GunGamePicked => currentmode == (int)MatchMode.GunGame;
     // Domination is won at a fixed team score (DominationRules.ScoreToWin), so there's no number to pick either
     private bool DominationPicked => currentmode == (int)MatchMode.Domination;
+    private int FixedObjectiveTarget => DominationPicked ? DominationRules.ScoreToWin : currentmode == (int)MatchMode.GoldenCap ? CapObjectiveRules.GoldenScoreToWin : currentmode == (int)MatchMode.CapHeist ? CapObjectiveRules.HeistScoreToWin : 0;
 
     // The Win By button, and the slider row under it showing the kills (or caps) to win or the
     // match length. Gun Game is always won at the top of its ladder, so there's no number to pick.
     private void RefreshWinBy()
     {
-        string winBy = currentWinBy == WinByTime ? "TIME" : GunGamePicked ? "LADDER" : DominationPicked ? $"SCORE ({DominationRules.ScoreToWin} POINTS)" : ScoreWord;
+        string winBy = currentWinBy == WinByTime ? "TIME" : GunGamePicked ? "LADDER" : FixedObjectiveTarget > 0 ? $"SCORE ({FixedObjectiveTarget} {(DominationPicked ? "POINTS" : ScoreWord)})" : ScoreWord;
         if (winByValue != null) winByValue.text = UITheme.Option("WIN BY", winBy);
         if (killsToWinSlider == null) return;
 
         bool time = currentWinBy == WinByTime;
         Transform sliderRow = killsToWinSlider.transform.parent;
-        if (sliderRow != null) sliderRow.gameObject.SetActive(time || (!GunGamePicked && !DominationPicked));
+        if (sliderRow != null) sliderRow.gameObject.SetActive(time || (!GunGamePicked && FixedObjectiveTarget == 0));
         Text label = sliderRow != null ? sliderRow.Find("Text")?.GetComponent<Text>() : null;
         if (label != null) label.text = time ? "MATCH LENGTH" : ScoreWord + " TO WIN";
         // Without calling ChangeKillsToWinSlider, which would save the value under the other setting
@@ -753,6 +754,8 @@ public partial class Launcher : MonoBehaviour
         if (listedMode == (int)MatchMode.GunGame) return "LADDER";
         bool timed = properties.TryGetValue("matchlength", out SessionProperty timedLength) && (int)timedLength > 0;
         if (listedMode == (int)MatchMode.Domination && !timed) return DominationRules.ScoreToWin + " POINTS";
+        if (listedMode == (int)MatchMode.GoldenCap && !timed) return CapObjectiveRules.GoldenScoreToWin + " SEC";
+        if (listedMode == (int)MatchMode.CapHeist && !timed) return CapObjectiveRules.HeistScoreToWin + " CAPTURES";
         if (properties.TryGetValue("killcount", out SessionProperty kills) && (int)kills > 0) return (int)kills + (caps ? " CAPS" : " KILLS");
         if (properties.TryGetValue("matchlength", out SessionProperty length) && (int)length > 0) return Mathf.Max(1, (int)length / 60) + " MIN";
         return null;

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 public partial class Manager
 {
     public MatchMode mode = MatchMode.FreeForAll;
-    public bool IsTeamMode => mode == MatchMode.TeamDeathmatch || mode == MatchMode.TeamCapGrab || mode == MatchMode.Domination;
+    public bool IsTeamMode => mode == MatchMode.TeamDeathmatch || mode == MatchMode.TeamCapGrab || mode == MatchMode.Domination || IsCapHeist;
 
     // Blue against red, or against orange with the colour blind setting (GameSettings.Colourblind)
     private static readonly string[] StandardTeamNames = { "BLUE", "RED" };
@@ -94,6 +94,7 @@ public partial class Manager
     public int TeamKills(int team)
     {
         if (IsDomination) return DominationScore(team);
+        if (IsCapHeist) return HeistScore(team);
         int kills = TeamScoreCarried(team);
         foreach (PlayerInfo p in playerInfo)
         {

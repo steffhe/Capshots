@@ -223,6 +223,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (mode == MatchMode.GunGame) killcount = GunGameRules.KillsToWin;
         // Domination is won on team score, not kills: the room's number only says it isn't timed
         if (mode == MatchMode.Domination && HasKillLimit) killcount = DominationRules.ScoreToWin;
+        if (IsGoldenCap && HasKillLimit) killcount = CapObjectiveRules.GoldenScoreToWin;
+        if (IsCapHeist && HasKillLimit) killcount = CapObjectiveRules.HeistScoreToWin;
         if (IsCoop)
         {
             killcount = 0;
@@ -245,7 +247,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         // Outbreak's last stand: your body stays down while the infected crowd round it
         if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
-        bool showMap = !alive && !DeathCam.Active;
+        bool showMap = objectiveReplayActive || (!alive && !DeathCam.Active);
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
         // the map underneath (the camera only; its audio listener keeps running)
@@ -253,13 +255,14 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool covered = replayView != null || activeAwardsStage != null;
         if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && replayView == null && (!matchEnded || showingFinalPlay);
+        bool showHud = alive && !objectiveReplayActive && replayView == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
-        bool showClock = (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
+        bool showClock = !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapArrows();
+        UpdateCapObjectiveView();
         UpdateDomination();
         UpdateMinimap();
         UpdateLobby();
@@ -292,7 +295,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 case nameof(MatchTime): timeChanged = true; break;
                 case nameof(GlassPanes): glassChanged = true; break;
                 case nameof(VoteCounts): RefreshVotes(); break;
-                case nameof(TeamScores): RefreshScoreStrip(); break;
+                case nameof(TeamScores):
+                case nameof(HeistScores): RefreshScoreStrip(); break;
             }
         }
 
@@ -670,6 +674,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         SpawnWaitingPlayers();
         CheckCaps();
+        TickCapObjectives();
         if (!InRange) DominationCapture();
         UpdateGrenades();
         BotNavigation.Tick();
@@ -711,6 +716,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 if (MatchTime <= 0)
                 {
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
+                    ResetHighlights();
                     streaks.Clear();
                     ClearCapRewards();
                     if (IsCapGrab && !IsLobby)
@@ -840,14 +846,22 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             // In Cap Grab a lethal capshot drops the cap: grabbing it is what scores, and a cap snatched
             // from behind scores at once (Manager.CapGrab.cs). In Gun Game gun kills move you up the ladder,
             // and a snatch or shove kill once unarmed (Manager.GunGame.cs).
-            bool scores = IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
-            if (killer.IsRealPlayer && killer != victim && scores) ChangeStats(killer, 1, 0);
+            bool scores = IsObjectiveCapMode ? false : IsCapGrab ? weaponName == SnatchWeaponName : IsGunGame ? GunGameCounts(killer, weaponName) : true;
+            if (killer.IsRealPlayer && killer != victim && scores)
+            {
+                if (IsCapGrab && weaponName == SnatchWeaponName) lastScoringSnatchActor = killer.PlayerId;
+                ChangeStats(killer, 1, 0);
+            }
             // Every cap shot kill counts on the scoreboard, whether or not the mode scores it
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
             CountForAwards(killer, victim, weaponName, headshot, streak, multiKill, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
-            if (replay != null) lastKillReplay = replay;
+            if (replay != null)
+            {
+                lastKillReplay = replay;
+                ConsiderBestPlay(replay, multiKill, endedStreak, headshot, weaponName == SnatchWeaponName);
+            }
         }
 
         if (counts) AwardEliminationAssists(victim, killer);
@@ -963,6 +977,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private int HostTeamKills(int team)
     {
         if (IsDomination) return DominationScore(team);
+        if (IsCapHeist) return HeistScore(team);
         int kills = TeamScoreCarried(team);
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
@@ -978,6 +993,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (State == GameState.Ending) return;
         FinishPacingRecord();
+        SelectMatchHighlights();
         PublishFinalReplay();
         State = GameState.Ending;
         pendingSpawns.Clear();
@@ -987,7 +1003,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SendAwards();
         ScheduleResults();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (FinalPlayDuration - FinalPlayTime) + (HasFinalReplay ? lastKillReplay.FinalLength - lastKillReplay.FinalStart : 0f));
+        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (FinalPlayDuration - FinalPlayTime) + HighlightDuration + (HasFinalReplay ? lastKillReplay.FinalLength - lastKillReplay.FinalStart : 0f));
     }
 
     // A copy of the keys, so Stats can be changed while going through them

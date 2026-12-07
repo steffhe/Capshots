@@ -87,6 +87,8 @@ public partial class Manager
         if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
         if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
+        if (IsGoldenCap) rules += dot + "HOLD THE GOLDEN CAP";
+        if (IsCapHeist) rules += dot + "STEAL AND RETURN THE ENEMY CAP";
 
         string heading = LoadingScreen.ModeName((int)mode);
         if (IsCoop)
@@ -359,7 +361,7 @@ public partial class Manager
             ? BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
                 title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
                 tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted)
-            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
+            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
         CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
@@ -369,12 +371,15 @@ public partial class Manager
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
         float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - replayLength - BannerTime, 0f, FinalPlayDuration);
+        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
 
+        remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
+        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - BannerTime);
+        if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float replaySlot = Mathf.Min(replayLength, remaining - BannerTime);
         if (clip != null && replaySlot > 0.25f)
@@ -528,7 +533,7 @@ public partial class Manager
 
     private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
-        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
+        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;
         Color lose = new Color(1f, 0.42f, 0.38f);
 

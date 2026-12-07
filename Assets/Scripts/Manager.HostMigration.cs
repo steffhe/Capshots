@@ -27,6 +27,7 @@ public partial class Manager
         public int xpStartLevel, xpStartXp, xpGained;
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
+        public int[] heistScore;
         // Score each team kept from players moved to even the teams (Manager.Teams.cs)
         public int[] teamScoreAdjust;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
@@ -96,6 +97,7 @@ public partial class Manager
             xpStartXp = xpStartXp,
             xpGained = xpGained,
             domination = SaveDomination(),
+            heistScore = IsCapHeist ? new[] { HeistScore(0), HeistScore(1) } : null,
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
@@ -135,6 +137,8 @@ public partial class Manager
             State = GameState.Playing;
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
+            if (IsCapHeist && from.heistScore != null && from.heistScore.Length == 2)
+                for (int i = 0; i < 2; i++) HeistScores.Set(i, from.heistScore[i]);
             if (from.teamScoreAdjust != null && from.teamScoreAdjust.Length == 2)
             {
                 TeamScoreAdjust.Set(0, from.teamScoreAdjust[0]);
@@ -182,6 +186,7 @@ public partial class Manager
             Kills = p.kills,
             Deaths = p.deaths,
             Capshots = p.capshots,
+            Assists = p.assists,
             Snatches = p.snatches,
             Denies = p.denies,
             Captures = p.captures,

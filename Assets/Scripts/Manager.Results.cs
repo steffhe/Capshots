@@ -70,7 +70,7 @@ public partial class Manager
         {
             AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—",
                 IsTeamMode && title == "VICTORY" ? UITheme.Success : IsTeamMode && title == "DEFEAT" ? UITheme.DangerText : UITheme.TextColor);
-            int eliminations = !IsCapGrab && !IsGunGame ? local?.kills ?? 0 : Summary.kills;
+            int eliminations = !IsCapGrab && !IsGunGame && !IsObjectiveCapMode ? local?.kills ?? 0 : Summary.kills;
             AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
             AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
             AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");

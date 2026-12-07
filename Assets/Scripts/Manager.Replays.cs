@@ -278,7 +278,8 @@ public partial class Manager
         Color killerColor = killerTeam >= 0 ? TeamColors[killerTeam] : PlayerCap.ColorFor(clip.Killer);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
             killerColor, color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
-            final ? null : (System.Func<float>)DeathReplayRespawnSeconds, InRange ? 0.75f : respawnTime);
+            final ? null : (System.Func<float>)DeathReplayRespawnSeconds, InRange ? 0.75f : respawnTime,
+            final && FinalIsBestPlay ? BestPlayLabel(FinalBestPlayReason) : null);
     }
 
     private float DeathReplayRespawnSeconds() => deathReplayRespawn.RemainingTime(Runner) ?? 0f;

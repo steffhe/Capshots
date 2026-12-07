@@ -98,7 +98,9 @@ public enum MatchMode
     TeamCapGrab = 4,
     // Teams hold capture points A, B and C for score (Manager.Domination.cs)
     Domination = 5,
-    Outbreak = 6
+    Outbreak = 6,
+    GoldenCap = 7,
+    CapHeist = 8
 }
 
 public enum CoopPhase : byte

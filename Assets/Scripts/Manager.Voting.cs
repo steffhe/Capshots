@@ -24,7 +24,7 @@ public partial class Manager
     {
         float replay = HasFinalReplay ? lastKillReplay.FinalLength - lastKillReplay.FinalStart : 0f;
         float awards = AwardCards > 0 ? AwardStage.Duration(AwardCards) + AwardsFadeIn + CutFadeTime : 0f;
-        float finishView = FinalPlayDuration + replay + BannerTime;
+        float finishView = FinalPlayDuration + HighlightDuration + replay + BannerTime;
         FinishViewDeadline = TickTimer.CreateFromSeconds(Runner, finishView);
         float opens = finishView + CutFadeTime + awards + ResultsFadeIn;
         ResultsOpen = TickTimer.CreateFromSeconds(Runner, opens);

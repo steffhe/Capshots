@@ -525,7 +525,7 @@ public partial class Launcher
     private static readonly string[] modeBlurbs =
     {
         "Every drone for itself", "Two teams, most kills", "Shoot off caps, grab them", "Climb the gun ladder", "Teams race for caps",
-        "Hold A, B and C to score",
+        "Hold A, B and C to score", "", "Hold the cap to score", "Steal the opposing cap",
     };
     private Button mapCard;
     private Button[] modeCards;
@@ -628,7 +628,7 @@ public partial class Launcher
         titleText.text = "CREATE MATCH";
 
         WideCaption(anchor, index++, "GAME MODE");
-        RectTransform grid = WideBlock(anchor, "Modes", index++, ModeCardHeight * 2f + 8f);
+        RectTransform grid = WideBlock(anchor, "Modes", index++, ModeCardHeight * 3f + 16f);
         GridLayoutGroup cells = grid.gameObject.AddComponent<GridLayoutGroup>();
         cells.cellSize = new Vector2((CreateWidth - 16f) / 3f, ModeCardHeight);
         cells.spacing = new Vector2(8f, 8f);
@@ -752,7 +752,7 @@ public partial class Launcher
     // Gun Game's hidden score slider are handled by RefreshWinBy.)
     private void RefreshCreateGroups()
     {
-        bool teams = currentmode == (int)MatchMode.TeamDeathmatch || currentmode == (int)MatchMode.TeamCapGrab || currentmode == (int)MatchMode.Domination;
+        bool teams = currentmode == (int)MatchMode.TeamDeathmatch || currentmode == (int)MatchMode.TeamCapGrab || currentmode == (int)MatchMode.Domination || currentmode == (int)MatchMode.CapHeist;
         bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
         if (rulesNote != null)
         {
@@ -762,6 +762,8 @@ public partial class Launcher
                 case MatchMode.CapGrab: rulesNote.text = $"Only lethal capshots drop caps · caps vanish after {Manager.CapLifetime:0} s"; break;
                 case MatchMode.GunGame: rulesNote.text = $"{GunGameRules.KillsPerStep} kills per gun form · then a snatch or shove kill wins · grenades don't count"; break;
                 case MatchMode.TeamCapGrab: rulesNote.text = "Grab enemy caps to score · pick up a teammate's to deny"; break;
+                case MatchMode.GoldenCap: rulesNote.text = "Hold the golden cap to score · eliminate or snatch its carrier"; break;
+                case MatchMode.CapHeist: rulesNote.text = "Steal the enemy cap · your own cap must be home to score"; break;
                 case MatchMode.Domination: rulesNote.text = $"Hold points A, B and C · each scores 1 a second · first to {DominationRules.ScoreToWin}"; break;
                 default: rulesNote.text = "Every drone for itself · each kill scores"; break;
             }
@@ -826,7 +828,7 @@ public partial class Launcher
     private void RefreshModeCards()
     {
         if (modeCards == null) return;
-        for (int i = 0; i < modeCards.Length; i++) UITheme.SetSelected(modeCards[i], i == currentmode);
+        for (int i = 0; i < modeCards.Length; i++) if (modeCards[i] != null) UITheme.SetSelected(modeCards[i], i == currentmode);
     }
 
     // The arena card: the map's name and thumbnail (Resources/MapThumbnails/<build index>)

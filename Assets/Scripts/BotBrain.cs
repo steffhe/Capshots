@@ -245,10 +245,19 @@ public partial class BotBrain : MonoBehaviour
             else
             {
                 moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
+                if (manager.IsGoldenCarrier(player.ActorId))
+                {
+                    Vector3 escape = Flat(position - target.transform.position);
+                    if (CanStep(feet, escape)) moveDirection = escape;
+                }
                 if (manager.IsCapGrab && manager.NearestCap(feet, 7f, out Vector3 cap, player.ActorId) && CanWalkStraight(feet, cap))
                 {
                     // A dropped cap within a few steps, with nothing in the way: onto it, still fighting
                     moveDirection = Flat(cap - position);
+                }
+                else if (manager.TryCapObjectiveGoal(player, out Vector3 objective) && (objective - position).sqrMagnitude < 49f && CanWalkStraight(feet, objective))
+                {
+                    moveDirection = Flat(objective - position);
                 }
                 else if (manager.IsDomination && manager.PointToHold(manager.GetTeam(player.ActorId), position, out Vector3 centre, out float radius))
                 {
@@ -489,6 +498,7 @@ public partial class BotBrain : MonoBehaviour
 
             float distance = Vector3.Distance(eye, p.EyePosition);
             if (p == lastAttacker && hurt) distance *= 0.25f;
+            if (manager.IsCapObjectiveCarrier(p.ActorId)) distance *= 0.45f;
             if (distance < bestDistance)
             {
                 bestDistance = distance;
@@ -823,6 +833,12 @@ public partial class BotBrain : MonoBehaviour
     private void ChooseGoal(float now, Vector3 feet)
     {
         hasGoal = true;
+
+        if (manager.TryCapObjectiveGoal(player, out Vector3 objective))
+        {
+            goal = objective;
+            return;
+        }
 
         // Cap Grab: a cap on the ground nearby is worth more than a fight (an enemy's scores, its own
         // denies it to them)

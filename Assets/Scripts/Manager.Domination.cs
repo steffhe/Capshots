@@ -194,7 +194,20 @@ public partial class Manager
         for (int team = 0; team < 2; team++)
         {
             int add = DominationRules.ScorePerSecond(owners, team);
-            if (add > 0) TeamScores.Set(team, TeamScores[team] + add);
+            if (add > 0)
+            {
+                for (int i = 0; i < points.Count; i++)
+                {
+                    if (owners[i] != team) continue;
+                    Player defender = null;
+                    foreach (Player p in Player.All)
+                        if (p != null && !p.IsDead && GetTeam(p.ActorId) == team && OnPoint(i, p.transform.position))
+                        { defender = p; break; }
+                    RememberObjectiveHighlight(HighlightKind.DominationHold, defender, points[i].position, team);
+                    break;
+                }
+                TeamScores.Set(team, TeamScores[team] + add);
+            }
         }
         ScoreCheck();
     }

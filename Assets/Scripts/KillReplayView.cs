@@ -115,7 +115,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     public static KillReplayView Create(Transform parent, Transform canvas, Camera template, KillReplayClip clip,
         bool final, string killerName, Color killerColor, Color victimColor, bool teamMode, int hat, int face, string playerPrefab,
-        System.Func<float> respawnSeconds, float respawnDuration)
+        System.Func<float> respawnSeconds, float respawnDuration, string highlightLabel = null)
     {
         var view = new GameObject("Kill Replay").AddComponent<KillReplayView>();
         view.transform.SetParent(parent, false);
@@ -142,7 +142,7 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
         view.BuildExtras();
-        view.BuildOverlay(canvas, killerName, killerColor);
+        view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
         view.BuildAimTrack();
         view.startOffset = final ? clip.FinalStart : clip.StartTime;
         view.previousDrawTime = clip.StartTime;
@@ -215,7 +215,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (camera == replayCamera) ShowLive();
     }
 
-    internal void BuildCamera(Camera template)
+    private void BuildCamera(Camera template)
     {
         Transform rig = new GameObject("Replay Camera").transform;
         rig.SetParent(transform, false);
@@ -229,11 +229,7 @@ internal sealed class KillReplayView : MonoBehaviour
             data.antialiasing = source.antialiasing;
         }
 
-        // CopyFrom also copies the template's world pose. Since the plasma camera
-        // moved onto a child rig, that leaves the map overview as a LOCAL offset
-        // unless we explicitly clear it. Ordinary replays inherit the recorded eyes.
         rig.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-
         // Draw over the existing camera, which still owns the audio listener.
         replayCamera.depth += 20f;
         replayCamera.clearFlags = CameraClearFlags.Skybox;
@@ -294,8 +290,13 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private Transform BuildDrone(string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
     {
+        return BuildHighlightDrone(transform, name, color, teamMode, hat, face, out droneBody, out droneHead);
+    }
+
+    internal static Transform BuildHighlightDrone(Transform parent, string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
+    {
         Transform root = new GameObject(name).transform;
-        root.SetParent(transform, false);
+        root.SetParent(parent, false);
         droneBody = Primitive(PrimitiveType.Capsule, "Body", root);
         droneBody.localPosition = new Vector3(0f, -0.34f, 0f);
         droneBody.localScale = new Vector3(1f, 0.61387f, 1f);
@@ -586,7 +587,7 @@ internal sealed class KillReplayView : MonoBehaviour
         beams[index] = beam;
     }
 
-    private void BuildOverlay(Transform canvas, string killerName, Color killerColor)
+    private void BuildOverlay(Transform canvas, string killerName, Color killerColor, string highlightLabel)
     {
         overlay = Bar("Kill Replay", canvas, Color.clear);
         Color bandColor = new Color(0.025f, 0.045f, 0.075f, 0.88f);
@@ -595,7 +596,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color accent = final ? new Color(1f, 0.79f, 0.36f) : new Color(1f, 0.42f, 0.45f);
         Text title = UITheme.NewText("Replay title", top, 21, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(title, UITheme.FontRole.Display);
-        title.text = final ? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
+        title.text = final ? highlightLabel ?? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
         title.rectTransform.offsetMin = new Vector2(44f, 0f);
         Image dot = UITheme.NewImage("Replay indicator", top, accent, 5f);
         Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
@@ -634,7 +635,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(-FeedbackUI.DeathCardWidth / 2f, 70f), new Vector2(FeedbackUI.DeathCardWidth / 2f, 70f + height));
         Text label = FeedbackUI.CardText("Killer label", card, 15, final ? UITheme.Capshot : UITheme.Danger, 16f, 20f, true);
-        label.text = final ? "FINAL KILL BY" : "ELIMINATED BY";
+        label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : "ELIMINATED BY";
         Text name = FeedbackUI.CardText("Killer name", card, 42, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
         name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
@@ -907,8 +908,6 @@ internal sealed class KillReplayView : MonoBehaviour
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
-        // Only a recorded plasma flight may move the camera away from the killer's eyes.
-        // Reset every sample, including before the grenade is released.
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();

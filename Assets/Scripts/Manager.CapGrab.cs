@@ -24,7 +24,7 @@ public partial class Manager
 
     public bool IsCapGrab => mode == MatchMode.CapGrab || mode == MatchMode.TeamCapGrab;
     // What the score counts, for the HUD, scoreboard and results
-    public string ScoreWord => IsCapGrab ? "CAPS" : IsDomination ? "POINTS" : "KILLS";
+    public string ScoreWord => IsGoldenCap ? "SECONDS" : IsCapHeist ? "CAPTURES" : IsCapGrab ? "CAPS" : IsDomination ? "POINTS" : "KILLS";
     // What a player's own score counts (Domination scores teams; players still count kills)
     public string PlayerScoreWord => IsDomination ? "KILLS" : ScoreWord;
 
@@ -149,6 +149,7 @@ public partial class Manager
             int assist = -1, run = 0;
             if (counts && !denied)
             {
+                RememberObjectiveHighlight(HighlightKind.CapCollection, taker, at, IsTeamMode ? GetTeam(taker.ActorId) : -1);
                 ChangeStats(taker.Owner, 1, 0);
                 run = NextCapRun(taker.ActorId);
                 if (capShooters.TryGetValue(id, out PlayerRef shooter) && Stats.TryGet(shooter, out _) &&

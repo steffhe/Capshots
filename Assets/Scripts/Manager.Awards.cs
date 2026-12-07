@@ -14,7 +14,7 @@ public partial class Manager
     // Host only: what each player did this match, beyond kills and deaths
     private struct AwardCount
     {
-        public int capshots, grenadeKills, bestStreak, paybacks, bestMultiKill;
+        public int capshots, grenadeKills, bestStreak, paybacks, bestMultiKill, eliminations;
         public bool firstBlood;
     }
     private readonly Dictionary<PlayerRef, AwardCount> awardCounts = new Dictionary<PlayerRef, AwardCount>();
@@ -29,6 +29,7 @@ public partial class Manager
     {
         if (!killer.IsRealPlayer || killer == victim) return;
         awardCounts.TryGetValue(killer, out AwardCount count);
+        count.eliminations++;
         if (headshot) count.capshots++;
         if (payback) count.paybacks++;
         if (firstBlood) count.firstBlood = true;
@@ -49,7 +50,7 @@ public partial class Manager
             {
                 actor = entry.Key.PlayerId,
                 name = entry.Value.Username.ToString(),
-                kills = entry.Value.Kills,
+                kills = IsObjectiveCapMode ? count.eliminations : entry.Value.Kills,
                 deaths = entry.Value.Deaths,
                 capshots = IsCoop ? entry.Value.Capshots : count.capshots,
                 grenadeKills = count.grenadeKills,
