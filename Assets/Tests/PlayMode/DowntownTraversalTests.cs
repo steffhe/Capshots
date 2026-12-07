@@ -31,7 +31,7 @@ public class DowntownTraversalTests
                 var obj=new GameObject("Layout collider");
                 obj.transform.SetParent(root.transform,false);
                 obj.transform.localPosition=box.center;
-                obj.transform.localRotation=Quaternion.Euler(0f,box.yaw,0f);
+                obj.transform.localRotation=box.Rotation;
                 obj.AddComponent<BoxCollider>().size=box.size;
             }
             // The actual scene supplies the ground plane; the generated layout supplies sidewalks.
@@ -64,7 +64,7 @@ public class DowntownTraversalTests
         var sources=new List<NavMeshBuildSource>();
         foreach(var box in RouteBoxes(Layout))
             sources.Add(new NavMeshBuildSource { shape=NavMeshBuildSourceShape.Box, size=box.size, area=0,
-                transform=Matrix4x4.TRS(box.center+Offset,Quaternion.Euler(0f,box.yaw,0f),Vector3.one) });
+                transform=Matrix4x4.TRS(box.center+Offset,box.Rotation,Vector3.one) });
         sources.Add(new NavMeshBuildSource{shape=NavMeshBuildSourceShape.Box,size=new Vector3(27f,.5f,38f),area=0,
             transform=Matrix4x4.Translate(new Vector3(-19.5f,-.25f,7f)+Offset)});
         var settings=NavMesh.GetSettingsByID(0);
