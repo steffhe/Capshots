@@ -59,6 +59,25 @@ public partial class Manager
             LaneBlock("Firing line guide", new Vector3(side * 4.7f, 0.012f, 9), new Vector3(0.05f, 0.012f, 18), chalk);
         }
         LaneBlock("Firing line", new Vector3(0, 0.012f, 0), new Vector3(9.45f, 0.012f, 0.14f), amber);
+        Color cyan = new Color(0.44f, 0.80f, 1f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float z = 1.5f + i * 5f;
+                LaneBlock("Equipment panel", new Vector3(side * 5.71f, 2.45f, z), new Vector3(0.06f, 1.1f, 1.8f), steel);
+                LaneBlock("Equipment plate", new Vector3(side * 5.66f, 2.45f, z), new Vector3(0.03f, 0.82f, 1.5f), enamel);
+                for (int row = 0; row < 3; row++)
+                    LaneBlock("Panel vent", new Vector3(side * 5.63f, 2.22f + row * 0.13f, z - 0.18f), new Vector3(0.02f, 0.035f, 0.85f), steel);
+                LaneBlock("Panel status", new Vector3(side * 5.62f, 2.7f, z + 0.48f), new Vector3(0.02f, 0.09f, 0.12f), cyan, lit: true);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Transform stripe = LaneBlock("Firing line chevron", new Vector3(side * (3.3f + i * 0.32f), 0.022f, -0.38f), new Vector3(0.11f, 0.012f, 0.5f), cyan);
+                stripe.localRotation = Quaternion.Euler(0f, side * 35f, 0f);
+            }
+        }
+        LaneSign("Laboratory ID", new Vector3(0, 5.55f, 21.39f), new Vector2(820, 80), 0.008f, 52).text = "CAPSHOTS  /  WEAPON SYSTEMS LAB";
 
         BuildStationCeiling(steel);
 
