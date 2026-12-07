@@ -66,6 +66,10 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 | 5 | Domination | Teams hold capture points A, B and C. See below |
 | 6 | Outbreak | Solo/offline or 1–4 online survivors on Containment 09, Test Site 07 or Office; ten waves (twenty on Containment 09) or Endless; Casual, Normal, Hard or Nightmare, with wave modifiers |
 
+### PvP: Cap Grab rewards
+
+Cap pickups are resolved by the host from the simulation-time flight path, selecting the closest eligible living drone with an unobstructed line to the cap. Aerial enemy-cap catches award 25 bonus XP; collecting a cap dropped by another eligible shooter awards that shooter 25 assist XP (no match points). In Team Cap Grab only the collector's teammate can earn that assist. Collect multiple dropped enemy caps within eight seconds without dying for a cap streak callout. Bots prefer enemy caps but still recover nearby friendly caps. A kill-limit-winning pickup prefers the originating capshot replay when available; the collection itself is not yet replayed. Active cap metadata remains transient on host migration, like the existing pickups.
+
 ### Containment 09: Mission & Environment Revision
 
 Reactor defense begins at the console during preparation, as a standalone assault. It does not increment the numbered wave or award a numbered-wave Facility Fund grant. Its bounded reinforcement budget, coolant faults and watchdog remain; after success or timeout the squad clears remaining enemies and returns to preparation. A stalled assault can time out even when the squad abandons the area.

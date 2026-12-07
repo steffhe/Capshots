@@ -1690,9 +1690,10 @@ public class Player : NetworkBehaviour, IDamageTarget
             // A snatched cap goes to the snatcher's hand: it leaves the body as the hand reaches it
             bool snatched = death.weaponName == Manager.SnatchWeaponName;
             manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops, snatched && !capDrops);
+            int droppedCap = 0;
             if (capDrops)
             {
-                Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap);
+                Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap);
                 death.replay?.SetCapLanding(landing);
             }
             // Capture after the killing tick so a trade includes the victim’s return shot.
@@ -1700,6 +1701,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             // Other drones the killer hit or killed just before, then this one for later replays
             if (death.replay != null) manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
             manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush);
+            manager.RememberCapReplay(droppedCap, death.replay);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }
 
