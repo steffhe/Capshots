@@ -144,21 +144,7 @@ public class ShotEffects : MonoBehaviour
             int i = fx.nextSpark;
             fx.nextSpark = (i + 1) % MaxSparks;
 
-            Transform spark = fx.sparks[i];
-            if (spark == null)
-            {
-                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                DestroyImmediate(go.GetComponent<Collider>());
-                go.name = "Impact Spark";
-                go.transform.SetParent(fx.transform, false);
-                Renderer renderer = go.GetComponent<Renderer>();
-                renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                spark = go.transform;
-                fx.sparks[i] = spark;
-                fx.sparkRenderers[i] = renderer;
-            }
+            Transform spark = fx.EnsureSpark(i);
 
             Color c = n % 3 == 0 ? tint : HotWhite;
             if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
@@ -182,6 +168,71 @@ public class ShotEffects : MonoBehaviour
         }
     }
 
+    // Allocate only missing inactive slots. Never reset a live effect or consume the ring indices.
+    private Transform EnsureSpark(int i)
+    {
+        Transform spark = sparks[i];
+        if (spark == null)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            DestroyImmediate(go.GetComponent<Collider>());
+            go.name = "Impact Spark";
+            go.transform.SetParent(transform, false);
+            Renderer renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            spark = go.transform;
+            sparks[i] = spark;
+            sparkRenderers[i] = renderer;
+            go.SetActive(false);
+        }
+        return spark;
+    }
+
+    internal static System.Collections.IEnumerator Prewarm(GameObject markPrefab)
+    {
+        ShotEffects fx = Instance;
+        int sparkTarget = Application.isMobilePlatform ? 64 : 120;
+        int markTarget = Application.isMobilePlatform ? 24 : 48;
+        int beamTarget = Application.isMobilePlatform ? 16 : 32;
+        for (int i = 0; i < sparkTarget; i++)
+        {
+            if (fx == null) yield break;
+            using (new Unity.Profiling.ProfilerMarker("Capshots.Pool.Spark").Auto()) fx.EnsureSpark(i);
+            if ((i & 3) == 3) yield return null;
+        }
+        for (int i = 0; markPrefab != null && i < markTarget; i++)
+        {
+            if (fx == null) yield break;
+            if (fx.marks[i] == null)
+            {
+                GameObject mark = Instantiate(markPrefab, fx.transform);
+                mark.SetActive(false);
+                fx.marks[i] = mark;
+            }
+            if ((i & 3) == 3) yield return null;
+        }
+        for (int i = 0; i < beamTarget; i++)
+        {
+            if (fx == null) yield break;
+            // The pool can be used while warming (late joins); only add idle capacity.
+            if (fx.freeBeams.Count >= beamTarget) yield break;
+            BeamFade beam = fx.CreateBeam();
+            beam.gameObject.SetActive(false);
+            fx.freeBeams.Push(beam);
+            if ((i & 3) == 3) yield return null;
+        }
+    }
+
+    private BeamFade CreateBeam()
+    {
+        GameObject beamObject = new GameObject("Laser");
+        beamObject.transform.SetParent(transform, false);
+        beamObject.AddComponent<LineRenderer>();
+        return beamObject.AddComponent<BeamFade>();
+    }
+
     // A laser beam set up like template, on the given layer, ready for its positions and colour.
     // Call Begin on it to start the fade; it comes back here when it's done.
     public static BeamFade Beam(LineRenderer template, int layer)
@@ -193,10 +244,7 @@ public class ShotEffects : MonoBehaviour
         while (beam == null && fx.freeBeams.Count > 0) beam = fx.freeBeams.Pop();
         if (beam == null)
         {
-            GameObject beamObject = new GameObject("Laser");
-            beamObject.transform.SetParent(fx.transform, false);
-            beamObject.AddComponent<LineRenderer>();
-            beam = beamObject.AddComponent<BeamFade>();
+            beam = fx.CreateBeam();
         }
 
         beam.gameObject.layer = layer;

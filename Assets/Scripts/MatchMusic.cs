@@ -23,6 +23,20 @@ public class MatchMusic : MonoBehaviour
     private float currentFade, previousFade, leaveFade = 1f;
     private float currentLevel, previousLevel;
 
+    // Build the shared endgame tracks under the startup/loading budget, without creating
+    // scene-local audio sources or changing the selected track.
+    internal static IEnumerator PrewarmShared()
+    {
+        if (victory == null)
+        {
+            VictoryMusic maker = new VictoryMusic();
+            IEnumerator steps = maker.Build();
+            while (steps.MoveNext()) yield return null;
+            victory = maker.Clip;
+        }
+        if (tension == null && !buildingTension) yield return BuildTension();
+    }
+
     // Starts making the clips, so they're ready when wanted
     public static void Prepare()
     {

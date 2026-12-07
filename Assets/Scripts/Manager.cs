@@ -126,7 +126,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         ResetIdleKick();
         MenuAudio.Create(playMusic: false);
         // The match's sound effects, made one a frame now rather than on first use mid-fight
-        StartCoroutine(GameSfx.Prewarm());
+        GamePrewarmer.Begin();
+        // Scene-local effect objects cannot be kept across map changes.
+        StartCoroutine(GamePrewarmer.PrepareMapEffects());
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
         if (mapcam != null && !InRange)

@@ -454,10 +454,13 @@ public class PlayerSounds : MonoBehaviour
 
     #region Synthesized clips
 
+    internal static void Prewarm() => BuildClips();
+
     private static void BuildClips()
     {
         if (hoverClip != null) return;
 
+        using var profile = new Unity.Profiling.ProfilerMarker("Capshots.PlayerSounds.BuildClips").Auto();
         hoverClip = MakeHoverLoop();
 
         // Landing: the hover field cushions the drop, a soft puff of air with a low whomp

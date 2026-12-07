@@ -297,6 +297,12 @@ public class CapshotBurst : MonoBehaviour
 
     // A cork-like pop (a fast downward pitch sweep with a click) followed by a short shimmering "ting",
     // synthesized once so no audio file is needed
+    internal static void Prewarm()
+    {
+        StarMesh();
+        PopClip();
+    }
+
     private static AudioClip PopClip()
     {
         if (popClip != null) return popClip;

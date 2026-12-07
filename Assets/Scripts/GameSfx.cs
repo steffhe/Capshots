@@ -180,14 +180,18 @@ public static class GameSfx
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
             () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
+            () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy,
+            () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
         };
         foreach (System.Func<AudioClip> make in all)
         {
-            make();
+            using (new Unity.Profiling.ProfilerMarker("Capshots.GameSfx.PrewarmClip").Auto()) make();
             yield return null;
         }
     }
 
+    private static readonly float[] GoChord = { 440f, 554.37f, 659.25f, 880f };
+    private static readonly float[] AwardChord = { 783.99f, 987.77f, 1174.7f, 1568f };
     private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, leadTaken, leadLost, alert;
     private static AudioClip respawn, shieldDown, slide, aimIn, aimOut, scopeIn, scopeOut, dryFire, heartbeat;
     private static AudioClip impactHard, impactSoft, whiz;
@@ -212,7 +216,7 @@ public static class GameSfx
         if (t > chordAt)
         {
             float c = t - chordAt;
-            foreach (float f0 in new[] { 440f, 554.37f, 659.25f, 880f }) chord += Buzz(c, f0, 0.3f);
+            foreach (float f0 in GoChord) chord += Buzz(c, f0, 0.3f);
             chord *= 0.25f * Mathf.Clamp01(c / 0.015f) * Decay(c, 3.2f);
         }
         float thump = Tone(t - chordAt, 65f) * (t > chordAt ? Decay(t - chordAt, 18f) : 0f);
@@ -422,7 +426,7 @@ public static class GameSfx
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {
         float v = 0f;
-        foreach (float f0 in new[] { 783.99f, 987.77f, 1174.7f, 1568f }) v += (Tone(t, f0) + Tone(t, f0 * 2.76f) * 0.15f) * 0.25f;
+        foreach (float f0 in AwardChord) v += (Tone(t, f0) + Tone(t, f0 * 2.76f) * 0.15f) * 0.25f;
         v *= Mathf.Clamp01(t / 0.006f) * Decay(t, 4f);
         int ping = Mathf.FloorToInt(t / 0.06f);
         if (ping < 4)
