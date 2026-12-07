@@ -318,6 +318,9 @@ def abandoned_cap(x, z, yaw, colour="hazard", y=0.0):
     L.box(colour, -0.13, 0.13, 0, 0.025, 0.08, 0.3)
 
 
+WALL_GAP = 0.05  # scratched_warning's callers place the panel's back this far off the wall
+
+
 def scratched_warning(x, z, yaw, y=2.4, text="QUARANTINE  -  DO NOT OPEN", lit="glow_red", width=2.8, colour=None):
     """A warning panel clawed at: three stepped scratches gouged across it and the wall below"""
     warning_panel(x, z, yaw, y, text, lit, width, colour)
@@ -327,7 +330,13 @@ def scratched_warning(x, z, yaw, y=2.4, text="QUARANTINE  -  DO NOT OPEN", lit="
         for i in range(6):
             yy = 0.75 - 0.24 * i
             lx = u + 0.11 * i
-            L.box("scorch", lx - 0.08, lx + 0.08, yy - 0.13, yy, 0.1, 0.115)
+            if yy - 0.13 >= 0.08:
+                # Gouged into the panel's glass face
+                L.box("scorch", lx - 0.08, lx + 0.08, yy - 0.13, yy, 0.08, 0.095)
+            else:
+                # Below the panel: on the wall itself (callers stand the panel WALL_GAP off it)
+                top = min(yy, -0.01)
+                L.box("scorch", lx - 0.08, lx + 0.08, top - 0.13, top, -WALL_GAP, -WALL_GAP + 0.015)
 
 
 def floating_debris(cx, cz, y, radius, count=9, power="always", speed=0.012, seed=0, material="steel"):
@@ -453,7 +462,7 @@ def bay(x, z, yaw, kind, door, y=0.0, label=None):
         for s in (-1, 1):
             for k in range(6):
                 L.box("hazard" if k % 2 == 0 else "trim", s * w, s * (w + 0.5), 0.4 + k * 0.5, 0.9 + k * 0.5, d, d + 0.03)
-        L.glow("glow_warm", -0.4, 0.4, 3.45, 3.55, d - 0.52, d - 0.5)
+        L.glow("glow_warm", -0.4, 0.4, 3.5, 3.6, d - 0.52, d - 0.5)  # under the header
     elif kind == "dock":
         L.box("frame", -w, w, 2.9, 3.05, 0.1, 1.1)
         L.box("steel", -0.08, 0.08, 2.6, 2.9, 0.5, 0.7)

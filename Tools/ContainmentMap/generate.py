@@ -18,7 +18,9 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "MapPalette"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "MapCheck"))
 sys.path.insert(0, HERE)
+import mapgeom  # noqa: E402
 import palette as P  # noqa: E402
 import kit  # noqa: E402
 import facility  # noqa: E402
@@ -183,10 +185,32 @@ PREVIEW_SKIP = ("glow_", "pulse_", "station_")
 def layout():
     facility.layout(DOORS)
     zones()
+    clean_geometry()
     validate.HALF = facility.X_HALF
     validate.X_HALF = facility.X_HALF
     validate.Z_HALF = facility.Z_HALF
     validate.MAX_HEIGHT = facility.WALL_HEIGHT + 8.5
+
+
+def clean_geometry():
+    """Tools/MapCheck: drops duplicate and buried boxes and pushes coplanar faces (z-fighting)
+    apart, so the layout code can place trims and panels flush without flicker."""
+    looks = {name: m for name, m in MATERIALS.items()}
+    shapes = []
+    for i, b in enumerate(kit.boxes):
+        kind = MATERIALS[b.material][7] if b.material in MATERIALS else "none"
+        flags = "o" if b.material == "-" else ("" if b.collider else "n") or "-"
+        shapes.append(mapgeom.Box(b.material, (b.cx, b.cy, b.cz), (b.sx, b.sy, b.sz), b.yaw, b.collider,
+                                  b.material != "-", kind, flags, "b", i))
+    fixed = mapgeom.resolve(shapes, looks, nudge=0.009)  # survives f()'s 3 decimals
+    out = []
+    for g, b in zip(shapes, kit.boxes):
+        if g.removed:
+            continue
+        nb = kit.Box(g.mat, g.c[0], g.c[1], g.c[2], g.s[0], g.s[1], g.s[2], b.collider, b.shadows, g.yaw)
+        out.append(nb)
+    kit.boxes[:] = out
+    print("Geometry: %s" % (", ".join("%s %d" % kv for kv in sorted(fixed.items())) or "clean"))
 
 
 # ---------------------------------------------------------------- preview

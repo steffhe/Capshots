@@ -2,7 +2,7 @@
 
 Containment 09 is the dedicated Outbreak map: a lunar survival facility rebuilt as a 140 × 120 m
 greybox on three levels (ground y=0, Hub balconies y=5, underground y=-4) in the resized Containment
-scene. Each area has its own room shape and palette (`generate.py` `AREAS`). It keeps the Moon look (`MapLook`, `MoonSurface`) and
+scene. Each area has its own room shape and palette (`generate.py` `AREAS`). Before validating and writing, `generate.py` runs [Tools/MapCheck](../MapCheck/README.md) over the boxes, so flush trims and panels are pushed apart instead of flickering. It keeps the Moon look (`MapLook`, `MoonSurface`) and
 uses the existing host-authoritative Outbreak doors and Reactor objective.
 
 ![Top-down: squad spawns blue, infected spawns orange (dark: behind a door), Workshop mint, boss pad pink](preview.png)

@@ -1,10 +1,14 @@
-name: Containment Map Validation
+name: Map Geometry Validation
 on:
   pull_request:
     paths:
       - 'Tools/ContainmentMap/**'
       - 'Tools/MapPalette/**'
+      - 'Tools/MapCheck/**'
+      - 'Tools/PrototypeMap/**'
       - 'Assets/Resources/Maps/Containment 09.txt'
+      - 'Assets/Resources/Maps/Downtown.txt'
+      - 'Assets/Resources/Maps/Prototype.txt'
       - '.github/workflows/containment-map.yml'
   workflow_dispatch:
 
@@ -19,8 +23,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate and validate navigation, interaction clearance and progression
         run: python3 Tools/ContainmentMap/generate.py --preview
+      - name: Regenerate the Prototype map
+        run: python3 Tools/PrototypeMap/generate.py
       - name: Check committed generated geometry
-        run: git diff --exit-code -- 'Assets/Resources/Maps/Containment 09.txt'
+        run: git diff --exit-code -- 'Assets/Resources/Maps/Containment 09.txt' 'Assets/Resources/Maps/Prototype.txt'
+      - name: No flickering, buried or duplicate boxes
+        run: python3 Tools/MapCheck/mapgeom.py Assets/Resources/Maps/Downtown.txt Assets/Resources/Maps/Prototype.txt 'Assets/Resources/Maps/Containment 09.txt' --strict
       - name: Upload generated layout preview
         uses: actions/upload-artifact@v4
         with:

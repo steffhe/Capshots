@@ -415,7 +415,10 @@ def _tunnel(x0, x1, z0, z1, close=("s", "n")):
     deco("hazard", x1 - 0.2, x1, LOWER + 0.003, LOWER + 0.015, z0, z1)
     z = z0 + 3
     while z < z1 - 1:
-        glow("glow_white", (x0 + x1) / 2 - 0.5, (x0 + x1) / 2 + 0.5, -1.06, -1.0, z - 0.15, z + 0.15)
+        # Ceiling lights hang from the slab, so none over a stairwell's opening
+        under_slab = not any(hx0 <= (x0 + x1) / 2 <= hx1 and hz0 - 0.15 <= z <= hz1 + 0.15 for hx0, hx1, hz0, hz1 in HOLES)
+        if under_slab:
+            glow("glow_white", (x0 + x1) / 2 - 0.5, (x0 + x1) / 2 + 0.5, -1.06, -1.0, z - 0.15, z + 0.15)
         deco("frame", x0, x1, -1.25, -1.0, z + 1.4, z + 1.6)
         z += 4
 
@@ -465,17 +468,28 @@ def _breach():
     top = 7.0
     for x, z, sx, sz, yaw, drop in ((-4.6, -46.9, 3.0, 1.6, 14, 0.25), (2.2, -47.0, 2.6, 1.4, -22, 0.4),
                                     (5.6, -50.2, 1.3, 3.2, 8, 0.3), (-5.5, -53.8, 1.5, 2.4, -30, 0.55),
-                                    (0.8, -55.1, 3.4, 1.2, 18, 0.35), (-1.8, -47.2, 1.2, 1.0, 40, 0.7)):
+                                    (0.8, -55.1, 3.4, 1.2, 18, 0.35), (-1.8, -46.8, 1.2, 1.0, 40, 0.7)):
         obox("ceiling", x, top - drop, z, sx, 0.2, sz, yaw, False, True)
         obox("scorch", x, top - drop - 0.11, z, sx * 0.9, 0.02, sz * 0.9, yaw)
+        # Each plate hangs by straps from the corners still under the roof (boxes can't tilt, so a
+        # plate with nothing holding it would just float)
+        r = math.radians(yaw)
+        for a in (-1, 1):
+            for b in (-1, 1):
+                lx, lz = a * (sx / 2 - 0.15), b * (sz / 2 - 0.15)
+                cx, cz = x + lx * math.cos(r) + lz * math.sin(r), z - lx * math.sin(r) + lz * math.cos(r)
+                if not (x0 - 0.05 < cx < x1 + 0.05 and z0 - 0.05 < cz < z1 + 0.05):
+                    deco("trim", cx - 0.03, cx + 0.03, top - drop + 0.1, top, cz - 0.03, cz + 0.03)
     for a0, a1, b0, b1 in ((x0 - 1.0, x1 + 1.0, z0 - 1.0, z0), (x0 - 1.0, x1 + 1.0, z1, z1 + 1.0),
                            (x0 - 1.0, x0, z0, z1), (x1, x1 + 1.0, z0, z1)):
         deco("scorch", a0, a1, top - 0.03, top - 0.01, b0, b1)
     # The beam across the hole, snapped: two stubs hanging at angles
     for x, z, yaw in ((-6.8, -51, 0), (6.8, -51, 0)):
         obox("frame", x, top - 0.3, z, 1.8, 0.45, 0.3, yaw, False, True)
-    obox("frame", -4.9, top - 0.9, -51.2, 2.4, 0.4, 0.3, 25, False, True)
-    obox("frame", 5.1, top - 1.2, -50.7, 2.0, 0.4, 0.3, -35, False, True)
+    # The snapped halves hang straight down from the stubs' broken ends (boxes can't tilt, and
+    # loose horizontal pieces read as floating)
+    obox("frame", -5.75, top - 0.075 - 1.1, -51, 0.3, 2.2, 0.45, 12, False, True)
+    obox("frame", 5.75, top - 0.075 - 0.85, -51, 0.3, 1.7, 0.45, -18, False, True)
     for x, z, length in ((-5.2, -48.0, 2.4), (-3.0, -54.6, 1.6), (4.6, -54.2, 2.8), (5.4, -47.8, 1.2), (0.5, -46.9, 2.0)):
         deco("trim", x - 0.03, x + 0.03, top - length, top, z - 0.03, z + 0.03)
         glow("glow_warm", x - 0.06, x + 0.06, top - length - 0.08, top - length, z - 0.06, z + 0.06)

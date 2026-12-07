@@ -363,6 +363,27 @@ def layout():
         ("station_6", 12.72, 2.76, 12, 0.26, 0.045, 1.1, 0),
     ):
         kit.obox(material, x, y, z, w, h, d, yaw)
+    # The cabinets' bodies: between the two posts, up to the canopy, their faces 0.41 m in front of
+    # the posts' centre line, where the vents, scratches and kick plates are mounted (without a
+    # body those hung in the air in front of an empty frame)
+    for (ax, az), (bx, bz), (fx, fz) in (((-30.73, -41.03), (-32.27, -41.03), (0, -1)),
+                                         ((-46.97, -52.23), (-46.97, -53.77), (1, 0)),
+                                         ((32.27, -41.03), (30.73, -41.03), (0, -1)),
+                                         ((-16.77, -16.23), (-16.77, -17.77), (1, 0)),
+                                         ((43.73, -58.97), (45.27, -58.97), (0, 1)),
+                                         ((-31.03, -3.77), (-31.03, -2.23), (-1, 0))):
+        span = abs(ax - bx) + abs(az - bz) - 0.15         # between the posts' inner faces
+        back, front = -0.345, 0.41                       # along the facing, from the posts' centre line
+        mid = (back + front) / 2
+        cx, cz = (ax + bx) / 2 + fx * mid, (az + bz) / 2 + fz * mid
+        depth = front - back
+        w, d = (span, depth) if fz else (depth, span)
+        kit.obox("steel_cool", cx, 1.19, cz, w, 2.38, d, 0, False, True)
+        # Solid, posts included, so drones stop at the cabinet instead of passing into it
+        kit.obox("-", cx, 1.19, cz, w + 0.3 if fz else w, 2.38, d if fz else d + 0.3, 0, True)
+        # A dark display above the scratches, proud of the face
+        sx, sz = (ax + bx) / 2 + fx * (front + 0.0075), (az + bz) / 2 + fz * (front + 0.0075)
+        kit.obox("dark_glass", sx, 1.95, sz, 0.9 if fz else 0.015, 0.4, 0.015 if fz else 0.9, 0, False, True)
 
     # Mission hardware: distinct instrument silhouettes
     for material, x, y, z, w, h, d, yaw in (
@@ -378,7 +399,7 @@ def layout():
         ("labs_glow", -42, 1.67, 2.71, 0.12, 0.045, 0.2, 0),
         ("dark_glass", -41.75, 1.53, 2.71, 0.17, 0.3, 0.3, 0),
         ("labs_glow", -41.75, 1.67, 2.71, 0.12, 0.045, 0.2, 0),
-        ("steel", -42, 1.79, 2.71, 0.9, 0.12, 0.42, 0),
+        ("steel", -42, 1.752, 2.71, 0.9, 0.12, 0.42, 0),
         ("frame", 55, 0.17, -4.35, 1.27, 0.16, 0.64, 0),
         ("steel", 54.49, 0.68, -4.35, 0.11, 0.86, 0.6, 0),
         ("reactor_accent", 54.49, 0.74, -4.67, 0.055, 0.47, 0.04, 0),
