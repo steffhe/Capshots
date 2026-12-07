@@ -208,7 +208,7 @@ public static class MapLook
         if (p.launchSite) LaunchSite.Build(scene, LaunchSite.TestSitePad, 0f, true, false);
         // (on the outskirts' ground, not a patch of its own)
         if (p.distantRocket) LaunchSite.Build(scene, LaunchSite.DowntownPad, 90f, false, false);
-        if (p.distantRocket) TownOutskirts.Build(scene);
+        if (p.distantRocket) { TownOutskirts.Build(scene); DowntownDistrict.Build(scene); }
     }
 
     private static Light FindSun(Scene scene)

@@ -166,8 +166,8 @@ public class OfficeMapTests
     {
         var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
         Assert.Greater(map.boxes.Count, 500);
-        Assert.AreEqual(6, map.signs.Count);
-        Assert.AreEqual(72, map.panes.Count);
+        Assert.AreEqual(12, map.signs.Count);
+        Assert.AreEqual(90, map.panes.Count);
         Assert.LessOrEqual(map.panes.Count, OfficeMapData.MaxPanes);
         Assert.IsTrue(map.panes.All(p => Mathf.Min(p.size.x, p.size.z) < 0.1f));
         var positions = new Vector2[] {
@@ -185,6 +185,36 @@ public class OfficeMapTests
             Assert.IsFalse(map.panes.Any(b => b.Bounds.Intersects(body)), "Glass at spawn: " + p);
         }
         StringAssert.DoesNotContain("sptp_", File.ReadAllText("Assets/Scenes/Downtown.unity"));
+    }
+
+    [Test]
+    public void Downtown_ParkAndVerticalRoutesExist()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        Assert.IsTrue(map.materials.Any(m => m.name == "parkgrass" && m.texture == "grass"));
+        Assert.IsTrue(map.signs.Any(s => s.text == "ORBIT OBSERVATION"));
+        Assert.IsTrue(map.boxes.Any(b => b.collider && Mathf.Abs(b.center.y + b.size.y * .5f - 3.12f) < .01f && b.size.x > 5f && b.size.z > 8f));
+        Assert.IsTrue(map.boxes.Any(b => b.collider && Mathf.Abs(b.center.y + b.size.y * .5f - 6.12f) < .01f && b.size.x > 5f && b.size.z > 8f));
+        foreach (float x in new[] { -27.7f, -11.25f })
+        {
+            var stairs = map.boxes.Where(b => b.collider && Mathf.Abs(b.center.x - x) < .01f && Mathf.Abs(b.size.z - .705f) < .01f).OrderBy(b => b.center.y).ToArray();
+            Assert.AreEqual(16, stairs.Length);
+            for (int k = 1; k < stairs.Length; k++) Assert.LessOrEqual(stairs[k].center.y - stairs[k - 1].center.y, .3f);
+        }
+    }
+
+    [Test]
+    public void Downtown_ConnectedUpperRoutesHaveClearDoorways()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        foreach (var doorway in new[] { new Vector3(-19.5f,4.8f,7.65f), new Vector3(-19.5f,4.2f,13.08f) })
+        {
+            var body=new Bounds(doorway,new Vector3(.9f,1.8f,.4f));
+            Assert.IsFalse(map.boxes.Any(b=>b.collider && b.Bounds.Intersects(body)));
+            Assert.IsFalse(map.panes.Any(b=>b.Bounds.Intersects(body)));
+        }
+        Assert.IsTrue(map.signs.Any(s=>s.text=="TRANSIT TERRACE"));
+        Assert.IsTrue(map.signs.Any(s=>s.text=="SKY WALK"));
     }
 
     [Test]
