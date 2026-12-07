@@ -66,6 +66,18 @@ public static class DowntownDistrict
                     ColorBatch(steel).Cylinder(at+Vector3.right*side*.17f,Vector3.right,.19f,.05f,10);
                 }
 
+        // Cargo vehicle hardware: contrasting headlamps, tail lights and inset side handles.
+        Color lamp=new Color(.87f,.90f,.93f), brake=new Color(.75f,.20f,.16f);
+        foreach(var van in new[] {new Vector3(-8.6f,0f,-7.5f),new Vector3(7.8f,0f,60.3f)})
+        {
+            foreach(float side in new[]{-1f,1f})
+            {
+                ColorBatch(dark).Cylinder(van+new Vector3(side*1.18f,1.15f,.40f),Vector3.right,.065f,.055f,8);
+                ColorBatch(lamp).Cylinder(van+new Vector3(side*.73f,.80f,1.83f),Vector3.forward,.15f,.055f,10);
+                ColorBatch(brake).Cylinder(van+new Vector3(side*.81f,.91f,-1.83f),Vector3.forward,.12f,.05f,10);
+            }
+        }
+
         // U-shaped bicycle parking rails near the café and curved rooftop antenna dishes.
         foreach(float z in new[]{34.8f,35.7f,36.6f})
         {

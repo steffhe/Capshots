@@ -121,6 +121,7 @@ public sealed class LunarOutpost : SetDressing
                     {
                         float z = center + panel * 2.65f;
                         Box(new Vector3(x + face * 0.016f, 2.05f, z), new Vector3(0.032f, 3.15f, 0.07f), Frame);
+                        if (panel % 2 == 0) ServicePanel(x, z + 0.75f, face);
                     }
                     Box(new Vector3(x + face * 0.03f, 3.3f, center + 1.32f), new Vector3(0.045f, 0.74f, 2.35f), Ink);
                     Sign(center == 0f ? "LAB 02" : "SERVICE", new Vector3(x + face * 0.062f, 3.3f, center + 1.32f),
@@ -142,6 +143,13 @@ public sealed class LunarOutpost : SetDressing
                 Box(new Vector3(x, 2.4f, zWall - side * 0.04f), new Vector3(2.8f, 3.1f, 0.025f), Hull);
                 Box(new Vector3(x, 2.4f, zWall - side * 0.06f), new Vector3(0.08f, 3.1f, 0.018f), Ink);
                 Box(new Vector3(x, 3.6f, zWall - side * 0.065f), new Vector3(1.3f, 0.30f, 0.025f), Glass);
+                for (int edge = -1; edge <= 1; edge += 2)
+                {
+                    Box(new Vector3(x + edge * 1.48f, 2.4f, zWall - side * 0.073f), new Vector3(0.09f, 3.1f, 0.028f), Ink);
+                    Box(new Vector3(x + edge * 1.22f, 3.85f, zWall - side * 0.082f), new Vector3(0.12f, 0.11f, 0.026f), Lamp, true);
+                }
+                Box(new Vector3(x + 1.05f, 1.8f, zWall - side * 0.085f), new Vector3(0.20f, 0.38f, 0.035f), Ink);
+                Box(new Vector3(x + 1.05f, 1.89f, zWall - side * 0.105f), new Vector3(0.11f, 0.11f, 0.01f), Lamp, true);
             }
             Box(new Vector3(0f, 4.7f, zWall - side * 0.045f), new Vector3(11f, 1.0f, 0.08f), Ink);
             Sign(side < 0 ? "HABITAT 01" : "HABITAT 02", new Vector3(0f, 4.7f, zWall - side * 0.095f),
@@ -158,6 +166,16 @@ public sealed class LunarOutpost : SetDressing
             Sign("CONTROL", new Vector3(side * 6.058f, 3.88f, 0f), side > 0 ? -90f : 90f, 4.3f, 0.5f, PaintWhite);
         }
         Flush("Arena Details");
+    }
+
+    // Reusable low-profile equipment panel; uses the same wall-detail mesh batches.
+    private void ServicePanel(float x, float z, int face)
+    {
+        Box(new Vector3(x + face * 0.027f, 1.05f, z), new Vector3(0.048f, 0.56f, 1.05f), Ink);
+        Box(new Vector3(x + face * 0.055f, 1.05f, z), new Vector3(0.012f, 0.42f, 0.88f), Frame);
+        for (int row = 0; row < 3; row++)
+            Box(new Vector3(x + face * 0.064f, 0.93f + row * 0.11f, z - 0.09f), new Vector3(0.014f, 0.025f, 0.52f), Ink);
+        Box(new Vector3(x + face * 0.066f, 1.14f, z + 0.30f), new Vector3(0.015f, 0.055f, 0.07f), Lamp, true);
     }
 
     // Two mirrored habitat complexes: tall enough to be seen beyond the existing 6 m wall.

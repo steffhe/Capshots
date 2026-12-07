@@ -104,6 +104,7 @@ public class OfficeMap : MonoBehaviour
             frost = MaterialNamed(data, built, "frost");
         }
 
+        SetDressing.BuildPropKit(gameObject.scene, data);
         RegisterImpactSurfaces(data, baked != null ? baked.transform : transform);
         BuildGlass(data, glass, frost);
         BuildSpawns(data);

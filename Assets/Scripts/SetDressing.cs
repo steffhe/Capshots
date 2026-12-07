@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Code-built scenery pieces for backdrops (MenuStation, OrbitalPlatform): primitives without colliders
 // (unless solid), in the palette's lit material or the glow material, and lights that blink. Purely
@@ -89,6 +90,7 @@ public class SetDressing : MonoBehaviour
     {
         private readonly Dictionary<Color, List<CombineInstance>> pending = new();
         private readonly List<Mesh> owned = new();
+        private readonly List<Renderer> renderers = new();
 
         public void Add(PrimitiveType type, Color tint, Matrix4x4 local)
             => Add(PrimitiveMesh(type), tint, local);
@@ -109,6 +111,7 @@ public class SetDressing : MonoBehaviour
                 Renderer renderer = owner.CombinedRenderer(zone, batch.Value.ToArray(), batch.Key, false, format);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
+                renderers.Add(renderer);
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                 owned.Add(mesh);
                 mesh.UploadMeshData(true);
@@ -116,11 +119,257 @@ public class SetDressing : MonoBehaviour
             pending.Clear();
         }
 
+        public void SetVisible(bool visible)
+        {
+            foreach (Renderer renderer in renderers)
+                if (renderer != null) renderer.enabled = visible;
+        }
+
         public void Release()
         {
+            renderers.Clear();
             foreach (Mesh mesh in owned) Destroy(mesh);
             owned.Clear();
         }
+    }
+
+    // Shared low-profile cargo/utility furniture kit. Detail is purely visual: the authored
+    // cover remains the only collision shape. Keep it grouped by map sector for culling.
+    private readonly Dictionary<Vector2Int, StaticGeometry> propBatches = new();
+    private static readonly Color PropInk = new Color(0.12f, 0.16f, 0.21f);
+    private static readonly Color PropSteel = new Color(0.48f, 0.55f, 0.62f);
+    private static readonly Color PropAmber = new Color(0.82f, 0.63f, 0.34f);
+
+    private enum PropKind { Cargo, Utility, Barrier, Electronics }
+    private readonly HashSet<Vector3> dressedCenters = new();
+    private readonly List<Bounds> propOccluders = new();
+    private readonly Dictionary<Vector2Int, List<Bounds>> occluderCells = new();
+    private const float PropSectorSize = 24f;
+    private float nextPropCull;
+    private static Mesh chamferPlate;
+
+    // A thin bevel around a status plate, shared by all detail batches.
+    private static Mesh ChamferPlate()
+    {
+        if (chamferPlate != null) return chamferPlate;
+        const float c = 0.13f;
+        Vector2[] outline = {
+            new(-0.5f+c,-0.5f), new(0.5f-c,-0.5f), new(0.5f,-0.5f+c), new(0.5f,0.5f-c),
+            new(0.5f-c,0.5f), new(-0.5f+c,0.5f), new(-0.5f,0.5f-c), new(-0.5f,-0.5f+c)
+        };
+        var verts = new List<Vector3>(); var tris = new List<int>();
+        for (int side = 0; side < 2; side++)
+        {
+            int first = verts.Count;
+            float z = side == 0 ? 0.5f : -0.5f;
+            foreach (Vector2 p in outline) verts.Add(new Vector3(p.x,p.y,z));
+            for (int i=1;i<7;i++)
+            {
+                tris.Add(first); tris.Add(first+(side==0?i:i+1)); tris.Add(first+(side==0?i+1:i));
+            }
+        }
+        for(int i=0;i<8;i++)
+        {
+            int j=(i+1)%8, k=verts.Count;
+            Vector2 a=outline[i], b=outline[j];
+            verts.Add(new Vector3(a.x,a.y,0.5f)); verts.Add(new Vector3(a.x,a.y,-0.5f));
+            verts.Add(new Vector3(b.x,b.y,-0.5f)); verts.Add(new Vector3(b.x,b.y,0.5f));
+            tris.Add(k); tris.Add(k+1); tris.Add(k+2); tris.Add(k); tris.Add(k+2); tris.Add(k+3);
+        }
+        chamferPlate = new Mesh { name = "Modular chamfered plate" };
+        chamferPlate.SetVertices(verts); chamferPlate.SetTriangles(tris,0);
+        var uv = new List<Vector2>(verts.Count);
+        foreach (Vector3 v in verts) uv.Add(new Vector2(v.x+0.5f,v.y+0.5f));
+        chamferPlate.SetUVs(0,uv); chamferPlate.RecalculateNormals(); chamferPlate.RecalculateBounds();
+        return chamferPlate;
+    }
+
+    private void IndexOccluder(Bounds bounds)
+    {
+        propOccluders.Add(bounds);
+        var min = Sector(bounds.min); var max = Sector(bounds.max);
+        // Do not duplicate enormous floors or background boxes across thousands of cells.
+        if ((max.x-min.x+1)*(max.y-min.y+1)>64) return;
+        for (int x=min.x;x<=max.x;x++)
+            for(int y=min.y;y<=max.y;y++)
+            {
+                var key=new Vector2Int(x,y);
+                if(!occluderCells.TryGetValue(key,out var cell)) occluderCells[key]=cell=new List<Bounds>();
+                cell.Add(bounds);
+            }
+    }
+    private static Vector2Int Sector(Vector3 p) => new(Mathf.FloorToInt(p.x / PropSectorSize), Mathf.FloorToInt(p.z / PropSectorSize));
+
+    private bool FaceObstructed(Vector3 center, Quaternion rotation, float width, float height, float depth)
+    {
+        // Sample the exposed face rather than relying on collider names or doing physics queries.
+        // Skip mostly buried faces, including crates pushed against walls or other crates.
+        int blocked=0;
+        for(int i=-1;i<=1;i++)
+        {
+            Vector3 p=center+rotation*new Vector3(width*0.28f*i, height*0.12f, depth*0.5f+0.06f);
+            if(!occluderCells.TryGetValue(Sector(p),out var cell)) continue;
+            foreach(Bounds b in cell)
+                if(b.Contains(p)){blocked++; break;}
+        }
+        return blocked>=2;
+    }
+
+    private void CullPropDetails()
+    {
+        if (propBatches.Count==0 || Time.unscaledTime<nextPropCull) return;
+        nextPropCull=Time.unscaledTime+0.35f;
+        Camera cam=Camera.main;
+        if(cam==null) return;
+        float distance=Application.isMobilePlatform ? 58f : 90f;
+        foreach(var pair in propBatches)
+        {
+            Vector3 p=cam.transform.position;
+            float dx=Mathf.Max(0f,Mathf.Abs(p.x-(pair.Key.x+0.5f)*PropSectorSize)-PropSectorSize*0.5f);
+            float dz=Mathf.Max(0f,Mathf.Abs(p.z-(pair.Key.y+0.5f)*PropSectorSize)-PropSectorSize*0.5f);
+            pair.Value.SetVisible(dx*dx+dz*dz<distance*distance);
+        }
+    }
+
+    internal static void BuildPropKit(Scene scene, OfficeMapData data = null)
+    {
+        const string rootName = "Modular Prop Details";
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.name == rootName) return;
+        var rootObject = new GameObject(rootName);
+        SceneManager.MoveGameObjectToScene(rootObject, scene);
+        SetDressing kit = rootObject.AddComponent<SetDressing>();
+        if (data != null)
+        {
+            foreach (OfficeMapData.Box box in data.boxes)
+                if (box.collider && !box.glass && !box.far && box.pitch == 0f && box.yaw == 0f && box.size.y > 0.35f)
+                    kit.IndexOccluder(new Bounds(box.center,box.size));
+            foreach (OfficeMapData.Box box in data.boxes)
+            {
+                if (box.material < 0 || box.far || box.glass || box.pitch != 0f) continue;
+                string name = data.materials[box.material].name;
+                Vector3 s = box.size;
+                PropKind kind;
+                if (name == "crate") kind = Mathf.Max(s.x, s.z) > 3.8f ? PropKind.Barrier : PropKind.Cargo;
+                else if (name == "cover") kind = PropKind.Barrier;
+                else if (name == "server") kind = PropKind.Electronics;
+                else if (name == "locker") kind = PropKind.Utility;
+                else if (scene.name == "Office" && name == "metal" && s.y > 1.1f) kind = PropKind.Utility;
+                else if (scene.name == "Downtown" && (name == "steel" || name == "slate") && box.collider && s.y >= 0.85f && Mathf.Max(s.x,s.z) <= 3.8f)
+                    kind = Mathf.Max(s.x, s.z) > 3.8f ? PropKind.Barrier : PropKind.Cargo;
+                else continue;
+                if (!FitsProp(s, kind)) continue;
+                kit.DressProp(box.center, box.Rotation, s, kind);
+            }
+        }
+        else
+        {
+            // Hand-authored arenas: only explicit crate/cargo objects, not arbitrary architecture.
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!renderer.enabled) continue;
+                    string name = renderer.name.ToLowerInvariant();
+                    PropKind kind;
+                    if (name.Contains("crate") || name.Contains("cargo container")) kind = PropKind.Cargo;
+                    else if (name.Contains("barrier") || name.Contains("blast wall")) kind = PropKind.Barrier;
+                    else if (name.Contains("electrical panel") || name.Contains("server") || name.Contains("ac unit")) kind = PropKind.Electronics;
+                    else if (name.Contains("locker") || name.Contains("cabinet")) kind = PropKind.Utility;
+                    else continue;
+                    MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == null) continue;
+                    Bounds b = filter.sharedMesh.bounds;
+                    Transform tr = renderer.transform;
+                    Vector3 scale = tr.lossyScale;
+                    Vector3 s = Vector3.Scale(b.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                    if (!FitsProp(s, kind)) continue;
+                    if (Vector3.Dot(tr.up, Vector3.up) < 0.995f) continue;
+                    kit.DressProp(tr.TransformPoint(b.center), tr.rotation, s, kind);
+                }
+            }
+        }
+        foreach (var sector in kit.propBatches) sector.Value.Flush(kit, "Prop details " + sector.Key);
+        kit.occluderCells.Clear();
+        kit.propOccluders.Clear();
+        kit.dressedCenters.Clear();
+    }
+
+    private static bool FitsProp(Vector3 s, PropKind kind)
+    {
+        if (kind == PropKind.Barrier)
+            return s.y >= 0.65f && s.y <= 2.8f && Mathf.Min(s.x, s.z) >= 0.35f && Mathf.Max(s.x, s.z) <= 8.1f;
+        if (kind == PropKind.Electronics || kind == PropKind.Utility)
+            return s.y >= 0.55f && s.y <= 2.8f && s.x >= 0.45f && s.z >= 0.28f && s.x <= 2.4f && s.z <= 2.4f;
+        return s.y >= 0.7f && s.y <= 2.8f && s.x >= 0.65f && s.z >= 0.65f && s.x <= 3.8f && s.z <= 3.8f;
+    }
+
+    private void DressProp(Vector3 center, Quaternion rotation, Vector3 size, PropKind kind)
+    {
+        if (!dressedCenters.Add(center)) return;
+        var key = Sector(center);
+        if (!propBatches.TryGetValue(key, out StaticGeometry batch)) propBatches[key] = batch = new StaticGeometry();
+        bool variant = (Mathf.Abs(Mathf.RoundToInt(center.x*3f)+Mathf.RoundToInt(center.z*7f)) & 1) != 0;
+        void Detail(Color tint, Vector3 p, Vector3 s, Quaternion turn, bool chamfer=false)
+        {
+            Matrix4x4 matrix=Matrix4x4.TRS(center+rotation*p,rotation*turn,s);
+            if(chamfer) batch.Add(ChamferPlate(),tint,matrix);
+            else batch.Add(PrimitiveType.Cube,tint,matrix);
+        }
+        // Four faces: raised perimeter rails and recessed-looking latch plates. Keep details only
+        // centimetres proud of the source shape; avoid the floor/top and collision silhouette.
+        for (int side = 0; side < 4; side++)
+        {
+            Quaternion turn = Quaternion.Euler(0f, side * 90f, 0f);
+            float w = side % 2 == 0 ? size.x : size.z;
+            float depth = side % 2 == 0 ? size.z : size.x;
+            if (FaceObstructed(center,rotation*turn,w,size.y,depth)) continue;
+            float z = depth * 0.5f + 0.012f;
+            float rail = Mathf.Min(0.075f, size.y * 0.08f);
+            if (kind == PropKind.Barrier)
+            {
+                if (w < 0.65f) continue;
+                Detail(PropInk, turn * new Vector3(0f, size.y * 0.31f, z), new Vector3(w * 0.92f, rail * 1.4f, 0.024f), turn);
+                int braces = Mathf.Clamp(Mathf.FloorToInt(w / 1.25f), 1, 6);
+                for (int i = 0; i < braces; i++)
+                {
+                    float x = w * (-0.38f + 0.76f * (i + 0.5f) / braces);
+                    Detail(PropSteel, turn * new Vector3(x, -size.y * 0.08f, z), new Vector3(rail * 1.3f, size.y * 0.55f, 0.024f), turn);
+                    Detail(PropAmber, turn * new Vector3(x, size.y * 0.31f, z + 0.018f), new Vector3(0.12f, rail * 1.4f, 0.015f), turn);
+                }
+                continue;
+            }
+            // Cabinets and electronics have their own vent and status motifs, instead of cargo latches.
+            if (kind != PropKind.Cargo && w >= 0.55f)
+            {
+                float panelWidth = w * 0.67f;
+                Detail(PropInk, turn * new Vector3(0f, size.y * 0.12f, z), new Vector3(panelWidth, size.y * 0.43f, 0.026f), turn, true);
+                int rows = kind == PropKind.Electronics ? (variant ? 4 : 5) : (variant ? 2 : 3);
+                for (int row = 0; row < rows; row++)
+                {
+                    float y = size.y * (-0.025f + 0.29f * row / (rows - 1f));
+                    Detail(PropSteel, turn * new Vector3(-w * 0.03f, y, z + 0.019f), new Vector3(panelWidth * 0.77f, Mathf.Min(0.036f, size.y * 0.035f), 0.015f), turn);
+                }
+                Color status = kind == PropKind.Electronics ? new Color(0.43f, 0.78f, 0.90f) : PropAmber;
+                Detail(status, turn * new Vector3(w * 0.23f, -size.y * 0.19f, z + 0.018f), new Vector3(0.075f, 0.07f, 0.016f), turn);
+                continue;
+            }
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                Detail(PropInk, turn * new Vector3(0f, edge * size.y * 0.37f, z), new Vector3(w * 0.88f, rail, 0.024f), turn);
+                Detail(PropSteel, turn * new Vector3(edge * w * 0.38f, 0f, z), new Vector3(rail, size.y * 0.64f, 0.024f), turn);
+            }
+            float latchY = size.y * (variant ? -0.18f : 0.20f);
+            Detail(PropInk, turn * new Vector3(w * 0.18f, latchY, z + 0.012f), new Vector3(Mathf.Min(0.28f, w * 0.30f), 0.10f, 0.025f), turn, true);
+            Detail(PropAmber, turn * new Vector3(w * 0.18f, latchY, z + 0.029f), new Vector3(Mathf.Min(0.17f, w * 0.20f), 0.035f, 0.012f), turn);
+        }
+    }
+
+    private void LateUpdate() => CullPropDetails();
+
+    private void OnDestroy()
+    {
+        foreach (StaticGeometry batch in propBatches.Values) batch.Release();
     }
 
     // Open, two-sided paraboloid shared by Orbit's full-size reflector and Downtown's low-detail dishes.
