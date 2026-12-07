@@ -117,6 +117,9 @@ def parse_lines(lines):
         elif p[0] == "v":
             yaw = float(p[10]) if len(p) > 10 else 0.0
             boxes.append(Box(p[3], map(float, p[4:7]), map(float, p[7:10]), yaw, False, True, kinds.get(p[3], "none"), "n", "v", n))
+        elif p[0] == "p":
+            # Breakable glass panes: not boxes, but things are fixed to them
+            boxes.append(Box("pane", map(float, p[1:4]), map(float, p[4:7]), 0.0, False, False, "glass", "n", "p", n))
         elif p[0] == "s":
             spawns.append((n, tuple(map(float, p[1:4]))))
         elif p[0] in ("u", "w", "n", "q", "r", "h"):
@@ -210,8 +213,15 @@ def analyse(boxes, looks, spawns=(), ground=True, floats=True):
                 continue
             if a.kind == "opaque" and b.kind == "opaque":
                 for inner, outer in ((a, b), (b, a)):
-                    if all(outer.lo[k] + 1e-4 < inner.lo[k] and inner.hi[k] < outer.hi[k] - 1e-4 for k in range(3)):
-                        issues["hidden"].append((inner, outer, None))
+                    # Inside. A face flush with the outer's counts as buried only if it's an underside or
+                    # looks the same; a differently coloured flush face is meant to show (an inset
+                    # panel), so it's left for the zfight check, which pushes it proud instead
+                    if all(outer.lo[k] - 1e-4 <= inner.lo[k] and inner.hi[k] <= outer.hi[k] + 1e-4 for k in range(3)):
+                        same_look = inner.mat == outer.mat or looks.get(inner.mat) == looks.get(outer.mat)
+                        flush = [(k, -1) for k in range(3) if abs(inner.lo[k] - outer.lo[k]) <= 1e-4] + \
+                                [(k, 1) for k in range(3) if abs(inner.hi[k] - outer.hi[k]) <= 1e-4]
+                        if same_look or all(k == 1 and sg < 0 for k, sg in flush):
+                            issues["hidden"].append((inner, outer, None))
             same = a.mat == b.mat or looks.get(a.mat) == looks.get(b.mat)
             for axis in range(3):
                 o1, o2 = [k for k in range(3) if k != axis]
@@ -221,7 +231,8 @@ def analyse(boxes, looks, spawns=(), ground=True, floats=True):
                     pa = a.hi[axis] if sign > 0 else a.lo[axis]
                     pb = b.hi[axis] if sign > 0 else b.lo[axis]
                     d = abs(pa - pb)
-                    if d >= NEAR or (same and d <= 0.002):
+                    # Identical untextured surfaces can't be told apart, so their overlap never shows
+                    if d >= NEAR or (same and (d <= 0.0025 or (looks.get(a.mat) or ("",) * 5)[4] == "none")):
                         continue
                     if not (a.face_drawn(axis, sign) and b.face_drawn(axis, sign)):
                         continue

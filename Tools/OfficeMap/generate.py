@@ -23,7 +23,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "MapPalette"))
 import layout as L  # noqa: E402
+import palette as P  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "MapCheck"))
+import mapgeom  # noqa: E402
 
 S = L.SCALE
 CX = (96 + 1347) / 2.0
@@ -43,83 +47,84 @@ FLOORS_ABOVE = 2
 GROUND_Y = -7.5    # street level, two floors down
 
 MATERIALS = [
-    # name, r, g, b, a, texture, tile (m), smoothness, kind
-    ("wood", 0.80, 0.62, 0.43, 1, "wood", 2.4, 0.5, "opaque"),          # oak floor
-    ("carpet", 0.58, 0.59, 0.60, 1, "checker", 1.0, 0.05, "opaque"),    # grey squares
-    ("carpet_blue", 0.30, 0.31, 0.34, 1, "carpet", 1.2, 0.05, "opaque"),  # meeting rooms: dark grey
-    ("vinyl", 0.78, 0.78, 0.76, 1, "tile", 0.6, 0.3, "opaque"),
-    ("rubber", 0.20, 0.21, 0.23, 1, "carpet", 1.0, 0.1, "opaque"),
-    ("wall", 0.90, 0.90, 0.89, 1, "none", 1, 0.1, "opaque"),
-    ("grey_wall", 0.48, 0.50, 0.52, 1, "none", 1, 0.1, "opaque"),
+    # name, r, g, b, a, texture, tile (m), smoothness, kind. Colours from the shared map palette
+    # (Tools/MapPalette/palette.py, docs/gameplay/maps.md "Map style")
+    ("wood", *P.rgb(P.SAND_DARK), 1, "wood", 2.4, 0.5, "opaque"),          # oak floor
+    ("carpet", *P.rgb(P.MIST), 1, "checker", 1.0, 0.05, "opaque"),    # grey squares
+    ("carpet_blue", *P.rgb(P.SLATE), 1, "carpet", 1.2, 0.05, "opaque"),  # meeting rooms: dark grey
+    ("vinyl", *P.rgb(P.HAZE), 1, "tile", 0.6, 0.3, "opaque"),
+    ("rubber", *P.rgb(P.DEEP), 1, "carpet", 1.0, 0.1, "opaque"),
+    ("wall", *P.rgb(P.LIGHT), 1, "none", 1, 0.1, "opaque"),
+    ("grey_wall", *P.rgb(P.STEEL), 1, "none", 1, 0.1, "opaque"),
     # Outside
-    ("roof", 0.36, 0.37, 0.39, 1, "concrete", 3, 0.2, "opaque"),
-    ("concrete", 0.70, 0.70, 0.68, 1, "concrete", 3, 0.1, "opaque"),
-    ("solar", 0.10, 0.14, 0.22, 1, "panels", 1.0, 0.85, "opaque"),
-    ("water", 0.12, 0.22, 0.28, 1, "none", 1, 0.95, "opaque"),
-    ("lawn", 0.36, 0.50, 0.26, 1, "grass", 3, 0.0, "opaque"),
-    ("turf", 0.22, 0.48, 0.26, 1, "checker", 6, 0.1, "opaque"),
-    ("cycle_lane", 0.72, 0.30, 0.24, 1, "concrete", 3, 0.1, "opaque"),
-    ("ballast", 0.42, 0.38, 0.34, 1, "gravel", 2, 0.0, "opaque"),
-    ("rail", 0.30, 0.22, 0.18, 1, "none", 1, 0.5, "opaque"),
-    ("leaves", 0.24, 0.42, 0.20, 1, "grass", 1.5, 0.0, "opaque"),
-    ("leaves2", 0.32, 0.48, 0.22, 1, "grass", 1.5, 0.0, "opaque"),
-    ("render", 0.86, 0.86, 0.84, 1, "concrete", 3, 0.1, "opaque"),
-    ("cladding", 0.50, 0.52, 0.54, 1, "panels", 2.4, 0.2, "opaque"),
-    ("brick", 0.55, 0.30, 0.22, 1, "panels", 1.2, 0.1, "opaque"),
-    ("stand", 0.85, 0.82, 0.72, 1, "concrete", 2, 0.1, "opaque"),
-    ("car_white", 0.88, 0.88, 0.88, 1, "none", 1, 0.8, "opaque"),
-    ("car_grey", 0.45, 0.47, 0.50, 1, "none", 1, 0.8, "opaque"),
-    ("car_blue", 0.18, 0.26, 0.42, 1, "none", 1, 0.8, "opaque"),
-    ("ext", 0.72, 0.71, 0.69, 1, "concrete", 3, 0.1, "opaque"),
-    ("ceiling", 0.93, 0.93, 0.92, 1, "tile", 0.6, 0.0, "opaque"),
-    ("frame", 0.10, 0.10, 0.11, 1, "none", 1, 0.55, "opaque"),
-    ("glass", 0.80, 0.90, 0.94, 0.12, "none", 1, 0.95, "glass"),
-    ("frost", 0.94, 0.96, 0.97, 0.72, "mountains", 6, 0.5, "glass"),
-    ("window", 0.60, 0.74, 0.84, 0.2, "none", 1, 0.95, "glass"),
-    ("dark_glass", 0.16, 0.20, 0.24, 1, "none", 1, 0.92, "opaque"),
-    ("terracotta", 0.80, 0.50, 0.33, 1, "panels", 2.4, 0.25, "opaque"),
-    ("facade_dark", 0.17, 0.18, 0.19, 1, "none", 1, 0.3, "opaque"),
-    ("light", 1.0, 0.97, 0.90, 1, "none", 1, 0.0, "glow"),
-    ("desk", 0.93, 0.93, 0.91, 1, "none", 1, 0.35, "opaque"),
-    ("metal", 0.10, 0.10, 0.11, 1, "none", 1, 0.5, "opaque"),
-    ("chrome", 0.55, 0.56, 0.58, 1, "none", 1, 0.9, "opaque"),
-    ("divider", 0.60, 0.62, 0.58, 1, "carpet", 0.5, 0.05, "opaque"),
-    ("monitor", 0.05, 0.05, 0.06, 1, "none", 1, 0.7, "opaque"),
-    ("screen", 0.30, 0.45, 0.70, 1, "none", 1, 0.0, "glow"),
-    ("chair", 0.10, 0.10, 0.11, 1, "none", 1, 0.25, "opaque"),
-    ("sofa", 0.33, 0.34, 0.37, 1, "carpet", 0.5, 0.05, "opaque"),
-    ("sofa_red", 0.10, 0.10, 0.11, 1, "carpet", 0.5, 0.05, "opaque"),  # black lounge chairs
-    ("walnut", 0.36, 0.24, 0.16, 1, "wood", 1.2, 0.4, "opaque"),
-    ("copper", 0.72, 0.42, 0.22, 1, "none", 1, 0.7, "opaque"),
-    ("marble", 0.93, 0.93, 0.92, 1, "concrete", 1.0, 0.8, "opaque"),
-    ("table", 0.12, 0.12, 0.13, 1, "none", 1, 0.45, "opaque"),
-    ("counter", 0.13, 0.13, 0.14, 1, "none", 1, 0.5, "opaque"),
-    ("tile_black", 0.10, 0.10, 0.11, 1, "tile", 0.3, 0.6, "opaque"),
-    ("rug", 0.52, 0.45, 0.35, 1, "carpet", 0.5, 0.0, "opaque"),
-    ("rug_black", 0.09, 0.09, 0.10, 1, "carpet", 0.5, 0.0, "opaque"),
-    ("door", 0.50, 0.37, 0.26, 1, "wood", 1.5, 0.35, "opaque"),
-    ("exit", 0.15, 0.85, 0.35, 1, "none", 1, 0.0, "glow"),
-    ("green_light", 0.25, 0.95, 0.55, 1, "none", 1, 0.0, "glow"),
-    ("red", 0.78, 0.10, 0.10, 1, "none", 1, 0.4, "opaque"),
-    ("teal", 0.36, 0.66, 0.58, 1, "none", 1, 0.1, "opaque"),
-    ("orange", 0.92, 0.55, 0.20, 1, "none", 1, 0.2, "opaque"),
-    ("plant", 0.20, 0.42, 0.20, 1, "grass", 0.6, 0.1, "opaque"),
-    ("pot", 0.42, 0.33, 0.22, 1, "none", 1, 0.5, "opaque"),
-    ("gravel", 0.66, 0.60, 0.52, 1, "gravel", 1.2, 0.05, "opaque"),
-    ("paver", 0.36, 0.37, 0.38, 1, "boards", 1.2, 0.15, "opaque"),
-    ("soil", 0.33, 0.22, 0.15, 1, "gravel", 1.0, 0.0, "opaque"),
-    ("corten", 0.52, 0.26, 0.12, 1, "concrete", 1.0, 0.2, "opaque"),
-    ("shrub", 0.19, 0.31, 0.17, 1, "grass", 1.0, 0.0, "opaque"),
-    ("shrub2", 0.26, 0.37, 0.19, 1, "grass", 1.0, 0.0, "opaque"),
-    ("conifer", 0.13, 0.25, 0.15, 1, "grass", 1.0, 0.0, "opaque"),
-    ("twig", 0.30, 0.24, 0.20, 1, "none", 1, 0.1, "opaque"),
-    ("weathered", 0.58, 0.58, 0.55, 1, "boards", 1.8, 0.1, "opaque"),
-    ("ground", 0.30, 0.38, 0.24, 1, "grass", 4, 0.0, "opaque"),
-    ("asphalt", 0.27, 0.27, 0.28, 1, "concrete", 4, 0.1, "opaque"),
-    ("pavement", 0.62, 0.62, 0.60, 1, "tile", 1.2, 0.1, "opaque"),
-    ("mirror", 0.70, 0.76, 0.80, 1, "none", 1, 0.98, "opaque"),
-    ("printer", 0.84, 0.84, 0.82, 1, "none", 1, 0.3, "opaque"),
-    ("whiteboard", 0.97, 0.97, 0.97, 1, "none", 1, 0.8, "opaque"),
+    ("roof", *P.rgb(P.SLATE), 1, "concrete", 3, 0.2, "opaque"),
+    ("concrete", *P.rgb(P.MIST), 1, "concrete", 3, 0.1, "opaque"),
+    ("solar", *P.rgb(P.INK), 1, "panels", 1.0, 0.85, "opaque"),
+    ("water", *P.rgb(P.DEEP), 1, "none", 1, 0.95, "opaque"),
+    ("lawn", *P.rgb(P.MOSS), 1, "grass", 3, 0.0, "opaque"),
+    ("turf", *P.rgb(P.LEAF), 1, "checker", 6, 0.1, "opaque"),
+    ("cycle_lane", *P.rgb(P.BRICK), 1, "concrete", 3, 0.1, "opaque"),
+    ("ballast", *P.rgb(P.BURLAP), 1, "gravel", 2, 0.0, "opaque"),
+    ("rail", *P.rgb(P.BARK), 1, "none", 1, 0.5, "opaque"),
+    ("leaves", *P.rgb(P.LEAF_DARK), 1, "grass", 1.5, 0.0, "opaque"),
+    ("leaves2", *P.rgb(P.LEAF), 1, "grass", 1.5, 0.0, "opaque"),
+    ("render", *P.rgb(P.BONE), 1, "concrete", 3, 0.1, "opaque"),
+    ("cladding", *P.rgb(P.STEEL), 1, "panels", 2.4, 0.2, "opaque"),
+    ("brick", *P.rgb(P.BRICK), 1, "panels", 1.2, 0.1, "opaque"),
+    ("stand", *P.rgb(P.SAND), 1, "concrete", 2, 0.1, "opaque"),
+    ("car_white", *P.rgb(P.LIGHT), 1, "none", 1, 0.8, "opaque"),
+    ("car_grey", *P.rgb(P.STEEL), 1, "none", 1, 0.8, "opaque"),
+    ("car_blue", *P.rgb(P.NAVY), 1, "none", 1, 0.8, "opaque"),
+    ("ext", *P.rgb(P.MIST), 1, "concrete", 3, 0.1, "opaque"),
+    ("ceiling", *P.rgb(P.LIGHT), 1, "tile", 0.6, 0.0, "opaque"),
+    ("frame", *P.rgb(P.INK), 1, "none", 1, 0.55, "opaque"),
+    ("glass", *P.rgb(P.GLASS), 0.12, "none", 1, 0.95, "glass"),
+    ("frost", *P.rgb(P.LIGHT), 0.72, "mountains", 6, 0.5, "glass"),
+    ("window", *P.rgb(P.GLASS), 0.2, "none", 1, 0.95, "glass"),
+    ("dark_glass", *P.rgb(P.INK), 1, "none", 1, 0.92, "opaque"),
+    ("terracotta", *P.rgb(P.CLAY), 1, "panels", 2.4, 0.25, "opaque"),
+    ("facade_dark", *P.rgb(P.INK), 1, "none", 1, 0.3, "opaque"),
+    ("light", *P.rgb(P.LAMP), 1, "none", 1, 0.0, "glow"),
+    ("desk", *P.rgb(P.LIGHT), 1, "none", 1, 0.35, "opaque"),
+    ("metal", *P.rgb(P.INK), 1, "none", 1, 0.5, "opaque"),
+    ("chrome", *P.rgb(P.MIST), 1, "none", 1, 0.9, "opaque"),
+    ("divider", *P.rgb(P.MOSS), 1, "carpet", 0.5, 0.05, "opaque"),
+    ("monitor", *P.rgb(P.INK), 1, "none", 1, 0.7, "opaque"),
+    ("screen", *P.rgb(P.GLASS), 1, "none", 1, 0.0, "glow"),
+    ("chair", *P.rgb(P.INK), 1, "none", 1, 0.25, "opaque"),
+    ("sofa", *P.rgb(P.SLATE), 1, "carpet", 0.5, 0.05, "opaque"),
+    ("sofa_red", *P.rgb(P.INK), 1, "carpet", 0.5, 0.05, "opaque"),  # black lounge chairs
+    ("walnut", *P.rgb(P.BARK), 1, "wood", 1.2, 0.4, "opaque"),
+    ("copper", *P.rgb(P.CLAY), 1, "none", 1, 0.7, "opaque"),
+    ("marble", *P.rgb(P.BONE), 1, "concrete", 1.0, 0.8, "opaque"),
+    ("table", *P.rgb(P.INK), 1, "none", 1, 0.45, "opaque"),
+    ("counter", *P.rgb(P.INK), 1, "none", 1, 0.5, "opaque"),
+    ("tile_black", *P.rgb(P.INK), 1, "tile", 0.3, 0.6, "opaque"),
+    ("rug", *P.rgb(P.BURLAP), 1, "carpet", 0.5, 0.0, "opaque"),
+    ("rug_black", *P.rgb(P.INK), 1, "carpet", 0.5, 0.0, "opaque"),
+    ("door", *P.rgb(P.WOOD), 1, "wood", 1.5, 0.35, "opaque"),
+    ("exit", *P.rgb(P.NEON_MINT), 1, "none", 1, 0.0, "glow"),
+    ("green_light", *P.rgb(P.NEON_MINT), 1, "none", 1, 0.0, "glow"),
+    ("red", *P.rgb(P.ROSE), 1, "none", 1, 0.4, "opaque"),
+    ("teal", *P.rgb(P.TEAL), 1, "none", 1, 0.1, "opaque"),
+    ("orange", *P.rgb(P.OCHRE), 1, "none", 1, 0.2, "opaque"),
+    ("plant", *P.rgb(P.LEAF_DARK), 1, "grass", 0.6, 0.1, "opaque"),
+    ("pot", *P.rgb(P.BARK), 1, "none", 1, 0.5, "opaque"),
+    ("gravel", *P.rgb(P.BURLAP), 1, "gravel", 1.2, 0.05, "opaque"),
+    ("paver", *P.rgb(P.SLATE), 1, "boards", 1.2, 0.15, "opaque"),
+    ("soil", *P.rgb(P.BARK), 1, "gravel", 1.0, 0.0, "opaque"),
+    ("corten", *P.rgb(P.BRICK), 1, "concrete", 1.0, 0.2, "opaque"),
+    ("shrub", *P.rgb(P.PINE), 1, "grass", 1.0, 0.0, "opaque"),
+    ("shrub2", *P.rgb(P.LEAF_DARK), 1, "grass", 1.0, 0.0, "opaque"),
+    ("conifer", *P.rgb(P.PINE), 1, "grass", 1.0, 0.0, "opaque"),
+    ("twig", *P.rgb(P.BARK), 1, "none", 1, 0.1, "opaque"),
+    ("weathered", *P.rgb(P.STEEL), 1, "boards", 1.8, 0.1, "opaque"),
+    ("ground", *P.rgb(P.LEAF_DARK), 1, "grass", 4, 0.0, "opaque"),
+    ("asphalt", *P.rgb(P.DEEP), 1, "concrete", 4, 0.1, "opaque"),
+    ("pavement", *P.rgb(P.MIST), 1, "tile", 1.2, 0.1, "opaque"),
+    ("mirror", *P.rgb(P.HAZE), 1, "none", 1, 0.98, "opaque"),
+    ("printer", *P.rgb(P.BONE), 1, "none", 1, 0.3, "opaque"),
+    ("whiteboard", *P.rgb(P.LIGHT), 1, "none", 1, 0.8, "opaque"),
 ]
 
 out = []
@@ -626,7 +631,8 @@ def conifer(x, z, height):
 
 def bare_tree(x, z, height):
     """A young tree in winter: a thin trunk and bare branches (no collider above the trunk)"""
-    cbox("twig", x, height * 0.35, z, 0.14, height * 0.7, 0.14)
+    # The trunk reaches past the highest branch (0.8 of the height), so none sprouts from thin air
+    cbox("twig", x, height * 0.41, z, 0.14, height * 0.82, 0.14)
     for dx, dz, h, l in ((0.5, 0.0, 0.55, 0.3), (-0.45, 0.2, 0.6, 0.35), (0.1, -0.5, 0.65, 0.3),
                          (-0.2, 0.45, 0.75, 0.25), (0.6, 0.5, 0.8, 0.2), (-0.6, -0.4, 0.8, 0.25)):
         y = height * h
@@ -635,6 +641,9 @@ def bare_tree(x, z, height):
         else:
             cbox("twig", x + dx * 0.2, y, z + dz / 2, 0.05, 0.05, abs(dz), "ns")
         cbox("twig", x + dx, y + height * l / 2, z + dz, 0.05, height * l, 0.05, "ns")
+        # The fork: a short stub out from the branch, then the tip rising from its end
+        ty = y + height * l * 0.55
+        cbox("twig", x + dx * 1.15, ty, z + dz * 1.15, abs(dx) * 0.3 + 0.05, 0.035, abs(dz) * 0.3 + 0.05, "ns")
         cbox("twig", x + dx * 1.3, y + height * l * 0.8, z + dz * 1.3, 0.035, height * l * 0.5, 0.035, "ns")
 
 
@@ -750,10 +759,15 @@ for r in ((622, 70, 1330, 140), (110, 950, 820, 1075), (1112, 360, 1330, 820)):
     x0, x1, z0, z1 = wrect(r)
     long_x = x1 - x0 > z1 - z0
     for t in frange((z0 if long_x else x0) + 1.0, (z1 if long_x else x1) - 1.0, 2.6):
+        # Each row stands on two low rails, so the panels don't hover over the membrane
         if long_x:
             box("solar", x0, x1, ROOF_Y + 0.25, ROOF_Y + 0.33, t, t + 1.7, "ns")
+            for u in (t + 0.25, t + 1.37):
+                box("metal", x0 + 0.2, x1 - 0.2, ROOF_Y, ROOF_Y + 0.25, u, u + 0.08, "ns")
         else:
             box("solar", t, t + 1.7, ROOF_Y + 0.25, ROOF_Y + 0.33, z0, z1, "ns")
+            for u in (t + 0.25, t + 1.37):
+                box("metal", u, u + 0.08, ROOF_Y, ROOF_Y + 0.25, z0 + 0.2, z1 - 0.2, "ns")
 for px, py, w, d in ((700, 250, 60, 40), (950, 900, 70, 50), (300, 870, 50, 40)):
     x, z = wx(px), wz(py)
     cbox("render", x, ROOF_Y + 1.6, z, w * S, 3.2, d * S, "n")
@@ -883,6 +897,9 @@ for i in range(4):
     inset = 14 + i * 3
     box("car_grey", sx0 + inset - 3, sx1 - inset + 3, G + 4 + i * 3, G + 4.4 + i * 3, sz0 + inset - 0.5, sz0 + inset, "ns")
     box("car_grey", sx0 + inset - 3, sx1 - inset + 3, G + 4 + i * 3, G + 4.4 + i * 3, sz1 - inset, sz1 - inset + 0.5, "ns")
+    # The tier the rail runs along (the stand box is only the outer shell)
+    box("stand", sx0 + inset - 3, sx1 - inset + 3, G, G + 4 + i * 3, sz0 + inset - 3, sz0 + inset, "ns")
+    box("stand", sx0 + inset - 3, sx1 - inset + 3, G, G + 4 + i * 3, sz1 - inset, sz1 - inset + 3, "ns")
 box("render", sx0 - 2, sx1 + 2, G + 16, G + 17, sz0 - 2, sz1 + 2, "n")
 for t in frange(sx0 + 4, sx1 - 8, 8):
     box("solar", t, t + 6, G + 17, G + 17.15, sz0 + 1, sz0 + 11, "ns")
@@ -1379,9 +1396,10 @@ for room in rooms:
     yaw = yaw_facing(axis, outsign)
     label(sx, 2.76, sz, yaw, 0.36, room.label, (0.72, 0.42, 0.22), plate=False)
     if room.name:
-        # Beside the door, on the glass at eye height
+        # Beside the door, on the glass at eye height: the plate (pushed 1.5 cm back by label) lies on
+        # the pane's face, 1.5 cm off the wall line
         right = -1 if yaw in (0.0, 270.0) else 1
-        nx, nz = wall_point(axis, line + outsign * 0.06, t + right * (DOOR_W / 2 + 0.2 + 0.045 * len(room.name)))
+        nx, nz = wall_point(axis, line + outsign * 0.04, t + right * (DOOR_W / 2 + 0.2 + 0.045 * len(room.name)))
         label(nx, 1.6, nz, yaw, 0.13, room.name)
 
 # ---------------------------------------------------------------------------------------------
@@ -1603,10 +1621,34 @@ def preview(path):
     img.save(path)
 
 
+def clean_geometry():
+    """Tools/MapCheck: drops duplicate and buried boxes and pushes coplanar faces (z-fighting) apart,
+    so the layout above can place trims, skirtings and panels flush without flicker"""
+    kinds = {m[0]: m[8] for m in MATERIALS}
+    looks = {m[0]: tuple(m[1:8]) for m in MATERIALS}
+    shapes = []
+    for i, (mat, x0, x1, y0, y1, z0, z1, flags) in enumerate(boxes):
+        drawn = mat != "-" and "o" not in flags
+        shapes.append(mapgeom.Box(mat, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), 0.0,
+                                  "o" in flags or "n" not in flags, drawn, kinds.get(mat, "none"), flags, "b", i))
+    fixed = mapgeom.resolve(shapes, looks, nudge=0.009)  # survives fmt()'s 3 decimals
+    out = []
+    for g, (mat, x0, x1, y0, y1, z0, z1, flags) in zip(shapes, boxes):
+        if g.removed:
+            continue
+        if g.mat == "-" and mat != "-":
+            mat, flags = "-", "o"
+        out.append((mat, g.c[0] - g.s[0] / 2, g.c[0] + g.s[0] / 2, g.c[1] - g.s[1] / 2, g.c[1] + g.s[1] / 2,
+                    g.c[2] - g.s[2] / 2, g.c[2] + g.s[2] / 2, flags))
+    boxes[:] = out
+    print("Geometry: %s" % (", ".join("%s %d" % kv for kv in sorted(fixed.items())) or "clean"))
+
+
 if __name__ == "__main__":
     root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     target = os.path.join(root, "Assets", "Resources", "Maps", "Office.txt")
     os.makedirs(os.path.dirname(target), exist_ok=True)
+    clean_geometry()
     problems = check()
     write(target)
     print("%d glass panes" % len(panes))

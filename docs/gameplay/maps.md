@@ -30,7 +30,7 @@ Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a 
 | Containment 09 (Outbreak) | `Tools/ContainmentMap/generate.py` + `facility.py` (with `kit.py`, `props.py`, `validate.py`) → `Assets/Resources/Maps/Containment 09.txt`, built by `OfficeMap.cs`, plus Outbreak lines (doors, door detail, infected spawns, Workshops, modification stations, Reactor power objective, launch pads, arc traps, boss arena, main-quest locations); `thumbnail.py` renders `Resources/MapThumbnails/7.png` | `python3 Tools/ContainmentMap/generate.py --preview`, then `python3 Tools/ContainmentMap/thumbnail.py` (needs Pillow) | [Tools/ContainmentMap](../../Tools/ContainmentMap/README.md) |
 | Test Site 07 | Editor code in `Assets/Editor/TestSite07/` (kit, layout, props, validator) | **Capshots → Test Site 07 → Build Everything / Validate** | [test-site-07](../test-site-07/README.md) |
 
-Generated files are checked in; edit the generator, not the output. `OfficeMapTests`, `PrototypeMapTests` and `ContainmentMapTests` check the generated data. [Tools/MapCheck](../../Tools/MapCheck/README.md) checks Downtown, Prototype and Containment 09 for flickering coplanar faces, buried and duplicate boxes and floating pieces (the Map Geometry workflow fails on any of the first three); Containment 09's generator fixes them itself before writing. Office isn't covered yet: it still has about 2,200 flickering face pairs and 38 buried boxes.
+Generated files are checked in; edit the generator, not the output. `OfficeMapTests`, `PrototypeMapTests` and `ContainmentMapTests` check the generated data. [Tools/MapCheck](../../Tools/MapCheck/README.md) checks Office, Downtown, Prototype and Containment 09 for flickering coplanar faces, buried and duplicate boxes and floating pieces (the Map Geometry workflow fails on any of the first three); the Office and Containment 09 generators fix them themselves before writing. Proving Ground (Orbit) is a scene of prefabs, not a generated file, so it isn't covered.
 
 ## Map style
 
@@ -50,7 +50,7 @@ Where each map gets it:
 | Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. The Moon around it is `MoonSurface` (below). |
 | Test Site 07 | `Kit.cs` material specs; `python3 Tools/MapPalette/apply.py` writes them into the saved materials (a kit rebuild does the same). |
 | Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
-| Office | Not yet converted (`Tools/OfficeMap` materials). |
+| Office | `Tools/OfficeMap/generate.py` imports the palette for its `MATERIALS`; regenerate, then re-run **Capshots → Bake Office Map** (a bake made from an older `Office.txt` is ignored, so the floor is built at load without baked lighting until it's rebaked). |
 
 ### Lighting, fog and sky (`MapLook`)
 
@@ -73,7 +73,7 @@ Where each map gets it:
     - Renderers move onto copies of their own materials, so textures and lightmaps stay.
     - The floor (the cropped ground, `GridBlue`, the arena's own `Ground` plane, `GreyBlue`, and any other wide flat renderer) and `GridWhite` become a darker steel deck, the grid kept as panel seams.
     - `Concrete` (walls, blocks) becomes white hull panelling.
-    - `GridOrange` (crates, tunnel) becomes white modules, every third one gold foil, each crate standing square to the world with a band of muted blue lights near its top (merged into one mesh).
+    - `GridOrange` (crates, tunnel) becomes white modules, every third one gold foil, each crate standing square to the world with a band of muted blue lights near its top (merged into one mesh), left off any face pressed against another crate. A smaller duplicate crate that sat almost entirely inside the big one west of the tunnel (`Box_350x300x250_Prefab (1)`) is switched off in the scene.
     - The other `Blue`, `GridBlue` and `GreyBlue` parts (the floor borders) become muted blue lane lights.
   - Around the deck, all code-built with no colliders: a segmented satellite bus with insulated avionics and attitude-control thrusters, two articulated photovoltaic wings (four hinged blankets per side, individual blue cells and busbars), a concave high-gain reflector with a focal feed, angled finned radiators, recessed white work lights, a docked robotic servicing vehicle and two telemetry reflectors on masts. The repeated cell, truss, cladding and radiator geometry is combined into meshes by material to limit draw calls. The solar arrays and radiators are angled to be recognizable from the arena; the playable rectangle and colliders are unchanged.
   - The crop needs the ground mesh readable and unbatched: `Ground_Mesh.fbx` has Read/Write on, and its instance in `Environment_Prefab` is no longer batching-static. Otherwise the ground is hidden and a plain deck slab is drawn instead (no baked floor shadows), with a warning.
