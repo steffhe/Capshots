@@ -81,3 +81,7 @@ The drone, all cosmetic and local (hitboxes unchanged):
 - Keep simulation in `FixedUpdateNetwork` and networked properties; keep visuals in `Render`/`Update` and gated by `IsLocal` where personal.
 - Tunables live on the prefab; script defaults may differ. Check `Player.prefab` before relying on a default.
 - New per-player state that must survive host migration also needs `Manager.HostMigration` changes.
+
+## PvP combat refinements
+
+In team PvP modes, effective damage of at least 20% of maximum health within eight seconds of a teammate's kill earns an elimination assist (50 XP, no match score). The host clears damage history on full regeneration, death or disconnect; earned assists are replicated and carried with the player's stats. TDM shows assists on the scoreboard and personal results preserve K/D. Weapon mastery is independent local progression for each of the four gun forms (one point per kill, a second for a capshot), shown on Customize's weapon cards; mastery has no combat advantages or cosmetic unlocks yet. Warmup, the range and Outbreak do not count. In PvP a jump takeoff uses airborne control immediately, keeping sprint and slide momentum without granting extra speed. Damage indicators in PvP use the shot origin where available and vary size and persistence with effective damage. Unity multiplayer and visual tests are still required.

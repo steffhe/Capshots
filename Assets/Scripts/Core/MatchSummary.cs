@@ -8,13 +8,14 @@ public class MatchSummary
     public int shotsThatHit;
     public int kills;
     public int capshots;
+    public int assists;
     public int bestStreak;
     private int streak;
     private readonly Dictionary<string, int> killsByGun = new Dictionary<string, int>();
 
     public void Reset()
     {
-        shots = shotsThatHit = kills = capshots = bestStreak = streak = 0;
+        shots = shotsThatHit = kills = capshots = assists = bestStreak = streak = 0;
         killsByGun.Clear();
     }
 

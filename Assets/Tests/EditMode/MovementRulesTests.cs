@@ -104,6 +104,17 @@ public class MovementRulesTests
     }
 
     [Test]
+    public void PvPTakeoffUsesAirControlWithoutGroundBraking()
+    {
+        Assert.IsFalse(MovementRules.UseGroundStep(true, true, true));
+        Assert.IsTrue(MovementRules.UseGroundStep(true, false, true));
+        Assert.IsTrue(MovementRules.UseGroundStep(true, true, false));
+        Assert.IsFalse(MovementRules.UseGroundStep(false, false, true));
+        Vector2 takeoff = MovementRules.AirStep(Vector2.up * Sprint, Vector2.up, Walk, Tuning, Dt);
+        Assert.AreEqual(Sprint, takeoff.magnitude, 0.001f);
+    }
+
+    [Test]
     public void Air_KeepsMomentumWithNoInput()
     {
         Vector2 v = MovementRules.AirStep(new Vector2(0f, Sprint), Vector2.zero, 0f, Tuning, Dt);

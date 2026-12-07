@@ -186,6 +186,7 @@ public partial class Manager
             Kills = p.kills,
             Deaths = p.deaths,
             Capshots = p.capshots,
+            Assists = p.assists,
             Snatches = p.snatches,
             Denies = p.denies,
             Captures = p.captures,
@@ -233,6 +234,7 @@ public partial class Manager
         stats.Kills = p.kills;
         stats.Deaths = p.deaths;
         stats.Capshots = p.capshots;
+        stats.Assists = p.assists;
         stats.Snatches = p.snatches;
         stats.Denies = p.denies;
         stats.Captures = p.captures;

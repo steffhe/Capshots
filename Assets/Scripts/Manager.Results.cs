@@ -367,6 +367,7 @@ public partial class Manager
             stats.Add($"CAPSHOT RATE {summary.CapshotPercent}%");
             stats.Add($"BEST STREAK {summary.bestStreak}");
         }
+        if (summary.assists > 0) stats.Add($"ASSISTS {summary.assists}");
         if (summary.FavouriteGun != null) stats.Add($"TOP WEAPON {summary.FavouriteGun.ToUpperInvariant()}");
         return string.Join("     ·     ", stats);
     }

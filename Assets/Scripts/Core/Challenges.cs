@@ -182,6 +182,7 @@ public class LifetimeStats
     public int wins;
     public int kills;
     public int deaths;
+    public int assists;
     public int capshots;
     public int capsGrabbed;
     public int pointsCaptured;
