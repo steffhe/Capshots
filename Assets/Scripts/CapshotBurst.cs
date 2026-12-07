@@ -286,6 +286,8 @@ public class CapshotBurst : MonoBehaviour
     internal static Mesh StarMesh()
     {
         if (starMesh != null) return starMesh;
+        starMesh = ProceduralAssets.Mesh("CapshotStar");
+        if (starMesh != null) return starMesh;
 
         Vector2[] outline = StarOutline();
         int rim = outline.Length;
@@ -332,8 +334,10 @@ public class CapshotBurst : MonoBehaviour
         PopClip();
     }
 
-    private static AudioClip PopClip()
+    internal static AudioClip PopClip()
     {
+        if (popClip != null) return popClip;
+        popClip = ProceduralAssets.Audio("Capshot Pop");
         if (popClip != null) return popClip;
 
         const int rate = 44100;

@@ -642,6 +642,8 @@ public static class PlasmaSounds
 
     private static AudioClip Make(string name, float length, bool loop, System.Func<float, System.Random, float> sample)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(name.Length * 7919);

@@ -259,6 +259,8 @@ public class KillSpark : MonoBehaviour
     internal static AudioClip ZapClip()
     {
         if (zapClip != null) return zapClip;
+        zapClip = ProceduralAssets.Audio("Kill Zap");
+        if (zapClip != null) return zapClip;
 
         const int rate = 44100;
         const float length = 0.3f;

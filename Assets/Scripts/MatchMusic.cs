@@ -98,13 +98,20 @@ public class MatchMusic : MonoBehaviour
     }
 
     // Original low-volume 8-second score loops, built in small slices to avoid browser stalls.
-    private static IEnumerator BuildFacility()
+    internal static IEnumerator BuildFacility()
     {
         buildingFacility = true;
         const int rate = 16000, length = rate * 8;
         for (int mode = 0; mode < 2; mode++)
         {
             if (mode == 0 && facilityQuiet != null || mode == 1 && facilityCombat != null) continue;
+            string name = mode == 0 ? "Facility - Isolation" : "Facility - Breach";
+            AudioClip baked = ProceduralAssets.Audio(name);
+            if (baked != null)
+            {
+                if (mode == 0) facilityQuiet = baked; else facilityCombat = baked;
+                continue;
+            }
             float[] samples = new float[length];
             for (int start = 0; start < length; start += 2048)
             {
@@ -133,6 +140,9 @@ public class MatchMusic : MonoBehaviour
     {
         if (instance != null) instance.wanted = Track.None;
     }
+
+    internal static AudioClip FacilityQuietClip => facilityQuiet;
+    internal static AudioClip FacilityCombatClip => facilityCombat;
 
     private static IEnumerator BuildTension()
     {

@@ -114,8 +114,10 @@ public class BeaconPillar : MonoBehaviour
     }
 
     // An open cylinder, radius 1 and 1 tall, standing on its origin; uv.x round it, uv.y up it
-    private static Mesh Cylinder()
+    internal static Mesh Cylinder()
     {
+        if (cylinder != null) return cylinder;
+        cylinder = ProceduralAssets.Mesh("BeaconCylinder");
         if (cylinder != null) return cylinder;
         Vector3[] vertices = new Vector3[(Segments + 1) * 2];
         Vector3[] normals = new Vector3[vertices.Length];

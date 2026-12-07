@@ -71,3 +71,7 @@ __pycache__/
 /Launcher/bin/
 /Launcher/obj/
 /update-assets/
+
+# Reproducible procedural build assets
+/Assets/Resources/GeneratedProcedural/
+/Assets/Resources/GeneratedProcedural.meta

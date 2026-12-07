@@ -169,7 +169,7 @@ public static class GameSfx
     #region Clips
 
     // Makes every clip ahead of time, one a frame, so none is synthesized in the middle of a fight
-    public static System.Collections.IEnumerator Prewarm()
+    internal static System.Collections.Generic.IEnumerable<AudioClip> Clips()
     {
         System.Func<AudioClip>[] all =
         {
@@ -185,9 +185,15 @@ public static class GameSfx
         };
         foreach (System.Func<AudioClip> make in all)
         {
-            using (new Unity.Profiling.ProfilerMarker("Capshots.GameSfx.PrewarmClip").Auto()) make();
-            yield return null;
+            AudioClip clip;
+            using (new Unity.Profiling.ProfilerMarker("Capshots.GameSfx.PrewarmClip").Auto()) clip = make();
+            yield return clip;
         }
+    }
+
+    public static System.Collections.IEnumerator Prewarm()
+    {
+        foreach (AudioClip clip in Clips()) yield return null;
     }
 
     private static readonly float[] GoChord = { 440f, 554.37f, 659.25f, 880f };
@@ -557,6 +563,8 @@ public static class GameSfx
     // Same peak level (0.9) as the other synthesized sounds, so the play volume alone sets how loud it is
     private static AudioClip Build(string name, float length, bool edges, int seed, System.Func<float, float, Filters, float> wave)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(seed);
@@ -584,6 +592,8 @@ public static class GameSfx
     // the head, so the end runs on into the start without a click
     private static AudioClip MakeLoop(string name, float length, int seed, System.Func<float, float, Filters, float> wave)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate), fade = Rate / 2;
         float[] data = new float[samples + fade];
         System.Random rng = new System.Random(seed);

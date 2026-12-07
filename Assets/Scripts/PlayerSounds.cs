@@ -454,6 +454,15 @@ public class PlayerSounds : MonoBehaviour
 
     #region Synthesized clips
 
+    internal static System.Collections.Generic.IEnumerable<AudioClip> AllClips()
+    {
+        BuildClips();
+        foreach (AudioClip clip in new[] { hoverClip, thrustClip, landingClip, magOutClip, magInClip, boltClip, lockClip,
+            pumpClip, rechargeClip, snapClip, rotorClip, swipeClip, shoveClip, snatchClip }) yield return clip;
+        foreach (AudioClip[] shots in new[] { pistolShots, machineGunShots, sniperShots, shotgunShots })
+            foreach (AudioClip clip in shots) yield return clip;
+    }
+
     private static System.Collections.IEnumerator pendingClips;
     private static bool clipsReady;
 
@@ -651,6 +660,8 @@ public class PlayerSounds : MonoBehaviour
         float thumpFreq, float thumpDecay, float crackleDecay,
         float tailLevel, float tailDecay, int voices, float detune, float pitchScale)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         const int rate = 44100;
         System.Random rng = new System.Random(seed);
         int samples = Mathf.CeilToInt(length * rate);
@@ -726,6 +737,8 @@ public class PlayerSounds : MonoBehaviour
     // the noise is crossfaded from the end into the start, so it repeats without a click.
     private static AudioClip MakeHoverLoop()
     {
+        AudioClip baked = ProceduralAssets.Audio("Hover");
+        if (baked != null) return baked;
         const int rate = 44100;
         const float length = 2f;
         int samples = Mathf.RoundToInt(length * rate);
@@ -856,6 +869,8 @@ public class PlayerSounds : MonoBehaviour
     // edges: a tiny fade in and out to avoid clicks (off for a seamless loop)
     private static AudioClip MakeClip(string name, float length, System.Func<float, float> wave, bool edges = true)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         const int rate = 44100;
         int samples = Mathf.CeilToInt(length * rate);
         float[] data = new float[samples];

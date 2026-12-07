@@ -165,6 +165,12 @@ public class MenuAudio : MonoBehaviour
 
     #region Clips
 
+    internal static System.Collections.Generic.IEnumerable<AudioClip> UiClips()
+    {
+        BuildUiClips();
+        foreach (AudioClip clip in new[] { hover, click, drillComplete, matchFinish, matchWon, matchLost }) yield return clip;
+    }
+
     private static void BuildUiClips()
     {
         const int rate = 44100;
@@ -208,6 +214,8 @@ public class MenuAudio : MonoBehaviour
 
     private static AudioClip Make(string name, int rate, float length, System.Func<float, float> wave)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(rate * length);
         float[] data = new float[samples];
         for (int i = 0; i < samples; i++)

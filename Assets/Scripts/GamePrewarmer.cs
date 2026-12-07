@@ -103,6 +103,8 @@ public sealed class GamePrewarmer : MonoBehaviour
             while (Advance(crouching)) yield return null;
         }
         Stage("GRAPHICS");
+        IEnumerator graphics = GraphicsWarmup.WarmCaptured();
+        while (Advance(graphics)) yield return null;
         // Captured variants can be shipped in Resources/CapshotsWarmup. Only warm the curated
         // collection, not all shaders (large memory and load-time cost on phones/browser).
         ShaderVariantCollection variants = Resources.Load<ShaderVariantCollection>("CapshotsWarmup");
