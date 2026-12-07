@@ -34,7 +34,11 @@ public class MatchMusic : MonoBehaviour
             while (steps.MoveNext()) yield return null;
             victory = maker.Clip;
         }
-        if (tension == null && !buildingTension) yield return BuildTension();
+        if (tension == null && !buildingTension)
+        {
+            IEnumerator steps = BuildTension();
+            while (steps.MoveNext()) yield return null;
+        }
     }
 
     // Starts making the clips, so they're ready when wanted

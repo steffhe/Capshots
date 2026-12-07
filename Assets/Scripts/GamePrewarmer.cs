@@ -14,6 +14,7 @@ public sealed class GamePrewarmer : MonoBehaviour
     private static readonly ProfilerMarker StepMarker = new ProfilerMarker("Capshots.Warmup.Step");
     private string stage = "SHARED ASSETS";
     private bool waiting;
+    private readonly List<(Mesh mesh, Material material)> samples = new List<(Mesh, Material)>();
 
     public static bool Ready => instance != null && instance.completed.Task.IsCompleted;
 
@@ -23,7 +24,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         GameObject root = new GameObject("Game Prewarmer");
         DontDestroyOnLoad(root);
         instance = root.AddComponent<GamePrewarmer>();
-        instance.StartCoroutine(instance.Run());
+        instance.StartCoroutine(instance.RunSafely());
     }
 
     public static async Task BeforeMatch()
@@ -50,6 +51,13 @@ public sealed class GamePrewarmer : MonoBehaviour
         catch (Exception e) { Debug.LogWarning("Capshots warmup step skipped: " + e.Message); }
     }
 
+    private IEnumerator RunSafely()
+    {
+        IEnumerator routine = Run();
+        while (Advance(routine)) yield return null;
+        completed.TrySetResult(true);
+    }
+
     private IEnumerator Run()
     {
         // Let the menu paint before any synthesis or mesh construction.
@@ -67,8 +75,8 @@ public sealed class GamePrewarmer : MonoBehaviour
             yield return null;
         }
         Stage("COMBAT AUDIO");
-        Step(PlayerSounds.Prewarm);
-        yield return null;
+        IEnumerator playerAudio = PlayerSounds.Prewarm();
+        while (Advance(playerAudio)) yield return null;
         Step(CapshotBurst.Prewarm);
         yield return null;
         IEnumerator audio = GameSfx.Prewarm();
@@ -79,8 +87,10 @@ public sealed class GamePrewarmer : MonoBehaviour
         {
             // Use the actual standing and crouching dimensions; cache keys include the face size
             // and combined mesh transforms. Never instantiate the networked player prefab itself.
-            yield return WarmPose(prefab.standingCollider, prefab.standingColliderHead);
-            yield return WarmPose(prefab.crouchingCollider, prefab.crouchingColliderHead);
+            IEnumerator standing = WarmPose(prefab.standingCollider, prefab.standingColliderHead);
+            while (Advance(standing)) yield return null;
+            IEnumerator crouching = WarmPose(prefab.crouchingCollider, prefab.crouchingColliderHead);
+            while (Advance(crouching)) yield return null;
         }
         Stage("GRAPHICS");
         // Captured variants can be shipped in Resources/CapshotsWarmup. Only warm the curated
@@ -96,10 +106,14 @@ public sealed class GamePrewarmer : MonoBehaviour
                 yield return null;
             }
         }
+        // Also issue real draws with common meshes/materials; a collection alone cannot
+        // guarantee graphics pipeline creation on Vulkan and D3D12.
+        IEnumerator render = RenderSamples();
+        while (Advance(render)) yield return null;
+        samples.Clear();
         Stage("MUSIC");
-        // Music generation is already sliced. Do not keep the initial join waiting on long
-        // non-combat tracks: start this optional work only if there is time in the menu.
-        completed.TrySetResult(true);
+        IEnumerator music = MatchMusic.PrewarmShared();
+        while (Advance(music)) yield return null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         Debug.Log($"Capshots shared warmup completed in {Time.realtimeSinceStartup - started:F2}s");
 #endif
@@ -138,6 +152,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         yield return null;
         if (drone != null)
         {
+            CollectSamples(root);
             for (int face = 0; face < Faces.BotFaceCount; face++)
             {
                 int id = face;
@@ -154,17 +169,124 @@ public sealed class GamePrewarmer : MonoBehaviour
             Step(() =>
             {
                 PlayerCap cap = PlayerCap.Attach(head.transform, Color.white, false, hat);
-                if (cap != null) Destroy(cap.gameObject);
+                if (cap != null)
+                {
+                    CollectSamples(cap.gameObject);
+                    Destroy(cap.gameObject);
+                }
             });
             yield return null;
         }
         Destroy(root);
     }
 
-    public static IEnumerator PrepareMapEffects()
+    private void CollectSamples(GameObject root)
+    {
+        foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
+            if (renderer == null) continue;
+            foreach (Material material in renderer.sharedMaterials) AddSample(filter.sharedMesh, material);
+        }
+    }
+
+    private void AddSample(Mesh mesh, Material material)
+    {
+        if (mesh == null || material == null) return;
+        // Bound the sample set; one representative mesh per material is sufficient for the
+        // common vertex layout. Additional map-specific variants still need capture.
+        foreach (var sample in samples) if (sample.material == material) return;
+        if (samples.Count < 40) samples.Add((mesh, material));
+    }
+
+    private IEnumerator RenderSamples()
+    {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+        Mesh box = GunParts.MeshOf(GunDesign.Shape.Box);
+        foreach (GunDesign.Finish finish in Enum.GetValues(typeof(GunDesign.Finish)))
+            AddSample(box, GunParts.MaterialOf(finish));
+        AddSample(box, Resources.Load<Material>("ProtectionGhost"));
+        AddSample(box, Resources.Load<Material>("MapGlow"));
+        AddSample(CapshotBurst.StarMesh(), DroneBody.GlowMaterial);
+        if (samples.Count == 0) yield break;
+
+        // Camera renders only to a small target, far above the menu. No listener, colliders,
+        // gameplay scripts or network objects are created. Draws target only this camera.
+        GameObject go = new GameObject("Shader warmup camera");
+        go.transform.SetParent(transform, false);
+        go.transform.position = new Vector3(0f, 10000f, 0f);
+        Camera camera = go.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.cullingMask = 1 << 31;
+        camera.orthographic = true;
+        camera.orthographicSize = 2f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 20f;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.allowMSAA = false;
+        RenderTexture target = null;
+        try
+        {
+            target = RenderTexture.GetTemporary(128, 128, 24);
+            camera.targetTexture = target;
+            camera.enabled = true;
+            for (int start = 0; start < samples.Count; start += 9)
+            {
+                for (int i = start; i < Mathf.Min(start + 9, samples.Count); i++)
+                {
+                    var sample = samples[i];
+                    if (sample.mesh == null || sample.material == null) continue;
+                    int slot = i - start;
+                    Vector3 position = camera.transform.position + new Vector3(slot % 3 - 1, slot / 3 - 1, 5f);
+                    float scale = 0.8f / Mathf.Max(0.01f, sample.mesh.bounds.size.magnitude);
+                    Matrix4x4 matrix = Matrix4x4.TRS(position - sample.mesh.bounds.center * scale, Quaternion.identity, Vector3.one * scale);
+                    Graphics.DrawMesh(sample.mesh, matrix, sample.material, 31, camera);
+                }
+                yield return null;
+            }
+        }
+        finally
+        {
+            camera.enabled = false;
+            camera.targetTexture = null;
+            if (target != null) RenderTexture.ReleaseTemporary(target);
+            Destroy(go);
+        }
+    }
+
+    public static IEnumerator PrepareMapEffects(bool outbreak)
     {
         GameObject mark = Resources.Load<GameObject>("Bullethole");
         yield return ShotEffects.Prewarm(mark);
+        if (!outbreak) yield break;
+
+        GameObject prefab = Resources.Load<GameObject>("Infected Drone");
+        Transform shellSource = prefab != null ? prefab.transform.Find("Body") : null;
+        Transform headSource = prefab != null ? prefab.transform.Find("Head") : null;
+        if (shellSource == null || headSource == null) yield break;
+        foreach (InfectedKind kind in Enum.GetValues(typeof(InfectedKind)))
+        {
+            if (kind == InfectedKind.EnergyNode) continue;
+            GameObject root = new GameObject("Infected visual warmup");
+            root.SetActive(false);
+            GameObject shell = CopyVisual(shellSource.gameObject, root.transform);
+            GameObject head = CopyVisual(headSource.gameObject, root.transform);
+            Step(() =>
+            {
+                if (kind == InfectedKind.PatientZero)
+                {
+                    shell.transform.localPosition += Vector3.up * 0.35f;
+                    head.transform.localPosition += Vector3.up * 0.75f;
+                }
+                InfectedDrone.ApplyVisualShape(shell.transform, head.transform, kind);
+                DroneBody.Dress(shell.transform, head.transform, Color.white, true, false, Faces.Glitch);
+                PlayerCap.Attach(head.transform, Color.white);
+                InfectedLook.Prewarm(kind, shell.transform.localScale, 0.5f * head.transform.localScale.x);
+            });
+            Destroy(root);
+            yield return null;
+        }
     }
 
     private void OnDestroy()

@@ -1,4 +1,4 @@
-// Development-only 30-second capture for the browser build. F8 starts a run in a match.
+// Development-only 30-second capture on each map arrival, plus F8 for a manual combat run.
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Unity.Profiling;
 using UnityEngine;
@@ -31,6 +31,13 @@ public sealed class CombatFrameCapture : MonoBehaviour
     private int firstFrame;
     private float started;
     private string map;
+    private Manager capturedManager;
+    private Manager lastAutomaticManager;
+    private int matchNumber;
+    private readonly float[] frameTimes = new float[8192];
+    private int frameCount;
+    private int spikes33, spikes50;
+    private bool automatic;
 
     public static void Shot() { if (instance != null && instance.capturing) instance.eventsByFrame[Time.frameCount & 1].Shots++; }
     public static void Burst() { if (instance != null && instance.capturing) instance.eventsByFrame[Time.frameCount & 1].Bursts++; }
@@ -42,8 +49,20 @@ public sealed class CombatFrameCapture : MonoBehaviour
     {
         if (!capturing)
         {
-            if (Keyboard.current == null || !Keyboard.current.f8Key.wasPressedThisFrame || Manager.Instance == null) return;
-            map = Manager.Instance.gameObject.scene.name;
+            Manager manager = Manager.Instance;
+            if (manager == null) return;
+            bool manual = Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame;
+            bool newMap = manager != lastAutomaticManager;
+            if (!manual && !newMap) return;
+            automatic = newMap;
+            if (automatic)
+            {
+                lastAutomaticManager = manager;
+                matchNumber++;
+            }
+            capturedManager = manager;
+            map = manager.gameObject.scene.name;
+            frameCount = spikes33 = spikes50 = 0;
             System.Array.Clear(groups, 0, groups.Length);
             System.Array.Clear(eventsByFrame, 0, eventsByFrame.Length);
             allocations = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
@@ -59,9 +78,24 @@ public sealed class CombatFrameCapture : MonoBehaviour
         Events events = eventsByFrame[previous];
         eventsByFrame[previous] = default;
         int group = events.Replay ? 4 : events.Bursts > 1 ? 3 : events.Bursts == 1 ? 2 : events.Shots > 0 ? 1 : 0;
-        groups[group].Add(Time.unscaledDeltaTime * 1000f, allocations.Valid ? allocations.LastValue : 0L);
-        if (Time.realtimeSinceStartup - started < 30f && Manager.Instance != null && Manager.Instance.gameObject.scene.name == map) return;
+        float ms = Time.unscaledDeltaTime * 1000f;
+        groups[group].Add(ms, allocations.Valid ? allocations.LastValue : 0L);
+        if (frameCount < frameTimes.Length) frameTimes[frameCount++] = ms;
+        if (ms > 33.33f) spikes33++;
+        if (ms > 50f) spikes50++;
+        if (Time.realtimeSinceStartup - started < 30f && capturedManager != null && Manager.Instance == capturedManager) return;
         var result = new System.Text.StringBuilder("Capshots frame capture: ").Append(map);
+        result.Append(automatic ? " / automatic match " : " / manual match ").Append(matchNumber);
+        result.AppendFormat(" / {0:F1}s / spikes >33ms: {1}, >50ms: {2}", Time.realtimeSinceStartup - started, spikes33, spikes50);
+        if (frameCount > 0)
+        {
+            System.Array.Sort(frameTimes, 0, frameCount);
+            int tail = Mathf.Max(1, Mathf.CeilToInt(frameCount * 0.01f));
+            float sum = 0f;
+            for (int i = frameCount - tail; i < frameCount; i++) sum += frameTimes[i];
+            result.AppendFormat(" / 1% low {0:F1} FPS / p99 {1:F2} ms",
+                1000f / Mathf.Max(0.01f, sum / tail), frameTimes[Mathf.Max(0, Mathf.CeilToInt(frameCount * 0.99f) - 1)]);
+        }
         for (int i = 0; i < groups.Length; i++)
         {
             Samples s = groups[i];

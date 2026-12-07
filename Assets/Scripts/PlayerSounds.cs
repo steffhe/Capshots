@@ -454,14 +454,37 @@ public class PlayerSounds : MonoBehaviour
 
     #region Synthesized clips
 
-    internal static void Prewarm() => BuildClips();
+    private static System.Collections.IEnumerator pendingClips;
+    private static bool clipsReady;
+
+    internal static System.Collections.IEnumerator Prewarm()
+    {
+        while (BuildNextClip()) yield return null;
+    }
+
+    private static bool BuildNextClip()
+    {
+        if (clipsReady) return false;
+        if (pendingClips == null) pendingClips = BuildClipsIncrementally();
+        using (new Unity.Profiling.ProfilerMarker("Capshots.PlayerSounds.BuildClipStep").Auto())
+        {
+            if (pendingClips.MoveNext()) return true;
+        }
+        pendingClips = null;
+        clipsReady = true;
+        return false;
+    }
 
     private static void BuildClips()
     {
-        if (hoverClip != null) return;
+        // A spawn before the menu queue has finished must still have all sounds immediately.
+        while (BuildNextClip()) { }
+    }
 
-        using var profile = new Unity.Profiling.ProfilerMarker("Capshots.PlayerSounds.BuildClips").Auto();
+    private static System.Collections.IEnumerator BuildClipsIncrementally()
+    {
         hoverClip = MakeHoverLoop();
+        yield return null;
 
         // Landing: the hover field cushions the drop, a soft puff of air with a low whomp
         {
@@ -478,6 +501,8 @@ public class PlayerSounds : MonoBehaviour
             });
         }
 
+        yield return null;
+
         // Jumping: the thrusters kick, a short rush of air over a low tone that rises as the body lifts
         {
             System.Random rng = new System.Random(11);
@@ -493,6 +518,8 @@ public class PlayerSounds : MonoBehaviour
             });
         }
 
+        yield return null;
+
         // Reloading an energy weapon: the cell powers down, a new one charges up, then a ready chirp
         magOutClip = MakeSweep("Power Down", 0.28f, 900f, 220f, 0.6f, 0.5f, 12f, 6f,
             (t, x) => Mathf.Min(1f, t / 0.005f) * Mathf.Pow(1f - x, 1.5f));
@@ -504,6 +531,8 @@ public class PlayerSounds : MonoBehaviour
             float second = t >= 0.08f ? Tone(t, 1980f) * Decay(t - 0.08f, 30f) : 0f;
             return (first + second) * 0.8f;
         });
+
+        yield return null;
 
         // The gun's parts locking at the end of a change of form: two quick metal clicks (the parts
         // seating, then the clamps closing) over a low thunk, and a short rising chirp as the energy settles
@@ -532,26 +561,42 @@ public class PlayerSounds : MonoBehaviour
             });
         }
 
+        yield return null;
+
         // Gunshots: energy weapons. A few variations each, so rapid fire doesn't sound like one sample on repeat.
         pistolShots = new AudioClip[3];
         machineGunShots = new AudioClip[4];
         sniperShots = new AudioClip[2];
         shotgunShots = new AudioClip[2];
         for (int i = 0; i < pistolShots.Length; i++)
+        {
             // A bright "pew": a fast falling zap with a little punch
             pistolShots[i] = MakeLaser("Pistol Shot " + i, 200 + i, 0.3f, 2600f, 420f, 28f, 14f, 0.3f, 140f, 22f, 120f, 0.15f, 9f, 1, 0f, 1f + i * 0.04f);
+            yield return null;
+        }
         for (int i = 0; i < machineGunShots.Length; i++)
+        {
             // Short, buzzy pulses, so they don't smear at a high fire rate
             machineGunShots[i] = MakeLaser("Machine Gun Shot " + i, 300 + i, 0.18f, 1700f, 360f, 45f, 26f, 0.6f, 95f, 30f, 150f, 0.1f, 16f, 1, 0f, 1f + i * 0.035f);
+            yield return null;
+        }
         for (int i = 0; i < sniperShots.Length; i++)
+        {
             // Railgun: a huge sweep from a shriek down to a rumble, with a long crackling tail
             sniperShots[i] = MakeLaser("Sniper Shot " + i, 400 + i, 1.3f, 4200f, 110f, 10f, 3.2f, 0.5f, 55f, 6f, 60f, 0.5f, 2.6f, 2, 0.012f, 1f + i * 0.05f);
+            yield return null;
+        }
         for (int i = 0; i < shotgunShots.Length; i++)
+        {
             // Plasma blast: several detuned, gritty zaps at once over a heavy thump and a hissing tail
             shotgunShots[i] = MakeLaser("Shotgun Shot " + i, 500 + i, 0.6f, 2000f, 180f, 22f, 8f, 0.7f, 70f, 10f, 40f, 0.7f, 6f, 3, 0.03f, 1f + i * 0.05f);
+            yield return null;
+        }
 
         BuildMechanismClips();
+        yield return null;
         BuildGrabClips();
+        yield return null;
     }
 
     // Grabs: a quick airy whoosh for the swing; a shove is a dull body thump with an electric crackle off
