@@ -704,7 +704,8 @@ public class DroneBody : MonoBehaviour
     {
         if (dead) return FaceMood.Normal;
         if (time < reactionUntil) return reaction;
-        return health > 0f && health < LowHealth ? FaceMood.Tired : FaceMood.Normal;
+        if (health > 0f && health < LowHealth) return FaceMood.Tired;
+        return pushNow > 0.58f || (shownMood == FaceMood.Focused && pushNow > 0.32f) ? FaceMood.Focused : FaceMood.Normal;
     }
 
     private void BuildFace(int face)
@@ -728,7 +729,7 @@ public class DroneBody : MonoBehaviour
         // them all
         if (!dead)
         {
-            foreach (FaceMood mood in new[] { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised, FaceMood.Win, FaceMood.CapLost }) moodParts[mood] = BuildMood(mood);
+            foreach (FaceMood mood in new[] { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised, FaceMood.Win, FaceMood.CapLost, FaceMood.Focused }) moodParts[mood] = BuildMood(mood);
         }
         ShowMood(WantedMood(Time.time));
     }
@@ -853,6 +854,7 @@ public class DroneBody : MonoBehaviour
         }
 
         UpdateLook(time);
+        if (shownMood == FaceMood.Focused) lookNow = Vector2.Lerp(lookNow, Vector2.zero, 1f - Mathf.Exp(-Time.deltaTime * 18f));
         PlaceFace(squash);
     }
 
