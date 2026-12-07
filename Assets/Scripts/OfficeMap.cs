@@ -104,6 +104,7 @@ public class OfficeMap : MonoBehaviour
             frost = MaterialNamed(data, built, "frost");
         }
 
+        SetDressing.BuildPropKit(gameObject.scene, data);
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
         // Materials made later (door detail, kinetic parts) are shared, so a pulsing one still pulses

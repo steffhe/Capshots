@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Code-built scenery pieces for backdrops (MenuStation, OrbitalPlatform): primitives without colliders
 // (unless solid), in the palette's lit material or the glow material, and lights that blink. Purely
@@ -121,6 +122,95 @@ public class SetDressing : MonoBehaviour
             foreach (Mesh mesh in owned) Destroy(mesh);
             owned.Clear();
         }
+    }
+
+    // Shared low-profile cargo/utility furniture kit. Detail is purely visual: the authored
+    // cover remains the only collision shape. Keep it grouped by map sector for culling.
+    private readonly Dictionary<Vector2Int, StaticGeometry> propBatches = new();
+    private static readonly Color PropInk = new Color(0.12f, 0.16f, 0.21f);
+    private static readonly Color PropSteel = new Color(0.48f, 0.55f, 0.62f);
+    private static readonly Color PropAmber = new Color(0.82f, 0.63f, 0.34f);
+
+    internal static void BuildPropKit(Scene scene, OfficeMapData data = null)
+    {
+        const string rootName = "Modular Prop Details";
+        foreach (GameObject root in scene.GetRootGameObjects())
+            if (root.name == rootName) return;
+        var rootObject = new GameObject(rootName);
+        SceneManager.MoveGameObjectToScene(rootObject, scene);
+        SetDressing kit = rootObject.AddComponent<SetDressing>();
+        if (data != null)
+        {
+            foreach (OfficeMapData.Box box in data.boxes)
+            {
+                if (box.material < 0 || box.far || box.glass || box.pitch != 0f) continue;
+                string name = data.materials[box.material].name;
+                bool cargo = name == "crate";
+                bool utility = name == "locker" || (scene.name == "Office" && name == "metal");
+                bool urban = scene.name == "Downtown" && (name == "steel" || name == "slate");
+                if (!cargo && !utility && !urban) continue;
+                Vector3 s = box.size;
+                if (s.y < 0.7f || s.y > 2.8f || s.x < 0.65f || s.z < 0.65f || s.x > 3.8f || s.z > 3.8f) continue;
+                if (urban && (s.y < 0.85f || !box.collider)) continue;
+                kit.DressProp(box.center, box.Rotation, s, utility);
+            }
+        }
+        else
+        {
+            // Hand-authored arenas: only explicit crate/cargo objects, not arbitrary architecture.
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (!renderer.enabled) continue;
+                    string name = renderer.name.ToLowerInvariant();
+                    if (!name.Contains("crate") && !name.Contains("cargo container")) continue;
+                    MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == null) continue;
+                    Bounds b = filter.sharedMesh.bounds;
+                    Transform tr = renderer.transform;
+                    Vector3 scale = tr.lossyScale;
+                    Vector3 s = Vector3.Scale(b.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                    if (s.y < 0.7f || s.y > 3f || s.x < 0.65f || s.z < 0.65f || s.x > 4f || s.z > 4f) continue;
+                    if (Vector3.Dot(tr.up, Vector3.up) < 0.995f) continue;
+                    kit.DressProp(tr.TransformPoint(b.center), tr.rotation, s, false);
+                }
+            }
+        }
+        foreach (var sector in kit.propBatches) sector.Value.Flush(kit, "Prop details " + sector.Key);
+    }
+
+    private void DressProp(Vector3 center, Quaternion rotation, Vector3 size, bool utility)
+    {
+        var key = new Vector2Int(Mathf.FloorToInt(center.x / 24f), Mathf.FloorToInt(center.z / 24f));
+        if (!propBatches.TryGetValue(key, out StaticGeometry batch)) propBatches[key] = batch = new StaticGeometry();
+        void Detail(Color tint, Vector3 p, Vector3 s, Quaternion turn)
+        {
+            batch.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(center + rotation * p, rotation * turn, s));
+        }
+        // Four faces: raised perimeter rails and recessed-looking latch plates. Keep details only
+        // centimetres proud of the source shape; avoid the floor/top and collision silhouette.
+        for (int side = 0; side < 4; side++)
+        {
+            Quaternion turn = Quaternion.Euler(0f, side * 90f, 0f);
+            float w = side % 2 == 0 ? size.x : size.z;
+            float depth = side % 2 == 0 ? size.z : size.x;
+            float z = depth * 0.5f + 0.012f;
+            float rail = Mathf.Min(0.075f, size.y * 0.08f);
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                Detail(PropInk, turn * new Vector3(0f, edge * size.y * 0.37f, z), new Vector3(w * 0.88f, rail, 0.024f), turn);
+                Detail(PropSteel, turn * new Vector3(edge * w * 0.38f, 0f, z), new Vector3(rail, size.y * 0.64f, 0.024f), turn);
+            }
+            float latchY = utility ? 0.08f : size.y * 0.20f;
+            Detail(PropInk, turn * new Vector3(w * 0.18f, latchY, z + 0.012f), new Vector3(Mathf.Min(0.28f, w * 0.30f), 0.10f, 0.025f), turn);
+            Detail(PropAmber, turn * new Vector3(w * 0.18f, latchY, z + 0.029f), new Vector3(Mathf.Min(0.17f, w * 0.20f), 0.035f, 0.012f), turn);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        foreach (StaticGeometry batch in propBatches.Values) batch.Release();
     }
 
     // Open, two-sided paraboloid shared by Orbit's full-size reflector and Downtown's low-detail dishes.
