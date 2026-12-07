@@ -272,6 +272,9 @@ public sealed class GamePrewarmer : MonoBehaviour
             root.SetActive(false);
             GameObject shell = CopyVisual(shellSource.gameObject, root.transform);
             GameObject head = CopyVisual(headSource.gameObject, root.transform);
+            // InfectedLook uses local scale, not lossy scale, for its cached geometry.
+            shell.transform.localScale = shellSource.localScale;
+            head.transform.localScale = headSource.localScale;
             Step(() =>
             {
                 if (kind == InfectedKind.PatientZero)

@@ -1,4 +1,4 @@
-// Development-only 30-second capture on each map arrival, plus F8 for a manual combat run.
+// Development-only 30-second capture at the first active gameplay on each map, plus F8 for a manual run.
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 using Unity.Profiling;
 using UnityEngine;
@@ -52,7 +52,7 @@ public sealed class CombatFrameCapture : MonoBehaviour
             Manager manager = Manager.Instance;
             if (manager == null) return;
             bool manual = Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame;
-            bool newMap = manager != lastAutomaticManager;
+            bool newMap = manager != lastAutomaticManager && manager.CountsForSummary;
             if (!manual && !newMap) return;
             automatic = newMap;
             if (automatic)
@@ -80,7 +80,7 @@ public sealed class CombatFrameCapture : MonoBehaviour
         int group = events.Replay ? 4 : events.Bursts > 1 ? 3 : events.Bursts == 1 ? 2 : events.Shots > 0 ? 1 : 0;
         float ms = Time.unscaledDeltaTime * 1000f;
         groups[group].Add(ms, allocations.Valid ? allocations.LastValue : 0L);
-        if (frameCount < frameTimes.Length) frameTimes[frameCount++] = ms;
+        if (ms > 0f && float.IsFinite(ms) && frameCount < frameTimes.Length) frameTimes[frameCount++] = ms;
         if (ms > 33.33f) spikes33++;
         if (ms > 50f) spikes50++;
         if (Time.realtimeSinceStartup - started < 30f && capturedManager != null && Manager.Instance == capturedManager) return;
@@ -89,12 +89,8 @@ public sealed class CombatFrameCapture : MonoBehaviour
         result.AppendFormat(" / {0:F1}s / spikes >33ms: {1}, >50ms: {2}", Time.realtimeSinceStartup - started, spikes33, spikes50);
         if (frameCount > 0)
         {
-            System.Array.Sort(frameTimes, 0, frameCount);
-            int tail = Mathf.Max(1, Mathf.CeilToInt(frameCount * 0.01f));
-            float sum = 0f;
-            for (int i = frameCount - tail; i < frameCount; i++) sum += frameTimes[i];
-            result.AppendFormat(" / 1% low {0:F1} FPS / p99 {1:F2} ms",
-                1000f / Mathf.Max(0.01f, sum / tail), frameTimes[Mathf.Max(0, Mathf.CeilToInt(frameCount * 0.99f) - 1)]);
+            FrameTimeStats.Summarize(frameTimes, frameCount, out float lowFps, out float p99);
+            result.AppendFormat(" / 1% low {0:F1} FPS / p99 {1:F2} ms", lowFps, p99);
         }
         for (int i = 0; i < groups.Length; i++)
         {

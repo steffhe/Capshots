@@ -15,6 +15,9 @@ public class FpsCounter : MonoBehaviour
     private Text text;
     private int frames;
     private float elapsed, slowest;
+    private readonly float[] recentFrames = new float[300];
+    private readonly float[] sortedFrames = new float[300];
+    private int sampleCount, nextSample;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -69,6 +72,7 @@ public class FpsCounter : MonoBehaviour
         canvas.enabled = GameSettings.ShowFps;
         frames = 0;
         elapsed = slowest = 0f;
+        sampleCount = nextSample = 0;
     }
 
     private void Update()
@@ -79,6 +83,12 @@ public class FpsCounter : MonoBehaviour
         if (UITheme.Font != null && text.font != UITheme.Font) text.font = UITheme.Font;
 
         float dt = Time.unscaledDeltaTime;
+        if (dt > 0f && float.IsFinite(dt))
+        {
+            recentFrames[nextSample] = dt * 1000f;
+            nextSample = (nextSample + 1) % recentFrames.Length;
+            sampleCount = Mathf.Min(sampleCount + 1, recentFrames.Length);
+        }
         frames++;
         elapsed += dt;
         if (dt > slowest) slowest = dt;
@@ -88,6 +98,15 @@ public class FpsCounter : MonoBehaviour
         float average = elapsed / frames * 1000f;
         Color colour = fps >= 55f ? new Color(0.5f, 1f, 0.5f) : fps >= 30f ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.4f);
         text.text = $"<color=#{ColorUtility.ToHtmlStringRGB(colour)}>{Mathf.RoundToInt(fps)} FPS</color>   {average:0.0} ms   <color=#FFFFFF99>MAX {slowest * 1000f:0} ms</color>";
+        if (sampleCount >= 60)
+        {
+            System.Array.Copy(recentFrames, sortedFrames, sampleCount);
+            FrameTimeStats.Summarize(sortedFrames, sampleCount, out float low, out _);
+            text.text += $"   <color=#FFFFFF99>1% LOW {low:0}</color>";
+        }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (!GamePrewarmer.Ready) text.text += "   <color=#FFFFFF99>WARMING</color>";
+#endif
         // The browser lowers the resolution when frames are slow (BrowserGraphics)
         if (BrowserGraphics.RenderScale < 0.999f) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
         frames = 0;
