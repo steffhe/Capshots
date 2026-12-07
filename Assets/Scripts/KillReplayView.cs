@@ -450,7 +450,11 @@ internal sealed class KillReplayView : MonoBehaviour
     private void PoseAttacker(float blend)
     {
         if (attacker.Anchor != null && attacker.Hip != null && attacker.Ads != null)
-            attacker.Anchor.position = Vector3.Lerp(attacker.Hip.position, attacker.Ads.position, blend);
+        {
+            Vector3 offset = attacker.Model != null
+                ? attacker.Model.TransformVector(GunSatelliteLayout.HipOffset(GunSatelliteLayout.FormOf(attacker.Form))) : Vector3.zero;
+            attacker.Anchor.position = Vector3.Lerp(attacker.Hip.position + offset, attacker.Ads.position, blend);
+        }
     }
 
     private void SampleWeapon(HeldGun held, bool victimGun, int tick, int next, float blend)

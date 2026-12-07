@@ -68,7 +68,8 @@ public class GunSatelliteLayoutTests
     public void Pump_RacksAfterTheShotAndComesBack()
     {
         Assert.AreEqual(0f, Layout.Pump(0f));
-        Assert.Greater(Layout.Pump(0.35f), 0.9f);
+        Assert.Greater(Layout.Pump(0.27f), 0.9f);
+        Assert.AreEqual(0f, Layout.Pump(0.5f), "Pump must settle before the next rebalanced shotgun shot");
         Assert.AreEqual(0f, Layout.Pump(1f));
     }
 

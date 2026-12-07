@@ -85,9 +85,21 @@ public static class GunSatelliteLayout
     // The shotgun's pump: back and forward again, after the shot
     public static float Pump(float age)
     {
-        const float start = 0.12f, length = 0.45f;
+        const float start = 0.08f, length = 0.38f;
         if (age < start || age > start + length) return 0f;
         return Mathf.Sin(Mathf.PI * (age - start) / length);
+    }
+
+    // First-person only; replay and live weapon pose use the same local-space offset.
+    public static Vector3 HipOffset(Form form)
+    {
+        switch (form)
+        {
+            case Form.Fan: return new Vector3(0.035f, -0.065f, 0.025f);
+            case Form.Rail: return new Vector3(0.025f, -0.055f, 0.04f);
+            case Form.Orbit: return new Vector3(0.02f, -0.025f, 0.015f);
+            default: return new Vector3(0.04f, -0.045f, 0.025f);
+        }
     }
 
     public static Pose Arrange(Form form, int i, Shape shape, Motion motion)

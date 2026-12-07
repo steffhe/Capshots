@@ -399,7 +399,7 @@ public class PlayerSounds : MonoBehaviour
         {
             case ShotKind.Shotgun:
                 // In time with the pump plates racking back and forward (GunSatelliteLayout.Pump)
-                PlayCycle(pumpClip, Mathf.Clamp(gun.fireRate - pumpClip.length, 0.02f, 0.13f), shotVolume * pumpVolume);
+                PlayCycle(pumpClip, Mathf.Clamp(gun.fireRate - pumpClip.length, 0.02f, 0.08f), shotVolume * pumpVolume);
                 break;
             case ShotKind.Sniper:
                 // Finishes with its ready ping just as the rifle can fire again
