@@ -51,6 +51,8 @@ public class VictoryMusic
 
     public IEnumerator Build()
     {
+        Clip = ProceduralAssets.Audio("Victory Music");
+        if (Clip != null) yield break;
         length = Mathf.RoundToInt(Bars * Bar * Rate);
         duckedL = new float[length];
         duckedR = new float[length];

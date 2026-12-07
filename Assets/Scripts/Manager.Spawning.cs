@@ -178,15 +178,14 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops, NetworkBool snatched)
     {
-        GameObject prefab = Resources.Load<GameObject>("Dead Player");
-        if (prefab == null) return;
-
-        GameObject ragdoll = Instantiate(prefab, position, rotation);
-        DeadPlayer dead = ragdoll.GetComponent<DeadPlayer>();
+        int hat = capDrops ? DeadPlayer.NoHat : GetPlayerHat(actor);
+        // Camera targets and a hat that will be destroyed by the snatch animation must not
+        // be recycled into a later death while another system still holds their reference.
+        DeadPlayer dead = DeadPlayer.Acquire(position, rotation, PlayerCap.ColorFor(actor), IsTeamMode,
+            hat, headshot, actor != LocalActor && !snatched);
         if (dead != null)
         {
-            dead.Dress(PlayerCap.ColorFor(actor), IsTeamMode);
-            dead.Launch(velocity, hitDirection, hitOffset, knockback, headshot, PlayerCap.ColorFor(actor), capDrops ? DeadPlayer.NoHat : GetPlayerHat(actor), launchSeed);
+            dead.Launch(velocity, hitDirection, hitOffset, knockback, headshot, PlayerCap.ColorFor(actor), hat, launchSeed);
             // Snatched: the cap stays on until the snatcher's hand gets there (DroneHands.SnatchReach)
             if (snatched) dead.LoseCap(DroneHands.SnatchReach - 0.06f, 0.08f);
             // Your own body: the death camera watches it fly

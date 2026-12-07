@@ -464,6 +464,12 @@ public class InfectedLook : MonoBehaviour
     }
 
     // Every part for one kind, from a seeded generator so each kind is broken the same way everywhere
+    internal static void Prewarm(InfectedKind kind, Vector3 shellScale, float headRadius)
+    {
+        if (!cache.TryGetValue(kind, out Meshes meshes) || meshes.metal == null)
+            cache[kind] = Make(kind, shellScale, headRadius);
+    }
+
     private static Meshes Make(InfectedKind kind, Vector3 shellScale, float headRadius)
     {
         var rng = new System.Random(4099 + (int)kind * 7919);

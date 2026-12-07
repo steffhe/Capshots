@@ -930,8 +930,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private void ApplyVisualShape()
     {
+        ApplyVisualShape(shell, head, Kind);
+    }
+
+    internal static void ApplyVisualShape(Transform shell, Transform head, InfectedKind kind)
+    {
         if (shell == null || head == null) return;
-        switch (Kind)
+        switch (kind)
         {
             case InfectedKind.Rusher:
                 shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.85f, 0.8f, 0.85f));

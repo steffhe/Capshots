@@ -373,11 +373,38 @@ public class PlasmaBlast : MonoBehaviour
     // Where the floor is under the blast, for the sparks to skip off (-infinity: no floor nearby)
     private float floorY = float.NegativeInfinity;
 
+    private static readonly System.Collections.Generic.Stack<PlasmaBlast> idle = new System.Collections.Generic.Stack<PlasmaBlast>();
+    private const int MaxIdle = 6;
+    private bool reusable;
+
+    private static PlasmaBlast Create()
+    {
+        PlasmaBlast blast = new GameObject("Plasma Blast").AddComponent<PlasmaBlast>();
+        blast.gameObject.SetActive(false);
+        blast.reusable = true;
+        blast.EnsureParts();
+        return blast;
+    }
+
+    internal static System.Collections.IEnumerator PrewarmPool()
+    {
+        while (idle.Count > 0 && idle.Peek() == null) idle.Pop();
+        int target = Application.isMobilePlatform ? 1 : 2;
+        for (int i = 0; i < target && idle.Count < target; i++)
+        {
+            idle.Push(Create());
+            yield return null;
+        }
+    }
+
     public static void Spawn(Vector3 position, Color color)
     {
-        GameObject root = new GameObject("Plasma Blast");
-        root.transform.position = position;
-        root.AddComponent<PlasmaBlast>().Build(color, false);
+        PlasmaBlast blast = null;
+        while (blast == null && idle.Count > 0) blast = idle.Pop();
+        if (blast == null) blast = Create();
+        blast.transform.position = position;
+        blast.gameObject.SetActive(true);
+        blast.Build(color, false);
     }
 
     internal static PlasmaBlast SpawnReplay(Vector3 position, Color color)
@@ -392,24 +419,16 @@ public class PlasmaBlast : MonoBehaviour
     private void Build(Color c, bool replay)
     {
         color = c;
-        block = new MaterialPropertyBlock();
-
-        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        DestroyImmediate(sphere.GetComponent<Collider>());
-        sphere.name = "Bubble";
-        bubble = sphere.transform;
-        bubble.SetParent(transform, false);
+        age = 0f;
+        floorY = float.NegativeInfinity;
+        EnsureParts();
+        bubble.gameObject.SetActive(true);
         bubble.localScale = Vector3.one * 0.3f;
-        bubbleRenderer = sphere.GetComponent<Renderer>();
-        bubbleRenderer.sharedMaterial = DroneBody.GlowMaterial;
-        bubbleRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-
-        flash = gameObject.AddComponent<Light>();
-        flash.type = LightType.Point;
+        bubbleRenderer.enabled = true;
+        bubbleRenderer.SetPropertyBlock(null);
         flash.color = Color.Lerp(color, Color.white, 0.3f);
-        flash.range = PlasmaGrenadeRules.BlastRadius * 3f;
         flash.intensity = FlashIntensity;
-        flash.shadows = LightShadows.None;
+        flash.enabled = true;
 
         if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, 6f, PlasmaGrenade.WorldMask, QueryTriggerInteraction.Ignore))
             floorY = floor.point.y + 0.02f;
@@ -435,21 +454,47 @@ public class PlasmaBlast : MonoBehaviour
 
     // Glowing streaks sprayed out all round, a little more upward than down. A few big slow embers,
     // the rest fast thin streaks. Every third one is in the thrower's colour, the rest white-hot.
-    private void BuildSparks()
+    private void EnsureParts()
     {
+        if (bubble != null) return;
+        block = new MaterialPropertyBlock();
+        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        DestroyImmediate(sphere.GetComponent<Collider>());
+        sphere.name = "Bubble";
+        bubble = sphere.transform;
+        bubble.SetParent(transform, false);
+        bubbleRenderer = sphere.GetComponent<Renderer>();
+        bubbleRenderer.sharedMaterial = DroneBody.GlowMaterial;
+        bubbleRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        bubble.gameObject.SetActive(false);
+        flash = gameObject.AddComponent<Light>();
+        flash.type = LightType.Point;
+        flash.range = PlasmaGrenadeRules.BlastRadius * 3f;
+        flash.shadows = LightShadows.None;
+        flash.enabled = false;
         sparks = new Transform[SparkCount];
         sparkVelocities = new Vector3[SparkCount];
         sparkScales = new Vector3[SparkCount];
         sparkLifetimes = new float[SparkCount];
+        for (int i = 0; i < SparkCount; i++)
+        {
+            Renderer r = KillSpark.NewSparkCube();
+            r.sharedMaterial = DroneBody.GlowMaterial;
+            r.transform.SetParent(transform, false);
+            sparks[i] = r.transform;
+            r.gameObject.SetActive(false);
+        }
+    }
+
+    private void BuildSparks()
+    {
         Color hot = new Color(1f, 0.95f, 0.85f);
         Color bright = Color.Lerp(color, Color.white, 0.2f);
 
         for (int i = 0; i < SparkCount; i++)
         {
-            GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(spark.GetComponent<Collider>());
-            spark.name = "Spark";
-            spark.transform.SetParent(transform, false);
+            GameObject spark = sparks[i].gameObject;
+            spark.SetActive(true);
             spark.transform.localPosition = Random.insideUnitSphere * 0.2f;
 
             Renderer r = spark.GetComponent<Renderer>();
@@ -482,12 +527,20 @@ public class PlasmaBlast : MonoBehaviour
 
         bool bubbleDone = UpdateBubble();
         bool sparksDone = UpdateSparks(dt);
-        if (bubbleDone && sparksDone) Destroy(gameObject);
+        if (bubbleDone && sparksDone)
+        {
+            if (reusable && idle.Count < MaxIdle)
+            {
+                gameObject.SetActive(false);
+                idle.Push(this);
+            }
+            else Destroy(gameObject);
+        }
     }
 
     private bool UpdateBubble()
     {
-        if (bubble == null) return true;
+        if (bubble == null || !bubble.gameObject.activeSelf) return true;
         float t = Mathf.Clamp01(age / Duration);
 
         // Bursts out fast, then slows as it fades
@@ -508,9 +561,8 @@ public class PlasmaBlast : MonoBehaviour
         if (flash != null) flash.intensity = FlashIntensity * Mathf.Pow(fade, 2f);
 
         if (age < Duration) return false;
-        Destroy(bubble.gameObject);
-        bubble = null;
-        if (flash != null) { Destroy(flash); flash = null; }
+        bubble.gameObject.SetActive(false);
+        if (flash != null) flash.enabled = false;
         return true;
     }
 
@@ -520,10 +572,10 @@ public class PlasmaBlast : MonoBehaviour
         for (int i = 0; i < sparks.Length; i++)
         {
             Transform spark = sparks[i];
-            if (spark == null) continue;
+            if (spark == null || !spark.gameObject.activeSelf) continue;
 
             float left = sparkLifetimes[i] - age;
-            if (left <= 0f) { Destroy(spark.gameObject); sparks[i] = null; continue; }
+            if (left <= 0f) { spark.gameObject.SetActive(false); continue; }
             anyLeft = true;
 
             Vector3 v = sparkVelocities[i];
@@ -590,6 +642,8 @@ public static class PlasmaSounds
 
     private static AudioClip Make(string name, float length, bool loop, System.Func<float, System.Random, float> sample)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(name.Length * 7919);

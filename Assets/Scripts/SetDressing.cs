@@ -22,12 +22,19 @@ public class SetDressing : MonoBehaviour
     public Transform Part(string name, PrimitiveType type, Vector3 position, Quaternion rotation, Vector3 scale, Color color,
         bool lit = false, bool solid = false)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
+        GameObject part;
+        if (solid) part = GameObject.CreatePrimitive(type);
+        else
+        {
+            Mesh mesh = PrimitiveMesh(type);
+            part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            part.GetComponent<MeshRenderer>().sharedMaterial = defaultMaterial;
+        }
         part.name = name;
         part.transform.SetParent(transform, false);
         part.transform.SetPositionAndRotation(position, rotation);
         part.transform.localScale = scale;
-        if (!solid) Destroy(part.GetComponent<Collider>());
         Renderer renderer = part.GetComponent<Renderer>();
         renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
         if (lit) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

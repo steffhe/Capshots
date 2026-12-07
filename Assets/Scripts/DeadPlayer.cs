@@ -23,6 +23,175 @@ public class DeadPlayer : MonoBehaviour
     // The hat on the head (also when it stays on), for LoseCap
     private Transform headHat;
     private Rigidbody capBody;
+    // Only ordinary live ragdolls are reused. Local camera targets, snatched hats, replay
+    // bodies and infected with per-death armour/pose keep their existing independent lifetime.
+    private static readonly List<DeadPlayer> idle = new List<DeadPlayer>();
+    private static GameObject prefab;
+    private bool reusable, prepared;
+    private int pooledHat;
+    private bool pooledHeadshot;
+    private Transform headParent;
+    private Vector3 attachedHeadPosition, attachedHeadScale, attachedCapPosition, attachedCapScale;
+    private Quaternion attachedHeadRotation, attachedCapRotation;
+    private float initialLifetime;
+    private Rigidbody headBody;
+    private readonly List<(Collider[] First, Collider[] Second)> liveIgnored = new();
+
+    internal static DeadPlayer Acquire(Vector3 position, Quaternion rotation, Color accent, bool teamMode,
+        int hat, bool headshot, bool allowPool)
+    {
+        DeadPlayer dead = null;
+        if (allowPool)
+        {
+            for (int i = idle.Count - 1; i >= 0; i--)
+            {
+                DeadPlayer candidate = idle[i];
+                if (candidate == null) { idle.RemoveAt(i); continue; }
+                if (candidate.pooledHat != hat || candidate.pooledHeadshot != headshot) continue;
+                dead = candidate;
+                idle.RemoveAt(i);
+                break;
+            }
+        }
+        if (dead == null)
+        {
+            if (prefab == null) prefab = Resources.Load<GameObject>("Dead Player");
+            if (prefab == null) return null;
+            dead = Instantiate(prefab, position, rotation).GetComponent<DeadPlayer>();
+            if (dead == null) return null;
+            dead.reusable = allowPool;
+            dead.pooledHat = hat;
+            dead.pooledHeadshot = headshot;
+            if (allowPool) dead.Prepare(accent, teamMode);
+            else dead.Dress(accent, teamMode);
+        }
+        dead.transform.SetPositionAndRotation(position, rotation);
+        dead.gameObject.SetActive(true);
+        if (dead.prepared)
+        {
+            dead.Dress(accent, teamMode);
+            if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
+        }
+        return dead;
+    }
+
+    private void Prepare(Color accent, bool teamMode)
+    {
+        initialLifetime = lifetime;
+        bodyScale = transform.localScale;
+        SphereCollider collider = GetComponentInChildren<SphereCollider>(true);
+        if (collider == null) { reusable = false; Dress(accent, teamMode); return; }
+        head = collider.transform;
+        headParent = head.parent;
+        attachedHeadPosition = head.localPosition;
+        attachedHeadRotation = head.localRotation;
+        attachedHeadScale = head.localScale;
+        Dress(accent, teamMode);
+        PlayerCap hat = pooledHat == NoHat ? null : PlayerCap.Attach(head, accent, true, pooledHat);
+        headHat = hat != null ? hat.transform : null;
+        if (headHat != null)
+        {
+            attachedCapPosition = headHat.localPosition;
+            attachedCapRotation = headHat.localRotation;
+            attachedCapScale = headHat.localScale;
+        }
+        headBody = head.GetComponent<Rigidbody>();
+        if (headBody == null) headBody = head.gameObject.AddComponent<Rigidbody>();
+        StopBody(headBody);
+        if (pooledHeadshot && headHat != null)
+        {
+            capBody = headHat.GetComponent<Rigidbody>();
+            if (capBody == null) capBody = headHat.gameObject.AddComponent<Rigidbody>();
+            StopBody(capBody);
+        }
+        body = GetComponent<Rigidbody>();
+        StopBody(body);
+        PutOnRagdollLayer();
+        prepared = true;
+    }
+
+    internal static System.Collections.IEnumerator Prewarm()
+    {
+        idle.RemoveAll(d => d == null);
+        if (prefab == null) prefab = Resources.Load<GameObject>("Dead Player");
+        if (prefab == null) yield break;
+        int target = Application.isMobilePlatform ? 2 : 4;
+        for (int i = 0; i < target; i++)
+        {
+            int hat = i < 2 ? Hats.Cap : GameSettings.Hat;
+            bool headshot = (i & 1) != 0;
+            if (idle.Exists(d => d != null && d.pooledHat == hat && d.pooledHeadshot == headshot)) continue;
+            DeadPlayer dead = Instantiate(prefab).GetComponent<DeadPlayer>();
+            if (dead == null) yield break;
+            dead.reusable = true;
+            dead.pooledHat = hat;
+            dead.pooledHeadshot = headshot;
+            dead.Prepare(Color.white, false);
+            if (!dead.prepared) { Destroy(dead.gameObject); continue; }
+            dead.gameObject.SetActive(false);
+            idle.Add(dead);
+            yield return null;
+        }
+    }
+
+    private static void StopBody(Rigidbody part)
+    {
+        if (part == null) return;
+        if (!part.isKinematic)
+        {
+            part.linearVelocity = Vector3.zero;
+            part.angularVelocity = Vector3.zero;
+        }
+        part.collisionDetectionMode = CollisionDetectionMode.Discrete;
+        part.isKinematic = true;
+        part.useGravity = false;
+    }
+
+    private void ReturnToPool()
+    {
+        StopAllCoroutines();
+        foreach (var pair in liveIgnored) SetIgnored(pair.First, pair.Second, false);
+        liveIgnored.Clear();
+        if (cap != null && head != null)
+            SetIgnored(cap.GetComponentsInChildren<Collider>(), head.GetComponentsInChildren<Collider>(), false);
+        // Detached pieces are independent scene roots while live. Stop physics and effects
+        // before reparenting; no stale transform, force or collision-ignore survives a reuse.
+        foreach (NeckSparks emitter in GetComponentsInChildren<NeckSparks>(true)) emitter.StopAndRemove();
+        if (head != null)
+            foreach (NeckSparks emitter in head.GetComponentsInChildren<NeckSparks>(true)) emitter.StopAndRemove();
+        StopBody(body);
+        StopBody(headBody);
+        StopBody(capBody);
+        gameObject.SetActive(false);
+        if (cap != null)
+        {
+            cap.gameObject.SetActive(false);
+            cap.SetParent(head, false);
+            cap.localPosition = attachedCapPosition;
+            cap.localRotation = attachedCapRotation;
+            cap.localScale = attachedCapScale;
+            cap.gameObject.SetActive(true);
+        }
+        if (head != null)
+        {
+            head.gameObject.SetActive(false);
+            head.SetParent(headParent, false);
+            head.localPosition = attachedHeadPosition;
+            head.localRotation = attachedHeadRotation;
+            head.localScale = attachedHeadScale;
+            head.gameObject.SetActive(true);
+        }
+        transform.localScale = bodyScale;
+        cap = null;
+        age = slowMotionLeft = 0f;
+        slowSpeed = 1f;
+        lifetime = initialLifetime;
+        manualPhysics = false;
+        int limit = Application.isMobilePlatform ? 4 : 10;
+        idle.RemoveAll(d => d == null);
+        if (idle.Count < limit) idle.Add(this);
+        else Destroy(gameObject);
+    }
     private Vector3 bodyScale, headScale, capScale;
     private float age;
     private bool manualPhysics;
@@ -138,7 +307,10 @@ public class DeadPlayer : MonoBehaviour
     public void Launch(Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, Color capColor, int hat = Hats.Cap, int launchSeed = 0, Transform replayEffects = null)
     {
         manualPhysics = replayEffects != null;
+        age = 0f;
         body = GetComponent<Rigidbody>();
+        body.isKinematic = false;
+        body.useGravity = true;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
         Vector3 push = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
@@ -210,7 +382,9 @@ public class DeadPlayer : MonoBehaviour
         if (headCollider == null) return;
 
         head = headCollider.transform;
-        PlayerCap headCap = hat == NoHat ? null : PlayerCap.Attach(head, capColor, true, hat);
+        PlayerCap headCap = prepared
+            ? (headHat != null ? headHat.GetComponent<PlayerCap>() : null)
+            : hat == NoHat ? null : PlayerCap.Attach(head, capColor, true, hat);
         if (headCap != null) headHat = headCap.transform;
 
         // Where the head joined the body: the bottom of the head, towards the body
@@ -224,7 +398,10 @@ public class DeadPlayer : MonoBehaviour
         NeckSparks.Attach(transform, transform.InverseTransformPoint(neck), Vector3.up, capColor);
         NeckSparks.Attach(head, head.InverseTransformPoint(neck), head.InverseTransformDirection(-transform.up), capColor);
 
-        Rigidbody headBody = head.gameObject.AddComponent<Rigidbody>();
+        headBody = head.GetComponent<Rigidbody>();
+        if (headBody == null) headBody = head.gameObject.AddComponent<Rigidbody>();
+        headBody.isKinematic = false;
+        headBody.useGravity = true;
         headBody.mass = 0.25f;
         headBody.angularDamping = 0.3f;
         headBody.interpolation = RigidbodyInterpolation.Interpolate;
@@ -268,7 +445,10 @@ public class DeadPlayer : MonoBehaviour
         cap.SetParent(null, true);
         capScale = cap.localScale;
 
-        capBody = cap.gameObject.AddComponent<Rigidbody>();
+        capBody = cap.GetComponent<Rigidbody>();
+        if (capBody == null) capBody = cap.gameObject.AddComponent<Rigidbody>();
+        capBody.isKinematic = false;
+        capBody.useGravity = true;
         capBody.mass = 0.06f;
         // Little air resistance on the way up, so it shoots high; Update raises it once the cap starts
         // falling, so it floats down instead of dropping like a stone
@@ -288,7 +468,11 @@ public class DeadPlayer : MonoBehaviour
     {
         SetIgnored(a, b, true);
         if (manualPhysics) replayIgnored.Add((a, b));
-        else StartCoroutine(Reenable(a, b));
+        else
+        {
+            liveIgnored.Add((a, b));
+            StartCoroutine(Reenable(a, b));
+        }
     }
 
     // A cap snatched from behind: after a moment (as the snatcher's hand closes on it) it shrinks away
@@ -314,6 +498,7 @@ public class DeadPlayer : MonoBehaviour
     {
         yield return new WaitForSeconds(CollisionGrace);
         SetIgnored(a, b, false);
+        liveIgnored.Remove((a, b));
     }
 
     private static void SetIgnored(Collider[] a, Collider[] b, bool ignore)
@@ -339,7 +524,8 @@ public class DeadPlayer : MonoBehaviour
         float left = lifetime - age;
         if (left <= 0f)
         {
-            Destroy(gameObject); // OnDestroy removes the head and cap too
+            if (reusable && prepared) ReturnToPool();
+            else Destroy(gameObject); // OnDestroy removes the head and cap too
             return;
         }
 
@@ -419,7 +605,7 @@ public class DeadPlayer : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (head != null) Destroy(head.gameObject);
-        if (cap != null) Destroy(cap.gameObject);
+        if (head != null && !head.IsChildOf(transform)) Destroy(head.gameObject);
+        if (cap != null && !cap.IsChildOf(transform)) Destroy(cap.gameObject);
     }
 }

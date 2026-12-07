@@ -32,6 +32,8 @@ public class TensionMusic
 
     public IEnumerator Build()
     {
+        Clip = ProceduralAssets.Audio("Tension Music");
+        if (Clip != null) yield break;
         length = Mathf.RoundToInt(Bars * Bar * Rate);
         ducked = new float[length];
         dry = new float[length];

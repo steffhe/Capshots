@@ -88,38 +88,10 @@ public class CapshotBurst : MonoBehaviour
         Vector3 mainDirection = (Vector3.up * 1.5f + push).normalized;
         float starOffset = Random.Range(0f, 2f * Mathf.PI);
 
-        int count = ConfettiCount + StarCount;
-        if (pieces == null)
+        EnsureParts();
+        for (int i = 0; i < pieces.Length; i++)
         {
-            pieces = new Transform[count];
-            velocities = new Vector3[count];
-            spins = new Vector3[count];
-            lifetimes = new float[count];
-            scales = new Vector3[count];
-            drags = new float[count];
-            gravityScales = new float[count];
-            isStar = new bool[count];
-            renderers = new Renderer[count];
-            block = new MaterialPropertyBlock();
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            bool star = i >= ConfettiCount;
-            isStar[i] = star;
-
-            if (pieces[i] == null)
-            {
-                GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                DestroyImmediate(obj.GetComponent<Collider>());
-                obj.name = star ? "Sparkle" : "Confetti";
-                obj.transform.SetParent(transform, false);
-                if (star) obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
-                pieces[i] = obj.transform;
-                renderers[i] = obj.GetComponent<Renderer>();
-                renderers[i].sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderers[i].sharedMaterial);
-                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
+            bool star = isStar[i];
             Transform piece = pieces[i];
             piece.gameObject.SetActive(true);
             piece.localPosition = Random.insideUnitSphere * 0.1f;
@@ -158,6 +130,63 @@ public class CapshotBurst : MonoBehaviour
             }
 
             piece.localScale = scales[i];
+        }
+    }
+
+    private void EnsureParts()
+    {
+        if (flash == null) flash = gameObject.AddComponent<Light>();
+        if (source == null) source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        int count = ConfettiCount + StarCount;
+        if (pieces == null)
+        {
+            pieces = new Transform[count];
+            velocities = new Vector3[count];
+            spins = new Vector3[count];
+            lifetimes = new float[count];
+            scales = new Vector3[count];
+            drags = new float[count];
+            gravityScales = new float[count];
+            isStar = new bool[count];
+            renderers = new Renderer[count];
+            block = new MaterialPropertyBlock();
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            bool star = i >= ConfettiCount;
+            isStar[i] = star;
+
+            if (pieces[i] == null)
+            {
+                GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                DestroyImmediate(obj.GetComponent<Collider>());
+                obj.name = star ? "Sparkle" : "Confetti";
+                obj.transform.SetParent(transform, false);
+                if (star) obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
+                pieces[i] = obj.transform;
+                renderers[i] = obj.GetComponent<Renderer>();
+                renderers[i].sharedMaterial = star ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderers[i].sharedMaterial);
+                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            pieces[i].gameObject.SetActive(false);
+        }
+    }
+
+    internal static System.Collections.IEnumerator PrewarmPool()
+    {
+        while (idle.Count > 0 && idle.Peek() == null) idle.Pop();
+        int target = Application.isMobilePlatform ? 1 : 3;
+        for (int i = 0; i < target && idle.Count < target; i++)
+        {
+            CapshotBurst burst = new GameObject("Capshot Burst").AddComponent<CapshotBurst>();
+            burst.gameObject.SetActive(false);
+            burst.reusable = true;
+            burst.EnsureParts();
+            burst.flash.enabled = false;
+            idle.Push(burst);
+            yield return null;
         }
     }
 
@@ -257,6 +286,8 @@ public class CapshotBurst : MonoBehaviour
     internal static Mesh StarMesh()
     {
         if (starMesh != null) return starMesh;
+        starMesh = ProceduralAssets.Mesh("CapshotStar");
+        if (starMesh != null) return starMesh;
 
         Vector2[] outline = StarOutline();
         int rim = outline.Length;
@@ -297,8 +328,16 @@ public class CapshotBurst : MonoBehaviour
 
     // A cork-like pop (a fast downward pitch sweep with a click) followed by a short shimmering "ting",
     // synthesized once so no audio file is needed
-    private static AudioClip PopClip()
+    internal static void Prewarm()
     {
+        StarMesh();
+        PopClip();
+    }
+
+    internal static AudioClip PopClip()
+    {
+        if (popClip != null) return popClip;
+        popClip = ProceduralAssets.Audio("Capshot Pop");
         if (popClip != null) return popClip;
 
         const int rate = 44100;

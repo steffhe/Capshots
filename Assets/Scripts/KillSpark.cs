@@ -30,29 +30,64 @@ public class KillSpark : MonoBehaviour
 
     public static void Spawn(Vector3 position, Vector3 push, Color color, Transform parent = null)
     {
-        GameObject root = new GameObject("Kill Spark");
-        if (parent != null) root.transform.SetParent(parent, false);
-        root.transform.position = position;
-        root.AddComponent<KillSpark>().Build(push, color);
+        KillSpark spark = parent == null ? Take(fullPool) : null;
+        if (spark == null) spark = Create(false, parent == null);
+        spark.transform.SetParent(parent, false);
+        spark.transform.position = position;
+        spark.gameObject.SetActive(true);
+        spark.Build(push, color);
     }
 
     // Silent hit sparks come on every hit, so they're kept and reused: a finished one hides itself
     // (its light off, its cubes inactive) and waits here. A scene change destroys them with it.
     private static readonly Stack<KillSpark> smallPool = new Stack<KillSpark>();
+    private static readonly Stack<KillSpark> fullPool = new Stack<KillSpark>();
+    private const int MaxSmallIdle = 16, MaxFullIdle = 8;
     private bool pooled;
+    private AudioSource source;
+
+    private static KillSpark Take(Stack<KillSpark> pool)
+    {
+        KillSpark spark = null;
+        while (spark == null && pool.Count > 0) spark = pool.Pop();
+        return spark;
+    }
+
+    private static KillSpark Create(bool small, bool pooled)
+    {
+        KillSpark spark = new GameObject(small ? "Hit Spark" : "Kill Spark").AddComponent<KillSpark>();
+        spark.gameObject.SetActive(false);
+        spark.pooled = pooled;
+        spark.zap = !small;
+        spark.flashIntensity = small ? FlashIntensity * 0.35f : FlashIntensity;
+        spark.EnsureParts();
+        return spark;
+    }
+
+    internal static System.Collections.IEnumerator Prewarm()
+    {
+        ZapClip();
+        while (smallPool.Count > 0 && smallPool.Peek() == null) smallPool.Pop();
+        while (fullPool.Count > 0 && fullPool.Peek() == null) fullPool.Pop();
+        int smallTarget = Application.isMobilePlatform ? 3 : 6;
+        int fullTarget = Application.isMobilePlatform ? 1 : 3;
+        for (int i = 0; i < smallTarget && smallPool.Count < smallTarget; i++)
+        {
+            smallPool.Push(Create(true, true));
+            yield return null;
+        }
+        for (int i = 0; i < fullTarget && fullPool.Count < fullTarget; i++)
+        {
+            fullPool.Push(Create(false, true));
+            yield return null;
+        }
+    }
 
     // A few sparks and a dim flash, silent: a drone taking a hit, or one sparking when badly hurt
     public static void SpawnSmall(Vector3 position, Vector3 push, Color color, int count = 5)
     {
-        KillSpark spark = null;
-        while (spark == null && smallPool.Count > 0) spark = smallPool.Pop();
-        if (spark == null)
-        {
-            spark = new GameObject("Hit Spark").AddComponent<KillSpark>();
-            spark.pooled = true;
-            spark.flashIntensity = FlashIntensity * 0.35f;
-            spark.zap = false;
-        }
+        KillSpark spark = Take(smallPool);
+        if (spark == null) spark = Create(true, true);
         spark.transform.position = position;
         spark.sparkCount = Mathf.Clamp(count, 1, SparkCount);
         spark.gameObject.SetActive(true);
@@ -85,46 +120,60 @@ public class KillSpark : MonoBehaviour
     private bool flashOn;
     private static MaterialPropertyBlock block;
 
-    private void Build(Vector3 push, Color color)
+    private void EnsureParts()
     {
-        Color bright = Color.Lerp(color, Color.white, 0.5f);
-        age = 0f;
-
         if (flash == null)
         {
             flash = gameObject.AddComponent<Light>();
             flash.type = LightType.Point;
             flash.range = 4f;
             flash.shadows = LightShadows.None;
+            flash.enabled = false;
         }
-        flash.color = bright;
-        flash.intensity = flashIntensity;
-        flash.enabled = true;
-        flashOn = true;
-
-        if (zap)
+        if (zap && source == null)
         {
-            AudioSource source = gameObject.AddComponent<AudioSource>();
+            source = gameObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 1f;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 2f;
             source.maxDistance = 40f;
             source.dopplerLevel = 0f;
-            source.PlayOneShot(ZapClip(), ZapVolume);
         }
-
-        // A pooled spark has room for the most it can be asked for
-        int capacity = pooled ? SparkCount : sparkCount;
         if (sparks == null)
         {
-            sparks = new Transform[capacity];
-            velocities = new Vector3[capacity];
-            lifetimes = new float[capacity];
-            scales = new Vector3[capacity];
-            alive = new bool[capacity];
+            sparks = new Transform[SparkCount];
+            velocities = new Vector3[SparkCount];
+            lifetimes = new float[SparkCount];
+            scales = new Vector3[SparkCount];
+            alive = new bool[SparkCount];
         }
         if (block == null) block = new MaterialPropertyBlock();
+        for (int i = 0; i < sparks.Length; i++)
+        {
+            if (sparks[i] != null) continue;
+            Renderer created = NewSparkCube();
+            created.transform.SetParent(transform, false);
+            sparks[i] = created.transform;
+            sparks[i].gameObject.SetActive(false);
+        }
+    }
+
+    private void Build(Vector3 push, Color color)
+    {
+        Color bright = Color.Lerp(color, Color.white, 0.5f);
+        age = 0f;
+
+        EnsureParts();
+        flash.color = bright;
+        flash.intensity = flashIntensity;
+        flash.enabled = true;
+        flashOn = true;
+        if (zap)
+        {
+            source.Stop();
+            source.PlayOneShot(ZapClip(), ZapVolume);
+        }
 
         Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
         for (int i = 0; i < sparks.Length; i++)
@@ -196,10 +245,11 @@ public class KillSpark : MonoBehaviour
         }
 
         if (anyLeft || flashOn || (zap && age <= ZapClip().length)) return;
-        if (pooled)
+        Stack<KillSpark> pool = zap ? fullPool : smallPool;
+        if (pooled && pool.Count < (zap ? MaxFullIdle : MaxSmallIdle))
         {
             gameObject.SetActive(false);
-            smallPool.Push(this);
+            pool.Push(this);
         }
         else Destroy(gameObject);
     }
@@ -208,6 +258,8 @@ public class KillSpark : MonoBehaviour
     // crackles with it too.
     internal static AudioClip ZapClip()
     {
+        if (zapClip != null) return zapClip;
+        zapClip = ProceduralAssets.Audio("Kill Zap");
         if (zapClip != null) return zapClip;
 
         const int rate = 44100;

@@ -64,6 +64,8 @@ public static class GunParts
     public static Mesh MeshOf(GunDesign.Shape shape)
     {
         if (meshes.TryGetValue(shape, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh("Gun_" + shape);
+        if (mesh != null) { meshes[shape] = mesh; return mesh; }
         switch (shape)
         {
             case GunDesign.Shape.Chamfer: mesh = Prism("Gun Chamfer", Octagon(0.16f)); break;

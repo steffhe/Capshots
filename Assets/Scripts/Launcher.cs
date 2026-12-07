@@ -117,6 +117,7 @@ public partial class Launcher : MonoBehaviour
         LoadingScreen.Hide(0.15f);
         // Build it now (after the font is set up by ApplyStyle) rather than on the first Play click
         LoadingScreen.Prepare();
+        GamePrewarmer.Begin();
     }
 
     // Opened from an invite link (the browser version's address with ?code=KXQT): straight into

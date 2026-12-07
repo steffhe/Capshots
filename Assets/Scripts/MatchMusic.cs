@@ -23,6 +23,24 @@ public class MatchMusic : MonoBehaviour
     private float currentFade, previousFade, leaveFade = 1f;
     private float currentLevel, previousLevel;
 
+    // Build the shared endgame tracks under the startup/loading budget, without creating
+    // scene-local audio sources or changing the selected track.
+    internal static IEnumerator PrewarmShared()
+    {
+        if (victory == null)
+        {
+            VictoryMusic maker = new VictoryMusic();
+            IEnumerator steps = maker.Build();
+            while (steps.MoveNext()) yield return null;
+            victory = maker.Clip;
+        }
+        if (tension == null && !buildingTension)
+        {
+            IEnumerator steps = BuildTension();
+            while (steps.MoveNext()) yield return null;
+        }
+    }
+
     // Starts making the clips, so they're ready when wanted
     public static void Prepare()
     {
@@ -80,13 +98,20 @@ public class MatchMusic : MonoBehaviour
     }
 
     // Original low-volume 8-second score loops, built in small slices to avoid browser stalls.
-    private static IEnumerator BuildFacility()
+    internal static IEnumerator BuildFacility()
     {
         buildingFacility = true;
         const int rate = 16000, length = rate * 8;
         for (int mode = 0; mode < 2; mode++)
         {
             if (mode == 0 && facilityQuiet != null || mode == 1 && facilityCombat != null) continue;
+            string name = mode == 0 ? "Facility - Isolation" : "Facility - Breach";
+            AudioClip baked = ProceduralAssets.Audio(name);
+            if (baked != null)
+            {
+                if (mode == 0) facilityQuiet = baked; else facilityCombat = baked;
+                continue;
+            }
             float[] samples = new float[length];
             for (int start = 0; start < length; start += 2048)
             {
@@ -115,6 +140,9 @@ public class MatchMusic : MonoBehaviour
     {
         if (instance != null) instance.wanted = Track.None;
     }
+
+    internal static AudioClip FacilityQuietClip => facilityQuiet;
+    internal static AudioClip FacilityCombatClip => facilityCombat;
 
     private static IEnumerator BuildTension()
     {

@@ -277,6 +277,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // (not when another start follows straight away, as in quick play)
     private static async Task<StartGameResult> Start(GameMode mode, string sessionName, int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex, bool rejoinLobby = true)
     {
+        // Finish local shared assets before connecting, not while an authoritative match is running.
+        await GamePrewarmer.BeforeMatch();
         NetworkSession session = Instance;
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.

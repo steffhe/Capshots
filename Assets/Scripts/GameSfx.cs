@@ -115,6 +115,8 @@ public static class GameSfx
     }
 
     // Scene-local: made in the scene that first needs it and gone with it
+    internal static void PrepareWorldPool() => EnsureHost();
+
     private static bool EnsureHost()
     {
         if (host != null) return true;
@@ -169,7 +171,7 @@ public static class GameSfx
     #region Clips
 
     // Makes every clip ahead of time, one a frame, so none is synthesized in the middle of a fight
-    public static System.Collections.IEnumerator Prewarm()
+    internal static System.Collections.Generic.IEnumerable<AudioClip> Clips()
     {
         System.Func<AudioClip>[] all =
         {
@@ -180,14 +182,24 @@ public static class GameSfx
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
             () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
+            () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy,
+            () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
         };
         foreach (System.Func<AudioClip> make in all)
         {
-            make();
-            yield return null;
+            AudioClip clip;
+            using (new Unity.Profiling.ProfilerMarker("Capshots.GameSfx.PrewarmClip").Auto()) clip = make();
+            yield return clip;
         }
     }
 
+    public static System.Collections.IEnumerator Prewarm()
+    {
+        foreach (AudioClip clip in Clips()) yield return null;
+    }
+
+    private static readonly float[] GoChord = { 440f, 554.37f, 659.25f, 880f };
+    private static readonly float[] AwardChord = { 783.99f, 987.77f, 1174.7f, 1568f };
     private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, leadTaken, leadLost, alert;
     private static AudioClip respawn, shieldDown, slide, aimIn, aimOut, scopeIn, scopeOut, dryFire, heartbeat;
     private static AudioClip impactHard, impactSoft, whiz;
@@ -212,7 +224,7 @@ public static class GameSfx
         if (t > chordAt)
         {
             float c = t - chordAt;
-            foreach (float f0 in new[] { 440f, 554.37f, 659.25f, 880f }) chord += Buzz(c, f0, 0.3f);
+            foreach (float f0 in GoChord) chord += Buzz(c, f0, 0.3f);
             chord *= 0.25f * Mathf.Clamp01(c / 0.015f) * Decay(c, 3.2f);
         }
         float thump = Tone(t - chordAt, 65f) * (t > chordAt ? Decay(t - chordAt, 18f) : 0f);
@@ -422,7 +434,7 @@ public static class GameSfx
     public static AudioClip Award => award ??= MakeNoisy("Award", 0.9f, 67, (t, n, f) =>
     {
         float v = 0f;
-        foreach (float f0 in new[] { 783.99f, 987.77f, 1174.7f, 1568f }) v += (Tone(t, f0) + Tone(t, f0 * 2.76f) * 0.15f) * 0.25f;
+        foreach (float f0 in AwardChord) v += (Tone(t, f0) + Tone(t, f0 * 2.76f) * 0.15f) * 0.25f;
         v *= Mathf.Clamp01(t / 0.006f) * Decay(t, 4f);
         int ping = Mathf.FloorToInt(t / 0.06f);
         if (ping < 4)
@@ -553,6 +565,8 @@ public static class GameSfx
     // Same peak level (0.9) as the other synthesized sounds, so the play volume alone sets how loud it is
     private static AudioClip Build(string name, float length, bool edges, int seed, System.Func<float, float, Filters, float> wave)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(seed);
@@ -580,6 +594,8 @@ public static class GameSfx
     // the head, so the end runs on into the start without a click
     private static AudioClip MakeLoop(string name, float length, int seed, System.Func<float, float, Filters, float> wave)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         int samples = Mathf.CeilToInt(length * Rate), fade = Rate / 2;
         float[] data = new float[samples + fade];
         System.Random rng = new System.Random(seed);

@@ -18,26 +18,54 @@ public class WarpFlash : MonoBehaviour
     private const int MaxLights = 2;
     private static int lights;
     private bool ownsLight;
+    private static readonly System.Collections.Generic.Stack<WarpFlash> idle = new System.Collections.Generic.Stack<WarpFlash>();
+    private const int MaxIdle = 12;
+
+    private static WarpFlash Create()
+    {
+        WarpFlash warp = new GameObject("Warp Flash").AddComponent<WarpFlash>();
+        warp.gameObject.SetActive(false);
+        warp.pillar = BeaconPillar.Create(warp.transform, Vector3.zero, Height, Radius, Color.clear, 0f);
+        warp.flash = warp.gameObject.AddComponent<Light>();
+        warp.flash.type = LightType.Point;
+        warp.flash.range = 5f;
+        warp.flash.shadows = LightShadows.None;
+        warp.flash.enabled = false;
+        return warp;
+    }
+
+    internal static System.Collections.IEnumerator Prewarm()
+    {
+        while (idle.Count > 0 && idle.Peek() == null) idle.Pop();
+        int target = Application.isMobilePlatform ? 3 : 6;
+        for (int i = 0; i < target && idle.Count < target; i++)
+        {
+            idle.Push(Create());
+            yield return null;
+        }
+    }
 
     public static void Spawn(Vector3 feet, Color color, bool arriving)
     {
-        WarpFlash warp = new GameObject(arriving ? "Warp In" : "Warp Out").AddComponent<WarpFlash>();
+        WarpFlash warp = null;
+        while (warp == null && idle.Count > 0) warp = idle.Pop();
+        if (warp == null) warp = Create();
+        warp.age = 0f;
+        warp.gameObject.name = arriving ? "Warp In" : "Warp Out";
         warp.transform.position = feet;
         warp.color = color;
         warp.arriving = arriving;
-        warp.pillar = BeaconPillar.Create(warp.transform, Vector3.zero, Height, Radius, new Color(color.r, color.g, color.b, 0.8f), 2.5f);
+        warp.pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f), 2.5f);
+        warp.gameObject.SetActive(true);
         warp.pillar.SetRise(arriving ? 0f : 1f);
 
         if (lights < MaxLights)
         {
             lights++;
             warp.ownsLight = true;
-            warp.flash = warp.gameObject.AddComponent<Light>();
-            warp.flash.type = LightType.Point;
             warp.flash.color = color;
-            warp.flash.range = 5f;
-            warp.flash.shadows = LightShadows.None;
             warp.flash.intensity = 0f;
+            warp.flash.enabled = true;
         }
 
         int sparks = GameSettings.ReducedMotion ? 3 : 7;
@@ -57,11 +85,19 @@ public class WarpFlash : MonoBehaviour
             pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f * fade), 2.5f * fade);
         }
         if (flash != null) flash.intensity = 3f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t / 0.5f));
-        if (t >= 1f) Destroy(gameObject);
+        if (t >= 1f)
+        {
+            gameObject.SetActive(false);
+            if (idle.Count < MaxIdle) idle.Push(this);
+            else Destroy(gameObject);
+        }
     }
 
-    private void OnDestroy()
+    private void OnDisable()
     {
-        if (ownsLight) lights--;
+        if (flash != null) flash.enabled = false;
+        if (ownsLight) { lights = Mathf.Max(0, lights - 1); ownsLight = false; }
     }
+
+    private void OnDestroy() => OnDisable();
 }

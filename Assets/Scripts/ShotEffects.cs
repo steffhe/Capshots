@@ -80,12 +80,25 @@ public class ShotEffects : MonoBehaviour
     {
         if (collider == null) return Surface.Default;
         ShotEffects fx = Instance;
-        if (!fx.surfaces.TryGetValue(collider, out Surface surface))
+        Surface surface = fx.Classify(collider);
+        if (surface == Surface.Dirt && fx.groundColliders.Contains(collider))
+        {
+            fx.MapGround(collider.transform.root);
+            foreach (Bounds slab in fx.pavedGround)
+                if (point.x >= slab.min.x && point.x <= slab.max.x && point.z >= slab.min.z && point.z <= slab.max.z)
+                    return Surface.Default;
+        }
+        return surface;
+    }
+
+    private Surface Classify(Collider collider)
+    {
+        if (surfaces.TryGetValue(collider, out Surface surface)) return surface;
         {
             // Read once per collider: a scene's name is a new string each time
             if (collider.gameObject.scene.name != "Test Site 07")
             {
-                fx.surfaces.Add(collider, Surface.Default);
+                surfaces.Add(collider, Surface.Default);
                 return Surface.Default;
             }
             for (Transform t = collider.transform; t != null; t = t.parent)
@@ -93,7 +106,7 @@ public class ShotEffects : MonoBehaviour
                 switch (t.name)
                 {
                     case "Ground" when t.parent != null && t.parent.name == "Ground":
-                        fx.groundColliders.Add(collider);
+                        groundColliders.Add(collider);
                         surface = Surface.Dirt;
                         break;
                     case "Sandbags 3m": surface = Surface.Dirt; break;
@@ -106,23 +119,45 @@ public class ShotEffects : MonoBehaviour
                 }
                 if (surface != Surface.Default) break;
             }
-            fx.surfaces.Add(collider, surface);
-        }
-        if (surface == Surface.Dirt && fx.groundColliders.Contains(collider))
-        {
-            if (!fx.groundMapped)
-            {
-                foreach (Renderer r in collider.transform.root.GetComponentsInChildren<Renderer>())
-                    if (r.name.StartsWith("Slab ", System.StringComparison.Ordinal) &&
-                        !r.name.StartsWith("Slab Sand", System.StringComparison.Ordinal) && r.name != "Slab Grass")
-                        fx.pavedGround.Add(r.bounds);
-                fx.groundMapped = true;
-            }
-            foreach (Bounds slab in fx.pavedGround)
-                if (point.x >= slab.min.x && point.x <= slab.max.x && point.z >= slab.min.z && point.z <= slab.max.z)
-                    return Surface.Default;
+            surfaces.Add(collider, surface);
         }
         return surface;
+    }
+
+    private void MapGround(Transform root)
+    {
+        if (groundMapped) return;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
+            if (r.name.StartsWith("Slab ", System.StringComparison.Ordinal) &&
+                !r.name.StartsWith("Slab Sand", System.StringComparison.Ordinal) && r.name != "Slab Grass")
+                pavedGround.Add(r.bounds);
+        groundMapped = true;
+    }
+
+    // Test Site 07 uses a common ground collider and hundreds of differently surfaced props.
+    // Move the expensive first-hit hierarchy scan out of gunfire. Classification stays lazy
+    // for objects created later, and no colliders or visual effects are spawned by this pass.
+    internal static System.Collections.IEnumerator PrepareMapSurfaces()
+    {
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (scene.name != "Test Site 07") yield break;
+        ShotEffects fx = Instance;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name != "Map") continue;
+            Collider[] colliders = root.GetComponentsInChildren<Collider>(false);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (fx == null) yield break;
+                Collider collider = colliders[i];
+                if (collider != null && !collider.isTrigger)
+                {
+                    fx.Classify(collider);
+                    if (fx.groundColliders.Contains(collider)) fx.MapGround(collider.transform.root);
+                }
+                if ((i & 31) == 31) yield return null;
+            }
+        }
     }
 
     // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour
@@ -144,21 +179,7 @@ public class ShotEffects : MonoBehaviour
             int i = fx.nextSpark;
             fx.nextSpark = (i + 1) % MaxSparks;
 
-            Transform spark = fx.sparks[i];
-            if (spark == null)
-            {
-                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                DestroyImmediate(go.GetComponent<Collider>());
-                go.name = "Impact Spark";
-                go.transform.SetParent(fx.transform, false);
-                Renderer renderer = go.GetComponent<Renderer>();
-                renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                spark = go.transform;
-                fx.sparks[i] = spark;
-                fx.sparkRenderers[i] = renderer;
-            }
+            Transform spark = fx.EnsureSpark(i);
 
             Color c = n % 3 == 0 ? tint : HotWhite;
             if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
@@ -182,6 +203,71 @@ public class ShotEffects : MonoBehaviour
         }
     }
 
+    // Allocate only missing inactive slots. Never reset a live effect or consume the ring indices.
+    private Transform EnsureSpark(int i)
+    {
+        Transform spark = sparks[i];
+        if (spark == null)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            DestroyImmediate(go.GetComponent<Collider>());
+            go.name = "Impact Spark";
+            go.transform.SetParent(transform, false);
+            Renderer renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            spark = go.transform;
+            sparks[i] = spark;
+            sparkRenderers[i] = renderer;
+            go.SetActive(false);
+        }
+        return spark;
+    }
+
+    internal static System.Collections.IEnumerator Prewarm(GameObject markPrefab)
+    {
+        ShotEffects fx = Instance;
+        int sparkTarget = Application.isMobilePlatform ? 64 : 120;
+        int markTarget = Application.isMobilePlatform ? 24 : 48;
+        int beamTarget = Application.isMobilePlatform ? 16 : 32;
+        for (int i = 0; i < sparkTarget; i++)
+        {
+            if (fx == null) yield break;
+            using (new Unity.Profiling.ProfilerMarker("Capshots.Pool.Spark").Auto()) fx.EnsureSpark(i);
+            if ((i & 3) == 3) yield return null;
+        }
+        for (int i = 0; markPrefab != null && i < markTarget; i++)
+        {
+            if (fx == null) yield break;
+            if (fx.marks[i] == null)
+            {
+                GameObject mark = Instantiate(markPrefab, fx.transform);
+                mark.SetActive(false);
+                fx.marks[i] = mark;
+            }
+            if ((i & 3) == 3) yield return null;
+        }
+        for (int i = 0; i < beamTarget; i++)
+        {
+            if (fx == null) yield break;
+            // The pool can be used while warming (late joins); only add idle capacity.
+            if (fx.freeBeams.Count >= beamTarget) yield break;
+            BeamFade beam = fx.CreateBeam();
+            beam.gameObject.SetActive(false);
+            fx.freeBeams.Push(beam);
+            if ((i & 3) == 3) yield return null;
+        }
+    }
+
+    private BeamFade CreateBeam()
+    {
+        GameObject beamObject = new GameObject("Laser");
+        beamObject.transform.SetParent(transform, false);
+        beamObject.AddComponent<LineRenderer>();
+        return beamObject.AddComponent<BeamFade>();
+    }
+
     // A laser beam set up like template, on the given layer, ready for its positions and colour.
     // Call Begin on it to start the fade; it comes back here when it's done.
     public static BeamFade Beam(LineRenderer template, int layer)
@@ -193,10 +279,7 @@ public class ShotEffects : MonoBehaviour
         while (beam == null && fx.freeBeams.Count > 0) beam = fx.freeBeams.Pop();
         if (beam == null)
         {
-            GameObject beamObject = new GameObject("Laser");
-            beamObject.transform.SetParent(fx.transform, false);
-            beamObject.AddComponent<LineRenderer>();
-            beam = beamObject.AddComponent<BeamFade>();
+            beam = fx.CreateBeam();
         }
 
         beam.gameObject.layer = layer;
