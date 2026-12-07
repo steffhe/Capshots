@@ -987,12 +987,21 @@ public class OfficeMap : MonoBehaviour
             // A holographic outline identifies the equipment class even when its sprite is small.
             // It follows the existing powered visibility, rotation and upgrade-tier scale.
             AddStationFrame(emblem.transform, (CoopMod)station.kind, glow >= 0 ? Get(glow) : DroneBody.GlowMaterial);
-            stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
+            StationMachine machine = StationMachine.BuildStation(parent, station);
+            if (machine != null)
+            {
+                Transform meshRoot = (baked != null ? baked.transform : transform).Find("Meshes");
+                machine.BindLegacyLights(meshRoot, (CoopMod)station.kind);
+            }
+            stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform, machine = machine });
         }
         // Every Workshop terminal gets the same floating upgrade beacon (cosmetic, no collider), so the
         // places that sell upgrades read alike from across a room
+        var workshopMachines = new List<StationMachine>();
         foreach (Vector3 workshop in data.workshops)
         {
+            StationMachine machine = StationMachine.BuildWorkshop(parent, workshop, data);
+            if (machine != null) workshopMachines.Add(machine);
             GameObject beacon = new GameObject("Workshop Beacon");
             beacon.layer = gameObject.layer;
             beacon.transform.SetParent(parent, false);
@@ -1046,6 +1055,7 @@ public class OfficeMap : MonoBehaviour
             manager.SetCoopMap(doors, visuals, infected, traps, stations, data.workshops, data.coolingTerminals,
                 data.hasPowerConsole ? data.powerConsole : (Vector3?)null,
                 data.hasAmmoStation ? data.ammoStation : (Vector3?)null, data.hasArena ? data.arena : (Vector3?)null);
+            manager.SetWorkshopMachines(workshopMachines);
             manager.SetCoopQuest(quest);
             manager.SetFacilityZones(data.zones);
             if (data.hasPowerConsole && data.questPoints.Count > 0)

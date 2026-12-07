@@ -21,6 +21,7 @@ public class CoopMapStation
     // The spinning emblem above it (cosmetic) and where it floats
     public Transform emblem;
     public Vector3 emblemRest;
+    public StationMachine machine;
 }
 
 public partial class Manager
@@ -53,6 +54,12 @@ public partial class Manager
     [Networked, Capacity(MaxCoopTraps)] private NetworkArray<int> TrapCooldownTicks => default;
 
     private readonly List<CoopMapStation> coopStations = new List<CoopMapStation>();
+    private readonly List<StationMachine> workshopMachines = new List<StationMachine>();
+    internal void SetWorkshopMachines(List<StationMachine> machines)
+    {
+        workshopMachines.Clear();
+        if (machines != null) workshopMachines.AddRange(machines);
+    }
     private readonly Dictionary<PlayerRef, byte> pendingStationRequests = new Dictionary<PlayerRef, byte>();
     // Modification kinds asked for at a Workshop terminal
     private readonly Dictionary<PlayerRef, byte> pendingWorkshopMods = new Dictionary<PlayerRef, byte>();
@@ -99,6 +106,7 @@ public partial class Manager
                 coopStations.Add(station);
             }
         }
+        workshopMachines.Clear();
         pendingStationRequests.Clear();
         pendingWorkshopMods.Clear();
         pendingTrapRequests.Clear();
@@ -388,14 +396,34 @@ public partial class Manager
         Color color = StationColor(mod);
         GameSfx.PlayAt(GameSfx.StationInstall, at, 0.8f, 30f, 0.85f + 0.06f * kind);
         WarpFlash.Spawn(at, color, true);
+        bool stationPulse = false;
         foreach (CoopMapStation station in coopStations)
         {
-            if (station.kind == mod && station.emblem != null && (station.position - at).sqrMagnitude < 9f)
-                KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
+            if (station.kind != mod || (station.position - at).sqrMagnitude >= 9f) continue;
+            if (station.emblem != null) KillSpark.SpawnSmall(station.emblem.position, Vector3.up * 2f, color, 8);
+            if (station.machine != null) station.machine.Purchase(mod);
+            stationPulse = true;
         }
+        if (!stationPulse) PulseWorkshop(at, mod);
         string tier = $"{definition.Name} {level}/{definition.MaxLevel}";
         if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon(kind, true));
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {tier}");
+    }
+
+    private void PulseWorkshop(Vector3 at, CoopMod? mod)
+    {
+        StationMachine nearest = null;
+        float best = (CoopRules.WorkshopReach + CoopRules.ReachSlack) * (CoopRules.WorkshopReach + CoopRules.ReachSlack);
+        foreach (StationMachine machine in workshopMachines)
+        {
+            if (machine == null) continue;
+            Vector3 offset = machine.Interaction - at;
+            float distance = offset.x * offset.x + offset.z * offset.z;
+            if (Mathf.Abs(offset.y) >= 3f || distance > best) continue;
+            nearest = machine;
+            best = distance;
+        }
+        if (nearest != null) nearest.Purchase(mod);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -449,8 +477,11 @@ public partial class Manager
             mods = stats.Mods;
             scrap = stats.Scrap;
         }
+        foreach (StationMachine machine in workshopMachines)
+            if (machine != null) machine.ShowState(powered, mods, scrap);
         foreach (CoopMapStation station in coopStations)
         {
+            if (station.machine != null) station.machine.ShowState(powered, mods, scrap);
             if (station.emblem == null) continue;
             bool lit = powered || !StationRules.Definition(station.kind).NeedsPower;
             if (station.emblem.gameObject.activeSelf != lit) station.emblem.gameObject.SetActive(lit);
