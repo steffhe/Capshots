@@ -2612,6 +2612,9 @@ public class PlayerCap : MonoBehaviour
     {
         // Generate all hat designs at their actual player and ragdoll head sizes. Worn and
         // solid versions can have different geometry/prints, so visit both variants.
+        meshes.Clear();
+        prints.Clear();
+        domeMesh = colliderDome = liningDome = propellerDisc = null;
         var sizes = new System.Collections.Generic.HashSet<float>();
         Player player = Resources.Load<GameObject>("Player")?.GetComponent<Player>();
         if (player != null)

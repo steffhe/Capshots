@@ -49,13 +49,14 @@ public static class BotNavigation
         Clear();
 
         // Procedural maps and newly loaded scenes may have moved their colliders this frame.
+        using var profile = new Unity.Profiling.ProfilerMarker("Capshots.Navigation.CollectAndSchedule").Auto();
         Physics.SyncTransforms();
-        Bounds bounds = MapBounds(spawnPoints);
 
-        // Everything solid counts, apart from the players themselves, guns and hitboxes. Glass walls
-        // count too: bots walk around them, the way people have to until they're shot out.
+        // Everything solid counts, apart from players, guns, hitboxes and purely cosmetic ragdolls.
+        // Glass and closed Outbreak doors still count and can be removed by the existing update path.
         int layers = ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) |
-                       (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << 2) | (1 << 5));
+                       (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll) | (1 << 2) | (1 << 5));
+        Bounds bounds = MapBounds(spawnPoints, layers);
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(bounds, layers, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
         // Triggers (pickups, kill zones) aren't solid
@@ -123,6 +124,12 @@ public static class BotNavigation
     public static void Clear()
     {
         if (instance.valid) instance.Remove();
+        if (data != null)
+        {
+            if ((building != null && !building.isDone) || (updating != null && !updating.isDone))
+                NavMeshBuilder.Cancel(data);
+            Object.Destroy(data);
+        }
         instance = default;
         building = null;
         updating = null;
@@ -133,7 +140,7 @@ public static class BotNavigation
     }
 
     // The spawn points' area, widened by a margin and cut down to the solid things actually there
-    private static Bounds MapBounds(Transform[] spawnPoints)
+    private static Bounds MapBounds(Transform[] spawnPoints, int layers)
     {
         Bounds area = new Bounds(Vector3.zero, Vector3.one * MapMargin * 2f);
         bool first = true;
@@ -152,7 +159,7 @@ public static class BotNavigation
         bool any = false;
         foreach (Collider c in Object.FindObjectsByType<Collider>(FindObjectsSortMode.None))
         {
-            if (c.isTrigger || !c.enabled || !area.Intersects(c.bounds)) continue;
+            if (c.isTrigger || !c.enabled || (layers & (1 << c.gameObject.layer)) == 0 || !area.Intersects(c.bounds)) continue;
             if (!any) { solid = c.bounds; any = true; }
             else solid.Encapsulate(c.bounds);
         }

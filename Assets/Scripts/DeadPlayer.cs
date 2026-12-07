@@ -95,6 +95,7 @@ public class DeadPlayer : MonoBehaviour
             attachedCapRotation = headHat.localRotation;
             attachedCapScale = headHat.localScale;
         }
+        PutOnRagdollLayer();
         prepared = true;
     }
 

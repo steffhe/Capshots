@@ -80,12 +80,25 @@ public class ShotEffects : MonoBehaviour
     {
         if (collider == null) return Surface.Default;
         ShotEffects fx = Instance;
-        if (!fx.surfaces.TryGetValue(collider, out Surface surface))
+        Surface surface = fx.Classify(collider);
+        if (surface == Surface.Dirt && fx.groundColliders.Contains(collider))
+        {
+            fx.MapGround(collider.transform.root);
+            foreach (Bounds slab in fx.pavedGround)
+                if (point.x >= slab.min.x && point.x <= slab.max.x && point.z >= slab.min.z && point.z <= slab.max.z)
+                    return Surface.Default;
+        }
+        return surface;
+    }
+
+    private Surface Classify(Collider collider)
+    {
+        if (surfaces.TryGetValue(collider, out Surface surface)) return surface;
         {
             // Read once per collider: a scene's name is a new string each time
             if (collider.gameObject.scene.name != "Test Site 07")
             {
-                fx.surfaces.Add(collider, Surface.Default);
+                surfaces.Add(collider, Surface.Default);
                 return Surface.Default;
             }
             for (Transform t = collider.transform; t != null; t = t.parent)
@@ -93,7 +106,7 @@ public class ShotEffects : MonoBehaviour
                 switch (t.name)
                 {
                     case "Ground" when t.parent != null && t.parent.name == "Ground":
-                        fx.groundColliders.Add(collider);
+                        groundColliders.Add(collider);
                         surface = Surface.Dirt;
                         break;
                     case "Sandbags 3m": surface = Surface.Dirt; break;
@@ -106,23 +119,45 @@ public class ShotEffects : MonoBehaviour
                 }
                 if (surface != Surface.Default) break;
             }
-            fx.surfaces.Add(collider, surface);
-        }
-        if (surface == Surface.Dirt && fx.groundColliders.Contains(collider))
-        {
-            if (!fx.groundMapped)
-            {
-                foreach (Renderer r in collider.transform.root.GetComponentsInChildren<Renderer>())
-                    if (r.name.StartsWith("Slab ", System.StringComparison.Ordinal) &&
-                        !r.name.StartsWith("Slab Sand", System.StringComparison.Ordinal) && r.name != "Slab Grass")
-                        fx.pavedGround.Add(r.bounds);
-                fx.groundMapped = true;
-            }
-            foreach (Bounds slab in fx.pavedGround)
-                if (point.x >= slab.min.x && point.x <= slab.max.x && point.z >= slab.min.z && point.z <= slab.max.z)
-                    return Surface.Default;
+            surfaces.Add(collider, surface);
         }
         return surface;
+    }
+
+    private void MapGround(Transform root)
+    {
+        if (groundMapped) return;
+        foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
+            if (r.name.StartsWith("Slab ", System.StringComparison.Ordinal) &&
+                !r.name.StartsWith("Slab Sand", System.StringComparison.Ordinal) && r.name != "Slab Grass")
+                pavedGround.Add(r.bounds);
+        groundMapped = true;
+    }
+
+    // Test Site 07 uses a common ground collider and hundreds of differently surfaced props.
+    // Move the expensive first-hit hierarchy scan out of gunfire. Classification stays lazy
+    // for objects created later, and no colliders or visual effects are spawned by this pass.
+    internal static System.Collections.IEnumerator PrepareMapSurfaces()
+    {
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (scene.name != "Test Site 07") yield break;
+        ShotEffects fx = Instance;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name != "Map") continue;
+            Collider[] colliders = root.GetComponentsInChildren<Collider>(false);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (fx == null) yield break;
+                Collider collider = colliders[i];
+                if (collider != null && !collider.isTrigger)
+                {
+                    fx.Classify(collider);
+                    if (fx.groundColliders.Contains(collider)) fx.MapGround(collider.transform.root);
+                }
+                if ((i & 31) == 31) yield return null;
+            }
+        }
     }
 
     // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour
