@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 // the walls), keeping its material and baked lightmap; its collider is left whole, so walking and the
 // bots' navmesh are unchanged. Every other renderer entirely outside the walls (the grass and props
 // that stood round the old field) is switched off. Round the deck: the platform's hull underneath with
-// a hanging core, rim lights, truss arms with solar wings, radiator panels, a docking arm with a parked
+// a segmented service bus, rim lights, articulated truss arms with photovoltaic blankets, radiator panels, a docking arm with a parked
 // shuttle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
 // renderers are moved onto satellite versions of their own materials (so textures and lightmaps
@@ -19,17 +19,20 @@ public class OrbitalPlatform : SetDressing
     // How far the deck reaches past the boundary walls
     private const float Margin = 5f;
 
-    private static readonly Color Hull = new Color(0.80f, 0.82f, 0.85f);
-    private static readonly Color HullDark = new Color(0.30f, 0.33f, 0.37f);
-    private static readonly Color Solar = new Color(0.08f, 0.13f, 0.26f);
-    private static readonly Color Cyan = new Color(0.12f, 0.91f, 1f);
-    private static readonly Color Violet = new Color(0.64f, 0.46f, 1f);
-    private static readonly Color Amber = new Color(1f, 0.67f, 0.2f);
+    private static readonly Color Hull = new Color(0.76f, 0.80f, 0.85f);
+    private static readonly Color HullDark = new Color(0.19f, 0.25f, 0.32f);
+    private static readonly Color Solar = new Color(0.12f, 0.22f, 0.38f);
+    private static readonly Color SolarAlternate = new Color(0.17f, 0.29f, 0.46f);
+    private static readonly Color Frame = new Color(0.45f, 0.53f, 0.62f);
+    private static readonly Color WorkLight = new Color(0.76f, 0.86f, 0.93f);
+    private static readonly Color Cyan = new Color(0.36f, 0.64f, 0.80f);
+    private static readonly Color Amber = new Color(0.79f, 0.57f, 0.32f);
     private static readonly Color Red = new Color(1f, 0.25f, 0.2f);
 
     // The platform: the arena's rectangle plus the margin (x and z), and the deck's height
     private Rect deck;
     private float floor;
+    private readonly List<Mesh> reflectorMeshes = new List<Mesh>();
 
     public static void Build(Scene scene)
     {
@@ -250,27 +253,117 @@ public class OrbitalPlatform : SetDressing
     {
         Vector2 c = deck.center;
         Vector3 root = At(c.x - deck.width * 0.25f, -1.5f, deck.yMin);
-        Vector3 hub = root + new Vector3(-4f, 7f, -16f);
-        Vector3 along = hub - root;
-        Part("Dish Boom", PrimitiveType.Cylinder, (root + hub) * 0.5f, Quaternion.FromToRotation(Vector3.up, along), new Vector3(0.9f, along.magnitude * 0.5f, 0.9f), HullDark);
-        Quaternion facing = Quaternion.LookRotation(new Vector3(-0.3f, 0.75f, -0.6f).normalized);
-        Part("Dish", PrimitiveType.Sphere, hub, facing, new Vector3(16f, 16f, 3.2f), Hull);
-        Part("Dish Rim", PrimitiveType.Cylinder, hub + facing * new Vector3(0f, 0f, 0.6f), facing * Quaternion.Euler(90f, 0f, 0f), new Vector3(16.3f, 0.12f, 16.3f), HullDark);
-        Vector3 feed = hub + facing * new Vector3(0f, 0f, 7f);
-        Part("Feed Horn", PrimitiveType.Cylinder, feed, facing * Quaternion.Euler(90f, 0f, 0f), new Vector3(1.2f, 0.9f, 1.2f), Hull);
-        foreach (Vector2 o in new[] { new Vector2(5f, 0f), new Vector2(-2.5f, 4.3f), new Vector2(-2.5f, -4.3f) })
+        Vector3 hub = root + new Vector3(-4f, 10f, -17f);
+        Beam("Dish Boom", root, hub, 1.1f, HullDark);
+        Part("Dish Gimbal", PrimitiveType.Sphere, hub, Quaternion.identity, Vector3.one * 2.4f, Frame);
+        Quaternion facing = Quaternion.LookRotation(new Vector3(-0.3f, 0.65f, -0.7f).normalized);
+        const float radius = 8f, depth = 2.4f;
+        BuildReflector("High Gain Reflector", hub, facing, radius, depth);
+        Vector3 feed = hub + facing * new Vector3(0f, 0f, radius * radius / (4f * depth));
+        Part("Feed Horn", PrimitiveType.Cylinder, feed, facing * Quaternion.Euler(90f, 0f, 0f), new Vector3(1.2f, 0.65f, 1.2f), Hull);
+        for (int i = 0; i < 3; i++)
         {
-            Vector3 foot = hub + facing * new Vector3(o.x, o.y, 1.4f);
-            Vector3 strut = feed - foot;
-            Part("Feed Strut", PrimitiveType.Cylinder, (foot + feed) * 0.5f, Quaternion.FromToRotation(Vector3.up, strut), new Vector3(0.18f, strut.magnitude * 0.5f, 0.18f), HullDark);
+            float a = i * Mathf.PI * 2f / 3f;
+            Vector3 foot = hub + facing * new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, depth);
+            Beam("Feed Strut", foot, feed, 0.16f, HullDark);
         }
-        Blink(Part("Feed Light", PrimitiveType.Sphere, feed + facing * new Vector3(0f, 0f, 1f), Quaternion.identity, Vector3.one * 0.5f, Red, lit: true), Red, 2f, 0.7f);
+        Blink(Part("Feed Light", PrimitiveType.Sphere, feed + facing * new Vector3(0f, 0f, 0.8f), Quaternion.identity, Vector3.one * 0.35f, Red, lit: true), Red, 2f, 0.7f);
     }
+
+    // A genuine open parabolic bowl, with separate front/back vertices and normals so it reads
+    // correctly from either side. The feed sits at the focus rather than inside a solid disc.
+    private void BuildReflector(string name, Vector3 center, Quaternion rotation, float radius, float depth)
+    {
+        const int rings = 6, sides = 32;
+        int perFace = 1 + rings * sides;
+        var vertices = new Vector3[perFace * 2];
+        var normals = new Vector3[vertices.Length];
+        var uv = new Vector2[vertices.Length];
+        var indices = new List<int>(sides * (rings * 2 - 1) * 6);
+        for (int face = 0; face < 2; face++)
+        {
+            int offset = face * perFace;
+            float sign = face == 0 ? 1f : -1f;
+            float back = face == 0 ? 0f : -0.12f;
+            vertices[offset] = new Vector3(0f, 0f, back);
+            normals[offset] = Vector3.forward * sign;
+            uv[offset] = Vector2.one * 0.5f;
+            for (int ring = 1; ring <= rings; ring++)
+            {
+                float r = radius * ring / rings;
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = i * Mathf.PI * 2f / sides;
+                    float x = r * Mathf.Cos(a), y = r * Mathf.Sin(a);
+                    int index = offset + 1 + (ring - 1) * sides + i;
+                    vertices[index] = new Vector3(x, y, depth * r * r / (radius * radius) + back);
+                    normals[index] = new Vector3(-2f * depth * x / (radius * radius), -2f * depth * y / (radius * radius), 1f).normalized * sign;
+                    uv[index] = new Vector2(x / radius, y / radius) * 0.5f + Vector2.one * 0.5f;
+                }
+            }
+            void Triangle(int a, int b, int c)
+            {
+                indices.Add(a);
+                indices.Add(face == 0 ? b : c);
+                indices.Add(face == 0 ? c : b);
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                Triangle(offset, offset + 1 + i, offset + 1 + next);
+                for (int ring = 1; ring < rings; ring++)
+                {
+                    int a = offset + 1 + (ring - 1) * sides + i;
+                    int b = offset + 1 + (ring - 1) * sides + next;
+                    Triangle(a, a + sides, b + sides);
+                    Triangle(a, b + sides, b);
+                }
+            }
+        }
+        var mesh = new Mesh { name = name, vertices = vertices, normals = normals, uv = uv, triangles = indices.ToArray() };
+        mesh.RecalculateBounds();
+        reflectorMeshes.Add(mesh);
+        Transform part = Part(name, PrimitiveType.Cube, center, rotation, Vector3.one, Hull);
+        part.GetComponent<MeshFilter>().sharedMesh = mesh;
+
+        var rim = new List<Matrix4x4>();
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2f / sides, b = (i + 1) * Mathf.PI * 2f / sides;
+            Vector3 from = center + rotation * new Vector3(radius * Mathf.Cos(a), radius * Mathf.Sin(a), depth - 0.06f);
+            Vector3 to = center + rotation * new Vector3(radius * Mathf.Cos(b), radius * Mathf.Sin(b), depth - 0.06f);
+            AddBeam(rim, from, to, 0.19f);
+        }
+        Merged(name + " Rim", PrimitiveType.Cube, rim, Frame, false);
+    }
+
+    private void OnDestroy()
+    {
+        foreach (Mesh mesh in reflectorMeshes)
+            if (mesh != null) Destroy(mesh);
+    }
+
+    private void Beam(string name, Vector3 from, Vector3 to, float width, Color color)
+    {
+        Vector3 delta = to - from;
+        Part(name, PrimitiveType.Cylinder, (from + to) * 0.5f, Quaternion.FromToRotation(Vector3.up, delta),
+            new Vector3(width, delta.magnitude * 0.5f, width), color);
+    }
+
+    private static void AddBeam(List<Matrix4x4> batch, Vector3 from, Vector3 to, float width)
+    {
+        Vector3 delta = to - from;
+        batch.Add(Matrix4x4.TRS((from + to) * 0.5f, Quaternion.FromToRotation(Vector3.up, delta),
+            new Vector3(width, delta.magnitude, width)));
+    }
+
+    private static void AddBox(List<Matrix4x4> batch, Vector3 position, Quaternion rotation, Vector3 size)
+        => batch.Add(Matrix4x4.TRS(position, rotation, size));
 
     #region Gold foil and the arena's restyle
 
     private static Material foil;
-    private static readonly Color FoilGold = new Color(0.86f, 0.64f, 0.27f);
+    private static readonly Color FoilGold = new Color(0.69f, 0.53f, 0.29f);
 
     // Satellite insulation: crinkled-looking gold metal (lit, shiny, a little rough)
     private static Material FoilMaterial
@@ -301,7 +394,7 @@ public class OrbitalPlatform : SetDressing
     // copy of the original, so its texture, and a renderer's lightmap, are kept. The crates also get a
     // band of cyan lights round them near the top.
     private readonly Dictionary<Material, Material> restyled = new Dictionary<Material, Material>();
-    private static readonly Color DeckSteel = new Color(0.50f, 0.55f, 0.62f);
+    private static readonly Color DeckSteel = new Color(0.36f, 0.43f, 0.51f);
     private static readonly Color HullPanel = new Color(0.82f, 0.85f, 0.89f);
 
     private void RestyleArena(Scene scene, Rect arena, List<MeshRenderer> grounds)
@@ -394,85 +487,184 @@ public class OrbitalPlatform : SetDressing
     private void BuildHull()
     {
         Vector2 c = deck.center;
-        Box("Hull", At(c.x, -2.05f, c.y), new Vector3(deck.width, 4f, deck.height), HullDark);
-        Foil(Box("Under Stage", At(c.x, -5.5f, c.y), new Vector3(deck.width * 0.6f, 3f, deck.height * 0.6f), Hull));
-        // Foil-wrapped boxes on the hull's underside, like a satellite's bus
-        for (int i = 0; i < 4; i++)
+        Box("Structural Deck", At(c.x, -1.5f, c.y), new Vector3(deck.width, 2.9f, deck.height), HullDark);
+        Box("Satellite Bus", At(c.x, -4.6f, c.y), new Vector3(deck.width * 0.72f, 3.4f, deck.height * 0.68f), Hull);
+        Foil(Box("Insulated Service Bus", At(c.x, -7.3f, c.y), new Vector3(deck.width * 0.46f, 2.4f, deck.height * 0.44f), Hull));
+
+        var panels = new List<Matrix4x4>();
+        var rails = new List<Matrix4x4>();
+        foreach (int side in new[] { -1, 1 })
         {
-            float x = c.x + (i % 2 == 0 ? -1f : 1f) * deck.width * 0.22f, z = c.y + (i < 2 ? -1f : 1f) * deck.height * 0.22f;
-            Foil(Box("Foil Box", At(x, -8.5f, z), new Vector3(7f, 3f, 6f), Hull, i * 25f));
+            float z = c.y + side * deck.height * 0.5f;
+            float x = c.x + side * deck.width * 0.5f;
+            int nx = Mathf.Max(2, Mathf.CeilToInt(deck.width / 5f));
+            int nz = Mathf.Max(2, Mathf.CeilToInt(deck.height / 5f));
+            float dx = deck.width / nx, dz = deck.height / nz;
+            for (int i = 0; i < nx; i++)
+            {
+                float px = deck.xMin + (i + 0.5f) * dx;
+                AddBox(panels, At(px, -1.5f, z + side * 0.14f), Quaternion.identity, new Vector3(dx - 0.20f, 2.35f, 0.28f));
+                AddBox(rails, At(px, -0.55f, z + side * 0.31f), Quaternion.identity, new Vector3(dx - 0.5f, 0.12f, 0.10f));
+            }
+            for (int i = 0; i < nz; i++)
+            {
+                float pz = deck.yMin + (i + 0.5f) * dz;
+                AddBox(panels, At(x + side * 0.14f, -1.5f, pz), Quaternion.identity, new Vector3(0.28f, 2.35f, dz - 0.20f));
+                AddBox(rails, At(x + side * 0.31f, -0.55f, pz), Quaternion.identity, new Vector3(0.10f, 0.12f, dz - 0.5f));
+            }
+
+            // Insulated avionics packs and small attitude-control thrusters on the lower bus.
+            foreach (int end in new[] { -1, 1 })
+            {
+                Vector3 pod = At(c.x + side * deck.width * 0.27f, -5.8f, c.y + end * deck.height * 0.26f);
+                Foil(Box("Avionics Blanket", pod, new Vector3(5.6f, 2.1f, 4.5f), Hull));
+                Vector3 nozzle = pod + new Vector3(side * 3f, -0.7f, end * 1.5f);
+                Quaternion q = Quaternion.FromToRotation(Vector3.up, new Vector3(side, 0f, end).normalized);
+                Part("Thruster Housing", PrimitiveType.Cylinder, nozzle, q, new Vector3(1.1f, 0.65f, 1.1f), Frame);
+                Part("Thruster Aperture", PrimitiveType.Cylinder, nozzle + q * Vector3.up * 0.68f, q, new Vector3(0.75f, 0.05f, 0.75f), HullDark);
+            }
         }
-        Part("Core", PrimitiveType.Cylinder, At(c.x, -15f, c.y), Quaternion.identity, new Vector3(16f, 8f, 16f), HullDark);
-        for (int i = 0; i < 3; i++)
-            Part("Core Band", PrimitiveType.Cylinder, At(c.x, -10f - i * 4.5f, c.y), Quaternion.identity, new Vector3(16.3f, 0.25f, 16.3f), i == 1 ? Violet : Cyan, lit: true);
-        Part("Core Spire", PrimitiveType.Cylinder, At(c.x, -27f, c.y), Quaternion.identity, new Vector3(1.2f, 5f, 1.2f), Hull);
-        Blink(Part("Core Beacon", PrimitiveType.Sphere, At(c.x, -32.3f, c.y), Quaternion.identity, Vector3.one * 0.9f, Red, lit: true), Red, 1.8f, 0.3f);
+        Merged("Segmented Hull Cladding", PrimitiveType.Cube, panels, Hull, false);
+        Merged("Hull Fastening Rails", PrimitiveType.Cube, rails, Frame, false);
+
+        Part("Service Core", PrimitiveType.Cylinder, At(c.x, -11f, c.y), Quaternion.identity, new Vector3(12f, 3f, 12f), HullDark);
+        Part("Core Coupling", PrimitiveType.Cylinder, At(c.x, -8.3f, c.y), Quaternion.identity, new Vector3(12.5f, 0.35f, 12.5f), Frame);
+        Part("Core End Cap", PrimitiveType.Cylinder, At(c.x, -14f, c.y), Quaternion.identity, new Vector3(10f, 0.3f, 10f), Hull);
+        var ribs = new List<Matrix4x4>();
+        for (int i = 0; i < 12; i++)
+        {
+            float a = i * Mathf.PI / 6f;
+            AddBox(ribs, At(c.x + 6f * Mathf.Sin(a), -11f, c.y + 6f * Mathf.Cos(a)),
+                Quaternion.Euler(0f, i * 30f, 0f), new Vector3(0.3f, 5.4f, 0.35f));
+        }
+        Merged("Service Core Ribs", PrimitiveType.Cube, ribs, Frame, false);
     }
 
     // Light strips round the deck's edge and down its side, and amber lights chasing round the rim
     private void BuildRim()
     {
-        float w = deck.width, h = deck.height;
         Vector2 c = deck.center;
-        Box("Rim", At(c.x, 0.03f, deck.yMin + 0.3f), new Vector3(w, 0.06f, 0.25f), Cyan, lit: true);
-        Box("Rim", At(c.x, 0.03f, deck.yMax - 0.3f), new Vector3(w, 0.06f, 0.25f), Cyan, lit: true);
-        Box("Rim", At(deck.xMin + 0.3f, 0.03f, c.y), new Vector3(0.25f, 0.06f, h), Violet, lit: true);
-        Box("Rim", At(deck.xMax - 0.3f, 0.03f, c.y), new Vector3(0.25f, 0.06f, h), Violet, lit: true);
-        Box("Side Strip", At(c.x, -1.2f, deck.yMin - 0.02f), new Vector3(w, 0.2f, 0.06f), Cyan, lit: true);
-        Box("Side Strip", At(c.x, -1.2f, deck.yMax + 0.02f), new Vector3(w, 0.2f, 0.06f), Cyan, lit: true);
-        Box("Side Strip", At(deck.xMin - 0.02f, -1.2f, c.y), new Vector3(0.06f, 0.2f, h), Violet, lit: true);
-        Box("Side Strip", At(deck.xMax + 0.02f, -1.2f, c.y), new Vector3(0.06f, 0.2f, h), Violet, lit: true);
-        int count = 0;
-        for (float x = deck.xMin + 4f; x < deck.xMax - 2f; x += 8f, count++)
-            foreach (float z in new[] { deck.yMin - 0.1f, deck.yMax + 0.1f })
-                Blink(Box("Rim Light", At(x, -0.5f, z), new Vector3(0.4f, 0.3f, 0.3f), Amber, lit: true), Amber, 2.6f, count * 0.08f);
+        var frames = new List<Matrix4x4>();
+        var lights = new List<Matrix4x4>();
+        foreach (int side in new[] { -1, 1 })
+        {
+            float z = c.y + side * (deck.height * 0.5f - 0.35f);
+            float x = c.x + side * (deck.width * 0.5f - 0.35f);
+            AddBox(frames, At(c.x, 0.13f, z), Quaternion.identity, new Vector3(deck.width - 0.9f, 0.22f, 0.55f));
+            AddBox(frames, At(x, 0.13f, c.y), Quaternion.identity, new Vector3(0.55f, 0.22f, deck.height - 0.9f));
+            for (float px = deck.xMin + 3f; px < deck.xMax - 2f; px += 6f)
+                AddBox(lights, At(px, 0.26f, z), Quaternion.identity, new Vector3(1.3f, 0.04f, 0.15f));
+            for (float pz = deck.yMin + 3f; pz < deck.yMax - 2f; pz += 6f)
+                AddBox(lights, At(x, 0.26f, pz), Quaternion.identity, new Vector3(0.15f, 0.04f, 1.3f));
+            Blink(Box("Navigation Beacon", At(x, 0.6f, z), new Vector3(0.4f, 0.3f, 0.4f), side < 0 ? Red : Amber, lit: true),
+                side < 0 ? Red : Amber, 2.6f, side < 0 ? 0f : 0.5f);
+        }
+        Merged("Deck Edge Rails", PrimitiveType.Cube, frames, Frame, false);
+        Merged("Recessed Work Lights", PrimitiveType.Cube, lights, WorkLight, true);
     }
 
     // Two truss arms out from each side along x, with a wing of solar panels at the end
     private void BuildSolarWings()
     {
         Vector2 c = deck.center;
+        var truss = new List<Matrix4x4>();
+        var frames = new List<Matrix4x4>();
+        var cells = new List<Matrix4x4>();
+        var alternate = new List<Matrix4x4>();
+        var traces = new List<Matrix4x4>();
         foreach (int side in new[] { -1, 1 })
         {
             float start = side < 0 ? deck.xMin : deck.xMax;
-            const float length = 34f;
-            float mid = start + side * length * 0.5f;
-            foreach (float dz in new[] { -5f, 5f })
+            const float length = 12f;
+            float end = start + side * length;
+            // A short articulated root truss with actual diagonal bracing.
+            foreach (float dz in new[] { -2.2f, 2.2f })
             {
-                Box("Truss", At(mid, -1.6f, c.y + dz), new Vector3(length, 0.5f, 0.5f), HullDark);
-                Box("Truss", At(mid, -3.4f, c.y + dz), new Vector3(length, 0.5f, 0.5f), HullDark);
-                for (float x = 2f; x < length; x += 4f)
-                    Box("Truss Brace", At(start + side * x, -2.5f, c.y + dz), new Vector3(0.18f, 2.3f, 0.18f), HullDark, tilt: 0f, yaw: 0f).Rotate(0f, 0f, side * 35f, Space.World);
+                float z = c.y + dz;
+                Vector3 lower = At(start, -1.8f, z), upper = At(start, 0.5f, z);
+                Vector3 lowerEnd = At(end, -1.8f, z), upperEnd = At(end, 0.5f, z);
+                AddBeam(truss, lower, lowerEnd, 0.36f);
+                AddBeam(truss, upper, upperEnd, 0.36f);
+                for (int i = 0; i < 4; i++)
+                {
+                    float x0 = start + side * i * 3f, x1 = x0 + side * 3f;
+                    AddBeam(truss, At(x0, -1.8f, z), At(x0, 0.5f, z), 0.22f);
+                    AddBeam(truss, At(x0, i % 2 == 0 ? -1.8f : 0.5f, z), At(x1, i % 2 == 0 ? 0.5f : -1.8f, z), 0.20f);
+                }
+                AddBeam(truss, lowerEnd, upperEnd, 0.22f);
             }
-            float wing = start + side * (length + 9f);
-            Box("Wing Spar", At(wing, -2.5f, c.y), new Vector3(0.6f, 0.6f, 52f), HullDark);
-            for (int i = 0; i < 4; i++)
+            Part("Solar Array Drive", PrimitiveType.Cylinder, At(end, 0.4f, c.y), Quaternion.Euler(0f, 0f, 90f),
+                new Vector3(2.4f, 1.1f, 2.4f), Frame);
+
+            // Four long hinged blankets extend outward from each drive. Tilt the complete assembly
+            // toward the arena so players can recognize the blue photovoltaic cells at eye height.
+            Quaternion rotation = Quaternion.Euler(0f, 0f, side * 18f);
+            Vector3 origin = At(end + side * 1.8f, 0.7f, c.y);
+            Vector3 Local(float x, float y, float z) => origin + rotation * new Vector3(side * x, y, z);
+            const float panelLength = 12f, panelWidth = 22f;
+            for (int panel = 0; panel < 4; panel++)
             {
-                float z = c.y - 19.5f + i * 13f;
-                Box("Solar Panel", At(wing, -2.5f, z), new Vector3(16f, 0.12f, 12f), Solar, tilt: 0f).Rotate(0f, 0f, side * 18f, Space.World);
-                Box("Solar Frame", At(wing, -2.45f, z), new Vector3(16.2f, 0.08f, 0.15f), Hull).Rotate(0f, 0f, side * 18f, Space.World);
+                float x = panel * (panelLength + 0.7f) + panelLength * 0.5f;
+                AddBox(frames, Local(x, 0f, 0f), rotation, new Vector3(panelLength, 0.24f, panelWidth));
+                // Dark-blue cell field with actual narrow silver interconnects, not a flat rectangle.
+                const int cols = 6, rows = 10;
+                float cellX = (panelLength - 0.5f) / cols, cellZ = (panelWidth - 0.5f) / rows;
+                for (int ix = 0; ix < cols; ix++)
+                for (int iz = 0; iz < rows; iz++)
+                {
+                    float px = x - (panelLength - 0.5f) * 0.5f + (ix + 0.5f) * cellX;
+                    float pz = -(panelWidth - 0.5f) * 0.5f + (iz + 0.5f) * cellZ;
+                    var batch = (ix + iz + panel) % 3 == 0 ? alternate : cells;
+                    AddBox(batch, Local(px, 0.14f, pz), rotation, new Vector3(cellX - 0.075f, 0.035f, cellZ - 0.075f));
+                    AddBox(batch, Local(px, -0.14f, pz), rotation, new Vector3(cellX - 0.075f, 0.035f, cellZ - 0.075f));
+                }
+                // A central backbone, panel edge busbars and visible hinge housings.
+                AddBox(traces, Local(x, 0.18f, 0f), rotation, new Vector3(panelLength, 0.055f, 0.13f));
+                foreach (float z in new[] { -panelWidth * 0.5f + 0.18f, panelWidth * 0.5f - 0.18f })
+                {
+                    AddBox(traces, Local(x, 0.15f, z), rotation, new Vector3(panelLength, 0.06f, 0.20f));
+                    if (panel < 3)
+                        AddBox(traces, Local(x + panelLength * 0.5f + 0.35f, 0f, z), rotation, new Vector3(0.9f, 0.38f, 0.7f));
+                }
             }
-            Blink(Part("Wing Light", PrimitiveType.Sphere, At(wing, -2.5f, c.y + 26.5f), Quaternion.identity, Vector3.one * 0.6f, side < 0 ? Red : Cyan, lit: true),
-                side < 0 ? Red : Cyan, 2.2f, side < 0 ? 0f : 0.5f);
+            Vector3 tip = Local(4f * panelLength + 3f * 0.7f - 0.3f, 0.3f, 0f);
+            Blink(Part("Array Tip Beacon", PrimitiveType.Sphere, tip, Quaternion.identity, Vector3.one * 0.5f, Red, lit: true), Red, 2.2f, side < 0 ? 0f : 0.5f);
         }
+        Merged("Array Root Trusses", PrimitiveType.Cube, truss, HullDark, false);
+        Merged("Solar Blanket Frames", PrimitiveType.Cube, frames, Frame, false);
+        Merged("Photovoltaic Cells", PrimitiveType.Cube, cells, Solar, false);
+        Merged("Photovoltaic Cells Alternate", PrimitiveType.Cube, alternate, SolarAlternate, false);
+        Merged("Solar Busbars and Hinges", PrimitiveType.Cube, traces, Hull, false);
     }
 
     // White radiator panels out from the near and far sides, edge-on to the sun's warmth
     private void BuildRadiators()
     {
         Vector2 c = deck.center;
+        var backing = new List<Matrix4x4>();
+        var fins = new List<Matrix4x4>();
+        var rails = new List<Matrix4x4>();
         foreach (int side in new[] { -1, 1 })
         {
             float edge = side < 0 ? deck.yMin : deck.yMax;
-            for (int i = -1; i <= 1; i++)
+            // Keep the dish and docking arm's corner clear. Two radiator assemblies per end.
+            foreach (float offset in new[] { -0.12f, 0.12f })
             {
-                float x = c.x + i * deck.width * 0.28f;
-                Box("Radiator Boom", At(x, -2f, edge + side * 5f), new Vector3(0.4f, 0.4f, 10f), HullDark);
-                Box("Radiator", At(x, -2f, edge + side * 13f), new Vector3(9f, 0.15f, 10f), Hull, tilt: side * 8f);
-                for (int k = -1; k <= 1; k++)
-                    Box("Radiator Seam", At(x + k * 3f, -1.9f, edge + side * 13f), new Vector3(0.08f, 0.05f, 10f), HullDark, tilt: side * 8f);
+                float x = c.x + offset * deck.width;
+                Vector3 pivot = At(x, -0.8f, edge + side * 5f);
+                Beam("Radiator Support", At(x, -1.4f, edge), pivot, 0.65f, HullDark);
+                Quaternion q = Quaternion.Euler(-side * 50f, 0f, 0f);
+                Vector3 panel = pivot + q * new Vector3(0f, 0f, side * 5f);
+                AddBox(backing, panel, q, new Vector3(5.8f, 0.25f, 9.6f));
+                for (int i = 0; i < 12; i++)
+                    AddBox(fins, panel + q * new Vector3(-2.55f + i * 0.46f, 0.18f, 0f), q, new Vector3(0.27f, 0.12f, 9.15f));
+                foreach (float z in new[] { -4.6f, 4.6f })
+                    AddBox(rails, panel + q * new Vector3(0f, 0.27f, z), q, new Vector3(5.8f, 0.13f, 0.23f));
             }
         }
+        Merged("Radiator Backplates", PrimitiveType.Cube, backing, Frame, false);
+        Merged("Thermal Radiator Fins", PrimitiveType.Cube, fins, Hull, false);
+        Merged("Radiator Manifolds", PrimitiveType.Cube, rails, HullDark, false);
     }
 
     // A docking arm reaching out below the far corner, with a shuttle parked on it
@@ -497,7 +689,12 @@ public class OrbitalPlatform : SetDressing
         foreach (Vector2 corner in new[] { new Vector2(deck.xMin + 1.5f, deck.yMin + 1.5f), new Vector2(deck.xMax - 1.5f, deck.yMax - 1.5f) })
         {
             Box("Mast", At(corner.x, 11f, corner.y), new Vector3(0.35f, 22f, 0.35f), HullDark);
-            Part("Mast Dish", PrimitiveType.Sphere, At(corner.x, 18f, corner.y), Quaternion.Euler(-35f, 45f, 0f), new Vector3(3f, 3f, 0.7f), Hull);
+            Box("Mast Foot", At(corner.x, 0.6f, corner.y), new Vector3(1.5f, 1.2f, 1.5f), Hull);
+            Box("Telemetry Equipment", At(corner.x, 2f, corner.y), new Vector3(0.9f, 1.4f, 0.9f), Frame);
+            Quaternion facing = Quaternion.Euler(-35f, corner.x > deck.center.x ? 45f : -135f, 0f);
+            BuildReflector("Telemetry Reflector", At(corner.x, 18f, corner.y), facing, 1.8f, 0.55f);
+            Vector3 hub = At(corner.x, 18f, corner.y);
+            Beam("Telemetry Feed", hub, hub + facing * Vector3.forward * 1.5f, 0.12f, Frame);
             Blink(Part("Mast Beacon", PrimitiveType.Sphere, At(corner.x, 22.4f, corner.y), Quaternion.identity, Vector3.one * 0.6f, Red, lit: true), Red, 1.6f, corner.x > deck.center.x ? 0.5f : 0f);
         }
     }
