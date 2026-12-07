@@ -51,6 +51,7 @@ public class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Moss, new Vector3(Centre.x, -0.15f, Centre.y), Quaternion.identity, new Vector3(GroundRadius * 2f, 0.05f, GroundRadius * 2f));
         BuildRoads();
         BuildRingBlocks();
+        BuildCivicLandmarks();
         BuildSuburb();
         BuildPowerLine();
         BuildWaterTower(new Vector3(ring.xMin - 28f, 0f, ring.yMax + 28f));
@@ -90,6 +91,13 @@ public class TownOutskirts : SetDressing
     private static bool InRocketView(Vector2 p) => p.x > 30f && Mathf.Abs(p.y - Centre.y) < 12f + (p.x - 30f) * 0.25f;
 
     // The launch pad's own ground (LaunchSite.DowntownPad, with its gantry and masts)
+    private static bool NearCivicLot(Vector2 p)
+    {
+        foreach (Vector2 lot in CivicLots)
+            if ((p - lot).sqrMagnitude < 42f * 42f) return true;
+        return false;
+    }
+
     private static bool NearRocket(Vector2 p) => (p - new Vector2(LaunchSite.DowntownPad.x, LaunchSite.DowntownPad.z)).magnitude < 50f;
 
     private static bool OnRoad(Vector2 p, float margin) =>
@@ -166,8 +174,8 @@ public class TownOutskirts : SetDressing
                 Vector2 p = a + dir * d;
                 if (OnRoad(p, 9f)) continue;
                 Vector3 at = new Vector3(p.x, 0f, p.y);
-                if (InRocketView(p) || Chance(0.2f)) { Grove(at, 3); continue; }
-                if (Chance(0.6f)) Apartments(at, turn, random.Next(3, 8));
+                if (InRocketView(p) || Chance(0.14f)) { Grove(at, 3); continue; }
+                if (Chance(0.78f)) Apartments(at, turn, random.Next(3, 9));
                 else Warehouse(at, turn);
             }
         }
@@ -179,10 +187,35 @@ public class TownOutskirts : SetDressing
         float w = Range(12f, 17f), d = Range(10f, 13f), storey = 3.2f, h = floors * storey + 0.6f;
         Color body = Pick(Haze, Bone, Mist, Light, Sand);
         Box(body, at, turn, Vector3.zero, new Vector3(w, h, d));
-        for (int f = 0; f < floors; f++)
-            Box(Ink, at, turn, Vector3.up * (f * storey + 1.2f), new Vector3(w + 0.1f, 1.3f, d - 1.2f));
-        for (int f = 0; f < floors; f++)
-            Box(Ink, at, turn, Vector3.up * (f * storey + 1.2f), new Vector3(w - 1.2f, 1.3f, d + 0.1f));
+        // Recessed-looking individual window bays and continuous slab lines instead of dark ribbons.
+        int bays = Mathf.Max(3, Mathf.FloorToInt(w / 2.7f));
+        int sideBays = Mathf.Max(2, Mathf.FloorToInt(d / 2.7f));
+        for (int f = 1; f < floors; f++)
+        {
+            float y = f * storey + 0.8f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int i = 0; i < bays; i++)
+                {
+                    float x = (i - (bays - 1) * 0.5f) * (w - 1.2f) / bays;
+                    Box((i + f) % 4 == 0 ? Navy : Ink, at, turn, new Vector3(x, y, side * (d * 0.5f + 0.025f)), new Vector3(1.45f, 1.65f, 0.08f));
+                }
+                for (int i = 0; i < sideBays; i++)
+                {
+                    float z = (i - (sideBays - 1) * 0.5f) * (d - 1.2f) / sideBays;
+                    Box((i + f) % 4 == 0 ? Navy : Ink, at, turn, new Vector3(side * (w * 0.5f + 0.025f), y, z), new Vector3(0.08f, 1.65f, 1.45f));
+                }
+            }
+            Box(Mist, at, turn, Vector3.up * (f * storey - 0.15f), new Vector3(w + 0.18f, 0.16f, d + 0.18f));
+        }
+        // Ground-floor retail bays face the street with a simple canopy and glazing.
+        for (int i = 0; i < bays; i++)
+        {
+            float x = (i - (bays - 1) * 0.5f) * (w - 1.2f) / bays;
+            if (Mathf.Abs(x) < 1.4f) continue;
+            Box(Navy, at, turn, new Vector3(x, 0.55f, d * 0.5f + 0.03f), new Vector3(1.9f, 2.0f, 0.12f));
+        }
+        Box(Deep, at, turn, new Vector3(0f, 2.85f, d * 0.5f + 0.65f), new Vector3(w - 0.7f, 0.32f, 1.6f));
         Box(Slate, at, turn, Vector3.up * h, new Vector3(w + 0.4f, 0.5f, d + 0.4f));
         Box(Deep, at, turn, new Vector3(0f, 0f, d * 0.5f), new Vector3(2.4f, 2.6f, 0.3f));
         for (int u = 0; u < 2; u++)
@@ -206,8 +239,52 @@ public class TownOutskirts : SetDressing
         Box(Pick(Navy, Rose, Teal, Ochre), at, turn, Vector3.up * (h - 1.2f), new Vector3(w + 0.1f, 0.8f, d + 0.1f));
         int doors = Mathf.FloorToInt(w / 6f);
         for (int i = 0; i < doors; i++)
-            Box(Deep, at, turn, new Vector3((i - (doors - 1) * 0.5f) * 5.5f, 0f, d * 0.5f), new Vector3(3.6f, 4f, 0.2f));
+        {
+            float x = (i - (doors - 1) * 0.5f) * 5.5f;
+            Box(Deep, at, turn, new Vector3(x, 0f, d * 0.5f), new Vector3(3.6f, 4f, 0.2f));
+            for (int slat = 1; slat <= 8; slat++)
+                Box(Steel, at, turn, new Vector3(x, slat * 0.42f, d * 0.5f + 0.12f), new Vector3(3.35f, 0.065f, 0.06f));
+            Box(Slate, at, turn, new Vector3(x, 4.1f, d * 0.5f + 0.7f), new Vector3(4.2f, 0.2f, 1.6f));
+        }
         Box(Slate, at, turn, new Vector3(0f, 0f, d * 0.5f + 5f), new Vector3(w, 0.06f, 9f));
+    }
+
+    // Civic skyline anchors stand behind the ring blocks and in front of the distant towers.
+    // Keep their footprints off the arterial roads and the suburb grid (explicit reserved lots).
+    private static readonly Vector2[] CivicLots = { new Vector2(-118f, 122f), new Vector2(-120f, -70f) };
+
+    private void BuildCivicLandmarks()
+    {
+        Vector3 at = new Vector3(CivicLots[0].x, 0f, CivicLots[0].y);
+        Quaternion q = Quaternion.Euler(0f, 135f, 0f);
+        Box(Haze, at, q, Vector3.zero, new Vector3(26f, 8f, 20f));
+        Box(Deep, at, q, new Vector3(0f, 8f, 0f), new Vector3(24f, 0.45f, 18f));
+        Box(Mist, at, q, new Vector3(0f, 8.45f, 0f), new Vector3(12f, 35f, 12f));
+        Box(Slate, at, q, new Vector3(0f, 43.45f, 0f), new Vector3(13.2f, 1.2f, 13.2f));
+        Box(Haze, at, q, new Vector3(0f, 44.65f, 0f), new Vector3(8f, 4f, 8f));
+        Box(Deep, at, q, new Vector3(0f, 48.65f, 0f), new Vector3(1.2f, 7f, 1.2f));
+        for (int f = 0; f < 9; f++)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float y = 10f + f * 3.5f;
+            for (int i = -1; i <= 1; i++)
+            {
+                Box(Navy, at, q, new Vector3(i * 3f, y, side * 6.04f), new Vector3(1.75f, 2.1f, 0.1f));
+                Box(Navy, at, q, new Vector3(side * 6.04f, y, i * 3f), new Vector3(0.1f, 2.1f, 1.75f));
+            }
+        }
+        // Broad transit hall with a raised roof and repeated structural entrance bays.
+        at = new Vector3(CivicLots[1].x, 0f, CivicLots[1].y);
+        q = Quaternion.Euler(0f, 45f, 0f);
+        Box(Bone, at, q, Vector3.zero, new Vector3(34f, 8f, 18f));
+        Box(Navy, at, q, new Vector3(0f, 8f, 0f), new Vector3(35f, 0.65f, 19f));
+        Box(Haze, at, q, new Vector3(0f, 8.65f, 0f), new Vector3(26f, 4.5f, 11f));
+        for (int i = -3; i <= 3; i++)
+        {
+            Box(Ink, at, q, new Vector3(i * 4.4f, 1f, 9.04f), new Vector3(3.1f, 5.8f, 0.1f));
+            Box(Steel, at, q, new Vector3(i * 4.4f + 2.0f, 0f, 10.2f), new Vector3(0.5f, 6f, 0.5f));
+        }
+        Box(Deep, at, q, new Vector3(0f, 6f, 10.2f), new Vector3(35f, 0.42f, 3.2f));
     }
 
     // The suburb further out: houses on a grid between the roads, a tree or two in each yard
@@ -220,7 +297,7 @@ public class TownOutskirts : SetDressing
             for (float z = Centre.y - outer; z <= Centre.y + outer; z += spacing)
             {
                 Vector2 p = new Vector2(x + Range(-3f, 3f), z + Range(-3f, 3f));
-                if (skip.Contains(p) || (p - Centre).magnitude > outer || OnRoad(p, 9f) || NearRocket(p)) continue;
+                if (skip.Contains(p) || (p - Centre).magnitude > outer || OnRoad(p, 9f) || NearRocket(p) || NearCivicLot(p)) continue;
                 Vector3 at = new Vector3(p.x, 0f, p.y);
                 if (Chance(0.18f)) { Grove(at, random.Next(3, 7)); continue; }
                 // Facing the nearer road out of town
@@ -349,9 +426,18 @@ public class TownOutskirts : SetDressing
             Quaternion turn = Quaternion.Euler(0f, Range(0f, 90f), 0f);
             Vector3 at = new Vector3(p.x, 0f, p.y);
             Color body = Pick(Haze, Mist, Light, Bone);
-            Box(body, at, turn, Vector3.zero, new Vector3(w, h, w * Range(0.7f, 1f)));
-            for (float y = 4f; y < h - 3f; y += 4.5f) Box(Steel, at, turn, Vector3.up * y, new Vector3(w + 0.1f, 1.4f, w * 0.6f));
-            Box(body, at, turn, Vector3.up * h, new Vector3(w * 0.6f, Range(3f, 8f), w * 0.5f));
+            float depth = w * Range(0.7f, 1f);
+            Box(body, at, turn, Vector3.zero, new Vector3(w, h, depth));
+            bool glazed = Mathf.RoundToInt(angle / 7f) % 3 == 0;
+            for (float y = 4f; y < h - 3f; y += 4.5f)
+            {
+                Box(glazed ? Navy : Steel, at, turn, Vector3.up * y, new Vector3(w + 0.12f, glazed ? 2.9f : 1.4f, depth - 0.6f));
+                Box(glazed ? Navy : Steel, at, turn, Vector3.up * y, new Vector3(w - 0.6f, glazed ? 2.9f : 1.4f, depth + 0.12f));
+            }
+            float crown = Range(3f, 8f);
+            Box(glazed ? Slate : body, at, turn, Vector3.up * h, new Vector3(w * 0.72f, crown, depth * 0.72f));
+            if (glazed)
+                Box(Mist, at, turn, Vector3.up * (h + crown), new Vector3(w * 0.48f, 2f, depth * 0.48f));
             if (h > 70f)
             {
                 Vector3 top = at + Vector3.up * (h + 12f);
