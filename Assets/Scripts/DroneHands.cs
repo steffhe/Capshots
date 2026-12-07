@@ -391,7 +391,13 @@ public class DroneHands : MonoBehaviour
 
         // Grip hand: wrapped round the side of the handle
         gunGrips[0] = grip + new Vector3(0.04f, -0.06f, 0f);
-        if (body.size.z > 0.9f)
+        if (gunDesign.Find("Muzzle Origin") != null && gunDesign.Find("Under") is Transform compactSupport)
+        {
+            // Compact rotary form: the support orb grips the shortened foregrip.
+            Vector3 support = compactSupport.localPosition;
+            gunGrips[1] = support + new Vector3(-0.025f, -0.035f, 0f);
+        }
+        else if (body.size.z > 0.9f)
         {
             // A long gun: the other hand holds it underneath, partway along
             float z = Mathf.Min(grip.z + 0.45f, body.max.z - 0.15f);

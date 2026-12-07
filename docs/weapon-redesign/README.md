@@ -52,7 +52,7 @@ There's one thin deep-blue energy channel from the core to the front assembly. T
 | Form | Silhouette | Specific parts | Energy behaviour | Firing and recoil |
 | --- | --- | --- | --- | --- |
 | Pistol | A compact L | Short shroud, muzzle ring, slide panels | Steady, with a quick blip per shot | Slide panels snap back; sharp, short kick |
-| Machine gun | Long and level, with a drop foregrip | Vented shroud, rotary barrel, heat-sink modules, stock stub | Ramps up with sustained fire, settles after | Rotary barrel spins up; small, fast kicks |
+| Machine gun | Compact body slightly longer than the pistol, with a short rotary nose | Vented shroud, rotary barrel, heat-sink modules, stock stub | Ramps up with sustained fire, settles after | Rotary barrel spins up; small, fast kicks |
 | Shotgun | Short and tall | Tall shroud, wide claw muzzle, pump, raised shell plates | Dims after a blast, then recharges over the fire interval | Claw blooms; pump racks; heavy kick |
 | Sniper rifle | Longest, with a scope hump and a stock | Segmented barrel, muzzle brake, scope, folded-back cheek rest, full stock | Charge runs down the barrel segments on each shot | Segment ripple; slow, heavy kick |
 
@@ -124,7 +124,7 @@ The cell swap: the energy core is the cell. While `DroneHands` swaps it, the cla
 | Form | Front assembly | Floating parts | Glow |
 | --- | --- | --- | --- |
 | Pistol | Short shroud, stub barrel | Muzzle ring, side fins on the rear housing | Steady, a blip per shot |
-| Machine gun | Long vented shroud, drop foregrip, a spindle down the rotary barrel | Muzzle ring at the tip, heat-sink modules, stock stub | The core and four vents heat up with sustained fire, then cool |
+| Machine gun | Compact vented shroud, short foregrip, a spindle down the rotary barrel | Muzzle ring at the tip, heat-sink modules, stock stub | The core and four vents heat up with sustained fire, then cool |
 | Shotgun | Tall, wide shroud, pump, wide bore inside the claw | Muzzle ring, shell plates high on the sides | Dims after a blast and recharges; the vents flare |
 | Sniper rifle | Slim shroud, a spindle through the barrel segments, muzzle brake, scope mounts | Muzzle brake ring, cheek plates, a full stock floating behind the cap | A flash, then a pulse down the channels and vents |
 
@@ -170,6 +170,8 @@ The rings round the core spin up while it happens. The sights and floating piece
   - the parts' finishes under each map's lighting;
   - where the hand-orb holds the core during the cell swap;
   - the machine gun and shotgun silhouettes from a distance.
+
+The compact machine-gun pass shortens the measuring body from 1.496 to 0.75 (pistol: 0.62), scales the rotary slats with it and relocates the front sight, support grip and tracer origin. The historical concept images above predate this pass; the layout preview source is updated.
 
 ## 10. Outstanding
 

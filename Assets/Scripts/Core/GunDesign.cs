@@ -196,7 +196,7 @@ public static class GunDesign
         float shroudFront, shroudWidth, shroudBottom, shroudTop = Top;
         switch (form)
         {
-            case GunSatelliteLayout.Form.Orbit: shroudFront = 2.376f; shroudWidth = 0.13f; shroudBottom = 0.203f; break;
+            case GunSatelliteLayout.Form.Orbit: shroudFront = 1.77f; shroudWidth = 0.145f; shroudBottom = 0.193f; break;
             case GunSatelliteLayout.Form.Fan: shroudFront = 2.025f; shroudWidth = 0.20f; shroudBottom = 0.158f; shroudTop = 0.418f; break;
             case GunSatelliteLayout.Form.Rail: shroudFront = 2.1265f; shroudWidth = 0.12f; shroudBottom = 0.213f; break;
             default: shroudFront = 1.643f; shroudWidth = 0.13f; shroudBottom = 0.193f; break;
@@ -211,7 +211,7 @@ public static class GunDesign
         float ventHeight;
         switch (form)
         {
-            case GunSatelliteLayout.Form.Orbit: vents = new[] { 1.56f, 1.68f, 1.80f, 1.92f }; ventHeight = 0.10f; break;
+            case GunSatelliteLayout.Form.Orbit: vents = new[] { 1.50f, 1.56f, 1.62f, 1.68f }; ventHeight = 0.09f; break;
             case GunSatelliteLayout.Form.Fan: vents = new[] { 1.60f, 1.70f, 1.80f, 1.90f }; ventHeight = 0.14f; break;
             case GunSatelliteLayout.Form.Rail: vents = new[] { 1.60f, 1.72f, 1.84f, 1.96f }; ventHeight = 0.07f; break;
             default: vents = null; ventHeight = 0f; break;
@@ -249,7 +249,7 @@ public static class GunDesign
         float moduleX;
         switch (form)
         {
-            case GunSatelliteLayout.Form.Orbit: module = new Vector3(0f, 0.29f, 2.155f); moduleSize = new Vector3(0.016f, 0.13f, 0.35f); moduleX = 0.081f; break;
+            case GunSatelliteLayout.Form.Orbit: module = new Vector3(0f, 0.29f, 1.61f); moduleSize = new Vector3(0.016f, 0.11f, 0.21f); moduleX = 0.088f; break;
             case GunSatelliteLayout.Form.Fan: module = new Vector3(0f, 0.36f, 1.675f); moduleSize = new Vector3(0.016f, 0.08f, 0.35f); moduleX = 0.114f; break;
             case GunSatelliteLayout.Form.Rail: module = new Vector3(0f, 0.31f, 0.91f); moduleSize = new Vector3(0.014f, 0.11f, 0.18f); moduleX = 0.078f; break;
             default: module = new Vector3(0f, 0.30f, 0.98f); moduleSize = new Vector3(0.014f, 0.12f, 0.15f); moduleX = 0.078f; break;
@@ -267,10 +267,10 @@ public static class GunDesign
         {
             case GunSatelliteLayout.Form.Orbit:
                 // Down the middle of the rotary barrel's slats
-                Add(parts, P("Spindle", Shape.Cylinder, Finish.Steel, new Vector3(X, CentreY, 2.69f), new Vector3(0.035f, 0.035f, 0.62f)));
-                Add(parts, P("Bore Glow", Shape.Cylinder, Finish.Glow, new Vector3(X, CentreY, 3.0f), new Vector3(0.03f, 0.03f, 0.01f), Motion.Muzzle));
-                Add(parts, P("Muzzle", Shape.Ring, Finish.Gunmetal, new Vector3(X, CentreY, 3.03f), new Vector3(0.17f, 0.17f, 0.025f), Motion.Muzzle));
-                Add(parts, P("Muzzle Glow", Shape.Ring, Finish.Glow, new Vector3(X, CentreY, 3.03f), new Vector3(0.15f, 0.15f, 0.03f), Motion.Muzzle, detail: true));
+                Add(parts, P("Spindle", Shape.Cylinder, Finish.Steel, new Vector3(X, CentreY, 1.94f), new Vector3(0.035f, 0.035f, 0.34f)));
+                Add(parts, P("Bore Glow", Shape.Cylinder, Finish.Glow, new Vector3(X, CentreY, 2.117f), new Vector3(0.03f, 0.03f, 0.01f), Motion.Muzzle));
+                Add(parts, P("Muzzle", Shape.Ring, Finish.Gunmetal, new Vector3(X, CentreY, 2.14f), new Vector3(0.16f, 0.16f, 0.022f), Motion.Muzzle));
+                Add(parts, P("Muzzle Glow", Shape.Ring, Finish.Glow, new Vector3(X, CentreY, 2.14f), new Vector3(0.14f, 0.14f, 0.026f), Motion.Muzzle, detail: true));
                 break;
             case GunSatelliteLayout.Form.Fan:
                 // A wide bore inside the claw's petals
@@ -299,7 +299,7 @@ public static class GunDesign
         switch (form)
         {
             case GunSatelliteLayout.Form.Orbit:
-                Add(parts, P("Foregrip", Shape.Chamfer, Finish.Rubber, new Vector3(X, 0.10f, 1.857f), new Vector3(0.085f, 0.20f, 0.09f), rotation: new Vector3(8f, 0f, 0f)));
+                Add(parts, P("Foregrip", Shape.Chamfer, Finish.Rubber, new Vector3(X, 0.135f, 1.58f), new Vector3(0.085f, 0.12f, 0.10f), rotation: new Vector3(8f, 0f, 0f)));
                 break;
             case GunSatelliteLayout.Form.Fan:
                 Add(parts, P("Foregrip", Shape.Chamfer, Finish.Rubber, new Vector3(X, 0.135f, 1.68f), new Vector3(0.15f, 0.06f, 0.38f)));
@@ -330,7 +330,7 @@ public static class GunDesign
         {
             bool full = form == GunSatelliteLayout.Form.Rail;
             float y = full ? 0.27f : 0.29f;
-            float back = full ? 0.47f : 0.635f;
+            float back = full ? 0.47f : 0.69f;
             const float front = 0.745f;
             Vector3 size = new Vector3(0.10f, full ? 0.20f : 0.12f, front - back);
             Add(parts, P("Stock", Shape.Chamfer, Finish.Graphite, new Vector3(X, y, (front + back) / 2f), size, Motion.Stock));
