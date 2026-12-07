@@ -11,6 +11,8 @@ public class WarpFlash : MonoBehaviour
     private const float Duration = 0.75f, Height = 3.2f, Radius = 0.35f;
 
     private BeaconPillar pillar;
+    private readonly LineRenderer[] scanRings = new LineRenderer[3];
+    private MaterialPropertyBlock ringBlock;
     private Light flash;
     private Color color;
     private bool arriving;
@@ -26,6 +28,26 @@ public class WarpFlash : MonoBehaviour
         WarpFlash warp = new GameObject("Warp Flash").AddComponent<WarpFlash>();
         warp.gameObject.SetActive(false);
         warp.pillar = BeaconPillar.Create(warp.transform, Vector3.zero, Height, Radius, Color.clear, 0f);
+        warp.ringBlock = new MaterialPropertyBlock();
+        for (int i = 0; i < warp.scanRings.Length; i++)
+        {
+            var go = new GameObject("Materialization ring");
+            go.transform.SetParent(warp.transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            line.sharedMaterial = HoverVisuals.GlowMaterial();
+            line.useWorldSpace = false;
+            line.loop = true;
+            line.positionCount = 24;
+            line.startWidth = line.endWidth = 0.025f;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            for (int j = 0; j < 24; j++)
+            {
+                float angle = j * Mathf.PI * 2f / 24f;
+                line.SetPosition(j, new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)));
+            }
+            warp.scanRings[i] = line;
+        }
         warp.flash = warp.gameObject.AddComponent<Light>();
         warp.flash.type = LightType.Point;
         warp.flash.range = 5f;
@@ -58,6 +80,7 @@ public class WarpFlash : MonoBehaviour
         warp.pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f), 2.5f);
         warp.gameObject.SetActive(true);
         warp.pillar.SetRise(arriving ? 0f : 1f);
+        warp.UpdateScanRings(0f);
 
         if (lights < MaxLights)
         {
@@ -84,12 +107,36 @@ public class WarpFlash : MonoBehaviour
             float fade = 1f - Mathf.SmoothStep(0.35f, 1f, t);
             pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f * fade), 2.5f * fade);
         }
+        UpdateScanRings(t);
         if (flash != null) flash.intensity = 3f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t / 0.5f));
         if (t >= 1f)
         {
             gameObject.SetActive(false);
             if (idle.Count < MaxIdle) idle.Push(this);
             else Destroy(gameObject);
+        }
+    }
+
+    private void UpdateScanRings(float t)
+    {
+        bool still = GameSettings.ReducedMotion;
+        for (int i = 0; i < scanRings.Length; i++)
+        {
+            LineRenderer ring = scanRings[i];
+            float progress = Mathf.Clamp01((t - i * 0.09f) / 0.78f);
+            bool show = !still && t >= i * 0.09f && progress < 1f;
+            ring.enabled = show;
+            if (!show) continue;
+            float travel = arriving ? progress : 1f - progress;
+            float radius = Mathf.Lerp(0.85f, 0.37f, travel);
+            ring.transform.localPosition = Vector3.up * (0.06f + travel * 1.7f);
+            ring.transform.localScale = new Vector3(radius, 1f, radius);
+            Color tint = new Color(color.r, color.g, color.b, Mathf.Sin(progress * Mathf.PI) * 0.8f);
+            ring.startColor = ring.endColor = tint;
+            ringBlock.SetColor("_BaseColor", tint);
+            ringBlock.SetColor("_Color", tint);
+            ringBlock.SetColor("_EmissionColor", tint * 1.3f);
+            ring.SetPropertyBlock(ringBlock);
         }
     }
 

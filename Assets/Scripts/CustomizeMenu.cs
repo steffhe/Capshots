@@ -64,8 +64,8 @@ public class CustomizeMenu : MenuPanel
     // seen without a match (back to normal when leaving the tab or closing)
     private Button reactionButton;
     private int previewedReaction;
-    private static readonly FaceMood[] Reactions = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Surprised, FaceMood.Happy, FaceMood.Win, FaceMood.CapLost, FaceMood.Tired };
-    private static readonly string[] ReactionNames = { "NORMAL", "HURT", "SURPRISED", "HAPPY (KILL)", "WIN", "CAP LOST", "TIRED (LOW HEALTH)" };
+    private static readonly FaceMood[] Reactions = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Surprised, FaceMood.Happy, FaceMood.Win, FaceMood.CapLost, FaceMood.Tired, FaceMood.Focused };
+    private static readonly string[] ReactionNames = { "NORMAL", "HURT", "SURPRISED", "HAPPY (KILL)", "WIN", "CAP LOST", "TIRED (LOW HEALTH)", "FOCUSED (SPRINT)" };
 
     private static readonly string[] TabNames = { "CAPS", "FACES", "WEAPON" };
     private const int HatsTab = 0, FacesTab = 1, WeaponTab = 2;

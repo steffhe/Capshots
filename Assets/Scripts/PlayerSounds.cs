@@ -414,7 +414,7 @@ public class PlayerSounds : MonoBehaviour
         {
             case ShotKind.Shotgun:
                 // In time with the pump plates racking back and forward (GunSatelliteLayout.Pump)
-                PlayCycle(pumpClip, 0.13f, shotVolume * pumpVolume);
+                PlayCycle(pumpClip, Mathf.Clamp(gun.fireRate - pumpClip.length, 0.02f, 0.08f), shotVolume * pumpVolume);
                 break;
             case ShotKind.Sniper:
                 // Finishes with its ready ping just as the rifle can fire again
@@ -595,25 +595,25 @@ public class PlayerSounds : MonoBehaviour
         for (int i = 0; i < pistolShots.Length; i++)
         {
             // A bright "pew": a fast falling zap with a little punch
-            pistolShots[i] = MakeLaser("Pistol Shot " + i, 200 + i, 0.3f, 2600f, 420f, 28f, 14f, 0.3f, 140f, 22f, 120f, 0.15f, 9f, 1, 0f, 1f + i * 0.04f);
+            pistolShots[i] = MakeLaser("Pistol Shot " + i, 200 + i, 0.24f, 2800f, 480f, 32f, 18f, 0.28f, 140f, 22f, 120f, 0.15f, 9f, 1, 0f, 1f + i * 0.04f);
             yield return null;
         }
         for (int i = 0; i < machineGunShots.Length; i++)
         {
             // Short, buzzy pulses, so they don't smear at a high fire rate
-            machineGunShots[i] = MakeLaser("Machine Gun Shot " + i, 300 + i, 0.18f, 1700f, 360f, 45f, 26f, 0.6f, 95f, 30f, 150f, 0.1f, 16f, 1, 0f, 1f + i * 0.035f);
+            machineGunShots[i] = MakeLaser("Machine Gun Shot " + i, 300 + i, 0.16f, 1850f, 390f, 48f, 28f, 0.55f, 95f, 30f, 150f, 0.1f, 16f, 1, 0f, 1f + i * 0.035f);
             yield return null;
         }
         for (int i = 0; i < sniperShots.Length; i++)
         {
             // Railgun: a huge sweep from a shriek down to a rumble, with a long crackling tail
-            sniperShots[i] = MakeLaser("Sniper Shot " + i, 400 + i, 1.3f, 4200f, 110f, 10f, 3.2f, 0.5f, 55f, 6f, 60f, 0.5f, 2.6f, 2, 0.012f, 1f + i * 0.05f);
+            sniperShots[i] = MakeLaser("Sniper Shot " + i, 400 + i, 1.2f, 4600f, 125f, 12f, 3.6f, 0.5f, 55f, 6f, 60f, 0.5f, 2.6f, 2, 0.012f, 1f + i * 0.05f);
             yield return null;
         }
         for (int i = 0; i < shotgunShots.Length; i++)
         {
             // Plasma blast: several detuned, gritty zaps at once over a heavy thump and a hissing tail
-            shotgunShots[i] = MakeLaser("Shotgun Shot " + i, 500 + i, 0.6f, 2000f, 180f, 22f, 8f, 0.7f, 70f, 10f, 40f, 0.7f, 6f, 3, 0.03f, 1f + i * 0.05f);
+            shotgunShots[i] = MakeLaser("Shotgun Shot " + i, 500 + i, 0.54f, 1800f, 145f, 25f, 9f, 0.68f, 62f, 12f, 45f, 0.78f, 7f, 3, 0.022f, 1f + i * 0.05f);
             yield return null;
         }
 
@@ -816,11 +816,11 @@ public class PlayerSounds : MonoBehaviour
         // forward, each a burst of metal over a low knock
         {
             System.Random rng = new System.Random(41);
-            float[] at = { 0f, 0.3f };
+            float[] at = { 0f, 0.24f };
             float[] level = { 0.8f, 1f };
             float[] knock = { 95f, 130f };
             float[] ring = { 1900f, 2600f };
-            pumpClip = MakeClip("Pump", 0.5f, t =>
+            pumpClip = MakeClip("Pump", 0.4f, t =>
             {
                 float v = 0f;
                 for (int i = 0; i < 2; i++)

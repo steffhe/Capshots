@@ -11,7 +11,7 @@ public class GunSatelliteLayoutTests
     };
     private static Layout.Shape MachineGun => new Layout.Shape
     {
-        body = new Bounds(new Vector3(0.444f, 0.288f, 1.628f), new Vector3(0.14f, 0.218f, 1.496f)),
+        body = new Bounds(new Vector3(0.444f, 0.288f, 1.395f), new Vector3(0.14f, 0.218f, 0.75f)),
     };
     private static Layout.Shape Shotgun => new Layout.Shape
     {
@@ -68,7 +68,8 @@ public class GunSatelliteLayoutTests
     public void Pump_RacksAfterTheShotAndComesBack()
     {
         Assert.AreEqual(0f, Layout.Pump(0f));
-        Assert.Greater(Layout.Pump(0.35f), 0.9f);
+        Assert.Greater(Layout.Pump(0.27f), 0.9f);
+        Assert.AreEqual(0f, Layout.Pump(0.5f), "Pump must settle before the next rebalanced shotgun shot");
         Assert.AreEqual(0f, Layout.Pump(1f));
     }
 
@@ -106,11 +107,14 @@ public class GunSatelliteLayoutTests
     public void TheRotaryBarrelSpinsOffTheFrontOfTheBody()
     {
         Layout.Shape gun = MachineGun;
+        Assert.Greater(gun.body.size.z, Pistol.body.size.z);
+        Assert.Less(gun.body.size.z, Pistol.body.size.z * 1.3f);
         Vector3 muzzle = gun.Muzzle;
         for (int i = 0; i < Layout.Count; i++)
         {
             Layout.Pose pose = Layout.Arrange(Layout.Form.Orbit, i, gun, Rest);
             Assert.Greater(pose.position.z - pose.size.z * 0.5f, gun.body.max.z, "in front of the body");
+            Assert.Less(pose.position.z + pose.size.z * 0.5f, 2.15f, "compact rotary tip");
             float fromAxis = new Vector2(pose.position.x - muzzle.x, pose.position.y - muzzle.y).magnitude;
             Assert.AreEqual(Layout.RotaryRadius(gun), fromAxis, 1e-4f);
         }

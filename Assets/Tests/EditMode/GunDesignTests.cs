@@ -115,6 +115,10 @@ public class GunDesignTests
         Assert.Less(pistol, shotgun);
         Assert.Less(shotgun, machineGun);
         Assert.Less(machineGun, sniper);
+        Assert.Less(machineGun, 2.2f, "compact rotary assembly");
+        float pistolShroud = GunDesign.Find(GunSatelliteLayout.Form.Tight, "Shroud").position.z + GunDesign.Find(GunSatelliteLayout.Form.Tight, "Shroud").size.z * .5f;
+        GunDesign.Part rotaryShroud = GunDesign.Find(GunSatelliteLayout.Form.Orbit, "Shroud");
+        Assert.Less(rotaryShroud.position.z + rotaryShroud.size.z * .5f - pistolShroud, .15f, "body only slightly longer than pistol");
         // Only the long guns have a stock, only the sniper scope mounts, the pistol no foregrip
         Assert.IsTrue(GunDesign.Find(GunSatelliteLayout.Form.Tight, "Stock").Collapsed);
         Assert.IsTrue(GunDesign.Find(GunSatelliteLayout.Form.Fan, "Stock").Collapsed);

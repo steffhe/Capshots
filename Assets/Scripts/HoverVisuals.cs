@@ -60,6 +60,7 @@ public class HoverVisuals : MonoBehaviour
     private float feet;
 
     private Transform glow;
+    private TrailRenderer[] movementTrails;
     private Renderer glowRenderer;
     private Light glowLight;
     private MaterialPropertyBlock block;
@@ -145,6 +146,53 @@ public class HoverVisuals : MonoBehaviour
         block = new MaterialPropertyBlock();
 
         CreateGlow(feetHeight, layer);
+        if (!player.HasInputAuthority) BuildMovementTrails(layer);
+    }
+
+    // Two short ribbons behind the remote drone, reused for all sprint and slide bursts.
+    private void BuildMovementTrails(int layer)
+    {
+        movementTrails = new TrailRenderer[2];
+        for (int i = 0; i < movementTrails.Length; i++)
+        {
+            var go = new GameObject("Thrust Ribbon");
+            go.layer = layer;
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(i == 0 ? -0.17f : 0.17f, feet + 0.38f, -0.25f);
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = GlowMaterial();
+            trail.time = 0.13f;
+            trail.minVertexDistance = 0.10f;
+            trail.startWidth = 0.09f;
+            trail.endWidth = 0f;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            trail.emitting = false;
+            movementTrails[i] = trail;
+        }
+        RefreshTrailColor();
+    }
+
+    private void RefreshTrailColor()
+    {
+        if (movementTrails == null) return;
+        foreach (TrailRenderer trail in movementTrails)
+        {
+            trail.startColor = new Color(color.r, color.g, color.b, 0.48f);
+            trail.endColor = new Color(color.r, color.g, color.b, 0f);
+        }
+    }
+
+    private void UpdateMovementTrails(bool snapped)
+    {
+        if (movementTrails == null) return;
+        bool clear = snapped || player.IsDead || player.IsDowned || GameSettings.ReducedMotion;
+        bool emit = !clear && (velocity.sqrMagnitude > Mathf.Pow(Mathf.Lerp(player.WalkSpeed, player.SprintSpeed, 0.65f), 2f) || player.RenderedSlideAmount > 0.4f);
+        foreach (TrailRenderer trail in movementTrails)
+        {
+            trail.emitting = emit;
+            if (clear && trail.positionCount > 0) trail.Clear();
+        }
     }
 
     // True for the glow's renderer, which keeps its own colour instead of the body's team tint
@@ -253,6 +301,7 @@ public class HoverVisuals : MonoBehaviour
         colorVersion = Manager.TeamsVersion;
         color = Color.Lerp(PlayerCap.ColorFor(player.ActorId), Color.white, 0.25f);
         if (glowLight != null) glowLight.color = color;
+        RefreshTrailColor();
     }
 
     // The drone's jets (DroneBody.SetThrust): the lift flame for rising (a jump) and a little while in
@@ -264,7 +313,7 @@ public class HoverVisuals : MonoBehaviour
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return;
         float lift = Mathf.Max(Mathf.Clamp01((verticalSpeed - 1f) / 6f), player.IsGrounded ? 0f : 0.25f);
-        float push = Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude);
+        float push = Mathf.Max(Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude), player.RenderedSlideAmount * 0.85f);
         // A downed drone's jets are out
         lift *= 1f - downed;
         push *= 1f - downed;
@@ -301,6 +350,7 @@ public class HoverVisuals : MonoBehaviour
         velocity = Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
         DriveJets(snapped ? 0f : verticalSpeed);
+        UpdateMovementTrails(snapped);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it

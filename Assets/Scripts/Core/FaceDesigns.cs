@@ -5,7 +5,7 @@ using UnityEngine;
 // Hurt when hit, Surprised when hit out of the blue at full health, Happy after a kill, Tired while
 // badly hurt, Win for the match's winners once it ends, CapLost when someone grabs the drone's
 // dropped cap. Only a look, never saved or sent; new moods go at the end all the same.
-public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised, Win, CapLost }
+public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised, Win, CapLost, Focused }
 
 // What a face shape is drawn in: the eyes' glow, the face screen's own dark (to cut into a glowing
 // shape), or the pink of a blush
@@ -212,6 +212,8 @@ public static class FaceDesigns
             return b.shapes;
         }
 
+        bool focused = mood == FaceMood.Focused;
+        if (focused) mood = FaceMood.Normal;
         if (face == Faces.Visor) Visor(b, mood);
         else if (face == Faces.Cyclops) Cyclops(b, mood);
         else if (IsDrawnWhole(face))
@@ -256,6 +258,27 @@ public static class FaceDesigns
             b.Group(0.55f, 0.08f, false, 0f);
             b.Oval(0f, -0.02f, 0.07f, 0.1f);
             b.Box(0f, 0.03f, 0.05f, 0.05f, 45f);
+        }
+
+        // Keep each cosmetic's own eyes; compress the eye shapes during high thrust.
+        if (focused)
+        {
+            for (int i = 0; i < b.shapes.Count; i++)
+            {
+                FaceShape shape = b.shapes[i];
+                if (!shape.blinks) continue;
+                var outline = new List<Vector2>(shape.outline.Count);
+                foreach (Vector2 point in shape.outline)
+                    outline.Add(new Vector2(point.x, shape.anchor.y + (point.y - shape.anchor.y) * 0.68f));
+                shape.outline = outline;
+                b.shapes[i] = shape;
+            }
+            // Small speed chevrons at the visor corners; distinct even on non-blinking cosmetics.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                b.Group(side * 0.60f, 0.13f, false, 0f);
+                b.Bar(0f, 0f, 0.025f, 0.09f, side * 35f);
+            }
         }
 
         // Pink cheeks under the eyes, in every mood

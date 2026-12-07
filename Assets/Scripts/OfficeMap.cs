@@ -105,6 +105,7 @@ public class OfficeMap : MonoBehaviour
         }
 
         SetDressing.BuildPropKit(gameObject.scene, data);
+        RegisterImpactSurfaces(data, baked != null ? baked.transform : transform);
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
         // Materials made later (door detail, kinetic parts) are shared, so a pulsing one still pulses
@@ -500,6 +501,22 @@ public class OfficeMap : MonoBehaviour
 
     #region Colliders, signs and spawns
 
+    private static void RegisterImpactSurfaces(OfficeMapData data, Transform root)
+    {
+        Transform holder = root.Find("Colliders");
+        if (holder == null) return;
+        // A stable geometry key maps the generated or baked colliders to their source boxes.
+        var materials = new Dictionary<(Vector3 center, Vector3 size, Quaternion rotation), string>();
+        foreach (OfficeMapData.Box box in data.boxes)
+            if (box.collider && box.material >= 0)
+                materials[(box.center, box.size, box.Rotation)] = data.materials[box.material].name;
+        foreach (BoxCollider collider in holder.GetComponentsInChildren<BoxCollider>(true))
+        {
+            var key = (collider.transform.TransformPoint(collider.center), collider.size, collider.transform.rotation);
+            if (materials.TryGetValue(key, out string material)) ShotEffects.RegisterSurface(collider, material);
+        }
+    }
+
     private void BuildColliders(OfficeMapData data, Transform root)
     {
         int glassLayer = LayerMask.NameToLayer("Glass");
@@ -529,7 +546,8 @@ public class OfficeMap : MonoBehaviour
                 var turned = new GameObject("Turned") { layer = holder.layer, isStatic = true };
                 turned.transform.SetParent(parent, false);
                 turned.transform.SetPositionAndRotation(box.center, box.Rotation);
-                turned.AddComponent<BoxCollider>().size = box.size;
+                BoxCollider rotated = turned.AddComponent<BoxCollider>();
+                rotated.size = box.size;
                 continue;
             }
             BoxCollider collider = holder.AddComponent<BoxCollider>();
