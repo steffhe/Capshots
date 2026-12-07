@@ -65,6 +65,8 @@ internal sealed class KillReplayView : MonoBehaviour
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
     // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
     private readonly List<Renderer> hiddenLive = new List<Renderer>();
+    private readonly List<Light> hiddenLights = new List<Light>();
+    private readonly List<Light> lightBuffer = new List<Light>();
     private readonly List<Renderer> rendererBuffer = new List<Renderer>();
     private readonly List<ReplayBeam> beams = new List<ReplayBeam>();
     private int nextShot;
@@ -79,6 +81,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public BeamFade Fade;
         public float Started;
     }
+    private Vector3 chaseHeading;
     private PlasmaGrenade projectile;
     private PlasmaBlast blast;
     private RectTransform overlay;
@@ -104,7 +107,7 @@ internal sealed class KillReplayView : MonoBehaviour
     }
     private float startedAt;
     private bool final, impactPlayed, grabPlayed, grabImpactPlayed;
-    private const float GrabLead = 0.15f;
+    private const float GrabLead = DroneHands.SnatchReach;
 
     private static KillReplayView current;
     // A kill cam is on screen: its overlay has the killer card, so the death card (FeedbackUI) hides
@@ -154,6 +157,9 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         if (camera != replayCamera) return;
         BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
+        foreach (Player actor in Player.All)
+            if (actor != null) HideLights(actor.transform);
+        HideLive<NeckSparks>();
         HideLive<ShotEffects>();
         HideLive<BeamFade>();
         HideLive<PlasmaGrenade>();
@@ -172,6 +178,7 @@ internal sealed class KillReplayView : MonoBehaviour
             if (t.IsChildOf(transform) || live.gameObject.scene == deathScene) continue;
             Component own = live;
             if (own == replayImpacts || own == projectile || own == blast) continue;
+            HideLights(t);
             t.GetComponentsInChildren(false, rendererBuffer);
             foreach (Renderer r in rendererBuffer)
             {
@@ -183,10 +190,23 @@ internal sealed class KillReplayView : MonoBehaviour
         rendererBuffer.Clear();
     }
 
+    private void HideLights(Transform root)
+    {
+        root.GetComponentsInChildren(false, lightBuffer);
+        foreach (Light light in lightBuffer)
+        {
+            if (!light.enabled) continue;
+            hiddenLights.Add(light);
+            light.enabled = false;
+        }
+    }
+
     private void ShowLive()
     {
         foreach (Renderer r in hiddenLive) if (r != null) r.forceRenderingOff = false;
         hiddenLive.Clear();
+        foreach (Light light in hiddenLights) if (light != null) light.enabled = true;
+        hiddenLights.Clear();
     }
 
     private void EndCamera(ScriptableRenderContext context, Camera camera)
@@ -197,7 +217,9 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void BuildCamera(Camera template)
     {
-        replayCamera = gameObject.AddComponent<Camera>();
+        Transform rig = new GameObject("Replay Camera").transform;
+        rig.SetParent(transform, false);
+        replayCamera = rig.gameObject.AddComponent<Camera>();
         if (template != null)
         {
             replayCamera.CopyFrom(template);
@@ -213,7 +235,7 @@ internal sealed class KillReplayView : MonoBehaviour
         replayCamera.nearClipPlane = 0.025f;
         replayCamera.fieldOfView = GameSettings.Fov;
         replayCamera.cullingMask &= ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) |
-            (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
+            (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll) | (1 << Layers.ReplayGun));
         replayCamera.cullingMask |= 1; // Replay models use the default layer.
         replayCamera.enabled = true;
     }
@@ -706,7 +728,7 @@ internal sealed class KillReplayView : MonoBehaviour
             if (ownListener != null) ownListener.enabled = false;
             return;
         }
-        if (ownListener == null) ownListener = gameObject.AddComponent<AudioListener>();
+        if (ownListener == null) ownListener = replayCamera.gameObject.AddComponent<AudioListener>();
         ownListener.enabled = true;
     }
 
@@ -721,7 +743,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (liveListener == null || !liveListener.isActiveAndEnabled) return;
         // The listener can still be on the death or map camera. Preserve the
         // direction and distance of the victim as heard from the replay camera.
-        Vector3 relative = Quaternion.Inverse(transform.rotation) * (defender.Muzzle - transform.position);
+        Vector3 relative = replayCamera.transform.InverseTransformPoint(defender.Muzzle);
         returnFire.transform.position = liveListener.transform.position + liveListener.transform.rotation * relative;
     }
 
@@ -765,6 +787,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void OnDisable()
     {
+        ShowLive();
         foreach (DuckedSource entry in duckedSources)
         {
             if (entry.Source != null && Mathf.Approximately(entry.Source.volume, entry.AppliedVolume))
@@ -879,6 +902,7 @@ internal sealed class KillReplayView : MonoBehaviour
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
         DrawExtras(tickTime);
         PlayShots(elapsed, aimBlend);
@@ -892,15 +916,15 @@ internal sealed class KillReplayView : MonoBehaviour
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
         float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;
-        replayCamera.fieldOfView = Mathf.Lerp(GameSettings.Fov, zoom, aimBlend);
+        replayCamera.fieldOfView = chasing ? GameSettings.Fov : Mathf.Lerp(GameSettings.Fov, zoom, aimBlend);
         if (gunCamera != null)
         {
+            gunCamera.enabled = !chasing;
             float fov = playerTemplate.viewmodelFov;
             float scoped = gun != null && gun.scopeViewmodelFov > 0f ? gun.scopeViewmodelFov : fov;
             gunCamera.fieldOfView = Mathf.Lerp(fov, scoped, aimBlend);
         }
 
-        if (clip.Grenade && elapsed < KillReplayClip.LeadIn) DrawGrenade(tickTime, elapsed);
         // A grab kill: the free hand reaches out just before the kill lands
         if (clip.Grabbed && !grabPlayed && elapsed >= KillReplayClip.LeadIn - GrabLead && attacker.Hands != null)
         {
@@ -939,7 +963,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 deathSimulated += step;
             }
 
-            if (final && !clip.Snatched && (clip.Headshot || clip.CapDrops))
+            if (final && !chasing && !clip.Snatched && (clip.Headshot || clip.CapDrops))
             {
                 Vector3 capPosition = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 Vector3 direction = capPosition - eye;
@@ -958,21 +982,37 @@ internal sealed class KillReplayView : MonoBehaviour
         defender.Flash.Sample(elapsed, defender.Model, defender.Muzzle);
     }
 
-    private void DrawGrenade(float tick, float elapsed)
+    private bool DrawGrenade(float tick, float elapsed, float yaw)
     {
         Vector3[] path = clip.GrenadePath;
         int count = path.Length;
         float sample = tick - (KillReplayClip.WindowTicks + 1 - count);
-        if (count == 0 || sample < 0f) return;
+        if (count == 0 || sample < 0f) return false;
         int first = Mathf.Min(Mathf.FloorToInt(sample), count - 1);
         int next = Mathf.Min(first + 1, count - 1);
         Vector3 point = Vector3.Lerp(path[first], path[next], sample - first);
+        Vector3 travel = Vector3.ProjectOnPlane(path[next] - path[first], Vector3.up);
+        if (chaseHeading == Vector3.zero)
+            chaseHeading = travel.sqrMagnitude > 0.0001f ? travel.normalized : Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        else if (travel.sqrMagnitude > 0.0001f)
+            chaseHeading = Vector3.RotateTowards(chaseHeading, travel.normalized, 5f * attacker.Clock.Delta, 0f);
+
+        // Keep the grenade framed through bounces, sticks and the blast, clear of nearby walls.
+        Vector3 focus = elapsed >= KillReplayClip.LeadIn ? clip.Impact : point;
+        Vector3 offset = Vector3.up * 0.8f - chaseHeading * 2.4f;
+        float distance = offset.magnitude;
+        if (Physics.SphereCast(focus, 0.08f, offset.normalized, out RaycastHit wall, distance,
+            Player.WorldMask, QueryTriggerInteraction.Ignore)) distance = Mathf.Max(0.05f, wall.distance - 0.04f);
+        replayCamera.transform.SetPositionAndRotation(focus + offset.normalized * distance, Quaternion.LookRotation(-offset));
+        if (elapsed >= KillReplayClip.LeadIn) return true;
+
         if (projectile == null)
             projectile = PlasmaGrenade.CreateReplay(point, Color.Lerp(attacker.Color, Color.white, 0.25f));
         Vector3 velocity = (path[next] - path[first]) * (KillReplayClip.WindowTicks / KillReplayClip.LeadIn);
         Vector3 stick = clip.StickInterval;
         float attachedAge = tick >= stick.x && tick < stick.y ? (tick - stick.x) * (KillReplayClip.LeadIn / KillReplayClip.WindowTicks) : -1f;
         projectile.SampleReplay(point, velocity, KillReplayClip.LeadIn - elapsed, attacker.Clock.Delta, attachedAge, stick.z);
+        return true;
     }
 
     private void StartRagdoll(Vector3 position, float yaw)

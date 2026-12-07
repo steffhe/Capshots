@@ -53,7 +53,7 @@ Keyboard and mouse bindings can be changed in **Settings** (main menu or pause m
 | Jump | `Space` | A / Cross |
 | Crouch | `Left Ctrl` (`Z` in the browser) | B / Circle |
 | Slide | `C` (while sprinting) | D-pad right |
-| Snatch cap / shove | `V` | Right stick press |
+| Snatch cap / shove | `E` | Right stick press |
 | Scoreboard | Hold `Tab` | View / Select |
 | Chat | `T` or `Enter` | – |
 | Pause | `Esc` | Menu / Start |

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.AI;
 
 // The Office map's glass walls, pane by pane. A pane cracks the first time it's shot and
 // shatters the second time: it falls to the floor in pieces and leaves a gap you can walk and
@@ -20,7 +21,6 @@ public class OfficeGlass : MonoBehaviour
     public const int Intact = 0, Cracked = 1, Broken = 2;
 
     private const float CellSize = 24f;
-    private const int CollidersPerObject = 256;
     // Each one is a see-through blend; a grenade through a glass wall still leaves plenty
     private const int MaxShards = 250;
     private const int IntactDirty = 1, CrackedDirty = 2, FrostDirty = 4;
@@ -34,6 +34,7 @@ public class OfficeGlass : MonoBehaviour
         public int state;
         public Chunk chunk;
         public BoxCollider collider;
+        public NavMeshObstacle obstacle;
         public int indexStart, indexCount, frostStart, frostCount;
     }
 
@@ -61,6 +62,7 @@ public class OfficeGlass : MonoBehaviour
     private readonly Dictionary<Collider, int> paneOfCollider = new Dictionary<Collider, int>();
     private readonly Shard[] shards = new Shard[MaxShards];
     private int shardCursor, activeShards;
+    private int shatteredWithDebris;
     private int dirtyChunks;
     private struct SoundGroup
     {
@@ -143,7 +145,6 @@ public class OfficeGlass : MonoBehaviour
         colliders.SetParent(transform, false);
 
         var chunkOf = new Dictionary<(int, int), Chunk>();
-        GameObject holder = null;
         for (int i = 0; i < paneData.Count && i < OfficeMapData.MaxPanes; i++)
         {
             OfficeMapData.Pane d = paneData[i];
@@ -159,13 +160,10 @@ public class OfficeGlass : MonoBehaviour
                 dirtyChunks++;
             }
 
-            if (i % CollidersPerObject == 0)
-            {
-                holder = new GameObject("Panes") { layer = glassLayer };
-                holder.transform.SetParent(colliders, false);
-            }
+            GameObject holder = new GameObject("Pane") { layer = glassLayer };
+            holder.transform.SetParent(colliders, false);
+            holder.transform.localPosition = d.center;
             BoxCollider collider = holder.AddComponent<BoxCollider>();
-            collider.center = d.center;
             collider.size = d.size;
             paneOfCollider[collider] = i;
 
@@ -234,8 +232,27 @@ public class OfficeGlass : MonoBehaviour
 
     public int PaneCount => panes.Count;
 
-    // A pane's collider (the bots' map leaves it out once the pane is broken)
     public Collider ColliderOf(int index) => index >= 0 && index < panes.Count ? panes[index].collider : null;
+
+    // The host builds the permanent floor once. Stationary panes carve their own openings
+    // in that floor, so shattering one only changes walkability beside the broken window.
+    internal void PrepareNavigation()
+    {
+        foreach (Pane pane in panes)
+        {
+            if (pane.obstacle == null)
+            {
+                pane.obstacle = pane.collider.gameObject.AddComponent<NavMeshObstacle>();
+                pane.obstacle.shape = NavMeshObstacleShape.Box;
+                pane.obstacle.size = pane.collider.size;
+                pane.obstacle.center = pane.collider.center;
+                pane.obstacle.carving = true;
+            }
+            pane.obstacle.enabled = pane.state != Broken;
+        }
+    }
+
+    internal bool IsPane(Collider collider) => paneOfCollider.ContainsKey(collider);
 
     // A pane's state from the Manager. With effects, a crack or shatter is seen and heard;
     // without (a player joining a match in progress), the pane just shows as it is.
@@ -251,12 +268,22 @@ public class OfficeGlass : MonoBehaviour
         if ((before == Broken) != (state == Broken) && pane.data.frostHeight > 0f) flags |= FrostDirty;
         if (pane.chunk.dirty == 0) dirtyChunks++;
         pane.chunk.dirty |= flags;
-        pane.collider.enabled = state != Broken;
+        if (state == Broken || before == Broken)
+        {
+            pane.collider.enabled = state != Broken;
+            if (pane.obstacle != null) pane.obstacle.enabled = state != Broken;
+        }
 
         if (!effects) return;
         if (state == Broken)
         {
-            Shatter(pane.data);
+            // A blast can open dozens of panes in one frame. Spend debris on at most four
+            // of them; every pane still opens immediately and contributes its impact sound.
+            if (shatteredWithDebris < 4)
+            {
+                Shatter(pane.data);
+                shatteredWithDebris++;
+            }
             QueueSound(pane.data.center, true);
         }
         else if (state == Cracked)
@@ -299,7 +326,7 @@ public class OfficeGlass : MonoBehaviour
         // Keep the original high-quality desktop appearance, bound browser/mobile cost.
         int budget = Application.isMobilePlatform ? 100 : Application.platform == RuntimePlatform.WebGLPlayer ? 150 : MaxShards;
         if (QualitySettings.GetQualityLevel() == 0) budget = Mathf.Min(budget, 60);
-        if (!instanceShards) budget = Mathf.Min(budget, 60);
+        if (!instanceShards) budget = Mathf.Min(budget, 16);
         return budget;
     }
 
@@ -346,6 +373,7 @@ public class OfficeGlass : MonoBehaviour
         RebuildDirty();
         UpdateShards(Time.deltaTime);
         PlayQueuedSounds();
+        shatteredWithDebris = 0;
     }
 
     // Vertex positions, normals and UVs never change when a pane breaks. Both glass
@@ -427,6 +455,7 @@ public class OfficeGlass : MonoBehaviour
         bool cull = camera != null && camera.isActiveAndEnabled;
         if (cull) GeometryUtility.CalculateFrustumPlanes(camera, frustum);
         // When quality changes, retire excess slots immediately.
+        Vector3 gravityStep = Physics.gravity * dt;
         for (int i = 0; i < MaxShards; i++)
         {
             Shard s = shards[i];
@@ -440,7 +469,7 @@ public class OfficeGlass : MonoBehaviour
             }
             if (!s.resting)
             {
-                s.velocity += Physics.gravity * dt;
+                s.velocity += gravityStep;
                 s.position += s.velocity * dt;
                 s.rotation = Quaternion.Euler(s.spin * dt) * s.rotation;
                 if (s.position.y <= floor + s.size.z)

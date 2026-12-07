@@ -576,7 +576,7 @@ public class DroneHands : MonoBehaviour
 
     public enum GrabKind { Miss = 0, Shove = 1, Snatch = 2 }
     // A swing that finds nothing, or a shove
-    public const float GrabTime = 0.3f;
+    public const float GrabTime = 0.25f;
     // A snatch: out, back to the left of the gun with the cap, a flip of the cap, then back to the gun
     public const float SnatchTime = 0.9f;
     // The snatched cap's "head" size in the hand (a player's head is 1)
@@ -589,7 +589,7 @@ public class DroneHands : MonoBehaviour
     private bool unarmed;
     private Vector3 unarmedReach, unarmedShow;
     private static readonly Vector3 UnarmedReach = new Vector3(-0.04f, -0.06f, 0.8f), UnarmedShow = new Vector3(-0.16f, -0.17f, 0.55f);
-    private const float UnarmedCapScale = 0.35f, UnarmedToss = 0.09f;
+    private const float UnarmedCapScale = 0.35f, UnarmedToss = 0.12f;
 
     // A kill replay's hands follow the replay's clock (KillReplayView plays a grab kill with them)
     private float GrabClock => ReplayClock != null ? ReplayClock.Time : Time.time;
@@ -633,7 +633,7 @@ public class DroneHands : MonoBehaviour
     // Snatch timeline, as fractions of SnatchTime
     // When the reaching hand gets to the snatched cap (seconds after the grab starts)
     public const float SnatchReach = SnatchOut * SnatchTime;
-    private const float SnatchOut = 0.12f, SnatchHold = 0.3f, FlipStart = 0.38f, FlipEnd = 0.68f, SnatchBack = 0.8f;
+    private const float SnatchOut = 0.09f, SnatchHold = 0.25f, FlipStart = 0.32f, FlipEnd = 0.72f, SnatchBack = 0.8f;
 
     // The snatched cap, held over the hand: pops in, is tossed up and flipped over once, then shrinks
     // away as the hand goes back to the gun
@@ -654,7 +654,7 @@ public class DroneHands : MonoBehaviour
         heldCap.localScale = Vector3.one * ((unarmed ? UnarmedCapScale : HeldCapScale) * grow * shrink);
         float flip = Ease(FlipStart, FlipEnd, p);
         float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - FlipStart) / (FlipEnd - FlipStart)));
-        heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * (unarmed ? UnarmedToss : 0.16f), 0f);
+        heldCap.localPosition = new Vector3(0f, Size * 0.55f + toss * (unarmed ? UnarmedToss : 0.21f), 0f);
         // A full flip end over end, and a quarter turn on the way so the peak faces the camera after
         heldCap.localRotation = Quaternion.Euler(-360f * flip, -30f + 90f * flip + Mathf.Sin(p * 20f) * 6f * (1f - flip), 0f);
     }
@@ -682,7 +682,12 @@ public class DroneHands : MonoBehaviour
         // (unarmed: from the eye instead, low left of the crosshair)
         Vector3 show = unarmed ? unarmedShow : rest + new Vector3(-1.28f, -0.26f, 0f);
         if (p < SnatchOut) return Vector3.Lerp(rest, reach, Ease(0f, SnatchOut, p));
-        if (p < SnatchHold) return Vector3.Lerp(reach, show, Ease(SnatchOut, SnatchHold, p));
+        if (p < SnatchHold)
+        {
+            float pull = Ease(SnatchOut, SnatchHold, p);
+            Vector3 arc = Vector3.up * ((unarmed ? 0.04f : 0.12f) * Mathf.Sin(Mathf.PI * pull));
+            return Vector3.Lerp(reach, show, pull) + arc;
+        }
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
         return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
     }
