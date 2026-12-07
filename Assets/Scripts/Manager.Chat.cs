@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 
-// Kill feed, text chat and ping.
+// Kill feed, text chat and ping. Chat goes to the host, which drops floods (ChatRules) and passes it
+// on to everyone; a player muted in the pause menu is hidden locally (Manager.Moderation.cs).
 public partial class Manager
 {
     // Sent by the host when a player dies, so everyone can show it in the kill feed.
@@ -98,26 +99,52 @@ public partial class Manager
         }
     }
 
+    // The sender's own flood check (ChatRules), so it can say SLOW DOWN; the host checks again
+    private static float chatSpent, chatLast;
+    // Host only: each sender's flood check
+    private readonly Dictionary<PlayerRef, Vector2> chatAllowance = new Dictionary<PlayerRef, Vector2>();
+
     public void SendChat_S(string message)
     {
         message = message.Trim();
         if (message.Length == 0) return;
         if (message.Length > ChatUI.MaxMessageLength) message = message.Substring(0, ChatUI.MaxMessageLength);
+        if (!ChatRules.Allow(ref chatSpent, ref chatLast, Time.unscaledTime))
+        {
+            ShowMessage("SLOW DOWN  \u00B7  TOO MANY MESSAGES", PopupQueue.Kind.Info);
+            return;
+        }
 
-        RPC_Chat(message);
+        RPC_SendChat(message);
     }
 
-    // Sent to the host, which passes it on to everyone
-    [Rpc(RpcSources.All, RpcTargets.All)]
-    private void RPC_Chat(string message, RpcInfo info = default)
+    // Sent to the host, which checks it and passes it on to everyone with the sender's actor number
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_SendChat(string message, RpcInfo info = default)
+    {
+        PlayerRef sender = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (string.IsNullOrEmpty(message) || !Stats.ContainsKey(sender)) return;
+        chatAllowance.TryGetValue(sender, out Vector2 allowance);
+        float spent = allowance.x, last = allowance.y;
+        bool allowed = ChatRules.Allow(ref spent, ref last, Time.unscaledTime);
+        chatAllowance[sender] = new Vector2(spent, last);
+        if (!allowed) return;
+        if (message.Length > ChatUI.MaxMessageLength) message = message.Substring(0, ChatUI.MaxMessageLength);
+        RPC_Chat(sender.PlayerId, message);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Chat(int actor, string message)
     {
         if (string.IsNullOrEmpty(message)) return;
-        int actor = info.Source.IsRealPlayer ? info.Source.PlayerId : LocalActor;
         if (message.Length > ChatUI.MaxMessageLength) message = message.Substring(0, ChatUI.MaxMessageLength);
+        string name = GetPlayerName(actor);
+        // Muted in the pause menu's PLAYERS list (Manager.Moderation.cs): hidden here only
+        if (actor != LocalActor && IsMuted(name)) return;
 
         int team = GetTeam(actor);
         string color = team >= 0 ? TeamHex(team) : (actor == LocalActor ? "#ffd84a" : "#dddddd");
-        ChatUI.AddMessage(GetPlayerName(actor), color, message);
+        ChatUI.AddMessage(name, color, message);
         if (actor != LocalActor) GameSfx.Play2D(GameSfx.Chat, 0.025f);
     }
 

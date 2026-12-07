@@ -2,7 +2,7 @@
 # palette in docs/gameplay/ui-audio-visuals.md. The rules and roles are in docs/gameplay/maps.md
 # ("Map style"). Colours are sRGB hex, as entered in a material.
 #
-# Used by Tools/PrototypeMap/generate.py and Tools/MapPalette/apply.py. Test Site 07's kit
+# Used by Tools/PrototypeMap/generate.py, Tools/OfficeMap/generate.py and Tools/MapPalette/apply.py. Test Site 07's kit
 # (Assets/Editor/TestSite07/Kit.cs) holds the same values in C#; keep them in step.
 
 # Neutrals: cool, navy-tinted greys from the UI's Backdrop / Surface / Border / Muted / Text ramp.

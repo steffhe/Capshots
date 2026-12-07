@@ -22,7 +22,7 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 ## Features
 
 - **Online multiplayer** (Photon Fusion, Host mode): room list, quick play (starts a room with bots if none is open), room codes and invite links, a ready-up lobby for created rooms, host migration so a match survives the host leaving, and a Rejoin button if your connection drops mid-match.
-- **Six game modes:** Free For All, Team Deathmatch, Cap Grab (a kill drops the victim's cap; grab it to score), Team Cap Grab, Domination (teams hold points A, B and C to score) and Gun Game (climb through the gun forms, two kills each).
+- **Eight competitive modes:** Free For All, Team Deathmatch, Cap Grab (a kill drops the victim's cap; grab it to score), Team Cap Grab, Domination (teams hold points A, B and C to score), Gun Game (climb through the gun forms, two kills each), Golden Cap (hold the one golden cap to score) and Cap Heist (steal the enemy team's cap and bring it home).
 - **Co-op / Outbreak foundation:** survive waves of corrupted drones on Containment 09 (the dedicated Outbreak map), Test Site 07 or Office, solo offline or with up to four online players. Eliminated teammates return between waves. [Mode details and current scope](docs/gameplay/match-and-modes.md#outbreak-foundation).
 - **Room options:** map, mode, bots and their skill, max players, and winning by kills (up to 50) or by time (1–20 minutes).
 - **Bots:** up to 7, Easy/Normal/Hard, with personalities (balanced, rusher, sniper, grenadier). They play by the same rules as people and make room when people join.
@@ -34,7 +34,7 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 - **Progression:** XP and levels saved to your profile, three daily challenges and a weekly one, lifetime stats, kill streaks and multi-kills, match awards and a results screen. 37 hats and 19 drone faces unlock as you level up (**Customize**).
 - **Feedback and presentation:** hit markers, cap shot bursts, kill feed, damage direction, death cam and killer spectating, a directed map camera, ragdolls, and sounds and music generated in code.
 - **Settings:** field of view, mouse and stick sensitivity, volumes, graphics quality, key rebinding, invert Y, hold or toggle sprint, camera effects (screen shake and speed FOV), FPS counter and a colour-blind palette.
-- **Input:** keyboard and mouse, gamepads (with light aim assist), and touch controls on phones and tablets. Text chat.
+- **Input:** keyboard and mouse, gamepads (with light aim assist), and touch controls on phones and tablets. Text chat; any player can be muted from the pause menu's **Players** list, where the host can also remove them.
 
 ## Controls
 

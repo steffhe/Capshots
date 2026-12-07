@@ -104,7 +104,10 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         DontDestroyOnLoad(go);
         runner = go.AddComponent<NetworkRunner>();
         runner.ProvideInput = true;
-        go.AddComponent<NetworkSceneManagerDefault>();
+        // A new runner must load fresh scene objects, even if the previous match used the same map.
+        // Fusion can otherwise take over the old scene after shutdown, where the networked Manager
+        // has already been despawned. This also applies when resuming a host migration.
+        go.AddComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled = false;
         runner.AddCallbacks(this);
         leaving = false;
         return runner;
@@ -386,8 +389,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Manager.ClearHostMigration();
 
         // The connection dropped mid-match: the menu offers to go straight back in
-        // (not after being removed for being away: Manager.Idle.cs)
-        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason) && !Manager.KickedForIdle)
+        // (not after being removed for being away or by the host: Manager.Idle.cs, Manager.Moderation.cs)
+        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason) && !Manager.KickedForIdle && !Manager.RemovedByHost)
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;

@@ -4,7 +4,7 @@ Shared development instructions for Codex, Claude Code and other coding agents.
 
 ## Project overview
 
-Multiplayer FPS in **Unity 6000.6.9f1** (URP, Input System) networked with **Photon Fusion 2 in Host mode**. Players are hovering drones with one transforming energy gun (shotgun / machine gun / pistol / sniper). Modes include FFA, TDM, Cap Grab, Team Cap Grab and Gun Game, with host-run bots. Ships as WebGL and Windows via GitHub Actions (GameCI).
+Multiplayer FPS in **Unity 6000.6.9f1** (URP, Input System) networked with **Photon Fusion 2 in Host mode**. Players are hovering drones with one transforming energy gun (shotgun / machine gun / pistol / sniper). Modes include FFA, TDM, Cap Grab, Team Cap Grab, Gun Game, Domination, Golden Cap and Cap Heist, plus co-op Outbreak, with host-run bots. Ships as WebGL and Windows via GitHub Actions (GameCI).
 
 ## Development priorities
 

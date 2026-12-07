@@ -95,5 +95,9 @@ public partial class Manager
     }
 
     // Everyone, as a match scene starts
-    private static void ResetIdleKick() => KickedForIdle = false;
+    private static void ResetIdleKick()
+    {
+        KickedForIdle = false;
+        RemovedByHost = false;
+    }
 }

@@ -1,0 +1,349 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using Fusion;
+using TMPro;
+using UnityEngine.Rendering.Universal;
+
+// Player presentation, local only: camera, rendered stance and pose, name tag, gun drift and hover,
+// damage and downed overlays. Runs in Update on every machine.
+public partial class Player
+{
+    private void Update()
+    {
+        if (Object == null || !Object.IsValid) return;
+
+        ApplyCrouchVisuals(false);
+        RefreshNameTag();
+        RefreshHat();
+        RefreshFace();
+        RefreshDamageVisuals();
+
+        if (!IsLocal)
+        {
+            RefreshMultiplayerState();
+            UpdateProtectionGhost();
+            RefreshTeamVisuals();
+            bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
+                && manager.AreEnemies(Local.ActorId, ActorId);
+            foreach (DroneBody drone in drones) if (drone != null) drone.ShowEnemyRim(showEnemyRim);
+            return;
+        }
+
+        RefreshOwnHandsColor();
+        // While protected your own gun and hand-orbs are see-through too, so you can tell (after
+        // the colour refresh above, which would otherwise make them solid again)
+        UpdateProtectionGhost();
+
+        float protectionLeft = ProtectionTimer.RemainingTime(Runner) ?? 0f;
+        HudFeedback.SetProtection(protectionLeft);
+
+        //Axis'
+        Vector2 moveInput = GameInput.MoveValue;
+        float hmove = moveInput.x;
+        float vmove = moveInput.y;
+
+        //Controls
+        bool sprint = GameInput.SprintWanted;
+        bool pause = GameInput.PausePressed;
+
+        //States
+        bool isgrounded = Grounded;
+        bool isSprinting = sprint && vmove > 0 && isgrounded;
+
+        //Pause
+        if (pause)
+        {
+            if (pauseMenu == null) pauseMenu = FindAnyObjectByType<Pause>();
+            if (pauseMenu != null) pauseMenu.TogglePause();
+        }
+        PauseWhenBrowserReleasesMouse();
+        if (Pause.paused || (manager != null && manager.Deploying))
+        {
+            hmove = 0f;
+            vmove = 0f;
+            isSprinting = false;
+        }
+
+        // The gun sits lower while crouching, and lower still while sliding
+        weaponParentCurrentPosition = weaponParentorigin;
+        if (Sliding) weaponParentCurrentPosition += Vector3.down * slideAmount;
+        else if (Crouched) weaponParentCurrentPosition += Vector3.down * crouchAmount;
+
+        UpdateWeaponHover(hmove, vmove, isSprinting);
+
+        UpdateCamera(isSprinting);
+
+        //UI Refreshes
+        RefreshDownedOverlay();
+        RefreshHealthBar();
+        weapon.RefreshAmmo(uiAmmo);
+    }
+
+    // The field of view being eased towards its target, before a shot's punch is added
+    private float smoothedFov;
+
+    // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
+    private void UpdateCamera(bool isSprinting)
+    {
+        // Picks up changes made in the settings menu
+        baseFOV = GameSettings.Fov;
+        float t = Time.deltaTime;
+
+        // One target field of view per frame. (Easing towards the normal one and then towards the
+        // aiming one every frame made the two fight: the zoom stopped partway, at a point that
+        // depended on the frame rate.)
+        float targetFov = baseFOV;
+        float fovSpeed = 8f;
+        Gun aimedGun = weapon.isAiming ? weapon.CurrentGun : null;
+        if (weapon.isAiming && aimedGun != null && aimedGun.scopeFov > 0f)
+        {
+            // Scoped guns zoom to their own field of view
+            targetFov = aimedGun.scopeFov;
+            fovSpeed = 15f;
+        }
+        else if (weapon.isAiming) targetFov = baseFOV * AimFovMultiplier;
+        else if (GameSettings.ScreenShake)
+        {
+            // A sense of speed, from how fast the body really moves (so it grows as sprinting spools up
+            // and never flickers on a stair), and a little more while sliding. Off with CAMERA EFFECTS.
+            if (Sliding) targetFov = baseFOV + SlideFovBoost;
+            else targetFov = baseFOV + SprintFovBoost * Mathf.InverseLerp(WalkSpeed, SprintSpeed, HorizontalSpeed);
+        }
+        targetFov = Mathf.Min(targetFov, MaxCameraFov);
+        // Eased on its own, so a shot's brief widening (Look.FovKick, on top) doesn't feed back into it.
+        // The same at any frame rate (as it felt at 60 frames a second).
+        if (smoothedFov <= 0f) smoothedFov = normalCam.fieldOfView;
+        smoothedFov = Mathf.Lerp(smoothedFov, targetFov, LookRules.Ease(fovSpeed, t));
+        normalCam.fieldOfView = smoothedFov + (look != null ? look.FovKick : 0f);
+
+        // Shots start from the crouched height straight away (EyePosition), so the view follows quickly
+        // rather than drifting down for half a second with the crosshair above where shots come from
+        Vector3 camTarget = origin;
+        if (Sliding) camTarget += Vector3.down * slideAmount;
+        else if (Crouched) camTarget += Vector3.down * crouchAmount;
+        // Downed: the view sinks towards the floor with the slumped body (HoverVisuals), more slowly
+        bool downed = IsDowned;
+        if (downed) camTarget += Vector3.down * DownedCameraDrop;
+        normalCam.transform.localPosition = Vector3.Lerp(normalCam.transform.localPosition, camTarget, 1f - Mathf.Exp(-t / (downed ? 0.25f : 0.05f)));
+
+        // Scoped guns also zoom the gun model, so the scope comes up to the eye while aiming
+        if (viewmodelCam != null)
+        {
+            Gun currentGun = weapon.CurrentGun;
+            bool scoped = weapon.isAiming && currentGun != null && currentGun.scopeViewmodelFov > 0f;
+            float targetViewmodelFov = scoped ? currentGun.scopeViewmodelFov : viewmodelFov;
+            viewmodelCam.fieldOfView = Mathf.Lerp(viewmodelCam.fieldOfView, targetViewmodelFov, LookRules.Ease(15f, t));
+        }
+    }
+
+    // Other players' guns tilt up and down with where they look
+    private void RefreshMultiplayerState()
+    {
+        // Already smooth (interpolated like the body), so no extra easing that would trail behind it
+        weaponParent.localRotation = Quaternion.AngleAxis(-RenderedPitch(), Vector3.right);
+    }
+
+    // Reads Crouched and Pitch from the two snapshots the body is being drawn between (Fusion moves the
+    // body itself through them with NetworkTransform). The newest values are ahead of the drawn body:
+    // for another player by the interpolation delay, about 100 ms, so they'd crouch visibly before
+    // getting there, and before the hitboxes the shooter's shots are checked against do.
+    private PropertyReader<NetworkBool> crouchedReader, slidingReader;
+    private PropertyReader<float> pitchReader;
+    private bool readersReady;
+
+    private void SetUpRenderReaders()
+    {
+        crouchedReader = GetPropertyReader<NetworkBool>(nameof(Crouched));
+        slidingReader = GetPropertyReader<NetworkBool>(nameof(Sliding));
+        pitchReader = GetPropertyReader<float>(nameof(Pitch));
+        readersReady = true;
+    }
+
+    // Crouched as drawn: your own body's newest (predicted) value, another body's at the drawn moment
+    private void RenderedStance(out bool crouched, out bool sliding)
+    {
+        if (IsLocal || !readersReady || !TryGetSnapshotsBuffers(out NetworkBehaviourBuffer from, out NetworkBehaviourBuffer to, out float alpha)) {
+            crouched = Crouched;
+            sliding = Sliding;
+            return;
+        }
+        (NetworkBool before, NetworkBool after) = crouchedReader.Read(from, to);
+        crouched = alpha < 0.5f ? before : after;
+        (NetworkBool slideBefore, NetworkBool slideAfter) = slidingReader.Read(from, to);
+        sliding = alpha < 0.5f ? slideBefore : slideAfter;
+    }
+
+    // Where another body's gun points up or down at the drawn moment
+    private float RenderedPitch()
+    {
+        if (IsLocal || !readersReady || !TryGetSnapshotsBuffers(out NetworkBehaviourBuffer from, out NetworkBehaviourBuffer to, out float alpha)) return Pitch;
+        (float before, float after) = pitchReader.Read(from, to);
+        return Mathf.Lerp(before, after, alpha);
+    }
+
+    // Shows the standing or crouching body to match the networked crouch, at the moment the body is drawn
+    private void ApplyCrouchVisuals(bool force)
+    {
+        RenderedStance(out bool crouched, out bool sliding);
+        float slideTarget = sliding ? 1f : 0f;
+        float target = crouched ? 1f : 0f;
+        if (force)
+        {
+            standingCollider.SetActive(true);
+            standingColliderHead.SetActive(true);
+            crouchingCollider.SetActive(false);
+            crouchingColliderHead.SetActive(false);
+        }
+        else if (stanceProgress == target && slidePoseProgress == slideTarget) return;
+
+        if (force)
+        {
+            stanceProgress = target;
+            slidePoseProgress = slideTarget;
+        }
+        else AdvanceStance(ref stanceProgress, ref slidePoseProgress, crouched, sliding, Time.deltaTime);
+        float blend = Mathf.SmoothStep(0f, 1f, stanceProgress);
+        Transform body = standingCollider.transform;
+        Transform head = standingColliderHead.transform;
+        Transform lowBody = crouchingCollider.transform;
+        ApplyShellPose(body, head, standingRotation, standingPosition, standingScale, standingHeadPosition,
+            standingHeadScale, lowBody, crouchingColliderHead.transform.localPosition, blend, RenderedSlideAmount);
+
+        if (!HasStateAuthority && !IsLocal) SetControllerShape(crouched);
+    }
+
+    internal static void AdvanceStance(ref float stance, ref float slide, bool crouched, bool sliding, float dt)
+    {
+        stance = Mathf.MoveTowards(stance, crouched ? 1f : 0f, dt / (sliding ? 0.10f : crouched ? 0.14f : 0.18f));
+        slide = Mathf.MoveTowards(slide, sliding ? 1f : 0f, dt / (sliding ? 0.10f : 0.18f));
+    }
+
+    internal static void ApplyShellPose(Transform body, Transform head, Quaternion standingRotation, Vector3 standingPosition,
+        Vector3 standingScale, Vector3 standingHeadPosition, Vector3 standingHeadScale, Transform lowBody,
+        Vector3 lowHeadPosition, float blend, float slide)
+    {
+        body.localPosition = Vector3.Lerp(standingPosition, lowBody.localPosition, blend);
+        body.localScale = Vector3.Lerp(standingScale, lowBody.localScale, blend);
+
+        // The head is parented to the compressing shell. Cancel its vertical scaling
+        // so the face and attached hat keep their proportions throughout the move.
+        Vector3 headPosition = Vector3.Lerp(standingHeadPosition, lowHeadPosition, blend);
+        headPosition.y = Mathf.Lerp(standingHeadPosition.y * standingScale.y,
+            lowHeadPosition.y * lowBody.localScale.y, blend) / body.localScale.y;
+        // Bank the shell back around the head so the cap stays over its hitbox.
+        float slideLean = -10f * slide;
+        body.localRotation = standingRotation * Quaternion.Euler(slideLean, 0f, 0f);
+        Vector3 pivot = Vector3.Scale(body.localScale, headPosition);
+        body.localPosition += standingRotation * pivot - body.localRotation * pivot;
+        head.localPosition = headPosition;
+        Vector3 headScale = standingHeadScale;
+        headScale.y *= standingScale.y / body.localScale.y;
+        head.localScale = headScale;
+    }
+
+    // The name above the player's head comes from the host's scoreboard
+    private void RefreshNameTag()
+    {
+        if (playerUsername == null || manager == null) return;
+        string name = manager.GetPlayerName(ActorId);
+        if (name == shownName) return;
+        shownName = name;
+        // The host has cleaned the name; plain text anyway, so nothing in it is read as a tag
+        playerUsername.richText = false;
+        playerUsername.text = name;
+        playerProfile = new ProfileData(name, manager.GetPlayerLevel(ActorId), 0, 150f, 150f);
+    }
+
+    private const float SpawnRaiseTime = 0.4f;
+
+    // The gun floats in front of you instead of bobbing with footsteps: a slow drift in a figure of eight,
+    // trailing a little behind your movement and tilting as you strafe. Much smaller while aiming. It's
+    // raised into view on spawning and carried lower, canted across the body, while sprinting.
+
+    private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
+    {
+        float dt = Time.deltaTime;
+        float aimAdjust = weapon.isAiming ? 0.1f : 1f;
+
+        hoverCounter += dt;
+        Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
+
+        float trailAmount = Sliding ? 0.06f : isSprinting ? 0.045f : Crouched ? 0.015f : 0.03f;
+        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, LookRules.Ease(4f, dt));
+        // Moving forward pulls the gun back and slightly down; strafing slides it the other way
+        Vector3 trail = new Vector3(-weaponTrail.x, -Mathf.Abs(weaponTrail.y) * 0.4f, -weaponTrail.y);
+
+        // The gun rides the drone's hover cushion: it dips on landing and settles (the camera doesn't
+        // move, so aiming is unaffected)
+        float cushion = hoverVisuals != null ? hoverVisuals.Suspension * 0.6f : 0f;
+
+        // Sprinting carries the gun lower and canted across the body, out of the way
+        bool sprintPosed = isSprinting && !weapon.isAiming && !Sliding;
+        sprintPose = Mathf.MoveTowards(sprintPose, sprintPosed ? 1f : 0f, dt / (sprintPosed ? 0.18f : 0.12f));
+        float sprint = Mathf.SmoothStep(0f, 1f, sprintPose);
+
+        // A new life: the gun comes up into view from below (not with reduced motion)
+        float raise = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.time - spawnedAt) / SpawnRaiseTime);
+
+        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * cushion
+            + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise;
+        Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise, -14f * sprint, -hmove * 3f * aimAdjust + 10f * sprint);
+        if (raise > 0f)
+        {
+            // Straight to the raise's own curve, rather than easing after it
+            weaponParent.localPosition = target;
+            weaponParent.localRotation = pose;
+            return;
+        }
+        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(8f, dt));
+        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(6f, dt));
+    }
+
+    // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly
+    // hurt, flicker and spark. Runs on every machine from the health the host syncs.
+    private int shownHealth = -1;
+
+    private void RefreshDamageVisuals()
+    {
+        int health = Health;
+        if (shownHealth >= 0 && health < shownHealth && !Dead)
+        {
+            foreach (DroneBody drone in drones) if (drone != null) drone.Hit();
+            if (!IsLocal)
+            {
+                // The body rocks with the hit (the shell only: hitboxes barely move with the lean)
+                if (hoverVisuals != null) hoverVisuals.Jolt(Random.insideUnitCircle.normalized, Mathf.Clamp01((shownHealth - health) / 40f));
+                Vector3 at = transform.position + Vector3.up * Random.Range(0f, 0.6f) + Random.insideUnitSphere * 0.2f;
+                KillSpark.SpawnSmall(at, Random.onUnitSphere, Color.white, 4);
+            }
+        }
+        shownHealth = health;
+
+        float fraction = MaxHealthNow > 0 ? (float)health / MaxHealthNow : 1f;
+        foreach (DroneBody drone in drones) if (drone != null) drone.SetHealth(fraction);
+        if (IsLocal && !IsDowned) FeedbackUI.LowHealth(fraction);
+    }
+
+    // The local player's downed overlay (FeedbackUI.Downed): bleed-out countdown, revive progress and
+    // what can still save it: the self-revive key (Snatch), or a squadmate
+    private void RefreshDownedOverlay()
+    {
+        if (!IsDowned) return;
+        string prompt;
+        Player reviver = ReviveProgress > 0f ? Reviver : null;
+        if (reviver != null && manager != null) prompt = $"{manager.CoopName(reviver.Owner)} IS REVIVING YOU";
+        else if (ReviveProgress > 0f) prompt = "REVIVING...";
+        else if (manager != null && manager.CanSelfRevive) prompt = $"HOLD {Manager.SnatchKey()} TO SELF-REVIVE  ·  ONCE PER RUN";
+        else prompt = "KEEP SHOOTING  ·  A SQUADMATE CAN REVIVE YOU";
+        FeedbackUI.Downed(DownedTimeLeft, BleedOutSecondsNow, ReviveProgress, prompt);
+    }
+
+    void RefreshHealthBar()
+    {
+        if (uiHealthBar == null) return;
+        // Called every frame; HudFeedback draws the bar and number, and only touches them on a change
+        HudFeedback.SetHealth(Health, MaxHealthNow);
+    }
+}
