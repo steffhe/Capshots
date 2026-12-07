@@ -559,6 +559,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (State != GameState.Ending) Stats.Remove(player);
         if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
+        chatAllowance.Remove(player);
         RemovePvPDamage(player);
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
@@ -622,6 +623,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void RPC_Register(string username, int level, int hat, int face, int oldActor, int playerKey, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        // Removed from this room by the host (Manager.Moderation.cs): sent away again
+        if (RejectRemoved(player, playerKey)) return;
         if (!Stats.ContainsKey(player)) AddPlayer(player);
 
         PlayerStats stats = Stats[player];
@@ -1082,7 +1085,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     public bool ShowDisconnected(ShutdownReason reason)
     {
         if (matchEnded) return false;
-        string message = KickedForIdle ? "REMOVED FOR BEING AWAY"
+        string message = KickedForIdle ? "REMOVED FOR BEING AWAY" : RemovedByHost ? "REMOVED BY THE HOST"
             : IsConnectionLoss(reason) ? "CONNECTION LOST  ·  REJOIN FROM THE MENU" : "THE HOST LEFT THE MATCH";
         ShowMessage(message, PopupQueue.Kind.Urgent);
         GameSfx.Play2D(GameSfx.Alert, 0.024f);

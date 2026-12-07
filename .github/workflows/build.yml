@@ -6,6 +6,7 @@ name: Build
 # Optional repository variables (string true to enable):
 #   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
 #   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
+# Ready pull requests that touch networked scripts, PlayMode tests, Photon or packages run PlayMode too.
 # Environment android-release (restrict to v* tags; optional approval):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
 #   ANDROID_KEYALIAS_PASS (secrets); ANDROID_CERT_SHA256 (certificate fingerprint variable).
@@ -104,6 +105,8 @@ jobs:
           # Nonempty fallback matrix; the desktop job is skipped when not requested.
           platforms="[$webgl]"
           version="0.0.0-dev.${GITHUB_SHA:0:7}"
+          # Pull requests touching networked code also run PlayMode (NetworkSmokeTests: host migration)
+          netcode=true
 
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             # Check both sides of renames. API is capped at 3000 files; fail safe.
@@ -115,6 +118,9 @@ jobs:
               fi
               if ! grep -qE '^(Launcher/|Tools/Release/|\.github/|\.gitignore$|Assets/Scripts/Launcher)' <<< "$files"; then
                 launcher=false
+              fi
+              if ! grep -qE '^(Assets/Scripts/(Manager|Player|Weapon|NetworkSession|InfectedDrone|BotBrain|PlasmaGrenade)[A-Za-z.]*\.cs$|Assets/Tests/PlayMode/|Assets/Photon/|Packages/)' <<< "$files"; then
+                netcode=false
               fi
             fi
             if [[ "$project" == true && "$PR_DRAFT" != true ]]; then
@@ -147,7 +153,8 @@ jobs:
           fi
 
           if [[ "$MANUAL_PLAYMODE" == true ]] || \
-             [[ "$ENABLE_PLAYMODE_TESTS" == true && "$GITHUB_EVENT_NAME" == push ]]; then
+             [[ "$ENABLE_PLAYMODE_TESTS" == true && "$GITHUB_EVENT_NAME" == push ]] || \
+             [[ "$GITHUB_EVENT_NAME" == pull_request && "$project" == true && "$netcode" == true && "$PR_DRAFT" != true ]]; then
             modes='["editmode","playmode"]'
           fi
 

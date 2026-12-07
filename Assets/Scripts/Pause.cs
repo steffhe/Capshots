@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 // The in-match menu (the Pause prefab in each map scene). It doesn't pause the match, which carries
 // on behind it, dimmed: a button card on the left (RESUME, Settings and Customize
-// (SettingsMenu adds them), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
+// (SettingsMenu adds them), PLAYERS online (mute, and the host's remove), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
 // the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Both
 // cards fit together inside the safe area, including shorter windows and range options. Leaving
 // asks first (MenuDialog). Styled by UITheme.StylePause; opened with Esc / Start by Player while alive
@@ -225,7 +225,7 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
-    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, squadToolsButton;
+    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, squadToolsButton, playersButton;
     private UnityEngine.UI.Text readyLabel, doorLabel;
 
     private void AddLobbyButtons()
@@ -292,6 +292,15 @@ public class Pause : MonoBehaviour
             fieldJournalButton = journal.gameObject;
         }
 
+        // Online: mute others' chat, and for the host remove a player (Manager.Moderation.cs)
+        UnityEngine.UI.Button players = CopyMenuButton(buttons, "Players", resume.GetSiblingIndex() + 1, out var playersLabel);
+        if (players != null)
+        {
+            playersLabel.text = "PLAYERS";
+            players.onClick.AddListener(() => { if (Manager.Instance != null) Manager.Instance.OpenPlayers(); });
+            playersButton = players.gameObject;
+        }
+
         UnityEngine.UI.Button squad = CopyMenuButton(buttons, "Squad Command", resume.GetSiblingIndex() + 1, out var squadLabel);
         if (squad != null)
         {
@@ -325,6 +334,11 @@ public class Pause : MonoBehaviour
         Manager m = Manager.Instance;
         bool inLobby = m != null && m.InLobby;
         if (squadToolsButton != null) squadToolsButton.SetActive(m != null && m.CanOpenSquadTools);
+        if (playersButton != null)
+        {
+            bool showPlayers = m != null && m.CanOpenPlayers;
+            if (playersButton.activeSelf != showPlayers) playersButton.SetActive(showPlayers);
+        }
         if (facilityMapButton != null)
         {
             bool showMap = m != null && m.CanOpenFacilityMap;

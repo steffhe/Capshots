@@ -50,7 +50,7 @@ Where each map gets it:
 | Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. The Moon around it is `MoonSurface` (below). |
 | Test Site 07 | `Kit.cs` material specs; `python3 Tools/MapPalette/apply.py` writes them into the saved materials (a kit rebuild does the same). |
 | Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
-| Office | Not yet converted (`Tools/OfficeMap` materials). |
+| Office | `Tools/OfficeMap/generate.py` imports the palette for its `MATERIALS`; regenerate, then re-run **Capshots → Bake Office Map** (a bake made from an older `Office.txt` is ignored, so the floor is built at load without baked lighting until it's rebaked). |
 
 ### Lighting, fog and sky (`MapLook`)
 

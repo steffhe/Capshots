@@ -17,7 +17,21 @@ public class RotateTowards : MonoBehaviour
     private bool customizing;
     private float transitionAge = TransitionTime;
     private const float TransitionTime = 0.35f;
-    private void Awake() => restingRotation = transform.localRotation;
+    // The mesh's first normal, read once: Mesh.normals copies the array on every read
+    private bool hasMeshNormal;
+    private Vector3 meshNormal;
+
+    private void Awake()
+    {
+        restingRotation = transform.localRotation;
+        MeshFilter filter = GetComponent<MeshFilter>();
+        Mesh mesh = filter != null ? filter.sharedMesh : null;
+        if (mesh != null && mesh.vertexCount > 0 && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal))
+        {
+            meshNormal = mesh.normals[0];
+            hasMeshNormal = true;
+        }
+    }
 
     void Update()
     {
@@ -49,11 +63,7 @@ public class RotateTowards : MonoBehaviour
 
         Ray cameraRay = Camera.main.ScreenPointToRay(screenPoint);
 
-        var filter = GetComponent<MeshFilter>();
-        Vector3 normal = plane.transform.position;
-
-        if (filter && filter.mesh.normals.Length > 0)
-            normal = filter.transform.TransformDirection(filter.mesh.normals[0]);
+        Vector3 normal = hasMeshNormal ? transform.TransformDirection(meshNormal) : plane.transform.position;
 
         Plane groundPlane = new Plane(normal, plane.transform.position);
         float rayLength;
