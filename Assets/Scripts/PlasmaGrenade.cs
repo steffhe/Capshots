@@ -31,6 +31,8 @@ public class PlasmaGrenade : MonoBehaviour
     private Color color;
     private Transform visual, core;
     private Renderer coreRenderer;
+    private readonly Renderer[] chargeSegments = new Renderer[3];
+    private Transform chargeRing;
     private Light glow;
     private Transform[] tail;
     private Renderer[] tailRenderers;
@@ -144,6 +146,18 @@ public class PlasmaGrenade : MonoBehaviour
             tip.localRotation = around;
         }
         Part("Base", PrimitiveType.Sphere, metal, new Vector3(0f, 0f, -d * 0.48f), new Vector3(d * 0.6f, d * 0.6f, d * 0.25f), visual);
+
+        chargeRing = new GameObject("Charge Ring").transform;
+        chargeRing.SetParent(visual, false);
+        for (int i = 0; i < chargeSegments.Length; i++)
+        {
+            Quaternion turn = Quaternion.Euler(0f, 0f, 120f * i + 60f);
+            Transform segment = Part("Fuse Segment", PrimitiveType.Cube, DroneBody.GlowMaterial,
+                turn * new Vector3(0f, d * 0.46f, 0f), new Vector3(d * 0.28f, d * 0.035f, d * 0.12f), chargeRing);
+            segment.localRotation = turn;
+            chargeSegments[i] = segment.GetComponent<Renderer>();
+            Paint(chargeSegments[i], color, color * CoreGlow);
+        }
 
         // A short glowing tail of fading blobs behind it in flight
         tail = new Transform[TailLength];
@@ -334,6 +348,17 @@ public class PlasmaGrenade : MonoBehaviour
         glow.intensity = intensity * flicker;
         glow.range = 3.5f + swell * 1.5f;
         Paint(coreRenderer, color, color * (CoreGlow * (0.75f + 0.5f * pulse) * flicker * swell));
+
+        float charge = stuck ? Mathf.Clamp01(stuckAge / stuckFuse) : PlasmaGrenadeRules.FuseProgress(fuseLeft);
+        if (chargeRing != null)
+        {
+            chargeRing.localRotation = Quaternion.Euler(0f, 0f, GameSettings.ReducedMotion ? 0f : age * 100f);
+            for (int i = 0; i < chargeSegments.Length; i++)
+            {
+                float fill = Mathf.Clamp01(charge * chargeSegments.Length - i);
+                Paint(chargeSegments[i], Color.Lerp(color * 0.25f, color, fill), color * (0.25f + 3f * fill));
+            }
+        }
 
         // The tail only shows in flight
         bool flying = !stuck && velocity.sqrMagnitude > 4f;

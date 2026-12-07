@@ -69,7 +69,7 @@ public class ShotEffects : MonoBehaviour
         markExpiry[i] = now + MarkLife;
     }
 
-    public enum Surface { Default, Metal, Plaster, Dirt }
+    public enum Surface { Default, Metal, Plaster, Dirt, Glass }
     private readonly Dictionary<Collider, Surface> surfaces = new Dictionary<Collider, Surface>();
     private readonly List<Bounds> pavedGround = new List<Bounds>();
     private readonly HashSet<Collider> groundColliders = new HashSet<Collider>();
@@ -96,16 +96,12 @@ public class ShotEffects : MonoBehaviour
         if (surfaces.TryGetValue(collider, out Surface surface)) return surface;
         {
             // Read once per collider: a scene's name is a new string each time
-            if (collider.gameObject.scene.name != "Test Site 07")
-            {
-                surfaces.Add(collider, Surface.Default);
-                return Surface.Default;
-            }
+            bool testSite = collider.gameObject.scene.name == "Test Site 07";
             for (Transform t = collider.transform; t != null; t = t.parent)
             {
                 switch (t.name)
                 {
-                    case "Ground" when t.parent != null && t.parent.name == "Ground":
+                    case "Ground" when testSite && t.parent != null && t.parent.name == "Ground":
                         groundColliders.Add(collider);
                         surface = Surface.Dirt;
                         break;
@@ -116,6 +112,13 @@ public class ShotEffects : MonoBehaviour
                     case "Barrel Red": case "Barrel Yellow": case "Dumpster": case "AC Unit":
                     case "Electrical Panel": case "Water Tank": case "Mailbox":
                     case "Fire Hydrant": case "Delivery Van": surface = Surface.Metal; break;
+                }
+                if (surface == Surface.Default && !testSite)
+                {
+                    string name = t.name.ToLowerInvariant();
+                    if (name.Contains("glass")) surface = Surface.Glass;
+                    else if (name.Contains("metal") || name.Contains("steel") || name.Contains("cargo") || name.Contains("rail")) surface = Surface.Metal;
+                    else if (name.Contains("concrete") || name.Contains("plaster") || name.Contains("brick")) surface = Surface.Plaster;
                 }
                 if (surface != Surface.Default) break;
             }
@@ -183,6 +186,7 @@ public class ShotEffects : MonoBehaviour
 
             Color c = n % 3 == 0 ? tint : HotWhite;
             if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
+            if (surface == Surface.Glass) c = Color.Lerp(new Color(0.55f, 0.85f, 1f), Color.white, Random.value);
             if (dust) c = (surface == Surface.Dirt ? new Color(0.62f, 0.46f, 0.30f) : new Color(0.84f, 0.79f, 0.69f)) * Random.Range(0.9f, 1f);
             fx.sparkBlock.SetColor("_BaseColor", c);
             fx.sparkBlock.SetColor("_Color", c);
@@ -190,7 +194,7 @@ public class ShotEffects : MonoBehaviour
 
             // Thin streaks flung off the surface in a cone, then falling
             float size = Random.Range(0.01f, 0.02f);
-            fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : 3.5f));
+            fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : surface == Surface.Glass ? 2f : 3.5f));
             Vector3 direction = (away + Random.insideUnitSphere * 0.9f).normalized;
             fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) : Random.Range(1.5f, 4f));
             fx.sparkLife[i] = Random.Range(0.15f, 0.35f);

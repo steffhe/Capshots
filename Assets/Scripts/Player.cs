@@ -160,6 +160,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     private GameObject ghostedGun;
     private MaterialPropertyBlock ghostBlock;
     private static Material ghostMaterial;
+    private Transform protectionOutline;
 
     [Header("Health regeneration")]
     // Seconds without taking damage before health starts coming back
@@ -1976,6 +1977,7 @@ public class Player : NetworkBehaviour, IDamageTarget
     // (effects that manage themselves) and text are left alone.
     private void UpdateProtectionGhost()
     {
+        UpdateProtectionOutline(IsProtected && !HasInputAuthority && !IsDead);
         if (!IsProtected)
         {
             if (ghosted != null) EndGhost();
@@ -2011,6 +2013,43 @@ public class Player : NetworkBehaviour, IDamageTarget
             SetGhostAlpha(entry.Key, entry.Value.materials[0], protectionAlpha);
         }
         if (gone != null) foreach (Renderer r in gone) ghosted.Remove(r);
+    }
+
+    // Remote-only shield outline, with no colliders or additional lights.
+    private void UpdateProtectionOutline(bool visible)
+    {
+        if (!visible)
+        {
+            if (protectionOutline != null) protectionOutline.gameObject.SetActive(false);
+            return;
+        }
+        if (protectionOutline == null)
+        {
+            protectionOutline = new GameObject("Protection Hex Outline").transform;
+            protectionOutline.SetParent(transform, false);
+            for (int i = 0; i < 3; i++)
+            {
+                var go = new GameObject("Shield Ring");
+                go.transform.SetParent(protectionOutline, false);
+                go.transform.localRotation = Quaternion.Euler(i == 0 ? 90f : 0f, i * 60f, 0f);
+                var line = go.AddComponent<LineRenderer>();
+                line.sharedMaterial = HoverVisuals.GlowMaterial();
+                line.useWorldSpace = false;
+                line.loop = true;
+                line.positionCount = 6;
+                line.startWidth = line.endWidth = 0.018f;
+                line.startColor = line.endColor = new Color(0.45f, 0.82f, 1f, 0.55f);
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                for (int j = 0; j < 6; j++)
+                {
+                    float angle = Mathf.PI * 2f * j / 6f;
+                    line.SetPosition(j, new Vector3(Mathf.Cos(angle) * 0.62f, Mathf.Sin(angle) * (i == 0 ? 0.62f : 0.9f), 0f));
+                }
+            }
+        }
+        if (!protectionOutline.gameObject.activeSelf) protectionOutline.gameObject.SetActive(true);
+        protectionOutline.localRotation = Quaternion.Euler(0f, GameSettings.ReducedMotion ? 0f : Time.time * 22f, 0f);
     }
 
     private static bool CanGhost(Renderer r)
