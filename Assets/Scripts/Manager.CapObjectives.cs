@@ -24,7 +24,7 @@ public partial class Manager
     private int objectiveDefenseKiller = -1, objectiveDefenseVictim = -1;
     private readonly CapPickup[] objectivePickups = new CapPickup[2];
     private readonly PlayerCap[] objectiveCarriedViews = new PlayerCap[2];
-    private readonly ObjectiveHudMarker[] objectiveMarkers = new ObjectiveHudMarker[3];
+    private readonly ObjectiveHudMarker[] objectiveMarkers = new ObjectiveHudMarker[4];
     private readonly HeistBaseView[] heistBases = new HeistBaseView[2];
     private RectTransform objectiveHudLayer, carrierStatus;
     private Image carrierIcon, carrierAccent;
@@ -301,17 +301,17 @@ public partial class Manager
         if (action == TakenObjective)
         {
             FeedbackUI.Pickup();
-            FeedbackUI.Objective(IsGoldenCap ? "GOLDEN CAP ACQUIRED" : "ENEMY CAP STOLEN", "", IsGoldenCap ? "STAY ALIVE TO SCORE" : "RETURN TO YOUR BASE", ObjectiveColor(index));
+            FeedbackUI.Objective(IsGoldenCap ? "GOLDEN CAP ACQUIRED" : "ENEMY CAP STOLEN", "", IsGoldenCap ? "STAY ALIVE TO SCORE" : "RETURN TO YOUR BASE", ObjectiveColor(index), UITheme.ObjectiveCapIcon);
         }
         else if (IsCapHeist && action == ReturnedObjective)
         {
             AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent);
+            FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
         }
         else if (action == CapturedObjective)
         {
             AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP CAPTURED", "+1", $"TEAM SCORE  ·  +{HeistCaptureXp} XP", UITheme.HudAccent);
+            FeedbackUI.Objective("CAP CAPTURED", "+1", $"TEAM SCORE  ·  +{HeistCaptureXp} XP", UITheme.HudAccent, UITheme.ObjectiveBaseIcon);
         }
     }
 
@@ -515,24 +515,25 @@ public partial class Manager
         int team = GetTeam(local.ActorId);
         bool returning = IsCapHeist && team >= 0 && team <= 1 && ObjectiveCarriers[1 - team] == local.ActorId + 1;
         bool holding = IsGoldenCap ? IsGoldenCarrier(local.ActorId) : returning;
-        for (int i = 0; i < ObjectiveCount + (IsCapHeist ? 1 : 0); i++)
+        for (int i = 0; i < ObjectiveCount + (IsCapHeist ? 2 : 0); i++)
         {
             var marker = objectiveMarkers[i] ?? (objectiveMarkers[i] = BuildObjectiveMarker(i));
-            bool baseMarker = i == ObjectiveCount;
+            bool baseMarker = i >= ObjectiveCount;
+            int baseTeam = baseMarker ? i - ObjectiveCount : -1;
             bool held = !baseMarker && ObjectiveCarriers[i] == local.ActorId + 1;
-            bool show = !held && (!baseMarker || returning);
-            // The home-cap marker is already at the same location when the return base is available.
+            // Both bases remain identifiable when their cap is away. Don't stack two markers when it is home.
+            bool show = !held && (!baseMarker || !ObjectiveHome(baseTeam) || (returning && baseTeam == team));
             if (returning && !baseMarker && i == team && ObjectiveHome(team)) show = false;
             marker.Root.gameObject.SetActive(show);
             if (!show) continue;
-            Vector3 at = baseMarker ? ObjectiveHomes[team] : ObjectiveAt(i);
-            Color color = ObjectiveColor(baseMarker ? team : i);
+            Vector3 at = baseMarker ? ObjectiveHomes[baseTeam] : ObjectiveAt(i);
+            Color color = ObjectiveColor(baseMarker ? baseTeam : i);
             bool dropped = !baseMarker && ObjectiveCarriers[i] == 0 && !ObjectiveHome(i);
             int seconds = dropped ? Mathf.Max(0,Mathf.CeilToInt((ObjectiveReturnTicks[i] - Runner.Tick.Raw)*Runner.DeltaTime)) : 0;
             marker.Icon.sprite = baseMarker ? UITheme.ObjectiveBaseIcon : UITheme.ObjectiveCapIcon;
             marker.Accent.color = marker.Icon.color = marker.Arrow.color = marker.Fill.color = color;
-            marker.Title.text = baseMarker ? "YOUR BASE" : ObjectiveName(i);
-            string status = baseMarker ? (ObjectiveHome(team) ? "CAPTURE" : "BLOCKED") : dropped ? $"RETURN {seconds}s" : ObjectiveCarriers[i] != 0 ? "CARRIED" : "AVAILABLE";
+            marker.Title.text = baseMarker ? (baseTeam == team ? "YOUR BASE" : "ENEMY BASE") : ObjectiveName(i);
+            string status = baseMarker ? (ObjectiveHome(baseTeam) ? "CAPTURE" : "CAP AWAY") : dropped ? $"RETURN {seconds}s" : ObjectiveCarriers[i] != 0 ? "CARRIED" : "AVAILABLE";
             marker.Detail.text = status + " · " + Mathf.RoundToInt(Vector3.Distance(local.transform.position,at)) + "m";
             marker.Fill.transform.parent.gameObject.SetActive(dropped);
             marker.Fill.fillAmount = dropped ? seconds / CapObjectiveRules.ReturnSeconds : 0f;
