@@ -146,6 +146,21 @@ public class NeckSparks : MonoBehaviour
         }
     }
 
+    internal void StopAndRemove()
+    {
+        enabled = false;
+        if (flash != null) flash.enabled = false;
+        if (source != null) source.Stop();
+        foreach (Spark s in sparks) if (s.transform != null)
+        {
+            s.transform.gameObject.SetActive(false);
+            Destroy(s.transform.gameObject);
+        }
+        sparks.Clear();
+        gameObject.SetActive(false);
+        Destroy(gameObject);
+    }
+
     private void OnDestroy()
     {
         // The host (the ragdoll, or its head) went: take any sparks still flying with it

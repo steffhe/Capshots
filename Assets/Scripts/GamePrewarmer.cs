@@ -279,7 +279,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         var queues = new List<IEnumerator>
         {
             WarpFlash.Prewarm(), KillSpark.Prewarm(), ShotEffects.Prewarm(mark),
-            CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool()
+            CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool(), DeadPlayer.Prewarm()
         };
         while (queues.Count > 0)
         {
