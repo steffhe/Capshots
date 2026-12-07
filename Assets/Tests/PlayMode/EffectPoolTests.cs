@@ -34,6 +34,51 @@ public class EffectPoolTests
     }
 
     [UnityTest]
+    public IEnumerator RagdollReusesDetachedBodyHeadAndHat()
+    {
+        Type type = Effect("DeadPlayer");
+        var acquire = type.GetMethod("Acquire", Any);
+        var launch = type.GetMethod("Launch", Any);
+        var release = type.GetMethod("ReturnToPool", Any);
+        Component dead = null, reused = null;
+        try
+        {
+            dead = (Component)acquire.Invoke(null, new object[] {
+                Vector3.zero, Quaternion.identity, Color.red, false, Hats.Cap, false, true });
+            Assert.IsNotNull(dead);
+            launch.Invoke(dead, new object[] { Vector3.zero, Vector3.forward, Vector3.zero,
+                1f, false, Color.red, Hats.Cap, 123, null });
+            Transform head = (Transform)type.GetField("head", Any).GetValue(dead);
+            Transform hat = (Transform)type.GetField("headHat", Any).GetValue(dead);
+            Rigidbody headBody = head.GetComponent<Rigidbody>();
+            Assert.IsNotNull(headBody);
+            Assert.IsNull(head.parent);
+            release.Invoke(dead, null);
+            Assert.IsFalse(dead.gameObject.activeSelf);
+            Assert.IsTrue(head.IsChildOf(dead.transform));
+            Assert.IsTrue(headBody.isKinematic);
+            Vector3 position = new Vector3(5f, 2f, 3f);
+            reused = (Component)acquire.Invoke(null, new object[] {
+                position, Quaternion.identity, Color.blue, true, Hats.Cap, false, true });
+            Assert.AreSame(dead, reused);
+            Assert.AreEqual(position, reused.transform.position);
+            Assert.AreEqual(0f, (float)type.GetField("age", Any).GetValue(reused));
+            launch.Invoke(reused, new object[] { Vector3.zero, Vector3.forward, Vector3.zero,
+                1f, false, Color.blue, Hats.Cap, 124, null });
+            Assert.AreSame(head, type.GetField("head", Any).GetValue(reused));
+            Assert.AreSame(hat, type.GetField("headHat", Any).GetValue(reused));
+            Assert.AreSame(headBody, head.GetComponent<Rigidbody>());
+            Assert.IsFalse(headBody.isKinematic);
+            yield return null;
+        }
+        finally
+        {
+            if (reused != null) Object.Destroy(reused.gameObject);
+            if (dead != null && dead != reused) Object.Destroy(dead.gameObject);
+        }
+    }
+
+    [UnityTest]
     public IEnumerator PlasmaBlastReusesGeometryAndResetsItsAge()
     {
         Type type = Effect("PlasmaBlast");

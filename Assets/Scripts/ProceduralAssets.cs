@@ -28,7 +28,9 @@ public static class ProceduralAssets
         offset = Vector3.zero;
         TextAsset asset = Resources.Load<TextAsset>(Root + "PrintOffsets/" + key);
         if (asset == null) return false;
-        PrintOffset data = JsonUtility.FromJson<PrintOffset>(asset.text);
+        PrintOffset data;
+        try { data = JsonUtility.FromJson<PrintOffset>(asset.text); }
+        catch (ArgumentException) { return false; }
         if (data == null) return false;
         offset = data.offset;
         return true;

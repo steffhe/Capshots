@@ -66,12 +66,12 @@ public class DeadPlayer : MonoBehaviour
             else dead.Dress(accent, teamMode);
         }
         dead.transform.SetPositionAndRotation(position, rotation);
+        dead.gameObject.SetActive(true);
         if (dead.prepared)
         {
             dead.Dress(accent, teamMode);
             if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
         }
-        dead.gameObject.SetActive(true);
         return dead;
     }
 
@@ -95,6 +95,17 @@ public class DeadPlayer : MonoBehaviour
             attachedCapRotation = headHat.localRotation;
             attachedCapScale = headHat.localScale;
         }
+        headBody = head.GetComponent<Rigidbody>();
+        if (headBody == null) headBody = head.gameObject.AddComponent<Rigidbody>();
+        StopBody(headBody);
+        if (pooledHeadshot && headHat != null)
+        {
+            capBody = headHat.GetComponent<Rigidbody>();
+            if (capBody == null) capBody = headHat.gameObject.AddComponent<Rigidbody>();
+            StopBody(capBody);
+        }
+        body = GetComponent<Rigidbody>();
+        StopBody(body);
         PutOnRagdollLayer();
         prepared = true;
     }

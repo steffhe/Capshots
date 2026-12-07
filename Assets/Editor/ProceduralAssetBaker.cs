@@ -14,22 +14,41 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
     public int callbackOrder => -100;
     public void OnPreprocessBuild(BuildReport report)
     {
-        try { Bake(); }
-        catch (Exception e)
-        {
-            // Some headless build agents cannot create/read AudioClips. Do not make a release
-            // depend on the optimization: remove incomplete generated assets and use the
-            // original runtime generators. The explicit editor menu command still fails loudly.
-            AssetDatabase.DeleteAsset("Assets/Resources/GeneratedProcedural");
-            Debug.LogWarning("Capshots procedural baking unavailable; using runtime warmup: " + e);
-        }
+        BakeAll(false);
     }
 
     [MenuItem("Capshots/Performance/Bake procedural assets")]
-    public static void Bake()
+    public static void Bake() => BakeAll(true);
+
+    private static void BakeAll(bool strict)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Bake procedural assets in edit mode.");
+        var errors = new List<Exception>();
+        // Headless agents may not support PCM readback. Keep mesh baking independent so
+        // audio trouble never discards successful geometry and print assets.
+        try { BakeAudio(); }
+        catch (Exception e)
+        {
+            AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "Audio");
+            errors.Add(e);
+            Debug.LogWarning("Capshots audio baking unavailable; using runtime synthesis: " + e);
+        }
+        try { BakeMeshes(); }
+        catch (Exception e)
+        {
+            AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "Meshes");
+            AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "PrintOffsets");
+            errors.Add(e);
+            Debug.LogWarning("Capshots mesh baking unavailable; using runtime geometry: " + e);
+        }
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        if (strict && errors.Count > 0) throw new AggregateException(errors);
+    }
+
+    private static void BakeAudio()
+    {
         var seen = new HashSet<string>();
         int count = 0;
         foreach (AudioClip clip in ProceduralAssets.GenerateAudio())
@@ -52,11 +71,20 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
             importer.SaveAndReimport();
             count++;
         }
+        Debug.Log("Capshots baked " + count + " audio clips.");
+    }
+
+    private static void BakeMeshes()
+    {
+        int count = 0;
+        // Remove obsolete keys when designs change, so old geometry does not enter the build.
+        AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "Meshes");
+        AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "PrintOffsets");
+        Directory.CreateDirectory("Assets/Resources/" + ProceduralAssets.Root + "Meshes");
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         foreach (var item in ProceduralAssets.GenerateMeshes())
         {
             string path = "Assets/Resources/" + ProceduralAssets.MeshKey(item.key) + ".asset";
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             Mesh copy = UnityEngine.Object.Instantiate(item.mesh);
             copy.name = item.mesh.name;
             copy.hideFlags = HideFlags.None;
@@ -79,7 +107,7 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
         }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-        Debug.Log("Capshots baked " + count + " procedural assets.");
+        Debug.Log("Capshots baked " + count + " meshes plus cosmetic print offsets.");
     }
 
     private static void WriteWave(AudioClip clip, string path)
