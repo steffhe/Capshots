@@ -94,6 +94,7 @@ public static class ProceduralAssets
             yield return ("Gun_" + shape, GunParts.MeshOf(shape));
         yield return ("CapshotStar", CapshotBurst.StarMesh());
         yield return ("BeaconCylinder", BeaconPillar.Cylinder());
+        yield return (TownOutskirts.ReflectorKey, TownOutskirts.MakeDowntownReflector());
         yield return ("GlassShard", OfficeGlass.GenerateShardMesh());
         foreach (var item in PlayerCap.GenerateBakedMeshes()) yield return item;
         yield return (MoonSurface.MeshKey(Vector2.zero), MoonSurface.GetMesh(Vector2.zero, false));
