@@ -11,6 +11,66 @@ public partial class Manager
 {
     private enum ModeStat { Snatches, Denies, Captures, ZoneSeconds }
 
+    // Host-only recent effective damage, cleared on death, full heal or departure.
+    private readonly Dictionary<PlayerRef, Dictionary<PlayerRef, (int damage, float time)>> assistDamage =
+        new Dictionary<PlayerRef, Dictionary<PlayerRef, (int, float)>>();
+    private const float AssistWindow = 8f;
+    private const int AssistXp = 50;
+
+    internal void RecordPvPDamage(PlayerRef victim, PlayerRef attacker, int damage)
+    {
+        if (!HasStateAuthority || !IsTeamMode || IsCoop || InRange || State != GameState.Playing ||
+            !attacker.IsRealPlayer || !victim.IsRealPlayer || attacker == victim || damage <= 0 ||
+            !AreEnemies(attacker.PlayerId, victim.PlayerId) || !Stats.TryGet(attacker, out _) || !Stats.TryGet(victim, out _)) return;
+        if (!assistDamage.TryGetValue(victim, out var hits))
+            assistDamage[victim] = hits = new Dictionary<PlayerRef, (int, float)>();
+        float now = Runner.SimulationTime;
+        hits.TryGetValue(attacker, out var previous);
+        int amount = now - previous.time <= AssistWindow ? previous.damage + damage : damage;
+        hits[attacker] = (amount, now);
+    }
+
+    internal void ClearPvPDamage(PlayerRef victim) => assistDamage.Remove(victim);
+
+    private void RemovePvPDamage(PlayerRef player)
+    {
+        assistDamage.Remove(player);
+        foreach (var hits in assistDamage.Values) hits.Remove(player);
+    }
+
+    private void AwardEliminationAssists(PlayerRef victim, PlayerRef killer)
+    {
+        if (!assistDamage.TryGetValue(victim, out var hits)) return;
+        assistDamage.Remove(victim);
+        if (!IsTeamMode || IsCoop || InRange || !killer.IsRealPlayer || killer == victim ||
+            !AreEnemies(killer.PlayerId, victim.PlayerId)) return;
+        int team = GetTeam(killer.PlayerId);
+        if (team < 0) return;
+        Player body = Player.FindPlayer(victim);
+        int maxHealth = body != null ? body.MaxHealthNow : 1000;
+        float now = Runner.SimulationTime;
+        foreach (var entry in hits)
+        {
+            PlayerRef helper = entry.Key;
+            if (helper == killer || GetTeam(helper.PlayerId) != team ||
+                !AreEnemies(helper.PlayerId, victim.PlayerId) ||
+                !AssistRules.Qualifies(entry.Value.damage, maxHealth, now - entry.Value.time) ||
+                !Stats.TryGet(helper, out PlayerStats stats)) continue;
+            stats.Assists++;
+            Stats.Set(helper, stats);
+            RPC_EliminationAssist(helper.PlayerId);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EliminationAssist(int actor)
+    {
+        if (actor != LocalActor) return;
+        Summary.assists++;
+        Profile.stats.assists++;
+        AwardXp(AssistXp, "ELIMINATION ASSIST");
+    }
+
     // Host only: capture steps each player has spent on a point, towards their next whole second
     private readonly Dictionary<PlayerRef, int> zoneSteps = new Dictionary<PlayerRef, int>();
 
@@ -66,6 +126,7 @@ public partial class Manager
         if (IsDomination) return new[] { "CAPTURES", "ZONE TIME", "KILLS", "DEATHS" };
         if (IsCapGrab) return new[] { "CAPSHOTS", "CAPS", "SNATCHES", "DENIES" };
         if (IsGunGame) return new[] { "CAPSHOTS", "STEP", "KILLS", "DEATHS" };
+        if (mode == MatchMode.TeamDeathmatch) return new[] { "CAPSHOTS", "KILLS", "DEATHS", "ASSISTS" };
         return new[] { "CAPSHOTS", "KILLS", "DEATHS", "K/D" };
     }
 
@@ -84,6 +145,7 @@ public partial class Manager
             string step = GunGameRules.Unarmed(p.kills) ? "SNATCH" : $"{HudRules.GunGameForm(p.kills)}/{GunGameRules.Steps}";
             return new[] { capshots, step, p.kills.ToString(), p.deaths.ToString() };
         }
+        if (mode == MatchMode.TeamDeathmatch) return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), p.assists.ToString() };
         return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), MatchResults.KillDeathRatio(p.kills, p.deaths) };
     }
 }

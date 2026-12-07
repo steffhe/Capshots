@@ -467,6 +467,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.face = s.Face;
             p.ready = s.Ready;
             p.capshots = s.Capshots;
+            p.assists = s.Assists;
             p.snatches = s.Snatches;
             p.denies = s.Denies;
             p.captures = s.Captures;
@@ -550,6 +551,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (State != GameState.Ending) Stats.Remove(player);
         if (VoteIsOpen && votes.Remove(player)) RecountVotes();
         pendingSpawns.Remove(player);
+        RemovePvPDamage(player);
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
         pendingScrapDonations.Remove(player);
@@ -709,6 +711,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     streaks.Clear();
                     lastKillers.Clear();
                     firstBloodTaken = false;
+                    assistDamage.Clear();
                     awardCounts.Clear();
                     departedPlayers.Clear();
                     RPC_DepartedGone(0);
@@ -719,6 +722,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         stats.Kills = 0;
                         stats.Deaths = 0;
                         stats.Capshots = 0;
+                        stats.Assists = 0;
                         stats.Snatches = stats.Denies = stats.Captures = stats.ZoneSeconds = 0;
                         ResetCoopProgress(ref stats);
                         Stats.Set(player, stats);
@@ -836,6 +840,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (replay != null) lastKillReplay = replay;
         }
 
+        if (counts) AwardEliminationAssists(victim, killer);
+        else ClearPvPDamage(victim);
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
             (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras);
 

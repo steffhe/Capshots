@@ -23,7 +23,7 @@ public class PlayerInfo
     // Cap shot kills this match (PlayerStats.Capshots)
     public short capshots;
     // The per-mode scoreboard counts (PlayerStats.Snatches and on)
-    public short snatches, denies, captures, zoneSeconds;
+    public short snatches, denies, captures, zoneSeconds, assists;
     // Outbreak run progression (PlayerStats.Scrap and on)
     public int scrap;
     public long upgrades;
@@ -66,6 +66,7 @@ public struct PlayerStats : INetworkStruct
     public short Denies;
     public short Captures;
     public short ZoneSeconds;
+    public short Assists;
     // Outbreak, by the host (Manager.CoopUpgrades.cs): scrap to spend, the run's upgrades (CoopRules,
     // four bits each), the wave whose preparation the paid pick was made in, and free picks from bosses
     public int Scrap;

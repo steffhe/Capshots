@@ -639,7 +639,13 @@ public class CustomizeMenu : MenuPanel
         foreach (Card card in gunCards)
         {
             ShowState(card, true, card.index == slot, false, false, 0);
-            if (weapon != null) card.description.text = GunSummary(weapon.loadout[card.index]);
+            if (weapon != null)
+            {
+                Gun gun = weapon.loadout[card.index];
+                int masterySlot = WeaponMastery.Slot(gun.gunName);
+                card.title.text = masterySlot >= 0 ? $"{gun.gunName}  ·  M{Launcher.myProfile.Mastery.Level(masterySlot)}" : gun.gunName;
+                card.description.text = GunSummary(gun);
+            }
         }
 
         string gold = UITheme.Hex(UITheme.Reward);
@@ -652,6 +658,14 @@ public class CustomizeMenu : MenuPanel
         {
             int next = NextFace(level);
             infoText.text = next >= 0 ? $"NEXT FACE  <color={gold}>LVL {Faces.UnlockLevel(next)}</color>  {Faces.Name(next).ToUpperInvariant()}" : "EVERY FACE UNLOCKED";
+        }
+        else if (weapon != null && slot >= 0 && slot < weapon.loadout.Length)
+        {
+            WeaponMastery mastery = Launcher.myProfile.Mastery;
+            int masterySlot = WeaponMastery.Slot(weapon.loadout[slot].gunName);
+            infoText.text = masterySlot >= 0
+                ? $"MASTERY {mastery.Level(masterySlot)}  ·  {mastery.Progress(masterySlot)}  ·  {mastery.kills[masterySlot]} KILLS  ·  {mastery.capshots[masterySlot]} CAPS"
+                : "THE FORM YOUR GUN TAKES WHEN YOU SPAWN";
         }
         else infoText.text = "THE FORM YOUR GUN TAKES WHEN YOU SPAWN";
 

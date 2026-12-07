@@ -79,7 +79,8 @@ public class FeedbackUI : MonoBehaviour
         public RectTransform pivot;
         public CanvasGroup group;
         public Vector3 source;
-        public float timeLeft, strength;
+        public float timeLeft, strength, duration;
+        public readonly Image[] arms = new Image[2];
     }
     private readonly List<DamageIndicator> damageIndicators = new List<DamageIndicator>();
     private Transform viewer;
@@ -344,7 +345,7 @@ public class FeedbackUI : MonoBehaviour
     #region Public API (safe to call when no FeedbackUI exists)
 
     // Local player was hit: flash the screen and point towards the attacker
-    public static void Damaged(float fraction, Vector3? fromPosition, Transform viewerTransform)
+    public static void Damaged(float fraction, Vector3? fromPosition, Transform viewerTransform, bool pvp = false)
     {
         CombatEvents++;
         if (Instance == null || Instance.combatSuppressed) return;
@@ -355,7 +356,7 @@ public class FeedbackUI : MonoBehaviour
         if (fromPosition.HasValue && viewerTransform != null)
         {
             ui.viewer = viewerTransform;
-            ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(fraction * 2f));
+            ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(pvp ? fraction : fraction * 2f), pvp);
         }
 
         ui.Play(ui.hurtClip, 0.478f);
@@ -1221,7 +1222,7 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // Refresh a nearby chevron, or reuse the one closest to fading when all are in use.
-    private void AddDamageIndicator(Vector3 source, float strength)
+    private void AddDamageIndicator(Vector3 source, float strength, bool pvp)
     {
         // Damage from right on top of you (a grenade stuck to you) has no direction to show
         if (viewer == null || Vector3.ProjectOnPlane(source - viewer.position, Vector3.up).sqrMagnitude < 0.75f * 0.75f) return;
@@ -1247,7 +1248,15 @@ public class FeedbackUI : MonoBehaviour
 
         pick.strength = pick.timeLeft > 0f ? Mathf.Max(pick.strength, strength) : strength;
         pick.source = source;
-        pick.timeLeft = indicatorTime;
+        pick.duration = pvp ? indicatorTime * Mathf.Lerp(0.75f, 1.15f, pick.strength) : indicatorTime;
+        pick.timeLeft = pick.duration;
+        for (int i = 0; i < pick.arms.Length; i++)
+        {
+            RectTransform arm = pick.arms[i].rectTransform;
+            float scale = pvp ? Mathf.Lerp(0.9f, 1.6f, pick.strength) : 1f;
+            arm.sizeDelta = new Vector2(16f * scale, 4f * scale);
+            arm.anchoredPosition = new Vector2((i == 0 ? -6f : 6f) * scale, indicatorRadius);
+        }
         pick.pivot.localEulerAngles = new Vector3(0f, 0f, -angle);
         pick.group.alpha = Mathf.Lerp(0.8f, 1f, pick.strength);
         pick.pivot.gameObject.SetActive(true);
@@ -1273,6 +1282,7 @@ public class FeedbackUI : MonoBehaviour
                 new Vector2(side * 6f, indicatorRadius), new Vector2(16f, 4f));
             arm.rectTransform.localEulerAngles = new Vector3(0f, 0f, -side * 40f);
             UITheme.AddCombatOutline(arm);
+            indicator.arms[side < 0 ? 0 : 1] = arm;
         }
 
         damageIndicators.Add(indicator);
@@ -1293,7 +1303,7 @@ public class FeedbackUI : MonoBehaviour
                 continue;
             }
             indicator.pivot.localEulerAngles = new Vector3(0f, 0f, -AngleTo(indicator.source));
-            indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicatorTime * 0.5f))
+            indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicator.duration * 0.5f))
                 * Mathf.Lerp(0.8f, 1f, indicator.strength);
         }
     }

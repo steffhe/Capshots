@@ -27,6 +27,9 @@ public static class MovementRules
         public float airSoftCap;
     }
 
+    // A PvP takeoff is the first airborne tick: don't apply ground overspeed braking to a jump.
+    public static bool UseGroundStep(bool grounded, bool jumping, bool pvp) => grounded && !(pvp && jumping);
+
     // One tick on the ground. wish: the direction the input asks for (length 0 to 1 is ignored, only
     // its direction counts); wishSpeed: how fast, in m/s; normalSpeed: the speed above which the
     // gentler sprintAccel takes over.

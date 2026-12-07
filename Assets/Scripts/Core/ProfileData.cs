@@ -20,6 +20,8 @@ public class ProfileData
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();
+    public WeaponMastery mastery = new WeaponMastery();
+    public WeaponMastery Mastery => mastery ?? (mastery = new WeaponMastery());
     // Outbreak personal records (CoopRules)
     public OutbreakRecords outbreak = new OutbreakRecords();
 
@@ -73,4 +75,64 @@ public class ProfileData
         this.ysens = ys;
     }
 
+}
+
+
+// Independent PvP weapon progression, saved locally with the existing profile. No combat bonuses.
+[System.Serializable]
+public class WeaponMastery
+{
+    private static readonly string[] Forms = { "Shotgun", "Machine Gun", "Pistol", "Sniper Rifle" };
+    private static readonly int[] Thresholds = { 0, 10, 25, 50, 100, 200, 400, 700, 1000, 1500 };
+    public int[] kills = new int[4];
+    public int[] capshots = new int[4];
+
+    public static int Slot(string weapon)
+    {
+        for (int i = 0; i < Forms.Length; i++)
+            if (string.Equals(Forms[i], weapon, System.StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+
+    private void Ensure()
+    {
+        if (kills == null || kills.Length != Forms.Length) System.Array.Resize(ref kills, Forms.Length);
+        if (capshots == null || capshots.Length != Forms.Length) System.Array.Resize(ref capshots, Forms.Length);
+    }
+
+    public int Points(int slot)
+    {
+        Ensure();
+        return slot >= 0 && slot < Forms.Length ? System.Math.Max(0, kills[slot]) + System.Math.Max(0, capshots[slot]) : 0;
+    }
+
+    public int Level(int slot)
+    {
+        int points = Points(slot), level = 1;
+        while (level < Thresholds.Length && points >= Thresholds[level]) level++;
+        return level;
+    }
+
+    public string Progress(int slot)
+    {
+        int level = Level(slot);
+        return level >= Thresholds.Length ? "MAX" : $"{Points(slot)}/{Thresholds[level]}";
+    }
+
+    public bool Record(string weapon, bool capshot)
+    {
+        int slot = Slot(weapon);
+        if (slot < 0) return false;
+        Ensure();
+        int before = Level(slot);
+        kills[slot]++;
+        if (capshot) capshots[slot]++;
+        return Level(slot) > before;
+    }
+}
+
+public static class AssistRules
+{
+    public static bool Qualifies(int damage, int maxHealth, float age) =>
+        maxHealth > 0 && damage >= System.Math.Ceiling(maxHealth * 0.2) && age >= 0f && age <= 8f;
 }

@@ -926,7 +926,8 @@ public class Player : NetworkBehaviour, IDamageTarget
         {
             float wishSpeed = adjustedSpeed * LegacyStep * push;
             MovementRules.Tuning tuning = MoveTuning(gunMultiplier);
-            if (isgrounded)
+            bool pvpMomentum = manager != null && !manager.IsCoop && !manager.InRange;
+            if (MovementRules.UseGroundStep(isgrounded, isJumping, pvpMomentum))
             {
                 // Above walking speed (sprinting) the thrust is gentler
                 float normalSpeed = speed * LegacyStep * gunMultiplier * push;
@@ -1557,7 +1558,9 @@ public class Player : NetworkBehaviour, IDamageTarget
         }
         RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay * StationRules.RegenDelayScale(Mods));
         RegenBuffer = 0f;
+        int appliedDamage = Mathf.Min(Health, damage);
         Health = Mathf.Max(0, Health - damage);
+        manager?.RecordPvPDamage(Owner, attacker, appliedDamage);
 
         Player attackerPlayer = FindPlayer(attacker);
         // Bots have no screen to flash; they turn to face whoever hit them instead
@@ -1565,8 +1568,10 @@ public class Player : NetworkBehaviour, IDamageTarget
         else
         {
             bool fromOther = attackerPlayer != null && attackerPlayer != this;
-            Vector3 from = damageSource ?? (fromOther ? attackerPlayer.transform.position : transform.position);
-            RPC_Damaged((float)damage / MaxHealthNow, from, damageSource.HasValue || fromOther);
+            bool pvp = manager != null && !manager.IsCoop && !manager.InRange;
+            Vector3 from = damageSource ?? (pvp && fromOther && shotOrigin.HasValue ? shotOrigin.Value :
+                fromOther ? attackerPlayer.transform.position : transform.position);
+            RPC_Damaged((float)(pvp ? appliedDamage : damage) / MaxHealthNow, from, damageSource.HasValue || fromOther);
         }
 
         if (Health > 0) return false;
@@ -1710,7 +1715,8 @@ public class Player : NetworkBehaviour, IDamageTarget
     [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
     private void RPC_Damaged(float fraction, Vector3 attackerPosition, NetworkBool hasAttacker)
     {
-        FeedbackUI.Damaged(fraction, hasAttacker ? attackerPosition : (Vector3?)null, transform);
+        FeedbackUI.Damaged(fraction, hasAttacker ? attackerPosition : (Vector3?)null, transform,
+            manager != null && !manager.IsCoop && !manager.InRange);
         if (look != null) look.AddRecoil(Random.Range(0.5f, 1.5f), Random.Range(-1f, 1f));
     }
 
@@ -1721,7 +1727,11 @@ public class Player : NetworkBehaviour, IDamageTarget
         float buffer = RegenBuffer + regenPerSecond * Runner.DeltaTime;
         int amount = (int)buffer;
         RegenBuffer = buffer - amount;
-        if (amount > 0) Health = Mathf.Min(MaxHealthNow, Health + amount);
+        if (amount > 0)
+        {
+            Health = Mathf.Min(MaxHealthNow, Health + amount);
+            if (Health >= MaxHealthNow && HasStateAuthority && Runner.IsForward) manager?.ClearPvPDamage(Owner);
+        }
     }
 
     // Host only: a shove (SnatchRules) knocks the body away; its owner's prediction is corrected to it
