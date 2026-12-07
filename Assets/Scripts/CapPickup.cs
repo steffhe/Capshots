@@ -54,7 +54,9 @@ public class CapPickup : MonoBehaviour
     private Transform pivot;
     private Renderer[] renderers;
     private LineRenderer ring;
-    private LineRenderer[] padTicks;
+    private Renderer padTicks;
+    private static Mesh padTickMesh;
+    private bool golden;
     private SpriteRenderer[] sparkles;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
@@ -117,26 +119,26 @@ public class CapPickup : MonoBehaviour
         ring.transform.localPosition = Vector3.up * (0.03f - GroundOffset);
         ring.startWidth = ring.endWidth = 0.06f;
         DrawRing(1f);
-        padTicks = new LineRenderer[8];
-        for (int i = 0; i < padTicks.Length; i++)
-        {
-            float a = i * Mathf.PI * 2f / padTicks.Length;
-            Vector3 radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-            Vector3 tangent = new Vector3(-radial.y, radial.x, 0f);
-            LineRenderer tick = MarkerLine("Pickup pad bracket", color, Texture2D.whiteTexture);
-            tick.transform.SetParent(ring.transform, false);
-            tick.alignment = LineAlignment.TransformZ;
-            tick.startWidth = tick.endWidth = 0.045f;
-            tick.positionCount = 3;
-            tick.SetPosition(0, radial * (RingRadius - 0.15f) - tangent * 0.10f);
-            tick.SetPosition(1, radial * (RingRadius - 0.05f));
-            tick.SetPosition(2, radial * (RingRadius - 0.15f) + tangent * 0.10f);
-            padTicks[i] = tick;
-        }
+        golden = Id < 0 && hat == Hats.GoldenCap;
+        // All eight brackets share one mesh and renderer instead of eight line renderers.
+        var brackets = new GameObject("Pickup pad brackets", typeof(MeshFilter), typeof(MeshRenderer));
+        brackets.transform.SetParent(ring.transform, false);
+        brackets.GetComponent<MeshFilter>().sharedMesh = PadTickMesh();
+        padTicks = brackets.GetComponent<MeshRenderer>();
+        padTicks.sharedMaterial = markerMaterial;
+        padTicks.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        padTicks.receiveShadows = false;
+        block.Clear();
+        block.SetColor("_BaseColor", color);
+        block.SetColor("_Color", color);
+        block.SetColor("_EmissionColor", color * 1.5f);
+        block.SetTexture("_BaseMap", Texture2D.whiteTexture);
+        block.SetTexture("_MainTex", Texture2D.whiteTexture);
+        padTicks.SetPropertyBlock(block);
 
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
-        sparkles = new SpriteRenderer[2];
+        sparkles = new SpriteRenderer[golden ? 4 : 2];
         for (int i = 0; i < sparkles.Length; i++)
         {
             var star = new GameObject("Capshot sparkle", typeof(SpriteRenderer));
@@ -148,7 +150,7 @@ public class CapPickup : MonoBehaviour
             sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             sparkles[i] = sprite;
         }
-        if (Id < 0 && hat == Hats.GoldenCap)
+        if (golden)
         {
             var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             disk.name = "Golden cap presentation pad";
@@ -250,7 +252,7 @@ public class CapPickup : MonoBehaviour
         tumbleAxis = axis.sqrMagnitude > 0.0001f ? axis.normalized : Quaternion.Euler(0f, OwnerActor * 137.5f, 0f) * Vector3.right;
         // The ground marks come up once it lands
         ring.enabled = pool.enabled = false;
-        foreach (LineRenderer tick in padTicks) tick.enabled = false;
+        padTicks.enabled = false;
         foreach (SpriteRenderer star in sparkles) star.enabled = false;
         if (goldenPedestal != null) goldenPedestal.enabled = false;
         beam.SetVisible(false);
@@ -360,7 +362,7 @@ public class CapPickup : MonoBehaviour
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
-            foreach (LineRenderer tick in padTicks) tick.enabled = true;
+            padTicks.enabled = true;
             beam.SetVisible(true);
             GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
@@ -406,17 +408,47 @@ public class CapPickup : MonoBehaviour
         if (glow != null) glow.enabled = visible;
     }
 
+    private static Mesh PadTickMesh()
+    {
+        if (padTickMesh != null) return padTickMesh;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var triangles = new System.Collections.Generic.List<int>();
+        var uv = new System.Collections.Generic.List<Vector2>();
+        void Strip(Vector3 a, Vector3 b)
+        {
+            Vector3 side = Vector3.Cross(Vector3.forward, (b - a).normalized) * 0.0225f;
+            int k = vertices.Count;
+            vertices.Add(a - side); vertices.Add(a + side); vertices.Add(b + side); vertices.Add(b - side);
+            uv.Add(Vector2.zero); uv.Add(Vector2.up); uv.Add(Vector2.one); uv.Add(Vector2.right);
+            triangles.Add(k); triangles.Add(k + 1); triangles.Add(k + 2);
+            triangles.Add(k); triangles.Add(k + 2); triangles.Add(k + 3);
+        }
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * Mathf.PI / 4f;
+            Vector3 radial = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+            Vector3 tangent = new Vector3(-radial.y, radial.x, 0f);
+            Vector3 tip = radial * (RingRadius - 0.05f);
+            Strip(radial * (RingRadius - 0.15f) - tangent * 0.10f, tip);
+            Strip(tip, radial * (RingRadius - 0.15f) + tangent * 0.10f);
+        }
+        padTickMesh = new Mesh { name = "Shared cap pickup brackets" };
+        padTickMesh.SetVertices(vertices); padTickMesh.SetUVs(0, uv); padTickMesh.SetTriangles(triangles, 0);
+        padTickMesh.RecalculateNormals(); padTickMesh.RecalculateBounds(); padTickMesh.UploadMeshData(true);
+        return padTickMesh;
+    }
+
     private void UpdateSparkles(float time)
     {
         Camera cam = Camera.main;
         bool motion = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion;
         for (int i = 0; i < sparkles.Length; i++)
         {
-            float a = i * Mathf.PI + (motion ? time * 1.25f : 0f);
+            float a = i * Mathf.PI * 2f / sparkles.Length + (motion ? time * 1.25f : 0f);
             Transform star = sparkles[i].transform;
             star.localPosition = new Vector3(Mathf.Cos(a) * 0.38f, FloatHeight + 0.13f + (motion ? 0.045f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.38f);
             if (cam != null) star.rotation = cam.transform.rotation;
-            star.localScale = Vector3.one * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
+            star.localScale = Vector3.one * (golden ? 1.45f : 1f) * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
         }
     }
 }

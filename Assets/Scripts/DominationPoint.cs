@@ -199,10 +199,11 @@ public class DominationPoint : MonoBehaviour
 
         // Contested: the ring flickers between the two teams' colours
         Color ringColor = ownerColor;
-        if (presence == 2) ringColor = Color.Lerp(Manager.TeamColors[0], Manager.TeamColors[1], 0.5f + 0.5f * Mathf.Sin(time * 10f));
+        if (presence == 2) ringColor = Color.Lerp(Manager.TeamColors[0], Manager.TeamColors[1], GameSettings.ReducedMotion ? 0.5f : 0.5f + 0.5f * Mathf.Sin(time * 10f));
         Paint(ring, ringColor, (presence >= 0 ? 2.2f : 1.5f) + 6f * flash);
         ring.widthMultiplier = 1f + 1.5f * flash;
-        foreach (LineRenderer segment in sectors) Paint(segment, ringColor, 0.7f + 1.5f * flash);
+        for (int i = 0; i < sectors.Length; i++)
+            Paint(sectors[i], presence == 2 ? Manager.TeamColors[i % 2] : ringColor, 0.7f + 1.5f * flash);
 
         // The capture arc: from the top, clockwise, as far as the capture has gone (gone once it's owned)
         float arcShare = settled ? 0f : share;

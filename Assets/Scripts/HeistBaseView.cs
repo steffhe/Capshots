@@ -48,7 +48,7 @@ public sealed class HeistBaseView : MonoBehaviour
     }
     public void Show(Color color,bool home,int score)
     {
-        if (initialized && score > shownScore) Pulse();
+        if (initialized && (score > shownScore || shownHome != home)) Pulse();
         shownScore=score;
         if (initialized && shownColor == color && shownHome == home) return;
         initialized = true; shownColor=color; shownHome=home;
