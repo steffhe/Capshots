@@ -286,7 +286,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         {
             WarpFlash.Prewarm(), KillSpark.Prewarm(), ShotEffects.Prewarm(mark),
             CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool(), DeadPlayer.Prewarm(),
-            ShotEffects.PrepareMapSurfaces()
+            ShotEffects.PrepareMapSurfaces(), OfficeGlass.PrewarmRendering()
         };
         while (queues.Count > 0)
         {

@@ -79,6 +79,8 @@ public class OfficeGlass : MonoBehaviour
     // This frame's shards, drawn together in one instanced call (a draw call each is a lot in a browser)
     private readonly Matrix4x4[] shardMatrices = new Matrix4x4[MaxShards];
     private bool instanceShards;
+    private readonly Plane[] frustum = new Plane[6];
+    private Material intactMaterial, frostMaterial;
 
     private static AudioClip crackClip, shatterClip;
     // Measured like PlayerSounds' levels (A-weighted, against the sniper shot): a shatter -3 dB, a crack -9
@@ -112,6 +114,8 @@ public class OfficeGlass : MonoBehaviour
         Instance = this;
         this.frostTile = frostTile;
         glassMask = 1 << glassLayer;
+        intactMaterial = glass;
+        frostMaterial = frost;
 
         // Cracked glass: the glass colour, with the cracks drawn in its texture
         Material cracked = crackedMaterial = new Material(glass) { name = "Office cracked glass" };
@@ -126,6 +130,8 @@ public class OfficeGlass : MonoBehaviour
         // Made now, while the map loads, not on the first pane to crack or shatter mid-fight
         CrackClip();
         ShatterClip();
+        GameSfx.Rolloff(45f);
+        GameSfx.Rolloff(70f);
 
         shardMesh = ProceduralAssets.Mesh("GlassShard");
         // Own a scene-local mesh even when the source is baked, so cleanup never destroys an asset.
@@ -306,7 +312,7 @@ public class OfficeGlass : MonoBehaviour
         Vector3 normal = alongX ? Vector3.forward : Vector3.right;
         int budget = ShardBudget();
         float density = budget >= 250 ? 1f : budget >= 150 ? 0.8f : 0.65f;
-        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), 4, 16);
+        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), budget >= 250 ? 6 : 4, 16);
         for (int i = 0; i < count; i++)
         {
             // Fixed ring slots: overwrite oldest slot without shifting or allocating.
@@ -415,6 +421,11 @@ public class OfficeGlass : MonoBehaviour
         const float floor = 0.01f;
         int drawn = 0;
         int budget = ShardBudget();
+        // Only cull against a single known camera. During replay, death transitions or other
+        // multi-camera views Unity must still receive every shard for its own camera culling.
+        Camera camera = Camera.allCamerasCount == 1 ? Camera.main : null;
+        bool cull = camera != null && camera.isActiveAndEnabled;
+        if (cull) GeometryUtility.CalculateFrustumPlanes(camera, frustum);
         // When quality changes, retire excess slots immediately.
         for (int i = 0; i < MaxShards; i++)
         {
@@ -450,6 +461,14 @@ public class OfficeGlass : MonoBehaviour
             }
             shards[i] = s;
 
+            // Cull only rendering; offscreen debris still ages and moves. Use a sphere large
+            // enough to enclose a spinning shard, represented by conservative AABB bounds.
+            if (cull)
+            {
+                float diameter = s.size.magnitude;
+                if (!GeometryUtility.TestPlanesAABB(frustum, new Bounds(s.position, Vector3.one * diameter))) continue;
+                if (budget < MaxShards && (camera.transform.position - s.position).sqrMagnitude > 70f * 70f) continue;
+            }
             // Shrinks away over its last second
             float scale = Mathf.Clamp01(s.life - s.age);
             Matrix4x4 matrix = s.resting && scale >= 1f ? s.restMatrix : Matrix4x4.TRS(s.position, s.rotation, s.size * scale);
@@ -459,6 +478,59 @@ public class OfficeGlass : MonoBehaviour
 
         // MaxShards stays under the 1023 instances one call can draw
         if (drawn > 0) Graphics.DrawMeshInstanced(shardMesh, 0, shardMaterial, shardMatrices, drawn, null, ShadowCastingMode.Off, false, gameObject.layer);
+    }
+
+    // Exercise actual glass materials and the instanced shard path on a tiny hidden render target.
+    // This is a best-effort first-draw warmup; real target/API PSO captures remain more complete.
+    internal static System.Collections.IEnumerator PrewarmRendering()
+    {
+        OfficeGlass glass = Instance;
+        if (glass == null || glass.shardMesh == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            yield break;
+        GameObject go = new GameObject("Glass warmup camera");
+        go.transform.position = new Vector3(0f, 10000f, 0f);
+        Camera camera = go.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.cullingMask = 1 << 31;
+        camera.orthographic = true;
+        camera.orthographicSize = 2f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 20f;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.allowMSAA = false;
+        RenderTexture target = null;
+        try
+        {
+            target = RenderTexture.GetTemporary(128, 128, 24);
+            camera.targetTexture = target;
+            camera.enabled = true;
+            var materials = new[] { glass.intactMaterial, glass.crackedMaterial, glass.frostMaterial };
+            for (int i = 0; i < materials.Length; i++)
+            {
+                if (glass == null) yield break;
+                if (materials[i] == null) continue;
+                Matrix4x4 matrix = Matrix4x4.TRS(camera.transform.position + new Vector3(i - 1, 0f, 5f),
+                    Quaternion.identity, new Vector3(0.8f, 0.8f, 0.02f));
+                Graphics.DrawMesh(glass.shardMesh, matrix, materials[i], 31, camera, 0, null, ShadowCastingMode.Off, false);
+            }
+            if (glass.instanceShards)
+            {
+                var matrices = new[] { Matrix4x4.TRS(camera.transform.position + new Vector3(0f, -1f, 5f),
+                    Quaternion.identity, new Vector3(0.2f, 0.2f, 0.008f)) };
+                Graphics.DrawMeshInstanced(glass.shardMesh, 0, glass.shardMaterial, matrices, 1, null,
+                    ShadowCastingMode.Off, false, 31, camera);
+            }
+            else Graphics.DrawMesh(glass.shardMesh, Matrix4x4.TRS(camera.transform.position + new Vector3(0f, -1f, 5f),
+                Quaternion.identity, Vector3.one * 0.2f), glass.shardMaterial, 31, camera, 0, null, ShadowCastingMode.Off, false);
+            yield return null;
+        }
+        finally
+        {
+            if (camera != null) { camera.enabled = false; camera.targetTexture = null; }
+            if (target != null) RenderTexture.ReleaseTemporary(target);
+            if (go != null) Destroy(go);
+        }
     }
 
     #endregion

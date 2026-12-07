@@ -42,6 +42,13 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
             errors.Add(e);
             Debug.LogWarning("Capshots mesh baking unavailable; using runtime geometry: " + e);
         }
+        try { BakeTextures(); }
+        catch (Exception e)
+        {
+            AssetDatabase.DeleteAsset("Assets/Resources/" + ProceduralAssets.Root + "Textures");
+            errors.Add(e);
+            Debug.LogWarning("Capshots texture baking unavailable; using runtime generation: " + e);
+        }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         if (strict && errors.Count > 0) throw new AggregateException(errors);
@@ -108,6 +115,25 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         Debug.Log("Capshots baked " + count + " meshes plus cosmetic print offsets.");
+    }
+
+    private static void BakeTextures()
+    {
+        string folder = "Assets/Resources/" + ProceduralAssets.Root + "Textures";
+        Directory.CreateDirectory(folder);
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        string path = folder + "/GlassCracks.asset";
+        Texture2D generated = ProceduralAssets.GenerateGlassCrackTexture();
+        generated.hideFlags = HideFlags.None;
+        Texture2D existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (existing == null) AssetDatabase.CreateAsset(generated, path);
+        else
+        {
+            EditorUtility.CopySerialized(generated, existing);
+            UnityEngine.Object.DestroyImmediate(generated);
+            EditorUtility.SetDirty(existing);
+        }
+        Debug.Log("Capshots baked glass crack texture.");
     }
 
     private static void WriteWave(AudioClip clip, string path)

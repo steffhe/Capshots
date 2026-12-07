@@ -27,7 +27,7 @@ public partial class Manager
         // Shot out: bots can walk (and path) through the gap now, like people
         if (state + 1 == OfficeGlass.Broken && OfficeGlass.Instance != null)
         {
-            BotNavigation.RemoveObstacle(OfficeGlass.Instance.ColliderOf(pane));
+            BotNavigation.RemoveObstacle(OfficeGlass.Instance.ColliderOf(pane), coalesceGlass: true);
         }
     }
 

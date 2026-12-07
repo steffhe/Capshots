@@ -36,6 +36,8 @@ public static class BotNavigation
     private static List<NavMeshBuildSource> builtSources;
     private static readonly HashSet<Component> removed = new HashSet<Component>();
     private static AsyncOperation updating;
+    private static float obstacleUpdateAt;
+    private const float GlassCoalesceSeconds = 0.10f;
 
     // Ready once the first build is done. An update afterwards doesn't stop bots using the mesh: the
     // tiles it rebuilds swap in when they're finished.
@@ -83,9 +85,13 @@ public static class BotNavigation
 
     // Something solid is gone (a glass pane shot out): the mesh is updated to walk through where it
     // was. Batched: Tick starts one update for everything removed since the last one.
-    public static void RemoveObstacle(Component solid)
+    public static void RemoveObstacle(Component solid, bool coalesceGlass = false)
     {
         if (builtSources == null || solid == null) return;
+        // First pane opens a bounded window for neighboring panes/pellets. It is not
+        // extended by later hits. Doors and other obstacles retain immediate scheduling.
+        if (removed.Count == 0) obstacleUpdateAt = Time.unscaledTime + (coalesceGlass ? GlassCoalesceSeconds : 0f);
+        if (!coalesceGlass) obstacleUpdateAt = Time.unscaledTime;
         removed.Add(solid);
     }
 
@@ -94,6 +100,7 @@ public static class BotNavigation
     public static void Tick()
     {
         if (removed.Count == 0 || !instance.valid || data == null) return;
+        if (Time.unscaledTime < obstacleUpdateAt) return;
         if ((building != null && !building.isDone) || (updating != null && !updating.isDone)) return;
         builtSources.RemoveAll(s => s.component != null && removed.Contains(s.component));
         removed.Clear();
@@ -137,6 +144,7 @@ public static class BotNavigation
         data = null;
         builtSources = null;
         removed.Clear();
+        obstacleUpdateAt = 0f;
     }
 
     // The spawn points' area, widened by a margin and cut down to the solid things actually there
