@@ -85,7 +85,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private PlasmaGrenade projectile;
     private PlasmaBlast blast;
     private RectTransform overlay;
-    private Text respawnLabel;
+    private Text respawnLabel, replayTimeLabel;
     private RectTransform progress, playhead, respawnFill;
     private ShotEffects replayImpacts;
     private float previousDrawTime;
@@ -595,7 +595,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color bandColor = new Color(0.025f, 0.045f, 0.075f, 0.88f);
         RectTransform top = Bar("Replay header", overlay, bandColor);
         Place(top, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -42f), Vector2.zero);
-        Color accent = final ? new Color(1f, 0.79f, 0.36f) : new Color(1f, 0.42f, 0.45f);
+        Color accent = final ? UITheme.Capshot : UITheme.Danger;
         Text title = UITheme.NewText("Replay title", top, 21, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(title, UITheme.FontRole.Display);
         title.text = final ? highlightLabel ?? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
@@ -607,6 +607,9 @@ internal sealed class KillReplayView : MonoBehaviour
         UITheme.SetFont(replay, UITheme.FontRole.Body);
         replay.text = "REPLAY";
         replay.rectTransform.offsetMax = new Vector2(-24f, 0f);
+        replay.rectTransform.offsetMin = new Vector2(0f, 0f);
+        replayTimeLabel = replay;
+        UITheme.SetFont(replayTimeLabel, UITheme.FontRole.Data);
 
         RectTransform footer = Bar("Replay footer", overlay, bandColor);
         Place(footer, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 54f));
@@ -617,7 +620,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
-        progress = Bar("Elapsed", track, new Color(0.42f, 0.76f, 1f));
+        progress = Bar("Elapsed", track, final ? UITheme.Capshot : UITheme.HudAccent);
         float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, KillReplayClip.LeadIn);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
@@ -867,6 +870,13 @@ internal sealed class KillReplayView : MonoBehaviour
         previousDrawTime = elapsed;
         float played = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, elapsed);
         progress.anchorMax = new Vector2(played, 1f);
+        if (replayTimeLabel != null)
+        {
+            bool slow = final && elapsed >= KillReplayClip.SlowMotionStart;
+            replayTimeLabel.color = slow ? UITheme.Capshot : UITheme.MutedText;
+            replayTimeLabel.text = (slow ? "SLOW MOTION" : "REPLAY") + "  /  "
+                + Mathf.Max(0f, elapsed - clip.StartTime).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
+        }
         Place(playhead, new Vector2(played, 0.5f), new Vector2(played, 0.5f),
             new Vector2(-5f, -5f), new Vector2(5f, 5f));
         float frame = Mathf.Clamp01(elapsed / KillReplayClip.LeadIn) * (KillReplayClip.FrameCount - 1);

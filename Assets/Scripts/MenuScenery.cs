@@ -40,6 +40,7 @@ public class MenuScenery : MonoBehaviour
     private Transform model;
     // The menu model's gun, what holds it (aimed at the cursor by the scene), and the model
     private GameObject heldGun;
+    private Gun heldForm;
     private Transform gunHolder, gunOwner;
     // Eases the camera between its drifting and still (inspecting) poses, so switching tabs doesn't jump
     private float inspectBlend;
@@ -132,18 +133,29 @@ public class MenuScenery : MonoBehaviour
 
     // Swaps the held gun for the starting gun (the same model a match would show), held still, with
     // hand-orbs and floating pieces in the logo's colour
-    private void HoldStartingGun()
+    private void HoldStartingGun() => ShowWeapon(-1);
+
+    // Pointer hover and controller focus are previews, not profile writes.
+    internal static void PreviewWeapon(int slot)
+    {
+        MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
+        if (scenery != null) scenery.ShowWeapon(slot);
+    }
+
+    private void ShowWeapon(int previewSlot)
     {
         if (gunHolder == null) return;
         GameObject prefab = Resources.Load<GameObject>("Player");
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return;
-        Gun gun = weapon.loadout[weapon.PreferredStartingSlot];
-        if (gun == null || gun.prefab == null) return;
+        int slot = previewSlot >= 0 && previewSlot < weapon.loadout.Length ? previewSlot : weapon.PreferredStartingSlot;
+        Gun gun = weapon.loadout[slot];
+        if (gun == null || gun.prefab == null || (heldGun != null && heldForm == gun)) return;
+        heldForm = gun;
 
         // Again after a change of starting gun: the old gun's hand-orbs and pieces go with it
-        foreach (DroneHands old in gunOwner.GetComponentsInChildren<DroneHands>(true)) Destroy(old.gameObject);
-        foreach (GunSatellites old in gunOwner.GetComponentsInChildren<GunSatellites>(true)) Destroy(old.gameObject);
+        foreach (DroneHands old in gunOwner.GetComponentsInChildren<DroneHands>(true)) { old.gameObject.SetActive(false); Destroy(old.gameObject); }
+        foreach (GunSatellites old in gunOwner.GetComponentsInChildren<GunSatellites>(true)) { old.gameObject.SetActive(false); Destroy(old.gameObject); }
 
         if (heldGun == null || heldGun.name != gun.prefab.name)
         {
@@ -155,6 +167,7 @@ public class MenuScenery : MonoBehaviour
                 model.transform.localPosition = heldGun.transform.localPosition;
                 model.transform.localRotation = heldGun.transform.localRotation;
                 model.transform.localScale = heldGun.transform.localScale;
+                heldGun.SetActive(false);
                 Destroy(heldGun);
             }
             heldGun = model;
