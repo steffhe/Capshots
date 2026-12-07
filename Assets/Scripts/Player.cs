@@ -1804,8 +1804,8 @@ public class Player : NetworkBehaviour, IDamageTarget
     private int WornHat()
     {
         if (manager != null && manager.IsGoldenCarrier(ActorId)) return Hats.GoldenCap;
-        if (IsLocal && !IsBot) return GameSettings.Hat;
-        return manager != null ? manager.GetPlayerHat(ActorId) : Hats.Cap;
+        int hat = IsLocal && !IsBot ? GameSettings.Hat : manager != null ? manager.GetPlayerHat(ActorId) : Hats.Cap;
+        return manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap ? Hats.Cap : hat;
     }
 
     // Swaps the hat when it changes: a new pick in the pause menu, or the host's list arriving after

@@ -18,6 +18,9 @@ public partial class Manager
     [Networked, Capacity(2)] private NetworkArray<int> HeistScores => default;
     private TickTimer goldenPointTimer;
     private TickTimer nextObjectiveSetup;
+    private const byte TakenObjective = 0, DroppedObjective = 1, ReturnedObjective = 2, CapturedObjective = 3;
+    private const int HeistCaptureXp = 100, HeistReturnXp = 25;
+    private int objectiveDefenseKiller = -1, objectiveDefenseVictim = -1;
     private readonly CapPickup[] objectivePickups = new CapPickup[2];
     private readonly PlayerCap[] objectiveCarriedViews = new PlayerCap[2];
     private readonly Text[] objectiveMarkers = new Text[3];
@@ -122,6 +125,7 @@ public partial class Manager
         ObjectivePositions.Set(i, player.transform.position);
         ObjectiveReturnTicks.Set(i, 0);
         if (IsGoldenCap) goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
+        RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
     internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground)
@@ -130,6 +134,11 @@ public partial class Manager
         for (int i = 0; i < ObjectiveCount; i++)
         {
             if (ObjectiveCarriers[i] != victim.PlayerId + 1) continue;
+            if (killer.IsRealPlayer && killer != victim && AreEnemies(killer.PlayerId, victim.PlayerId))
+            {
+                objectiveDefenseKiller = killer.PlayerId;
+                objectiveDefenseVictim = victim.PlayerId;
+            }
             Player snatcher = IsGoldenCap && weapon == SnatchWeaponName && killer.IsRealPlayer && killer != victim
                 ? ObjectivePlayer(killer.PlayerId + 1) : null;
             if (snatcher != null && !snatcher.IsProtected)
@@ -147,6 +156,7 @@ public partial class Manager
             ObjectivePositions.Set(i, hit.point + Vector3.up * 0.4f);
             ObjectiveReturnTicks.Set(i, Runner.Tick.Raw + Mathf.CeilToInt(CapObjectiveRules.ReturnSeconds / Runner.DeltaTime));
             goldenPointTimer = TickTimer.None;
+            RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
         }
     }
 
@@ -198,6 +208,7 @@ public partial class Manager
                         RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
+                        RPC_ObjectiveEvent(i, CapturedObjective, carrier.ActorId);
                         ReturnObjective(i);
                         ScoreCheck();
                     }
@@ -205,7 +216,12 @@ public partial class Manager
                 continue;
             }
             int deadline = ObjectiveReturnTicks[i];
-            if (deadline != 0 && Runner.Tick.Raw >= deadline) { ReturnObjective(i); continue; }
+            if (deadline != 0 && Runner.Tick.Raw >= deadline)
+            {
+                ReturnObjective(i);
+                RPC_ObjectiveEvent(i, ReturnedObjective, -1);
+                continue;
+            }
             Player best = null;
             float distance = float.MaxValue;
             foreach (Player p in Player.All)
@@ -223,9 +239,55 @@ public partial class Manager
                 }
             }
             if (best == null) continue;
-            if (IsCapHeist && GetTeam(best.ActorId) == i) ReturnObjective(i);
+            if (IsCapHeist && GetTeam(best.ActorId) == i)
+            {
+                ReturnObjective(i);
+                RPC_ObjectiveEvent(i, ReturnedObjective, best.ActorId);
+            }
             else TakeObjective(i, best);
         }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ObjectiveEvent(int index, byte action, int actor)
+    {
+        string name = actor >= 0 ? ChatUI.Escape(GetPlayerName(actor)) : "";
+        string objective = ObjectiveName(index);
+        string message = action == TakenObjective ? $"{name} TOOK THE {objective}"
+            : action == DroppedObjective ? $"{objective} DROPPED"
+            : action == CapturedObjective ? $"{name} CAPTURED THE {objective}"
+            : actor >= 0 ? $"{name} RETURNED THE {objective}" : $"{objective} RETURNED HOME";
+        FeedbackUI.AddKillFeedNote(message);
+        if (actor != LocalActor) return;
+        if (action == TakenObjective)
+        {
+            FeedbackUI.Pickup();
+            FeedbackUI.Objective(IsGoldenCap ? "GOLDEN CAP ACQUIRED" : "ENEMY CAP STOLEN", "", IsGoldenCap ? "STAY ALIVE TO SCORE" : "RETURN TO YOUR BASE", ObjectiveColor(index));
+        }
+        else if (IsCapHeist && action == ReturnedObjective)
+        {
+            AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent);
+        }
+        else if (action == CapturedObjective)
+        {
+            AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP CAPTURED", "+1", $"TEAM SCORE  ·  +{HeistCaptureXp} XP", UITheme.HudAccent);
+        }
+    }
+
+    private bool ConsumeObjectiveDefense(int killer, int victim)
+    {
+        bool stoppedCarrier = objectiveDefenseKiller == killer && objectiveDefenseVictim == victim;
+        if (stoppedCarrier) objectiveDefenseKiller = objectiveDefenseVictim = -1;
+        if (!IsDomination) return stoppedCarrier;
+        int team = GetTeam(killer);
+        if (team < 0) return stoppedCarrier;
+        foreach (Player p in Player.All)
+            if (p != null && p.ActorId == killer && !p.IsDead)
+                for (int i = 0; i < points.Count; i++)
+                    if (PointOwner(i) == team && OnPoint(i, p.transform.position)) return true;
+        return stoppedCarrier;
     }
 
     // Bots use the same objectives as players, rather than a separate scoring system.
@@ -235,7 +297,26 @@ public partial class Manager
         if (!IsObjectiveCapMode || !CapObjectivesReady || player == null || State != GameState.Playing) return false;
         if (IsGoldenCap)
         {
-            if (IsGoldenCarrier(player.ActorId)) return false;
+            if (IsGoldenCarrier(player.ActorId))
+            {
+                Player nearest = null;
+                float distance = float.MaxValue;
+                foreach (Player enemy in Player.All)
+                {
+                    if (enemy == null || enemy == player || enemy.IsDead) continue;
+                    float d = (enemy.transform.position - player.transform.position).sqrMagnitude;
+                    if (d < distance) { nearest = enemy; distance = d; }
+                }
+                if (nearest == null || spawnPoints == null) return false;
+                float best = float.MinValue;
+                foreach (Transform spawn in spawnPoints)
+                {
+                    if (spawn == null) continue;
+                    float score = (spawn.position - nearest.transform.position).sqrMagnitude - 0.4f * (spawn.position - player.transform.position).sqrMagnitude;
+                    if (score > best) { best = score; goal = spawn.position; }
+                }
+                return best > float.MinValue;
+            }
             goal = ObjectiveAt(0);
             return true;
         }
@@ -244,6 +325,11 @@ public partial class Manager
         if (ObjectiveCarriers[1 - team] == player.ActorId + 1)
             goal = ObjectiveHome(team) ? ObjectiveHomes[team] : ObjectiveAt(team);
         else if (!ObjectiveHome(team)) goal = ObjectiveAt(team);
+        else if (ObjectiveCarriers[1 - team] != 0)
+        {
+            Player carrier = ObjectivePlayer(ObjectiveCarriers[1 - team]);
+            goal = carrier != null ? Vector3.Lerp(carrier.transform.position, ObjectiveHomes[team], 0.35f) : ObjectiveAt(1 - team);
+        }
         else goal = ObjectiveAt(1 - team);
         return true;
     }
@@ -256,6 +342,13 @@ public partial class Manager
         if (!IsObjectiveCapMode || Object == null || !Object.IsValid || !CapObjectivesReady) return;
         for (int i = 0; i < ObjectiveCount; i++)
         {
+            if (objectiveReplayActive)
+            {
+                if (objectivePickups[i] != null) objectivePickups[i].gameObject.SetActive(false);
+                if (objectiveCarriedViews[i] != null) objectiveCarriedViews[i].gameObject.SetActive(false);
+                continue;
+            }
+            if (objectivePickups[i] != null) objectivePickups[i].gameObject.SetActive(true);
             bool carried = ObjectiveCarriers[i] != 0;
             Color color = ObjectiveColor(i);
             if (carried)
@@ -291,7 +384,7 @@ public partial class Manager
                 if (objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
                 {
                     if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
-                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, at);
+                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, at, stationary: true);
                     objectivePickups[i].transform.SetParent(transform, true);
                     objectiveViewPositions[i] = at;
                     objectiveViewColors[i] = color;
@@ -344,7 +437,7 @@ public partial class Manager
             if (v.z <= 0f || Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y)
                 pos *= Mathf.Min(half.x / Mathf.Max(0.001f, Mathf.Abs(pos.x)), half.y / Mathf.Max(0.001f, Mathf.Abs(pos.y)));
             text.rectTransform.anchoredPosition = pos;
-            string label = baseMarker ? "RETURN TO BASE" : ObjectiveName(i) + (ObjectiveCarriers[i] != 0 ? " · CARRIED" : ObjectiveHome(i) ? "" : " · DROPPED");
+            string label = baseMarker ? "RETURN TO BASE" : ObjectiveName(i) + (ObjectiveCarriers[i] != 0 ? " · CARRIED" : ObjectiveHome(i) ? "" : " · DROPPED " + Mathf.Max(0, Mathf.CeilToInt((ObjectiveReturnTicks[i] - Runner.Tick.Raw) * Runner.DeltaTime)) + "s");
             text.text = label + "\n" + Mathf.RoundToInt(Vector3.Distance(local.transform.position, at)) + " m";
         }
     }

@@ -51,11 +51,12 @@ public partial class Manager
     private void ConsiderBestPlay(KillReplayClip clip, int multiKill, int endedStreak, bool headshot, bool snatch)
     {
         if (clip == null || clip.Killer == clip.Victim || clip.Killer < 0) return;
-        int score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch);
+        bool defense = ConsumeObjectiveDefense(clip.Killer, clip.Victim);
+        int score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch, defense);
         if (!HighlightRules.Prefer(score, bestPlayScore)) return;
         bestPlay = clip;
         bestPlayScore = score;
-        bestPlayReason = HighlightRules.Reason(multiKill, endedStreak, headshot, snatch);
+        bestPlayReason = HighlightRules.Reason(multiKill, endedStreak, headshot, snatch, defense);
     }
 
     private static string BestPlayLabel(int reason)
@@ -66,6 +67,7 @@ public partial class Manager
             case 2: return "PLAY OF THE GAME  /  SNATCH";
             case 3: return "PLAY OF THE GAME  /  SHUTDOWN";
             case 4: return "PLAY OF THE GAME  /  CAPSHOT";
+            case 5: return "PLAY OF THE GAME  /  OBJECTIVE DEFENSE";
             default: return "PLAY OF THE GAME";
         }
     }

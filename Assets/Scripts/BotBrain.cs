@@ -245,6 +245,11 @@ public partial class BotBrain : MonoBehaviour
             else
             {
                 moveDirection = CombatMovement(now, targetDistance, gun, target.transform.position);
+                if (manager.IsGoldenCarrier(player.ActorId))
+                {
+                    Vector3 escape = Flat(position - target.transform.position);
+                    if (CanStep(feet, escape)) moveDirection = escape;
+                }
                 if (manager.IsCapGrab && manager.NearestCap(feet, 7f, out Vector3 cap, player.ActorId) && CanWalkStraight(feet, cap))
                 {
                     // A dropped cap within a few steps, with nothing in the way: onto it, still fighting

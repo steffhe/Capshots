@@ -80,7 +80,7 @@ public class CapPickup : MonoBehaviour
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
     // the ground starts when it lands)
-    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom)
+    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom, bool stationary = false)
     {
         GameObject root = new GameObject("Cap Pickup " + id);
         root.transform.position = position;
@@ -90,7 +90,8 @@ public class CapPickup : MonoBehaviour
         pickup.BasePosition = position;
         pickup.color = color;
         pickup.Build(hat, mine);
-        pickup.Launch(flyFrom, lifetime);
+        if (stationary) pickup.PlaceOnGround(lifetime);
+        else pickup.Launch(flyFrom, lifetime);
         return pickup;
     }
 
@@ -168,6 +169,20 @@ public class CapPickup : MonoBehaviour
         block.SetColor("_EmissionColor", Color.black);
         r.SetPropertyBlock(block);
         return r;
+    }
+
+    private void PlaceOnGround(float lifetime)
+    {
+        this.lifetime = lifetime;
+        flying = false;
+        launchedAt = Time.time - FlightTime;
+        landsAt = Time.time;
+        expiresAt = landsAt + lifetime;
+        pivot.localPosition = Vector3.up * FloatHeight;
+        pivot.localRotation = Quaternion.identity;
+        pivot.localScale = Vector3.one * 0.7f;
+        ring.enabled = pool.enabled = true;
+        beam.SetVisible(true);
     }
 
     private void Launch(Vector3 from, float lifetime)
