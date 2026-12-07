@@ -13,7 +13,7 @@ public partial class Manager
         public int Actor, Killer, Tick;
         public KillReplayClip.History History;
         public KillReplayClip.Pose Pose;
-        public bool Headshot;
+        public bool Headshot, GoldenCap;
         public Vector3 Push;
     }
     private readonly List<ReplayDeath> replayDeaths = new List<ReplayDeath>();
@@ -22,11 +22,11 @@ public partial class Manager
     // How far from a drone's position a hit still counts as on it
     private const float ReplayHitRadius = 1.6f;
 
-    internal void RememberReplayDeath(int actor, int killer, int tick, KillReplayClip.History history, KillReplayClip.Pose pose, bool headshot, Vector3 push)
+    internal void RememberReplayDeath(int actor, int killer, int tick, KillReplayClip.History history, KillReplayClip.Pose pose, bool headshot, Vector3 push, bool goldenCap = false)
     {
         replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.WindowTicks || d.Actor == actor);
         if (killer < 0 || killer == actor) return;
-        replayDeaths.Add(new ReplayDeath { Actor = actor, Killer = killer, Tick = tick, History = history, Pose = pose, Headshot = headshot, Push = push });
+        replayDeaths.Add(new ReplayDeath { Actor = actor, Killer = killer, Tick = tick, History = history, Pose = pose, Headshot = headshot, GoldenCap = goldenCap, Push = push });
     }
 
     // Host only: up to KillReplayClip.MaxExtras other drones in the clip: those the same killer killed
@@ -39,7 +39,7 @@ public partial class Manager
         foreach (ReplayDeath d in replayDeaths)
         {
             if (d.Killer != clip.Killer || d.Tick < tick - KillReplayClip.WindowTicks || d.Tick > tick || replayExtras.Contains(d.Actor)) continue;
-            if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, d.Tick, d.Headshot, d.Push)) return;
+            if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, d.Tick, d.Headshot, d.Push, d.GoldenCap)) return;
             replayExtras.Add(d.Actor);
         }
 
@@ -53,7 +53,7 @@ public partial class Manager
                 bool killed = p.IsDead && p.ReplayKillerActor == clip.Killer;
                 if (killedOnly ? !killed : !killed && !HitInReplay(p)) continue;
                 int death = p.IsDead ? p.ReplayDeathTick : -1;
-                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, death, p.IsDead && p.ReplayDeathHeadshot, p.IsDead ? p.ReplayDeathPush : Vector3.zero)) return;
+                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, death, p.IsDead && p.ReplayDeathHeadshot, p.IsDead ? p.ReplayDeathPush : Vector3.zero, IsGoldenCarrier(p.ActorId))) return;
                 replayExtras.Add(p.ActorId);
             }
         }
@@ -277,7 +277,7 @@ public partial class Manager
         int killerTeam = GetTeam(clip.Killer);
         Color killerColor = killerTeam >= 0 ? TeamColors[killerTeam] : PlayerCap.ColorFor(clip.Killer);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
-            killerColor, color, team >= 0, GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
+            killerColor, color, team >= 0, clip.GoldenVictim ? Hats.GoldenCap : IsGoldenCap && GetPlayerHat(clip.Victim) == Hats.GoldenCap ? Hats.Cap : GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
             final ? null : (System.Func<float>)DeathReplayRespawnSeconds, InRange ? 0.75f : respawnTime,
             final && FinalIsBestPlay ? BestPlayLabel(FinalBestPlayReason) : null);
     }

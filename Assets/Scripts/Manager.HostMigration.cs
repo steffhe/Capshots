@@ -28,6 +28,8 @@ public partial class Manager
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
         public int[] heistScore;
+        public Vector3[] capDrops;
+        public float[] capDropSeconds;
         // Score each team kept from players moved to even the teams (Manager.Teams.cs)
         public int[] teamScoreAdjust;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
@@ -101,6 +103,19 @@ public partial class Manager
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
+        if (IsObjectiveCapMode && CapObjectivesReady)
+        {
+            carry.capDrops = new Vector3[ObjectiveCount];
+            carry.capDropSeconds = new float[ObjectiveCount];
+            for (int i=0;i<ObjectiveCount;i++)
+            {
+                // Old actor IDs cannot be trusted after reconnect. Preserve possession as a dropped cap.
+                carry.capDrops[i]=ObjectiveAt(i);
+                carry.capDropSeconds[i]=ObjectiveCarriers[i]!=0 ? CapObjectiveRules.ReturnSeconds :
+                    Mathf.Max(0f,(ObjectiveReturnTicks[i]-Runner.Tick.Raw)*Runner.DeltaTime);
+                if (ObjectiveCarriers[i]!=0) carry.capDrops[i] -= Vector3.up*.6f;
+            }
+        }
         SaveCoop(carry);
     }
 
@@ -137,6 +152,8 @@ public partial class Manager
             State = GameState.Playing;
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
+            migratedCapDrops=from.capDrops;
+            migratedCapSeconds=from.capDropSeconds;
             if (IsCapHeist && from.heistScore != null && from.heistScore.Length == 2)
                 for (int i = 0; i < 2; i++) HeistScores.Set(i, from.heistScore[i]);
             if (from.teamScoreAdjust != null && from.teamScoreAdjust.Length == 2)

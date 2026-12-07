@@ -1649,6 +1649,8 @@ public class Player : NetworkBehaviour, IDamageTarget
                 grenade.CopyStickInterval(death.replay, DeathTick);
             }
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
+            // Ownership changes in FinishDeath; capture the worn objective at the lethal tick.
+            if (manager.IsGoldenCarrier(ActorId)) death.replay.DeathFlags |= KillReplayClip.GoldenVictimFlag;
             if (snatched) death.replay.DeathFlags |= KillReplayClip.SnatchFlag;
             if (shoved) death.replay.DeathFlags |= KillReplayClip.ShoveFlag;
             if ((snatched || shoved) && manager.GunGameUnarmed(shooterActor)) death.replay.DeathFlags |= KillReplayClip.UnarmedFlag;
@@ -1687,6 +1689,8 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager != null)
         {
             Vector3 ground = GroundPosition();
+            bool goldenVictim = manager.IsGoldenCarrier(ActorId);
+            int hatAtDeath = WornHat();
             manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground);
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
@@ -1695,18 +1699,19 @@ public class Player : NetworkBehaviour, IDamageTarget
             death.replay?.SetLaunchPose(transform.position, transform.eulerAngles.y, launchSeed);
             // A snatched cap goes to the snatcher's hand: it leaves the body as the hand reaches it
             bool snatched = death.weaponName == Manager.SnatchWeaponName;
-            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops, snatched && !capDrops);
+            manager.SpawnRagdoll(transform.position, transform.rotation, Velocity, death.direction.normalized, death.offset, death.knockback, death.headshot, ActorId, launchSeed, capDrops || (goldenVictim && !snatched), snatched && !capDrops, hatAtDeath);
             int droppedCap = 0;
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap);
                 death.replay?.SetCapLanding(landing);
             }
+            if (goldenVictim && manager.TryGoldenReplayDrop(out Vector3 goldenLanding)) death.replay?.SetCapLanding(goldenLanding);
             // Capture after the killing tick so a trade includes the victim’s return shot.
             death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
             // Other drones the killer hit or killed just before, then this one for later replays
             if (death.replay != null) manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
-            manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush);
+            manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }

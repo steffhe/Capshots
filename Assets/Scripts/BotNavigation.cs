@@ -233,6 +233,15 @@ public static class BotNavigation
         return true;
     }
 
+    // Both inputs are already snapped to the intended decks. Do not re-snap to another floor.
+    public static bool ConnectedOnMesh(Vector3 a, Vector3 b, NavMeshPath path)
+    {
+        if (!Ready) return false;
+        var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
+        return NavMesh.CalculatePath(a, b, filter, path) && path.status == NavMeshPathStatus.PathComplete &&
+            path.corners.Length > 0 && (path.corners[path.corners.Length - 1] - b).sqrMagnitude < 0.36f;
+    }
+
     // Whether a bot can walk straight from one point to another without leaving the walkable area
     // (used to check a sidestep doesn't go off a ledge). True when there's no navigation mesh yet.
     public static bool CanWalkStraight(Vector3 from, Vector3 to)

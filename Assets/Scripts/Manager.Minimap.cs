@@ -91,9 +91,9 @@ public partial class Manager
         {
             for (int i = 0; i < ObjectiveCount; i++)
                 PlaceMinimapDot(used++, ObjectiveAt(i) - origin, yaw, half, ObjectiveColor(i), true, IsGoldenCap ? "G" : TeamNames[i].Substring(0, 1));
-            int team = GetTeam(LocalActor);
-            if (IsCapHeist && team >= 0 && team <= 1 && ObjectiveCarriers[1 - team] == LocalActor + 1)
-                PlaceMinimapDot(used++, ObjectiveHomes[team] - origin, yaw, half, ObjectiveColor(team), true, "H");
+            if (IsCapHeist)
+                for (int i = 0; i < 2; i++)
+                    if (!ObjectiveHome(i)) PlaceMinimapDot(used++, ObjectiveHomes[i] - origin, yaw, half, ObjectiveColor(i), true, "H");
         }
         if (IsCapGrab)
         {

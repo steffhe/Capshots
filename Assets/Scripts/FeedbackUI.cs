@@ -127,7 +127,7 @@ public class FeedbackUI : MonoBehaviour
     // Objective feedback ("CAP COLLECTED +1") under the elimination card
     private RectTransform objectiveCard;
     private CanvasGroup objectiveGroup;
-    private Image objectiveAccent;
+    private Image objectiveAccent, objectiveIcon;
     private Text objectiveTitle, objectiveValue, objectiveDetail;
     private float objectiveTime = -1f;
     private const float ObjectiveHold = 1.6f;
@@ -265,6 +265,9 @@ public class FeedbackUI : MonoBehaviour
         UITheme.Place(objectiveCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceSecondRow), new Vector2(220f, 86f));
         objectiveCard.pivot = new Vector2(0.5f, 1f);
         objectiveAccent = objectiveCard.Find("Accent").GetComponent<Image>();
+        objectiveIcon = UITheme.NewImage("Objective icon", objectiveCard, UITheme.HudAccent, 0f);
+        objectiveIcon.preserveAspect = true;
+        objectiveIcon.gameObject.SetActive(false);
         objectiveGroup = objectiveCard.gameObject.AddComponent<CanvasGroup>();
         objectiveGroup.interactable = objectiveGroup.blocksRaycasts = false;
         objectiveTitle = CardText("Title", objectiveCard, 14, UITheme.HudAccent, 10f, 20f, true);
@@ -660,7 +663,7 @@ public class FeedbackUI : MonoBehaviour
 
     // Objective feedback under the elimination card, such as "CAP COLLECTED" over "+1" over "TEAM
     // SCORE". 'color' is the title and accent: blue for scoring, muted for a denial.
-    public static void Objective(string title, string value, string detail, Color color)
+    public static void Objective(string title, string value, string detail, Color color, Sprite icon = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -670,7 +673,23 @@ public class FeedbackUI : MonoBehaviour
         ui.objectiveValue.text = value ?? "";
         ui.objectiveDetail.text = detail ?? "";
         float width = Mathf.Max(ui.objectiveTitle.preferredWidth, ui.objectiveValue.preferredWidth, ui.objectiveDetail.preferredWidth) + 48f;
-        ui.objectiveCard.sizeDelta = new Vector2(Mathf.Max(200f, width), 86f);
+        bool hasIcon = icon != null;
+        bool hasValue = !string.IsNullOrEmpty(value);
+        ui.objectiveIcon.sprite = icon;
+        ui.objectiveIcon.color = color;
+        ui.objectiveIcon.gameObject.SetActive(hasIcon);
+        UITheme.Place(ui.objectiveIcon.rectTransform, new Vector2(0f,.5f), new Vector2(14f,0f), new Vector2(32f,32f));
+        ui.objectiveValue.gameObject.SetActive(hasValue);
+        // Icon callouts use the same typography/accent and a compact two-row layout if there is no score.
+        UITheme.Row(ui.objectiveTitle.rectTransform, hasValue ? 10f : 8f, 20f);
+        UITheme.Row(ui.objectiveDetail.rectTransform, hasValue ? 62f : 31f, 18f);
+        foreach (Text label in new[] { ui.objectiveTitle, ui.objectiveValue, ui.objectiveDetail })
+        {
+            RectTransform rect = label.rectTransform;
+            rect.offsetMin = new Vector2(hasIcon ? 56f : 16f, rect.offsetMin.y);
+            rect.offsetMax = new Vector2(-16f, rect.offsetMax.y);
+        }
+        ui.objectiveCard.sizeDelta = new Vector2(Mathf.Max(200f, width + (hasIcon ? 40f : 0f)), hasValue ? 86f : 58f);
         ui.objectiveTime = 0f;
         ui.objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
         ui.objectiveGroup.alpha = 0f;

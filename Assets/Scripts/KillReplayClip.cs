@@ -49,6 +49,7 @@ internal sealed class KillReplayClip
     internal int ExtraActor(int extra) => (int)Frames[ExtraOffset(extra)].x;
     internal int ExtraDeathTick(int extra) => (int)Frames[ExtraOffset(extra)].y;
     internal bool ExtraHeadshot(int extra) => ((int)Frames[ExtraOffset(extra)].z & 1) != 0;
+    internal bool ExtraGoldenCap(int extra) => ((int)Frames[ExtraOffset(extra)].z & 2) != 0;
     internal Vector3 ExtraPush(int extra) => Frames[ExtraOffset(extra) + 1];
     internal Vector3 ExtraPosition(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + frame];
     internal float ExtraYaw(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + FrameCount + frame / 3][frame % 3];
@@ -57,13 +58,13 @@ internal sealed class KillReplayClip
 
     // Host, after CaptureShots: another drone in the clip, sampled at the clip's frames. deathTick is
     // the tick it died (or -1 if it lived), push its death impulse.
-    internal bool AddExtra(int actor, History history, Pose now, int killTick, int deathTick, bool headshot, Vector3 push)
+    internal bool AddExtra(int actor, History history, Pose now, int killTick, int deathTick, bool headshot, Vector3 push, bool goldenCap = false)
     {
         int count = ExtraCount;
         if (count >= MaxExtras || history == null) return false;
         int windowStart = killTick - WindowTicks;
         var data = new Vector3[ExtraLength];
-        data[0] = new Vector3(actor, deathTick >= 0 ? Mathf.Clamp(deathTick - windowStart, 0, WindowTicks) : -1, headshot ? 1 : 0);
+        data[0] = new Vector3(actor, deathTick >= 0 ? Mathf.Clamp(deathTick - windowStart, 0, WindowTicks) : -1, (headshot ? 1 : 0) | (goldenCap ? 2 : 0));
         data[1] = push;
         for (int i = 0; i < FrameCount; i++)
         {
@@ -133,7 +134,8 @@ internal sealed class KillReplayClip
     public bool CapDrops => (DeathFlags & 2) != 0;
     // A grab kill (Weapon.Snatch): no shot, the free hand takes the cap (snatch) or shoves. Unarmed: the
     // killer was on Gun Game's gunless last step, so the replay hides the gun.
-    public const int SnatchFlag = 4, ShoveFlag = 8, UnarmedFlag = 16;
+    public const int SnatchFlag = 4, ShoveFlag = 8, UnarmedFlag = 16, GoldenVictimFlag = 32;
+    public bool GoldenVictim => (DeathFlags & GoldenVictimFlag) != 0;
     public bool Snatched => (DeathFlags & SnatchFlag) != 0;
     public bool Shoved => (DeathFlags & ShoveFlag) != 0;
     public bool Grabbed => (DeathFlags & (SnatchFlag | ShoveFlag)) != 0;

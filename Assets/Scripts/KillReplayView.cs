@@ -329,6 +329,8 @@ internal sealed class KillReplayView : MonoBehaviour
             bool teams = false;
             int hat = Hats.Cap, face = 0;
             if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
+            if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
+            else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
             var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor) };
             extra.Gun = CreateMount(extra.Root, 0, color);
             extra.Gun.Mount.localPosition = victimMountPosition;
@@ -1040,11 +1042,11 @@ internal sealed class KillReplayView : MonoBehaviour
         Color capColor = PlayerCap.ColorFor(clip.Victim);
         ragdoll.Dress(capColor, teamMode);
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
-            clip.Headshot, capColor, clip.CapDrops || clip.Snatched ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
+            clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
             replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, capColor, float.PositiveInfinity,
-                false, position + Vector3.up * Player.HeadHeight);
+                false, position + Vector3.up * Player.HeadHeight, stationary: clip.GoldenVictim);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
         }

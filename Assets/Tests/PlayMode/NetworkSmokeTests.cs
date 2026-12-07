@@ -55,6 +55,25 @@ public class NetworkSmokeTests
     }
 
     [UnityTest]
+    public IEnumerator CapHeist_OfficeBasesAreOnPlayableDeck()
+    {
+        var properties=FreeForAll(1);
+        properties["mode"]=8;
+        properties["killcount"]=3;
+        properties["mapname"]="Office";
+        yield return StartPractice(properties,"Office");
+        yield return WaitForPlaying();
+        yield return Wait(() => (bool)(NetworkBool)Get(Manager,"CapObjectivesReady"),20f,"Office cap objectives");
+        var homes=(NetworkArray<Vector3>)Get(Manager,"ObjectiveHomes");
+        Assert.Less(Mathf.Abs(homes[0].y-.4f),.8f,"base A stays on Office playable floor");
+        Assert.Less(Mathf.Abs(homes[1].y-.4f),.8f,"base B stays on Office playable floor");
+        Assert.Greater(Vector3.Distance(homes[0],homes[1]),6f);
+        var path=new UnityEngine.AI.NavMeshPath();
+        var nav=Type.GetType("BotNavigation, Assembly-CSharp",true);
+        Assert.IsTrue((bool)nav.GetMethod("ConnectedOnMesh",Any).Invoke(null,new object[]{homes[0]-Vector3.up*.4f,homes[1]-Vector3.up*.4f,path}),"complete path between Office bases");
+    }
+
+    [UnityTest]
     public IEnumerator HostMigration_RebuildsScoresBotsAndClock()
     {
         Dictionary<string, object> properties = FreeForAll(2);

@@ -53,7 +53,7 @@ public partial class Manager
         }
 
         // Outbreak builds its own navigation mesh (Manager.Coop)
-        if (wanted > 0 && !InRange && !IsCoop) BotNavigation.Build(spawnPoints);
+        if ((wanted > 0 || IsObjectiveCapMode) && !InRange && !IsCoop) BotNavigation.Build(spawnPoints);
     }
 
     private bool AddBot()
