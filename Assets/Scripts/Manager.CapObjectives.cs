@@ -493,10 +493,10 @@ public partial class Manager
             if (IsCapHeist)
             {
                 if (heistBases[i] == null) heistBases[i] = HeistBaseView.Create(transform, ObjectiveHomes[i] - Vector3.up * 0.4f, TeamColors[i]);
-                heistBases[i].gameObject.SetActive(!objectiveReplayActive);
+                heistBases[i].gameObject.SetActive(!objectiveReplayActive && replayView == null);
                 heistBases[i].Show(TeamColors[i], ObjectiveHome(i), HeistScores[i]);
             }
-            if (objectiveReplayActive)
+            if (objectiveReplayActive || replayView != null)
             {
                 if (objectivePickups[i] != null) objectivePickups[i].gameObject.SetActive(false);
                 if (objectiveCarriedViews[i] != null) objectiveCarriedViews[i].gameObject.SetActive(false);
@@ -620,9 +620,8 @@ public partial class Manager
 
     private void UpdateCapObjectiveMarkers()
     {
-        if (Hud == null || !Hud.activeInHierarchy || objectiveReplayActive) return;
         Player local = Player.Local;
-        if (local == null || local.normalCam == null || local.IsDead)
+        if (Hud == null || !Hud.activeInHierarchy || objectiveReplayActive || replayView != null || local == null || local.normalCam == null || local.IsDead)
         {
             if (objectiveHudLayer != null) objectiveHudLayer.gameObject.SetActive(false);
             foreach (Text label in capScoreLabels) if (label != null) label.transform.parent.gameObject.SetActive(false);
