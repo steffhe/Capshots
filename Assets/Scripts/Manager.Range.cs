@@ -13,6 +13,8 @@ public partial class Manager
     public const string RangeScenePath = "Assets/Scenes/Shooting Range.unity";
 
     private Transform lane, shooterSpawn, targetSpawn;
+    private readonly Dictionary<(Color color, bool lit), List<MeshFilter>> rangeDetailGroups = new();
+    private readonly List<Mesh> rangeDetailMeshes = new();
     private Text rangeTitle, rangeHint, backstopSign;
     // The coaching hint's dark plate, sized to the hint
     private Image rangeHintPlate;
@@ -59,6 +61,25 @@ public partial class Manager
             LaneBlock("Firing line guide", new Vector3(side * 4.7f, 0.012f, 9), new Vector3(0.05f, 0.012f, 18), chalk);
         }
         LaneBlock("Firing line", new Vector3(0, 0.012f, 0), new Vector3(9.45f, 0.012f, 0.14f), amber);
+        Color cyan = new Color(0.44f, 0.80f, 1f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float z = 1.5f + i * 5f;
+                LaneBlock("Equipment panel", new Vector3(side * 5.71f, 2.45f, z), new Vector3(0.06f, 1.1f, 1.8f), steel);
+                LaneBlock("Equipment plate", new Vector3(side * 5.66f, 2.45f, z), new Vector3(0.03f, 0.82f, 1.5f), enamel);
+                for (int row = 0; row < 3; row++)
+                    LaneBlock("Panel vent", new Vector3(side * 5.63f, 2.22f + row * 0.13f, z - 0.18f), new Vector3(0.02f, 0.035f, 0.85f), steel);
+                LaneBlock("Panel status", new Vector3(side * 5.62f, 2.7f, z + 0.48f), new Vector3(0.02f, 0.09f, 0.12f), cyan, lit: true);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Transform stripe = LaneBlock("Firing line chevron", new Vector3(side * (3.3f + i * 0.32f), 0.022f, -0.38f), new Vector3(0.11f, 0.012f, 0.5f), cyan);
+                stripe.localRotation = Quaternion.Euler(0f, side * 35f, 0f);
+            }
+        }
+        LaneSign("Laboratory ID", new Vector3(0, 5.55f, 21.39f), new Vector2(820, 80), 0.008f, 52).text = "CAPSHOTS  /  WEAPON SYSTEMS LAB";
 
         BuildStationCeiling(steel);
 
@@ -83,6 +104,7 @@ public partial class Manager
         LaneBlock("Scoreboard trim", new Vector3(0, 4.02f, 21.44f), new Vector3(9.4f, 0.065f, 0.1f), amber, lit: true);
         backstopSign = LaneSign("Lane scoreboard", new Vector3(0, 4.85f, 21.4f), new Vector2(820, 130), 0.011f, 64);
 
+        BatchRangeDetails();
         shooterSpawn = new GameObject("Firing line").transform;
         shooterSpawn.SetParent(lane, false);
         shooterSpawn.localPosition = Vector3.up;
@@ -163,7 +185,57 @@ public partial class Manager
         tint.SetColor("_BaseColor", color);
         if (lit) tint.SetColor("_EmissionColor", color * 1.4f);
         renderer.SetPropertyBlock(tint);
+        if (!solid)
+        {
+            var key = (color, lit);
+            if (!rangeDetailGroups.TryGetValue(key, out var group)) rangeDetailGroups[key] = group = new List<MeshFilter>();
+            group.Add(block.GetComponent<MeshFilter>());
+        }
         return block.transform;
+    }
+
+    // Merge non-solid lane decorations by tint and emission after their final rotations are set.
+    private void BatchRangeDetails()
+    {
+        foreach (var entry in rangeDetailGroups)
+        {
+            if (entry.Value.Count < 2) continue;
+            var combined = new CombineInstance[entry.Value.Count];
+            Material material = entry.Value[0].GetComponent<Renderer>().sharedMaterial;
+            for (int i=0;i<combined.Length;i++)
+            {
+                MeshFilter source = entry.Value[i];
+                combined[i] = new CombineInstance { mesh = source.sharedMesh, transform = lane.worldToLocalMatrix * source.transform.localToWorldMatrix };
+            }
+            var mesh = new Mesh { name = "Range decoration batch" };
+            mesh.CombineMeshes(combined, true, true);
+            mesh.RecalculateBounds();
+            var go = new GameObject("Range decoration batch", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(lane, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var tint = new MaterialPropertyBlock();
+            tint.SetColor("_BaseColor", entry.Key.color);
+            if (entry.Key.lit) tint.SetColor("_EmissionColor", entry.Key.color * 1.4f);
+            renderer.SetPropertyBlock(tint);
+            rangeDetailMeshes.Add(mesh);
+            mesh.UploadMeshData(true);
+            foreach (MeshFilter source in entry.Value)
+            {
+                source.gameObject.SetActive(false);
+                Destroy(source.gameObject);
+            }
+        }
+        rangeDetailGroups.Clear();
+    }
+
+    private void ReleaseRangeDetails()
+    {
+        foreach (Mesh mesh in rangeDetailMeshes) if (mesh != null) Destroy(mesh);
+        rangeDetailMeshes.Clear();
+        rangeDetailGroups.Clear();
     }
 
     private Transform RangeSpawn(bool bot)

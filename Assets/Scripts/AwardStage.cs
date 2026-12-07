@@ -56,6 +56,7 @@ public class AwardStage : MonoBehaviour
         // Feet to the top of its hat at scale 1, measured once it's dressed
         public float top = DroneTop;
         public float shownAt = -1f;
+        public bool winner;
     }
 
     private readonly List<Drone> drones = new List<Drone>();
@@ -395,7 +396,7 @@ public class AwardStage : MonoBehaviour
 
     private Drone BuildDrone(Entry entry, int index)
     {
-        Drone drone = new Drone { phase = index * 1.7f };
+        Drone drone = new Drone { phase = index * 1.7f, winner = entry.won };
         if (entry.mine) myDrone = drone;
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
@@ -707,7 +708,17 @@ public class AwardStage : MonoBehaviour
             }
             drone.root.position = drone.home + Vector3.up * (bob + drop + jump);
             float turn = Mathf.Sin((time + drone.phase) * 0.7f) * 8f;
-            drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, Mathf.Sin((time + drone.phase) * 1.3f) * 2f);
+            float bank = Mathf.Sin((time + drone.phase) * 1.3f) * 2f;
+            if (drone.winner && drone != myDrone && !GameSettings.ReducedMotion)
+            {
+                float celebration = Mathf.Clamp01((age - PopTime) / 0.95f);
+                float flourish = Mathf.Sin(celebration * Mathf.PI);
+                drone.root.position += Vector3.up * (0.22f * flourish);
+                float side = Mathf.Sin(drone.phase + 0.7f) >= 0f ? 1f : -1f;
+                turn += side * 22f * flourish;
+                bank -= side * 12f * flourish;
+            }
+            drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
         }
     }
 

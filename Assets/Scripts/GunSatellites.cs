@@ -122,6 +122,13 @@ public class GunSatellites : MonoBehaviour
         nextDemoAt = demoShotsLeft > 0 ? now + Mathf.Max(displayForm.fireRate, 0.07f) : now + Random.Range(3.5f, 5.5f);
     }
 
+    internal void PlayPreviewBurst()
+    {
+        if (displayForm == null || weapon != null) return;
+        demoShotsLeft = 0;
+        nextDemoAt = Time.time;
+    }
+
     // A display gun fired: the pieces react as to a real shot
     public void PretendShot()
     {

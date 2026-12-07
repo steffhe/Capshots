@@ -99,6 +99,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         DestroyEndVolume();
         BotNavigation.Clear();
         DestroyDominationPoints();
+        ReleaseRangeDetails();
     }
 
     private void Start()

@@ -40,6 +40,20 @@ public class MenuScenery : MonoBehaviour
     private Transform model;
     // The menu model's gun, what holds it (aimed at the cursor by the scene), and the model
     private GameObject heldGun;
+    private Gun heldForm;
+    private sealed class PreviewModel
+    {
+        public GameObject model;
+        public DroneHands hands;
+        public GunSatellites satellites;
+        public void SetActive(bool active)
+        {
+            model.SetActive(active);
+            hands.gameObject.SetActive(active);
+            satellites.gameObject.SetActive(active);
+        }
+    }
+    private readonly System.Collections.Generic.Dictionary<Gun, PreviewModel> previewModels = new();
     private Transform gunHolder, gunOwner;
     // Eases the camera between its drifting and still (inspecting) poses, so switching tabs doesn't jump
     private float inspectBlend;
@@ -132,41 +146,69 @@ public class MenuScenery : MonoBehaviour
 
     // Swaps the held gun for the starting gun (the same model a match would show), held still, with
     // hand-orbs and floating pieces in the logo's colour
-    private void HoldStartingGun()
+    private void HoldStartingGun() => ShowWeapon(-1);
+
+    // Pointer hover and controller focus are previews, not profile writes.
+    internal static void PreviewWeapon(int slot)
+    {
+        MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
+        if (scenery != null) scenery.ShowWeapon(slot);
+    }
+
+    internal static void AnimateWeaponPreview()
+    {
+        MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
+        if (scenery != null && scenery.heldForm != null && scenery.previewModels.TryGetValue(scenery.heldForm, out PreviewModel preview))
+            preview.satellites.PlayPreviewBurst();
+    }
+
+    private void ShowWeapon(int previewSlot)
     {
         if (gunHolder == null) return;
         GameObject prefab = Resources.Load<GameObject>("Player");
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return;
-        Gun gun = weapon.loadout[weapon.PreferredStartingSlot];
-        if (gun == null || gun.prefab == null) return;
+        int slot = previewSlot >= 0 && previewSlot < weapon.loadout.Length ? previewSlot : weapon.PreferredStartingSlot;
+        Gun gun = weapon.loadout[slot];
+        if (gun == null || gun.prefab == null || (heldGun != null && heldForm == gun)) return;
+        if (heldForm != null && previewModels.TryGetValue(heldForm, out PreviewModel previous))
+            previous.SetActive(false);
 
-        // Again after a change of starting gun: the old gun's hand-orbs and pieces go with it
-        foreach (DroneHands old in gunOwner.GetComponentsInChildren<DroneHands>(true)) Destroy(old.gameObject);
-        foreach (GunSatellites old in gunOwner.GetComponentsInChildren<GunSatellites>(true)) Destroy(old.gameObject);
-
-        if (heldGun == null || heldGun.name != gun.prefab.name)
+        if (!previewModels.TryGetValue(gun, out PreviewModel preview))
         {
-            GameObject model = Instantiate(gun.prefab, gunHolder, false);
-            model.name = gun.prefab.name;
-            GunModel.Build(model, gun);
-            if (heldGun != null)
+            GameObject model;
+            if (heldForm == null && heldGun != null && heldGun.name == gun.prefab.name)
             {
-                model.transform.localPosition = heldGun.transform.localPosition;
-                model.transform.localRotation = heldGun.transform.localRotation;
-                model.transform.localScale = heldGun.transform.localScale;
-                Destroy(heldGun);
+                model = heldGun;
+                GunModel.Build(model, gun);
             }
-            heldGun = model;
+            else
+            {
+                model = Instantiate(gun.prefab, gunHolder, false);
+                model.name = gun.prefab.name;
+                GunModel.Build(model, gun);
+                if (heldGun != null)
+                {
+                    model.transform.localPosition = heldGun.transform.localPosition;
+                    model.transform.localRotation = heldGun.transform.localRotation;
+                    model.transform.localScale = heldGun.transform.localScale;
+                    if (heldForm == null) { heldGun.SetActive(false); Destroy(heldGun); }
+                }
+            }
+            foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
+            foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
+            preview = new PreviewModel
+            {
+                model = model,
+                hands = DroneHands.AttachToDisplay(gunOwner, model, PlayerCap.LogoColor),
+                satellites = GunSatellites.AttachToDisplay(gunOwner, model, gun, PlayerCap.LogoColor)
+            };
+            previewModels.Add(gun, preview);
         }
-
-        // Held still: no sway from the mouse, no colliders, and the shot line is only a template
-        foreach (Sway sway in heldGun.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
-        foreach (Collider c in heldGun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-        foreach (LineRenderer line in heldGun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-
-        DroneHands.AttachToDisplay(gunOwner, heldGun, PlayerCap.LogoColor);
-        GunSatellites.AttachToDisplay(gunOwner, heldGun, gun, PlayerCap.LogoColor);
+        heldForm = gun;
+        heldGun = preview.model;
+        preview.SetActive(true);
     }
 
     // Fallback mood without the station: fog the colour of a sunset horizon, so the floor melts into it

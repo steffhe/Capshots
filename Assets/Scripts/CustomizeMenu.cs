@@ -50,6 +50,7 @@ public class CustomizeMenu : MenuPanel
     private int pinned = -1;
     private int pinnedFace = -1;
     private int previewedFace = -1;
+    private int previewedWeapon = -1;
     // The level hats were last looked at, before this opening: hats and faces unlocked since are NEW
     private int seenLevel;
     // The exclusive hats and faces earned since Customize was last opened, NEW this opening
@@ -182,6 +183,8 @@ public class CustomizeMenu : MenuPanel
         pinnedFace = -1;
         previewedFace = -1;
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
+        if (inMainMenu) MenuScenery.PreviewWeapon(-1);
+        previewedWeapon = -1;
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
@@ -382,7 +385,7 @@ public class CustomizeMenu : MenuPanel
             turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
             // Above the label, under the model
-            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => PreviewReaction(previewedReaction + 1), UITheme.MenuLabelSize, 40f);
+            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else PreviewReaction(previewedReaction + 1); }, UITheme.MenuLabelSize, 40f);
             UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
             ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
             reactionButton.gameObject.SetActive(false);
@@ -466,7 +469,23 @@ public class CustomizeMenu : MenuPanel
     private void AddGunCard(RectTransform grid, int slot, Gun gun)
     {
         string name = gun.gunName;
-        NewCosmeticCard(grid, gunCards, slot, name, GunCardHeight, GunSprite(gun.image), () => GameSettings.StartingGun = name);
+        Card card = NewCosmeticCard(grid, gunCards, slot, name, GunCardHeight, GunSprite(gun.image), () =>
+        {
+            GameSettings.StartingGun = name;
+            PreviewGunOption(-1);
+        });
+        if (inMainMenu) PointerHover.Add(card.button.gameObject, () => PreviewGunOption(slot), () =>
+        {
+            if (previewedWeapon == slot) PreviewGunOption(-1);
+        });
+    }
+
+    private void PreviewGunOption(int slot)
+    {
+        if (!inMainMenu || previewedWeapon == slot || currentTab != WeaponTab) return;
+        previewedWeapon = slot;
+        MenuScenery.PreviewWeapon(slot);
+        Refresh();
     }
 
     private static Sprite GunSprite(Texture2D image)
@@ -492,6 +511,11 @@ public class CustomizeMenu : MenuPanel
     {
         if (pages.Count == 0) return;
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
+        if (currentTab != WeaponTab && previewedWeapon >= 0)
+        {
+            previewedWeapon = -1;
+            if (inMainMenu) MenuScenery.PreviewWeapon(-1);
+        }
         for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
         if (inMainMenu) MenuScenery.CosmeticTabSelected = currentTab == HatsTab || currentTab == FacesTab;
@@ -499,7 +523,9 @@ public class CustomizeMenu : MenuPanel
         {
             bool faces = currentTab == FacesTab && panel != null && panel.activeSelf;
             if (!faces || !reactionButton.gameObject.activeSelf) PreviewReaction(0);
-            reactionButton.gameObject.SetActive(faces);
+            bool weapons = currentTab == WeaponTab && panel != null && panel.activeSelf;
+            if (weapons) UITheme.SetLabel(reactionButton, "PREVIEW FIRING ANIMATION");
+            reactionButton.gameObject.SetActive(faces || weapons);
         }
         Refresh();
     }
@@ -681,8 +707,13 @@ public class CustomizeMenu : MenuPanel
                 int shown = previewedFace >= 0 ? previewedFace : face;
                 previewLabel.text = Faces.Name(shown) + PreviewState(shown == face, IsFaceUnlocked(shown), Faces.UnlockLevel(shown));
             }
-            else previewLabel.text = slot >= 0 && weapon != null && slot < weapon.loadout.Length
-                ? weapon.loadout[slot].gunName.ToUpperInvariant() + "  ·  EQUIPPED" : "PLAYER PREVIEW";
+            else
+            {
+                int shown = previewedWeapon >= 0 ? previewedWeapon : slot;
+                previewLabel.text = shown >= 0 && weapon != null && shown < weapon.loadout.Length
+                    ? weapon.loadout[shown].gunName.ToUpperInvariant() + (shown == slot ? "  ·  EQUIPPED" : "  ·  PREVIEW")
+                    : "PLAYER PREVIEW";
+            }
         }
     }
 
