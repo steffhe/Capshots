@@ -1835,6 +1835,11 @@ public class Player : NetworkBehaviour, IDamageTarget
         foreach (DroneBody drone in drones) if (drone != null) drone.Celebrate();
     }
 
+    public void CapAcquired(bool major)
+    {
+        foreach (DroneBody drone in drones) if (drone != null) drone.CapAcquired(major);
+    }
+
     // A triumphant face from the end of a match on, for its winners (seen by everyone)
     public void Triumph()
     {

@@ -406,6 +406,10 @@ public partial class Manager
             : actor >= 0 ? $"{name} RETURNED THE {objective}" : $"{objective} RETURNED HOME";
         FeedbackUI.AddKillFeedNote(message);
         if (IsCapHeist && action == CapturedObjective && heistBases[1-index] != null) heistBases[1-index].Pulse();
+        if (actor >= 0 && (action == TakenObjective || action == CapturedObjective || action == ReturnedObjective))
+            foreach (Player p in Player.All)
+                if (p != null && p.Object != null && p.Object.IsValid && !p.IsDead && p.ActorId == actor)
+                    p.CapAcquired(action == CapturedObjective || IsGoldenCap);
         if (actor != LocalActor) return;
         if (action == TakenObjective)
         {

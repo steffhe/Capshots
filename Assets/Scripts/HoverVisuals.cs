@@ -308,7 +308,7 @@ public class HoverVisuals : MonoBehaviour
     // the air, the back jets for going faster than walking (sprinting, sliding)
     private DroneBody[] drones;
 
-    private void DriveJets(float verticalSpeed)
+    private void DriveJets(float verticalSpeed, Vector3 acceleration)
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return;
@@ -317,7 +317,12 @@ public class HoverVisuals : MonoBehaviour
         // A downed drone's jets are out
         lift *= 1f - downed;
         push *= 1f - downed;
-        foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(lift, push);
+        Vector3 local = transform.InverseTransformDirection(velocity);
+        float speed = Mathf.Max(1f, player.SprintSpeed);
+        Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
+        float brake = velocity.sqrMagnitude > 0.5f
+            ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
+        foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(lift, push, steer, brake);
     }
 
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
@@ -347,9 +352,11 @@ public class HoverVisuals : MonoBehaviour
         Vector3 measured = snapped ? Vector3.zero : delta / dt;
         float verticalSpeed = measured.y;
         measured.y = 0f;
-        velocity = Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
+        Vector3 beforeVelocity = velocity;
+        velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
+        Vector3 acceleration = snapped ? Vector3.zero : Vector3.ClampMagnitude((velocity - beforeVelocity) / dt, 30f);
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
-        DriveJets(snapped ? 0f : verticalSpeed);
+        DriveJets(snapped ? 0f : verticalSpeed, acceleration);
         UpdateMovementTrails(snapped);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
@@ -371,7 +378,10 @@ public class HoverVisuals : MonoBehaviour
         {
             Vector3 local = transform.InverseTransformDirection(velocity);
             // Positive pitch tips the top forward; negative roll tips it to the right
-            Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed, -maxLean, maxLean), Mathf.Clamp(-local.x * leanPerSpeed, -maxLean, maxLean));
+            Vector3 localAcceleration = transform.InverseTransformDirection(acceleration);
+            float inertia = GameSettings.ReducedMotion ? 0.07f : 0.16f;
+            Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed + localAcceleration.z * inertia, -maxLean, maxLean),
+                Mathf.Clamp(-local.x * leanPerSpeed - localAcceleration.x * inertia, -maxLean, maxLean));
             Spring(ref lean.x, ref leanSpeed.x, target.x, leanFrequency, leanDamping, dt);
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);

@@ -576,18 +576,35 @@ public class InfectedLook : MonoBehaviour
         // Each kind's own damage
         switch (kind)
         {
+            case InfectedKind.Brute:
+                // Heavy broken shoulder armor: wider blocky silhouette, with inset exposed conduits.
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    Vector3 p = new Vector3(sign * rx * 0.93f, side * 0.50f, -rz * 0.10f);
+                    Quaternion q = Quaternion.Euler(0f, sign * 82f, sign * -12f);
+                    scrap.Add(GunDesign.Shape.Chamfer, p, q, new Vector3(0.25f, 0.31f, 0.15f) * s);
+                    metal.Add(GunDesign.Shape.Chamfer, p + q * Vector3.forward * 0.08f * s, q,
+                        new Vector3(0.19f, 0.23f, 0.045f) * s);
+                    glow.Box(p + q * new Vector3(0f, -0.045f, 0.11f) * s, q, new Vector3(0.15f, 0.026f, 0.014f) * s);
+                }
+                break;
             case InfectedKind.Rusher:
                 // Blades raked back along its flanks
                 for (int sideSign = -1; sideSign <= 1; sideSign += 2)
                 {
                     Vector3 p = Surface(sideSign * 1.1f, side * 0.4f);
                     Quaternion r = Quaternion.Euler(-65f, sideSign * 20f, sideSign * 10f);
-                    metal.Box(p + r * new Vector3(0f, 0.14f * s, 0f), r, new Vector3(0.015f * s, 0.3f * s, 0.07f * s));
+                    metal.Add(GunDesign.Shape.Chamfer, p + r * new Vector3(0f, 0.14f * s, 0f), r, new Vector3(0.035f * s, 0.3f * s, 0.09f * s));
                     glow.Box(p + r * new Vector3(0f, 0.14f * s, 0.037f * s), r, new Vector3(0.008f, 0.26f * s, 0.006f));
                 }
                 break;
             case InfectedKind.Sentinel:
             {
+                // Tall sensor stalk and a rear-facing dish-like receiver distinguish the ranged unit.
+                Quaternion sensor = Quaternion.Euler(-24f, 145f, 12f);
+                Vector3 receiver = new Vector3(0f, side * 0.72f, -rz * 0.94f);
+                metal.Add(GunDesign.Shape.Cylinder, receiver, sensor, new Vector3(0.18f, 0.18f, 0.045f) * s);
+                glow.Add(GunDesign.Shape.Ring, receiver + sensor * Vector3.forward * 0.029f * s, sensor, new Vector3(0.14f, 0.14f, 0.022f) * s);
                 // A bent, snapped antenna with its tip still lit
                 Vector3 top = new Vector3(0.04f, hy * 0.95f, -0.05f);
                 Quaternion lean = Quaternion.Euler(-8f, 0f, 10f);
@@ -607,8 +624,9 @@ public class InfectedLook : MonoBehaviour
                     Vector3 p = Surface(angle, R(-side, 0f));
                     Vector3 n = Normal(angle);
                     Quaternion q = Quaternion.LookRotation(n) * Quaternion.Euler(0f, 0f, 45f);
-                    glow.Box(p + n * 0.03f, q, Vector3.one * 0.07f * s);
-                    metal.Box(p + n * 0.01f, q, new Vector3(0.1f, 0.1f, 0.03f) * s);
+                    metal.Add(GunDesign.Shape.Chamfer, p + n * 0.015f, q, new Vector3(0.13f, 0.13f, 0.055f) * s);
+                    glow.Add(GunDesign.Shape.Cylinder, p + n * 0.055f * s, q, new Vector3(0.105f, 0.105f, 0.095f) * s);
+                    metal.Add(GunDesign.Shape.Ring, p + n * 0.104f * s, q, new Vector3(0.13f, 0.13f, 0.025f) * s);
                     sparks.Add(p + n * 0.06f);
                 }
                 break;
