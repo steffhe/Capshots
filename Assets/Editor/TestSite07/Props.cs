@@ -461,7 +461,7 @@ namespace TestSite07
             p.Box("WindowDark", V(0, 2.1f, 1.2f), V(2.24f, 0.55f, 0.8f), false);
             p.Box("Chrome", V(0, 0.55f, 2.78f), V(2.1f, 0.2f, 0.12f), false);
             p.Box("Chrome", V(0, 0.55f, -2.75f), V(2.1f, 0.2f, 0.12f), false);
-            Color ink = new Color(0.72f, 0.29f, 0.27f);
+            Color ink = UITheme.AccentInk;
             p.Text("ATOMIC BREAD", V(1.13f, 1.75f, -0.6f), -90f, 0.38f, ink, 3.6f);
             p.Text("ATOMIC BREAD", V(-1.13f, 1.75f, -0.6f), 90f, 0.38f, ink, 3.6f);
             p.Col(V(0, 1.45f, -0.3f), V(2.2f, 2.5f, 5f));
@@ -714,7 +714,7 @@ namespace TestSite07
             p.Box("Coral", V(0, 1.3f, 0), V(2.4f, 2.6f, 2.4f));
             p.Box("Turquoise", V(0, 2.7f, 0), V(3f, 0.2f, 3f));
             p.Box("OffWhite", V(0, 2.86f, 0), V(2.6f, 0.12f, 2.6f), false);
-            Color cream = new Color(0.99f, 0.95f, 0.85f);
+            Color cream = UITheme.TextColor;
             for (int side = 0; side < 4; side++)
             {
                 Quaternion q = Quaternion.Euler(0, side * 90f, 0);
@@ -976,11 +976,11 @@ namespace TestSite07
             for (int i = 0; i < 4; i++)
                 p.BoxRot("Yellow", V(1.8f, 9.6f, 0), V(1.6f, 0.12f, 0.1f), Quaternion.Euler(0, 0, i * 45f), false);
             p.Shape(Shapes.Rock(12), "NeonPink", V(1.8f, 9.6f, 0), V(0.45f, 0.45f, 0.45f));
-            Color pink = new Color(1f, 0.55f, 0.68f);
+            Color pink = UITheme.TextColor;
             p.Text("DINER", V(0, 7.6f, -0.27f), 0f, 1.5f, pink, 4.6f);
             p.Text("DINER", V(0, 7.6f, 0.27f), 180f, 1.5f, pink, 4.6f);
-            p.Text("EAT", V(0, 1.6f, -0.62f), 0f, 0.8f, new Color(0.98f, 0.95f, 0.88f), 2.6f);
-            p.Text("EAT", V(0, 1.6f, 0.62f), 180f, 0.8f, new Color(0.98f, 0.95f, 0.88f), 2.6f);
+            p.Text("EAT", V(0, 1.6f, -0.62f), 0f, 0.8f, UITheme.TextColor, 2.6f);
+            p.Text("EAT", V(0, 1.6f, 0.62f), 180f, 0.8f, UITheme.TextColor, 2.6f);
             return p;
         }
 
@@ -1000,7 +1000,7 @@ namespace TestSite07
                 p.CylZ("Yellow", V(-3.75f, 4.9f, z), 0.75f, 0.06f, 16);
                 p.Shape(Shapes.Prism, "Dark", V(-3.75f, 4.57f, z), V(0.95f, 0.8f, 0.1f));
             }
-            Color ink = new Color(0.13f, 0.33f, 0.36f), red = new Color(0.72f, 0.29f, 0.27f);
+            Color ink = UITheme.AccentInk, red = new Color(0.15f, 0.32f, 0.48f);
             foreach (var (z, yaw) in new[] { (-0.47f, 0f), (0.47f, 180f) })
             {
                 p.Text("WELCOME TO", V(0.8f, 6.3f, z), yaw, 0.55f, ink, 6f);
