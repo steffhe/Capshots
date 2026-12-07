@@ -131,6 +131,8 @@ public class SetDressing : MonoBehaviour
     private static readonly Color PropSteel = new Color(0.48f, 0.55f, 0.62f);
     private static readonly Color PropAmber = new Color(0.82f, 0.63f, 0.34f);
 
+    private enum PropKind { Cargo, Utility, Barrier, Electronics }
+
     internal static void BuildPropKit(Scene scene, OfficeMapData data = null)
     {
         const string rootName = "Modular Prop Details";
@@ -145,14 +147,18 @@ public class SetDressing : MonoBehaviour
             {
                 if (box.material < 0 || box.far || box.glass || box.pitch != 0f) continue;
                 string name = data.materials[box.material].name;
-                bool cargo = name == "crate";
-                bool utility = name == "locker" || (scene.name == "Office" && name == "metal");
-                bool urban = scene.name == "Downtown" && (name == "steel" || name == "slate");
-                if (!cargo && !utility && !urban) continue;
                 Vector3 s = box.size;
-                if (s.y < 0.7f || s.y > 2.8f || s.x < 0.65f || s.z < 0.65f || s.x > 3.8f || s.z > 3.8f) continue;
-                if (urban && (s.y < 0.85f || !box.collider)) continue;
-                kit.DressProp(box.center, box.Rotation, s, utility);
+                PropKind kind;
+                if (name == "crate") kind = Mathf.Max(s.x, s.z) > 3.8f ? PropKind.Barrier : PropKind.Cargo;
+                else if (name == "cover") kind = PropKind.Barrier;
+                else if (name == "server") kind = PropKind.Electronics;
+                else if (name == "locker") kind = PropKind.Utility;
+                else if (scene.name == "Office" && name == "metal" && s.y > 1.1f) kind = PropKind.Utility;
+                else if (scene.name == "Downtown" && (name == "steel" || name == "slate") && box.collider && s.y >= 0.85f)
+                    kind = Mathf.Max(s.x, s.z) > 3.8f ? PropKind.Barrier : PropKind.Cargo;
+                else continue;
+                if (!FitsProp(s, kind)) continue;
+                kit.DressProp(box.center, box.Rotation, s, kind);
             }
         }
         else
@@ -164,23 +170,37 @@ public class SetDressing : MonoBehaviour
                 {
                     if (!renderer.enabled) continue;
                     string name = renderer.name.ToLowerInvariant();
-                    if (!name.Contains("crate") && !name.Contains("cargo container")) continue;
+                    PropKind kind;
+                    if (name.Contains("crate") || name.Contains("cargo container")) kind = PropKind.Cargo;
+                    else if (name.Contains("barrier") || name.Contains("blast wall")) kind = PropKind.Barrier;
+                    else if (name.Contains("electrical panel") || name.Contains("server") || name.Contains("ac unit")) kind = PropKind.Electronics;
+                    else if (name.Contains("locker") || name.Contains("cabinet")) kind = PropKind.Utility;
+                    else continue;
                     MeshFilter filter = renderer.GetComponent<MeshFilter>();
                     if (filter == null || filter.sharedMesh == null) continue;
                     Bounds b = filter.sharedMesh.bounds;
                     Transform tr = renderer.transform;
                     Vector3 scale = tr.lossyScale;
                     Vector3 s = Vector3.Scale(b.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
-                    if (s.y < 0.7f || s.y > 3f || s.x < 0.65f || s.z < 0.65f || s.x > 4f || s.z > 4f) continue;
+                    if (!FitsProp(s, kind)) continue;
                     if (Vector3.Dot(tr.up, Vector3.up) < 0.995f) continue;
-                    kit.DressProp(tr.TransformPoint(b.center), tr.rotation, s, false);
+                    kit.DressProp(tr.TransformPoint(b.center), tr.rotation, s, kind);
                 }
             }
         }
         foreach (var sector in kit.propBatches) sector.Value.Flush(kit, "Prop details " + sector.Key);
     }
 
-    private void DressProp(Vector3 center, Quaternion rotation, Vector3 size, bool utility)
+    private static bool FitsProp(Vector3 s, PropKind kind)
+    {
+        if (kind == PropKind.Barrier)
+            return s.y >= 0.65f && s.y <= 2.8f && Mathf.Min(s.x, s.z) >= 0.35f && Mathf.Max(s.x, s.z) <= 8.1f;
+        if (kind == PropKind.Electronics || kind == PropKind.Utility)
+            return s.y >= 0.55f && s.y <= 2.8f && s.x >= 0.45f && s.z >= 0.28f && s.x <= 2.4f && s.z <= 2.4f;
+        return s.y >= 0.7f && s.y <= 2.8f && s.x >= 0.65f && s.z >= 0.65f && s.x <= 3.8f && s.z <= 3.8f;
+    }
+
+    private void DressProp(Vector3 center, Quaternion rotation, Vector3 size, PropKind kind)
     {
         var key = new Vector2Int(Mathf.FloorToInt(center.x / 24f), Mathf.FloorToInt(center.z / 24f));
         if (!propBatches.TryGetValue(key, out StaticGeometry batch)) propBatches[key] = batch = new StaticGeometry();
@@ -197,12 +217,40 @@ public class SetDressing : MonoBehaviour
             float depth = side % 2 == 0 ? size.z : size.x;
             float z = depth * 0.5f + 0.012f;
             float rail = Mathf.Min(0.075f, size.y * 0.08f);
+            if (kind == PropKind.Barrier)
+            {
+                if (w < 0.65f) continue;
+                Detail(PropInk, turn * new Vector3(0f, size.y * 0.31f, z), new Vector3(w * 0.92f, rail * 1.4f, 0.024f), turn);
+                int braces = Mathf.Clamp(Mathf.FloorToInt(w / 1.25f), 1, 6);
+                for (int i = 0; i < braces; i++)
+                {
+                    float x = w * (-0.38f + 0.76f * (i + 0.5f) / braces);
+                    Detail(PropSteel, turn * new Vector3(x, -size.y * 0.08f, z), new Vector3(rail * 1.3f, size.y * 0.55f, 0.024f), turn);
+                    Detail(PropAmber, turn * new Vector3(x, size.y * 0.31f, z + 0.018f), new Vector3(0.12f, rail * 1.4f, 0.015f), turn);
+                }
+                continue;
+            }
+            // Cabinets and electronics have their own vent and status motifs, instead of cargo latches.
+            if (kind != PropKind.Cargo && w >= 0.55f)
+            {
+                float panelWidth = w * 0.67f;
+                Detail(PropInk, turn * new Vector3(0f, size.y * 0.12f, z), new Vector3(panelWidth, size.y * 0.43f, 0.026f), turn);
+                int rows = kind == PropKind.Electronics ? 5 : 3;
+                for (int row = 0; row < rows; row++)
+                {
+                    float y = size.y * (-0.025f + 0.29f * row / (rows - 1f));
+                    Detail(PropSteel, turn * new Vector3(-w * 0.03f, y, z + 0.019f), new Vector3(panelWidth * 0.77f, Mathf.Min(0.036f, size.y * 0.035f), 0.015f), turn);
+                }
+                Color status = kind == PropKind.Electronics ? new Color(0.43f, 0.78f, 0.90f) : PropAmber;
+                Detail(status, turn * new Vector3(w * 0.23f, -size.y * 0.19f, z + 0.018f), new Vector3(0.075f, 0.07f, 0.016f), turn);
+                continue;
+            }
             for (int edge = -1; edge <= 1; edge += 2)
             {
                 Detail(PropInk, turn * new Vector3(0f, edge * size.y * 0.37f, z), new Vector3(w * 0.88f, rail, 0.024f), turn);
                 Detail(PropSteel, turn * new Vector3(edge * w * 0.38f, 0f, z), new Vector3(rail, size.y * 0.64f, 0.024f), turn);
             }
-            float latchY = utility ? 0.08f : size.y * 0.20f;
+            float latchY = size.y * 0.20f;
             Detail(PropInk, turn * new Vector3(w * 0.18f, latchY, z + 0.012f), new Vector3(Mathf.Min(0.28f, w * 0.30f), 0.10f, 0.025f), turn);
             Detail(PropAmber, turn * new Vector3(w * 0.18f, latchY, z + 0.029f), new Vector3(Mathf.Min(0.17f, w * 0.20f), 0.035f, 0.012f), turn);
         }
