@@ -1042,11 +1042,11 @@ internal sealed class KillReplayView : MonoBehaviour
         Color capColor = PlayerCap.ColorFor(clip.Victim);
         ragdoll.Dress(capColor, teamMode);
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
-            clip.Headshot, capColor, clip.CapDrops || clip.Snatched ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
+            clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
             replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, capColor, float.PositiveInfinity,
-                false, position + Vector3.up * Player.HeadHeight);
+                false, position + Vector3.up * Player.HeadHeight, stationary: clip.GoldenVictim);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
         }

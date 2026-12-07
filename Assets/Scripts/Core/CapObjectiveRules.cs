@@ -8,6 +8,9 @@ public static class CapObjectiveRules
     public const float CaptureRadius = 2.5f;
     public const float DeckTolerance = 0.65f;
     public static bool SameDeck(float a, float b) => System.Math.Abs(a - b) <= DeckTolerance;
+    public static bool SafeHeistSpawn(float ownDistance,float enemyDistance) => enemyDistance >= 8f && ownDistance <= enemyDistance + 8f;
+    public static float HeistSpawnBias(float ownDistance,float enemyDistance) => System.Math.Max(-20f,System.Math.Min(20f,(enemyDistance-ownDistance)*.4f));
+    public static int DeckDirection(float deltaY) => deltaY > 2.5f ? 1 : deltaY < -2.5f ? -1 : 0;
     // Encoded actor zero means not carried; home and dropped are separate states.
     public static bool CanTake(int objectiveTeam, int playerTeam, bool golden, bool atHome)
         => golden || (playerTeam >= 0 && playerTeam <= 1 && playerTeam != objectiveTeam);

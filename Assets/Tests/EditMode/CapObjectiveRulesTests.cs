@@ -2,6 +2,19 @@ using NUnit.Framework;
 
 public class CapObjectiveRulesTests
 {
+    [Test] public void HeistSpawnsPreferOwnSideAndAvoidEnemyBase()
+    {
+        Assert.IsFalse(CapObjectiveRules.SafeHeistSpawn(20f, 4f));
+        Assert.IsTrue(CapObjectiveRules.SafeHeistSpawn(5f, 20f));
+        Assert.Greater(CapObjectiveRules.HeistSpawnBias(5f, 20f),CapObjectiveRules.HeistSpawnBias(20f, 5f));
+    }
+    [Test] public void DeckDirectionsIgnoreSmallHeightChanges()
+    {
+        Assert.AreEqual(0,CapObjectiveRules.DeckDirection(1f));
+        Assert.AreEqual(1,CapObjectiveRules.DeckDirection(3f));
+        Assert.AreEqual(-1,CapObjectiveRules.DeckDirection(-3f));
+    }
+
     [Test] public void ObjectiveDeckToleranceRejectsRoofsAndOtherFloors()
     {
         Assert.IsTrue(CapObjectiveRules.SameDeck(0f, .25f));

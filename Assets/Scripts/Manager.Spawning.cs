@@ -119,6 +119,11 @@ public partial class Manager
             if (team >= 0 && side != null && side.team == team) ownSide.Add(spawnPoints[i]);
         }
         if (usable.Count == 0) usable.AddRange(spawnPoints);
+        if (IsCapHeist && CapObjectivesReady && team >= 0 && team <= 1)
+        {
+            List<Transform> safe = usable.FindAll(p => p != null && CapObjectiveRules.SafeHeistSpawn(Vector3.Distance(p.position,ObjectiveHomes[team]), Vector3.Distance(p.position,ObjectiveHomes[1-team])));
+            if (safe.Count >= 2) { usable=safe; ownSide.RemoveAll(p=>!usable.Contains(p)); }
+        }
 
         List<Vector3> enemyEyes = new List<Vector3>();
         foreach (Player p in Player.All)
@@ -156,6 +161,8 @@ public partial class Manager
 
             float score = closest - (seen ? spawnSightPenalty : 0f) + Random.Range(0f, spawnRandomness);
             if (ownSide.Count > 0 && ownSide.Contains(point)) score += ownSideSpawnBonus;
+            if (IsCapHeist && CapObjectivesReady && team >= 0 && team <= 1)
+                score += CapObjectiveRules.HeistSpawnBias(Vector3.Distance(point.position,ObjectiveHomes[team]),Vector3.Distance(point.position,ObjectiveHomes[1-team]));
             if (score > bestScore)
             {
                 bestScore = score;

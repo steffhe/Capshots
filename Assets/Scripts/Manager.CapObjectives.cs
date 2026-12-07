@@ -19,6 +19,10 @@ public partial class Manager
     [Networked, Capacity(2)] private NetworkArray<int> HeistScores => default;
     private TickTimer goldenPointTimer;
     private TickTimer nextObjectiveSetup;
+    private TickTimer objectiveSetupTimeout;
+    private Vector3[] migratedCapDrops;
+    private float[] migratedCapSeconds;
+    private bool objectiveFallback;
     private const byte TakenObjective = 0, DroppedObjective = 1, ReturnedObjective = 2, CapturedObjective = 3;
     private const int HeistCaptureXp = 100, HeistReturnXp = 25;
     private int objectiveDefenseKiller = -1, objectiveDefenseVictim = -1;
@@ -63,7 +67,7 @@ public partial class Manager
 
     // Spawn anchors are drone centres (feet one metre lower). Marker anchors can be on the floor.
     // Search horizontally on the reference deck and require standing clearance and a real NavMesh path.
-    private bool TryObjectiveFloor(Vector3 expectedFloor, out Vector3 floor)
+    private bool TryObjectiveFloor(Vector3 expectedFloor, out Vector3 floor, bool requireNavigation = true)
     {
         floor = expectedFloor;
         foreach (Vector3 offset in DominationRules.SearchOffsets(1.25f, 3))
@@ -72,7 +76,8 @@ public partial class Manager
             if (!Physics.Raycast(expected + Vector3.up * 0.65f, Vector3.down, out RaycastHit hit, 1.35f,
                 Player.WorldMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.85f ||
                 !CapObjectiveRules.SameDeck(expectedFloor.y, hit.point.y) || hit.point.y <= killHeight + 2f) continue;
-            if (!BotNavigation.SnapOnDeck(hit.point, 0.8f, CapObjectiveRules.DeckTolerance, out Vector3 snapped)) continue;
+            Vector3 snapped = hit.point;
+            if (requireNavigation && !BotNavigation.SnapOnDeck(hit.point, 0.8f, CapObjectiveRules.DeckTolerance, out snapped)) continue;
             if (!Physics.Raycast(snapped + Vector3.up * 0.45f, Vector3.down, out hit, 0.9f, Player.WorldMask, QueryTriggerInteraction.Ignore) ||
                 !CapObjectiveRules.SameDeck(expectedFloor.y, hit.point.y)) continue;
             if (Physics.CheckCapsule(hit.point + Vector3.up * 0.55f, hit.point + Vector3.up * 1.5f, 0.46f,
@@ -138,9 +143,67 @@ public partial class Manager
             ObjectiveHomes.Set(0, a + Vector3.up * 0.4f);
             ObjectiveHomes.Set(1, b + Vector3.up * 0.4f);
         }
-        for (int i = 0; i < ObjectiveCount; i++) ReturnObjective(i);
-        CapObjectivesReady = true;
+        CompleteObjectiveSetup();
         return true;
+    }
+
+    // If the mesh is unavailable, use only the map's original, physically clear spawn decks.
+    // Do not search roofs or accept arbitrary ray hits. A broken mesh must not stall the whole match.
+    private bool InitializeObjectiveFallback()
+    {
+        var safe = new List<Vector3>();
+        if (spawnPoints != null)
+            foreach (Transform spawn in spawnPoints)
+                if (spawn != null && TryObjectiveFloor(spawn.position - Vector3.up, out Vector3 floor, false) &&
+                    !safe.Exists(p => (p-floor).sqrMagnitude < 1f)) safe.Add(floor);
+        if (safe.Count == 0) return false;
+        int a = 0, b = 0;
+        float best = 0f;
+        for (int i = 0; i < safe.Count; i++)
+            for (int j = i+1; j < safe.Count; j++)
+            {
+                if (!CapObjectiveRules.SameDeck(safe[i].y, safe[j].y)) continue;
+                float d = (safe[i]-safe[j]).sqrMagnitude;
+                if (d > best) { best=d; a=i; b=j; }
+            }
+        if (IsCapHeist && best < 36f) return false;
+        if (IsGoldenCap)
+        {
+            Vector3 centre = (safe[a]+safe[b])*.5f, selected=safe[a];
+            foreach (Vector3 candidate in safe)
+                if (CapObjectiveRules.SameDeck(candidate.y,centre.y) && (candidate-centre).sqrMagnitude < (selected-centre).sqrMagnitude) selected=candidate;
+            ObjectiveHomes.Set(0,selected+Vector3.up*.4f);
+        }
+        else
+        {
+            ObjectiveHomes.Set(0,safe[a]+Vector3.up*.4f);
+            ObjectiveHomes.Set(1,safe[b]+Vector3.up*.4f);
+        }
+        objectiveFallback = true;
+        Debug.LogWarning("Cap objectives: navigation validation failed; using clear original spawn decks.");
+        CompleteObjectiveSetup();
+        return true;
+    }
+
+    private void CompleteObjectiveSetup()
+    {
+        for (int i=0; i<ObjectiveCount; i++)
+        {
+            ReturnObjective(i);
+            if (migratedCapDrops == null || migratedCapSeconds == null || i >= migratedCapDrops.Length || i >= migratedCapSeconds.Length || migratedCapSeconds[i] <= 0f) continue;
+            if (!BotNavigation.Ready || objectiveFallback || !TryObjectiveFloor(migratedCapDrops[i]-Vector3.up*.4f,out Vector3 floor) ||
+                !BotNavigation.ConnectedOnMesh(ObjectiveHomes[i]-Vector3.up*.4f,floor,objectivePath)) continue;
+            ObjectivePositions.Set(i,floor+Vector3.up*.4f);
+            ObjectiveReturnTicks.Set(i,Runner.Tick.Raw+Mathf.CeilToInt(Mathf.Min(CapObjectiveRules.ReturnSeconds,migratedCapSeconds[i])/Runner.DeltaTime));
+        }
+        migratedCapDrops=null; migratedCapSeconds=null;
+        CapObjectivesReady = true;
+    }
+
+    internal bool TryGoldenReplayDrop(out Vector3 landing)
+    {
+        landing = IsGoldenCap && CapObjectivesReady ? ObjectivePositions[0] : Vector3.zero;
+        return IsGoldenCap && CapObjectivesReady && ObjectiveCarriers[0] == 0 && ObjectiveReturnTicks[0] != 0;
     }
 
     private void ReturnObjective(int i)
@@ -182,9 +245,10 @@ public partial class Manager
                 !Physics.Raycast(ground + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 2f, Player.WorldMask, QueryTriggerInteraction.Ignore))
             {
                 ReturnObjective(i);
+                RPC_ObjectiveEvent(i, ReturnedObjective, -1);
                 continue;
             }
-            if (!BotNavigation.SnapOnDeck(hit.point, 0.8f, CapObjectiveRules.DeckTolerance, out Vector3 snapped) ||
+            if (objectiveFallback || !BotNavigation.SnapOnDeck(hit.point, 0.8f, CapObjectiveRules.DeckTolerance, out Vector3 snapped) ||
                 !BotNavigation.ConnectedOnMesh(ObjectiveHomes[i] - Vector3.up * 0.4f, snapped, objectivePath))
             {
                 ReturnObjective(i);
@@ -201,7 +265,9 @@ public partial class Manager
 
     private bool ObjectiveReach(Player p, Vector3 at, float radius)
     {
-        return (p.transform.position - at).sqrMagnitude <= radius * radius &&
+        Vector3 feet = p.transform.position + Vector3.up * p.bodyBottom;
+        return CapObjectiveRules.SameDeck(feet.y, at.y - .4f) &&
+            new Vector2(feet.x-at.x, feet.z-at.z).sqrMagnitude <= radius * radius &&
             !Physics.Linecast(p.transform.position, at, Player.WorldMask, QueryTriggerInteraction.Ignore);
     }
 
@@ -210,9 +276,19 @@ public partial class Manager
         if (!IsObjectiveCapMode || InRange || State != GameState.Playing || !Runner.IsForward) return;
         if (!CapObjectivesReady)
         {
+            if (!objectiveSetupTimeout.IsRunning) objectiveSetupTimeout = TickTimer.CreateFromSeconds(Runner, 8f);
             if (!nextObjectiveSetup.ExpiredOrNotRunning(Runner)) return;
             nextObjectiveSetup = TickTimer.CreateFromSeconds(Runner, 1f);
-            if (!InitializeCapObjectives()) return;
+            if (!InitializeCapObjectives())
+            {
+                if (!objectiveSetupTimeout.Expired(Runner)) return;
+                if (!InitializeObjectiveFallback())
+                {
+                    Debug.LogError("Cap objectives: no safe spawn-deck placement; ending invalid round.");
+                    EndMatch();
+                    return;
+                }
+            }
         }
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
@@ -225,7 +301,7 @@ public partial class Manager
                 {
                     bool dying = false;
                     foreach (Player p in Player.All) if (p != null && p.ActorId + 1 == encoded && p.IsDead) { dying = true; break; }
-                    if (!dying) ReturnObjective(i);
+                    if (!dying) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); }
                     continue;
                 }
                 if (IsGoldenCap)
@@ -241,7 +317,7 @@ public partial class Manager
                 else
                 {
                     int team = GetTeam(carrier.ActorId);
-                    if (team < 0 || team == i) { ReturnObjective(i); continue; }
+                    if (team < 0 || team == i) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
                         RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
@@ -444,6 +520,9 @@ public partial class Manager
         public RectTransform Root;
         public Image Accent, Icon, Arrow, Fill;
         public Text Title, Detail;
+        public bool Compact;
+        public Vector2 Desired, Half;
+        public bool Visible;
     }
 
     private ObjectiveHudMarker BuildObjectiveMarker(int i)
@@ -525,6 +604,7 @@ public partial class Manager
             bool show = !held && (!baseMarker || !ObjectiveHome(baseTeam) || (returning && baseTeam == team));
             if (returning && !baseMarker && i == team && ObjectiveHome(team)) show = false;
             marker.Root.gameObject.SetActive(show);
+            marker.Visible=show;
             if (!show) continue;
             Vector3 at = baseMarker ? ObjectiveHomes[baseTeam] : ObjectiveAt(i);
             Color color = ObjectiveColor(baseMarker ? baseTeam : i);
@@ -534,26 +614,91 @@ public partial class Manager
             marker.Accent.color = marker.Icon.color = marker.Arrow.color = marker.Fill.color = color;
             marker.Title.text = baseMarker ? (baseTeam == team ? "YOUR BASE" : "ENEMY BASE") : ObjectiveName(i);
             string status = baseMarker ? (ObjectiveHome(baseTeam) ? "CAPTURE" : "CAP AWAY") : dropped ? $"RETURN {seconds}s" : ObjectiveCarriers[i] != 0 ? "CARRIED" : "AVAILABLE";
-            marker.Detail.text = status + " · " + Mathf.RoundToInt(Vector3.Distance(local.transform.position,at)) + "m";
+            float distance=Vector3.Distance(local.transform.position,at);
+            int deck=CapObjectiveRules.DeckDirection(at.y-local.transform.position.y+.6f);
+            string meters=(deck>0?"↑ ":deck<0?"↓ ":"")+Mathf.RoundToInt(distance)+"m";
+            marker.Detail.text = status + " · " + meters;
             marker.Fill.transform.parent.gameObject.SetActive(dropped);
             marker.Fill.fillAmount = dropped ? seconds / CapObjectiveRules.ReturnSeconds : 0f;
             Vector3 v = local.normalCam.WorldToViewportPoint(at + Vector3.up * 1.8f);
             Vector2 dir = new Vector2(v.x-.5f,v.y-.5f);
             if (v.z <= 0f) dir = -dir;
             if (dir.sqrMagnitude < .0001f) dir = Vector2.down;
-            Vector2 half = new Vector2(Mathf.Max(20f,hud.rect.width*.5f-108f),Mathf.Max(20f,hud.rect.height*.5f-58f));
+            bool compact=distance>28f && (distance>48f || dir.sqrMagnitude>.035f);
+            if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact?78f:166f))
+            {
+                marker.Compact=compact;
+                marker.Root.sizeDelta=new Vector2(compact?78f:166f,compact?46f:54f);
+                marker.Title.gameObject.SetActive(!compact);
+                UITheme.Place(marker.Icon.rectTransform,new Vector2(0f,.5f),new Vector2(compact?7f:12f,0f),new Vector2(compact?22f:27f,compact?22f:27f));
+                UITheme.Place(marker.Detail.rectTransform,new Vector2(0f,1f),new Vector2(compact?32f:48f,compact?-12f:-28f),new Vector2(compact?44f:112f,18f));
+                ((RectTransform)marker.Fill.transform.parent).sizeDelta=new Vector2(compact?62f:144f,3f);
+            }
+            if (compact) marker.Detail.text=meters;
+            marker.Half=marker.Root.sizeDelta*.5f;
+            Vector2 half = new Vector2(Mathf.Max(20f,hud.rect.width*.5f-marker.Half.x-24f),Mathf.Max(20f,hud.rect.height*.5f-marker.Half.y-42f));
             Vector2 pos = new Vector2(dir.x*hud.rect.width,dir.y*hud.rect.height);
             bool offscreen = v.z <= 0f || Mathf.Abs(pos.x)>half.x || Mathf.Abs(pos.y)>half.y;
             if (offscreen) pos *= Mathf.Min(half.x/Mathf.Max(.001f,Mathf.Abs(pos.x)),half.y/Mathf.Max(.001f,Mathf.Abs(pos.y)));
+            marker.Desired=pos;
             marker.Root.anchoredPosition = pos;
             marker.Arrow.gameObject.SetActive(offscreen);
             if (offscreen)
             {
                 Vector2 way = dir.normalized;
-                marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min(94f/Mathf.Max(.001f,Mathf.Abs(way.x)),38f/Mathf.Max(.001f,Mathf.Abs(way.y)));
+                marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((marker.Half.x+10f)/Mathf.Max(.001f,Mathf.Abs(way.x)),(marker.Half.y+10f)/Mathf.Max(.001f,Mathf.Abs(way.y)));
                 marker.Arrow.rectTransform.localRotation = Quaternion.Euler(0f,0f,Mathf.Atan2(way.y,way.x)*Mathf.Rad2Deg-90f);
             }
         }
+        SeparateObjectiveMarkers(hud.rect.size);
         UpdateCarrierStatus(holding,team);
+        UpdateObjectiveScoreStatus(team);
+    }
+
+    private void SeparateObjectiveMarkers(Vector2 screen)
+    {
+        for(int i=0;i<objectiveMarkers.Length;i++)
+        {
+            var marker=objectiveMarkers[i];
+            if(marker==null || !marker.Visible) continue;
+            Vector2 pos=marker.Desired;
+            for(int pass=0;pass<4;pass++)
+            {
+                for(int j=0;j<i;j++)
+                {
+                    var other=objectiveMarkers[j];
+                    if(other==null || !other.Visible) continue;
+                    Vector2 delta=pos-other.Root.anchoredPosition;
+                    Vector2 space=marker.Half+other.Half+new Vector2(12f,10f);
+                    if(Mathf.Abs(delta.x)>=space.x || Mathf.Abs(delta.y)>=space.y) continue;
+                    float up=other.Root.anchoredPosition.y+space.y, down=other.Root.anchoredPosition.y-space.y;
+                    float bound=screen.y*.5f-marker.Half.y-42f;
+                    if(up<=bound && (down < -bound || Mathf.Abs(up-marker.Desired.y)<Mathf.Abs(down-marker.Desired.y))) pos.y=up;
+                    else if(down>=-bound) pos.y=down;
+                    else pos.x=other.Root.anchoredPosition.x+(delta.x>=0f?space.x:-space.x);
+                    pos.x=Mathf.Clamp(pos.x,-screen.x*.5f+marker.Half.x+24f,screen.x*.5f-marker.Half.x-24f);
+                }
+            }
+            marker.Root.anchoredPosition=pos;
+        }
+    }
+
+    private readonly Text[] capScoreLabels=new Text[2];
+    private void UpdateObjectiveScoreStatus(int team)
+    {
+        if(!IsCapHeist || team<0 || team>1 || scoreGoal==null) return;
+        for(int i=0;i<2;i++)
+        {
+            if(capScoreLabels[i]==null)
+            {
+                var panel=UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Cap state",scoreGoal.transform.parent,TeamColors[i]));
+                UITheme.Place(panel.rectTransform,new Vector2(.5f,1f),new Vector2(i==0?-104f:104f,-(UITheme.ScoreStripHeight+34f)),new Vector2(198f,27f));
+                capScoreLabels[i]=UITheme.CreateHudLabel(panel.transform,"State","",UITheme.HudCaptionSize,TeamColors[i],TextAnchor.MiddleCenter);
+                UITheme.Stretch(capScoreLabels[i].rectTransform);
+                UITheme.SetFont(capScoreLabels[i],UITheme.FontRole.Data);
+            }
+            string stateText=ObjectiveHome(i)?"AT BASE":ObjectiveCarriers[i]!=0?"STOLEN":"DROPPED";
+            capScoreLabels[i].text=(i==team?"YOUR CAP":"ENEMY CAP")+"  /  "+stateText;
+        }
     }
 }
