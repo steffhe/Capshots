@@ -92,3 +92,7 @@ Where each map gets it:
 - `SpawnSide`: optional per-spawn-point team side.
 - `ObjectiveMarker`: capture point markers on Test Site 07, used by Domination (`Manager.Domination`). Maps without markers get three points laid out between their farthest spawn points (see [Domination](match-and-modes.md#domination)).
 - Bots need no baked NavMesh (`BotNavigation` builds it at runtime).
+
+### Downtown – park and verticality pass
+
+Orbit Park adds trees, benches, planted beds and clear side lanes. Service vans, freight cover, a transit shelter and individual market, cafe, office, laboratory and transit interiors introduce distinct landmarks. Metro Market has a playable upper floor at 3.72 m, accessed by two shallow external stair runs, and additional breakable glazing. The Orbit Observation Tower has open decks at 3.12 and 6.12 m with stairs, guardrails, consoles and an antenna. Existing 16 scene spawns and boundary remain unchanged; shared Office mesh/material batching and glass networking are preserved. EditMode checks cover geometry/spawn clearance and stair rise; navigation, sightlines and art presentation require live testing.
