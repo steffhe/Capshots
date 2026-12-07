@@ -69,7 +69,7 @@ public static class GameInput
         Slide = Button("Slide", null, "<Gamepad>/dpad/right");
         Reload = Button("Reload", "<Keyboard>/r", "<Gamepad>/buttonWest");
         Grenade = Button("Grenade", "<Keyboard>/g", "<Gamepad>/buttonNorth");
-        Snatch = Button("Snatch", "<Keyboard>/v", "<Gamepad>/rightStickPress");
+        Snatch = Button("Snatch", "<Keyboard>/e", "<Gamepad>/rightStickPress");
         Weapon1 = Button("Weapon1", "<Keyboard>/1", null);
         Weapon2 = Button("Weapon2", "<Keyboard>/2", null);
         Weapon3 = Button("Weapon3", "<Keyboard>/3", null);

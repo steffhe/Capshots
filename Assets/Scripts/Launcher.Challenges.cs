@@ -45,11 +45,11 @@ public partial class Launcher
 
         challengeHeading = UITheme.NewText("Heading", challengesCard, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         challengeHeading.supportRichText = true;
-        RowInset(challengeHeading.rectTransform, 12f, 26f, 18f, 16f);
+        RowInset(challengeHeading.rectTransform, 12f, 26f, 18f, 115f);
         challengesNewTag = UITheme.NewTag(challengesCard, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-14f, 8f));
         challengesNewTag.gameObject.SetActive(false);
         challengeReset = UITheme.NewText("Resets", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
-        RowInset(challengeReset.rectTransform, 12f, 26f, 18f, 16f);
+        RowInset(challengeReset.rectTransform, 12f, 26f, 290f, 16f);
 
         challengeTitles = new Text[rows];
         challengeCounts = new Text[rows];
@@ -59,12 +59,13 @@ public partial class Launcher
             float top = ChallengeHeaderHeight + i * ChallengeRowHeight;
             Text title = UITheme.NewText("Title", challengesCard, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
             title.supportRichText = true;
-            RowInset(title.rectTransform, top, 22f, 18f, 150f);
+            RowInset(title.rectTransform, top, 24f, 18f, 16f);
+            FitChallengeLine(title, 15);
             Text count = UITheme.NewText("Count", challengesCard, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleRight);
             count.supportRichText = true;
-            RowInset(count.rectTransform, top, 22f, 18f, 16f);
+            RowInset(count.rectTransform, top + 23f, 22f, 236f, 16f);
             Image track = UITheme.NewImage("Track", challengesCard, UITheme.Track, 4f);
-            RowInset(track.rectTransform, top + 27f, 8f, 18f, 16f);
+            RowInset(track.rectTransform, top + 31f, 6f, 18f, 170f);
             Image fill = UITheme.NewImage("Fill", track.transform, i < ChallengeRules.DailyCount ? UITheme.Accent : UITheme.Reward, 3f);
             UITheme.Stretch(fill.rectTransform);
             challengeTitles[i] = title;
@@ -76,10 +77,20 @@ public partial class Launcher
         {
             lifetimeLine = UITheme.NewText("Lifetime", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
             lifetimeLine.supportRichText = true;
+            FitChallengeLine(lifetimeLine, 11);
             RowInset(lifetimeLine.rectTransform, height - 36f, 24f, 16f, 16f);
         }
 
         RefreshChallengesCard();
+    }
+
+    private static void FitChallengeLine(Text text, int minSize)
+    {
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.resizeTextForBestFit = true;
+        text.resizeTextMinSize = minSize;
+        text.resizeTextMaxSize = text.fontSize;
     }
 
     // A strip hanging from the top (UITheme.Row) with left and right margins

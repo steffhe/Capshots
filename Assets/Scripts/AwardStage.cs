@@ -580,14 +580,20 @@ public class AwardStage : MonoBehaviour
         // The cards in a row, their tops at CardTop of the screen's height
         Canvas.ForceUpdateCanvases();
         float width = entries.Count * CardWidth + (entries.Count - 1) * CardGap;
-        float scale = Mathf.Clamp(Mathf.Min((screen.rect.width - 40f) / width, screen.rect.height * CardTop / 310f), 0.01f, 1f);
+        float tallest = CardNameHeight + CardPadding;
+        foreach (Entry entry in entries)
+            tallest = Mathf.Max(tallest, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
+        float widthScale = Mathf.Clamp01((screen.rect.width - 40f) / Mathf.Max(1f, width));
+        float cardTop = Mathf.Clamp((tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop, 0.46f);
+        float availableHeight = screen.rect.height * cardTop - 12f;
+        float scale = Mathf.Max(0.01f, Mathf.Min(widthScale, availableHeight / tallest));
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
             Image card = UITheme.NewImage("Award", screen, UITheme.Panel, UITheme.PanelRadius);
             card.color = entry.mine ? new Color(0.03f, 0.2f, 0.34f, 0.94f) : UITheme.Panel;
             RectTransform rect = card.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, CardTop);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, cardTop);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
             // The first card (the most awards come first) in the middle: 3 as 1-0-2, 4 as 2-0-1-3

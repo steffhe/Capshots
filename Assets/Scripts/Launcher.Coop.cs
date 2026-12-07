@@ -20,8 +20,8 @@ public partial class Launcher
     private static bool CoopMapIsOperation(int map) => coopMaps[map, 2] == "operation";
     private static string CoopMapKind(int map) => CoopMapIsOperation(map) ? "OPERATION" : "SURVIVAL";
     private static string CoopMapSummary(int map) => CoopMapIsOperation(map)
-        ? "STORY QUEST + WAVES  ·  RESTORE POWER, UNCOVER THE OUTBREAK, DEFEAT PATIENT ZERO AND EXTRACT  ·  UNLOCK ROUTES AND UPGRADE AT WORKSHOPS"
-        : "WAVES ONLY  ·  HOLD OUT TOGETHER, UPGRADE BETWEEN WAVES AND BEAT A BOSS EVERY 5 WAVES  ·  NO QUEST";
+        ? "Restore power, defeat Patient Zero and extract with your squad."
+        : "Survive waves together. Upgrade between waves and face a boss every fifth wave.";
 
     private bool browsingCoop;
     private CoopDifficulty selectedCoopDifficulty;
@@ -32,6 +32,7 @@ public partial class Launcher
     // The Outbreak tab: built in code on first open, a panel docked on the left like the create tab
     // (DockLeft), with the run's options, host / solo / join and the player's records
     private GameObject tabCoop;
+    internal bool CoopTabOpen => tabCoop != null && tabCoop.activeInHierarchy;
     private RectTransform coopPanel;
     private Text coopRecordsText;
     private Text coopDifficultyText;
@@ -67,7 +68,11 @@ public partial class Launcher
         root.anchorMax = Vector2.one;
         root.offsetMin = root.offsetMax = Vector2.zero;
 
-        float width = UITheme.IsPhone ? 1160f : 620f;
+        Image shade = UITheme.NewImage("Outbreak Backdrop", root, new Color(0.015f, 0.01f, 0.035f, 0.23f), 0f);
+        UITheme.Stretch(shade.rectTransform);
+        shade.raycastTarget = false;
+
+        float width = UITheme.IsPhone ? 1160f : 1040f;
         Image panel = UITheme.NewImage("Outbreak Setup", root, UITheme.Panel, UITheme.PanelRadius);
         coopPanel = panel.rectTransform;
         coopPanel.sizeDelta = new Vector2(width + CreatePadding * 2f, 400f);
@@ -85,16 +90,16 @@ public partial class Launcher
         Text title = UITheme.NewText("Title", coopPanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         title.text = "CO-OP / OUTBREAK";
         UITheme.Size(title, 44f);
-        Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-        blurb.text = "1-4 PLAYERS / PvE  ·  OPERATIONS HAVE A STORY QUEST, SURVIVAL IS WAVES ONLY\n<color=#FFC74D>IN DEVELOPMENT: EXPECT CHANGES AND ROUGH EDGES</color>";
+        Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        blurb.text = "1–4 players  ·  Fight the infected together  ·  In development";
         UITheme.Size(blurb, 42f);
-        coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+        coopRecordsText = UITheme.NewText("Records", coopPanel, UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleLeft);
         // Five records: two lines' room in case they wrap
         coopRecordsText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.Size(coopRecordsText, UITheme.IsPhone ? 30f : 40f);
+        UITheme.Size(coopRecordsText, 44f);
 
         int runStart = coopPanel.childCount;
-        CoopCaption("RUN");
+        CoopCaption("MAP");
         // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
         Image previewFrame = UITheme.NewImage("Map Preview", coopPanel, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Size(previewFrame, UITheme.IsPhone ? 136f : CoopPreviewHeight);
@@ -104,9 +109,9 @@ public partial class Launcher
         coopMapPreview.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
         // OPERATION or SURVIVAL over the thumbnail's top left, and what that means under it
         coopMapKindTag = UITheme.NewTag(previewFrame.transform, "OPERATION", UITheme.Warning, UITheme.AccentInk, new Vector2(0f, 1f), new Vector2(10f, -10f));
-        coopMapSummary = UITheme.NewText("Map Summary", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
+        coopMapSummary = UITheme.NewText("Map Summary", coopPanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.UpperLeft);
         coopMapSummary.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.Size(coopMapSummary, 42f);
+        UITheme.Size(coopMapSummary, 54f);
 
         string[] mapNames = new string[coopMaps.GetLength(0)];
         for (int i = 0; i < mapNames.Length; i++) mapNames[i] = $"{coopMaps[i, 1].ToUpperInvariant()}  ·  {CoopMapKind(i)}";
@@ -115,6 +120,7 @@ public partial class Launcher
             selectedCoopMap = i;
             RefreshCoopTab();
         }));
+        CoopCaption("RUN SETTINGS");
         CoopDifficulty[] difficulties = InfectedRules.DifficultyOrder;
         string[] difficultyNames = System.Array.ConvertAll(difficulties, d => d.ToString().ToUpperInvariant());
         coopDifficultyButton = CoopSelector(() => OptionPicker.Open(coopDifficultyButton, difficultyNames,
@@ -123,9 +129,9 @@ public partial class Launcher
             selectedCoopDifficulty = difficulties[i];
             RefreshCoopTab();
         }));
-        coopDifficultyText = UITheme.NewText("Difficulty Detail", coopPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        coopDifficultyText = UITheme.NewText("Difficulty Detail", coopPanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft);
         coopDifficultyText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.Size(coopDifficultyText, 40f);
+        UITheme.Size(coopDifficultyText, 60f);
         coopLengthButton = CoopSelector(() => OptionPicker.Open(coopLengthButton,
             new[] { $"{WaveRules.FinalWaveFor(coopMaps[selectedCoopMap, 1])} WAVES", "ENDLESS" }, selectedCoopEndless ? 1 : 0, i =>
         {
@@ -152,15 +158,15 @@ public partial class Launcher
             browsingCoop = true;
             if (roomList != null) OnRoomListUpdate(roomList);
         }, UITheme.MenuBodySize, 52f);
-        UITheme.NewButton(coopPanel, "CONTAINMENT FIELD JOURNAL", UITheme.ButtonStyle.Secondary, OpenContainmentJournal, UITheme.MenuBodySize, 44f);
+        UITheme.NewButton(coopPanel, "FIELD JOURNAL", UITheme.ButtonStyle.Secondary, OpenContainmentJournal, UITheme.MenuBodySize, 44f);
         UITheme.NewButton(coopPanel, "BACK", UITheme.ButtonStyle.Ghost, TabOpenMain, UITheme.MenuBodySize, 48f);
-        if (UITheme.IsPhone) ArrangeMobileCoop(runStart, playStart);
+        ArrangeCoopColumns(runStart, playStart);
         tabCoop.SetActive(false);
     }
 
     // Use the landscape screen's width instead of shrinking a long single column.
     // The existing buttons and callbacks are reparented, not duplicated.
-    private void ArrangeMobileCoop(int runStart, int playStart)
+    private void ArrangeCoopColumns(int runStart, int playStart)
     {
         var children = new List<Transform>();
         foreach (Transform child in coopPanel) children.Add(child);
@@ -220,7 +226,7 @@ public partial class Launcher
         records ??= new OutbreakRecords();
         bool inRun = runArchiveMask >= 0;
         int mask = (inRun ? runArchiveMask : records.containmentArchive) & SecretRules.ArchiveMask;
-        var dialog = MenuDialog.Open("CONTAINMENT FIELD JOURNAL", inRun
+        var dialog = MenuDialog.Open("FIELD JOURNAL", inRun
             ? "CURRENT OPERATION / SNAPSHOT AT OPENING" : "PERSONAL DOSSIER / CLASSIFIED INTELLIGENCE",
             "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, 840f);
         var tabs = UITheme.NewRect("Journal navigation", dialog.Content);
@@ -371,8 +377,9 @@ public partial class Launcher
 
     private void CoopCaption(string caption)
     {
-        Text text = UITheme.NewText(caption, coopPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
+        Text text = UITheme.NewText(caption, coopPanel, UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.LowerLeft);
         UITheme.SectionHeader(text, caption);
+        text.fontSize = UITheme.MenuBodySize;
         UITheme.Size(text, 26f);
     }
 

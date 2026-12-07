@@ -24,11 +24,6 @@ public partial class Manager
         if (state >= OfficeGlass.Broken) return;
         value = (value & ~(3 << shift)) | ((state + 1) << shift);
         GlassPanes.Set(word, value);
-        // Shot out: bots can walk (and path) through the gap now, like people
-        if (state + 1 == OfficeGlass.Broken && OfficeGlass.Instance != null)
-        {
-            BotNavigation.RemoveObstacle(OfficeGlass.Instance.ColliderOf(pane), coalesceGlass: true);
-        }
     }
 
     // Shows any panes that changed. Without effects (when joining), they just appear as they are.

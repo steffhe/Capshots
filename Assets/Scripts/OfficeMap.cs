@@ -79,6 +79,15 @@ public class OfficeMap : MonoBehaviour
         {
             glass = baked.glass;
             frost = baked.frost;
+            if (layout.name == "Office")
+            {
+                Transform signs = baked.transform.Find("Signs");
+                if (signs != null)
+                {
+                    for (int i = 0; i < data.signs.Count && i < signs.childCount; i++)
+                        FitOfficeSign(signs.GetChild(i).GetComponent<TextMeshPro>(), data.signs[i]);
+                }
+            }
         }
         else
         {
@@ -569,7 +578,24 @@ public class OfficeMap : MonoBehaviour
             text.alignment = TextAlignmentOptions.Center;
             text.rectTransform.sizeDelta = new Vector2(30f, sign.height * 2f);
             text.overflowMode = TextOverflowModes.Overflow;
+            if (layout == null || layout.name == "Office") FitOfficeSign(text, sign);
         }
+    }
+
+    private static void FitOfficeSign(TextMeshPro text, OfficeMapData.Sign sign)
+    {
+        if (text == null) return;
+        if (Application.isPlaying) UITheme.SetWorldFont(text);
+        // Match the backing plates in Tools/OfficeMap/generate.py, leaving an inset on every edge.
+        float width = Mathf.Max(0.6f, sign.text.Length * sign.height * 0.62f + 0.25f);
+        text.rectTransform.sizeDelta = new Vector2(width - 0.12f, sign.height * 1.4f);
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.fontStyle = FontStyles.Bold;
+        text.enableAutoSizing = true;
+        text.fontSizeMax = sign.height * 13f;
+        text.fontSizeMin = sign.height * 4f;
+        text.overflowMode = TextOverflowModes.Truncate;
+        text.alignment = TextAlignmentOptions.Center;
     }
 
     private void BuildSpawns(OfficeMapData data)

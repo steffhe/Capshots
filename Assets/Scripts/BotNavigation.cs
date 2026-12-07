@@ -29,15 +29,13 @@ public static class BotNavigation
     private static string builtScene;
     private static int agentTypeId;
 
-    // What the mesh was built from, kept so it can be updated when scenery goes away (glass shot out)
+    // What the mesh was built from, kept so it can be updated when scenery goes away (an Outbreak door opening)
     private static NavMeshData data;
     private static NavMeshBuildSettings builtSettings;
     private static Bounds builtBounds;
     private static List<NavMeshBuildSource> builtSources;
     private static readonly HashSet<Component> removed = new HashSet<Component>();
     private static AsyncOperation updating;
-    private static float obstacleUpdateAt;
-    private const float GlassCoalesceSeconds = 0.10f;
 
     // Ready once the first build is done. An update afterwards doesn't stop bots using the mesh: the
     // tiles it rebuilds swap in when they're finished.
@@ -55,14 +53,16 @@ public static class BotNavigation
         Physics.SyncTransforms();
 
         // Everything solid counts, apart from players, guns, hitboxes and purely cosmetic ragdolls.
-        // Glass and closed Outbreak doors still count and can be removed by the existing update path.
+        // Dynamic panes carve this permanent surface. Closed Outbreak doors remain build sources.
         int layers = ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) |
                        (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll) | (1 << 2) | (1 << 5));
         Bounds bounds = MapBounds(spawnPoints, layers);
         List<NavMeshBuildSource> sources = new List<NavMeshBuildSource>();
         NavMeshBuilder.CollectSources(bounds, layers, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
         // Triggers (pickups, kill zones) aren't solid
-        sources.RemoveAll(s => s.component is Collider c && c.isTrigger);
+        OfficeGlass glass = OfficeGlass.Instance;
+        sources.RemoveAll(s => s.component is Collider c && (c.isTrigger || (glass != null && glass.IsPane(c))));
+        if (glass != null) glass.PrepareNavigation();
         ReplaceUnreadableMeshes(sources);
 
         NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
@@ -83,15 +83,11 @@ public static class BotNavigation
         builtSources = sources;
     }
 
-    // Something solid is gone (a glass pane shot out): the mesh is updated to walk through where it
+    // Something solid is gone (an Outbreak door opened): the mesh is updated to walk through where it
     // was. Batched: Tick starts one update for everything removed since the last one.
-    public static void RemoveObstacle(Component solid, bool coalesceGlass = false)
+    public static void RemoveObstacle(Component solid)
     {
         if (builtSources == null || solid == null) return;
-        // First pane opens a bounded window for neighboring panes/pellets. It is not
-        // extended by later hits. Doors and other obstacles retain immediate scheduling.
-        if (removed.Count == 0) obstacleUpdateAt = Time.unscaledTime + (coalesceGlass ? GlassCoalesceSeconds : 0f);
-        if (!coalesceGlass) obstacleUpdateAt = Time.unscaledTime;
         removed.Add(solid);
     }
 
@@ -100,7 +96,6 @@ public static class BotNavigation
     public static void Tick()
     {
         if (removed.Count == 0 || !instance.valid || data == null) return;
-        if (Time.unscaledTime < obstacleUpdateAt) return;
         if ((building != null && !building.isDone) || (updating != null && !updating.isDone)) return;
         builtSources.RemoveAll(s => s.component != null && removed.Contains(s.component));
         removed.Clear();
@@ -144,7 +139,6 @@ public static class BotNavigation
         data = null;
         builtSources = null;
         removed.Clear();
-        obstacleUpdateAt = 0f;
     }
 
     // The spawn points' area, widened by a margin and cut down to the solid things actually there

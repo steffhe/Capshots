@@ -27,7 +27,7 @@ public class MenuBattle : MonoBehaviour
 
     private class Bot
     {
-        public Transform root, holder;
+        public Transform root, holder, infected;
         public Color color;
         public GameObject gun;
         public Gun form;
@@ -51,6 +51,7 @@ public class MenuBattle : MonoBehaviour
     private readonly List<Vector3> spots = new List<Vector3>();
     private readonly List<Bot> bots = new List<Bot>();
     private Gun[] forms;
+    private bool outbreak;
     private Camera cam;
     private Transform model;
 
@@ -266,19 +267,53 @@ public class MenuBattle : MonoBehaviour
 
     #endregion
 
+    private Transform BuildInfected(int index)
+    {
+        InfectedKind kind = index == 0 ? InfectedKind.Standard : index == 1 ? InfectedKind.Rusher : InfectedKind.Brute;
+        Color accent = InfectedDrone.AccentColor(kind);
+        var root = new GameObject("Menu " + kind).transform;
+        root.SetParent(transform, false);
+        var prefab = Resources.Load<GameObject>("Infected Drone");
+        Transform shell = Instantiate(prefab.transform.Find("Body"), root, false);
+        Transform head = Instantiate(prefab.transform.Find("Head"), root, false);
+        // Copy only the visual branches. The menu bot's pivot is at hover height.
+        shell.gameObject.layer = head.gameObject.layer = root.gameObject.layer;
+        shell.localPosition -= Vector3.up * FeetToRoot;
+        head.localPosition -= Vector3.up * FeetToRoot;
+        InfectedDrone.ApplyVisualShape(shell, head, kind);
+        DroneBody.Dress(shell, head, accent, true, false, Faces.Glitch);
+        PlayerCap.Attach(head, accent);
+        InfectedLook.Build(root, shell, head, kind, null).SetState(accent, false, 1f);
+        return root;
+    }
+
+    private void SetOutbreak(bool selected)
+    {
+        outbreak = selected;
+        for (int i = 0; i < bots.Count; i++)
+        {
+            Bot bot = bots[i];
+            if (selected && bot.infected == null) bot.infected = BuildInfected(i);
+            bot.root.gameObject.SetActive(!selected && !bot.dead);
+            if (bot.infected != null) bot.infected.gameObject.SetActive(selected);
+        }
+    }
+
     private void Update()
     {
+        bool selected = Launcher.Instance != null && Launcher.Instance.CoopTabOpen;
+        if (selected != outbreak) SetOutbreak(selected);
         float now = Time.time;
         float dt = Time.deltaTime;
         foreach (Bot bot in bots)
         {
-            if (bot.dead)
+            if (bot.dead && !outbreak)
             {
                 if (now >= bot.respawnAt) Respawn(bot, false);
                 continue;
             }
 
-            Bot target = NearestRival(bot);
+            Bot target = outbreak ? null : NearestRival(bot);
             Move(bot, target, now, dt);
             Place(bot, now);
             if (target != null) Fight(bot, target, now);
@@ -358,15 +393,16 @@ public class MenuBattle : MonoBehaviour
     // Floats and bobs above its spot, leans into its movement and pops in after respawning
     private void Place(Bot bot, float now)
     {
+        Transform visible = outbreak ? bot.infected : bot.root;
         float bob = Mathf.Sin((now + bot.phase) * 2.2f) * 0.04f + 0.06f;
-        bot.root.position = bot.position + Vector3.up * (FeetToRoot + bob);
+        visible.position = bot.position + Vector3.up * (FeetToRoot + bob);
 
         Vector3 local = Quaternion.Euler(0f, -bot.yaw, 0f) * bot.velocity;
         Quaternion lean = Quaternion.Euler(local.z * 2.5f, 0f, -local.x * 2.5f);
-        bot.root.rotation = Quaternion.Euler(0f, bot.yaw, 0f) * lean;
+        visible.rotation = Quaternion.Euler(0f, bot.yaw, 0f) * lean;
 
         float pop = Mathf.Clamp01((now - bot.spawnedAt) / PopInTime);
-        bot.root.localScale = Vector3.one * Mathf.Lerp(0.05f, 1f, Mathf.SmoothStep(0f, 1f, pop));
+        visible.localScale = Vector3.one * Mathf.Lerp(0.05f, 1f, Mathf.SmoothStep(0f, 1f, pop));
     }
 
     #region Shooting

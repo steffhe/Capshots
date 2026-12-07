@@ -965,7 +965,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
     }
 
-    private static Color AccentColor(InfectedKind kind)
+    internal static Color AccentColor(InfectedKind kind)
     {
         switch (kind)
         {

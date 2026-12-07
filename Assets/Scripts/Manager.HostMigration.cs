@@ -160,23 +160,13 @@ public partial class Manager
         botsAdded = botCount;
     }
 
-    // New host: the glass as it was (once the bots' map of the level is built, so they can walk
-    // through the gaps)
+    // Restore the words before SyncGlass applies pane colliders and navigation obstacles.
     private void RestoreGlass(MigrationCarry from)
     {
         if (from.glass == null) return;
         for (int word = 0; word < GlassWords && word < from.glass.Length; word++)
         {
-            int value = from.glass[word];
-            GlassPanes.Set(word, value);
-            if (OfficeGlass.Instance == null) continue;
-            for (int i = 0; i < PanesPerWord; i++)
-            {
-                if (((value >> (i * 2)) & 3) == OfficeGlass.Broken)
-                {
-                    BotNavigation.RemoveObstacle(OfficeGlass.Instance.ColliderOf(word * PanesPerWord + i));
-                }
-            }
+            GlassPanes.Set(word, from.glass[word]);
         }
     }
 
