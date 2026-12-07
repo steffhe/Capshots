@@ -329,6 +329,24 @@ public class DroneBody : MonoBehaviour
         var accentList = new List<Renderer> { skirt };
         var lightList = new List<Renderer>();
         var trim = new List<Renderer> { housing, skirtEdge };
+        // Mechanical details are merged with the existing trim, keeping the drone silhouette intact.
+        trim.Add(Part(root, "Chest Bezel", PrimitiveType.Sphere, TrimMaterial,
+            new Vector3(0f, chestY, chestZ - 0.023f), new Vector3(0.155f, 0.155f, 0.055f)));
+        trim.Add(Part(root, "Lower Nozzle Collar", PrimitiveType.Cylinder, TrimMaterial,
+            new Vector3(0f, shellBottom + 0.005f, 0f), new Vector3(0.34f, 0.012f, 0.34f)));
+        for (int i = 0; i < 6; i++)
+        {
+            Quaternion turn = Quaternion.Euler(0f, i * 60f + 30f, 0f);
+            Vector3 radial = turn * Vector3.forward;
+            trim.Add(Part(root, "Nozzle Fin", PrimitiveType.Cube, TrimMaterial,
+                radial * 0.142f + Vector3.up * (shellBottom + 0.028f), new Vector3(0.04f, 0.07f, 0.055f), true, turn.eulerAngles));
+            if (straight > 0.14f)
+            {
+                float seamY = Mathf.Min(cylinderTop - 0.035f, beltY + 0.05f);
+                trim.Add(Part(root, "Armor Seam", PrimitiveType.Cube, TrimMaterial,
+                    radial * (R - 0.001f) + Vector3.up * seamY, new Vector3(0.012f, 0.065f, 0.008f), false, turn.eulerAngles));
+            }
+        }
 
         if (!dead)
         {
@@ -337,7 +355,7 @@ public class DroneBody : MonoBehaviour
             float podY = shellBottom + R * 0.8f;
             float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
             foreach (float x in new[] { -0.11f, 0.11f })
-                trim.Add(Part(root, "Jet Pod", PrimitiveType.Cylinder, TrimMaterial, new Vector3(x, podY, podZ), new Vector3(0.075f, 0.03f, 0.075f), true, new Vector3(90f, 0f, 0f)));
+                trim.Add(Part(root, "Jet Pod", PrimitiveType.Cylinder, TrimMaterial, new Vector3(x, podY, podZ), new Vector3(0.095f, 0.032f, 0.095f), true, new Vector3(90f, 0f, 0f)));
             backFlame = Flame(root, "Push Flames", new Vector3(0f, podY, podZ - 0.03f), Vector3.back, 0.05f, 0.11f);
             BuildScorches(root, R, skirtBottom + skirtHeight + 0.03f, cylinderTop, head);
         }
@@ -400,13 +418,15 @@ public class DroneBody : MonoBehaviour
         Color hot = Color.Lerp(accent, Color.white, 0.4f);
 
         float lift = Mathf.Max(IdleLift, liftNow);
-        downFlame.localScale = new Vector3(1f, MaxLiftFlame * lift * flicker, 1f);
+        float liftWidth = Mathf.Lerp(0.8f, 1.18f, lift);
+        downFlame.localScale = new Vector3(liftWidth, MaxLiftFlame * lift * flicker, liftWidth);
         Paint(downFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * lift) * flicker));
 
         bool pushing = pushNow > 0.02f;
         if (backFlameRenderer.enabled != pushing) backFlameRenderer.enabled = pushing;
         if (!pushing) return;
-        backFlame.localScale = new Vector3(1f, MaxPushFlame * pushNow * flicker, 1f);
+        float pushWidth = Mathf.Lerp(0.8f, 1.15f, pushNow);
+        backFlame.localScale = new Vector3(pushWidth, MaxPushFlame * pushNow * flicker, pushWidth);
         Paint(backFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * pushNow) * flicker));
     }
 
@@ -461,6 +481,10 @@ public class DroneBody : MonoBehaviour
             {
                 Renderer crack = Part(mark.transform, "Crack", PrimitiveType.Cube, GlowMaterial, new Vector3(0f, 0f, 0.004f), new Vector3(size * 0.8f, 0.006f, 0.004f), false, new Vector3(0f, 0f, Next(-30f, 30f)));
                 Paint(crack, Ember, Ember * 1.6f);
+                Renderer branch = Part(mark.transform, "Fracture branch", PrimitiveType.Cube, GlowMaterial,
+                    new Vector3(size * 0.16f, -size * 0.12f, 0.0045f), new Vector3(size * 0.45f, 0.004f, 0.004f), false,
+                    new Vector3(0f, 0f, Next(35f, 70f)));
+                Paint(branch, Ember, Ember * 1.2f);
             }
             mark.SetActive(false);
             scorches.Add(mark);
@@ -558,7 +582,8 @@ public class DroneBody : MonoBehaviour
             // Ear pods: round discs on the sides of the head, with a glowing dot in the middle
             Vector3 earPosition = new Vector3(side * 0.97f * r, -0.02f * r, 0f);
             ears.Add(Part(root, "Ear", PrimitiveType.Cylinder, TrimMaterial, earPosition, new Vector3(0.45f * r, 0.1f * r, 0.45f * r), true, new Vector3(0f, 0f, 90f)));
-            earLights.Add(Part(root, "Ear Light", PrimitiveType.Cylinder, GlowMaterial, earPosition, new Vector3(0.2f * r, 0.11f * r, 0.2f * r), false, new Vector3(0f, 0f, 90f)));
+            ears.Add(Part(root, "Ear Bezel", PrimitiveType.Cylinder, TrimMaterial, earPosition + Vector3.right * (side * 0.055f * r), new Vector3(0.32f * r, 0.065f * r, 0.32f * r), true, new Vector3(0f, 0f, 90f)));
+            earLights.Add(Part(root, "Ear Light", PrimitiveType.Cylinder, GlowMaterial, earPosition + Vector3.right * (side * 0.09f * r), new Vector3(0.2f * r, 0.11f * r, 0.2f * r), false, new Vector3(0f, 0f, 90f)));
         }
         accentList.Add(Merge(root, "Ears", TrimMaterial, ears, true));
         lightList.Add(Merge(root, "Ear Lights", GlowMaterial, earLights, false));
