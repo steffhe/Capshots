@@ -124,7 +124,9 @@ def layout():
     # A glowing line along the foot of the outer walls
     for s in (-1, 1):
         whole.append(Box("glow_white", s * (HALF - 0.05), s * HALF, 0.3, 0.42, -HALF, HALF, collider=False, shadows=False))
-        whole.append(Box("glow_white", -HALF, HALF, 0.3, 0.42, s * (HALF - 0.05), s * HALF, collider=False, shadows=False))
+        # Along the end walls it stops at the base decks rather than running through them
+        for x0, x1 in ((-HALF, -10), (10, HALF)):
+            whole.append(Box("glow_white", x0, x1, 0.3, 0.42, s * (HALF - 0.05), s * HALF, collider=False, shadows=False))
 
     # --- The base deck, at the back of the south end: high ground over the spawn, with steps up
     # at both ends and a parapet along its front with a gap in the middle to drop down from

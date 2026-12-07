@@ -143,7 +143,9 @@ public sealed class LunarOutpost : SetDressing
                 float x = i * 10.5f;
                 Box(new Vector3(x, 5.52f, zWall), new Vector3(9.9f, 0.53f, 0.05f), Hull);
                 Box(new Vector3(side * 39.975f, 5.52f, x), new Vector3(0.05f, 0.53f, 9.9f), Hull);
-                if (i == 0) continue; // base deck has its own central station ID
+                // The base deck (x -10..10, 2.5 m up against this wall) has its own central station
+                // ID; a 3.2 m airlock beside it would be half buried in the deck
+                if (Mathf.Abs(x) < 12f) continue;
                 Box(new Vector3(x, 2.4f, zWall), new Vector3(3.2f, 3.5f, 0.05f), Frame);
                 Box(new Vector3(x, 2.4f, zWall - side * 0.04f), new Vector3(2.8f, 3.1f, 0.025f), Hull);
                 Box(new Vector3(x, 2.4f, zWall - side * 0.06f), new Vector3(0.08f, 3.1f, 0.018f), Ink);
@@ -185,25 +187,27 @@ public sealed class LunarOutpost : SetDressing
             {
                 if (bay == 0) continue;
                 float x = bay * 10.5f + 2.8f;
-                Box(new Vector3(x, 3.12f, z), new Vector3(1.9f, 1.44f, .12f), Ink);
-                Box(new Vector3(x, 3.12f, z-side*.075f), new Vector3(1.72f, 1.28f, .04f), Hull);
+                // Over the base deck (x -10..10, top 2.5 m) the bay sits higher, clear of its floor
+                float dy = Mathf.Abs(x) < 11f ? 0.18f : 0f;
+                Box(new Vector3(x, 3.12f + dy, z), new Vector3(1.9f, 1.44f, .12f), Ink);
+                Box(new Vector3(x, 3.12f + dy, z-side*.075f), new Vector3(1.72f, 1.28f, .04f), Hull);
                 if (side < 0)
                 {
                     // Habitat life-support: two circulation cartridges and an oxygen gauge.
                     for(int k=-1;k<=1;k+=2)
                     {
-                        Cylinder(new Vector3(x+k*.49f,3.13f,z-side*.16f),new Vector3(.33f,.45f,.30f),utility,Quaternion.identity);
-                        Box(new Vector3(x+k*.49f,3.53f,z-side*.26f),new Vector3(.45f,.08f,.11f),Frame);
+                        Cylinder(new Vector3(x+k*.49f,3.13f+dy,z-side*.16f),new Vector3(.33f,.45f,.30f),utility,Quaternion.identity);
+                        Box(new Vector3(x+k*.49f,3.53f+dy,z-side*.26f),new Vector3(.45f,.08f,.11f),Frame);
                     }
-                    Box(new Vector3(x,3.13f,z-side*.13f),new Vector3(.28f,.52f,.06f),Ink);
-                    Box(new Vector3(x,3.22f,z-side*.17f),new Vector3(.18f,.21f,.026f),Lamp,true);
+                    Box(new Vector3(x,3.13f+dy,z-side*.13f),new Vector3(.28f,.52f,.06f),Ink);
+                    Box(new Vector3(x,3.22f+dy,z-side*.17f),new Vector3(.18f,.21f,.026f),Lamp,true);
                 }
                 else
                 {
                     // Engineering: radiator fins and manifold. The cabin front stays flush.
                     for(int k=-3;k<=3;k++)
-                        Box(new Vector3(x+k*.19f,3.18f,z-side*.13f),new Vector3(.095f, .82f,.065f),Frame);
-                    Box(new Vector3(x,2.72f,z-side*.19f),new Vector3(1.45f,.13f,.11f),utility);
+                        Box(new Vector3(x+k*.19f,3.18f+dy,z-side*.13f),new Vector3(.095f, .82f,.065f),Frame);
+                    Box(new Vector3(x,2.72f+dy,z-side*.19f),new Vector3(1.45f,.13f,.11f),utility);
                 }
             }
         }
