@@ -204,10 +204,14 @@ public partial class Manager
                     p.LoseCap();
                     shown = true;
                 }
-                else if (p.ActorId == takerActor) p.Celebrate();
+                else if (p.ActorId == takerActor) p.CapAcquired(aerial);
             }
             if (!shown && !matchEnded) capLostPending.Add(ownerActor);
         }
+        if (denied)
+            foreach (Player p in Player.All)
+                if (p != null && p.Object != null && p.Object.IsValid && !p.IsDead && p.ActorId == takerActor)
+                    p.CapAcquired(false);
         if (takerActor == me)
         {
             FeedbackUI.Pickup();

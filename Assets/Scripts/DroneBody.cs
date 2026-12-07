@@ -59,6 +59,11 @@ public class DroneBody : MonoBehaviour
     private float nextDamageSpark;
     private Color shellColorNow = ShellColor, eyeColor = Color.white;
     private Transform collar;
+    private readonly Renderer[] detachableArmor = new Renderer[2];
+    private readonly Renderer[] exposedCore = new Renderer[2];
+    private readonly Transform[] stabilizers = new Transform[2];
+    private float capPulseAt = -10f;
+    private bool capPulsePainted, recoveringFromCritical;
     // Off for the local player's own body, which they don't see (sparks would show in front of their eyes)
     public bool showSparks = true;
 
@@ -138,6 +143,7 @@ public class DroneBody : MonoBehaviour
         Paint(shell, shellColor, Color.black);
         Paint(accents, Color.Lerp(color, Color.black, 0.1f), Color.black);
         Paint(lights, color, dead ? Color.black : color * LightGlow);
+        foreach (Renderer core in exposedCore) if (core != null) Paint(core, color, dead ? Color.black : color * 1.4f);
         Color eye = Color.Lerp(color, Color.white, 0.65f);
         eyeColor = eye;
         // A ragdoll's X-eyes glow just like living eyes
@@ -177,7 +183,16 @@ public class DroneBody : MonoBehaviour
     // Health from 0 to 1. Below LowHealth the drone flickers and sparks.
     public void SetHealth(float fraction)
     {
-        health = Mathf.Clamp01(fraction);
+        float next = Mathf.Clamp01(fraction);
+        if (next > 0f && next < 0.22f) recoveringFromCritical = true;
+        if (next <= 0f) recoveringFromCritical = false;
+        if (recoveringFromCritical && next >= 0.52f)
+        {
+            recoveringFromCritical = false;
+            if (Time.time >= reactionUntil) React(FaceMood.Happy, 0.85f);
+        }
+        health = next;
+        UpdateArmorDamage();
     }
 
     private void Update()
@@ -186,6 +201,7 @@ public class DroneBody : MonoBehaviour
         float time = Time.time;
         UpdateDamage(time);
         UpdateScorches();
+        UpdateCapPulse(time);
         UpdateJets(time, Time.deltaTime);
 
         UpdateFace(time);
@@ -348,6 +364,9 @@ public class DroneBody : MonoBehaviour
             }
         }
 
+        BuildArmor(root, R, shellBottom, shellTop, cylinderTop, beltY, headBottom, shellList, trim);
+        BuildStabilizers(root, R, shellBottom, trim);
+
         if (!dead)
         {
             // Jets: the flame under the nozzle, and two small jets low on the back with theirs
@@ -373,6 +392,154 @@ public class DroneBody : MonoBehaviour
         if (dead) thruster = null;
     }
 
+    // Raised, curved ceramic panels fitted to the capsule, with visible graphite joints.
+    // Meshes are shared across drones of the same standing/crouching shape.
+    private static readonly Dictionary<string, Mesh> armorArcs = new Dictionary<string, Mesh>();
+
+    private static Mesh ArmorArc(float r, float bottom, float topCentre, float low, float high,
+        float angle, float span, float rise)
+    {
+        string key = System.FormattableString.Invariant($"Armor {r:F4}/{bottom:F4}/{topCentre:F4}/{low:F4}/{high:F4}/{angle:F2}/{span:F2}/{rise:F4}");
+        if (armorArcs.TryGetValue(key, out Mesh existing) && existing != null) return existing;
+        const int rows = 5, cols = 8;
+        var vertices = new List<Vector3>((rows + 1) * (cols + 1));
+        var uv = new List<Vector2>(vertices.Capacity);
+        var tris = new List<int>(rows * cols * 6);
+        for (int row = 0; row <= rows; row++)
+        for (int col = 0; col <= cols; col++)
+        {
+            float v = row / (float)rows, u = col / (float)cols;
+            float y = Mathf.Lerp(low, high, v);
+            float a = (angle + (u - 0.5f) * span) * Mathf.Deg2Rad;
+            // Shallow bevel along the perimeter, with a convex centre. Keep everything within
+            // about a centimetre of the original shell and leave the head/cap untouched.
+            float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) * 7f);
+            float radial = BodyRadiusAt(y, r, topCentre, bottom + r) + rise * Mathf.Lerp(0.68f, 1f, edge);
+            vertices.Add(new Vector3(Mathf.Sin(a) * radial, y, Mathf.Cos(a) * radial));
+            uv.Add(new Vector2(u, v));
+        }
+        for (int row = 0; row < rows; row++)
+        for (int col = 0; col < cols; col++)
+        {
+            int a = row * (cols + 1) + col, b = a + cols + 1;
+            tris.Add(a); tris.Add(a + 1); tris.Add(b);
+            tris.Add(a + 1); tris.Add(b + 1); tris.Add(b);
+        }
+        var mesh = new Mesh { name = key };
+        mesh.SetVertices(vertices);
+        mesh.SetUVs(0, uv);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        armorArcs[key] = mesh;
+        return mesh;
+    }
+
+    private static Renderer MeshPart(Transform parent, string name, Mesh mesh, Material material,
+        Vector3 position, Quaternion rotation, Vector3 size, bool shadows = true)
+    {
+        var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = position;
+        go.transform.localRotation = rotation;
+        go.transform.localScale = size;
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = shadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        return renderer;
+    }
+
+    private void BuildArmor(Transform root, float r, float bottom, float top, float topCentre, float belt,
+        float headBottom, List<Renderer> shells, List<Renderer> trim)
+    {
+        float low = belt + 0.016f, high = Mathf.Min(top - 0.07f, headBottom + 0.035f);
+        if (high - low < 0.095f) return; // the short crouched form must not intersect its head
+        var ceramic = new List<Renderer>();
+        for (int i = 1; i <= 5; i++)
+        {
+            float angle = i * 60f;
+            // The front remains uninterrupted around the chest light; the flanks and back are
+            // separate curved plates, not little flat boxes stuck into the silhouette.
+            trim.Add(MeshPart(root, "Armor joint", ArmorArc(r, bottom, topCentre, low, high, angle, 59f, 0.004f),
+                TrimMaterial, Vector3.zero, Quaternion.identity, Vector3.one, false));
+            bool removable = !dead && (i == 2 || i == 4);
+            Renderer panel = MeshPart(root, "Ceramic panel", ArmorArc(r, bottom, topCentre, low + 0.009f, high - 0.009f,
+                angle, 49f, 0.011f), ShellMaterial, Vector3.zero, Quaternion.identity, Vector3.one);
+            if (!removable) ceramic.Add(panel);
+            else
+            {
+                int slot = i == 2 ? 0 : 1;
+                detachableArmor[slot] = panel;
+                shells.Add(panel);
+                // Reveal a lower, ribbed energy substrate at critical health. Everything is
+                // constructed once; changing health only toggles the two existing renderers.
+                float mid = (low + high) * 0.5f;
+                var ribs = new List<Renderer>();
+                for (int row = -1; row <= 1; row++)
+                {
+                    float y = mid + row * (high - low) * 0.24f;
+                    float half = Mathf.Min(0.009f, (high - low) * 0.06f);
+                    ribs.Add(MeshPart(root, "Power bus", ArmorArc(r, bottom, topCentre, y - half, y + half,
+                        angle, 35f, 0.007f), GlowMaterial, Vector3.zero, Quaternion.identity, Vector3.one, false));
+                }
+                exposedCore[slot] = Merge(root, "Exposed power bus " + slot, GlowMaterial, ribs, false);
+                exposedCore[slot].enabled = false;
+            }
+        }
+        if (ceramic.Count > 0) shells.Add(Merge(root, "Curved ceramic armor", ShellMaterial, ceramic, true));
+    }
+
+    private void UpdateArmorDamage()
+    {
+        for (int i = 0; i < detachableArmor.Length; i++)
+        {
+            if (detachableArmor[i] == null || exposedCore[i] == null) continue;
+            bool exposed = health < (i == 0 ? 0.42f : 0.20f);
+            if (detachableArmor[i].enabled != !exposed) detachableArmor[i].enabled = !exposed;
+            if (exposedCore[i].enabled != exposed)
+            {
+                exposedCore[i].enabled = exposed;
+                if (exposed) Paint(exposedCore[i], accent, accent * 1.4f);
+            }
+        }
+    }
+
+    private void BuildStabilizers(Transform root, float r, float bottom, List<Renderer> trim)
+    {
+        // Compact hinged stabilizers live on the lower aft flanks, below the head. The same
+        // static assemblies are present on the ragdoll; neither assembly has collision.
+        Mesh chamfer = GunParts.MeshOf(GunDesign.Shape.Chamfer);
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+            Vector3 mount = new Vector3(side * r * 0.79f, bottom + r * 0.88f, -r * 0.31f);
+            trim.Add(MeshPart(root, "Stabilizer hinge", chamfer, TrimMaterial, mount,
+                Quaternion.Euler(0f, side * 25f, 0f), new Vector3(0.105f, 0.075f, 0.15f)));
+            var pivot = new GameObject("Vector stabilizer").transform;
+            pivot.gameObject.layer = root.gameObject.layer;
+            pivot.SetParent(root, false);
+            pivot.localPosition = mount;
+            pivot.localRotation = Quaternion.Euler(0f, side * 12f, -side * 10f);
+            var fin = MeshPart(pivot, "Steering vane", chamfer, TrimMaterial,
+                new Vector3(side * 0.038f, 0f, -0.075f), Quaternion.Euler(0f, side * 10f, 0f),
+                new Vector3(0.08f, 0.041f, 0.20f));
+            Paint(fin, TrimColor, Color.black);
+            stabilizers[i] = pivot;
+        }
+    }
+
+    private void UpdateCapPulse(float now)
+    {
+        float t = Mathf.Clamp01((now - capPulseAt) / 0.8f);
+        bool active = t < 1f;
+        if (!active && !capPulsePainted) return;
+        capPulsePainted = active;
+        float pulse = active ? Mathf.Sin(t * Mathf.PI) * (GameSettings.ReducedMotion ? 0.2f : 1f) : 0f;
+        Paint(lights, accent, accent * LightGlow * (damageFlicker + 0.65f * pulse));
+    }
+
     #region Jets
 
     // The jets' flames: a lift flame under the nozzle and the push flames out of the back pods. Each is
@@ -381,6 +548,8 @@ public class DroneBody : MonoBehaviour
     private Transform downFlame, backFlame;
     private Renderer downFlameRenderer, backFlameRenderer;
     private float liftWanted, pushWanted, liftNow, pushNow;
+    private Vector2 steerWanted, steerNow;
+    private float brakeWanted, brakeNow;
     private const float IdleLift = 0.05f, MaxLiftFlame = 0.32f, MaxPushFlame = 0.34f;
 
     private Transform Flame(Transform root, string name, Vector3 at, Vector3 direction, float width, float spread = 0f)
@@ -402,10 +571,12 @@ public class DroneBody : MonoBehaviour
 
     // How hard the jets work (0 to 1), from how this drone moves (HoverVisuals): lift for leaving the
     // ground or rising, push for going faster than walking
-    public void SetThrust(float lift, float push)
+    public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f)
     {
         liftWanted = Mathf.Clamp01(lift);
         pushWanted = Mathf.Clamp01(push);
+        steerWanted = Vector2.ClampMagnitude(steering, 1f);
+        brakeWanted = Mathf.Clamp01(braking);
     }
 
     private void UpdateJets(float time, float dt)
@@ -413,6 +584,23 @@ public class DroneBody : MonoBehaviour
         if (downFlame == null) return;
         liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 10f : 3f));
         pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 8f : 3f));
+        steerNow = Vector2.Lerp(steerNow, steerWanted, 1f - Mathf.Exp(-dt * 9f));
+        brakeNow = Mathf.MoveTowards(brakeNow, brakeWanted, dt * 6f);
+        float motion = GameSettings.ReducedMotion ? 0.35f : 1f;
+        // The nozzle vectors opposite lateral movement. The back jets remain on their pods.
+        downFlame.localRotation = Quaternion.Euler(-steerNow.y * 10f * motion, 0f, steerNow.x * 15f * motion);
+        backFlame.localRotation = Quaternion.FromToRotation(Vector3.down, Vector3.back) *
+            Quaternion.Euler(0f, 0f, -steerNow.x * 12f * motion);
+        float flourish = Mathf.Sin(Mathf.Clamp01((time - capPulseAt) / 0.8f) * Mathf.PI) * motion;
+        for (int i = 0; i < stabilizers.Length; i++)
+        {
+            Transform pivot = stabilizers[i];
+            if (pivot == null) continue;
+            float side = i == 0 ? -1f : 1f;
+            float spread = 10f + 14f * pushNow + 17f * brakeNow + 12f * flourish;
+            pivot.localRotation = Quaternion.Euler((liftNow * 12f - brakeNow * 19f) * motion,
+                side * 12f + steerNow.x * 13f * motion, -side * spread * motion);
+        }
         float flicker = 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
         if (flickering) flicker *= damageFlicker;
         Color hot = Color.Lerp(accent, Color.white, 0.4f);
@@ -677,6 +865,13 @@ public class DroneBody : MonoBehaviour
 
     // A happy face for a moment (after a kill), or for as long as seconds
     public void Celebrate(float seconds = HappyTime) => React(FaceMood.Happy, seconds);
+
+    public void CapAcquired(bool major)
+    {
+        if (dead || (reaction == FaceMood.Win && float.IsPositiveInfinity(reactionUntil))) return;
+        capPulseAt = Time.time;
+        React(major ? FaceMood.Win : FaceMood.Happy, major ? 1.8f : 1.1f);
+    }
 
     // A triumphant face for the match's winners, for as long as seconds
     public void Triumph(float seconds) => React(FaceMood.Win, seconds);
