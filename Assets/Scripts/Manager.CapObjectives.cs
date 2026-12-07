@@ -117,13 +117,17 @@ public partial class Manager
         }
         Vector3 a = connected[first], b = connected[second], middle = (a + b) * 0.5f;
         Vector3 seedFloor = a;
+        // Separate Heist bases from Domination's lateral A/C points; these preferred anchors
+        // use the actual playable floor of each map. Every anchor still has to pass the path test.
+        bool authored = TryAuthoredCapSites(seedFloor, out Vector3 authoredA, out Vector3 authoredMiddle, out Vector3 authoredB);
+        if (authored) { a=authoredA; b=authoredB; middle=authoredMiddle; }
         foreach (ObjectiveMarker marker in FindObjectsByType<ObjectiveMarker>(FindObjectsSortMode.None))
         {
             if (!TryObjectiveFloor(marker.transform.position, out Vector3 floor) ||
                 !BotNavigation.ConnectedOnMesh(seedFloor, floor, objectivePath)) continue;
-            if (marker.label == "A") a = floor;
-            else if (marker.label == "B") middle = floor;
-            else if (marker.label == "C") b = floor;
+            if (marker.label == "B" && !authored) middle = floor;
+            else if (!authored && marker.label == "A") a = floor;
+            else if (!authored && marker.label == "C") b = floor;
         }
         if (IsGoldenCap)
         {
@@ -145,6 +149,31 @@ public partial class Manager
         }
         CompleteObjectiveSetup();
         return true;
+    }
+
+    private bool TryAuthoredCapSites(Vector3 seed, out Vector3 a, out Vector3 middle, out Vector3 b)
+    {
+        a=middle=b=seed;
+        Vector3 rawA,rawB,rawMiddle;
+        switch(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)
+        {
+            case "Office":
+                rawA=new Vector3(-43.32f,.2f,-34.2f); rawB=new Vector3(37.48f,.2f,29.8f); rawMiddle=new Vector3(6.28f,.2f,-3.96f); break;
+            case "Downtown":
+                rawA=new Vector3(-1f,.1f,-12f); rawB=new Vector3(-1f,.1f,62f); rawMiddle=new Vector3(-1f,.1f,30f); break;
+            case "Prototype":
+                rawA=new Vector3(-6f,.2f,-27.5f); rawB=new Vector3(6f,.2f,27.5f); rawMiddle=new Vector3(0f,.2f,0f); break;
+            case "Map 2":
+                rawA=new Vector3(-46.3f,-39.310703f,-24.9f); rawB=new Vector3(2.3f,-39f,26.22f); rawMiddle=new Vector3(-16.165f,-39.310703f,-1.1f); break;
+            case "Test Site 07":
+                rawA=new Vector3(60f,.1f,10f); rawB=new Vector3(60f,.1f,80f); rawMiddle=new Vector3(60f,.15f,45f); break;
+            default: return false;
+        }
+        if(!TryObjectiveFloor(rawA,out a) || !TryObjectiveFloor(rawB,out b) ||
+            !BotNavigation.ConnectedOnMesh(seed,a,objectivePath) || !BotNavigation.ConnectedOnMesh(seed,b,objectivePath) ||
+            !BotNavigation.ConnectedOnMesh(a,b,objectivePath)) return false;
+        if(!TryObjectiveFloor(rawMiddle,out middle) || !BotNavigation.ConnectedOnMesh(seed,middle,objectivePath)) middle=(a+b)*.5f;
+        return (a-b).sqrMagnitude>=36f;
     }
 
     // If the mesh is unavailable, use only the map's original, physically clear spawn decks.
@@ -373,6 +402,7 @@ public partial class Manager
             : action == CapturedObjective ? $"{name} CAPTURED THE {objective}"
             : actor >= 0 ? $"{name} RETURNED THE {objective}" : $"{objective} RETURNED HOME";
         FeedbackUI.AddKillFeedNote(message);
+        if (IsCapHeist && action == CapturedObjective && heistBases[1-index] != null) heistBases[1-index].Pulse();
         if (actor != LocalActor) return;
         if (action == TakenObjective)
         {
@@ -461,7 +491,7 @@ public partial class Manager
             {
                 if (heistBases[i] == null) heistBases[i] = HeistBaseView.Create(transform, ObjectiveHomes[i] - Vector3.up * 0.4f, TeamColors[i]);
                 heistBases[i].gameObject.SetActive(!objectiveReplayActive);
-                heistBases[i].Show(TeamColors[i], ObjectiveHome(i));
+                heistBases[i].Show(TeamColors[i], ObjectiveHome(i), HeistScores[i]);
             }
             if (objectiveReplayActive)
             {
