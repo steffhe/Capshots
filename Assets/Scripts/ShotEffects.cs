@@ -91,6 +91,26 @@ public class ShotEffects : MonoBehaviour
         return surface;
     }
 
+    // Generated maps share collider objects, but each Collider retains its own surface.
+    internal static void RegisterSurface(Collider collider, string material)
+    {
+        if (collider == null || string.IsNullOrEmpty(material)) return;
+        Surface surface = MaterialSurface(material);
+        if (surface != Surface.Default) Instance.surfaces[collider] = surface;
+    }
+
+    internal static Surface MaterialSurface(string material)
+    {
+        string name = material.ToLowerInvariant();
+        if (name.Contains("glass") || name == "frost") return Surface.Glass;
+        if (name.Contains("metal") || name.Contains("steel") || name.Contains("cargo") || name.Contains("rail") ||
+            name == "crate" || name == "locker" || name == "server" || name == "frame" || name == "hull" || name == "chrome") return Surface.Metal;
+        if (name.Contains("concrete") || name.Contains("plaster") || name.Contains("brick") || name == "wall" ||
+            name.StartsWith("wall_") || name.EndsWith("_wall")) return Surface.Plaster;
+        if (name.Contains("sand") || name.Contains("soil") || name.Contains("regolith") || name == "gravel") return Surface.Dirt;
+        return Surface.Default;
+    }
+
     private Surface Classify(Collider collider)
     {
         if (surfaces.TryGetValue(collider, out Surface surface)) return surface;

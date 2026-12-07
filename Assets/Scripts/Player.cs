@@ -2049,6 +2049,8 @@ public class Player : NetworkBehaviour, IDamageTarget
             }
         }
         if (!protectionOutline.gameObject.activeSelf) protectionOutline.gameObject.SetActive(true);
+        protectionOutline.localPosition = Vector3.up * (bodyBottom + 0.9f);
+        protectionOutline.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.70f, RenderedSlideAmount), 1f);
         protectionOutline.localRotation = Quaternion.Euler(0f, GameSettings.ReducedMotion ? 0f : Time.time * 22f, 0f);
     }
 

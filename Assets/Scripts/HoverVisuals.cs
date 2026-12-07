@@ -187,7 +187,7 @@ public class HoverVisuals : MonoBehaviour
     {
         if (movementTrails == null) return;
         bool clear = snapped || player.IsDead || player.IsDowned || GameSettings.ReducedMotion;
-        bool emit = !clear && (velocity.sqrMagnitude > 125f || player.RenderedSlideAmount > 0.4f);
+        bool emit = !clear && (velocity.sqrMagnitude > Mathf.Pow(Mathf.Lerp(player.WalkSpeed, player.SprintSpeed, 0.65f), 2f) || player.RenderedSlideAmount > 0.4f);
         foreach (TrailRenderer trail in movementTrails)
         {
             trail.emitting = emit;
@@ -313,7 +313,7 @@ public class HoverVisuals : MonoBehaviour
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return;
         float lift = Mathf.Max(Mathf.Clamp01((verticalSpeed - 1f) / 6f), player.IsGrounded ? 0f : 0.25f);
-        float push = Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude);
+        float push = Mathf.Max(Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude), player.RenderedSlideAmount * 0.85f);
         // A downed drone's jets are out
         lift *= 1f - downed;
         push *= 1f - downed;
