@@ -217,7 +217,11 @@ public class CapPickup : MonoBehaviour
     }
 
     // The cap tumbles along the shot direction and settles upright.
-    internal void ReplayFlight(float elapsed) => Fly(launchedAt + elapsed);
+    internal void ReplayFlight(float elapsed)
+    {
+        // Stationary objective drops already sit at their recorded ground position.
+        if (flying) Fly(launchedAt + elapsed);
+    }
 
     private void Fly(float time)
     {

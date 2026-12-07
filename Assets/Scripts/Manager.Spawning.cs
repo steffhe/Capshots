@@ -106,7 +106,7 @@ public partial class Manager
             for (int i = 0; i < spawnPoints.Length; i++) spawnSides[i] = spawnPoints[i] != null ? spawnPoints[i].GetComponent<SpawnSide>() : null;
         }
         bool teamMode = IsTeamMode;
-        int team = teamMode ? GetTeam(forPlayer.PlayerId) : -1;
+        int team = teamMode ? (IsCapHeist && Stats.TryGet(forPlayer,out PlayerStats heistStats) ? heistStats.Team : GetTeam(forPlayer.PlayerId)) : -1;
 
         // The points this mode can use, and those on the player's own side
         List<Transform> usable = new List<Transform>(spawnPoints.Length);
@@ -177,15 +177,15 @@ public partial class Manager
     // aren't networked objects: each client simulates its copy locally, so they never fight a network sync.
     // actor: the dead player's PlayerId, which picks their hat and its colour. capDrops: Cap Grab is
     // dropping their cap as a pickup (DropCap), so the body has none: the pickup is the cap.
-    public void SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, int actor, int launchSeed, bool capDrops = false, bool snatched = false)
+    public void SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, bool headshot, int actor, int launchSeed, bool capDrops = false, bool snatched = false, int recordedHat = -2)
     {
-        RPC_SpawnRagdoll(position, rotation, velocity, hitDirection, hitOffset, knockback, headshot, actor, launchSeed, capDrops, snatched);
+        RPC_SpawnRagdoll(position, rotation, velocity, hitDirection, hitOffset, knockback, headshot, actor, launchSeed, capDrops, snatched, recordedHat);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops, NetworkBool snatched)
+    private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops, NetworkBool snatched, int recordedHat)
     {
-        int hat = capDrops ? DeadPlayer.NoHat : GetPlayerHat(actor);
+        int hat = capDrops ? DeadPlayer.NoHat : recordedHat >= 0 ? recordedHat : GetPlayerHat(actor);
         // Camera targets and a hat that will be destroyed by the snatch animation must not
         // be recycled into a later death while another system still holds their reference.
         DeadPlayer dead = DeadPlayer.Acquire(position, rotation, PlayerCap.ColorFor(actor), IsTeamMode,

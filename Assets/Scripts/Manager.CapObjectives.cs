@@ -302,7 +302,7 @@ public partial class Manager
 
     private void TickCapObjectives()
     {
-        if (!IsObjectiveCapMode || InRange || State != GameState.Playing || !Runner.IsForward) return;
+        if (!IsObjectiveCapMode || InRange || !Runner.IsForward || (State != GameState.Playing && State != GameState.Starting && State != GameState.Deploying)) return;
         if (!CapObjectivesReady)
         {
             if (!objectiveSetupTimeout.IsRunning) objectiveSetupTimeout = TickTimer.CreateFromSeconds(Runner, 8f);
@@ -313,12 +313,15 @@ public partial class Manager
                 if (!objectiveSetupTimeout.Expired(Runner)) return;
                 if (!InitializeObjectiveFallback())
                 {
+                    if (State != GameState.Playing) return;
                     Debug.LogError("Cap objectives: no safe spawn-deck placement; ending invalid round.");
                     EndMatch();
                     return;
                 }
             }
         }
+        // Placement can complete during deployment so the first scored respawns already know their base.
+        if (State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
             int encoded = ObjectiveCarriers[i];
@@ -619,7 +622,13 @@ public partial class Manager
     {
         if (Hud == null || !Hud.activeInHierarchy || objectiveReplayActive) return;
         Player local = Player.Local;
-        if (local == null || local.normalCam == null) return;
+        if (local == null || local.normalCam == null || local.IsDead)
+        {
+            if (objectiveHudLayer != null) objectiveHudLayer.gameObject.SetActive(false);
+            foreach (Text label in capScoreLabels) if (label != null) label.transform.parent.gameObject.SetActive(false);
+            return;
+        }
+        if (objectiveHudLayer != null) objectiveHudLayer.gameObject.SetActive(true);
         RectTransform hud = (RectTransform)Hud.transform;
         int team = GetTeam(local.ActorId);
         bool returning = IsCapHeist && team >= 0 && team <= 1 && ObjectiveCarriers[1 - team] == local.ActorId + 1;
@@ -654,7 +663,8 @@ public partial class Manager
             Vector2 dir = new Vector2(v.x-.5f,v.y-.5f);
             if (v.z <= 0f) dir = -dir;
             if (dir.sqrMagnitude < .0001f) dir = Vector2.down;
-            bool compact=distance>28f && (distance>48f || dir.sqrMagnitude>.035f);
+            bool compact=distance>28f && (distance>48f || dir.sqrMagnitude>.035f || v.z<=0f);
+            if (TouchControls.UsingTouch && distance>15f) compact=true;
             if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact?78f:166f))
             {
                 marker.Compact=compact;
@@ -727,8 +737,11 @@ public partial class Manager
                 UITheme.Stretch(capScoreLabels[i].rectTransform);
                 UITheme.SetFont(capScoreLabels[i],UITheme.FontRole.Data);
             }
+            capScoreLabels[i].transform.parent.gameObject.SetActive(true);
             string stateText=ObjectiveHome(i)?"AT BASE":ObjectiveCarriers[i]!=0?"STOLEN":"DROPPED";
-            capScoreLabels[i].text=(i==team?"YOUR CAP":"ENEMY CAP")+"  /  "+stateText;
+            string status=(i==team?"YOUR CAP":"ENEMY CAP")+"  /  "+stateText;
+            if(capScoreLabels[i].text!=status) capScoreLabels[i].text=status;
+            capScoreLabels[i].color=TeamColors[i];
         }
     }
 }
