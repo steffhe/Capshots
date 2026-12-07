@@ -295,7 +295,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 case nameof(MatchTime): timeChanged = true; break;
                 case nameof(GlassPanes): glassChanged = true; break;
                 case nameof(VoteCounts): RefreshVotes(); break;
-                case nameof(TeamScores): RefreshScoreStrip(); break;
+                case nameof(TeamScores):
+                case nameof(HeistScores): RefreshScoreStrip(); break;
             }
         }
 

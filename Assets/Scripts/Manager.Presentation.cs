@@ -87,6 +87,8 @@ public partial class Manager
         if (HasKillLimit && HasTimeLimit) rules = $"{Mathf.Max(1, matchlength / 60)} MIN TIME LIMIT";
         if (IsTeamMode) rules += (rules.Length > 0 ? dot : "") + $"<color={TeamHex(0)}>{TeamNames[0]}</color>  VS  <color={TeamHex(1)}>{TeamNames[1]}</color>";
         if (IsDomination) rules += dot + "HOLD POINTS TO SCORE";
+        if (IsGoldenCap) rules += dot + "HOLD THE GOLDEN CAP";
+        if (IsCapHeist) rules += dot + "STEAL AND RETURN THE ENEMY CAP";
 
         string heading = LoadingScreen.ModeName((int)mode);
         if (IsCoop)
@@ -528,7 +530,7 @@ public partial class Manager
 
     private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
-        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
+        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;
         Color lose = new Color(1f, 0.42f, 0.38f);
 

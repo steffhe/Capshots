@@ -118,7 +118,7 @@ public partial class Manager
 
     internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground)
     {
-        if (!IsObjectiveCapMode || !CapObjectivesReady || !HasStateAuthority || State != GameState.Playing) return;
+        if (!IsObjectiveCapMode || !HasStateAuthority || !CapObjectivesReady || State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount; i++)
         {
             if (ObjectiveCarriers[i] != victim.PlayerId + 1) continue;
@@ -261,7 +261,11 @@ public partial class Manager
                 }
                 PlayerCap view = objectiveCarriedViews[i];
                 view.gameObject.SetActive(true);
-                view.SetColor(color);
+                if (objectiveViewColors[i] != color)
+                {
+                    view.SetColor(color);
+                    objectiveViewColors[i] = color;
+                }
                 view.transform.position = carrier.transform.position + Vector3.up * 2f;
                 view.transform.rotation = Quaternion.Euler(0f, carrier.transform.eulerAngles.y, 0f);
             }
@@ -312,7 +316,7 @@ public partial class Manager
             text.color = ObjectiveColor(baseMarker ? team : i);
             if (held)
             {
-                text.text = IsGoldenCap ? "YOU HAVE THE GOLDEN CAP" : ObjectiveHome(team) ? "CAP STOLEN — RETURN TO BASE" : "CAP STOLEN — RECOVER YOUR CAP";
+                text.text = IsGoldenCap ? "YOU HAVE THE GOLDEN CAP" : team >= 0 && team <= 1 && ObjectiveHome(team) ? "CAP STOLEN — RETURN TO BASE" : "CAP STOLEN — RECOVER YOUR CAP";
                 text.rectTransform.anchoredPosition = new Vector2(0f, hud.rect.height * 0.25f);
                 continue;
             }
