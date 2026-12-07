@@ -7,6 +7,15 @@ public class BeamFade : MonoBehaviour
     private float width, duration, age;
     private MaterialPropertyBlock block;
     private Color color;
+    private Vector3 start, end;
+    private GunSatelliteLayout.Form form;
+    private static readonly AnimationCurve PistolProfile = Curve(0.16f, 0.90f, 1f, 0.30f);
+    private static readonly AnimationCurve RotaryProfile = Curve(0.10f, 0.58f, 1f, 0.16f);
+    private static readonly AnimationCurve PelletProfile = Curve(0.64f, 0.80f, 0.48f, 0.10f);
+    private static readonly AnimationCurve RailProfile = Curve(0.62f, 0.94f, 0.94f, 0.66f);
+
+    private static AnimationCurve Curve(float a, float b, float c, float d) =>
+        new AnimationCurve(new Keyframe(0f, a), new Keyframe(0.22f, b), new Keyframe(0.78f, c), new Keyframe(1f, d));
 
     // The beam's line, for beams that come from ShotEffects
     public LineRenderer Line
@@ -18,12 +27,18 @@ public class BeamFade : MonoBehaviour
         }
     }
 
-    public void Begin(LineRenderer line, float startWidth, float seconds)
+    public void Begin(LineRenderer line, float startWidth, float seconds, GunSatelliteLayout.Form shotForm = GunSatelliteLayout.Form.Tight)
     {
         beam = line;
         width = startWidth;
         duration = Mathf.Max(0.01f, seconds);
         age = 0f;
+        form = shotForm;
+        start = beam.GetPosition(0);
+        end = beam.GetPosition(1);
+        beam.widthCurve = form == GunSatelliteLayout.Form.Orbit ? RotaryProfile :
+            form == GunSatelliteLayout.Form.Fan ? PelletProfile :
+            form == GunSatelliteLayout.Form.Rail ? RailProfile : PistolProfile;
         if (block == null) block = new MaterialPropertyBlock();
         beam.GetPropertyBlock(block);
         color = block.GetColor("_BaseColor");
@@ -44,7 +59,10 @@ public class BeamFade : MonoBehaviour
         float t = Mathf.Clamp01(seconds / duration);
         // Fades quickly at first, then lingers faintly
         float left = (1f - t) * (1f - t);
-        beam.widthMultiplier = width * Mathf.Lerp(0.3f, 1f, left);
+        // The first frame always shows the exact ray. Later frames retract the tail, never
+        // move the impact point or suggest a projectile has hit something else.
+        beam.SetPosition(0, Vector3.LerpUnclamped(start, end, GunSatelliteLayout.TracerRetraction(form, t)));
+        beam.widthMultiplier = width * GunSatelliteLayout.TracerWidth(form, t);
         Color c = color;
         c.a *= left;
         block.SetColor("_BaseColor", c);

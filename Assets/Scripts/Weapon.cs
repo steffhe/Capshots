@@ -1290,12 +1290,12 @@ public class Weapon : NetworkBehaviour
         StartTracer(fade, lineRend, gun, hitPos, ShotColor());
     }
 
-    internal static void StartTracer(BeamFade fade, LineRenderer template, Gun gun, Vector3 hitPos, Color color)
+    internal static void StartTracer(BeamFade fade, LineRenderer template, Gun gun, Vector3 hitPos, Color color, Vector3? recordedMuzzle = null)
     {
         LineRenderer beam = fade.Line;
         beam.useWorldSpace = true;
         beam.positionCount = 2;
-        beam.SetPosition(0, template.transform.position);
+        beam.SetPosition(0, recordedMuzzle ?? template.transform.position);
         beam.SetPosition(1, hitPos);
         // Each form's own weight of beam (the shotgun's pellets thin and quick, so a blast doesn't fill
         // the screen; the sniper rifle's thick and lingering)
@@ -1310,7 +1310,7 @@ public class Weapon : NetworkBehaviour
         block.SetColor("_Color", new Color(color.r, color.g, color.b, 0.85f));     // built-in shaders
         beam.SetPropertyBlock(block);
 
-        fade.Begin(beam, width, gun.beamTime);
+        fade.Begin(beam, width, gun.beamTime, GunSatelliteLayout.FormOf(gun));
     }
 
     // The colour this player's shots glow in: the team colour in Team Deathmatch, otherwise the player's
@@ -1689,6 +1689,8 @@ internal sealed class GunFlash
     Light flashLight;
     Transform flashCore;
     Renderer flashCoreRenderer;
+    LineRenderer flashRing;
+    GunSatelliteLayout.Form flashForm;
     MaterialPropertyBlock flashBlock;
     float flashStart = -1f, flashDuration, flashPeak, flashCoreSize;
     Color flashColor;
@@ -1740,7 +1742,9 @@ internal sealed class GunFlash
 
             GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             core.name = "Muzzle Flash Core";
-            Object.Destroy(core.GetComponent<Collider>());
+            Collider coreCollider = core.GetComponent<Collider>();
+            coreCollider.enabled = false;
+            Object.Destroy(coreCollider);
             core.transform.SetParent(owner, false);
             flashCoreRenderer = core.GetComponent<Renderer>();
             flashCoreRenderer.sharedMaterial = DroneBody.GlowMaterial;
@@ -1750,6 +1754,7 @@ internal sealed class GunFlash
             flashBlock = new MaterialPropertyBlock();
         }
 
+        flashForm = GunSatelliteLayout.FormOf(gun);
         flashColor = color;
         flashPeak = gun.flashIntensity * Random.Range(0.85f, 1.15f);
         flashDuration = Mathf.Max(0.01f, gun.flashTime);
@@ -1773,6 +1778,31 @@ internal sealed class GunFlash
         flashCore.gameObject.SetActive(showCore);
         // Drawn with the gun: the viewmodel camera's layer for your own, so walls never cut it off
         if (showCore) flashCore.gameObject.layer = layer;
+        bool ring = showCore && !GameSettings.ReducedMotion &&
+            (flashForm == GunSatelliteLayout.Form.Fan || flashForm == GunSatelliteLayout.Form.Rail);
+        if (ring && flashRing == null)
+        {
+            var go = new GameObject("Discharge ring", typeof(LineRenderer));
+            go.transform.SetParent(owner, false);
+            flashRing = go.GetComponent<LineRenderer>();
+            flashRing.sharedMaterial = HoverVisuals.GlowMaterial();
+            flashRing.useWorldSpace = false;
+            flashRing.loop = true;
+            flashRing.positionCount = 24;
+            flashRing.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            flashRing.receiveShadows = false;
+            flashRing.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
+            for (int i = 0; i < flashRing.positionCount; i++)
+            {
+                float a = Mathf.PI * 2f * i / flashRing.positionCount;
+                flashRing.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f));
+            }
+        }
+        if (flashRing != null)
+        {
+            flashRing.gameObject.layer = layer;
+            flashRing.enabled = ring;
+        }
     }
 
     // Fades the muzzle flash, following the muzzle. Always shown for at least the frame it fired in.
@@ -1786,6 +1816,7 @@ internal sealed class GunFlash
             if (Budgeted) budgeted.Remove(this);
             flashLight.enabled = false;
             flashCore.gameObject.SetActive(false);
+            if (flashRing != null) flashRing.enabled = false;
             return;
         }
 
@@ -1801,7 +1832,28 @@ internal sealed class GunFlash
             Vector3 forward = model.forward;
             float size = flashCoreSize * (1f + 0.5f * (1f - left));
             flashCore.SetPositionAndRotation(muzzle + forward * size * 0.4f, Quaternion.LookRotation(forward));
-            flashCore.localScale = new Vector3(size, size, size * 1.8f) / Mathf.Max(0.0001f, flashCore.parent.lossyScale.x);
+            float radial = flashForm == GunSatelliteLayout.Form.Fan ? 1.65f : flashForm == GunSatelliteLayout.Form.Rail ? 0.72f : 1f;
+            float length = flashForm == GunSatelliteLayout.Form.Fan ? 0.78f : flashForm == GunSatelliteLayout.Form.Rail ? 3.1f :
+                flashForm == GunSatelliteLayout.Form.Orbit ? 1.4f : 1.95f;
+            flashCore.localScale = new Vector3(size * radial, size * radial, size * length) / Mathf.Max(0.0001f, flashCore.parent.lossyScale.x);
+            if (flashRing != null && flashRing.enabled)
+            {
+                float k = Mathf.Clamp01(t);
+                bool fan = flashForm == GunSatelliteLayout.Form.Fan;
+                float radius = flashCoreSize * Mathf.Lerp(0.44f, fan ? 2.5f : 1.15f, k);
+                Transform ringTransform = flashRing.transform;
+                ringTransform.SetPositionAndRotation(muzzle + forward * flashCoreSize * Mathf.Lerp(0.2f, fan ? 1.9f : 3.2f, k), Quaternion.LookRotation(forward));
+                ringTransform.localScale = Vector3.one * (radius / Mathf.Max(0.0001f, ringTransform.parent.lossyScale.x));
+                flashRing.widthMultiplier = Mathf.Max(0.002f, flashCoreSize * 0.10f * left);
+                Color ringColor = Color.Lerp(flashColor, Color.white, 0.28f);
+                ringColor.a = left * 0.72f;
+                flashRing.startColor = flashRing.endColor = ringColor;
+                flashBlock.Clear();
+                flashBlock.SetColor(BaseColorId, ringColor);
+                flashBlock.SetColor(ColorId, ringColor);
+                flashBlock.SetColor(EmissionColorId, flashColor * (2f * left));
+                flashRing.SetPropertyBlock(flashBlock);
+            }
             Color glow = flashColor * (3f + flashPeak * 0.4f) * left;
             flashCoreRenderer.GetPropertyBlock(flashBlock);
             flashBlock.SetColor(BaseColorId, new Color(flashColor.r, flashColor.g, flashColor.b, 1f));

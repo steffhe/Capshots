@@ -37,7 +37,7 @@ public class GunSatellites : MonoBehaviour
     private const float MaxTrail = 0.3f;
     // The machine gun's rotary barrel: turns this fast at rest (radians a second), faster with
     // every shot up to MaxSpin, and slows back down after
-    private const float RestSpin = 1f, SpinPerShot = 6f, MaxSpin = 36f, SpinDown = 1.2f;
+    private const float RestSpin = 1f, MaxSpin = 36f;
 
     private Player player;
     private Weapon weapon;
@@ -293,6 +293,8 @@ public class GunSatellites : MonoBehaviour
         design = newDesign;
         shape = newShape;
         form = GunSatelliteLayout.FormOf(CurrentForm);
+        shownGlow = -1f;
+        spinSpeed = RestSpin;
 
         // Made of the same material as the gun: its Body's, else its first part's. Read from the
         // gun's prefab, as the model itself may be drawn see-through (spawn protection) right now.
@@ -372,9 +374,12 @@ public class GunSatellites : MonoBehaviour
         if (lastShot > seenShotTime)
         {
             seenShotTime = lastShot;
-            if (form == GunSatelliteLayout.Form.Orbit) spinSpeed = Mathf.Min(spinSpeed + SpinPerShot, MaxSpin);
+            // The rotor accelerates from the actual shot clock below.
         }
-        spinSpeed = Mathf.Lerp(spinSpeed, RestSpin, 1f - Mathf.Exp(-dt * SpinDown));
+        float shotAge = lastShot >= 0f ? Mathf.Max(0f, now - lastShot) : 100f;
+        float targetSpin = form == GunSatelliteLayout.Form.Orbit && CurrentForm != null
+            ? GunSatelliteLayout.RotorTarget(shotAge, CurrentForm.fireRate) : RestSpin;
+        spinSpeed = Mathf.Lerp(spinSpeed, targetSpin, 1f - Mathf.Exp(-dt * (targetSpin > spinSpeed ? 8f : 3.8f)));
         spin = Mathf.Repeat(spin + spinSpeed * dt, Mathf.PI * 2f);
         aim = Mathf.MoveTowards(aim, Aiming ? 1f : 0f, dt * 5f);
 
@@ -397,7 +402,19 @@ public class GunSatellites : MonoBehaviour
         if (form == GunSatelliteLayout.Form.Orbit) power *= Mathf.Lerp(0.75f, 1.25f, Mathf.InverseLerp(RestSpin, MaxSpin, spinSpeed));
         else if (form == GunSatelliteLayout.Form.Fan && CurrentForm != null)
             power *= Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(motion.shotAge / Mathf.Max(0.025f, CurrentForm.fireRate)));
-        Paint(Mathf.Lerp(power, 0.15f, loose));
+        float basePower = Mathf.Lerp(power, 0.15f, loose);
+        Paint(basePower);
+        // Rail segments pass the energy wave down their own strips, not just moving in space.
+        // Repaint only those that change; restore the base level after the wave.
+        if (form == GunSatelliteLayout.Form.Rail)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                float pulse = GunSatelliteLayout.Kick(motion.shotAge - i * 0.028f) * (1f - loose);
+                Set(strips[i], Color.Lerp(color * 0.35f, color, Mathf.Clamp01(basePower + pulse)),
+                    color * (Glow * (basePower + 1.4f * pulse)));
+            }
+        }
 
         float trail = 1f - Mathf.Exp(-dt * TrailRate);
         // Sizes are in the gun model's units; the pieces hang off this holder, which may be scaled differently
