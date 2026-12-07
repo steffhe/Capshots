@@ -329,6 +329,8 @@ internal sealed class KillReplayView : MonoBehaviour
             bool teams = false;
             int hat = Hats.Cap, face = 0;
             if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
+            if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
+            else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
             var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor) };
             extra.Gun = CreateMount(extra.Root, 0, color);
             extra.Gun.Mount.localPosition = victimMountPosition;

@@ -108,8 +108,9 @@ public partial class Manager
     // Under the crosshair while standing on a point: what is happening to it, and how far it has gone
     // The capture status's height while it shows under the crosshair, else 0 (FeedbackUI stacks the
     // objective card under it)
-    public static float CaptureStatusHeight => Instance != null && Instance.captureStatus != null && Instance.captureStatus.gameObject.activeInHierarchy
-        ? Instance.captureStatus.sizeDelta.y : 0f;
+    public static float CaptureStatusHeight => Instance == null ? 0f :
+        Instance.captureStatus != null && Instance.captureStatus.gameObject.activeInHierarchy ? Instance.captureStatus.sizeDelta.y :
+        Instance.carrierStatus != null && Instance.carrierStatus.gameObject.activeInHierarchy ? Instance.carrierStatus.sizeDelta.y : 0f;
 
     private void UpdateCaptureStatus(int point, int myTeam)
     {

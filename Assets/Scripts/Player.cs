@@ -1649,6 +1649,8 @@ public class Player : NetworkBehaviour, IDamageTarget
                 grenade.CopyStickInterval(death.replay, DeathTick);
             }
             death.replay.SetDeathLaunch(Velocity, hitDirection, hitOffset, knockback);
+            // Ownership changes in FinishDeath; capture the worn objective at the lethal tick.
+            if (manager.IsGoldenCarrier(ActorId)) death.replay.DeathFlags |= KillReplayClip.GoldenVictimFlag;
             if (snatched) death.replay.DeathFlags |= KillReplayClip.SnatchFlag;
             if (shoved) death.replay.DeathFlags |= KillReplayClip.ShoveFlag;
             if ((snatched || shoved) && manager.GunGameUnarmed(shooterActor)) death.replay.DeathFlags |= KillReplayClip.UnarmedFlag;
@@ -1687,6 +1689,7 @@ public class Player : NetworkBehaviour, IDamageTarget
         if (manager != null)
         {
             Vector3 ground = GroundPosition();
+            bool goldenVictim = manager.IsGoldenCarrier(ActorId);
             manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground);
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
@@ -1706,7 +1709,7 @@ public class Player : NetworkBehaviour, IDamageTarget
             death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
             // Other drones the killer hit or killed just before, then this one for later replays
             if (death.replay != null) manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
-            manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush);
+            manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }

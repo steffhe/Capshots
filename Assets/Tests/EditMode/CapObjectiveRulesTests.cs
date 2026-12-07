@@ -2,6 +2,13 @@ using NUnit.Framework;
 
 public class CapObjectiveRulesTests
 {
+    [Test] public void ObjectiveDeckToleranceRejectsRoofsAndOtherFloors()
+    {
+        Assert.IsTrue(CapObjectiveRules.SameDeck(0f, .25f));
+        Assert.IsFalse(CapObjectiveRules.SameDeck(0f, 3.2f));
+        Assert.IsFalse(CapObjectiveRules.SameDeck(5f, 0f));
+    }
+
     [Test] public void GoldenCapIsFreeForAll()
     {
         Assert.IsTrue(CapObjectiveRules.CanTake(0, -1, true, true));

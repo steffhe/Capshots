@@ -54,6 +54,12 @@ public static partial class UITheme
         Box(-0.32f, 0.1f, 0.42f, 0.16f),
         Circle(new Vector2(-0.06f, -0.1f), 0.15f, 20),
         Box(-0.26f, -0.47f, -0.21f, -0.3f), Box(-0.085f, -0.48f, -0.035f, -0.3f), Box(0.09f, -0.47f, 0.14f, -0.3f)));
+    private static Sprite objectiveCapIcon, objectiveBaseIcon;
+    public static Sprite ObjectiveCapIcon => objectiveCapIcon != null ? objectiveCapIcon : (objectiveCapIcon = RasterShapes("Objective Cap", 96,
+        HalfEllipse(new Vector2(-.10f,-.08f),.34f,.39f,18), Box(-.44f,-.14f,.47f,-.06f), Box(-.20f,-.20f,.42f,-.14f)));
+    public static Sprite ObjectiveBaseIcon => objectiveBaseIcon != null ? objectiveBaseIcon : (objectiveBaseIcon = RasterShapes("Objective Base", 96,
+        new[] { new Vector2(-.46f,-.05f),new Vector2(0,.42f),new Vector2(.46f,-.05f),new Vector2(.30f,-.05f),new Vector2(0,.25f),new Vector2(-.30f,-.05f) },
+        Box(-.28f,-.38f,-.10f,-.05f),Box(.10f,-.38f,.28f,-.05f),Box(-.28f,-.38f,.28f,-.27f)));
     public static Sprite ShoveIcon => shoveIcon != null ? shoveIcon : (shoveIcon = RasterShapes("UITheme Shove", 96,
         Circle(new Vector2(-0.04f, 0f), 0.2f, 20),
         Box(-0.48f, 0.1f, -0.28f, 0.15f), Box(-0.48f, -0.025f, -0.3f, 0.025f), Box(-0.48f, -0.15f, -0.28f, -0.1f),
