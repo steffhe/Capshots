@@ -86,6 +86,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private PlasmaBlast blast;
     private RectTransform overlay;
     private Text respawnLabel, replayTimeLabel;
+    private int shownReplayTenths = -1;
+    private bool shownReplaySlow;
     private RectTransform progress, playhead, respawnFill;
     private ShotEffects replayImpacts;
     private float previousDrawTime;
@@ -599,7 +601,14 @@ internal sealed class KillReplayView : MonoBehaviour
         Text title = UITheme.NewText("Replay title", top, 21, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(title, UITheme.FontRole.Display);
         title.text = final ? highlightLabel ?? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
+        title.rectTransform.anchorMax = new Vector2(0.60f, 1f);
         title.rectTransform.offsetMin = new Vector2(44f, 0f);
+        title.rectTransform.offsetMax = new Vector2(-8f, 0f);
+        title.resizeTextForBestFit = true;
+        title.resizeTextMinSize = 12;
+        title.resizeTextMaxSize = 21;
+        title.horizontalOverflow = HorizontalWrapMode.Wrap;
+        title.verticalOverflow = VerticalWrapMode.Truncate;
         Image dot = UITheme.NewImage("Replay indicator", top, accent, 5f);
         Place(dot.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
             new Vector2(22f, -5f), new Vector2(32f, 5f));
@@ -607,7 +616,11 @@ internal sealed class KillReplayView : MonoBehaviour
         UITheme.SetFont(replay, UITheme.FontRole.Body);
         replay.text = "REPLAY";
         replay.rectTransform.offsetMax = new Vector2(-24f, 0f);
-        replay.rectTransform.offsetMin = new Vector2(0f, 0f);
+        replay.rectTransform.anchorMin = new Vector2(0.60f, 0f);
+        replay.rectTransform.offsetMin = new Vector2(4f, 0f);
+        replay.resizeTextForBestFit = true;
+        replay.resizeTextMinSize = 10;
+        replay.resizeTextMaxSize = 15;
         replayTimeLabel = replay;
         UITheme.SetFont(replayTimeLabel, UITheme.FontRole.Data);
 
@@ -873,9 +886,15 @@ internal sealed class KillReplayView : MonoBehaviour
         if (replayTimeLabel != null)
         {
             bool slow = final && elapsed >= KillReplayClip.SlowMotionStart;
-            replayTimeLabel.color = slow ? UITheme.Capshot : UITheme.MutedText;
-            replayTimeLabel.text = (slow ? "SLOW MOTION" : "REPLAY") + "  /  "
-                + Mathf.Max(0f, elapsed - clip.StartTime).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
+            int tenths = Mathf.FloorToInt(Mathf.Max(0f, elapsed - clip.StartTime) * 10f);
+            if (tenths != shownReplayTenths || slow != shownReplaySlow)
+            {
+                shownReplayTenths = tenths;
+                shownReplaySlow = slow;
+                replayTimeLabel.color = slow ? UITheme.Capshot : UITheme.MutedText;
+                replayTimeLabel.text = (slow ? "SLOW MOTION" : "REPLAY") + "  /  "
+                    + (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
+            }
         }
         Place(playhead, new Vector2(played, 0.5f), new Vector2(played, 0.5f),
             new Vector2(-5f, -5f), new Vector2(5f, 5f));

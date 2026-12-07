@@ -714,8 +714,9 @@ public class AwardStage : MonoBehaviour
                 float celebration = Mathf.Clamp01((age - PopTime) / 0.95f);
                 float flourish = Mathf.Sin(celebration * Mathf.PI);
                 drone.root.position += Vector3.up * (0.22f * flourish);
-                turn += 22f * flourish;
-                bank -= 12f * flourish;
+                float side = Mathf.Sin(drone.phase + 0.7f) >= 0f ? 1f : -1f;
+                turn += side * 22f * flourish;
+                bank -= side * 12f * flourish;
             }
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
         }
