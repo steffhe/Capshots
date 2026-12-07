@@ -149,6 +149,70 @@ public class OfficeMapTests
         }
     }
 
+
+    [Test]
+    public void Office_DistantWindowsAreIndividualFacadeStrips()
+    {
+        int dark = Data.materials.FindIndex(m => m.name == "dark_glass");
+        Assert.GreaterOrEqual(dark, 0);
+        var strips = Data.boxes.Where(b => b.material == dark && b.far).ToArray();
+        Assert.Greater(strips.Length, 100);
+        Assert.IsTrue(strips.All(b => Mathf.Min(b.size.x, b.size.z) <= 0.1f),
+            "Distant windows must not be intersecting full-building slabs");
+    }
+
+    [Test]
+    public void Downtown_CustomLayoutPreservesSpawnsAndUsesSharedBreakablePanes()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        Assert.Greater(map.boxes.Count, 500);
+        Assert.AreEqual(6, map.signs.Count);
+        Assert.AreEqual(72, map.panes.Count);
+        Assert.LessOrEqual(map.panes.Count, OfficeMapData.MaxPanes);
+        Assert.IsTrue(map.panes.All(p => Mathf.Min(p.size.x, p.size.z) < 0.1f));
+        var positions = new Vector2[] {
+            new Vector2(-1, 1), new Vector2(27, 67), new Vector2(-29, 59),
+            new Vector2(3, 39), new Vector2(-29, -17), new Vector2(27, -11),
+            new Vector2(-21, 23), new Vector2(-1, 67), new Vector2(19, 19),
+            new Vector2(21, 47), new Vector2(-9, -17), new Vector2(-1, 21),
+            new Vector2(9, -15), new Vector2(13, 61), new Vector2(-15, 63),
+            new Vector2(-21, 37)
+        };
+        foreach (Vector2 p in positions)
+        {
+            var body = new Bounds(new Vector3(p.x, 1.1f, p.y), new Vector3(1.1f, 1.9f, 1.1f));
+            Assert.IsFalse(map.boxes.Any(b => b.collider && b.Bounds.Intersects(body)), "Blocked spawn: " + p);
+            Assert.IsFalse(map.panes.Any(b => b.Bounds.Intersects(body)), "Glass at spawn: " + p);
+        }
+        StringAssert.DoesNotContain("sptp_", File.ReadAllText("Assets/Scenes/Downtown.unity"));
+    }
+
+    [Test]
+    public void KillReplay_CameraInheritsRecordedPoseInsteadOfOverviewPose()
+    {
+        var template = new GameObject("Map overview");
+        var root = new GameObject("Replay root");
+        try
+        {
+            template.transform.SetPositionAndRotation(new Vector3(40f, 60f, 80f), Quaternion.Euler(45f, 15f, 0f));
+            Camera source = template.AddComponent<Camera>();
+            var type = System.Type.GetType("KillReplayView, Assembly-CSharp", true);
+            Component view = root.AddComponent(type);
+            type.GetMethod("BuildCamera", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(view, new object[] { source });
+            Camera replay = root.GetComponentInChildren<Camera>();
+            root.transform.SetPositionAndRotation(new Vector3(2f, 1.7f, 3f), Quaternion.Euler(5f, 90f, 0f));
+            Assert.Less(Vector3.Distance(root.transform.position, replay.transform.position), 0.001f);
+            Assert.Less(Quaternion.Angle(root.transform.rotation, replay.transform.rotation), 0.01f);
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+            Object.DestroyImmediate(template);
+        }
+    }
+
     private static bool Contains2D(Bounds b, Vector3 p, float pad)
     {
         return p.x >= b.min.x - pad && p.x <= b.max.x + pad && p.z >= b.min.z - pad && p.z <= b.max.z + pad;
