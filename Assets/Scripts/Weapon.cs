@@ -1569,7 +1569,21 @@ public class Weapon : NetworkBehaviour
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
 
         Transform target = aiming ? stateAds : stateHip;
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, target.position, LookRules.Ease(loadout[EquippedIndex].aimSpeed, Time.deltaTime));
+        Vector3 desired = target.position;
+        // First-person hip framing only. Keep the authored ADS alignment and other players' grip poses.
+        if (!aiming && HasInputAuthority && currentWeapon != null)
+        {
+            Vector3 offset;
+            switch (GunSatelliteLayout.FormOf(CurrentGun))
+            {
+                case GunSatelliteLayout.Form.Fan: offset = new Vector3(0.035f, -0.065f, 0.025f); break;
+                case GunSatelliteLayout.Form.Rail: offset = new Vector3(0.025f, -0.055f, 0.04f); break;
+                case GunSatelliteLayout.Form.Orbit: offset = new Vector3(0.02f, -0.025f, 0.015f); break;
+                default: offset = new Vector3(0.04f, -0.045f, 0.025f); break;
+            }
+            desired += currentWeapon.transform.TransformVector(offset);
+        }
+        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, desired, LookRules.Ease(loadout[EquippedIndex].aimSpeed, Time.deltaTime));
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
