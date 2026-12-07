@@ -79,6 +79,16 @@ public sealed class GamePrewarmer : MonoBehaviour
         while (Advance(playerAudio)) yield return null;
         Step(CapshotBurst.Prewarm);
         yield return null;
+        Step(() => { var clip = KillSpark.ZapClip(); });
+        yield return null;
+        Step(() => { var clip = PlasmaSounds.Hum; });
+        yield return null;
+        Step(() => { var clip = PlasmaSounds.Stick; });
+        yield return null;
+        Step(() => { var clip = PlasmaSounds.Throw; });
+        yield return null;
+        Step(() => { var clip = PlasmaSounds.Boom; });
+        yield return null;
         IEnumerator audio = GameSfx.Prewarm();
         while (Advance(audio)) yield return null;
         Stage("DRONE VISUALS");
@@ -259,6 +269,10 @@ public sealed class GamePrewarmer : MonoBehaviour
     {
         GameObject mark = Resources.Load<GameObject>("Bullethole");
         yield return ShotEffects.Prewarm(mark);
+        yield return WarpFlash.Prewarm();
+        yield return KillSpark.Prewarm();
+        yield return CapshotBurst.PrewarmPool();
+        yield return PlasmaBlast.PrewarmPool();
         if (!outbreak) yield break;
 
         GameObject prefab = Resources.Load<GameObject>("Infected Drone");
