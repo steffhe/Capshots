@@ -29,7 +29,8 @@ public partial class Manager
     private RectTransform objectiveHudLayer, carrierStatus;
     private Image carrierIcon, carrierAccent;
     private Text carrierTitle, carrierDetail;
-    private readonly NavMeshPath objectivePath = new NavMeshPath();
+    // NavMeshPath allocates Unity native state: create only on the host, after Awake.
+    private NavMeshPath objectivePath;
     private readonly Vector3[] objectiveViewPositions = new Vector3[2];
     private readonly Color[] objectiveViewColors = new Color[2];
     private int ObjectiveCount => IsGoldenCap ? 1 : 2;
@@ -85,6 +86,7 @@ public partial class Manager
     private bool InitializeCapObjectives()
     {
         if (!BotNavigation.Ready) return false;
+        if (objectivePath == null) objectivePath = new NavMeshPath();
         var candidates = new List<Vector3>();
         if (spawnPoints != null)
             foreach (Transform spawn in spawnPoints)
