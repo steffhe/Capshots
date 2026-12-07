@@ -905,8 +905,7 @@ namespace TestSite07
             return p;
         }
 
-        // Rises 4.5 m over 8 m along +z, 2.6 m wide. Walked on as a ramp (0.125 m above the step
-        // nosings so feet don't sink into them); solid underneath so nobody gets under it.
+        // Rises 4.5 m over 8 m along +z, 2.6 m wide. Collision meets the upper floor flush.
         public const float StairRise = 4.5f, StairRun = 8f, StairWidth = 2.6f;
 
         private static Proto Stair()
@@ -922,9 +921,11 @@ namespace TestSite07
             }
             float angle = Mathf.Atan2(StairRise, StairRun);
             float length = Mathf.Sqrt(StairRise * StairRise + StairRun * StairRun);
-            Vector3 normal = new Vector3(0, Mathf.Cos(angle), -Mathf.Sin(angle));
-            Vector3 surface = V(0, StairRise / 2f + 0.125f, StairRun / 2f);
-            p.ColRot(surface - normal * 0.15f, V(StairWidth, 0.3f, length), Quaternion.Euler(-angle * Mathf.Rad2Deg, 0, 0));
+            float rampAngle = Mathf.Atan2(StairRise - rise, StairRun);
+            float rampLength = Mathf.Sqrt((StairRise - rise) * (StairRise - rise) + StairRun * StairRun);
+            Vector3 normal = new Vector3(0, Mathf.Cos(rampAngle), -Mathf.Sin(rampAngle));
+            Vector3 surface = V(0, (StairRise + rise) / 2f, StairRun / 2f);
+            p.ColRot(surface - normal * 0.15f, V(StairWidth, 0.3f, rampLength), Quaternion.Euler(-rampAngle * Mathf.Rad2Deg, 0, 0));
             for (int k = 1; k < 4; k++)
             {
                 float h = StairRise * (2f * k) / StairRun;

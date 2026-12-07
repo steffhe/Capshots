@@ -49,9 +49,20 @@ public class OfficeMapData
         // Scenery far from the play area: merged into bigger meshes
         public bool far;
         // Degrees turned about y (0 for most boxes)
-        public float yaw;
-        // World-space bounds, round the turned box if it's turned
-        public Bounds Bounds => TurnedBounds(center, size, yaw);
+        public float yaw, pitch;
+        public Quaternion Rotation => Quaternion.Euler(pitch, yaw, 0f);
+        public Bounds Bounds
+        {
+            get
+            {
+                if (pitch == 0f) return TurnedBounds(center, size, yaw);
+                Vector3 x = Rotation * new Vector3(size.x, 0f, 0f);
+                Vector3 y = Rotation * new Vector3(0f, size.y, 0f);
+                Vector3 z = Rotation * new Vector3(0f, 0f, size.z);
+                return new Bounds(center, new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                    Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)));
+            }
+        }
     }
 
     public static Bounds TurnedBounds(Vector3 center, Vector3 size, float yaw)
@@ -268,6 +279,8 @@ public class OfficeMapData
                             drawTop = !flags.Contains("t"),
                             far = flags.Contains("f"),
                             yaw = p.Length > 9 ? F(p[9]) : 0f,
+                            // Optional pitch is reserved for invisible collision ramps.
+                            pitch = colliderOnly && p.Length > 10 ? F(p[10]) : 0f,
                         });
                         break;
                     case "p":

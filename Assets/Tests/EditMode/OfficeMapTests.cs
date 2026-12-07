@@ -197,7 +197,8 @@ public class OfficeMapTests
         Assert.IsTrue(map.boxes.Any(b => b.collider && Mathf.Abs(b.center.y + b.size.y * .5f - 6.12f) < .01f && b.size.x > 5f && b.size.z > 8f));
         foreach (float x in new[] { -27.7f, -11.25f })
         {
-            var stairs = map.boxes.Where(b => b.collider && Mathf.Abs(b.center.x - x) < .01f && Mathf.Abs(b.size.z - .705f) < .01f).OrderBy(b => b.center.y).ToArray();
+            var stairs = map.boxes.Where(b => !b.collider && Mathf.Abs(b.center.x - x) < .01f && Mathf.Abs(b.size.z - .705f) < .01f).OrderBy(b => b.center.y).ToArray();
+            Assert.AreEqual(1, map.boxes.Count(b => b.collider && b.material == -1 && Mathf.Abs(b.pitch) > 1f && Mathf.Abs(b.center.x - x) < .01f));
             Assert.AreEqual(16, stairs.Length);
             for (int k = 1; k < stairs.Length; k++) Assert.LessOrEqual(stairs[k].center.y - stairs[k - 1].center.y, .3f);
         }
