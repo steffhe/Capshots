@@ -6,6 +6,7 @@ replaced the asset-pack map that was there before, whose corridors made it a maz
 
 It stands as a station on the Moon: the sky, lighting and lunar surface round it come from `MapLook` and
 `MoonSurface` at runtime ([maps.md](../../docs/gameplay/maps.md#lighting-fog-and-sky-maplook)), not from this generator.
+`LunarOutpost` adds the moon-base infrastructure and arena surface details at runtime, without changing the generated boxes, colliders or spawns.
 
 ![Top-down: the south team's side in red, the north team's in blue, spawn points as dots](preview.png)
 

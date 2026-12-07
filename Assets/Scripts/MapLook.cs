@@ -201,6 +201,7 @@ public static class MapLook
         ApplySky(p, sun);
         CreateVolume(scene, p.exposure);
         if (buildSurface) MoonSurface.Build(scene, Vector3.zero, p.surfaceHole);
+        if (buildSurface && scene.name == "Prototype") LunarOutpost.Build(scene);
         if (p.orbit) OrbitalPlatform.Build(scene);
         // Test Site 07: on its own flats, as it is. Downtown: out of town to the east, turned so the
         // gantry stands beside the rocket rather than in front of it
