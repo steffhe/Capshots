@@ -105,6 +105,7 @@ public class OfficeMap : MonoBehaviour
         }
 
         SetDressing.BuildPropKit(gameObject.scene, data);
+        MapArtPass.BuildGenerated(gameObject.scene, data);
         RegisterImpactSurfaces(data, baked != null ? baked.transform : transform);
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
