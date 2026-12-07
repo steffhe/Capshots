@@ -828,10 +828,18 @@ public class DroneBody : MonoBehaviour
         if (shown == null) return;
 
         // A different mood is wanted: blink, and switch in the middle of it
-        if (WantedMood(time) != shownMood && blinkStart < 0f)
+        FaceMood wanted = WantedMood(time);
+        if (wanted != shownMood && blinkStart < 0f)
         {
-            blinkStart = time;
-            switchingMood = true;
+            // Locomotion changes often; use a direct expression switch rather than repeated blinks.
+            bool locomotion = (wanted == FaceMood.Focused || wanted == FaceMood.Normal)
+                && (shownMood == FaceMood.Focused || shownMood == FaceMood.Normal);
+            if (locomotion) ShowMood(wanted);
+            else
+            {
+                blinkStart = time;
+                switchingMood = true;
+            }
         }
         // Blink every few seconds: the eyes squash shut and open again over about a tenth of a second
         if (blinkStart < 0f && time >= nextBlink) blinkStart = time;
@@ -853,8 +861,8 @@ public class DroneBody : MonoBehaviour
             else squash = Mathf.Lerp(1f, 0.1f, 1f - Mathf.Abs(t * 2f - 1f));
         }
 
-        UpdateLook(time);
         if (shownMood == FaceMood.Focused) lookNow = Vector2.Lerp(lookNow, Vector2.zero, 1f - Mathf.Exp(-Time.deltaTime * 18f));
+        else UpdateLook(time);
         PlaceFace(squash);
     }
 
