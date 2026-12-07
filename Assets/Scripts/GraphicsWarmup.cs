@@ -43,6 +43,7 @@ public sealed class GraphicsWarmup : MonoBehaviour
         finally { pending.Complete(); Destroy(states); }
 #endif
         yield break; // WebGL compiles out the PSO code but still needs an iterator.
+    }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private GraphicsStateCollection trace;

@@ -23,6 +23,10 @@ public class OfficeGlass : MonoBehaviour
     private const int CollidersPerObject = 256;
     // Each one is a see-through blend; a grenade through a glass wall still leaves plenty
     private const int MaxShards = 250;
+    private const int IntactDirty = 1, CrackedDirty = 2, FrostDirty = 4;
+    private const int AllDirty = IntactDirty | CrackedDirty | FrostDirty;
+    private static readonly Unity.Profiling.ProfilerMarker MeshUpdateMarker = new("Capshots.Glass.UpdateMeshes");
+    private static readonly Unity.Profiling.ProfilerMarker ShardUpdateMarker = new("Capshots.Glass.UpdateShards");
 
     private class Pane
     {
@@ -30,13 +34,17 @@ public class OfficeGlass : MonoBehaviour
         public int state;
         public Chunk chunk;
         public BoxCollider collider;
+        public int indexStart, indexCount, frostStart, frostCount;
     }
 
     private class Chunk
     {
         public readonly List<Pane> panes = new List<Pane>();
         public Mesh intact, cracked, frost;
-        public bool dirty = true;
+        public int dirty = AllDirty;
+        public int[] paneIndices, frostIndices;
+        public readonly List<int> indices = new List<int>();
+        public bool initialized;
     }
 
     private struct Shard
@@ -44,13 +52,25 @@ public class OfficeGlass : MonoBehaviour
         public Vector3 position, velocity, size, spin;
         public Quaternion rotation;
         public float age, life;
-        public bool resting;
+        public bool resting, active;
+        public Matrix4x4 restMatrix;
     }
 
     private readonly List<Pane> panes = new List<Pane>();
     private readonly List<Chunk> chunks = new List<Chunk>();
     private readonly Dictionary<Collider, int> paneOfCollider = new Dictionary<Collider, int>();
-    private readonly List<Shard> shards = new List<Shard>();
+    private readonly Shard[] shards = new Shard[MaxShards];
+    private int shardCursor, activeShards;
+    private int dirtyChunks;
+    private struct SoundGroup
+    {
+        public Vector3 center;
+        public int count;
+        public bool shatter;
+    }
+    private readonly SoundGroup[] sounds = new SoundGroup[8];
+    private int soundCount;
+    private Material crackedMaterial;
     private readonly OfficeMap.MeshBuilder builder = new OfficeMap.MeshBuilder();
     private int glassMask;
     private float frostTile;
@@ -74,6 +94,15 @@ public class OfficeGlass : MonoBehaviour
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        foreach (Chunk chunk in chunks)
+        {
+            if (chunk.intact != null) Destroy(chunk.intact);
+            if (chunk.cracked != null) Destroy(chunk.cracked);
+            if (chunk.frost != null) Destroy(chunk.frost);
+        }
+        if (shardMesh != null) Destroy(shardMesh);
+        if (shardMaterial != null) Destroy(shardMaterial);
+        if (crackedMaterial != null) Destroy(crackedMaterial);
     }
 
     // frostTile: metres one repeat of the frost material's texture covers (the film is drawn with
@@ -85,7 +114,7 @@ public class OfficeGlass : MonoBehaviour
         glassMask = 1 << glassLayer;
 
         // Cracked glass: the glass colour, with the cracks drawn in its texture
-        Material cracked = new Material(glass) { name = "Office cracked glass" };
+        Material cracked = crackedMaterial = new Material(glass) { name = "Office cracked glass" };
         Color tint = glass.HasProperty("_BaseColor") ? glass.GetColor("_BaseColor") : Color.white;
         if (cracked.HasProperty("_BaseColor")) cracked.SetColor("_BaseColor", new Color(tint.r, tint.g, tint.b, 1f));
         if (cracked.HasProperty("_BaseMap")) cracked.SetTexture("_BaseMap", CrackTexture());
@@ -98,10 +127,9 @@ public class OfficeGlass : MonoBehaviour
         CrackClip();
         ShatterClip();
 
-        shardMesh = new Mesh { name = "Glass shard" };
-        builder.Clear();
-        OfficeMap.AddBox(builder, Vector3.zero, Vector3.one, 0f);
-        builder.Fill(shardMesh);
+        shardMesh = ProceduralAssets.Mesh("GlassShard");
+        // Own a scene-local mesh even when the source is baked, so cleanup never destroys an asset.
+        shardMesh = shardMesh != null ? Instantiate(shardMesh) : GenerateShardMesh();
 
         Transform meshes = new GameObject("Glass") { layer = gameObject.layer }.transform;
         meshes.SetParent(transform, false);
@@ -122,6 +150,7 @@ public class OfficeGlass : MonoBehaviour
                 chunk.frost = NewRenderer(meshes, "Frosted Glass", frost);
                 chunkOf[key] = chunk;
                 chunks.Add(chunk);
+                dirtyChunks++;
             }
 
             if (i % CollidersPerObject == 0)
@@ -142,7 +171,17 @@ public class OfficeGlass : MonoBehaviour
         {
             Debug.LogWarning("OfficeGlass: only the first " + OfficeMapData.MaxPanes + " glass panes can break");
         }
+        foreach (Chunk chunk in chunks) InitializeGeometry(chunk);
         RebuildDirty();
+    }
+
+    internal static Mesh GenerateShardMesh()
+    {
+        var mesh = new Mesh { name = "Glass shard" };
+        var geometry = new OfficeMap.MeshBuilder();
+        OfficeMap.AddBox(geometry, Vector3.zero, Vector3.one, 0f);
+        geometry.Fill(mesh);
+        return mesh;
     }
 
     private static Mesh NewRenderer(Transform parent, string name, Material material)
@@ -150,6 +189,7 @@ public class OfficeGlass : MonoBehaviour
         var go = new GameObject(name) { layer = parent.gameObject.layer };
         go.transform.SetParent(parent, false);
         var mesh = new Mesh { name = "Office " + name };
+        mesh.MarkDynamic();
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         MeshRenderer renderer = go.AddComponent<MeshRenderer>();
         renderer.sharedMaterial = material;
@@ -199,20 +239,62 @@ public class OfficeGlass : MonoBehaviour
         Pane pane = panes[index];
         state = Mathf.Clamp(state, Intact, Broken);
         if (state == pane.state) return;
+        int before = pane.state;
         pane.state = state;
-        pane.chunk.dirty = true;
+        int flags = StateDirty(before) | StateDirty(state);
+        if ((before == Broken) != (state == Broken) && pane.data.frostHeight > 0f) flags |= FrostDirty;
+        if (pane.chunk.dirty == 0) dirtyChunks++;
+        pane.chunk.dirty |= flags;
         pane.collider.enabled = state != Broken;
 
         if (!effects) return;
         if (state == Broken)
         {
             Shatter(pane.data);
-            GameSfx.PlayAt(ShatterClip(), pane.data.center, ShatterVolume, 70f, Random.Range(0.95f, 1.05f));
+            QueueSound(pane.data.center, true);
         }
         else if (state == Cracked)
         {
-            GameSfx.PlayAt(CrackClip(), pane.data.center, CrackVolume, 45f, Random.Range(0.95f, 1.08f));
+            QueueSound(pane.data.center, false);
         }
+    }
+
+    private static int StateDirty(int state) => state == Intact ? IntactDirty : state == Cracked ? CrackedDirty : 0;
+
+    // Merge nearby sounds in a single render frame; preserve separate distant impacts.
+    private void QueueSound(Vector3 position, bool shatter)
+    {
+        for (int i = 0; i < soundCount; i++)
+        {
+            if (sounds[i].shatter != shatter || (sounds[i].center - position).sqrMagnitude > 64f) continue;
+            SoundGroup group = sounds[i];
+            group.center = (group.center * group.count + position) / (group.count + 1);
+            group.count++;
+            sounds[i] = group;
+            return;
+        }
+        if (soundCount < sounds.Length) sounds[soundCount++] = new SoundGroup { center = position, count = 1, shatter = shatter };
+    }
+
+    private void PlayQueuedSounds()
+    {
+        for (int i = 0; i < soundCount; i++)
+        {
+            SoundGroup group = sounds[i];
+            float volume = (group.shatter ? ShatterVolume : CrackVolume) * Mathf.Min(1.5f, 1f + 0.12f * (group.count - 1));
+            GameSfx.PlayAt(group.shatter ? ShatterClip() : CrackClip(), group.center, volume,
+                group.shatter ? 70f : 45f, Random.Range(0.95f, 1.05f));
+        }
+        soundCount = 0;
+    }
+
+    private int ShardBudget()
+    {
+        // Keep the original high-quality desktop appearance, bound browser/mobile cost.
+        int budget = Application.isMobilePlatform ? 100 : Application.platform == RuntimePlatform.WebGLPlayer ? 150 : MaxShards;
+        if (QualitySettings.GetQualityLevel() == 0) budget = Mathf.Min(budget, 60);
+        if (!instanceShards) budget = Mathf.Min(budget, 60);
+        return budget;
     }
 
     private void Shatter(OfficeMapData.Pane pane)
@@ -222,24 +304,30 @@ public class OfficeGlass : MonoBehaviour
         float width = alongX ? size.x : size.z;
         Vector3 across = alongX ? Vector3.right : Vector3.forward;
         Vector3 normal = alongX ? Vector3.forward : Vector3.right;
-        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f), 6, 16);
+        int budget = ShardBudget();
+        float density = budget >= 250 ? 1f : budget >= 150 ? 0.8f : 0.65f;
+        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), 4, 16);
         for (int i = 0; i < count; i++)
         {
-            if (shards.Count >= MaxShards) shards.RemoveAt(0);
+            // Fixed ring slots: overwrite oldest slot without shifting or allocating.
+            int slot = shardCursor++ % budget;
+            if (shardCursor >= budget) shardCursor = 0;
+            if (!shards[slot].active) activeShards++;
             Vector3 position = pane.center
                 + across * Random.Range(-0.5f, 0.5f) * width
                 + Vector3.up * Random.Range(-0.5f, 0.5f) * size.y;
             float side = Random.value < 0.5f ? -1f : 1f;
             float s = Random.Range(0.07f, 0.28f);
-            shards.Add(new Shard
+            shards[slot] = new Shard
             {
+                active = true,
                 position = position,
                 velocity = normal * side * Random.Range(0.3f, 2.2f) + across * Random.Range(-0.6f, 0.6f) + Vector3.up * Random.Range(-0.2f, 1.2f),
                 size = new Vector3(s, s * Random.Range(0.5f, 1.4f), 0.008f),
                 rotation = Random.rotation,
                 spin = Random.insideUnitSphere * 720f,
                 life = Random.Range(5f, 8f),
-            });
+            };
         }
     }
 
@@ -251,55 +339,92 @@ public class OfficeGlass : MonoBehaviour
     {
         RebuildDirty();
         UpdateShards(Time.deltaTime);
+        PlayQueuedSounds();
     }
 
-    private void RebuildDirty()
-    {
-        foreach (Chunk chunk in chunks)
-        {
-            if (!chunk.dirty) continue;
-            chunk.dirty = false;
-            Fill(chunk, chunk.intact, Intact, false);
-            Fill(chunk, chunk.cracked, Cracked, false);
-            Fill(chunk, chunk.frost, -1, true);
-        }
-    }
-
-    // The panes in a given state (or, for the frosted bands, every pane still standing)
-    private void Fill(Chunk chunk, Mesh mesh, int state, bool frost)
+    // Vertex positions, normals and UVs never change when a pane breaks. Both glass
+    // meshes share the same immutable geometry; only their triangle membership changes.
+    private void InitializeGeometry(Chunk chunk)
     {
         builder.Clear();
         foreach (Pane pane in chunk.panes)
         {
+            pane.indexStart = builder.triangles.Count;
+            OfficeMap.AddBox(builder, pane.data.center, pane.data.size, 0f);
+            pane.indexCount = builder.triangles.Count - pane.indexStart;
+        }
+        chunk.paneIndices = builder.triangles.ToArray();
+        builder.Fill(chunk.intact);
+        builder.Fill(chunk.cracked);
+        builder.Clear();
+        foreach (Pane pane in chunk.panes)
+        {
+            pane.frostStart = builder.triangles.Count;
             OfficeMapData.Pane d = pane.data;
-            if (frost)
+            if (d.frostHeight > 0f)
             {
-                if (pane.state == Broken || d.frostHeight <= 0f) continue;
                 Vector3 size = d.size;
                 if (size.x < size.z) size.x += 0.01f; else size.z += 0.01f;
                 size.y = d.frostHeight;
                 OfficeMap.AddBox(builder, new Vector3(d.center.x, d.frostY, d.center.z), size, frostTile);
             }
-            else if (pane.state == state)
-            {
-                OfficeMap.AddBox(builder, d.center, d.size, 0f);
-            }
+            pane.frostCount = builder.triangles.Count - pane.frostStart;
         }
-        builder.Fill(mesh);
+        chunk.frostIndices = builder.triangles.ToArray();
+        builder.Fill(chunk.frost);
+        chunk.indices.Capacity = Mathf.Max(chunk.paneIndices.Length, chunk.frostIndices.Length);
+        chunk.initialized = true;
+    }
+
+    private void RebuildDirty()
+    {
+        if (dirtyChunks == 0) return;
+        using var marker = MeshUpdateMarker.Auto();
+        foreach (Chunk chunk in chunks)
+        {
+            if (chunk.dirty == 0 || !chunk.initialized) continue;
+            int flags = chunk.dirty;
+            chunk.dirty = 0;
+            if ((flags & IntactDirty) != 0) FillIndices(chunk, chunk.intact, Intact, false);
+            if ((flags & CrackedDirty) != 0) FillIndices(chunk, chunk.cracked, Cracked, false);
+            if ((flags & FrostDirty) != 0) FillIndices(chunk, chunk.frost, -1, true);
+        }
+        dirtyChunks = 0;
+    }
+
+    private static void FillIndices(Chunk chunk, Mesh mesh, int state, bool frost)
+    {
+        List<int> indices = chunk.indices;
+        indices.Clear();
+        int[] source = frost ? chunk.frostIndices : chunk.paneIndices;
+        foreach (Pane pane in chunk.panes)
+        {
+            if (frost ? pane.state == Broken : pane.state != state) continue;
+            int first = frost ? pane.frostStart : pane.indexStart;
+            int count = frost ? pane.frostCount : pane.indexCount;
+            for (int i = first; i < first + count; i++) indices.Add(source[i]);
+        }
+        // Full static bounds are retained for conservative frustum culling.
+        mesh.SetTriangles(indices, 0, false);
     }
 
     private void UpdateShards(float dt)
     {
-        if (shards.Count == 0) return;
+        if (activeShards == 0) return;
+        using var marker = ShardUpdateMarker.Auto();
         const float floor = 0.01f;
         int drawn = 0;
-        for (int i = shards.Count - 1; i >= 0; i--)
+        int budget = ShardBudget();
+        // When quality changes, retire excess slots immediately.
+        for (int i = 0; i < MaxShards; i++)
         {
             Shard s = shards[i];
+            if (!s.active) continue;
             s.age += dt;
-            if (s.age >= s.life)
+            if (s.age >= s.life || i >= budget)
             {
-                shards.RemoveAt(i);
+                shards[i].active = false;
+                activeShards--;
                 continue;
             }
             if (!s.resting)
@@ -319,6 +444,7 @@ public class OfficeGlass : MonoBehaviour
                         Vector3 forward = Vector3.ProjectOnPlane(s.rotation * Vector3.forward, Vector3.up);
                         if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
                         s.rotation = Quaternion.LookRotation(Vector3.up, forward);
+                        s.restMatrix = Matrix4x4.TRS(s.position, s.rotation, s.size);
                     }
                 }
             }
@@ -326,7 +452,7 @@ public class OfficeGlass : MonoBehaviour
 
             // Shrinks away over its last second
             float scale = Mathf.Clamp01(s.life - s.age);
-            Matrix4x4 matrix = Matrix4x4.TRS(s.position, s.rotation, s.size * scale);
+            Matrix4x4 matrix = s.resting && scale >= 1f ? s.restMatrix : Matrix4x4.TRS(s.position, s.rotation, s.size * scale);
             if (instanceShards) shardMatrices[drawn++] = matrix;
             else Graphics.DrawMesh(shardMesh, matrix, shardMaterial, gameObject.layer, null, 0, null, ShadowCastingMode.Off, false);
         }
@@ -342,7 +468,13 @@ public class OfficeGlass : MonoBehaviour
     // White cracks spreading from a point near the middle, on a faint see-through tint
     private static Texture2D CrackTexture()
     {
-        if (crackTexture != null) return crackTexture;
+        if (crackTexture == null) crackTexture = ProceduralAssets.Texture("GlassCracks");
+        if (crackTexture == null) crackTexture = GenerateCrackTexture(false);
+        return crackTexture;
+    }
+
+    internal static Texture2D GenerateCrackTexture(bool readable)
+    {
         const int size = 256;
         var random = new System.Random(1234);
         var alpha = new float[size * size];
@@ -385,12 +517,12 @@ public class OfficeGlass : MonoBehaviour
         {
             pixels[i] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha[i]) * 255f));
         }
-        crackTexture = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Glass cracks" };
-        crackTexture.wrapMode = TextureWrapMode.Clamp;
-        crackTexture.filterMode = FilterMode.Trilinear;
-        crackTexture.SetPixels32(pixels);
-        crackTexture.Apply(true, true);
-        return crackTexture;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Glass cracks" };
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Trilinear;
+        texture.SetPixels32(pixels);
+        texture.Apply(true, !readable);
+        return texture;
     }
 
     private static void Line(float[] alpha, int size, Vector2 a, Vector2 b, float strength)
@@ -415,14 +547,14 @@ public class OfficeGlass : MonoBehaviour
     }
 
     // A sharp tick with a short ring
-    private static AudioClip CrackClip()
+    internal static AudioClip CrackClip()
     {
         if (crackClip == null) crackClip = GlassSound("Glass Crack", 0.25f, 0.04f, 3, 11);
         return crackClip;
     }
 
     // A crash, then pieces tinkling as they land
-    private static AudioClip ShatterClip()
+    internal static AudioClip ShatterClip()
     {
         if (shatterClip == null) shatterClip = GlassSound("Glass Shatter", 1.4f, 0.25f, 45, 23);
         return shatterClip;
@@ -430,6 +562,8 @@ public class OfficeGlass : MonoBehaviour
 
     private static AudioClip GlassSound(string name, float seconds, float burst, int tinkles, int seed)
     {
+        AudioClip baked = ProceduralAssets.Audio(name);
+        if (baked != null) return baked;
         const int rate = 44100;
         int samples = Mathf.CeilToInt(seconds * rate);
         var data = new float[samples];

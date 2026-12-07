@@ -36,6 +36,14 @@ public static class ProceduralAssets
         return true;
     }
 
+    public static Texture2D Texture(string name)
+    {
+#if UNITY_EDITOR
+        if (!Application.isPlaying) return null;
+#endif
+        return Resources.Load<Texture2D>(Root + "Textures/" + name);
+    }
+
     public static Mesh Mesh(string name)
     {
 #if UNITY_EDITOR
@@ -54,6 +62,8 @@ public static class ProceduralAssets
         foreach (AudioClip clip in MenuAudio.UiClips()) yield return clip;
         yield return CapshotBurst.PopClip();
         yield return KillSpark.ZapClip();
+        yield return OfficeGlass.CrackClip();
+        yield return OfficeGlass.ShatterClip();
         yield return PlasmaSounds.Hum;
         yield return PlasmaSounds.Stick;
         yield return PlasmaSounds.Throw;
@@ -84,10 +94,13 @@ public static class ProceduralAssets
             yield return ("Gun_" + shape, GunParts.MeshOf(shape));
         yield return ("CapshotStar", CapshotBurst.StarMesh());
         yield return ("BeaconCylinder", BeaconPillar.Cylinder());
+        yield return ("GlassShard", OfficeGlass.GenerateShardMesh());
         foreach (var item in PlayerCap.GenerateBakedMeshes()) yield return item;
         yield return (MoonSurface.MeshKey(Vector2.zero), MoonSurface.GetMesh(Vector2.zero, false));
         yield return (MoonSurface.MeshKey(new Vector2(70f, 60f)), MoonSurface.GetMesh(new Vector2(70f, 60f), false));
     }
+
+    public static Texture2D GenerateGlassCrackTexture() => OfficeGlass.GenerateCrackTexture(true);
 
     public static System.Collections.Generic.IEnumerable<(string key, Vector3 offset)> GeneratePrintOffsets()
         => PlayerCap.BakedPrintOffsets();

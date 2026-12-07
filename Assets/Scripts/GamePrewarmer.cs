@@ -278,6 +278,7 @@ public sealed class GamePrewarmer : MonoBehaviour
 
     public static IEnumerator PrepareMapEffects(bool outbreak)
     {
+        GameSfx.PrepareWorldPool();
         GameObject mark = Resources.Load<GameObject>("Bullethole");
         // Spawn flashes are used as soon as bodies arrive. Prime them before lower-priority
         // decal capacity. Round-robin the independent pools to avoid a long serial backlog.

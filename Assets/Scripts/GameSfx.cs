@@ -115,6 +115,8 @@ public static class GameSfx
     }
 
     // Scene-local: made in the scene that first needs it and gone with it
+    internal static void PrepareWorldPool() => EnsureHost();
+
     private static bool EnsureHost()
     {
         if (host != null) return true;
