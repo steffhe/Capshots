@@ -256,6 +256,8 @@ jobs:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          # Pin the CLI to avoid an unauthenticated releases/latest lookup on shared runners.
+          cliVersion: v0.1.77
           testMode: ${{ matrix.mode }}
           artifactsPath: test-results
           githubToken: ${{ github.token }}
