@@ -104,7 +104,10 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         DontDestroyOnLoad(go);
         runner = go.AddComponent<NetworkRunner>();
         runner.ProvideInput = true;
-        go.AddComponent<NetworkSceneManagerDefault>();
+        // A new runner must load fresh scene objects, even if the previous match used the same map.
+        // Fusion can otherwise take over the old scene after shutdown, where the networked Manager
+        // has already been despawned. This also applies when resuming a host migration.
+        go.AddComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled = false;
         runner.AddCallbacks(this);
         leaving = false;
         return runner;
