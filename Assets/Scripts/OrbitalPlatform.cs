@@ -33,6 +33,7 @@ public class OrbitalPlatform : SetDressing
     private Rect deck;
     private float floor;
     private readonly List<Mesh> reflectorMeshes = new List<Mesh>();
+    private readonly StaticGeometry serviceAssets = new StaticGeometry();
 
     public static void Build(Scene scene)
     {
@@ -244,7 +245,23 @@ public class OrbitalPlatform : SetDressing
         BuildRadiators();
         BuildDock();
         BuildMasts();
+        BuildDeckServices();
         BuildDish();
+    }
+
+    // Purpose-built service equipment on the non-playable outer deck, not in firing lanes.
+    private void BuildDeckServices()
+    {
+        if (deck.width < 20f || deck.height < 20f) return;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side < 0 ? deck.xMin + 2.4f : deck.xMax - 2.4f;
+            Quaternion facing = Quaternion.Euler(0f, side < 0 ? 90f : -90f, 0f);
+            AddServiceAsset(serviceAssets, ServiceAsset.AvionicsCabinet, At(x, 0.02f, deck.center.y - 4f), facing, 0.9f);
+            AddServiceAsset(serviceAssets, ServiceAsset.CoolingRack, At(x, 0.02f, deck.center.y + 1f), facing, 0.85f);
+            AddServiceAsset(serviceAssets, ServiceAsset.CargoPod, At(x, 0.02f, deck.center.y + 6f), facing, 0.8f);
+            serviceAssets.Flush(this, "Orbital service strip " + side);
+        }
     }
 
     // A big parabolic antenna on a boom off the near side, turned up towards the sky, with its feed
@@ -293,6 +310,7 @@ public class OrbitalPlatform : SetDressing
 
     private void OnDestroy()
     {
+        serviceAssets.Release();
         foreach (Mesh mesh in reflectorMeshes)
             if (mesh != null) Destroy(mesh);
     }

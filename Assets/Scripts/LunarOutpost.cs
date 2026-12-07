@@ -20,6 +20,7 @@ public sealed class LunarOutpost : SetDressing
     private static readonly Color PaintWhite = new Color(0.71f, 0.76f, 0.81f);
     private readonly Dictionary<(PrimitiveType, Color, bool, bool), List<Matrix4x4>> batches = new();
     private readonly List<Mesh> ownedMeshes = new();
+    private readonly StaticGeometry serviceYard = new();
 
     public static void Build(Scene scene)
     {
@@ -38,6 +39,8 @@ public sealed class LunarOutpost : SetDressing
             station.Flush("Power " + side);
             station.BuildLanding(side);
             station.Flush("Landing " + side);
+            station.BuildServiceYard(side);
+            station.serviceYard.Flush(station, "Lunar engineering yard " + side);
         }
     }
 
@@ -79,6 +82,7 @@ public sealed class LunarOutpost : SetDressing
 
     private void OnDestroy()
     {
+        serviceYard.Release();
         foreach (Mesh mesh in ownedMeshes)
             if (mesh != null) Destroy(mesh);
     }
@@ -265,6 +269,18 @@ public sealed class LunarOutpost : SetDressing
             }
             Add(PrimitiveType.Cube, center + tilt * new Vector3(0f, 0.19f, 0f), new Vector3(10f, 0.07f, 0.14f), Hull, tilt);
         }
+    }
+
+    private void BuildServiceYard(int side)
+    {
+        // Exterior equipment between the photovoltaic fields and the landing apron.
+        // It is well beyond the arena walls and does not pretend to be playable cover.
+        Quaternion facing = Quaternion.Euler(0f, side > 0 ? -90f : 90f, 0f);
+        Vector3 at = new Vector3(side * 65f, 0.03f, -side * 23f);
+        AddServiceAsset(serviceYard, ServiceAsset.PowerSkid, at, facing, 2.1f);
+        AddServiceAsset(serviceYard, ServiceAsset.CoolingRack, at + Vector3.forward * 4.4f, facing, 1.9f);
+        AddServiceAsset(serviceYard, ServiceAsset.CargoPod, at + Vector3.forward * -4.9f, facing, 1.65f);
+        AddServiceAsset(serviceYard, ServiceAsset.SurveyMast, at + Vector3.right * side * 4.0f, facing, 1.7f);
     }
 
     private void BuildLanding(int side)

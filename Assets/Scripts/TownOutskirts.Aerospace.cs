@@ -57,10 +57,8 @@ public partial class TownOutskirts
 
     private void EquipmentCabinet(Vector3 basePoint, Quaternion q)
     {
-        Box(Steel, basePoint, q, Vector3.zero, new Vector3(2.4f, 0.25f, 1.8f));
-        Box(Haze, basePoint, q, Vector3.up * 0.25f, new Vector3(2.2f, 1.65f, 1.6f));
-        for (int i = 0; i < 3; i++)
-            Box(Deep, basePoint, q, new Vector3(0f, 0.6f + i * 0.3f, 0.81f), new Vector3(1.5f, 0.12f, 0.06f));
+        AddServiceAsset(geometry, ServiceAsset.AvionicsCabinet, basePoint, q, 1.12f);
+        AddServiceAsset(geometry, ServiceAsset.CoolingRack, basePoint + q * new Vector3(2.1f, 0f, -0.7f), q, 1.08f);
     }
 
     internal void AddRoofAerial(Vector3 foot, Quaternion facing)

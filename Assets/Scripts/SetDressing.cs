@@ -184,6 +184,119 @@ public class SetDressing : MonoBehaviour
         return chamferPlate;
     }
 
+    // Full, reusable scenery assets, in metres with their origin on the mounting surface.
+    // These are not overlays on a placeholder box. Their frames, cylindrical components and
+    // cut-corner panels form the entire asset. Callers place them only in non-playable scenery.
+    protected enum ServiceAsset { CargoPod, PowerSkid, AvionicsCabinet, CoolingRack, SurveyMast }
+
+    protected static void AddServiceAsset(StaticGeometry batch, ServiceAsset asset, Vector3 origin, Quaternion facing, float scale = 1f)
+    {
+        Color ink = new Color(0.118f, 0.157f, 0.208f);
+        Color frame = new Color(0.424f, 0.478f, 0.545f);
+        Color shell = new Color(0.765f, 0.8f, 0.839f);
+        Color deep = new Color(0.184f, 0.235f, 0.298f);
+        Color accent = new Color(0.64f, 0.53f, 0.36f);
+        Color glass = new Color(0.28f, 0.44f, 0.52f);
+        void Part(PrimitiveType type, Color tint, Vector3 p, Vector3 size, Quaternion q)
+            => batch.Add(type, tint, Matrix4x4.TRS(origin + facing * (p * scale), facing * q, size * scale));
+        void Box(Color tint, Vector3 p, Vector3 size)
+            => Part(PrimitiveType.Cube, tint, p, size, Quaternion.identity);
+        void Plate(Color tint, Vector3 p, Vector3 size, Quaternion q)
+            => batch.Add(ChamferPlate(), tint, Matrix4x4.TRS(origin + facing * (p * scale), facing * q, size * scale));
+        void Rod(Color tint, Vector3 a, Vector3 b, float width)
+        {
+            Vector3 delta = b - a;
+            Part(PrimitiveType.Cylinder, tint, (a + b) * 0.5f,
+                new Vector3(width, delta.magnitude * 0.5f, width), Quaternion.FromToRotation(Vector3.up, delta));
+        }
+        void Skid(float width, float length)
+        {
+            for (int side = -1; side <= 1; side += 2)
+                Box(deep, new Vector3(side * width * 0.37f, 0.09f, 0f), new Vector3(width * 0.22f, 0.18f, length));
+            Box(frame, new Vector3(0f, 0.24f, 0f), new Vector3(width, 0.16f, length * 0.94f));
+        }
+        switch (asset)
+        {
+            case ServiceAsset.CargoPod:
+                Skid(2.35f, 1.75f);
+                // Chamfered transport hull, a distinct lid, corner castings and two handles.
+                Plate(shell, new Vector3(0f, 0.99f, 0f), new Vector3(2.16f, 1.34f, 1.56f), Quaternion.identity);
+                Plate(ink, new Vector3(0f, 1.62f, 0f), new Vector3(2.22f, 0.16f, 1.62f), Quaternion.identity);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    for (int end = -1; end <= 1; end += 2)
+                    {
+                        Box(frame, new Vector3(side * 1.015f, 0.99f, end * 0.71f), new Vector3(0.17f, 1.27f, 0.19f));
+                        Box(accent, new Vector3(side * 0.66f, 1.39f, end * 0.80f), new Vector3(0.18f, 0.16f, 0.055f));
+                    }
+                    Plate(deep, new Vector3(0f, 0.99f, side * 0.791f), new Vector3(0.76f, 0.42f, 0.046f), Quaternion.identity);
+                    Rod(frame, new Vector3(-0.24f, 0.98f, side * 0.86f), new Vector3(0.24f, 0.98f, side * 0.86f), 0.09f);
+                    for (int rib = -1; rib <= 1; rib++)
+                        Box(frame, new Vector3(side * 1.091f, 0.95f, rib * 0.39f), new Vector3(0.045f, 0.9f, 0.12f));
+                }
+                break;
+            case ServiceAsset.PowerSkid:
+                Skid(2.8f, 1.9f);
+                // Two rounded pressure vessels, strapped into a steel frame and piped to a manifold.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 p = new Vector3(side * 0.66f, 1.04f, 0f);
+                    Quaternion horizontal = Quaternion.Euler(90f, 0f, 0f);
+                    Part(PrimitiveType.Capsule, shell, p, new Vector3(0.88f, 0.79f, 0.88f), horizontal);
+                    foreach (float z in new[] { -0.41f, 0.41f })
+                        Part(PrimitiveType.Cylinder, frame, p + Vector3.forward * z, new Vector3(0.94f, 0.07f, 0.94f), horizontal);
+                    Rod(accent, p + Vector3.forward * 0.79f, new Vector3(side * 0.66f, 1.04f, 1.02f), 0.12f);
+                    Rod(frame, new Vector3(side * 0.66f, 1.04f, 1.02f), new Vector3(0f, 1.04f, 1.02f), 0.10f);
+                    for (int end = -1; end <= 1; end += 2)
+                        Box(deep, new Vector3(side * 0.66f, 0.43f, end * 0.41f), new Vector3(0.84f, 0.34f, 0.16f));
+                }
+                Plate(ink, new Vector3(0f, 1.51f, 0.05f), new Vector3(0.52f, 0.37f, 0.66f), Quaternion.identity);
+                Plate(glass, new Vector3(0f, 1.55f, 0.39f), new Vector3(0.34f, 0.20f, 0.035f), Quaternion.identity);
+                break;
+            case ServiceAsset.AvionicsCabinet:
+                Skid(1.30f, 0.90f);
+                Plate(frame, new Vector3(0f, 1.33f, 0f), new Vector3(1.25f, 2.02f, 0.78f), Quaternion.identity);
+                Plate(shell, new Vector3(0f, 1.33f, 0.407f), new Vector3(1.12f, 1.86f, 0.08f), Quaternion.identity);
+                Plate(ink, new Vector3(0f, 1.85f, 0.47f), new Vector3(0.90f, 0.51f, 0.07f), Quaternion.identity);
+                Plate(glass, new Vector3(-0.12f, 1.88f, 0.512f), new Vector3(0.49f, 0.30f, 0.025f), Quaternion.identity);
+                for (int row = 0; row < 6; row++)
+                    Box(deep, new Vector3(0f, 0.69f + row * 0.125f, 0.461f), new Vector3(0.78f, 0.044f, 0.038f));
+                for (int i = 0; i < 3; i++)
+                    Box(i == 0 ? accent : glass, new Vector3(0.31f, 1.70f + i * 0.12f, 0.52f), new Vector3(0.075f, 0.063f, 0.026f));
+                Rod(ink, new Vector3(0.45f, 1.23f, 0.51f), new Vector3(0.45f, 1.52f, 0.51f), 0.065f);
+                break;
+            case ServiceAsset.CoolingRack:
+                Skid(2.25f, 1.40f);
+                // A genuinely open frame: six separated heat-exchanger fins and copper-like headers.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Box(frame, new Vector3(side * 0.95f, 1.15f, 0f), new Vector3(0.17f, 1.76f, 1.25f));
+                    Rod(accent, new Vector3(side * 0.73f, 0.50f, -0.66f), new Vector3(side * 0.73f, 1.82f, -0.66f), 0.16f);
+                }
+                for (int i = 0; i < 7; i++)
+                    Plate(shell, new Vector3(0f, 1.13f, -0.51f + i * 0.17f), new Vector3(1.73f, 1.42f, 0.085f), Quaternion.identity);
+                Box(ink, new Vector3(0f, 2.06f, 0f), new Vector3(2.05f, 0.15f, 1.28f));
+                Rod(accent, new Vector3(-0.73f, 1.82f, -0.66f), new Vector3(0.73f, 1.82f, -0.66f), 0.16f);
+                break;
+            case ServiceAsset.SurveyMast:
+                Skid(1.65f, 1.45f);
+                // Articulated surveying head with braced tripod, optics and sensor fins.
+                for (int i = 0; i < 3; i++)
+                {
+                    Vector3 foot = Quaternion.Euler(0f, i * 120f, 0f) * new Vector3(0f, 0.32f, 0.61f);
+                    Rod(frame, foot, new Vector3(0f, 1.35f, 0f), 0.12f);
+                }
+                Rod(deep, new Vector3(0f, 0.35f, 0f), new Vector3(0f, 2.63f, 0f), 0.20f);
+                Part(PrimitiveType.Cylinder, frame, new Vector3(0f, 2.42f, 0f), new Vector3(0.56f, 0.12f, 0.56f), Quaternion.identity);
+                Plate(shell, new Vector3(0f, 2.74f, 0f), new Vector3(0.80f, 0.51f, 0.55f), Quaternion.identity);
+                Part(PrimitiveType.Cylinder, ink, new Vector3(0f, 2.75f, 0.31f), new Vector3(0.33f, 0.09f, 0.33f), Quaternion.Euler(90f, 0f, 0f));
+                Part(PrimitiveType.Cylinder, glass, new Vector3(0f, 2.75f, 0.414f), new Vector3(0.25f, 0.018f, 0.25f), Quaternion.Euler(90f, 0f, 0f));
+                for (int side = -1; side <= 1; side += 2)
+                    Plate(frame, new Vector3(side * 0.60f, 2.7f, 0f), new Vector3(0.48f, 0.39f, 0.08f), Quaternion.Euler(0f, side * 25f, 0f));
+                break;
+        }
+    }
+
     private void IndexOccluder(Bounds bounds)
     {
         propOccluders.Add(bounds);
