@@ -50,10 +50,10 @@ def shared():
 
 def front(form):
     g = []
-    sf, sw, sb, st = {"tight": (1.643, 0.13, 0.193, TOP), "orbit": (2.376, 0.13, 0.203, TOP),
+    sf, sw, sb, st = {"tight": (1.643, 0.13, 0.193, TOP), "orbit": (1.77, 0.145, 0.193, TOP),
                       "fan": (2.025, 0.20, 0.158, 0.418), "rail": (2.1265, 0.12, 0.213, TOP)}[form]
     g.append(P("Shroud", "chamfer", "graphite", (X, (st + sb) / 2, (1.46 + sf) / 2), (sw, st - sb, sf - 1.46)))
-    vents, vh = {"orbit": ([1.56, 1.68, 1.80, 1.92], 0.10), "fan": ([1.60, 1.70, 1.80, 1.90], 0.14),
+    vents, vh = {"orbit": ([1.50, 1.56, 1.62, 1.68], 0.09), "fan": ([1.60, 1.70, 1.80, 1.90], 0.14),
                  "rail": ([1.60, 1.72, 1.84, 1.96], 0.07)}.get(form, (None, 0))
     for i in range(4):
         if vents: g.append(P(f"Vent {i+1}", "box", "glow", (X, (st + sb) / 2, vents[i]), (sw + 0.006, vh, 0.014)))
@@ -62,13 +62,13 @@ def front(form):
     g.append(P("Energy Line", "box", "glow", (X + lx, ly, (1.34 + sf - 0.03) / 2), (0.008, 0.016, sf - 0.03 - 1.34)))
     rx = max(0.07, sw / 2) + 0.0055
     g.append(P("Rail", "box", "steel", (X + rx, 0.365, (0.97 + sf - 0.04) / 2), (0.011, 0.014, sf - 0.04 - 0.97)))
-    m, ms, mx = {"orbit": ((0.29, 2.155), (0.016, 0.13, 0.35), 0.081), "fan": ((0.36, 1.675), (0.016, 0.08, 0.35), 0.114),
+    m, ms, mx = {"orbit": ((0.29, 1.61), (0.016, 0.11, 0.21), 0.088), "fan": ((0.36, 1.675), (0.016, 0.08, 0.35), 0.114),
                  "rail": ((0.31, 0.91), (0.014, 0.11, 0.18), 0.078), "tight": ((0.30, 0.98), (0.014, 0.12, 0.15), 0.078)}[form]
     g.append(P("Side Module", "chamfer", "gunmetal", (X + mx, m[0], m[1]), ms, float_=True))
     g.append(P("Side Glow", "box", "glow", (X + mx + ms[0] / 2 + 0.002, m[0], m[1]), (0.004, 0.03, ms[2] * 0.8), float_=True))
     if form == "orbit":
-        g += [P("Spindle", "cyl", "steel", (X, CY, 2.69), (0.035, 0.035, 0.62)), P("Bore Glow", "cyl", "glow", (X, CY, 3.0), (0.03, 0.03, 0.01)),
-              P("Muzzle", "ring", "gunmetal", (X, CY, 3.03), (0.17, 0.17, 0.025), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 3.03), (0.15, 0.15, 0.03), float_=True)]
+        g += [P("Spindle", "cyl", "steel", (X, CY, 1.94), (0.035, 0.035, 0.34)), P("Bore Glow", "cyl", "glow", (X, CY, 2.117), (0.03, 0.03, 0.01)),
+              P("Muzzle", "ring", "gunmetal", (X, CY, 2.14), (0.16, 0.16, 0.022), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 2.14), (0.14, 0.14, 0.026), float_=True)]
     elif form == "fan":
         g += [P("Spindle", "cyl", "steel", (X, CY, 2.045), (0.12, 0.12, 0.04)), P("Bore Glow", "cyl", "glow", (X, CY, 2.067), (0.09, 0.09, 0.006)),
               P("Muzzle", "ring", "gunmetal", (X, CY, 2.02), (0.17, 0.17, 0.02), float_=True), P("Muzzle Glow", "ring", "glow", (X, CY, 2.02), (0.15, 0.15, 0.024), float_=True)]
@@ -78,14 +78,14 @@ def front(form):
     else:
         g += [P("Spindle", "cyl", "steel", (X, 0.31, 1.66), (0.04, 0.04, 0.05)), P("Bore Glow", "cyl", "glow", (X, 0.31, 1.686), (0.026, 0.026, 0.006)),
               P("Muzzle", "ring", "gunmetal", (X, 0.31, 1.652), (0.06, 0.06, 0.012), float_=True), P("Muzzle Glow", "ring", "glow", (X, 0.31, 1.652), (0.05, 0.05, 0.016), float_=True)]
-    if form == "orbit": g.append(P("Foregrip", "chamfer", "rubber", (X, 0.10, 1.857), (0.085, 0.20, 0.09), rot=(8, 0, 0)))
+    if form == "orbit": g.append(P("Foregrip", "chamfer", "rubber", (X, 0.135, 1.58), (0.085, 0.12, 0.10), rot=(8, 0, 0)))
     if form == "fan": g.append(P("Foregrip", "chamfer", "rubber", (X, 0.135, 1.68), (0.15, 0.06, 0.38)))
     if form == "rail":
         g.append(P("Foregrip", "chamfer", "rubber", (X, 0.12, 1.60), (0.08, 0.17, 0.09), rot=(10, 0, 0)))
         g.append(P("Scope Mount", "box", "gunmetal", (X, 0.4095, 1.05), (0.05, 0.025, 0.04)))
         g.append(P("Scope Mount", "box", "gunmetal", (X, 0.4095, 1.52), (0.05, 0.025, 0.04)))
     if form in ("rail", "orbit"):
-        full = form == "rail"; y = 0.27 if full else 0.29; back = 0.47 if full else 0.635; fr = 0.745
+        full = form == "rail"; y = 0.27 if full else 0.29; back = 0.47 if full else 0.69; fr = 0.745
         size = (0.10, 0.20 if full else 0.12, fr - back)
         g += [P("Stock", "chamfer", "graphite", (X, y, (fr + back) / 2), size, float_=True),
               P("Stock Pad", "chamfer", "rubber", (X, y, back - 0.015), (0.11, size[1] + 0.01, 0.03), float_=True),
@@ -96,17 +96,17 @@ def front(form):
 # The prefabs' sights (Anchor/Design/Sights, and the sniper's scope), side view: (z, y, length, height)
 SIGHTS = {
     "tight": [(1.065, 0.407, 0.04, 0.021), (1.065, 0.435, 0.04, 0.034), (1.605, 0.424, 0.03, 0.055)],
-    "orbit": [(0.945, 0.403, 0.04, 0.012), (0.945, 0.445, 0.03, 0.074), (2.315, 0.427, 0.03, 0.06), (2.315, 0.432, 0.04, 0.071)],
+    "orbit": [(0.945, 0.403, 0.04, 0.012), (0.945, 0.445, 0.03, 0.074), (1.70, 0.427, 0.03, 0.06), (1.70, 0.432, 0.04, 0.071)],
     "fan": [(1.438, 0.421, 1.075, 0.006), (1.988, 0.437, 0.026, 0.026)],
     "rail": [(1.29, 0.503, 0.618, 0.01), (1.29, 0.422, 0.618, 0.01), (1.29, 0.463, 0.618, 0.08), (1.593, 0.463, 0.01, 0.105), (0.984, 0.463, 0.01, 0.105)],
 }
-BODY = {"tight": (1.333, 0.62), "orbit": (1.628, 1.496), "fan": (1.45, 1.15), "rail": (1.564, 1.125)}
+BODY = {"tight": (1.333, 0.62), "orbit": (1.395, 0.75), "fan": (1.45, 1.15), "rail": (1.564, 1.125)}
 BODYH = {"tight": 0.218, "orbit": 0.218, "fan": 0.26, "rail": 0.218}
 # The floating pieces (GunSatellites) at rest, roughly, side view
 def satellites(form):
     out = []
     if form == "orbit":
-        L = 1.496 * 0.42; z0 = 2.376 + 0.14 * 0.07
+        L = 0.75 * 0.42; z0 = 1.77 + 0.14 * 0.07
         out.append((z0 + L / 2, CY, L, 0.14 * 0.48 * 2 + 0.02))
     elif form == "rail":
         seg = 1.496 / 8
