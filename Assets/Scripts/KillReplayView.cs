@@ -229,6 +229,7 @@ internal sealed class KillReplayView : MonoBehaviour
             data.antialiasing = source.antialiasing;
         }
 
+        rig.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         // Draw over the existing camera, which still owns the audio listener.
         replayCamera.depth += 20f;
         replayCamera.clearFlags = CameraClearFlags.Skybox;
@@ -907,6 +908,7 @@ internal sealed class KillReplayView : MonoBehaviour
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
         DrawExtras(tickTime);

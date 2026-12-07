@@ -678,7 +678,7 @@ def garden_house(r):
     n = 3
     for i in range(n):
         a, b = z0 + span * i / n, z0 + span * (i + 1) / n
-        wbox("frame", "z", x0 + t / 2, a, a + 0.08, t, 0.0, eave)
+        wbox("frame", "z", x0 + t / 2, a, a + 0.08, t, 0.1, eave - 0.1)
         pane("z", x0 + t / 2, a + 0.08, b, 0.1, eave - 0.1, False)
     wbox("frame", "z", x0 + t / 2, z0, zm, t, 0.0, 0.1)
     wbox("frame", "z", x0 + t / 2, z0, zm, t, eave - 0.1, eave)
@@ -686,14 +686,15 @@ def garden_house(r):
     box("weathered", x1 - t, x1, 0.0, eave, z0, z1)
     # Ends: corner posts and a gable of boards over the opening
     for ez in (z0, z1 - t):
-        for ex in (x0, x1 - 0.5):
-            box("weathered", ex, ex + 0.5, 0.0, eave, ez, ez + t)
-        box("weathered", x0, x1, 2.5, eave, ez, ez + t)
+        # Fit posts and lintel between the side walls, without coincident faces.
+        for a, b in ((x0 + t, x0 + 0.5), (x1 - 0.5, x1 - t)):
+            box("weathered", a, b, 0.0, 2.5, ez, ez + t)
+        box("weathered", x0 + t, x1 - t, 2.5, eave, ez, ez + t)
         steps = 10
         for i in range(steps):
             y = eave + (ridge - eave) * i / steps
             inset = (x1 - x0) / 2 * i / steps
-            box("weathered", x0 + inset, x1 - inset, y, y + (ridge - eave) / steps + 0.002, ez, ez + t, "n")
+            box("weathered", x0 + inset, x1 - inset, y, y + (ridge - eave) / steps, ez, ez + t, "n")
     # The glass roof in strips stepping up to the ridge from both eaves, on rafters
     steps = 10
     half = (x1 - x0) / 2 + 0.15
@@ -703,11 +704,11 @@ def garden_house(r):
         for sgn in (-1, 1):
             a = xm + sgn * half * (1 - i / steps)
             b = xm + sgn * half * (1 - (i + 1) / steps)
-            box("window", a, b + sgn * 0.01, y, y + 0.03, z0 - 0.1, z1 + 0.1, "s")
+            box("window", a, b + sgn * 0.01, y + 0.04, y + 0.07, z0 - 0.1, z1 + 0.1, "s")
             box("-", a, b, y, y + (ridge - eave) / steps, z0 - 0.1, z1 + 0.1, "o")
     # Tie beams across, under the glass
     for rz in frange(z0 + 1.0, z1 - 0.5, 2.0):
-        box("weathered", x0 + 0.1, x1 - 0.1, eave - 0.12, eave, rz - 0.05, rz + 0.05, "ns")
+        box("weathered", x0 + t, x1 - t, eave - 0.12, eave, rz - 0.05, rz + 0.05, "ns")
     box("weathered", xm - 0.07, xm + 0.07, ridge - 0.05, ridge + 0.08, z0 - 0.1, z1 + 0.1, "n")
     # Inside: a long table and a bench (low cover)
     box("walnut", xm - 0.2, xm + 0.85, 0.72, 0.78, z0 + 1.4, z1 - 1.4)
@@ -776,21 +777,31 @@ for axis, line, t0, t1, outsign in outline_walls(L.OUTLINE, H, False):
         box("pavement", min(edge, edge + outsign * 4.5), max(edge, edge + outsign * 4.5), G, G + 0.12, t0 - 4, t1 + 4, "ns")
 
 
-def road(x0, x1, z0, z1, cycle=True):
+def road(x0, x1, z0, z1, cycle=True, east_gap=None, sidewalk_start=0.0):
     """Asphalt with red cycle lanes and grey pavements along both sides"""
     long_x = x1 - x0 > z1 - z0
-    box("asphalt", x0, x1, G, G + 0.04, z0, z1, "ns")
+    # Cycle lanes occupy their own strip, rather than overlaying the asphalt's side faces.
+    inset = 2.2 if cycle else 0.0
+    if long_x:
+        box("asphalt", x0, x1, G, G + 0.04, z0 + inset, z1 - inset, "ns")
+    else:
+        box("asphalt", x0 + inset, x1 - inset, G, G + 0.04, z0, z1, "ns")
     for sgn in (-1, 1):
         if long_x:
             e = z0 if sgn < 0 else z1
             if cycle:
                 box("cycle_lane", x0, x1, G, G + 0.06, e - sgn * 2.2 if sgn > 0 else e, e if sgn > 0 else e + 2.2, "ns")
-            box("pavement", x0, x1, G, G + 0.14, e if sgn > 0 else e - 3, e + 3 if sgn > 0 else e, "ns")
+            box("pavement", x0 + sidewalk_start, x1, G, G + 0.14, e if sgn > 0 else e - 3, e + 3 if sgn > 0 else e, "ns")
         else:
             e = x0 if sgn < 0 else x1
             if cycle:
                 box("cycle_lane", e - 2.2 if sgn > 0 else e, e if sgn > 0 else e + 2.2, G, G + 0.06, z0, z1, "ns")
-            box("pavement", e if sgn > 0 else e - 3, e + 3 if sgn > 0 else e, G, G + 0.14, z0, z1, "ns")
+            # Interrupt the east sidewalk at the south street junction.
+            if sgn > 0 and east_gap is not None:
+                for a, b in ((z0, east_gap[0]), (east_gap[1], z1)):
+                    box("pavement", e, e + 3, G, G + 0.14, a, b, "ns")
+            else:
+                box("pavement", e if sgn > 0 else e - 3, e + 3 if sgn > 0 else e, G, G + 0.14, z0, z1, "ns")
     # Dashed centre line
     if long_x:
         for t in frange(x0 + 1, x1 - 3, 6):
@@ -816,15 +827,18 @@ def block(x0, x1, z0, z1, height, mat, seed=0, roof_mat="roof", windows=True):
         return
     # A band of windows round each floor (one box a side keeps the far scenery cheap)
     for y in frange(G + 1.2 + (seed % 2) * 0.3, G + height - 2.4, 3.4):
-        box("dark_glass", x0 + 0.8, x1 - 0.8, y, y + 1.9, z0 - 0.04, z1 + 0.04, "ns")
-        box("dark_glass", x0 - 0.04, x1 + 0.04, y, y + 1.9, z0 + 0.8, z1 - 0.8, "ns")
+        # Four independent facade strips, not two intersecting slabs with coplanar top/bottom faces.
+        for z in (z0, z1):
+            box("dark_glass", x0 + 0.8, x1 - 0.8, y, y + 1.9, z - 0.04, z + 0.04, "ns")
+        for x in (x0, x1):
+            box("dark_glass", x - 0.04, x + 0.04, y, y + 1.9, z0 + 0.8, z1 - 0.8, "ns")
 
 
 # The street along the north side, and one along the west
 NZ0, NZ1 = bz1 + 10, bz1 + 20
 road(-260, 260, NZ0, NZ1)
 WX0, WX1 = bx0 - 30, bx0 - 21
-road(WX0, WX1, -260, NZ0 - 3)
+road(WX0, WX1, -260, NZ0 - 3, east_gap=(bz0 - 8, bz0 - 2))
 for x in frange(-250, 250, 12):
     if not WX0 - 6 < x < WX1 + 6:
         tree(x, NZ0 - 4.5, 8.0, "leaves" if int(x) % 24 else "leaves2")
@@ -833,7 +847,8 @@ for x in frange(-250, 250, 12):
 # The park in the corner of the L: lawn, paths, trees and a playground
 cx0, cz0, cx1, cz1 = wx(96) + 5, wz(836) + 5, wx(622) - 5, wz(55) - 5
 box("pavement", cx0, cx1, G, G + 0.05, (cz0 + cz1) / 2 - 1.5, (cz0 + cz1) / 2 + 1.5, "ns")
-box("pavement", (cx0 + cx1) / 2 - 1.5, (cx0 + cx1) / 2 + 1.5, G, G + 0.05, cz0, cz1, "ns")
+for a, b in ((cz0, (cz0 + cz1) / 2 - 1.5), ((cz0 + cz1) / 2 + 1.5, cz1)):
+    box("pavement", (cx0 + cx1) / 2 - 1.5, (cx0 + cx1) / 2 + 1.5, G, G + 0.05, a, b, "ns")
 for i, (fx, fz) in enumerate(((0.15, 0.2), (0.3, 0.75), (0.7, 0.3), (0.85, 0.8), (0.2, 0.55), (0.62, 0.62), (0.88, 0.45), (0.4, 0.15))):
     tree(cx0 + (cx1 - cx0) * fx, cz0 + (cz1 - cz0) * fz, 7.0 + (i % 3), "leaves" if i % 2 else "leaves2")
 px, pz = cx0 + (cx1 - cx0) * 0.72, cz0 + (cz1 - cz0) * 0.14
@@ -910,7 +925,7 @@ block(RX + 22, RX + 52, -90, -40, 14, "cladding", 2)
 
 # South: a car park and woods
 cpz0, cpz1 = bz0 - 30, bz0 - 8
-road(bx0 - 21, bx1 + 20, cpz1, cpz1 + 6, cycle=False)
+road(bx0 - 21, bx1 + 20, cpz1, cpz1 + 6, cycle=False, sidewalk_start=3.0)
 box("asphalt", wx(700), bx1 + 10, G, G + 0.04, cpz0, cpz1, "ns")
 for i, x in enumerate(frange(wx(700) + 1, bx1 + 8, 2.8)):
     box("render", x - 0.05, x + 0.05, G, G + 0.05, cpz0, cpz0 + 5, "ns")

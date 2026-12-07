@@ -49,7 +49,7 @@ Where each map gets it:
 | --- | --- |
 | Prototype | `Tools/PrototypeMap/generate.py` imports the palette; regenerate. The Moon around it is `MoonSurface` (below). |
 | Test Site 07 | `Kit.cs` material specs; `python3 Tools/MapPalette/apply.py` writes them into the saved materials (a kit rebuild does the same). |
-| Downtown, Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
+| Proving Ground (plus Test Site 07 props and the menu scenery) | The SimplePoly town texture is remapped from the untouched original in `Tools/MapPalette/source/` by `apply.py`; Proving Ground's own and the StarterAssets grid materials get colours from `apply.py`'s table. |
 | Office | Not yet converted (`Tools/OfficeMap` materials). |
 
 ### Lighting, fog and sky (`MapLook`)
@@ -62,7 +62,7 @@ Where each map gets it:
   - On the pad: a two-stage rocket with two boosters (about 65 m), a 74 m service gantry with swing arms and a beacon, two 84 m lightning masts with beacons, and a flame trench.
   - On the arena side: propellant spheres, a blockhouse and a radar dish aimed at the rocket.
   - Code-built in the map palette, with no colliders and no shadows. The rest of the backdrop is the kit's (`Editor/TestSite07/Layout.cs`).
-- **Downtown** is a contemporary city near a launch complex. The central boulevard keeps its shops, Barlow facade signs and marked crossings. Small directional aerials can appear on two existing buildings where the roof mesh has a flat mounting surface.
+- **Downtown** is a custom-built aerospace city district near a launch complex. `Assets/Resources/Maps/Downtown.txt` defines its streets, six accessible buildings, storefronts, cover and 72 breakable panes. `OfficeMap` batches its geometry and uses the shared `OfficeGlass` system. The scene retains its original spawn points and boundary. `TownOutskirts` provides the surrounding city and launch site; no Town Pack prefab instances are needed in Downtown.
   - The ring road passes apartment blocks, warehouses and three illustrated aerospace billboards. Beyond it, the stepped Captech Aerospace research tower stands to the northwest, Orbital Transit to the southwest and the Moonlink communications centre to the northeast. Their roofs carry a telemetry mast, solar rack and parabolic tracking dish. Suburbs, a water tower, western power lines and distant hills frame the city.
   - The east road ends at the launch complex at (190, 25). A gap in the planted and built-up outskirts frames the two-stage rocket, service gantry, lightning towers and tank farm. A stationary research satellite with segmented blue wings sits above the northern skyline.
   - The scenery is deterministic and local. Opaque geometry is combined by tint within each new landmark, with shared primitive meshes and a bakeable low-detail reflector. The launch complex and satellite are static in all motion settings.
