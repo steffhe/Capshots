@@ -135,8 +135,8 @@ public static class BotLogic
         {
             case Personality.Rusher:
                 // Further out than the others, but not so far the shotgun's spread wastes the blast
-                // (it kills in one up to about 7 m, and two out to about 12)
-                style.shotgunRange = 11f;
+                // (rushers commit slightly earlier to close the remaining distance).
+                style.shotgunRange = 11.5f;
                 style.sniperRange = float.MaxValue;
                 style.distanceScale = 0.5f;
                 style.retreats = false;
@@ -190,7 +190,7 @@ public static class BotLogic
     #region Gun forms
 
     // Distances (metres) where a bot changes from the shotgun, and to the sniper
-    public const float ShotgunRange = 9f;
+    public const float ShotgunRange = 9.5f;
     public const float SniperRange = 40f;
     // From here out the pistol out-kills the machine gun (the machine gun's damage falls off from 12 m
     // to a third by 30 m), so a bot takes the pistol until its sniper range

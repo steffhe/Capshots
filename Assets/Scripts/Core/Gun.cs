@@ -40,6 +40,10 @@ public class Gun : ScriptableObject
     public float adsTime = 0.15f;
     // Spread multiplier at full running speed (scaled by how fast you move)
     public float movingBloomMultiplier = 1.5f;
+    // Per-form scale of the shared airborne spread penalty; 1 preserves the default penalty.
+    public float airborneBloomScale = 1f;
+
+    public float AirborneBloom(float sharedMultiplier) => Mathf.Max(1f, sharedMultiplier * airborneBloomScale);
 
     [Header("Aiming")]
     // Field of view while aiming with a scope. 0 = no scope: aiming zooms in a little (Player.AimFovMultiplier).

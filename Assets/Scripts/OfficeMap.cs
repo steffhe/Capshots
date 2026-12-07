@@ -522,12 +522,12 @@ public class OfficeMap : MonoBehaviour
                 if (solid == null || solidCount++ % CollidersPerObject == 0) solid = Holder(parent, "Solid", gameObject.layer);
                 holder = solid;
             }
-            if (box.yaw != 0f)
+            if (box.yaw != 0f || box.pitch != 0f)
             {
-                // A turned box needs a turned transform of its own
+                // A rotated collider needs a transform of its own.
                 var turned = new GameObject("Turned") { layer = holder.layer, isStatic = true };
                 turned.transform.SetParent(parent, false);
-                turned.transform.SetPositionAndRotation(box.center, Quaternion.Euler(0f, box.yaw, 0f));
+                turned.transform.SetPositionAndRotation(box.center, box.Rotation);
                 turned.AddComponent<BoxCollider>().size = box.size;
                 continue;
             }

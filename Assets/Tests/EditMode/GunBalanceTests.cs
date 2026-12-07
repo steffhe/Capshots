@@ -110,6 +110,31 @@ public class GunBalanceTests
         Assert.GreaterOrEqual(ShotDamage(Load("Shotgun"), 7f, false), Health);
     }
 
+    [TestCase(2f)]
+    [TestCase(5f)]
+    [TestCase(7f)]
+    public void Shotgun_OneMissedPelletStillKillsUpClose(float distance)
+    {
+        Gun gun = Load("Shotgun");
+        Assert.GreaterOrEqual((gun.pellets - 1) * gun.DamageAt(distance, false), Health);
+        Assert.Less((gun.pellets - 2) * gun.DamageAt(distance, false), Health);
+    }
+
+    [TestCase(10f)]
+    [TestCase(16f)]
+    public void Shotgun_CannotOneShotBodyBeyondItsRole(float distance)
+    {
+        Assert.Less(ShotDamage(Load("Shotgun"), distance, false), Health);
+    }
+
+    [Test]
+    public void Shotgun_HasReducedAirborneSpreadWithoutChangingOtherForms()
+    {
+        Assert.AreEqual(1.4f, Load("Shotgun").AirborneBloom(2f), 0.001f);
+        foreach (string other in new[] { "Machine Gun", "Pistol", "Sniper Rifle" })
+            Assert.AreEqual(2f, Load(other).AirborneBloom(2f), 0.001f);
+    }
+
     // Every form gets at least two body-shot kills up close out of one energy cell (100), so swapping
     // form mid-fight is a choice, not a forced cell swap
     [TestCase("Shotgun")]

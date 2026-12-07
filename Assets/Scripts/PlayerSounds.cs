@@ -43,6 +43,8 @@ public class PlayerSounds : MonoBehaviour
     private const float MinLandingSpeed = 3f;
     // Landing faster than this (m/s) plays the landing sound at its loudest
     private const float HardLandingSpeed = 15f;
+    // A brief contact flicker or single stair tread is not a genuine airborne landing.
+    private const float MinLandingAirTime = 0.12f, MinLandingDrop = 0.45f;
     // Leaving the ground going up faster than this (m/s) is a jump: the thrusters fire
     private const float MinThrustSpeed = 5f;
 
@@ -52,7 +54,7 @@ public class PlayerSounds : MonoBehaviour
     private Vector3 lastPosition;
     private float verticalSpeed;
     // The fastest fall (m/s, negative) since leaving the ground: how hard the landing is
-    private float fallSpeed;
+    private float fallSpeed, airborneTime, airbornePeak;
     private bool wasGrounded = true;
     private float hoverIntensity, hoverPitch = HoverPitchSlow, hoverLoudness, smoothedSpeed;
     private Coroutine reloadRoutine;
@@ -139,14 +141,27 @@ public class PlayerSounds : MonoBehaviour
         lastPosition = position;
 
         // Big jumps are respawns or network snaps, not movement
-        if (delta.sqrMagnitude > 25f) return;
+        if (delta.sqrMagnitude > 25f)
+        {
+            fallSpeed = airborneTime = 0f;
+            airbornePeak = position.y;
+            wasGrounded = true;
+            return;
+        }
 
         verticalSpeed = delta.y / Time.deltaTime;
 
-        bool grounded = IsGrounded();
+        bool grounded = player.IsGrounded || IsGrounded();
 
-        if (!grounded) fallSpeed = Mathf.Min(fallSpeed, verticalSpeed);
-        if (grounded && !wasGrounded && fallSpeed < -MinLandingSpeed)
+        if (!grounded)
+        {
+            if (wasGrounded) airbornePeak = position.y - delta.y;
+            airborneTime += Time.deltaTime;
+            airbornePeak = Mathf.Max(airbornePeak, position.y);
+            fallSpeed = Mathf.Min(fallSpeed, verticalSpeed);
+        }
+        if (grounded && !wasGrounded && airborneTime >= MinLandingAirTime &&
+            airbornePeak - position.y >= MinLandingDrop && fallSpeed < -MinLandingSpeed)
         {
             // Harder landings are louder: a hop is soft, a drop off a roof thumps
             float hardness = Mathf.InverseLerp(MinLandingSpeed, HardLandingSpeed, -fallSpeed);
@@ -157,7 +172,7 @@ public class PlayerSounds : MonoBehaviour
             // Jumping: the hover thrusters push off, heard by everyone nearby
             Play(movementSource, thrustClip, thrustVolume, 0.95f, 1.05f);
         }
-        if (grounded) fallSpeed = 0f;
+        if (grounded) fallSpeed = airborneTime = 0f;
         wasGrounded = grounded;
 
         UpdateHover(player.HorizontalSpeed);

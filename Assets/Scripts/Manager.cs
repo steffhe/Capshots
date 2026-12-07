@@ -717,6 +717,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 {
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
                     ResetHighlights();
+                    weaponBalance.Clear();
                     streaks.Clear();
                     ClearCapRewards();
                     if (IsCapGrab && !IsLobby)
@@ -993,6 +994,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (State == GameState.Ending) return;
         FinishPacingRecord();
+        FinishWeaponBalanceRecord();
         SelectMatchHighlights();
         PublishFinalReplay();
         State = GameState.Ending;
