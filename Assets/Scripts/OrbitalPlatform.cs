@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // bots' navmesh are unchanged. Every other renderer entirely outside the walls (the grass and props
 // that stood round the old field) is switched off. Round the deck: the platform's hull underneath with
 // a segmented service bus, rim lights, articulated truss arms with photovoltaic blankets, radiator panels, a docking arm with a parked
-// shuttle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
+// service vehicle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
 // renderers are moved onto satellite versions of their own materials (so textures and lightmaps
 // stay), per scene, because the materials are shared with other maps. Scenery only (no colliders);
@@ -667,20 +667,33 @@ public class OrbitalPlatform : SetDressing
         Merged("Radiator Manifolds", PrimitiveType.Cube, rails, HullDark, false);
     }
 
-    // A docking arm reaching out below the far corner, with a shuttle parked on it
+    // A docking arm reaching out below the far corner, with a servicing spacecraft parked on it
     private void BuildDock()
     {
         Vector3 root = At(deck.xMax - 8f, -3f, deck.yMax);
-        Vector3 end = root + new Vector3(10f, -8f, 16f);
+        Vector3 end = root + new Vector3(10f, -3f, 16f);
         Vector3 along = end - root;
-        Part("Dock Arm", PrimitiveType.Cylinder, (root + end) * 0.5f, Quaternion.FromToRotation(Vector3.up, along), new Vector3(1.6f, along.magnitude * 0.5f, 1.6f), HullDark);
-        Part("Dock Collar", PrimitiveType.Cylinder, end, Quaternion.FromToRotation(Vector3.up, along), new Vector3(3f, 0.8f, 3f), Hull);
+        Beam("Dock Arm", root, end, 1.6f, HullDark);
         Quaternion heading = Quaternion.LookRotation(along.normalized, Vector3.up);
-        Vector3 body = end + along.normalized * 6.5f;
-        Part("Shuttle", PrimitiveType.Capsule, body, heading * Quaternion.Euler(90f, 0f, 0f), new Vector3(4f, 5.5f, 4f), Hull);
-        Part("Shuttle Wings", PrimitiveType.Cube, body + heading * new Vector3(0f, -0.8f, 1.5f), heading, new Vector3(11f, 0.4f, 4f), Hull);
-        Part("Shuttle Windows", PrimitiveType.Cube, body + heading * new Vector3(0f, 0.9f, 4.4f), heading * Quaternion.Euler(-20f, 0f, 0f), new Vector3(2f, 0.4f, 0.1f), Cyan, lit: true);
-        Blink(Part("Shuttle Light", PrimitiveType.Sphere, body + heading * new Vector3(5.6f, -0.8f, 1.5f), Quaternion.identity, Vector3.one * 0.4f, Red, lit: true), Red, 1.5f, 0.2f);
+        Quaternion axial = heading * Quaternion.Euler(90f, 0f, 0f);
+        Part("Dock Collar", PrimitiveType.Cylinder, end, axial, new Vector3(4f, 0.8f, 4f), Hull);
+        Part("Dock Seal", PrimitiveType.Cylinder, end + heading * Vector3.forward * 0.85f, axial, new Vector3(3.2f, 0.15f, 3.2f), HullDark);
+
+        // A compact uncrewed servicing vehicle, rather than an aircraft with wings in vacuum.
+        Vector3 body = end + heading * Vector3.forward * 5.2f;
+        Vector3 Local(float x, float y, float z) => body + heading * new Vector3(x, y, z);
+        Part("Service Vehicle Body", PrimitiveType.Cylinder, body, axial, new Vector3(4.2f, 3.4f, 4.2f), Hull);
+        Part("Service Vehicle Collar", PrimitiveType.Cylinder, Local(0f, 0f, -3.7f), axial, new Vector3(2.8f, 0.4f, 2.8f), Frame);
+        Part("Service Vehicle Aft Ring", PrimitiveType.Cylinder, Local(0f, 0f, 3.4f), axial, new Vector3(4.3f, 0.25f, 4.3f), Frame);
+        Foil(Part("Service Vehicle Avionics", PrimitiveType.Cube, Local(0f, 1.8f, 0f), heading, new Vector3(2.2f, 0.65f, 3.6f), Hull));
+        foreach (int side in new[] { -1, 1 })
+        {
+            Part("Vehicle RCS Pod", PrimitiveType.Cube, Local(side * 2.05f, 0f, 1.6f), heading, new Vector3(0.9f, 1.3f, 1.8f), Frame);
+            Part("Vehicle Sensor", PrimitiveType.Cube, Local(side * 1.1f, 1.45f, -2.5f), heading, new Vector3(0.5f, 0.5f, 0.6f), HullDark);
+            Part("Vehicle Engine", PrimitiveType.Cylinder, Local(side * 1.05f, 0f, 3.95f), axial, new Vector3(1.35f, 0.55f, 1.35f), Frame);
+            Part("Vehicle Engine Recess", PrimitiveType.Cylinder, Local(side * 1.05f, 0f, 4.51f), axial, new Vector3(0.92f, 0.045f, 0.92f), HullDark);
+        }
+        Blink(Part("Service Vehicle Beacon", PrimitiveType.Sphere, Local(0f, 2.3f, 1.5f), Quaternion.identity, Vector3.one * 0.4f, Red, lit: true), Red, 1.5f, 0.2f);
     }
 
     // Antenna masts at two corners, just outside the walls, with red beacons
