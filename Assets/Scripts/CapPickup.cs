@@ -47,6 +47,9 @@ public class CapPickup : MonoBehaviour
     public bool Catchable => Time.time >= launchedAt + CatchDelay;
     // Where a player has to reach to take it: its resting point once landed, the flying hat before
     public Vector3 PickupPoint => Landed || pivot == null ? BasePosition : pivot.position;
+    internal float VisualFlightElapsed => Time.time - launchedAt;
+    internal Vector3 PickupPointAt(float elapsed) => elapsed >= FlightTime ? BasePosition :
+        CapFlight.Position(flightFrom, BasePosition + Vector3.up * FloatHeight, tumbleAxis, FlightHeight, elapsed / FlightTime);
 
     private Transform pivot;
     private Renderer[] renderers;
@@ -72,6 +75,7 @@ public class CapPickup : MonoBehaviour
     private float launchedAt, landsAt = -1f;
     private Vector3 tumbleAxis = Vector3.right;
     private float glowIntensity;
+    private TrailRenderer flightTrail;
 
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
@@ -184,6 +188,17 @@ public class CapPickup : MonoBehaviour
         beam.SetVisible(false);
         glow.intensity = 0f;
         Fly(launchedAt);
+        flightTrail = pivot.gameObject.AddComponent<TrailRenderer>();
+        flightTrail.sharedMaterial = markerMaterial;
+        flightTrail.time = 0.20f;
+        flightTrail.minVertexDistance = 0.06f;
+        flightTrail.startWidth = 0.12f;
+        flightTrail.endWidth = 0f;
+        flightTrail.startColor = new Color(color.r, color.g, color.b, 0.8f);
+        flightTrail.endColor = new Color(color.r, color.g, color.b, 0f);
+        flightTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        flightTrail.receiveShadows = false;
+        flightTrail.emitting = HudFeedback.DecorativeMotion;
     }
 
     // The cap tumbles along the shot direction and settles upright.
@@ -229,6 +244,7 @@ public class CapPickup : MonoBehaviour
     {
         if (collectedAt >= 0f) return;
         collectedAt = Time.time;
+        if (flightTrail != null) flightTrail.emitting = false;
         collectFrom = pivot.localPosition;
         if (beam != null) beam.SetVisible(false);
         ring.enabled = markerSize > 0f;
@@ -265,6 +281,7 @@ public class CapPickup : MonoBehaviour
             }
             // Landed: the ring, column of light and glow come up
             flying = false;
+            if (flightTrail != null) flightTrail.emitting = false;
             Fly(landsAt);
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;

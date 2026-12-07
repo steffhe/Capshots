@@ -4,6 +4,15 @@ using UnityEngine;
 // sees it land where the host put the pickup. Kept here so the EditMode tests can check it.
 public static class CapFlight
 {
+    public static int NextRun(int previous, float elapsed) => previous > 0 && elapsed >= 0f && elapsed <= 8f ? previous + 1 : 1;
+
+    public static bool AssistEligible(int shooter, int collector, int owner, bool eligibleTeam) =>
+        eligibleTeam && shooter >= 0 && shooter != collector && shooter != owner;
+
+    // Squared distances: nearest wins, with a stable actor tie-break for equal reach.
+    public static bool PreferCollector(float distance, int actor, float best, int bestActor) =>
+        distance < best || (distance == best && actor < bestActor);
+
     // Share of the flight spent rising to the top of the arc
     public const float RiseShare = 0.38f;
     // Share of the fall (after the top) spent drifting down; the rest is the settle
