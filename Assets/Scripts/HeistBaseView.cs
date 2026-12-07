@@ -6,6 +6,7 @@ public sealed class HeistBaseView : MonoBehaviour
     private LineRenderer outer, inner, pulseRing;
     private readonly LineRenderer[] segments=new LineRenderer[12];
     private SpriteRenderer emblem;
+    private LineRenderer statusDiamond;
     private float pulseAt=-10f;
     private int shownScore=-1;
     private BeaconPillar beacon;
@@ -47,7 +48,7 @@ public sealed class HeistBaseView : MonoBehaviour
     }
     public void Show(Color color,bool home,int score)
     {
-        if (initialized && score > shownScore) Pulse();
+        if (initialized && (score > shownScore || shownHome != home)) Pulse();
         shownScore=score;
         if (initialized && shownColor == color && shownHome == home) return;
         initialized = true; shownColor=color; shownHome=home;
@@ -56,6 +57,11 @@ public sealed class HeistBaseView : MonoBehaviour
         beacon.SetColor(color,home?.55f:.18f);
         for(int i=0;i<segments.Length;i++) Tint(segments[i],color,home?1.8f:.35f);
         if(emblem!=null) emblem.color=new Color(color.r,color.g,color.b,home?.9f:.3f);
+        if(statusDiamond!=null)
+        {
+            Tint(statusDiamond,color,home?1.3f:.25f);
+            statusDiamond.transform.localScale=Vector3.one*(home?1f:.7f);
+        }
     }
 
     private void BuildDetails(Color color)
@@ -71,6 +77,13 @@ public sealed class HeistBaseView : MonoBehaviour
                 line.SetPosition(k,new Vector3(Mathf.Cos(a)*radius,.065f,Mathf.Sin(a)*radius));
             }
             segments[i]=line;
+        }
+        statusDiamond=Ring("Base status diamond",.70f,.065f,.10f);
+        statusDiamond.positionCount=4;
+        for(int i=0;i<4;i++)
+        {
+            float a=i*Mathf.PI*.5f;
+            statusDiamond.SetPosition(i,new Vector3(Mathf.Cos(a)*.70f,.10f,Mathf.Sin(a)*.70f));
         }
         pulseRing=Ring("Capture pulse",1f,.11f,.08f);
         pulseRing.enabled=false;

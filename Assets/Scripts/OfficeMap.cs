@@ -393,6 +393,42 @@ public class OfficeMap : MonoBehaviour
         }
     }
 
+    private void AddStationFrame(Transform emblem, CoopMod kind, Material material)
+    {
+        int sides;
+        float width = 1.24f, height = 1.24f;
+        switch (kind)
+        {
+            case CoopMod.ShieldPlus: sides = 6; break;
+            case CoopMod.QuickCharge: sides = 3; width = 1.34f; break;
+            case CoopMod.Reboot: sides = 20; break;
+            case CoopMod.Overdrive: sides = 5; break;
+            case CoopMod.CapAmplifier: sides = 8; break;
+            case CoopMod.AmmoForge: sides = 4; width = 1.42f; height = 1.05f; break;
+            default: sides = 4; break;
+        }
+        var frame = new GameObject("Equipment hologram frame");
+        frame.layer = gameObject.layer;
+        frame.transform.SetParent(emblem, false);
+        frame.transform.localRotation = Quaternion.Euler(-45f, 0f, -45f);
+        var line = frame.AddComponent<LineRenderer>();
+        line.sharedMaterial = material;
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.positionCount = sides;
+        line.startWidth = line.endWidth = 0.055f;
+        line.shadowCastingMode = ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        Color color = Manager.StationColor(kind);
+        line.startColor = line.endColor = color;
+        for (int i = 0; i < sides; i++)
+        {
+            float angle = Mathf.PI * 0.5f + Mathf.PI * 2f * i / sides;
+            float radius = kind == CoopMod.CapAmplifier && i % 2 != 0 ? 0.77f : 1f;
+            line.SetPosition(i, new Vector3(Mathf.Cos(angle) * width * radius, Mathf.Sin(angle) * height * radius, 0f));
+        }
+    }
+
     private void BuildMeshes(OfficeMapData data, Material[] materials, Transform root, bool upload)
     {
         // Merge boxes by material, shadow casting and square
@@ -876,6 +912,9 @@ public class OfficeMap : MonoBehaviour
                 sprite.color = Manager.StationColor((CoopMod)station.kind);
                 sprite.shadowCastingMode = ShadowCastingMode.Off;
             }
+            // A holographic outline identifies the equipment class even when its sprite is small.
+            // It follows the existing powered visibility, rotation and upgrade-tier scale.
+            AddStationFrame(emblem.transform, (CoopMod)station.kind, glow >= 0 ? Get(glow) : DroneBody.GlowMaterial);
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform });
         }
         // Every Workshop terminal gets the same floating upgrade beacon (cosmetic, no collider), so the
