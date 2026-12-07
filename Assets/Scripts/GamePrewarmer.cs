@@ -106,6 +106,11 @@ public sealed class GamePrewarmer : MonoBehaviour
             IEnumerator crouching = WarmPose(prefab.crouchingCollider, prefab.crouchingColliderHead);
             while (Advance(crouching)) yield return null;
         }
+        Stage("MAP SCENERY");
+        // The menu uses the standard lunar surface; Containment's large opening is a
+        // second deterministic mesh. In built players both normally load baked assets.
+        Step(() => MoonSurface.GetMesh(new Vector2(70f, 60f)));
+        yield return null;
         Stage("GRAPHICS");
         IEnumerator graphics = GraphicsWarmup.WarmCaptured();
         while (Advance(graphics)) yield return null;

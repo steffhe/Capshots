@@ -26,8 +26,19 @@ public static class MoonSurface
 
     // Centred on position instead of the station's origin (the main menu's backdrop, MenuStation);
     // quads wholly inside |x| < hole.x and |z| < hole.y are left out
-    public static GameObject Build(Scene scene, Vector3 position, Vector2 hole = default)
+    private static readonly System.Collections.Generic.Dictionary<Vector2, Mesh> cached = new();
+    internal static string MeshKey(Vector2 hole) => "Moon_" + Hash128.Compute(
+        hole.x.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "_" +
+        hole.y.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+
+    internal static Mesh GetMesh(Vector2 hole, bool useCache = true)
     {
+        if (useCache && cached.TryGetValue(hole, out Mesh ready) && ready != null) return ready;
+        if (useCache)
+        {
+            Mesh baked = ProceduralAssets.Mesh(MeshKey(hole));
+            if (baked != null) { cached[hole] = baked; return baked; }
+        }
         Crater[] craters = MakeCraters();
 
         int columns = Segments + 1;
@@ -63,8 +74,17 @@ public static class MoonSurface
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
-        mesh.UploadMeshData(true);
+        if (useCache)
+        {
+            mesh.UploadMeshData(true);
+            cached[hole] = mesh;
+        }
+        return mesh;
+    }
 
+    public static GameObject Build(Scene scene, Vector3 position, Vector2 hole = default)
+    {
+        Mesh mesh = GetMesh(hole);
         GameObject go = new GameObject("Moon Surface", typeof(MeshFilter), typeof(MeshRenderer));
         SceneManager.MoveGameObjectToScene(go, scene);
         go.layer = LayerMask.NameToLayer("Default");

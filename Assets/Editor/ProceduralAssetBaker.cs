@@ -70,6 +70,13 @@ public sealed class ProceduralAssetBaker : IPreprocessBuildWithReport
             }
             count++;
         }
+        foreach (var entry in ProceduralAssets.GeneratePrintOffsets())
+        {
+            string path = "Assets/Resources/" + ProceduralAssets.Root + "PrintOffsets/" + entry.key + ".json";
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, JsonUtility.ToJson(new ProceduralAssets.PrintOffset { offset = entry.offset }));
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+        }
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         Debug.Log("Capshots baked " + count + " procedural assets.");

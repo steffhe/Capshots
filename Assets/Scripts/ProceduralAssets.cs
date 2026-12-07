@@ -17,6 +17,23 @@ public static class ProceduralAssets
         return Resources.Load<AudioClip>(AudioKey(name));
     }
 
+    [Serializable]
+    public sealed class PrintOffset
+    {
+        public Vector3 offset;
+    }
+
+    public static bool TryPrintOffset(string key, out Vector3 offset)
+    {
+        offset = Vector3.zero;
+        TextAsset asset = Resources.Load<TextAsset>(Root + "PrintOffsets/" + key);
+        if (asset == null) return false;
+        PrintOffset data = JsonUtility.FromJson<PrintOffset>(asset.text);
+        if (data == null) return false;
+        offset = data.offset;
+        return true;
+    }
+
     public static Mesh Mesh(string name)
     {
 #if UNITY_EDITOR
@@ -65,6 +82,12 @@ public static class ProceduralAssets
             yield return ("Gun_" + shape, GunParts.MeshOf(shape));
         yield return ("CapshotStar", CapshotBurst.StarMesh());
         yield return ("BeaconCylinder", BeaconPillar.Cylinder());
+        foreach (var item in PlayerCap.GenerateBakedMeshes()) yield return item;
+        yield return (MoonSurface.MeshKey(Vector2.zero), MoonSurface.GetMesh(Vector2.zero, false));
+        yield return (MoonSurface.MeshKey(new Vector2(70f, 60f)), MoonSurface.GetMesh(new Vector2(70f, 60f), false));
     }
+
+    public static System.Collections.Generic.IEnumerable<(string key, Vector3 offset)> GeneratePrintOffsets()
+        => PlayerCap.BakedPrintOffsets();
 #endif
 }

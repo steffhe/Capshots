@@ -695,6 +695,8 @@ public class PlayerCap : MonoBehaviour
     private static Mesh PropellerDisc()
     {
         if (propellerDisc != null) return propellerDisc;
+        propellerDisc = ProceduralAssets.Mesh("HatPropellerDisc");
+        if (propellerDisc != null) return propellerDisc;
         const int sides = 12;
         Vector3[] vertices = new Vector3[sides * 2];
         int[] triangles = new int[(sides - 2) * 6 + sides * 6];
@@ -2212,7 +2214,9 @@ public class PlayerCap : MonoBehaviour
         if (solid)
         {
             MeshCollider collider = crown.gameObject.AddComponent<MeshCollider>();
-            collider.sharedMesh = colliderDome != null ? colliderDome : (colliderDome = BuildDome(4, 12, "Cap Crown Collider", false));
+            if (colliderDome == null) colliderDome = ProceduralAssets.Mesh("HatColliderDome");
+            if (colliderDome == null) colliderDome = BuildDome(4, 12, "Cap Crown Collider", false);
+            collider.sharedMesh = colliderDome;
             collider.convex = true; // needed on a moving Rigidbody
         }
     }
@@ -2328,6 +2332,14 @@ public class PlayerCap : MonoBehaviour
         string key = Hat + (solid ? " solid " : " ") + Mathf.RoundToInt(r * 1000f) + " " + printCount++;
         if (!prints.TryGetValue(key, out SharedPrint print) || print.mesh == null)
         {
+            string assetKey = PrintKey(key);
+            Mesh baked = ProceduralAssets.Mesh(assetKey);
+            if (baked != null && ProceduralAssets.TryPrintOffset(assetKey, out Vector3 offset))
+            {
+                print = new SharedPrint { mesh = baked, at = offset };
+                prints[key] = print;
+                return Generated(name, print.mesh, shade, print.at, Vector3.one, Vector3.zero, false, parent);
+            }
             for (int k = 0; k < outline.Count; k++) outline[k] *= r;
             Mesh mesh = SurfacePrint.Build("Hat " + name, outline, map, (PrintLift + layer * PrintLayerStep) * r, PrintStep * r, 0.3f / r, out Vector3 at);
             // Kept between scenes: it's shared, and made again only if it's gone
@@ -2485,6 +2497,8 @@ public class PlayerCap : MonoBehaviour
     {
         const string key = "Sport Visor";
         if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
 
         const int columns = 24, rows = 8;
         const float halfThickness = 0.025f;
@@ -2558,6 +2572,8 @@ public class PlayerCap : MonoBehaviour
     {
         const string key = "Four Point Spark";
         if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
         var vertices = new System.Collections.Generic.List<Vector3>();
         var normals = new System.Collections.Generic.List<Vector3>();
         var uvs = new System.Collections.Generic.List<Vector2>();
@@ -2588,17 +2604,78 @@ public class PlayerCap : MonoBehaviour
 
     private static Mesh domeMesh, colliderDome;
     private static readonly System.Collections.Generic.Dictionary<string, Mesh> meshes = new System.Collections.Generic.Dictionary<string, Mesh>();
+    private static string HatMeshKey(string key) => "Hat_" + Hash128.Compute(key);
+    private static string PrintKey(string key) => "HatPrint_" + Hash128.Compute(key);
+
+#if UNITY_EDITOR
+    internal static System.Collections.Generic.IEnumerable<(string key, Mesh mesh)> GenerateBakedMeshes()
+    {
+        // Generate all hat designs at their actual player and ragdoll head sizes. Worn and
+        // solid versions can have different geometry/prints, so visit both variants.
+        var sizes = new System.Collections.Generic.HashSet<float>();
+        Player player = Resources.Load<GameObject>("Player")?.GetComponent<Player>();
+        if (player != null)
+        {
+            foreach (GameObject head in new[] { player.standingColliderHead, player.crouchingColliderHead })
+                if (head != null) sizes.Add(0.5f * Mathf.Max(head.transform.lossyScale.x, head.transform.lossyScale.z));
+        }
+        GameObject ragdoll = Resources.Load<GameObject>("Dead Player");
+        SphereCollider collider = ragdoll != null ? ragdoll.GetComponentInChildren<SphereCollider>(true) : null;
+        if (collider != null)
+            sizes.Add(0.5f * Mathf.Max(collider.transform.lossyScale.x, collider.transform.lossyScale.z));
+        GameObject root = new GameObject("Bake hats");
+        root.SetActive(false);
+        try
+        {
+            foreach (float radius in sizes)
+            {
+                root.transform.localScale = Vector3.one * (2f * radius);
+                for (int hat = 0; hat < Hats.Count; hat++)
+                {
+                    foreach (bool solid in new[] { false, true })
+                    {
+                        PlayerCap cap = Attach(root.transform, Color.white, solid, hat);
+                        if (cap != null) DestroyImmediate(cap.gameObject);
+                    }
+                }
+            }
+            foreach (var entry in meshes)
+                if (entry.Value != null) yield return (HatMeshKey(entry.Key), entry.Value);
+            if (domeMesh != null) yield return ("HatDome", domeMesh);
+            if (colliderDome != null) yield return ("HatColliderDome", colliderDome);
+            if (liningDome != null) yield return ("HatLiningDome", liningDome);
+            if (propellerDisc != null) yield return ("HatPropellerDisc", propellerDisc);
+            foreach (var entry in prints)
+                if (entry.Value.mesh != null)
+                    yield return (PrintKey(entry.Key), entry.Value.mesh);
+        }
+        finally { DestroyImmediate(root); }
+    }
+
+    internal static System.Collections.Generic.IEnumerable<(string key, Vector3 offset)> BakedPrintOffsets()
+    {
+        foreach (var entry in prints)
+            if (entry.Value.mesh != null) yield return (PrintKey(entry.Key), entry.Value.at);
+    }
+#endif
 
     // The dome's resolution: fine enough that its flat facets don't sag away from parts laid on it
     // (seams, prints, panels), which would let them flicker through
     private const int DomeRings = 16, DomeSegments = 48;
 
-    private static Mesh Dome() => domeMesh != null ? domeMesh : (domeMesh = BuildDome(DomeRings, DomeSegments, "Cap Crown", true));
+    private static Mesh Dome()
+    {
+        if (domeMesh == null) domeMesh = ProceduralAssets.Mesh("HatDome");
+        if (domeMesh == null) domeMesh = BuildDome(DomeRings, DomeSegments, "Cap Crown", true);
+        return domeMesh;
+    }
 
     // The dome's inside faces only, for a lining (see Line)
     private static Mesh liningDome;
     private static Mesh LiningDome()
     {
+        if (liningDome != null) return liningDome;
+        liningDome = ProceduralAssets.Mesh("HatLiningDome");
         if (liningDome != null) return liningDome;
         liningDome = BuildDome(DomeRings, DomeSegments, "Hat Lining", true);
         // The double-sided dome's triangles are the outside, then the inside: keep the inside
@@ -2613,9 +2690,11 @@ public class PlayerCap : MonoBehaviour
     // A wedge of the dome, sweep degrees round from +x towards +z: a panel of a cap
     private static Mesh DomeSlice(float sweep)
     {
-        string key = "Dome Slice " + sweep.ToString("0.#");
+        string key = "Dome Slice " + sweep.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         Mesh mesh;
         if (meshes.TryGetValue(key, out mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
         mesh = BuildDome(DomeRings, Mathf.Max(2, Mathf.CeilToInt(sweep * DomeSegments / 360f)), "Hat " + key, true, sweep);
         meshes[key] = mesh;
         return mesh;
@@ -2626,9 +2705,11 @@ public class PlayerCap : MonoBehaviour
     // insideOnly: only the inside faces, for a lining (see Line)
     private static Mesh Frustum(float topRadius, bool capTop, bool insideOnly = false)
     {
-        string key = "Frustum " + topRadius.ToString("0.###") + (capTop ? " capped" : "") + (insideOnly ? " inside" : "");
+        string key = "Frustum " + topRadius.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + (capTop ? " capped" : "") + (insideOnly ? " inside" : "");
         Mesh mesh;
         if (meshes.TryGetValue(key, out mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
 
         const int segments = 24;
         var vertices = new System.Collections.Generic.List<Vector3>();
@@ -2754,6 +2835,8 @@ public class PlayerCap : MonoBehaviour
         string key = "Brim " + b.Key;
         Mesh mesh;
         if (meshes.TryGetValue(key, out mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
 
         const int rings = 10, segments = 72;
         var vertices = new System.Collections.Generic.List<Vector3>();
@@ -2814,6 +2897,8 @@ public class PlayerCap : MonoBehaviour
     private static Mesh SculptedShell(string key, System.Func<float, float, Vector3> profile)
     {
         if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
         const int rows = 16, segments = 48, stride = segments + 1;
         const float step = 0.002f;
         var vertices = new System.Collections.Generic.List<Vector3>();
@@ -2863,6 +2948,8 @@ public class PlayerCap : MonoBehaviour
     {
         const string key = "Jester Tip";
         if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
         const int rings = 12, sides = 16;
         var vertices = new System.Collections.Generic.List<Vector3>();
         var normals = new System.Collections.Generic.List<Vector3>();
@@ -2898,6 +2985,8 @@ public class PlayerCap : MonoBehaviour
         string key = "Brim Edge " + b.Key + " " + radius.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         Mesh mesh;
         if (meshes.TryGetValue(key, out mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
 
         const int segments = 72, sides = 10;
         var vertices = new System.Collections.Generic.List<Vector3>();
@@ -2972,9 +3061,11 @@ public class PlayerCap : MonoBehaviour
     // sweep: how much of the ring there is, in degrees round from +x towards +z (all of it at 360).
     private static Mesh Torus(float thickness, float sweep = 360f)
     {
-        string key = "Torus " + thickness.ToString("0.###") + " " + sweep.ToString("0.#");
+        string key = "Torus " + thickness.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " " + sweep.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         Mesh mesh;
         if (meshes.TryGetValue(key, out mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
 
         const int segments = 32, sides = 10;
         float tube = thickness * 0.5f;
