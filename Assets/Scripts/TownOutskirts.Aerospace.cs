@@ -130,6 +130,15 @@ public partial class TownOutskirts
 
     internal static Mesh MakeDowntownReflector() => ReflectorMesh(ReflectorKey, 1f, 0.3f, 0.035f, 3, 12);
 
+    private Transform passingSatellite;
+    private Vector3 satelliteStart;
+    private void LateUpdate()
+    {
+        if (passingSatellite == null) return;
+        float t = GameSettings.ReducedMotion ? 0f : Time.time;
+        passingSatellite.localPosition = satelliteStart + new Vector3(Mathf.Sin(t * .024f) * 19f, Mathf.Sin(t * .019f) * 3.5f, Mathf.Cos(t * .024f) * 2f - 2f);
+    }
+
     private void BuildSatellite()
     {
         // North boulevard: high enough to clear the roofline but inside the default 70-degree view.
@@ -147,7 +156,16 @@ public partial class TownOutskirts
         Beam(bus + q * Vector3.up, hub, 0.34f, Steel);
         Dish(hub, q * Quaternion.Euler(-20f, 155f, 0f), 1.35f);
         Beam(bus + q * Vector3.down, bus + q * new Vector3(0.7f, -3f, 0f), 0.17f, Haze);
+        // The landmark geometry is already batched by material. Move that small group as a
+        // unit instead of animating the individual panels or adding particles.
+        int before = transform.childCount;
         geometry.Flush(this, "Northern orbital platform");
+        var group = new GameObject("Passing orbital satellite").transform;
+        group.SetParent(transform, false);
+        for (int i = transform.childCount - 2; i >= before; i--)
+            transform.GetChild(i).SetParent(group, true);
+        passingSatellite = group;
+        satelliteStart = group.localPosition;
     }
 
     private void FacadeSign(Vector3 at, Quaternion q, Vector3 wall, float width, float height, string title, Color accent)
