@@ -373,6 +373,7 @@ public class OrbitalPlatform : SetDressing
     {
         int crate = 0;
         var bands = new List<Matrix4x4>();
+        var crates = new List<(Bounds bounds, Quaternion rotation)>();
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             if (root.transform == transform || root.GetComponentInChildren<Manager>(true) != null) continue;
@@ -411,10 +412,12 @@ public class OrbitalPlatform : SetDressing
                 if (isCrate)
                 {
                     crate++;
-                    AddBand(r.bounds, r.transform.rotation, bands);
+                    crates.Add((r.bounds, r.transform.rotation));
                 }
             }
         }
+        // Bands go on after every crate is known, so none is put on a face pressed against another crate
+        foreach (var c in crates) AddBand(c.bounds, c.rotation, crates, bands);
         if (bands.Count > 0) Merged("Crate Lights", PrimitiveType.Cube, bands, Cyan, true);
     }
 
@@ -440,17 +443,28 @@ public class OrbitalPlatform : SetDressing
 
     // A thin band of lights round a crate near its top: four strips just off its faces. Only for crates
     // standing square to the world (their bounds are their shape); others are left plain.
-    private static void AddBand(Bounds b, Quaternion rotation, List<Matrix4x4> bands)
+    private static void AddBand(Bounds b, Quaternion rotation, List<(Bounds bounds, Quaternion rotation)> crates, List<Matrix4x4> bands)
     {
         float yaw = rotation.eulerAngles.y;
         if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Round(yaw / 90f) * 90f)) > 1f || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.x, 0f)) > 1f
             || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.z, 0f)) > 1f) return;
         float y = b.min.y + b.size.y * 0.86f;
-        const float thick = 0.12f, out_ = 0.03f;
-        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.min.z - out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.max.z + out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.min.x - out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.max.x + out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
+        // Seated 1 mm off the face, so it neither floats nor shares the crate's plane
+        const float thick = 0.12f, depth = 0.04f, out_ = depth / 2f + 0.001f;
+        Vector3[] at =
+        {
+            new Vector3(b.center.x, y, b.min.z - out_), new Vector3(b.center.x, y, b.max.z + out_),
+            new Vector3(b.min.x - out_, y, b.center.z), new Vector3(b.max.x + out_, y, b.center.z),
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 size = i < 2 ? new Vector3(b.size.x, thick, depth) : new Vector3(depth, thick, b.size.z);
+            var band = new Bounds(at[i], size);
+            bool covered = false;
+            foreach (var other in crates)
+                if (other.bounds != b && other.bounds.Intersects(band)) { covered = true; break; }
+            if (!covered) bands.Add(Matrix4x4.TRS(at[i], Quaternion.identity, size));
+        }
     }
 
     #endregion

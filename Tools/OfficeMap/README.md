@@ -13,7 +13,9 @@ That file is generated. To change the map:
    ```bash
    python3 Tools/OfficeMap/generate.py --preview
    ```
-   It writes `Office.txt`, redraws `preview.png` (a top-down view, spawn points in red) and
+   Before writing it runs [Tools/MapCheck](../MapCheck/README.md) over the boxes (buried boxes
+   dropped, flush faces pushed apart so they don't flicker). It writes `Office.txt`, redraws
+   `preview.png` (a top-down view, spawn points in red) and
    fails if a spawn point is off the floor or blocked. It also walks the floor on a 25 cm grid
    with the player's size and step height and notes any room (or the courtyard, or the garden
    house) nobody can walk into. Doors go on runs with at least 80 cm of corridor in front of them
