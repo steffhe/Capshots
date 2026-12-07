@@ -215,7 +215,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (camera == replayCamera) ShowLive();
     }
 
-    private void BuildCamera(Camera template)
+    internal void BuildCamera(Camera template)
     {
         Transform rig = new GameObject("Replay Camera").transform;
         rig.SetParent(transform, false);
@@ -228,6 +228,11 @@ internal sealed class KillReplayView : MonoBehaviour
             data.renderPostProcessing = source.renderPostProcessing;
             data.antialiasing = source.antialiasing;
         }
+
+        // CopyFrom also copies the template's world pose. Since the plasma camera
+        // moved onto a child rig, that leaves the map overview as a LOCAL offset
+        // unless we explicitly clear it. Ordinary replays inherit the recorded eyes.
+        rig.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
 
         // Draw over the existing camera, which still owns the audio listener.
         replayCamera.depth += 20f;
@@ -902,6 +907,9 @@ internal sealed class KillReplayView : MonoBehaviour
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        // Only a recorded plasma flight may move the camera away from the killer's eyes.
+        // Reset every sample, including before the grenade is released.
+        replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
         DrawExtras(tickTime);
