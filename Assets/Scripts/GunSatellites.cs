@@ -365,7 +365,7 @@ public class GunSatellites : MonoBehaviour
         if (lastShot > seenShotTime)
         {
             seenShotTime = lastShot;
-            spinSpeed = Mathf.Min(spinSpeed + SpinPerShot, MaxSpin);
+            if (form == GunSatelliteLayout.Form.Orbit) spinSpeed = Mathf.Min(spinSpeed + SpinPerShot, MaxSpin);
         }
         spinSpeed = Mathf.Lerp(spinSpeed, RestSpin, 1f - Mathf.Exp(-dt * SpinDown));
         spin = Mathf.Repeat(spin + spinSpeed * dt, Mathf.PI * 2f);
@@ -386,7 +386,11 @@ public class GunSatellites : MonoBehaviour
 
         // Dimmer as the energy runs down, and almost dark while the cell is out
         ApplyMaterials();
-        Paint(Mathf.Lerp(0.3f + 0.7f * EnergyFraction, 0.15f, loose));
+        float power = 0.3f + 0.7f * EnergyFraction;
+        if (form == GunSatelliteLayout.Form.Orbit) power *= Mathf.Lerp(0.75f, 1.25f, Mathf.InverseLerp(RestSpin, MaxSpin, spinSpeed));
+        else if (form == GunSatelliteLayout.Form.Fan && CurrentForm != null)
+            power *= Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(motion.shotAge / Mathf.Max(0.025f, CurrentForm.fireRate)));
+        Paint(Mathf.Lerp(power, 0.15f, loose));
 
         float trail = 1f - Mathf.Exp(-dt * TrailRate);
         // Sizes are in the gun model's units; the pieces hang off this holder, which may be scaled differently

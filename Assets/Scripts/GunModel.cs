@@ -52,6 +52,7 @@ public class GunModel : MonoBehaviour
     private static Material ghostMaterial;
     private bool ghosted, detailShown = true;
     private float heat, seenShot = -1f, ringSpin, phase;
+    private float formFireInterval = 0.6f;
     // The lock sound at the end of a change of form, through the player's sounds (none on display guns)
     private PlayerSounds sounds;
     private bool lockPlayed;
@@ -68,6 +69,7 @@ public class GunModel : MonoBehaviour
         if (design == null) return null;
         model = gun.AddComponent<GunModel>();
         model.form = GunSatelliteLayout.FormOf(gunForm);
+        if (gunForm != null) model.formFireInterval = Mathf.Max(0.025f, gunForm.fireRate);
         model.Create(design);
         return model;
     }
@@ -197,15 +199,15 @@ public class GunModel : MonoBehaviour
         {
             case GunSatelliteLayout.Form.Orbit:
                 // Ramps up with sustained fire, and the vents glow with the heat
-                core = 0.85f + 0.6f * heat + 0.3f * kick;
+                core = 0.85f + 0.75f * heat + 0.3f * kick;
                 vents = heat;
                 lines = 0.8f + 0.5f * heat;
                 break;
             case GunSatelliteLayout.Form.Fan:
                 // Spent by a blast, then recharges over the time between shots
-                float charge = Mathf.Clamp01(shotAge / 0.8f);
-                core = 0.25f + 0.75f * charge * charge + 1.5f * kick;
-                vents = (1f - charge) * 0.8f + kick;
+                float charge = Mathf.Clamp01(shotAge / formFireInterval);
+                core = 0.18f + 0.82f * charge * charge + 1.7f * kick;
+                vents = (1f - charge) * 0.95f + kick;
                 lines = 0.4f + 0.6f * charge;
                 break;
             case GunSatelliteLayout.Form.Rail:
