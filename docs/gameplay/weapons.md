@@ -23,18 +23,24 @@ The shotgun muzzle assembly recoils, the machine gun cycles its side modules, th
 
 | Form | `damage` | `fireRate` (s) | `energyPerShot` | `burst` | `pellets` | Headshot × | Falloff start → end (m), min × | Move × |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shotgun | 140 / pellet | 0.6 | 14 | semi | 8 | 1.5 | 6 → 18, 0.25 | 1 |
+| Shotgun | 160 / pellet | 0.5 | 14 | semi | 8 | 1.5 | 7 → 16, 0.25 | 1.05 |
 | Machine Gun | 200 | 0.075 | 4 | auto | 1 | 1.75 | 12 → 30, 0.35 | 0.92 |
 | Pistol | 400 | 0.2 | 10 | semi | 1 | 2 | 25 → 45, 0.4 | 1 |
 | Sniper Rifle | 800 | 1.0 | 20 | semi | 1 | 2 | 100 → 200, 1 | 0.85 |
 
 Players have 1000 health. `burst`: 0 semi, 1 auto, 2 burst. The sniper rifle has `scopeFov` 20 and `adsTime` 0.25 s (others 0.15). Each `fireRate` must be a whole number of 40 Hz ticks (`NetworkConfigTests`). Role expectations (shotgun one-shots point-blank, sniper one-shots headshots, etc.) are pinned by `GunBalanceTests` / `GunFormsTests`; update them deliberately when rebalancing.
 
+The shotgun has bloom 62 (formerly 78), 3.5° vertical camera kick and 9°/s recoil recovery. Its airborne spread scale is 0.7, so the shared 2× penalty becomes 1.4×; other forms retain 2×. Seven of eight body pellets kill through 7 m, but six do not. At 10 m even all eight body pellets cannot one-shot a full-health drone.
+
+## PvP balance telemetry
+
+The host aggregates trigger pulls, damaging trigger pulls, effective health damage, kills and mean damaging-contact distance by form, separately for human and bot shooters. Warmup, friendly fire, protected hits, range drills and Outbreak are excluded from damage statistics. Completed matches log a report and desktop builds append it to `weapon-balance.txt` under `Application.persistentDataPath`. No player identifiers or external upload. Host migration starts a new telemetry segment; incomplete matches are not guaranteed to be saved. Accuracy is per trigger pull, not per pellet.
+
 ## Energy and forms (`Weapon` fields, script defaults)
 
 - Shared pool `maxEnergy` 100; refills `regenRate` 40/s after `regenDelay` 0.9 s.
 - Cell swap (Reload, or firing on empty) takes `cellSwapTime` 1.8 s; `autoSwapPatience` 0.25 s waits for the refill when only slightly short.
-- Changing form takes `morphTime` 0.5 s; the gun can't fire or aim meanwhile. The starting form (`defaultStartingGun`, or `GameSettings.StartingGun`) may be taken instantly in the first `StartingFormSeconds` (1 s) after spawning.
+- Changing form takes `morphTime` 0.35 s; the gun can't fire or aim meanwhile. The starting form (`defaultStartingGun`, or `GameSettings.StartingGun`) may be taken instantly in the first `StartingFormSeconds` (1 s) after spawning.
 - The requested form is sent in every input (`PlayerInputData.WeaponSlot`) so a lost input can't lose a change.
 - Gun Game overrides the form from the ladder (`Manager.GunGame`, `Core/GunGameRules`).
 

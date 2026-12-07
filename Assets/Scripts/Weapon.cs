@@ -42,7 +42,7 @@ public class Weapon : NetworkBehaviour
     public float aimingRecoilMultiplier = 0.5f;
 
     [Header("Accuracy")]
-    // Spread multiplier while jumping or falling, for every gun
+    // Shared spread multiplier while jumping or falling, scaled by each gun form.
     public float airborneBloomMultiplier = 2f;
 
     [Header("Energy")]
@@ -61,7 +61,7 @@ public class Weapon : NetworkBehaviour
 
     [Header("Transforming")]
     // How long the gun takes to change form; it can't fire or aim meanwhile
-    public float morphTime = 0.5f;
+    public float morphTime = 0.35f;
 
     private const int MaxGuns = 4;
     // How faint the crosshair is while the gun changes form
@@ -758,7 +758,7 @@ public class Weapon : NetworkBehaviour
         if (player != null)
         {
             bloom *= Mathf.Lerp(1f, gun.movingBloomMultiplier, player.MoveSpeedRatio);
-            if (!player.IsGrounded) bloom *= airborneBloomMultiplier;
+            if (!player.IsGrounded) bloom *= gun.AirborneBloom(airborneBloomMultiplier);
         }
         return bloom;
     }
@@ -871,6 +871,11 @@ public class Weapon : NetworkBehaviour
         }
         if (HasStateAuthority) RPC_Shot((byte)Equipped, shotSeed, input.Pitch, input.Yaw, spread);
 
+        // Optional PvP balance telemetry: one trigger, including misses, counted on the host only.
+        Manager balanceManager = dealDamage ? Manager.Instance : null;
+        bool trackBalance = balanceManager != null && balanceManager.RecordsWeaponBalance;
+        int balanceDamage = 0, balanceKills = 0, balanceContacts = 0;
+        float balanceDistance = 0f;
         foreach (PelletHit h in pelletHits)
         {
             if (h.target == null || h.target.IsDead) continue;
@@ -880,10 +885,23 @@ public class Weapon : NetworkBehaviour
             Vector3 offset = h.point - h.target.CombatTransform.position;
             // Read before the hit: a killed infected is despawned inside TakeDamage
             int targetMaxHealth = h.target.CombatMaxHealth;
+            Player balanceVictim = trackBalance ? h.target as Player : null;
+            int healthBefore = balanceVictim != null ? balanceVictim.Health : 0;
             bool killed = h.target is Player victim
                 ? victim.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
                     null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim)
                 : h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset);
+            if (balanceVictim != null && !wasProtected)
+            {
+                int applied = Mathf.Max(0, healthBefore - balanceVictim.Health);
+                if (applied > 0)
+                {
+                    balanceDamage += applied;
+                    balanceKills += killed ? 1 : 0;
+                    balanceContacts++;
+                    balanceDistance += Vector3.Distance(origin, h.point);
+                }
+            }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
             // did nothing, so it doesn't look like a miss.
             if (player.IsBot) continue;
@@ -892,6 +910,7 @@ public class Weapon : NetworkBehaviour
             else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, targetMaxHealth), false);
         }
         pelletHits.Clear();
+        if (trackBalance) balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance);
 
         // The shooter's own view: recoil, shake and punch
         if (Runner.IsForward && HasInputAuthority && look != null) KickView(gun);
