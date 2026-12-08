@@ -228,10 +228,6 @@ public partial class PlayerCap : MonoBehaviour
         }
     }
 
-    // A lining just inside a hat's body (inside: the same shape with only its inside faces), in the
-    // hat's dark shade and satin, like a real hat's: it only shows when the hat is knocked off the
-    // head and lands showing its inside. A hair smaller than the body, so it's what's seen from in
-    // there rather than the inside of the body itself.
     private static float Sum(float[] values)
     {
         float total = 0f;
@@ -239,13 +235,15 @@ public partial class PlayerCap : MonoBehaviour
         return total;
     }
 
+    // Inset the inward-facing mesh so it shows when the cap tumbles or lands upside down.
     private void Line(Renderer outer, Mesh inside)
     {
         Surface was = surface;
-        surface = Surface.Satin;
+        bool golden = Hat == Hats.GoldenCap;
+        surface = golden ? Surface.Metal : Surface.Satin;
         Transform t = outer.transform;
         Vector3 s = t.localScale;
-        Generated(outer.name + " Lining", inside, Shade.Dark, t.localPosition, new Vector3(s.x * 0.985f, s.y * 0.99f, s.z * 0.985f), t.localEulerAngles, false, t.parent);
+        Generated(outer.name + " Lining", inside, golden ? Shade.Gold : Shade.Dark, t.localPosition, new Vector3(s.x * 0.985f, s.y * 0.99f, s.z * 0.985f), t.localEulerAngles, false, t.parent);
         surface = was;
     }
 
