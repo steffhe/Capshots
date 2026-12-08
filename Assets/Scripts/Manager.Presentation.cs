@@ -369,7 +369,7 @@ public partial class Manager
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
-        float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
+        float replayLength = clip != null ? clip.EndReplayLength(FinalIsBestPlay) : 0f;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)

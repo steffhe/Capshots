@@ -116,6 +116,25 @@ internal sealed class KillReplayClip
         return Mathf.Min(ClipDuration, Duration + (elapsed - FinalDuration) * FlipPlaybackSpeed);
     }
 
+    // Best play gives the full recorded sequence room to breathe, then holds on its outcome.
+    // Unlike the final kill, it has no steep pre-impact speed ramp or detached cap camera.
+    private const float BestPlayContextSpeed = 0.6f;
+    private const float BestPlayAftermathSpeed = 0.15f;
+    private const float BestPlayHold = 1.2f;
+    private float BestPlayContextLength => (LeadIn - StartTime) / BestPlayContextSpeed;
+
+    internal float EndReplayLength(bool bestPlay) => bestPlay
+        ? BestPlayContextLength + AftermathLength / BestPlayAftermathSpeed + BestPlayHold
+        : FinalLength - FinalStart;
+
+    internal float EndReplayTime(bool bestPlay, float elapsed)
+    {
+        if (!bestPlay) return FinalPlayback(FinalStart + elapsed);
+        if (elapsed <= BestPlayContextLength)
+            return Mathf.Min(LeadIn, StartTime + elapsed * BestPlayContextSpeed);
+        return Mathf.Min(ClipDuration, LeadIn + (elapsed - BestPlayContextLength) * BestPlayAftermathSpeed);
+    }
+
     private static float RampDistance(float elapsed, float length, float fromSpeed, float toSpeed)
     {
         // Integrate a smoothstep speed curve to get continuous position and speed at each boundary.

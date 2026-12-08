@@ -109,7 +109,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public float AppliedVolume;
     }
     private float startedAt;
-    private bool final, impactPlayed, grabPlayed, grabImpactPlayed;
+    private bool final, bestPlay, impactPlayed, grabPlayed, grabImpactPlayed;
     private const float GrabLead = DroneHands.SnatchReach;
 
     private static KillReplayView current;
@@ -125,6 +125,7 @@ internal sealed class KillReplayView : MonoBehaviour
         current = view;
         view.clip = clip;
         view.final = final;
+        view.bestPlay = final && highlightLabel != null;
         for (int i = KillReplayClip.DataLength; i + 2 < clip.TriggerEnd; i += 3)
         {
             Vector3 angles = clip.Frames[i + 2];
@@ -147,7 +148,7 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildExtras();
         view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
         view.BuildAimTrack();
-        view.startOffset = final ? clip.FinalStart : clip.StartTime;
+        view.startOffset = clip.StartTime;
         view.previousDrawTime = clip.StartTime;
         while (view.nextShot < clip.Shots.Length && KillReplayClip.ShotTick(clip.Shots[view.nextShot]) < clip.KillerStart)
             view.nextShot++;
@@ -601,7 +602,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color bandColor = new Color(0.025f, 0.045f, 0.075f, 0.88f);
         RectTransform top = Bar("Replay header", overlay, bandColor);
         Place(top, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -42f), Vector2.zero);
-        Color accent = final ? UITheme.Capshot : UITheme.Danger;
+        Color accent = bestPlay ? UITheme.HudAccent : final ? UITheme.Capshot : UITheme.Danger;
         Text title = UITheme.NewText("Replay title", top, 21, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(title, UITheme.FontRole.Display);
         title.text = final ? highlightLabel ?? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
@@ -632,7 +633,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Place(footer, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 54f));
         Text perspective = UITheme.NewText("Killer perspective", footer, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
         UITheme.SetFont(perspective, UITheme.FontRole.Body);
-        perspective.text = final ? "MATCH HIGHLIGHT" : "KILLER’S PERSPECTIVE";
+        perspective.text = bestPlay ? "BEST PLAY  /  FULL SEQUENCE" : final ? "DECISIVE ELIMINATION" : "KILLER’S PERSPECTIVE";
         Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f, 4f), new Vector2(final ? -24f : -156f, 33f));
         perspective.resizeTextForBestFit = true;
         perspective.resizeTextMinSize = 10;
@@ -640,7 +641,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
-        progress = Bar("Elapsed", track, final ? UITheme.Capshot : UITheme.HudAccent);
+        progress = Bar("Elapsed", track, final && !bestPlay ? UITheme.Capshot : UITheme.HudAccent);
         float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, KillReplayClip.LeadIn);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
@@ -656,10 +657,10 @@ internal sealed class KillReplayView : MonoBehaviour
         Sprite weaponIcon = clip.Grenade ? UITheme.Ring : clip.Snatched ? UITheme.SnatchIcon : clip.Shoved ? UITheme.ShoveIcon
             : lethalForm != null ? HudFeedback.IconFor(lethalForm.image) : null;
         float height = 108f + 28f + (capshot ? 28f : 0f) + (final ? 12f : 40f);
-        RectTransform card = UITheme.NewAnnounceCard("Killer card", overlay, final ? UITheme.Capshot : UITheme.Danger).rectTransform;
+        RectTransform card = UITheme.NewAnnounceCard("Killer card", overlay, accent).rectTransform;
         Place(card, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(-FeedbackUI.DeathCardWidth / 2f, 70f), new Vector2(FeedbackUI.DeathCardWidth / 2f, 70f + height));
-        Text label = FeedbackUI.CardText("Killer label", card, 15, final ? UITheme.Capshot : UITheme.Danger, 16f, 20f, true);
+        Text label = FeedbackUI.CardText("Killer label", card, 15, accent, 16f, 20f, true);
         label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : "ELIMINATED BY";
         Text name = FeedbackUI.CardText("Killer name", card, 34, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
@@ -758,7 +759,7 @@ internal sealed class KillReplayView : MonoBehaviour
             return;
         }
         if (!final) RefreshRespawnLabel();
-        Draw(final ? clip.FinalPlayback(startOffset + elapsed) : startOffset + elapsed);
+        Draw(final ? clip.EndReplayTime(bestPlay, elapsed) : startOffset + elapsed);
     }
 
     private void LateUpdate()
@@ -910,14 +911,14 @@ internal sealed class KillReplayView : MonoBehaviour
         progress.anchorMax = new Vector2(played, 1f);
         if (replayTimeLabel != null)
         {
-            bool slow = final && elapsed >= KillReplayClip.SlowMotionStart;
+            bool slow = final && elapsed >= (bestPlay ? KillReplayClip.LeadIn : KillReplayClip.SlowMotionStart);
             int tenths = Mathf.FloorToInt(Mathf.Max(0f, elapsed - clip.StartTime) * 10f);
             if (tenths != shownReplayTenths || slow != shownReplaySlow)
             {
                 shownReplayTenths = tenths;
                 shownReplaySlow = slow;
                 replayTimeLabel.color = slow ? UITheme.Capshot : UITheme.MutedText;
-                replayTimeLabel.text = (slow ? "SLOW MOTION" : "REPLAY") + "  /  "
+                replayTimeLabel.text = (bestPlay ? (elapsed >= clip.ClipDuration ? "HIGHLIGHT" : slow ? "FINISH" : "SEQUENCE") : slow ? "SLOW MOTION" : "REPLAY") + "  /  "
                     + (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
             }
         }
@@ -1026,14 +1027,26 @@ internal sealed class KillReplayView : MonoBehaviour
                 deathSimulated += step;
             }
 
-            if (final && !chasing && !clip.Snatched && (clip.Headshot || clip.CapDrops))
+            if (final && !bestPlay && !chasing && !clip.Grabbed)
             {
-                Vector3 capPosition = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
-                Vector3 direction = capPosition - eye;
+                // Let the decisive moment leave the weapon's first-person view. Keep the camera
+                // separate from the reconstructed attacker rig so effects and muzzle stay correct.
+                Vector3 focus = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
+                float blendToImpact = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f));
+                Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
+                Vector3 offset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
+                float distance = offset.magnitude;
+                if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, offset.normalized,
+                    out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
+                    offset = offset.normalized * Mathf.Max(0f, obstruction.distance - 0.08f);
+                Vector3 position = eye + offset;
+                Vector3 direction = focus - position;
                 if (direction.sqrMagnitude > 0.01f)
                 {
-                    float follow = Mathf.SmoothStep(0f, 0.85f, Mathf.Clamp01(deathTime / 0.18f));
-                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), follow);
+                    Quaternion rotation = Quaternion.Slerp(aim, Quaternion.LookRotation(direction), blendToImpact);
+                    replayCamera.transform.SetPositionAndRotation(position, rotation);
+                    replayCamera.fieldOfView = Mathf.Lerp(replayCamera.fieldOfView, 68f, blendToImpact);
+                    if (gunCamera != null && blendToImpact > 0.15f) gunCamera.enabled = false;
                 }
             }
         }

@@ -10,7 +10,7 @@ public partial class Manager
 {
     private enum HighlightKind : byte { None, CapCollection, GoldenHold, HeistCapture, DominationHold }
     private const int HighlightFrames = 11;
-    private const float ObjectiveHighlightSeconds = 3.8f;
+    private const float ObjectiveHighlightSeconds = 4.8f;
     private sealed class ObjectiveClip
     {
         public HighlightKind Kind;
@@ -177,7 +177,7 @@ public partial class Manager
         if (director != null) director.enabled = false;
         camera.cullingMask = (oldMask | 1) & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) |
             (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
-        camera.fieldOfView = 70f;
+        camera.fieldOfView = 66f;
         GameObject root = new GameObject("Objective highlight");
         root.transform.SetParent(transform, false);
         Transform drone = actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
@@ -194,12 +194,13 @@ public partial class Manager
         }
         RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
             title: ObjectiveHighlightTitle(kind), tint: color, lower: true);
+        float cameraYaw = FinalHighlightFrames[0].w;
         try
         {
             for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
                 float progress = Mathf.Clamp01(elapsed / duration);
-                float frame = Mathf.Min(1f, progress / 0.85f) * (HighlightFrames - 1);
+                float frame = Mathf.Min(1f, progress / 0.78f) * (HighlightFrames - 1);
                 int index = Mathf.Min(HighlightFrames - 2, Mathf.FloorToInt(frame));
                 Vector4 a = FinalHighlightFrames[index], b = FinalHighlightFrames[index + 1];
                 float blend = frame - index;
@@ -208,14 +209,19 @@ public partial class Manager
                 if (drone != null) drone.SetPositionAndRotation(at, Quaternion.Euler(0f,yaw,0f));
                 if (cap != null)
                 {
-                    cap.position = kind == HighlightKind.HeistCapture && progress < 0.85f ? at + Vector3.up * 1.8f : FinalHighlightTarget + Vector3.up * 0.25f;
-                    cap.gameObject.SetActive(kind != HighlightKind.CapCollection || progress < 0.85f);
+                    cap.position = kind == HighlightKind.HeistCapture && progress < 0.78f ? at + Vector3.up * 1.8f : FinalHighlightTarget + Vector3.up * 0.25f;
+                    cap.gameObject.SetActive(kind != HighlightKind.CapCollection || progress < 0.78f);
                 }
-                Vector3 focus = (drone != null ? at : FinalHighlightTarget) + Vector3.up * 1.2f;
-                Vector3 offset = Quaternion.Euler(0f,yaw+30f,0f) * new Vector3(2.8f,2.5f,-5f);
-                if (Physics.SphereCast(focus,0.18f,offset.normalized,out RaycastHit hit,offset.magnitude,Player.WorldMask,QueryTriggerInteraction.Ignore))
-                    offset = offset.normalized * Mathf.Max(0.25f,hit.distance-0.15f);
-                camera.transform.SetPositionAndRotation(focus+offset, Quaternion.LookRotation(-offset));
+                cameraYaw = Mathf.LerpAngle(cameraYaw, yaw, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
+                Vector3 focus = (drone != null ? at : FinalHighlightTarget) + Vector3.up * 1.05f;
+                // A gentle arc, then settle into the scored objective instead of whipping with aim.
+                float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.60f, 1f, progress));
+                Vector3 offset = Quaternion.Euler(0f, cameraYaw + Mathf.Lerp(25f, 45f, settle), 0f)
+                    * new Vector3(1.8f, 2.1f, Mathf.Lerp(-4.8f, -3.8f, settle));
+                if (Physics.SphereCast(focus, 0.2f, offset.normalized, out RaycastHit hit, offset.magnitude,
+                    Player.WorldMask, QueryTriggerInteraction.Ignore))
+                    offset = offset.normalized * Mathf.Max(0.08f, hit.distance - 0.12f);
+                camera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset));
                 yield return null;
             }
         }
