@@ -354,7 +354,7 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
 
-        ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(fraction * 2f)) * ui.maxFlashAlpha);
+        ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(fraction * 2f)) * Mathf.Min(ui.maxFlashAlpha, 0.28f));
 
         if (fromPosition.HasValue && viewerTransform != null)
         {
@@ -1214,7 +1214,7 @@ public class FeedbackUI : MonoBehaviour
                 Play(GameSfx.Heartbeat, 0.25f + 0.48f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
-            edge.a = lowHealthShown * (0.15f + 0.22f * beat);
+            edge.a = lowHealthShown * (0.10f + 0.15f * beat);
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)
