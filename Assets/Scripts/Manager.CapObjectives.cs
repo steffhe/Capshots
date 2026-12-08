@@ -51,6 +51,7 @@ public partial class Manager
     {
         public Vector3 from, landing;
         public int returnTick;
+        public int actor;
         public float received;
     }
     private readonly ObjectiveFlight[] objectiveFlights = new ObjectiveFlight[2];
@@ -319,17 +320,17 @@ public partial class Manager
             goldenHeldThisPossession = 0;
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
-            RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot);
+            RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot, victim.PlayerId);
         }
     }
 
     // Cosmetic event only; replicated state still decides the drop, pickup and return.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_ObjectiveFlight(int index, Vector3 from, Vector3 landing, int returnTick, bool headshot)
+    private void RPC_ObjectiveFlight(int index, Vector3 from, Vector3 landing, int returnTick, bool headshot, int actor)
     {
         objectiveFlights[index] = new ObjectiveFlight
         {
-            from = from, landing = landing, returnTick = returnTick, received = Time.time
+            from = from, landing = landing, returnTick = returnTick, actor = actor, received = Time.time
         };
         // Headshots already emit the regular burst from the ragdoll.
         if (!headshot && !objectiveReplayActive && replayView == null)
@@ -612,7 +613,7 @@ public partial class Manager
                 if (launch || objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
                 {
                     if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
-                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? flight.from : at, stationary: !launch);
+                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? flight.from : at, stationary: !launch, flightTint: launch ? PlayerCap.ColorFor(flight.actor) : color);
                     if (launch) objectiveFlights[i] = default;
                     objectivePickups[i].transform.SetParent(transform, true);
                     objectiveViewPositions[i] = at;
