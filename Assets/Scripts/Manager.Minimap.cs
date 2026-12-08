@@ -27,6 +27,14 @@ public partial class Manager
     private readonly HashSet<Player> minimapSeenNow = new HashSet<Player>();
     private readonly List<Image> minimapPings = new List<Image>();
     private const float MinimapPingTime = 0.6f;
+    private RawImage minimapTerrain;
+    private Text minimapDeckLabel;
+    private readonly List<OfficeMapData.Box> minimapGeometry = new();
+    private readonly Dictionary<int, Texture2D> minimapDeckTextures = new();
+    private Vector2 minimapWorldCenter;
+    private float minimapWorldSize;
+    private int minimapDeck = int.MinValue;
+    private const int TerrainResolution = 256;
 
     // Every frame, from Update
     private void UpdateMinimap()
@@ -50,6 +58,7 @@ public partial class Manager
         float half = MinimapSize * 0.5f - MinimapDotSize;
         int used = 0;
 
+        UpdateMinimapTerrain(local, origin, yaw, half);
         UpdateMinimapPoints(origin, yaw, half);
         if (IsCoop && TryFacilityGuidance(origin, out Vector3 objective, out _))
             PlaceMinimapDot(used++, objective - origin, yaw, half, UITheme.Warning, true, "!");
@@ -69,7 +78,7 @@ public partial class Manager
             Vector3 offset = other.transform.position - origin;
             bool downed = IsCoop && other.IsDowned;
             Color color = downed ? UITheme.Danger : teammate ? UITheme.HudAccent : UITheme.Opponent;
-            string symbol = IsCoop ? (downed ? "+" : offset.y > 2.5f ? "↑" : offset.y < -2.5f ? "↓" : "") : "";
+            string symbol = downed ? "+" : offset.y > 2.5f ? "↑" : offset.y < -2.5f ? "↓" : "";
             Vector2 at = PlaceMinimapDot(used++, offset, yaw, half, color, false, symbol);
             if (teammate) continue;
             minimapSeenNow.Add(other);
@@ -90,7 +99,11 @@ public partial class Manager
         if (IsObjectiveCapMode && CapObjectivesReady)
         {
             for (int i = 0; i < ObjectiveCount; i++)
-                PlaceMinimapDot(used++, ObjectiveAt(i) - origin, yaw, half, ObjectiveColor(i), true, IsGoldenCap ? "G" : TeamNames[i].Substring(0, 1));
+                {
+                Vector3 offset = ObjectiveAt(i) - origin;
+                string symbol = offset.y > 2.5f ? "↑" : offset.y < -2.5f ? "↓" : IsGoldenCap ? "G" : TeamNames[i].Substring(0, 1);
+                PlaceMinimapDot(used++, offset, yaw, half, ObjectiveColor(i), true, symbol);
+            }
             if (IsCapHeist)
                 for (int i = 0; i < 2; i++)
                     if (!ObjectiveHome(i)) PlaceMinimapDot(used++, ObjectiveHomes[i] - origin, yaw, half, ObjectiveColor(i), true, "H");
@@ -205,6 +218,111 @@ public partial class Manager
         }
     }
 
+    // Static, deck-specific map art. Rasterize once per visited floor, not a second camera
+    // or a per-frame physics scan. Enemy visibility still uses the host's reveal timer.
+    private void CollectMinimapGeometry()
+    {
+        var generated = FindFirstObjectByType<OfficeMap>();
+        if (generated != null && generated.layout != null)
+        {
+            var layout = OfficeMapData.Parse(generated.layout.text);
+            foreach (var b in layout.boxes)
+                if (b.collider && !b.far && b.size.x < 240f && b.size.z < 240f) minimapGeometry.Add(b);
+            foreach (var pane in layout.panes)
+                minimapGeometry.Add(new OfficeMapData.Box { center = pane.center, size = pane.size, collider = true, glass = true });
+        }
+        else
+        {
+            // Authored arenas use static world colliders. Never include players, pickups or weapons.
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+            {
+                if (root.name != "Map" && root.name != "Design" && root.name != "Ground") continue;
+                foreach (var box in root.GetComponentsInChildren<BoxCollider>(false))
+                {
+                    if (!box.enabled || box.isTrigger || (Player.WorldMask & (1 << box.gameObject.layer)) == 0) continue;
+                    Bounds b = box.bounds;
+                    if (b.size.x > 240f || b.size.z > 240f || b.size.y > 30f) continue;
+                    minimapGeometry.Add(new OfficeMapData.Box { center = b.center, size = b.size, collider = true });
+                }
+            }
+        }
+        if (minimapGeometry.Count == 0) return;
+        Bounds world = minimapGeometry[0].Bounds;
+        foreach (var b in minimapGeometry) world.Encapsulate(b.Bounds);
+        minimapWorldCenter = new Vector2(world.center.x, world.center.z);
+        minimapWorldSize = Mathf.Max(40f, Mathf.Max(world.size.x, world.size.z) + 4f);
+    }
+
+    private Texture2D RasterMinimapDeck(int deck)
+    {
+        var pixels = new Color32[TerrainResolution * TerrainResolution];
+        float floor = deck * 3f;
+        float unit = minimapWorldSize / TerrainResolution;
+        Vector2 min = minimapWorldCenter - Vector2.one * minimapWorldSize * .5f;
+        // Walkable slabs first, then walls/cover and ramp indicators on top.
+        for (int pass = 0; pass < 2; pass++)
+        foreach (var b in minimapGeometry)
+        {
+            Bounds bounds = b.Bounds;
+            bool slab = Mathf.Abs(b.pitch) < .1f && b.size.y < .8f && b.size.x > 1.8f && b.size.z > 1.8f;
+            bool ramp = Mathf.Abs(b.pitch) > 1f;
+            bool onDeck = slab ? Mathf.Abs(bounds.max.y - floor) < 1.6f :
+                bounds.min.y < floor + 1.8f && bounds.max.y > floor + .25f;
+            if (!onDeck || (pass == 0) != slab) continue;
+            Color32 color = slab ? new Color32(63, 83, 99, 135) :
+                ramp ? new Color32(222, 177, 87, 225) : b.glass ? new Color32(103, 159, 174, 185) : new Color32(132, 151, 164, 220);
+            int x0 = Mathf.Clamp(Mathf.FloorToInt((bounds.min.x - min.x) / unit), 0, TerrainResolution - 1);
+            int x1 = Mathf.Clamp(Mathf.CeilToInt((bounds.max.x - min.x) / unit), 0, TerrainResolution - 1);
+            int y0 = Mathf.Clamp(Mathf.FloorToInt((bounds.min.z - min.y) / unit), 0, TerrainResolution - 1);
+            int y1 = Mathf.Clamp(Mathf.CeilToInt((bounds.max.z - min.y) / unit), 0, TerrainResolution - 1);
+            Quaternion inverse = Quaternion.Euler(0f, -b.yaw, 0f);
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!ramp && b.yaw != 0f)
+                {
+                    Vector3 q = inverse * (new Vector3(min.x + (x + .5f) * unit, b.center.y, min.y + (y + .5f) * unit) - b.center);
+                    if (Mathf.Abs(q.x) > b.size.x * .5f + unit * .5f || Mathf.Abs(q.z) > b.size.z * .5f + unit * .5f) continue;
+                }
+                pixels[y * TerrainResolution + x] = color;
+            }
+        }
+        var texture = new Texture2D(TerrainResolution, TerrainResolution, TextureFormat.RGBA32, false);
+        texture.name = "Minimap deck " + deck;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Bilinear;
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+
+    private void UpdateMinimapTerrain(Player local, Vector3 origin, float yaw, float half)
+    {
+        if (minimapTerrain == null || minimapGeometry.Count == 0) return;
+        int deck = Mathf.Clamp(Mathf.RoundToInt((origin.y + local.bodyBottom) / 3f), -4, 5);
+        if (minimapDeck == int.MinValue || (local.IsGrounded && deck != minimapDeck))
+        {
+            minimapDeck = deck;
+            if (!minimapDeckTextures.TryGetValue(deck, out Texture2D texture))
+                minimapDeckTextures[deck] = texture = RasterMinimapDeck(deck);
+            minimapTerrain.texture = texture;
+            minimapDeckLabel.text = deck == 0 ? "GROUND" : deck > 0 ? "UPPER " + deck : "LOWER " + -deck;
+        }
+        Vector2 offset = minimapWorldCenter - new Vector2(origin.x, origin.z);
+        float angle = yaw * Mathf.Deg2Rad, c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+        float scale = half / MinimapRange;
+        RectTransform rect = minimapTerrain.rectTransform;
+        rect.sizeDelta = Vector2.one * minimapWorldSize * scale;
+        rect.anchoredPosition = new Vector2(c * offset.x - s * offset.y, s * offset.x + c * offset.y) * scale;
+        rect.localRotation = Quaternion.Euler(0f, 0f, yaw);
+    }
+
+    private void ReleaseMinimapTerrain()
+    {
+        foreach (var texture in minimapDeckTextures.Values) if (texture != null) Destroy(texture);
+        minimapDeckTextures.Clear();
+    }
+
     private void BuildMinimap()
     {
         RectTransform hud = (RectTransform)Hud.transform;
@@ -213,7 +331,23 @@ public partial class Manager
         UITheme.Place(minimap, new Vector2(0f, 1f), new Vector2(UITheme.HudMargin, -UITheme.HudMargin), new Vector2(MinimapSize, MinimapSize));
         UITheme.IsolateCanvas(minimap);
 
-        // A faint cross through the middle, so the frame reads as a radar with no map art behind it
+        CollectMinimapGeometry();
+        if (minimapGeometry.Count > 0)
+        {
+            var clip = UITheme.NewRect("Terrain clip", minimap);
+            UITheme.Place(clip, new Vector2(.5f, .5f), Vector2.zero, Vector2.one * (MinimapSize - MinimapDotSize * 2f));
+            clip.gameObject.AddComponent<RectMask2D>();
+            var terrain = new GameObject("Deck geometry", typeof(RectTransform), typeof(RawImage));
+            terrain.transform.SetParent(clip, false);
+            minimapTerrain = terrain.GetComponent<RawImage>();
+            minimapTerrain.raycastTarget = false;
+            UITheme.Place(minimapTerrain.rectTransform, new Vector2(.5f, .5f), Vector2.zero, Vector2.one);
+            minimapDeckLabel = UITheme.CreateHudLabel(minimap, "Deck", "", 10, UITheme.HudText, TextAnchor.MiddleCenter);
+            UITheme.SetFont(minimapDeckLabel, UITheme.FontRole.Data);
+            UITheme.Place(minimapDeckLabel.rectTransform, new Vector2(.5f, 0f), new Vector2(0f, 7f), new Vector2(110f, 14f));
+        }
+
+        // A faint cross through the middle, also useful when no terrain is available.
         Color line = new Color(UITheme.HudMuted.r, UITheme.HudMuted.g, UITheme.HudMuted.b, 0.25f);
         UITheme.Place(UITheme.NewImage("Across", minimap, line, 0f).rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(MinimapSize - 16f, 1f));
         UITheme.Place(UITheme.NewImage("Down", minimap, line, 0f).rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1f, MinimapSize - 16f));

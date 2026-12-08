@@ -57,7 +57,7 @@ public static class DowntownDistrict
             treeIndex++;
         }
         // Round tyres and hubs make the existing cargo vehicles read as vans, not solid boxes.
-        foreach (var van in new[] {new Vector3(-8.6f, 0f, -7.5f), new Vector3(7.8f, 0f, 60.3f)})
+        foreach (var van in new[] {new Vector3(-8.6f, 0f, -7.5f), new Vector3(5.1f, 0f, 60.3f)})
             foreach (float side in new[]{-1f, 1f})
                 foreach (float z in new[]{-1.25f, 1.38f})
                 {
@@ -68,7 +68,7 @@ public static class DowntownDistrict
 
         // Cargo vehicle hardware: contrasting headlamps, tail lights and inset side handles.
         Color lamp = new Color(.87f, .90f, .93f), brake = new Color(.75f, .20f, .16f);
-        foreach (var van in new[] {new Vector3(-8.6f, 0f, -7.5f), new Vector3(7.8f, 0f, 60.3f)})
+        foreach (var van in new[] {new Vector3(-8.6f, 0f, -7.5f), new Vector3(5.1f, 0f, 60.3f)})
         {
             foreach (float side in new[]{-1f, 1f})
             {

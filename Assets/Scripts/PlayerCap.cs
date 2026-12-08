@@ -57,6 +57,8 @@ public partial class PlayerCap : MonoBehaviour
     private bool solid;
     // The head's radius (metres), while building
     private float headRadius;
+    private SpriteRenderer[] goldenSparkles;
+    private float goldenSparkleScale, goldenSparkleRadius, goldenSparkleHeight;
     // How many prints this hat has made so far, while building (see Print)
     private int printCount;
 
@@ -64,7 +66,14 @@ public partial class PlayerCap : MonoBehaviour
     // solid gives the hat colliders, for a ragdoll: on the head it tips over onto its brim instead of
     // sinking into the floor, and knocked off it lands on its own. A living player's hat has no
     // colliders, so it never changes what a shot hits: only the head itself counts.
-    public static PlayerCap Attach(Transform head, Color color, bool solid = false, int hat = Hats.Cap)
+    public static PlayerCap Attach(Transform head, Color color, bool solid = false, int hat = Hats.Cap) =>
+        AttachCore(head, color, solid, hat, true);
+
+    // Pickups have their own orbit, so never add a second set to the hat mesh.
+    internal static PlayerCap AttachPickup(Transform head, Color color, int hat) =>
+        AttachCore(head, color, false, hat, false);
+
+    private static PlayerCap AttachCore(Transform head, Color color, bool solid, int hat, bool wearableSparkles)
     {
         if (head == null) return null;
         if (!Hats.IsValid(hat)) hat = Hats.Cap;
@@ -92,7 +101,24 @@ public partial class PlayerCap : MonoBehaviour
         cap.partSurfaces.Clear();
         cap.partGlows.Clear();
         cap.SetColor(color);
+        if (wearableSparkles && !solid && hat == Hats.GoldenCap)
+        {
+            // Stay outside the crown, above the face and within the hat silhouette's scale.
+            cap.goldenSparkleRadius = 1.55f * r;
+            cap.goldenSparkleHeight = 1.2f * r;
+            cap.goldenSparkles = CapPickup.CreateOrbitSparkles(root.transform, Mathf.Clamp(0.48f * r, 0.12f, 0.24f), out cap.goldenSparkleScale);
+            cap.UpdateGoldenSparkles();
+        }
         return cap;
+    }
+
+    private void LateUpdate() => UpdateGoldenSparkles();
+
+    private void UpdateGoldenSparkles()
+    {
+        if (goldenSparkles == null || locked) return;
+        CapPickup.AnimateOrbitSparkles(goldenSparkles, goldenSparkleScale, goldenSparkleRadius,
+            goldenSparkleHeight, goldenSparkleRadius * 0.1f, Time.time);
     }
 
     public void SetColor(Color color)
@@ -160,6 +186,8 @@ public partial class PlayerCap : MonoBehaviour
     {
         if (locked || renderers == null || renderers.Length == 0) return;
         locked = true;
+        if (goldenSparkles != null)
+            foreach (SpriteRenderer star in goldenSparkles) star.gameObject.SetActive(false);
         if (previewMaterial == null) previewMaterial = Resources.Load<Material>("Hats/HatPreview");
         foreach (Renderer r in renderers)
         {

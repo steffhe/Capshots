@@ -59,6 +59,7 @@ public class CapPickup : MonoBehaviour
     private bool golden;
     private SpriteRenderer[] sparkles;
     private float sparkleScale = 1f;
+    private const float SparkleWorldSize = 0.24f;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
@@ -110,7 +111,7 @@ public class CapPickup : MonoBehaviour
         pivot.SetParent(transform, false);
         pivot.localPosition = Vector3.up * FloatHeight;
         pivot.localScale = Vector3.one * 0.7f;
-        PlayerCap.Attach(pivot, color, false, hat);
+        PlayerCap.AttachPickup(pivot, color, hat);
 
         Color beamColor = mine ? Color.white : color;
         // On the floor: the ring to step into, a soft pool of light inside it
@@ -139,24 +140,7 @@ public class CapPickup : MonoBehaviour
 
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
-        sparkles = new SpriteRenderer[golden ? 4 : 2];
-        Sprite sparkle = UITheme.Sparkle;
-        // Team objectives use a subtle world-sized glint, regardless of the UI sprite's import size.
-        if (Id < 0 && !golden && sparkle != null)
-        {
-            Vector3 size = sparkle.bounds.size;
-            sparkleScale = 0.65f / Mathf.Max(0.001f, Mathf.Max(size.x, size.y));
-        }
-        for (int i = 0; i < sparkles.Length; i++)
-        {
-            var star = new GameObject("Capshot sparkle", typeof(SpriteRenderer));
-            star.transform.SetParent(transform, false);
-            var sprite = star.GetComponent<SpriteRenderer>();
-            sprite.sprite = sparkle;
-            sprite.color = Color.Lerp(color, Color.white, 0.45f);
-            sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            sparkles[i] = sprite;
-        }
+        sparkles = CreateOrbitSparkles(transform, SparkleWorldSize, out sparkleScale);
         if (golden)
         {
             var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -177,13 +161,13 @@ public class CapPickup : MonoBehaviour
         UpdateSparkles(0f);
 
         // A soft column of light rising from the floor through the hat keeps it findable from across the map
-        beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.6f));
+        beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.42f), 0.72f);
 
         glow = gameObject.AddComponent<Light>();
         glow.type = LightType.Point;
         glow.color = color;
         glow.range = 2.6f;
-        glow.intensity = glowIntensity = 1.4f;
+        glow.intensity = glowIntensity = 1.05f;
         glow.shadows = LightShadows.None;
 
         renderers = GetComponentsInChildren<Renderer>(true);
@@ -281,7 +265,7 @@ public class CapPickup : MonoBehaviour
     // The cap tumbles along the shot direction and settles upright.
     internal void ReplayFlight(float elapsed)
     {
-        // Stationary objective drops already sit at their recorded ground position.
+        // Replays sample the same tumble curve as live cap drops.
         if (flying) Fly(launchedAt + elapsed);
     }
 
@@ -371,6 +355,7 @@ public class CapPickup : MonoBehaviour
             ring.enabled = pool.enabled = true;
             padTicks.enabled = true;
             beam.SetVisible(true);
+            if (goldenPedestal != null) goldenPedestal.enabled = true;
             GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
         float landedFor = time - landsAt;
@@ -445,17 +430,44 @@ public class CapPickup : MonoBehaviour
         return padTickMesh;
     }
 
-    private void UpdateSparkles(float time)
+    private void UpdateSparkles(float time) =>
+        AnimateOrbitSparkles(sparkles, sparkleScale, 0.64f, FloatHeight + 0.34f, 0.07f, time);
+
+    // Shared with the worn Golden Cap. The sprite is UI artwork, so normalize its
+    // imported dimensions to a world-space diameter instead of trusting its PPU.
+    internal static SpriteRenderer[] CreateOrbitSparkles(Transform parent, float diameter, out float scale)
+    {
+        var stars = new SpriteRenderer[4];
+        Sprite sparkle = UITheme.Sparkle;
+        Vector3 size = sparkle != null ? sparkle.bounds.size : Vector3.one;
+        scale = diameter / Mathf.Max(0.001f, Mathf.Max(size.x, size.y));
+        for (int i = 0; i < stars.Length; i++)
+        {
+            var star = new GameObject("Capshot sparkle", typeof(SpriteRenderer));
+            star.layer = parent.gameObject.layer;
+            star.transform.SetParent(parent, false);
+            var sprite = star.GetComponent<SpriteRenderer>();
+            sprite.sprite = sparkle;
+            sprite.color = new Color(1f, 0.94f, 0.76f, 0.96f);
+            sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sprite.receiveShadows = false;
+            stars[i] = sprite;
+        }
+        return stars;
+    }
+
+    internal static void AnimateOrbitSparkles(SpriteRenderer[] stars, float scale, float radius, float height, float bob, float time)
     {
         Camera cam = Camera.main;
         bool motion = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion;
-        for (int i = 0; i < sparkles.Length; i++)
+        for (int i = 0; i < stars.Length; i++)
         {
-            float a = i * Mathf.PI * 2f / sparkles.Length + (motion ? time * 1.25f : 0f);
-            Transform star = sparkles[i].transform;
-            star.localPosition = new Vector3(Mathf.Cos(a) * 0.38f, FloatHeight + 0.13f + (motion ? 0.045f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.38f);
+            float a = i * Mathf.PI * 2f / stars.Length + (motion ? time * 1.25f : 0f);
+            Transform star = stars[i].transform;
+            star.localPosition = new Vector3(Mathf.Cos(a) * radius, height + (motion ? bob * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * radius);
             if (cam != null) star.rotation = cam.transform.rotation;
-            star.localScale = Vector3.one * sparkleScale * (golden ? 1.45f : 1f) * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
+            else star.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg + 90f, 0f);
+            star.localScale = Vector3.one * scale * (motion ? 1f + 0.18f * Mathf.Sin(a + time * 2f) : 1f);
         }
     }
 }

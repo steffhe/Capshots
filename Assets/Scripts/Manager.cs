@@ -10,6 +10,7 @@ using Fusion;
 // match timer and spawns players; Fusion syncs that state to everyone else.
 // Other parts of this class are in the Manager.*.cs files (teams, scoreboard, score strip, spawning,
 // grenades, chat, XP, lobby and the rest; see docs/gameplay/match-and-modes.md).
+[DefaultExecutionOrder(100)]
 public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 {
     public static Manager Instance { get; private set; }
@@ -91,6 +92,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void OnDestroy()
     {
+        ReleaseMinimapTerrain();
         GameInput.LookCaptured = false;
         if (Instance == this) Instance = null;
         StopReplay();
@@ -262,7 +264,6 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool showClock = !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
-        UpdateCapArrows();
         UpdateCapObjectiveView();
         UpdateDomination();
         UpdateMinimap();
@@ -282,6 +283,15 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (showBoard) RefreshLiveBoard();
         }
         if (showBoard) ResizeLiveBoard();
+    }
+
+    private void LateUpdate()
+    {
+        if (!ready) return;
+        UpdateCapArrows();
+        // Look applies the final camera pose in LateUpdate, before this script.
+        if (IsObjectiveCapMode && Object != null && Object.IsValid && CapObjectivesReady)
+            UpdateCapObjectiveMarkers();
     }
 
     public override void Render()

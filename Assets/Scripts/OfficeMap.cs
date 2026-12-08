@@ -711,7 +711,11 @@ public class OfficeMap : MonoBehaviour
             text.rectTransform.sizeDelta = new Vector2(30f, sign.height * 2f);
             text.overflowMode = TextOverflowModes.Overflow;
             if (layout == null || layout.name == "Office" || layout.name == "Downtown") FitOfficeSign(text, sign);
+<<<<<<< HEAD
             if (layout != null && layout.name == "Downtown") UITheme.MakeWorldSignSingleSided(text);
+=======
+            UITheme.MakeWorldSignOneSided(text);
+>>>>>>> origin/main
         }
     }
 
@@ -729,11 +733,15 @@ public class OfficeMap : MonoBehaviour
         text.fontSizeMin = sign.height * 2f;
         text.overflowMode = TextOverflowModes.Truncate;
         text.alignment = TextAlignmentOptions.Center;
+<<<<<<< HEAD
         text.margin = new Vector4(.03f, .025f, .03f, .025f);
         // Downtown has audited outward-facing text. Keep older Office sign orientations
         // unchanged until their authored directions can be checked separately.
         // The caller applies culling only to Downtown.
 
+=======
+        UITheme.MakeWorldSignOneSided(text);
+>>>>>>> origin/main
     }
 
     private void BuildSpawns(OfficeMapData data)
