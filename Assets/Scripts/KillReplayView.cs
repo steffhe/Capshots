@@ -589,7 +589,6 @@ internal sealed class KillReplayView : MonoBehaviour
         }
 
         ReplayBeam beam = beams[index];
-        Weapon.CopyLineSettings(held.BeamTemplate, beam.Fade.Line);
         Weapon.StartTracer(beam.Fade, held.BeamTemplate, held.Form, end, Weapon.TracerColor(held.Color), muzzle);
         beam.Fade.enabled = false; // The replay samples its age explicitly.
         beam.Fade.SampleAge(age);
