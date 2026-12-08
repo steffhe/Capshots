@@ -549,8 +549,14 @@ public class DeadPlayer : MonoBehaviour
     {
         // A knocked-off cap that has started falling catches the air and flutters down.
         if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
-        if (capTrail != null && capTrail.emitting && (capBody == null || capBody.linearVelocity.sqrMagnitude < 0.36f || !HudFeedback.DecorativeMotion))
-            capTrail.emitting = false;
+        if (capTrail != null)
+        {
+            bool decorative = HudFeedback.DecorativeMotion;
+            // A cap can slow at the apex and accelerate again. Do not permanently disable
+            // its ribbon there; stop when resting and never emit during a reduced-motion run.
+            capTrail.emitting = decorative && capBody != null && capBody.linearVelocity.sqrMagnitude > 0.36f;
+            if (!decorative && capTrail.positionCount > 0) capTrail.Clear();
+        }
     }
 
     // Keeps the body from shrinking away for now (called every frame for as long as it should stay)
