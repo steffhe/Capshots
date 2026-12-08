@@ -285,7 +285,7 @@ public static class FaceDesigns
             // Small speed chevrons at the visor corners; distinct even on non-blinking cosmetics.
             for (int side = -1; side <= 1; side += 2)
             {
-                b.Group(side * 0.60f, 0.13f, false, 0f);
+                b.Group(side * 0.55f, 0.10f, false, 0f);
                 b.Bar(0f, 0f, 0.025f, 0.09f, side * 35f);
             }
         }
