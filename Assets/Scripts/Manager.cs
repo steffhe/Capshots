@@ -872,9 +872,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
             CountForAwards(killer, victim, weaponName, headshot, streak, multiKill, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
+            if (scores && killer.IsRealPlayer && killer != victim) lastKillReplay = replay;
             if (replay != null)
             {
-                lastKillReplay = replay;
                 ConsiderBestPlay(replay, multiKill, endedStreak, headshot, weaponName == SnatchWeaponName);
             }
         }
@@ -1019,7 +1019,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SendAwards();
         ScheduleResults();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (FinalPlayDuration - FinalPlayTime) + HighlightDuration + (HasFinalReplay ? lastKillReplay.EndReplayLength(FinalIsBestPlay) : 0f));
+        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (FinalPlayDuration - FinalPlayTime) + HighlightDuration + BestPlaySeconds + (HasFinalReplay ? lastKillReplay.EndReplayLength(false) : 0f));
     }
 
     // A copy of the keys, so Stats can be changed while going through them

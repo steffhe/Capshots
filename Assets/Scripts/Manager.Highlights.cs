@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Objective clips are compact pose-only snapshots of the actual scoring event, not staged kills.
-// The existing final kill replay payload is reused for the highest-rated combat play.
+// A bounded host-side candidate pool selects a separate, exceptional Play of the Game.
 public partial class Manager
 {
     private enum HighlightKind : byte { None, CapCollection, GoldenHold, HeistCapture, DominationHold }
@@ -14,14 +14,21 @@ public partial class Manager
     private sealed class ObjectiveClip
     {
         public HighlightKind Kind;
-        public int Actor, Team, Hat, Face;
+        public int Actor, Team, Hat, Face, Tick, StartSample;
         public Vector3 Target;
         public Vector4[] Frames;
     }
     private readonly Dictionary<int, ObjectiveClip> playerHighlights = new Dictionary<int, ObjectiveClip>();
     private readonly ObjectiveClip[] teamHighlights = new ObjectiveClip[2];
-    private KillReplayClip bestPlay;
-    private int bestPlayScore, bestPlayReason;
+    private sealed class HighlightCandidate
+    {
+        public KillReplayClip Combat;
+        public ObjectiveClip Objective;
+        public int Score, Reason, Actor, Tick;
+    }
+    private readonly List<HighlightCandidate> highlightCandidates = new List<HighlightCandidate>();
+    private const int MaxHighlightCandidates = 8;
+    private KillReplayClip localBestPlay;
     private int lastScoringSnatchActor = -1;
     private bool objectiveReplayActive;
 
@@ -32,8 +39,17 @@ public partial class Manager
     [Networked] private int FinalHighlightFace { get; set; }
     [Networked] private Vector3 FinalHighlightTarget { get; set; }
     [Networked, Capacity(HighlightFrames)] private NetworkArray<Vector4> FinalHighlightFrames => default;
-    [Networked] private NetworkBool FinalIsBestPlay { get; set; }
+    [Networked] private int FinalHighlightStart { get; set; }
+    [Networked] private float BestPlaySeconds { get; set; }
     [Networked] private int FinalBestPlayReason { get; set; }
+    [Networked] private byte BestObjectiveKind { get; set; }
+    [Networked] private int BestObjectiveActor { get; set; }
+    [Networked] private int BestObjectiveTeam { get; set; }
+    [Networked] private int BestObjectiveHat { get; set; }
+    [Networked] private int BestObjectiveFace { get; set; }
+    [Networked] private int BestObjectiveStart { get; set; }
+    [Networked] private Vector3 BestObjectiveTarget { get; set; }
+    [Networked, Capacity(KillReplayClip.HighlightFrameCount)] private NetworkArray<Vector4> BestObjectiveFrames => default;
 
     private float HighlightDuration => FinalHighlightKind != 0 ? ObjectiveHighlightSeconds : 0f;
 
@@ -41,22 +57,47 @@ public partial class Manager
     {
         playerHighlights.Clear();
         teamHighlights[0] = teamHighlights[1] = null;
-        bestPlay = lastKillReplay = null;
-        bestPlayScore = bestPlayReason = 0;
+        highlightCandidates.Clear();
+        localBestPlay = lastKillReplay = null;
+        BestPlaySeconds = 0f;
+        BestObjectiveKind = 0;
+        FinalBestPlayReason = 0;
+        HasFinalReplay = false;
         lastScoringSnatchActor = -1;
         FinalHighlightKind = 0;
-        FinalIsBestPlay = false;
+        FinalHighlightStart = 0;
     }
 
     private void ConsiderBestPlay(KillReplayClip clip, int multiKill, int endedStreak, bool headshot, bool snatch)
     {
         if (clip == null || clip.Killer == clip.Victim || clip.Killer < 0) return;
         bool defense = ConsumeObjectiveDefense(clip.Killer, clip.Victim);
-        int score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch, defense);
-        if (!HighlightRules.Prefer(score, bestPlayScore)) return;
-        bestPlay = clip;
-        bestPlayScore = score;
-        bestPlayReason = HighlightRules.Reason(multiKill, endedStreak, headshot, snatch, defense);
+        if (!HighlightRules.Qualifies(multiKill, endedStreak, snatch, defense)) return;
+        AddHighlightCandidate(new HighlightCandidate
+        {
+            Combat = clip, Actor = clip.Killer, Tick = clip.EventTick,
+            Score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch, defense),
+            Reason = HighlightRules.Reason(multiKill, endedStreak, headshot, snatch, defense)
+        });
+    }
+
+    private void AddHighlightCandidate(HighlightCandidate candidate)
+    {
+        // Keep the strongest representative of one overlapping sequence. Keep other plays as
+        // fallbacks if the highest-rated sequence also turns out to decide the match.
+        for (int i = highlightCandidates.Count - 1; i >= 0; i--)
+        {
+            var previous = highlightCandidates[i];
+            if (!HighlightRules.Overlaps(candidate.Actor, candidate.Tick, previous.Actor, previous.Tick,
+                KillReplayClip.HighlightWindowTicks)) continue;
+            if (!HighlightRules.Prefer(candidate.Score, previous.Score)) return;
+        }
+        highlightCandidates.RemoveAll(previous => HighlightRules.Overlaps(candidate.Actor, candidate.Tick,
+            previous.Actor, previous.Tick, KillReplayClip.HighlightWindowTicks));
+        int insert = highlightCandidates.FindIndex(previous => HighlightRules.Prefer(candidate.Score, previous.Score));
+        if (insert < 0) highlightCandidates.Add(candidate);
+        else highlightCandidates.Insert(insert, candidate);
+        if (highlightCandidates.Count > MaxHighlightCandidates) highlightCandidates.RemoveAt(MaxHighlightCandidates);
     }
 
     private static string BestPlayLabel(int reason)
@@ -68,28 +109,40 @@ public partial class Manager
             case 3: return "PLAY OF THE GAME  /  SHUTDOWN";
             case 4: return "PLAY OF THE GAME  /  CAPSHOT";
             case 5: return "PLAY OF THE GAME  /  OBJECTIVE DEFENSE";
+            case 6: return "PLAY OF THE GAME  /  CAP STREAK";
+            case 7: return "PLAY OF THE GAME  /  GOLDEN HOLD";
+            case 8: return "PLAY OF THE GAME  /  CAP HEIST";
+            case 9: return "PLAY OF THE GAME  /  CONTROL POINT";
             default: return "PLAY OF THE GAME";
         }
     }
 
-    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team)
+    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team, int score = 0)
     {
         if (!HasStateAuthority || State != GameState.Playing || InRange || IsCoop) return;
         if (kind == HighlightKind.CapCollection) lastScoringSnatchActor = -1;
+        int tick = Runner.Tick.Raw;
+        int count = score > 0 && actor != null ? KillReplayClip.HighlightFrameCount : HighlightFrames;
+        int first = tick - (count - 1) * KillReplayClip.SampleTicks;
         var clip = new ObjectiveClip { Kind = kind, Actor = actor != null ? actor.ActorId : -1, Team = team,
             Hat = actor != null ? GetPlayerHat(actor.ActorId) : Hats.Cap,
-            Face = actor != null ? GetPlayerFace(actor.ActorId) : 0,
-            Target = target, Frames = new Vector4[HighlightFrames] };
-        int tick = Runner.Tick.Raw;
-        for (int i = 0; i < HighlightFrames; i++)
+            Face = actor != null ? GetPlayerFace(actor.ActorId) : 0, Tick = tick,
+            Target = target, Frames = new Vector4[count] };
+        if (actor != null)
+            clip.StartSample = Mathf.Clamp(Mathf.CeilToInt((actor.ReplayHistory.FirstTick(tick) - first) /
+                (float)KillReplayClip.SampleTicks), 0, count - 1);
+        for (int i = 0; i < count; i++)
         {
             if (actor == null) { clip.Frames[i] = new Vector4(target.x, target.y, target.z, 0f); continue; }
-            int sampleTick = tick - (HighlightFrames - 1 - i) * KillReplayClip.SampleTicks;
-            var pose = i == HighlightFrames - 1 ? actor.ReplayPose : actor.ReplayHistory.At(sampleTick, actor.ReplayPose);
+            int sampleTick = first + i * KillReplayClip.SampleTicks;
+            var pose = i == count - 1 ? actor.ReplayPose : actor.ReplayHistory.At(sampleTick, actor.ReplayPose);
             clip.Frames[i] = new Vector4(pose.Position.x, pose.Position.y, pose.Position.z, pose.Yaw);
         }
         if (team >= 0 && team <= 1) teamHighlights[team] = clip;
         if (clip.Actor >= 0) playerHighlights[clip.Actor] = clip;
+        if (score > 0 && clip.Actor >= 0)
+            AddHighlightCandidate(new HighlightCandidate { Objective = clip, Actor = clip.Actor, Tick = tick,
+                Score = score, Reason = 5 + (int)kind });
     }
 
     private void SelectMatchHighlights()
@@ -113,13 +166,16 @@ public partial class Manager
             if (leader >= 0) playerHighlights.TryGetValue(leader, out objective);
         }
 
-        // On a cap-snatch score-limit finish the real final kill already depicts the decisive play.
-        if (IsCapGrab && HasKillLimit && lastKillReplay != null && lastKillReplay.Snatched && lastKillReplay.Killer == lastScoringSnatchActor)
-        {
-            bool decisive = IsTeamMode ? HostTeamKills(GetTeam(lastKillReplay.Killer)) >= killcount :
+        bool timed = HasTimeLimit && MatchTime <= 0;
+        bool objectiveMode = IsObjectiveCapMode || IsDomination || IsCapGrab;
+        bool decisiveSnatch = !timed && IsCapGrab && HasKillLimit && lastKillReplay != null
+            && lastKillReplay.Snatched && lastKillReplay.Killer == lastScoringSnatchActor;
+        if (decisiveSnatch)
+            decisiveSnatch = IsTeamMode ? HostTeamKills(GetTeam(lastKillReplay.Killer)) >= killcount :
                 Stats.TryGet(PlayerRef.FromEncoded(lastKillReplay.Killer + 1), out PlayerStats s) && s.Kills >= killcount;
-            if (decisive) return;
-        }
+        if (decisiveSnatch) objective = null;
+        else if (objectiveMode || timed) lastKillReplay = null;
+
         if (objective != null)
         {
             FinalHighlightKind = (byte)objective.Kind;
@@ -128,33 +184,56 @@ public partial class Manager
             FinalHighlightHat = objective.Hat;
             FinalHighlightFace = objective.Face;
             FinalHighlightTarget = objective.Target;
-            for (int i = 0; i < HighlightFrames; i++) FinalHighlightFrames.Set(i, objective.Frames[i]);
+            int cut = objective.Frames.Length - HighlightFrames;
+            FinalHighlightStart = Mathf.Max(0, objective.StartSample - cut);
+            for (int i = 0; i < HighlightFrames; i++) FinalHighlightFrames.Set(i, objective.Frames[i + cut]);
         }
-        bool objectiveMode = IsObjectiveCapMode || IsDomination || IsCapGrab;
-        // Keep decisive combat kills for kill-limit matches; show the best combat play at time
-        // limit or after an objective highlight (when there is something worth showing).
-        bool timed = HasTimeLimit && MatchTime <= 0;
-        if (objectiveMode || timed)
+
+        foreach (var candidate in highlightCandidates)
         {
-            lastKillReplay = bestPlay;
-            FinalIsBestPlay = bestPlay != null;
-            FinalBestPlayReason = bestPlayReason;
+            if (lastKillReplay != null && (candidate.Combat == lastKillReplay ||
+                HighlightRules.Overlaps(candidate.Actor, candidate.Tick, lastKillReplay.Killer,
+                    lastKillReplay.EventTick, KillReplayClip.HighlightWindowTicks))) continue;
+            if (objective != null && (candidate.Objective == objective ||
+                HighlightRules.Overlaps(candidate.Actor, candidate.Tick, objective.Actor,
+                    objective.Tick, KillReplayClip.HighlightWindowTicks))) continue;
+            FinalBestPlayReason = candidate.Reason;
+            if (candidate.Combat != null)
+            {
+                BestPlaySeconds = candidate.Combat.EndReplayLength(true);
+                PublishBestPlay(candidate.Combat);
+            }
+            else
+            {
+                ObjectiveClip best = candidate.Objective;
+                BestObjectiveKind = (byte)best.Kind;
+                BestObjectiveActor = best.Actor;
+                BestObjectiveTeam = best.Team;
+                BestObjectiveHat = best.Hat;
+                BestObjectiveFace = best.Face;
+                BestObjectiveTarget = best.Target;
+                BestObjectiveStart = best.StartSample;
+                for (int i = 0; i < best.Frames.Length; i++) BestObjectiveFrames.Set(i, best.Frames[i]);
+                BestPlaySeconds = Mathf.Max(3f, (best.Frames.Length - 1 - best.StartSample)
+                    * KillReplayClip.SampleTicks / 40f + 1f);
+            }
+            break;
         }
     }
 
-    private static string ObjectiveHighlightTitle(HighlightKind kind)
+    private string ObjectiveHighlightTitle(HighlightKind kind)
     {
         switch (kind)
         {
-            case HighlightKind.CapCollection: return "DECISIVE CAP COLLECTION";
+            case HighlightKind.CapCollection: return HasTimeLimit && MatchTime <= 0 ? "LAST SCORING CAP" : "DECISIVE CAP COLLECTION";
             case HighlightKind.GoldenHold: return "GOLDEN CAP HOLD";
-            case HighlightKind.HeistCapture: return "DECISIVE CAPTURE";
-            case HighlightKind.DominationHold: return "DECISIVE CONTROL POINT";
+            case HighlightKind.HeistCapture: return HasTimeLimit && MatchTime <= 0 ? "LAST TEAM CAPTURE" : "DECISIVE CAPTURE";
+            case HighlightKind.DominationHold: return HasTimeLimit && MatchTime <= 0 ? "WINNING CONTROL POINT" : "DECISIVE CONTROL POINT";
             default: return "OBJECTIVE HIGHLIGHT";
         }
     }
 
-    private IEnumerator PlayObjectiveHighlight(float duration)
+    private IEnumerator PlayObjectiveHighlight(float duration, bool best = false)
     {
         Camera camera = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
         if (camera == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
@@ -165,9 +244,16 @@ public partial class Manager
         Quaternion oldRotation = camera.transform.rotation;
         float oldFov = camera.fieldOfView;
         int oldMask = camera.cullingMask;
-        var kind = (HighlightKind)FinalHighlightKind;
-        int actor = FinalHighlightActor, team = FinalHighlightTeam;
-        Color color = team >= 0 && team <= 1 ? TeamColors[team] : UITheme.Capshot;
+        var kind = (HighlightKind)(best ? BestObjectiveKind : FinalHighlightKind);
+        int actor = best ? BestObjectiveActor : FinalHighlightActor;
+        int team = best ? BestObjectiveTeam : FinalHighlightTeam;
+        int hat = best ? BestObjectiveHat : FinalHighlightHat;
+        int face = best ? BestObjectiveFace : FinalHighlightFace;
+        int start = best ? BestObjectiveStart : FinalHighlightStart;
+        int count = best ? KillReplayClip.HighlightFrameCount : HighlightFrames;
+        Vector3 target = best ? BestObjectiveTarget : FinalHighlightTarget;
+        NetworkArray<Vector4> frames = best ? BestObjectiveFrames : FinalHighlightFrames;
+        Color color = best ? UITheme.HudAccent : UITheme.Capshot;
         objectiveReplayActive = true;
         DeathCam.End();
         GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
@@ -177,12 +263,12 @@ public partial class Manager
         if (director != null) director.enabled = false;
         camera.cullingMask = (oldMask | 1) & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) |
             (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
-        camera.fieldOfView = 66f;
+        camera.fieldOfView = kind == HighlightKind.DominationHold ? 72f : kind == HighlightKind.GoldenHold ? 60f : 66f;
         GameObject root = new GameObject("Objective highlight");
         root.transform.SetParent(transform, false);
         Transform drone = actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
             team >= 0 && team <= 1 ? TeamColors[team] : PlayerCap.ColorFor(actor), team >= 0,
-            kind == HighlightKind.GoldenHold ? Hats.GoldenCap : FinalHighlightHat, FinalHighlightFace, out _, out _) : null;
+            kind == HighlightKind.GoldenHold ? Hats.GoldenCap : hat, face, out _, out _) : null;
         Transform cap = null;
         if (kind == HighlightKind.CapCollection || kind == HighlightKind.HeistCapture)
         {
@@ -193,35 +279,62 @@ public partial class Manager
             cap = anchor;
         }
         RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
-            title: ObjectiveHighlightTitle(kind), tint: color, lower: true);
-        float cameraYaw = FinalHighlightFrames[0].w;
+            title: best ? BestPlayLabel(FinalBestPlayReason) : ObjectiveHighlightTitle(kind), tint: color, lower: true);
+        float cameraYaw = frames[Mathf.Min(start, count - 1)].w;
+        float easedDistance = -1f;
         try
         {
             for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
                 float progress = Mathf.Clamp01(elapsed / duration);
-                float frame = Mathf.Min(1f, progress / 0.78f) * (HighlightFrames - 1);
-                int index = Mathf.Min(HighlightFrames - 2, Mathf.FloorToInt(frame));
-                Vector4 a = FinalHighlightFrames[index], b = FinalHighlightFrames[index + 1];
+                float playFraction = best ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, BestPlaySeconds - 1f)) :
+                    Mathf.Min(1f, progress / 0.78f);
+                float frame = Mathf.Lerp(start, count - 1, playFraction);
+                int index = Mathf.Min(count - 2, Mathf.FloorToInt(frame));
+                Vector4 a = frames[index], b = frames[index + 1];
                 float blend = frame - index;
                 Vector3 at = Vector3.Lerp(new Vector3(a.x,a.y,a.z), new Vector3(b.x,b.y,b.z), blend);
                 float yaw = Mathf.LerpAngle(a.w,b.w,blend);
                 if (drone != null) drone.SetPositionAndRotation(at, Quaternion.Euler(0f,yaw,0f));
                 if (cap != null)
                 {
-                    cap.position = kind == HighlightKind.HeistCapture && progress < 0.78f ? at + Vector3.up * 1.8f : FinalHighlightTarget + Vector3.up * 0.25f;
-                    cap.gameObject.SetActive(kind != HighlightKind.CapCollection || progress < 0.78f);
+                    cap.position = kind == HighlightKind.HeistCapture && playFraction < 1f ? at + Vector3.up * 1.8f : target + Vector3.up * 0.25f;
+                    cap.gameObject.SetActive(kind != HighlightKind.CapCollection || playFraction < 1f);
                 }
                 cameraYaw = Mathf.LerpAngle(cameraYaw, yaw, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
-                Vector3 focus = (drone != null ? at : FinalHighlightTarget) + Vector3.up * 1.05f;
-                // A gentle arc, then settle into the scored objective instead of whipping with aim.
                 float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.60f, 1f, progress));
-                Vector3 offset = Quaternion.Euler(0f, cameraYaw + Mathf.Lerp(25f, 45f, settle), 0f)
-                    * new Vector3(1.8f, 2.1f, Mathf.Lerp(-4.8f, -3.8f, settle));
-                if (Physics.SphereCast(focus, 0.2f, offset.normalized, out RaycastHit hit, offset.magnitude,
+                Vector3 focus = (drone != null ? at : target) + Vector3.up * 0.9f;
+                Vector3 framing;
+                switch (kind)
+                {
+                    case HighlightKind.GoldenHold:
+                        framing = new Vector3(2.6f, 1.45f, -3.6f);
+                        focus += Vector3.up * 0.45f;
+                        break;
+                    case HighlightKind.HeistCapture:
+                        framing = new Vector3(2.6f, 2.6f, -5.1f);
+                        focus = Vector3.Lerp(focus, target + Vector3.up * 0.8f, settle * 0.55f);
+                        break;
+                    case HighlightKind.DominationHold:
+                        framing = new Vector3(3.4f, 3.8f, -5.6f);
+                        focus = Vector3.Lerp(focus, target + Vector3.up * 0.6f, settle * 0.75f);
+                        break;
+                    default:
+                        framing = new Vector3(1.6f, 1.75f, -4.0f);
+                        focus = Vector3.Lerp(focus, target + Vector3.up * 0.7f, settle * 0.25f);
+                        break;
+                }
+                float arc = kind == HighlightKind.GoldenHold ? 70f : 30f;
+                if (!HudFeedback.DecorativeMotion) arc = 0f;
+                Vector3 offset = Quaternion.Euler(0f, cameraYaw + 25f + arc * settle, 0f) * framing;
+                float safeDistance = offset.magnitude;
+                if (Physics.SphereCast(focus, 0.2f, offset.normalized, out RaycastHit hit, safeDistance,
                     Player.WorldMask, QueryTriggerInteraction.Ignore))
-                    offset = offset.normalized * Mathf.Max(0.08f, hit.distance - 0.12f);
-                camera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset));
+                    safeDistance = Mathf.Max(0.08f, hit.distance - 0.12f);
+                // Contract immediately at a wall; recover smoothly after the obstruction clears.
+                easedDistance = easedDistance < 0f ? safeDistance : Mathf.Min(safeDistance,
+                    Mathf.Lerp(easedDistance, safeDistance, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime)));
+                camera.transform.SetPositionAndRotation(focus + offset.normalized * easedDistance, Quaternion.LookRotation(-offset));
                 yield return null;
             }
         }

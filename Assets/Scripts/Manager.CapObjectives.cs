@@ -369,8 +369,10 @@ public partial class Manager
                 {
                     if (goldenPointTimer.Expired(Runner))
                     {
-                        RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1);
                         ChangeStats(carrier.Owner, 1, 0);
+                        int held = Stats.TryGet(carrier.Owner, out PlayerStats goldenScore) ? goldenScore.Kills : 0;
+                        RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1,
+                            held >= 10 && held % 10 == 0 ? 45 : 0);
                         if (Stats.TryGet(carrier.Owner, out PlayerStats holdScore) && holdScore.Kills > 0 && holdScore.Kills % 5 == 0)
                             RPC_GoldenHoldXp(carrier.ActorId);
                         goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
@@ -383,7 +385,7 @@ public partial class Manager
                     if (team < 0 || team == i) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
-                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
+                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
                         RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);

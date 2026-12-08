@@ -203,7 +203,8 @@ public partial class Manager
                     foreach (Player p in Player.All)
                         if (p != null && !p.IsDead && GetTeam(p.ActorId) == team && OnPoint(i, p.transform.position))
                         { defender = p; break; }
-                    RememberObjectiveHighlight(HighlightKind.DominationHold, defender, points[i].position, team);
+                    RememberObjectiveHighlight(HighlightKind.DominationHold, defender, points[i].position, team,
+                        defender != null && add >= 2 && (HostTeamKills(team) + add) % 10 == 0 ? 42 : 0);
                     break;
                 }
                 TeamScores.Set(team, TeamScores[team] + add);

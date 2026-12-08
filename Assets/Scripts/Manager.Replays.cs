@@ -155,6 +155,32 @@ public partial class Manager
         };
     }
 
+    private void PublishBestPlay(KillReplayClip clip)
+    {
+        // Unlike the compact final kill snapshot, this long clip is sent once at match end.
+        // The authoritative duration is networked so late/missing cosmetic data cannot delay voting.
+        localBestPlay = clip;
+        RPC_BestPlayReplay(clip.Killer, clip.Victim, clip.GunForm, clip.VictimGunForm,
+            clip.Grenade, clip.DeathFlags, clip.Impact, clip.Frames, clip.Shots, clip.GrenadePath);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.ReliableLargeData, TickAligned = false)]
+    private void RPC_BestPlayReplay(int killer, int victim, int form, int victimForm, NetworkBool grenade,
+        int deathFlags, Vector3 impact, Vector3[] frames, Vector4[] shots, Vector3[] grenadePath)
+    {
+        if (frames == null || frames.Length < KillReplayClip.HighlightDataLength ||
+            frames.Length > KillReplayClip.HighlightMaxFrameData ||
+            (frames.Length - KillReplayClip.HighlightDataLength) % 3 != 0 ||
+            shots == null || shots.Length > KillReplayClip.HighlightMaxShots ||
+            grenadePath == null || grenadePath.Length > KillReplayClip.HighlightWindowTicks + 1) return;
+        localBestPlay = new KillReplayClip
+        {
+            Extended = true, Killer = killer, Victim = victim, GunForm = form, VictimGunForm = victimForm,
+            Grenade = grenade, DeathFlags = deathFlags, Impact = impact, Frames = frames,
+            Shots = shots, GrenadePath = grenadePath
+        };
+    }
+
     private void SendDeathReplay(PlayerRef victim, KillReplayClip clip)
     {
         clip = clip.Shortened();
@@ -270,7 +296,7 @@ public partial class Manager
         pendingDeathReplay = null;
     }
 
-    private void StartReplay(KillReplayClip clip, bool final)
+    private void StartReplay(KillReplayClip clip, bool final, string highlightLabel = null)
     {
         StopReplay();
         Camera template = mapcam.GetComponentInChildren<Camera>(true);
@@ -281,7 +307,7 @@ public partial class Manager
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
             killerColor, color, team >= 0, clip.GoldenVictim ? Hats.GoldenCap : IsGoldenCap && GetPlayerHat(clip.Victim) == Hats.GoldenCap ? Hats.Cap : GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
             final ? null : (System.Func<float>)DeathReplayRespawnSeconds, InRange ? 0.75f : respawnTime,
-            final && FinalIsBestPlay ? BestPlayLabel(FinalBestPlayReason) : null);
+            highlightLabel);
     }
 
     private float DeathReplayRespawnSeconds() => deathReplayRespawn.RemainingTime(Runner) ?? 0f;

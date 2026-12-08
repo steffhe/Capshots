@@ -149,9 +149,10 @@ public partial class Manager
             int assist = -1, run = 0;
             if (counts && !denied)
             {
-                RememberObjectiveHighlight(HighlightKind.CapCollection, taker, at, IsTeamMode ? GetTeam(taker.ActorId) : -1);
-                ChangeStats(taker.Owner, 1, 0);
                 run = NextCapRun(taker.ActorId);
+                RememberObjectiveHighlight(HighlightKind.CapCollection, taker, at, IsTeamMode ? GetTeam(taker.ActorId) : -1,
+                    run >= 2 ? 38 + Mathf.Min(run, 5) * 10 : aerial ? 35 : 0);
+                ChangeStats(taker.Owner, 1, 0);
                 if (capShooters.TryGetValue(id, out PlayerRef shooter) && Stats.TryGet(shooter, out _) &&
                     CapFlight.AssistEligible(shooter.PlayerId, taker.ActorId, cap.OwnerActor, !IsTeamMode || SameTeam(shooter.PlayerId, taker.ActorId)))
                     assist = shooter.PlayerId;
