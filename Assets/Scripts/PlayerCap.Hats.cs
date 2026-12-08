@@ -316,8 +316,7 @@ public partial class PlayerCap
         HatMotion.Add(rings.gameObject, HatMotion.Kind.Sweep, Vector3.right, 0.18f, 6f);
     }
 
-    // The golden cap, the last hat: the starting cap in polished gold, its seams, stitching, button
-    // and a star badge in the player's colour, with glints running over it
+    // The Golden Cap uses polished gold throughout, with glints across the crown.
     private void BuildGoldenCap(float r)
     {
         BuildSportCap(r, 1f, true);
@@ -357,7 +356,7 @@ public partial class PlayerCap
         Transform hinge = Pivot("Brim Hinge", Quaternion.Euler(0f, facing < 0f ? 180f : 0f, 0f) * root, new Vector3(0f, facing < 0f ? 180f : 0f, 0f));
         Generated("Brim", SportVisor(), golden ? Shade.Gold : Shade.Dark, -root, Vector3.one * r, Vector3.zero, true, hinge);
         if (!solid) HatMotion.Add(hinge.gameObject, HatMotion.Kind.Flex, Vector3.right, 0.8f, 4f);
-        Primitive("Button", PrimitiveType.Sphere, golden ? Shade.Main : Shade.Dark,
+        Primitive("Button", PrimitiveType.Sphere, golden ? Shade.Gold : Shade.Dark,
             new Vector3(0f, 1.08f * r, 0f), new Vector3(0.15f * r, 0.065f * r, 0.15f * r), Vector3.zero, false);
 
         // A single four-point mark rather than a round badge with multiple borders.
@@ -365,7 +364,7 @@ public partial class PlayerCap
         surface = golden ? Surface.Metal : Surface.Satin;
         if (golden)
         {
-            Print("Enamel Setting", Shade.Dark, panel, SurfacePrint.Star(4, 0.26f, 0.085f));
+            Print("Enamel Setting", Shade.Gold, panel, SurfacePrint.Star(4, 0.26f, 0.085f));
             Print("Embossed Star", Shade.Gold, panel, SurfacePrint.Star(4, 0.215f, 0.066f), 2);
         }
         else Print("Capshots Mark", Shade.Light, panel, SurfacePrint.Star(4, 0.20f, 0.067f));
@@ -374,13 +373,13 @@ public partial class PlayerCap
         // strap across it that follows the crown's curve, half sunk into it, with a snap in the middle
         Vector3 back = new Vector3(0f, 0f, -facing);
         surface = golden ? Surface.Metal : Surface.Twill;
-        Print("Strap Gap", Shade.Dark, OnEllipsoid(Vector3.zero, crown, back * 1.05f + Vector3.up * 0.37f), SurfacePrint.Ellipse(0.42f, 0.2f));
+        Print("Strap Gap", golden ? Shade.Gold : Shade.Dark, OnEllipsoid(Vector3.zero, crown, back * 1.05f + Vector3.up * 0.37f), SurfacePrint.Ellipse(0.42f, 0.2f));
         const float strapY = 0.28f;
         float strapRadius = crown.x * Mathf.Sqrt(1f - strapY * strapY * r * r / (crown.y * crown.y)) + 0.003f * r;
         Generated("Strap", Torus(0.03f, 24f), golden ? Shade.Gold : Shade.Main, new Vector3(0f, strapY * r, 0f),
             new Vector3(strapRadius, 2.1f * r, strapRadius), new Vector3(0f, 90f * facing + 12f, 0f), false);
         surface = Surface.Metal;
-        Primitive("Snap", PrimitiveType.Cylinder, golden ? Shade.Main : Shade.Light,
+        Primitive("Snap", PrimitiveType.Cylinder, golden ? Shade.Gold : Shade.Light,
             new Vector3(0f, strapY * r, 0f) + back * (strapRadius + 0.014f * r),
             new Vector3(0.07f * r, 0.012f * r, 0.07f * r), new Vector3(90f, 0f, 0f), false);
     }

@@ -61,6 +61,7 @@ public class HudFeedback : MonoBehaviour
     // The spawn shield's countdown, in the health panel's top right corner
     private RectTransform shield;
     private Text shieldText;
+    private RectTransform shieldFill;
     private int shieldTenths = -1;
 
     private static readonly Color ChipColor = new Color(1f, 0.36f, 0.30f, 0.9f);
@@ -299,6 +300,10 @@ public class HudFeedback : MonoBehaviour
         shieldText = UITheme.CreateHudLabel(shield, "Text", "", 20, UITheme.HudText, TextAnchor.MiddleCenter);
         UITheme.SetFont(shieldText, UITheme.FontRole.Data);
         UITheme.Row(shieldText.rectTransform, 48f, 22f);
+        Image track = UITheme.NewImage("Time Remaining", shield, UITheme.HudTrack, 0f);
+        UITheme.Place(track.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(136f, 2f));
+        shieldFill = UITheme.NewImage("Fill", track.transform, UITheme.Shield, 0f).rectTransform;
+        UITheme.Place(shieldFill, new Vector2(0f, 0.5f), Vector2.zero, track.rectTransform.sizeDelta);
         shield.gameObject.SetActive(false);
     }
 
@@ -507,15 +512,16 @@ public class HudFeedback : MonoBehaviour
     }
 
     // Every frame from the local player: the spawn shield's seconds left (0 or less hides it)
-    public static void SetProtection(float secondsLeft)
+    public static void SetProtection(float secondsLeft, float duration = 3f)
     {
         if (Instance == null || Instance.shield == null) return;
         HudFeedback hud = Instance;
         bool show = secondsLeft > 0f;
         if (hud.shield.gameObject.activeSelf != show) hud.shield.gameObject.SetActive(show);
         if (!show) { hud.shieldTenths = -1; return; }
-        // Rewritten only when the tenth of a second shown changes
-        int tenths = Mathf.RoundToInt(secondsLeft * 10f);
+        hud.shieldFill.localScale = new Vector3(Mathf.Clamp01(secondsLeft / Mathf.Max(duration, 0.01f)), 1f, 1f);
+        // Round up so an active shield always shows time remaining.
+        int tenths = Mathf.CeilToInt(secondsLeft * 10f);
         if (tenths == hud.shieldTenths) return;
         hud.shieldTenths = tenths;
         hud.shieldText.text = (tenths / 10f).ToString("0.0") + "s";

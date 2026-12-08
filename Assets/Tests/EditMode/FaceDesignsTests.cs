@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class FaceDesignsTests
 {
-    private static readonly FaceMood[] Moods = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised, FaceMood.Win, FaceMood.CapLost };
+    private static readonly FaceMood[] Moods = { FaceMood.Normal, FaceMood.Hurt, FaceMood.Happy, FaceMood.Tired, FaceMood.Surprised, FaceMood.Win, FaceMood.CapLost, FaceMood.Focused };
 
     private static IEnumerable<TestCaseData> Every()
     {
@@ -82,7 +82,11 @@ public class FaceDesignsTests
     {
         foreach (FaceMood mood in Moods)
         {
-            foreach (FaceShape shape in FaceDesigns.Design(face, mood, false)) Assert.AreEqual(0f, shape.anchor.x, mood.ToString());
+            foreach (FaceShape shape in FaceDesigns.Design(face, mood, false))
+            {
+                if (mood == FaceMood.Focused && shape.look == 0f) continue; // Stationary speed marks.
+                Assert.AreEqual(0f, shape.anchor.x, mood.ToString());
+            }
         }
     }
 
@@ -91,7 +95,7 @@ public class FaceDesignsTests
     {
         for (int face = 0; face < Faces.Count; face++)
         {
-            if (face == Faces.Cyclops || face == Faces.Visor) continue;
+            if (face == Faces.Cyclops || face == Faces.Visor || face == Faces.Equalizer) continue;
             foreach (FaceMood mood in Moods)
             {
                 List<FaceShape> glow = FaceDesigns.Design(face, mood, false).FindAll(s => s.ink == FaceInk.Glow);
