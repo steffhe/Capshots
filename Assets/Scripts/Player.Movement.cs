@@ -198,7 +198,7 @@ public partial class Player
     // below the feet (any scenery, not only the Ground layer, so every floor counts the same)
     private bool OnGround()
     {
-        return controller.isGrounded || (Physics.Raycast(groundDetector.position, Vector3.down, 0.15f, out RaycastHit hit, ground | WorldMask, QueryTriggerInteraction.Ignore)
+        return controller.isGrounded || (Physics.Raycast(groundDetector.position, Vector3.down, out RaycastHit hit, 0.15f, ground | WorldMask, QueryTriggerInteraction.Ignore)
             && IsWalkableSupport(hit.normal));
     }
 
