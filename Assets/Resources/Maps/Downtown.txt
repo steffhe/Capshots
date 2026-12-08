@@ -703,8 +703,8 @@ b wood 0.7 0.59 30 0.82 0.13 1.65 ns
 b wood 1.04 0.93 30 0.14 0.65 1.65 -
 b ink 0.7 0.24 29.4 0.6 0.42 0.12 -
 b ink 0.7 0.24 30.6 0.6 0.42 0.12 -
-b ink -3.05 0.45 35.05 1.55 0.8 0.65 -
-b glow -3.05 0.88 35.05 1.5 0.06 0.57 ns
+b ink -3.05 0.45 35.15 1.55 0.8 0.65 -
+b glow -3.05 0.88 35.15 1.5 0.06 0.57 ns
 # Staggered street security barriers: leave the central promenade and both side lanes open.
 b deep -3.6 0.875 -3.5 2.6 1.75 0.9 -
 b steel -3.6 1.8 -3.5 2.68 0.1 0.98 ns
