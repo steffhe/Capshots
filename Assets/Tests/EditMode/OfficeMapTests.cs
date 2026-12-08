@@ -236,6 +236,26 @@ public class OfficeMapTests
     }
 
     [Test]
+    public void Downtown_StairApproachesAndUpperTurnsAreClear()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        // Body clearance, not the floor or the continuous ramp supporting it.
+        foreach (var point in new[]
+        {
+            new Vector3(-27.7f, 1.15f, -7.8f), new Vector3(-11.25f, 1.15f, 7.8f),
+            new Vector3(9.25f, 1.15f, 63.5f), new Vector3(25.75f, 1.15f, 63.5f),
+            new Vector3(-25.65f, 4.8f, 5.85f), new Vector3(-13.35f, 4.8f, -5.85f),
+            new Vector3(11.1f, 4.8f, 51f), new Vector3(23.9f, 4.8f, 51f),
+            new Vector3(-22f, 4.2f, 21.4f), new Vector3(-16f, 7.2f, 13.85f)
+        })
+        {
+            var body = new Bounds(point, new Vector3(.85f, 1.75f, .85f));
+            Assert.IsFalse(map.boxes.Any(b => b.collider && b.Bounds.Intersects(body)), "Blocked stair approach/turn: " + point);
+            Assert.IsFalse(map.panes.Any(b => b.Bounds.Intersects(body)), "Glass blocks stair approach/turn: " + point);
+        }
+    }
+
+    [Test]
     public void KillReplay_CameraInheritsRecordedPoseInsteadOfOverviewPose()
     {
         var template = new GameObject("Map overview");

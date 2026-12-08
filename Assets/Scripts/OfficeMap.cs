@@ -707,6 +707,7 @@ public class OfficeMap : MonoBehaviour
             text.rectTransform.sizeDelta = new Vector2(30f, sign.height * 2f);
             text.overflowMode = TextOverflowModes.Overflow;
             if (layout == null || layout.name == "Office" || layout.name == "Downtown") FitOfficeSign(text, sign);
+            UITheme.MakeWorldSignOneSided(text);
         }
     }
 
@@ -724,6 +725,7 @@ public class OfficeMap : MonoBehaviour
         text.fontSizeMin = sign.height * 4f;
         text.overflowMode = TextOverflowModes.Truncate;
         text.alignment = TextAlignmentOptions.Center;
+        UITheme.MakeWorldSignOneSided(text);
     }
 
     private void BuildSpawns(OfficeMapData data)
