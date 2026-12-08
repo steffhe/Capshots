@@ -203,7 +203,8 @@ public partial class Player
             Vector3 ground = GroundPosition();
             bool goldenVictim = manager.IsGoldenCarrier(ActorId);
             int hatAtDeath = WornHat();
-            manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground);
+            manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground,
+                transform.position + Vector3.up * HeadHeight, death.headshot);
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);

@@ -59,6 +59,7 @@ public class CapPickup : MonoBehaviour
     private bool golden;
     private SpriteRenderer[] sparkles;
     private float sparkleScale = 1f;
+    private const float SparkleWorldSize = 0.24f;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
@@ -139,13 +140,14 @@ public class CapPickup : MonoBehaviour
 
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
-        sparkles = new SpriteRenderer[golden ? 4 : 2];
+        sparkles = new SpriteRenderer[4];
         Sprite sparkle = UITheme.Sparkle;
-        // Team objectives use a subtle world-sized glint, regardless of the UI sprite's import size.
-        if (Id < 0 && !golden && sparkle != null)
+        // UI sprites can have very different pixels-per-unit values. All pickups use
+        // the same bounded world-space diameter, including Golden Cap and Cap Grab.
+        if (sparkle != null)
         {
             Vector3 size = sparkle.bounds.size;
-            sparkleScale = 0.65f / Mathf.Max(0.001f, Mathf.Max(size.x, size.y));
+            sparkleScale = SparkleWorldSize / Mathf.Max(0.001f, Mathf.Max(size.x, size.y));
         }
         for (int i = 0; i < sparkles.Length; i++)
         {
@@ -153,7 +155,7 @@ public class CapPickup : MonoBehaviour
             star.transform.SetParent(transform, false);
             var sprite = star.GetComponent<SpriteRenderer>();
             sprite.sprite = sparkle;
-            sprite.color = Color.Lerp(color, Color.white, 0.45f);
+            sprite.color = new Color(1f, 0.94f, 0.76f, 0.96f);
             sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             sparkles[i] = sprite;
         }
@@ -177,13 +179,13 @@ public class CapPickup : MonoBehaviour
         UpdateSparkles(0f);
 
         // A soft column of light rising from the floor through the hat keeps it findable from across the map
-        beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.6f));
+        beam = BeaconPillar.Create(transform, Vector3.up * (0.02f - GroundOffset), BeamHeight, BeamRadius, new Color(beamColor.r, beamColor.g, beamColor.b, 0.42f), 0.72f);
 
         glow = gameObject.AddComponent<Light>();
         glow.type = LightType.Point;
         glow.color = color;
         glow.range = 2.6f;
-        glow.intensity = glowIntensity = 1.4f;
+        glow.intensity = glowIntensity = 1.05f;
         glow.shadows = LightShadows.None;
 
         renderers = GetComponentsInChildren<Renderer>(true);
@@ -281,7 +283,7 @@ public class CapPickup : MonoBehaviour
     // The cap tumbles along the shot direction and settles upright.
     internal void ReplayFlight(float elapsed)
     {
-        // Stationary objective drops already sit at their recorded ground position.
+        // Replays sample the same tumble curve as live cap drops.
         if (flying) Fly(launchedAt + elapsed);
     }
 
@@ -371,6 +373,7 @@ public class CapPickup : MonoBehaviour
             ring.enabled = pool.enabled = true;
             padTicks.enabled = true;
             beam.SetVisible(true);
+            if (goldenPedestal != null) goldenPedestal.enabled = true;
             GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
         float landedFor = time - landsAt;
@@ -453,9 +456,9 @@ public class CapPickup : MonoBehaviour
         {
             float a = i * Mathf.PI * 2f / sparkles.Length + (motion ? time * 1.25f : 0f);
             Transform star = sparkles[i].transform;
-            star.localPosition = new Vector3(Mathf.Cos(a) * 0.38f, FloatHeight + 0.13f + (motion ? 0.045f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.38f);
+            star.localPosition = new Vector3(Mathf.Cos(a) * 0.64f, FloatHeight + 0.34f + (motion ? 0.07f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.64f);
             if (cam != null) star.rotation = cam.transform.rotation;
-            star.localScale = Vector3.one * sparkleScale * (golden ? 1.45f : 1f) * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
+            star.localScale = Vector3.one * sparkleScale * (motion ? 1f + 0.18f * Mathf.Sin(a + time * 2f) : 1f);
         }
     }
 }

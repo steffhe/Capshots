@@ -37,6 +37,9 @@ public partial class Manager
     private NavMeshPath objectivePath;
     private readonly Vector3[] objectiveViewPositions = new Vector3[2];
     private readonly Color[] objectiveViewColors = new Color[2];
+    private Vector3 goldenLaunchFrom, goldenLaunchLanding;
+    private int goldenLaunchReturnTick;
+    private float goldenLaunchReceived = -10f;
     private int ObjectiveCount => IsGoldenCap ? 1 : 2;
 
     private int HeistScore(int team) => Object != null && Object.IsValid && team >= 0 && team < 2 ? HeistScores[team] : 0;
@@ -252,7 +255,7 @@ public partial class Manager
         RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
-    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground)
+    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3? capFrom = null, bool headshot = false)
     {
         if (!IsObjectiveCapMode || !HasStateAuthority || !CapObjectivesReady || State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount; i++)
@@ -289,7 +292,22 @@ public partial class Manager
             ObjectiveReturnTicks.Set(i, Runner.Tick.Raw + Mathf.CeilToInt(CapObjectiveRules.ReturnSeconds / Runner.DeltaTime));
             goldenPointTimer = TickTimer.None;
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
+            if (IsGoldenCap && capFrom.HasValue)
+                RPC_GoldenCapFlight(capFrom.Value, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot);
         }
+    }
+
+    // Cosmetic event only; replicated state still decides the drop, pickup and return.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_GoldenCapFlight(Vector3 from, Vector3 landing, int returnTick, bool headshot)
+    {
+        goldenLaunchFrom = from;
+        goldenLaunchLanding = landing;
+        goldenLaunchReturnTick = returnTick;
+        goldenLaunchReceived = Time.time;
+        // Headshots already emit the regular burst from the ragdoll.
+        if (!headshot && !objectiveReplayActive && replayView == null)
+            CapshotBurst.Spawn(from, (landing - from).normalized, ObjectiveColor(0));
     }
 
     private bool ObjectiveReach(Player p, Vector3 at, float radius)
@@ -539,17 +557,19 @@ public partial class Manager
             {
                 if (objectiveCarriedViews[i] != null) objectiveCarriedViews[i].gameObject.SetActive(false);
                 Vector3 at = ObjectivePositions[i];
-                if (objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
+                bool launch = IsGoldenCap && !ObjectiveHome(i) && goldenLaunchReturnTick == ObjectiveReturnTicks[i] &&
+                    goldenLaunchLanding == at && Time.time - goldenLaunchReceived < 0.75f;
+                if (launch || objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
                 {
                     if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
-                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, at, stationary: true);
+                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? goldenLaunchFrom : at, stationary: !launch);
+                    if (launch) goldenLaunchReceived = -10f;
                     objectivePickups[i].transform.SetParent(transform, true);
                     objectiveViewPositions[i] = at;
                     objectiveViewColors[i] = color;
                 }
             }
         }
-        UpdateCapObjectiveMarkers();
     }
 
     private sealed class ObjectiveHudMarker
@@ -558,7 +578,8 @@ public partial class Manager
         public Image Accent, Icon, Arrow, Fill;
         public Text Title, Detail;
         public bool Compact;
-        public Vector2 Desired, Half;
+        public Vector2 Desired, Half, Smoothed;
+        public bool Positioned;
         public bool Visible;
         // What the title and detail last showed, so their strings are only rebuilt when it changes
         public int TextKey = int.MinValue;
@@ -630,6 +651,7 @@ public partial class Manager
         if (Hud == null || !Hud.activeInHierarchy || objectiveReplayActive || replayView != null || local == null || local.normalCam == null || local.IsDead)
         {
             if (objectiveHudLayer != null) objectiveHudLayer.gameObject.SetActive(false);
+            foreach (var marker in objectiveMarkers) if (marker != null) marker.Positioned = false;
             foreach (Text label in capScoreLabels) if (label != null) label.transform.parent.gameObject.SetActive(false);
             return;
         }
@@ -649,7 +671,7 @@ public partial class Manager
             if (returning && !baseMarker && i == team && ObjectiveHome(team)) show = false;
             marker.Root.gameObject.SetActive(show);
             marker.Visible = show;
-            if (!show) continue;
+            if (!show) { marker.Positioned = false; continue; }
             Vector3 at = baseMarker ? ObjectiveHomes[baseTeam] : ObjectiveAt(i);
             Color color = ObjectiveColor(baseMarker ? baseTeam : i);
             bool dropped = !baseMarker && ObjectiveCarriers[i] == 0 && !ObjectiveHome(i);
@@ -667,8 +689,10 @@ public partial class Manager
             Vector2 dir = new Vector2(v.x - .5f, v.y - .5f);
             if (v.z <= 0f) dir = -dir;
             if (dir.sqrMagnitude < .0001f) dir = Vector2.down;
-            bool compact = distance > 28f && (distance > 48f || dir.sqrMagnitude > .035f || v.z <= 0f);
-            if (TouchControls.UsingTouch && distance > 15f) compact = true;
+            // Hysteresis prevents rapid size/layout changes around the distance and view thresholds.
+            bool compact = distance > (marker.Compact ? 26f : 30f) &&
+                (distance > (marker.Compact ? 46f : 50f) || dir.sqrMagnitude > (marker.Compact ? .025f : .045f) || v.z <= 0f);
+            if (TouchControls.UsingTouch && distance > (marker.Compact ? 13f : 17f)) compact = true;
             if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact ? 78f : 166f))
             {
                 marker.Compact = compact;
@@ -693,6 +717,7 @@ public partial class Manager
             bool offscreen = v.z <= 0f || Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
             if (offscreen) pos *= Mathf.Min(half.x / Mathf.Max(.001f, Mathf.Abs(pos.x)), half.y / Mathf.Max(.001f, Mathf.Abs(pos.y)));
             marker.Desired = pos;
+            // Separation below uses the desired positions; render only the final, damped positions.
             marker.Root.anchoredPosition = pos;
             marker.Arrow.gameObject.SetActive(offscreen);
             if (offscreen)
@@ -703,6 +728,15 @@ public partial class Manager
             }
         }
         SeparateObjectiveMarkers(hud.rect.size);
+        foreach (var marker in objectiveMarkers)
+        {
+            if (marker == null || !marker.Visible) continue;
+            Vector2 target = marker.Root.anchoredPosition;
+            if (!marker.Positioned || (target - marker.Smoothed).sqrMagnitude > 160000f) marker.Smoothed = target;
+            else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
+            marker.Positioned = true;
+            marker.Root.anchoredPosition = marker.Smoothed;
+        }
         UpdateCarrierStatus(holding, team);
         UpdateObjectiveScoreStatus(team);
     }
