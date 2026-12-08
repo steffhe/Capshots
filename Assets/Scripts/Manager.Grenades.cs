@@ -26,7 +26,7 @@ public partial class Manager
         public bool wasStuck;
         public KillReplayClip.History shooterHistory;
         public KillReplayClip.Pose releasePose;
-        private readonly Vector3[] path = new Vector3[KillReplayClip.WindowTicks + 1];
+        private readonly Vector3[] path = new Vector3[KillReplayClip.HighlightWindowTicks + 1];
         private int firstTick, lastTick;
         private bool recorded;
         public int? stickTick, dropTick;
@@ -35,7 +35,7 @@ public partial class Manager
         public void CopyStickInterval(KillReplayClip clip, int killTick)
         {
             if (!stickTick.HasValue) return;
-            int origin = killTick - KillReplayClip.WindowTicks;
+            int origin = killTick - KillReplayClip.HighlightWindowTicks;
             clip.SetStickInterval(stickTick.Value - origin, (dropTick ?? (killTick + 1)) - origin, stickFuse);
         }
 

@@ -24,7 +24,7 @@ public partial class Manager
 
     internal void RememberReplayDeath(int actor, int killer, int tick, KillReplayClip.History history, KillReplayClip.Pose pose, bool headshot, Vector3 push, bool goldenCap = false)
     {
-        replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.WindowTicks || d.Actor == actor);
+        replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.Actor == actor);
         if (killer < 0 || killer == actor) return;
         replayDeaths.Add(new ReplayDeath { Actor = actor, Killer = killer, Tick = tick, History = history, Pose = pose, Headshot = headshot, GoldenCap = goldenCap, Push = push });
     }
@@ -38,7 +38,7 @@ public partial class Manager
         replayExtras.Add(clip.Killer);
         foreach (ReplayDeath d in replayDeaths)
         {
-            if (d.Killer != clip.Killer || d.Tick < tick - KillReplayClip.WindowTicks || d.Tick > tick || replayExtras.Contains(d.Actor)) continue;
+            if (d.Killer != clip.Killer || d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.Tick > tick || replayExtras.Contains(d.Actor)) continue;
             if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, d.Tick, d.Headshot, d.Push, d.GoldenCap)) return;
             replayExtras.Add(d.Actor);
         }
@@ -113,6 +113,7 @@ public partial class Manager
     private void PublishFinalReplay()
     {
         if (lastKillReplay == null) return;
+        lastKillReplay = lastKillReplay.Shortened();
         FinalReplayFrameCount = lastKillReplay.Frames.Length;
         for (int i = 0; i < FinalReplayFrameCount; i++)
             FinalReplayFrames.Set(i, lastKillReplay.Frames[i]);
@@ -156,6 +157,7 @@ public partial class Manager
 
     private void SendDeathReplay(PlayerRef victim, KillReplayClip clip)
     {
+        clip = clip.Shortened();
         int tick = Runner.Tick.Raw;
 
         pendingSpawns.TryGetValue(victim, out TickTimer respawn);
