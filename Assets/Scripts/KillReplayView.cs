@@ -1034,12 +1034,12 @@ internal sealed class KillReplayView : MonoBehaviour
                 Vector3 focus = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 float blendToImpact = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f));
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
-                Vector3 offset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
-                float distance = offset.magnitude;
-                if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, offset.normalized,
+                Vector3 cameraOffset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
+                float distance = cameraOffset.magnitude;
+                if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, cameraOffset.normalized,
                     out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
-                    offset = offset.normalized * Mathf.Max(0f, obstruction.distance - 0.08f);
-                Vector3 position = eye + offset;
+                    cameraOffset = cameraOffset.normalized * Mathf.Max(0f, obstruction.distance - 0.08f);
+                Vector3 position = eye + cameraOffset;
                 Vector3 direction = focus - position;
                 if (direction.sqrMagnitude > 0.01f)
                 {
