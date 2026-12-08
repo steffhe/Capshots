@@ -20,9 +20,12 @@ public class FacesTests
     [Test]
     public void UnlockLevels_RiseThroughTheList()
     {
-        for (int i = 1; i < Faces.Count; i++)
+        int previousLevel = -1;
+        for (int i = 0; i < Faces.Count; i++)
         {
-            Assert.Greater(Faces.UnlockLevel(i), Faces.UnlockLevel(i - 1), Faces.Name(i));
+            if (Faces.IsExclusive(i)) continue;
+            Assert.Greater(Faces.UnlockLevel(i), previousLevel, Faces.Name(i));
+            previousLevel = Faces.UnlockLevel(i);
         }
     }
 
@@ -50,6 +53,6 @@ public class FacesTests
         Assert.IsFalse(Faces.Earned(Faces.Infected, new OutbreakRecords()));
         Assert.IsTrue(Faces.Earned(Faces.Infected, new OutbreakRecords { victories = 1 }));
         Assert.AreEqual(Faces.Infected, Faces.Wearable(Faces.Infected, 0, true));
-        Assert.IsFalse(Faces.AnyUnlockedBetween(40, int.MaxValue - 1));
+        Assert.IsFalse(Faces.AnyUnlockedBetween(Faces.UnlockLevel(Faces.Skull), int.MaxValue - 1));
     }
 }

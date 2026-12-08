@@ -213,9 +213,12 @@ public static class FaceDesigns
         }
 
         bool focused = mood == FaceMood.Focused;
-        if (focused) mood = FaceMood.Normal;
+        bool referenceFace = face == Faces.Mustache || face == Faces.Cat || face == Faces.Skull || face == Faces.Equalizer;
+        if (focused && !referenceFace) mood = FaceMood.Normal;
         if (face == Faces.Visor) Visor(b, mood);
         else if (face == Faces.Cyclops) Cyclops(b, mood);
+        else if (face == Faces.Equalizer) Equalizer(b, mood);
+        else if (referenceFace) IllustratedFace(b, face, mood);
         else if (IsDrawnWhole(face))
         {
             // These keep their own happy look for a win and tired look for a lost cap (marked below)
@@ -261,7 +264,13 @@ public static class FaceDesigns
         }
 
         // Keep each cosmetic's own eyes; compress the eye shapes during high thrust.
-        if (focused)
+        if (referenceFace && mood == FaceMood.Win)
+        {
+            b.Group(-0.49f, 0.12f, false, 0f);
+            b.Twinkle(0f, 0f, 0.14f, 0);
+        }
+
+        if (focused && !referenceFace)
         {
             for (int i = 0; i < b.shapes.Count; i++)
             {
@@ -293,6 +302,101 @@ public static class FaceDesigns
         return b.shapes;
     }
 
+    // The bars share their centre line and move as one instrument across the screen.
+    private static void Equalizer(Builder b, FaceMood mood)
+    {
+        float[] heights = mood switch
+        {
+            FaceMood.Hurt => new[] { .09f, .18f, .075f, .06f, .14f, .08f, .19f, .095f, .07f },
+            FaceMood.Happy => new[] { .12f, .2f, .3f, .23f, .16f, .23f, .3f, .2f, .12f },
+            FaceMood.Tired => new[] { .06f, .08f, .12f, .08f, .06f, .08f, .12f, .08f, .06f },
+            FaceMood.Surprised => new[] { .2f, .32f, .38f, .28f, .18f, .28f, .38f, .32f, .2f },
+            FaceMood.Win => new[] { .15f, .24f, .34f, .26f, .18f, .22f, .31f, .25f, .16f },
+            FaceMood.CapLost => new[] { .19f, .15f, .1f, .075f, .06f, .075f, .1f, .15f, .19f },
+            FaceMood.Focused => new[] { .14f, .18f, .19f, .17f, .15f, .17f, .19f, .18f, .14f },
+            _ => new[] { .1f, .18f, .26f, .2f, .12f, .17f, .24f, .16f, .1f },
+        };
+        b.Group(0f, -0.12f, false, 0.45f);
+        b.Bar(0f, 0f, 0.025f, 0.82f, 90f);
+        for (int i = 0; i < heights.Length; i++)
+            b.Bar((i - 4) * 0.1f, 0f, 0.062f, heights[i], layer: 1);
+    }
+
+    private static void IllustratedFace(Builder b, int face, FaceMood mood)
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            b.Group(side * EyeX, -0.035f, true);
+            switch (mood)
+            {
+                case FaceMood.Hurt:
+                    if (face == Faces.Skull)
+                    {
+                        b.Bar(0f, 0f, .05f, .23f, 45f);
+                        b.Bar(0f, 0f, .05f, .23f, -45f);
+                    }
+                    else b.Squeeze(-side);
+                    break;
+                case FaceMood.Win:
+                case FaceMood.Happy:
+                    if (face == Faces.Cat)
+                    {
+                        b.Oval(0f, 0f, .24f, .22f);
+                        b.DarkOval(0f, -.035f, .17f, .19f);
+                        b.DarkBox(0f, -.085f, .27f, .14f);
+                    }
+                    else b.Chevron();
+                    break;
+                case FaceMood.Surprised:
+                    float width = face == Faces.Mustache ? .16f : .24f;
+                    b.Oval(0f, 0f, width, .24f);
+                    b.DarkOval(0f, 0f, width * .46f, face == Faces.Cat ? .11f : .15f);
+                    break;
+                case FaceMood.Tired:
+                case FaceMood.CapLost:
+                case FaceMood.Focused:
+                    float tilt = mood == FaceMood.CapLost ? -side * 24f : mood == FaceMood.Focused ? side * 18f : 0f;
+                    b.Oval(0f, -.01f, .24f, .2f, 0, tilt);
+                    if (face == Faces.Cat && mood == FaceMood.Focused) b.DarkOval(0f, -.015f, .035f, .15f);
+                    b.DarkBox(-Mathf.Sin(tilt * Mathf.Deg2Rad) * .09f, .08f, .34f, .18f, tilt);
+                    break;
+                default:
+                    if (face == Faces.Mustache) b.Bar(0f, 0f, .105f, .24f);
+                    else b.Oval(0f, 0f, .21f, .24f);
+                    if (face == Faces.Cat) b.DarkOval(0f, 0f, .045f, .19f);
+                    break;
+            }
+        }
+
+        b.MouthGroup(-.28f);
+        if (face == Faces.Skull)
+        {
+            b.Add(new List<Vector2> { new Vector2(-.055f, 0f), new Vector2(.055f, 0f), new Vector2(0f, .085f) },
+                0f, .02f, FaceInk.Glow, 0);
+            for (int i = 0; i < 4; i++) b.Bar((i - 1.5f) * .085f, -.075f, .064f, .095f);
+            return;
+        }
+
+        if (face == Faces.Cat) b.Oval(0f, .055f, .11f, .075f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            if (face == Faces.Mustache)
+            {
+                b.Oval(side * .11f, 0f, .255f, .145f, 0, -side * 22f);
+                b.Oval(side * .22f, -.014f, .21f, .12f, 0, side * 18f);
+                b.DarkOval(side * .267f, .048f, .107f, .112f);
+            }
+            else
+            {
+                b.Line(new Vector2(0f, .035f), new Vector2(side * .027f, -.032f), .032f);
+                b.Line(new Vector2(side * .027f, -.032f), new Vector2(side * .078f, -.045f), .032f);
+                b.Line(new Vector2(side * .078f, -.045f), new Vector2(side * .113f, -.01f), .032f);
+                b.Line(new Vector2(side * .25f, .018f), new Vector2(side * .41f, .055f), .023f);
+                b.Line(new Vector2(side * .25f, -.012f), new Vector2(side * .41f, -.05f), .023f);
+            }
+        }
+    }
+
     private static bool IsDrawnWhole(int face) => face == Faces.Shades || face == Faces.Scanner || face == Faces.Dizzy
         || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle || face == Faces.Infected;
 
@@ -302,7 +406,42 @@ public static class FaceDesigns
         // Towards the middle of the face, from this eye
         float inner = -side;
         float x = side * (face == Faces.Dots ? 0.2f : EyeX);
-        float dots = face == Faces.Dots ? 0.6f : 1f;
+        if (mood != FaceMood.Normal && (face == Faces.Wink || face == Faces.Sleepy || face == Faces.Sparkle
+            || face == Faces.Happy || face == Faces.Dots))
+        {
+            int first = b.shapes.Count;
+            NormalEye(b, face, side, x);
+            // Pose the complete eye, including its lids, pupils and highlights, around its blink anchor.
+            (float width, float height, float lift, float slope) = mood switch
+            {
+                FaceMood.Hurt => (0.9f, 0.48f, 0f, 0.30f),
+                FaceMood.Happy => (1.08f, 0.82f, 0.025f, 0.12f),
+                FaceMood.Tired => (1f, 0.46f, -0.045f, 0f),
+                FaceMood.Surprised => (1.06f, 1.16f, 0.018f, 0f),
+                FaceMood.Win => (1.12f, 0.9f, 0.032f, 0.14f),
+                FaceMood.CapLost => (0.94f, 0.75f, -0.036f, -0.35f),
+                _ => (1f, 1f, 0f, 0f),
+            };
+            for (int i = first; i < b.shapes.Count; i++)
+            {
+                FaceShape shape = b.shapes[i];
+                if (!shape.blinks) continue;
+                for (int k = 0; k < shape.outline.Count; k++)
+                {
+                    Vector2 offset = shape.outline[k] - shape.anchor;
+                    shape.outline[k] = shape.anchor + new Vector2(offset.x * width,
+                        offset.y * height + lift + side * offset.x * slope);
+                }
+                shape.anchor.y += lift;
+                b.shapes[i] = shape;
+            }
+            if (mood == FaceMood.Win && face != Faces.Sparkle)
+            {
+                b.Group(side * .47f, .1f, false, .2f);
+                b.Twinkle(0f, 0f, .11f, 0);
+            }
+            return;
+        }
 
         if (mood == FaceMood.Hurt)
         {
@@ -320,10 +459,8 @@ public static class FaceDesigns
                     return;
                 default:
                     b.Group(x, -0.05f, false);
-                    b.Squeeze(inner, dots);
+                    b.Squeeze(inner);
                     if (face == Faces.Angry) Brow(b, side, 0.05f);
-                    // The big glossy eyes well up: a tear under each
-                    if (face == Faces.Sparkle) b.Oval(-inner * 0.06f, -0.185f, 0.045f, 0.065f);
                     return;
             }
         }
@@ -353,16 +490,9 @@ public static class FaceDesigns
                     Brow(b, side, 0.085f);
                     return;
                 }
-                case Faces.Sparkle:
-                    b.Group(x, -0.04f, true);
-                    b.Chevron(1.1f);
-                    b.Group(side * 0.44f, 0.12f, false, 0.2f);
-                    b.Twinkle(0f, 0f, 0.12f, 0);
-                    return;
                 default:
-                    // Smiling closed eyes; the happy face's own smile gets wider
                     b.Group(x, -0.02f, true);
-                    b.Chevron(face == Faces.Happy ? 1.15f : dots);
+                    b.Chevron();
                     return;
             }
         }
@@ -379,10 +509,6 @@ public static class FaceDesigns
                 case Faces.Stars:
                     b.Group(x, -0.05f, true);
                     b.StarEye(1.3f, 0f, 15f * side);
-                    break;
-                case Faces.Dots:
-                    b.Group(x, -0.02f, true);
-                    b.Chevron(0.7f);
                     break;
                 case Faces.Angry:
                     // Even the angry face beams, its brows lifted level
@@ -424,11 +550,10 @@ public static class FaceDesigns
                 }
                 default:
                 {
-                    float size = face == Faces.Dots ? 0.6f : 1f;
                     b.Group(x, -0.09f, true);
-                    b.Oval(0f, 0f, 0.2f * size, 0.26f * size);
-                    b.DarkBox(-inner * 0.06f * size, 0.1f * size, 0.36f * size, 0.14f * size, inner * 25f);
-                    if (face != Faces.Dots) Brow(b, side, 0.17f, -0.09f, -20f);
+                    b.Oval(0f, 0f, 0.2f, 0.26f);
+                    b.DarkBox(-inner * 0.06f, 0.1f, 0.36f, 0.14f, inner * 25f);
+                    Brow(b, side, 0.17f, -0.09f, -20f);
                     return;
                 }
             }
@@ -446,10 +571,6 @@ public static class FaceDesigns
                 case Faces.Stars:
                     b.Group(x, -0.04f, false);
                     b.StarEye(1.1f);
-                    return;
-                case Faces.Dots:
-                    b.Group(x, -0.02f, false);
-                    b.Oval(0f, 0f, 0.15f, 0.16f);
                     return;
                 case Faces.Angry:
                     // The brows fly up and the cut eyes open round
@@ -471,11 +592,6 @@ public static class FaceDesigns
         {
             switch (face)
             {
-                case Faces.Sleepy:
-                    // Nearly asleep: just the heavy lids, low down
-                    b.Group(x, -0.12f, true);
-                    b.Bar(0f, 0f, 0.04f, 0.24f, 90f);
-                    return;
                 case Faces.Angry:
                 {
                     // Still cross, but the eye's drooping: low and flat under the slanted cut
@@ -496,12 +612,17 @@ public static class FaceDesigns
                     return;
                 default:
                     b.Group(x, -0.1f, true);
-                    b.HalfLid(face == Faces.Dots ? 0.13f : face == Faces.Sparkle ? 0.26f : 0.22f);
+                    b.HalfLid();
                     return;
             }
         }
 
-        // Normal
+        NormalEye(b, face, side, x);
+    }
+
+    private static void NormalEye(Builder b, int face, float side, float x)
+    {
+        float inner = -side;
         switch (face)
         {
             case Faces.Happy:
@@ -685,9 +806,11 @@ public static class FaceDesigns
                 break;
             case FaceMood.Happy:
             case FaceMood.Win:
-                // One big smiling closed eye
-                b.Group(0f, -0.04f, true);
-                b.Chevron(1.9f, 0.02f, 0.085f);
+                b.Group(0f, -0.07f, true, 0.55f);
+                b.Oval(0f, 0f, .48f, .40f);
+                b.DarkOval(0f, 0f, .38f, .30f);
+                b.Bar(-.06f, 0f, .047f, .19f, -53f, 2);
+                b.Bar(.06f, 0f, .047f, .19f, 53f, 2);
                 break;
             case FaceMood.Surprised:
                 // The lens wide open, its iris shrunk to a pinprick
@@ -825,7 +948,7 @@ public static class FaceDesigns
             {
                 case FaceMood.Happy:
                     b.Group(side * EyeX, -0.02f, true);
-                    b.Chevron();
+                    b.Spiral(.145f, side);
                     break;
                 case FaceMood.Tired:
                     b.Group(side * EyeX, -0.1f, true);
