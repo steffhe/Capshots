@@ -1077,8 +1077,9 @@ internal sealed class KillReplayView : MonoBehaviour
             clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
-            replayCap = CapPickup.Create(0, clip.CapLanding, clip.Victim, victimHat, capColor, float.PositiveInfinity,
-                false, position + Vector3.up * Player.HeadHeight, stationary: clip.GoldenVictim);
+            replayCap = CapPickup.Create(clip.GoldenVictim ? -100 : 0, clip.CapLanding, clip.Victim, victimHat,
+                clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, float.PositiveInfinity,
+                false, position + Vector3.up * Player.HeadHeight);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
         }

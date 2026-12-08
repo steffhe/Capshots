@@ -201,6 +201,27 @@ public class HudRulesTests
         Assert.AreEqual(HudRules.HitTier.CapshotKill, HudRules.TierFor(true, true, true, true));
     }
 
+    [Test]
+    public void ObjectiveMarker_AvoidsOverlappingPanelsAndPriorMarkers()
+    {
+        Rect[] panels = { new Rect(100f, -300f, 300f, 250f), new Rect(200f, -160f, 200f, 200f),
+            new Rect(50f, -70f, 120f, 100f) };
+        Vector2 half = new Vector2(45f, 25f);
+        Vector2 at = HudRules.ObjectiveMarkerPosition(new Vector2(250f, -130f), half, new Vector2(800f, 600f), panels);
+        Rect marker = new Rect(at - half, half * 2f);
+        foreach (Rect panel in panels) Assert.IsFalse(marker.Overlaps(panel));
+        Assert.LessOrEqual(Mathf.Abs(at.x) + half.x, 400f);
+        Assert.LessOrEqual(Mathf.Abs(at.y) + half.y, 300f);
+    }
+
+    [Test]
+    public void ObjectiveMarker_LeavesClearPositionUnchanged()
+    {
+        Vector2 desired = new Vector2(-50f, 60f);
+        Assert.AreEqual(desired, HudRules.ObjectiveMarkerPosition(desired, Vector2.one * 20f,
+            new Vector2(800f, 600f), new[] { new Rect(100f, 100f, 100f, 100f) }));
+    }
+
     [TestCase(0f, 0f, 0f)]
     [TestCase(0.79f, -0.79f, 0f)]
     [TestCase(0.9f, 0f, 0.5f)]
