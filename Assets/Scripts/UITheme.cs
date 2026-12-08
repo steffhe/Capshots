@@ -112,6 +112,8 @@ public static partial class UITheme
     private static Font mediumFont, regularFont, semiboldFont, displayFont;
     private static TMP_FontAsset worldFont;
     private static bool worldFontAttempted;
+    private static readonly System.Collections.Generic.Dictionary<Material, Material> frontSignMaterials =
+        new System.Collections.Generic.Dictionary<Material, Material>();
 
     public static Font Font => LoadFont(ref mediumFont, "Barlow-Medium");
 
@@ -183,6 +185,24 @@ public static partial class UITheme
         SceneManager.sceneLoaded += StyleWorldText;
     }
 
+    // A world sign has a physical front (-Z in its local coordinates). Use a separate
+    // shared material so the font's normal double-sided UI and nameplates are unaffected.
+    public static void MakeWorldSignSingleSided(TextMeshPro text)
+    {
+        if (text == null || !Application.isPlaying) return;
+        Material source = text.fontSharedMaterial;
+        if (source == null || !source.HasProperty("_CullMode")) return;
+        const float back = (float)UnityEngine.Rendering.CullMode.Back;
+        if (source.GetFloat("_CullMode") == back) return;
+        if (!frontSignMaterials.TryGetValue(source, out Material material) || material == null)
+        {
+            material = new Material(source) { name = source.name + " (Front-facing signs)" };
+            material.SetFloat("_CullMode", back);
+            frontSignMaterials[source] = material;
+        }
+        text.fontSharedMaterial = material;
+    }
+
     // Fit world signs to their authored physical bounds, including after the Barlow font swap.
     public static void FitWorldSign(TextMeshPro text)
     {
@@ -198,6 +218,7 @@ public static partial class UITheme
         text.fontSizeMax = authoredSize;
         text.enableAutoSizing = true;
         text.overflowMode = TextOverflowModes.Truncate;
+        MakeWorldSignSingleSided(text);
     }
 
     private static void StyleWorldText(Scene scene, LoadSceneMode mode)

@@ -188,6 +188,23 @@ public class OfficeMapTests
     }
 
     [Test]
+    public void Downtown_SignsFaceAwayFromTheirBacking()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        var tower = map.signs.Single(s => s.text == "ORBIT OBSERVATION");
+        var deck = map.signs.Single(s => s.text == "VIEWING DECK");
+        var sky = map.signs.Single(s => s.text == "SKY WALK");
+        var research = map.signs.Single(s => s.text == "MOONLINK / RESEARCH");
+        Assert.AreEqual(0f, tower.yaw);
+        Assert.AreEqual(180f, deck.yaw);
+        Assert.AreEqual(0f, sky.yaw);
+        Assert.AreEqual(90f, research.yaw);
+        Assert.Less(tower.position.z, 13.02f);
+        Assert.Greater(deck.position.z, 21.98f);
+        Assert.Less(research.position.x, 11.01f);
+    }
+
+    [Test]
     public void Downtown_ParkAndVerticalRoutesExist()
     {
         var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));

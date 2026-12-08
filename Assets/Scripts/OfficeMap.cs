@@ -79,13 +79,17 @@ public class OfficeMap : MonoBehaviour
         {
             glass = baked.glass;
             frost = baked.frost;
-            if (layout.name == "Office")
+            if (layout.name == "Office" || layout.name == "Downtown")
             {
                 Transform signs = baked.transform.Find("Signs");
                 if (signs != null)
                 {
                     for (int i = 0; i < data.signs.Count && i < signs.childCount; i++)
-                        FitOfficeSign(signs.GetChild(i).GetComponent<TextMeshPro>(), data.signs[i]);
+                    {
+                        TextMeshPro text = signs.GetChild(i).GetComponent<TextMeshPro>();
+                        FitOfficeSign(text, data.signs[i]);
+                        if (layout.name == "Downtown") UITheme.MakeWorldSignSingleSided(text);
+                    }
                 }
             }
         }
@@ -707,6 +711,7 @@ public class OfficeMap : MonoBehaviour
             text.rectTransform.sizeDelta = new Vector2(30f, sign.height * 2f);
             text.overflowMode = TextOverflowModes.Overflow;
             if (layout == null || layout.name == "Office" || layout.name == "Downtown") FitOfficeSign(text, sign);
+            if (layout != null && layout.name == "Downtown") UITheme.MakeWorldSignSingleSided(text);
         }
     }
 
@@ -721,9 +726,14 @@ public class OfficeMap : MonoBehaviour
         text.fontStyle = FontStyles.Bold;
         text.enableAutoSizing = true;
         text.fontSizeMax = sign.height * 13f;
-        text.fontSizeMin = sign.height * 4f;
+        text.fontSizeMin = sign.height * 2f;
         text.overflowMode = TextOverflowModes.Truncate;
         text.alignment = TextAlignmentOptions.Center;
+        text.margin = new Vector4(.03f, .025f, .03f, .025f);
+        // Downtown has audited outward-facing text. Keep older Office sign orientations
+        // unchanged until their authored directions can be checked separately.
+        // The caller applies culling only to Downtown.
+
     }
 
     private void BuildSpawns(OfficeMapData data)
