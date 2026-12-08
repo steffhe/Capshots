@@ -353,9 +353,9 @@ public class CustomizeMenu : MenuPanel
         area.offsetMax = new Vector2(-Margin, -144f);
 
         RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
-        for (int i = 0; i < Hats.Count; i++) AddHatCard(hats, i);
+        foreach (int i in Hats.DisplayOrder()) AddHatCard(hats, i);
         RectTransform faces = NewGrid(NewPage(area, "Faces"), 3, CardHeight);
-        for (int i = 0; i < Faces.Count; i++) AddFaceCard(faces, i);
+        foreach (int i in Faces.DisplayOrder()) AddFaceCard(faces, i);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
         Weapon weapon = PlayerWeapon();
         if (weapon != null)

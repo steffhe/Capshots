@@ -49,7 +49,7 @@ public class ProfileData
     // XP needed to go from this level to the next one
     public static int XpToNextLevel(int level)
     {
-        return 500 + 250 * level;
+        return 2000 + 200 * level;
     }
 
     // Adds XP and levels up as many times as the XP allows. Returns the number of levels gained.

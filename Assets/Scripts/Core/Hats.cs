@@ -5,7 +5,7 @@ using System.Collections.Generic;
 // Exclusive hats don't unlock by level: the Patient Zero Crown is earned by completing Containment 09's
 // main quest (OutbreakRecords.patientZeroOperations), so callers pass whether it's earned.
 // A hat's number is its place in this list, which is what's saved and sent over the network: hats
-// are kept in unlock order, so adding one before a saved hat changes which hat that save picks.
+// retain their IDs forever; unlock levels and display order can change independently.
 // Every hat is drawn in the player's (or their team's) colour by PlayerCap.
 public static class Hats
 {
@@ -34,19 +34,26 @@ public static class Hats
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
     private static readonly int[] unlockLevels =
     {
-        0, 1, 2, 3, 4,
-        5, 6, 7, 8, 9, 10,
-        11, 12, 13, 14, 15, 16,
-        17, 18, 19, 20, 21,
-        22, 23, 24, 25, 26, 27, 28, 29,
-        30, 31, 32, 33, 34, 35, 40,
-        Exclusive, Exclusive, Exclusive, Exclusive,
+        0, 18, 1, 10, 9, 11, 2, 16, 8, 20, 12, 4, 24, 26, 6, 28, 3, 30, 7, 22, 15, 5, 38, 37, 35, 40, 36, 34, 42, 44, 32, 13, 17, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive,
     };
 
-    // Bots wear one of the hats unlocked by level 9, so they look like players who've played a little
+    // Bots wear one of the first ten hats in unlock order, not the first ten saved IDs.
     public const int BotHatCount = 10;
 
     public static int Count => names.Length;
+
+    // Stable IDs are independent of the order displayed in the wardrobe.
+    public static int[] DisplayOrder()
+    {
+        var order = new int[Count];
+        for (int i = 0; i < order.Length; i++) order[i] = i;
+        System.Array.Sort(order, (a, b) =>
+        {
+            int comparison = unlockLevels[a].CompareTo(unlockLevels[b]);
+            return comparison != 0 ? comparison : a.CompareTo(b);
+        });
+        return order;
+    }
 
     public static bool IsValid(int hat) => hat >= 0 && hat < names.Length;
 
@@ -88,6 +95,7 @@ public static class Hats
         {
             if (!IsExclusive(i) && unlockLevels[i] > oldLevel && unlockLevels[i] <= newLevel) unlocked.Add(i);
         }
+        unlocked.Sort((a, b) => unlockLevels[a].CompareTo(unlockLevels[b]));
         return unlocked;
     }
 
@@ -104,10 +112,11 @@ public static class Hats
     // The next hat still to unlock by levelling at this level, or -1 if they're all unlocked
     public static int NextUnlock(int level)
     {
+        int next = -1;
         for (int i = 0; i < names.Length; i++)
         {
-            if (unlockLevels[i] > level && unlockLevels[i] != Exclusive) return i;
+            if (!IsExclusive(i) && unlockLevels[i] > level && (next < 0 || unlockLevels[i] < unlockLevels[next])) next = i;
         }
-        return -1;
+        return next;
     }
 }

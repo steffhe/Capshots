@@ -5,9 +5,9 @@ public class ProfileDataTests
     [Test]
     public void XpToNextLevel_GrowsEachLevel()
     {
-        Assert.AreEqual(500, ProfileData.XpToNextLevel(0));
-        Assert.AreEqual(750, ProfileData.XpToNextLevel(1));
-        Assert.AreEqual(1000, ProfileData.XpToNextLevel(2));
+        Assert.AreEqual(2000, ProfileData.XpToNextLevel(0));
+        Assert.AreEqual(2200, ProfileData.XpToNextLevel(1));
+        Assert.AreEqual(2400, ProfileData.XpToNextLevel(2));
     }
 
     [Test]
@@ -15,9 +15,9 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        Assert.AreEqual(0, profile.AddXp(499));
+        Assert.AreEqual(0, profile.AddXp(1999));
         Assert.AreEqual(0, profile.level);
-        Assert.AreEqual(499, profile.xp);
+        Assert.AreEqual(1999, profile.xp);
     }
 
     [Test]
@@ -25,7 +25,7 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        Assert.AreEqual(1, profile.AddXp(600));
+        Assert.AreEqual(1, profile.AddXp(2100));
         Assert.AreEqual(1, profile.level);
         Assert.AreEqual(100, profile.xp);
     }
@@ -35,8 +35,8 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        // 500 for level 1, then 750 for level 2
-        Assert.AreEqual(2, profile.AddXp(1250));
+        // 2000 for level 1, then 2200 for level 2
+        Assert.AreEqual(2, profile.AddXp(4200));
         Assert.AreEqual(2, profile.level);
         Assert.AreEqual(0, profile.xp);
     }

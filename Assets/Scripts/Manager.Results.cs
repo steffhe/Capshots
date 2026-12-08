@@ -401,8 +401,8 @@ public partial class Manager
         int finalLevel = Launcher.myProfile.level;
         List<int> hats = Hats.UnlockedBetween(xpStartLevel, finalLevel);
         List<int> faces = new List<int>();
-        for (int face = 0; face < Faces.Count; face++)
-            if (Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel) faces.Add(face);
+        foreach (int face in Faces.DisplayOrder())
+            if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel) faces.Add(face);
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
         Text rewardName = ResultText(rewards, "Reward", "", 22, UITheme.TextColor, 47f, 32f, left: 0.20f, right: 0.67f);
         RawImage image = new GameObject("Cosmetic Preview", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
