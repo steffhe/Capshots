@@ -9,6 +9,8 @@ public class BeamFade : MonoBehaviour
     private Color color;
     private Vector3 start, end;
     private GunSatelliteLayout.Form form;
+    private static int cameraFrame = -1;
+    private static Camera mainCamera;
     private static readonly AnimationCurve PistolProfile = Curve(0.16f, 0.90f, 1f, 0.30f);
     private static readonly AnimationCurve RotaryProfile = Curve(0.10f, 0.58f, 1f, 0.16f);
     private static readonly AnimationCurve PelletProfile = Curve(0.64f, 0.80f, 0.48f, 0.10f);
@@ -67,7 +69,13 @@ public class BeamFade : MonoBehaviour
         c.a *= left;
         // A laser viewed almost edge-on can cover a large wedge of the near plane.
         // Only soften its opacity, never change the recorded ray or impact.
-        Camera cam = Camera.main;
+        // Share the camera lookup across all active tracers in the same frame.
+        if (cameraFrame != Time.frameCount)
+        {
+            cameraFrame = Time.frameCount;
+            mainCamera = Camera.main;
+        }
+        Camera cam = mainCamera;
         if (cam != null)
         {
             Vector3 ray = end - start;
