@@ -185,7 +185,6 @@ public static partial class UITheme
         SceneManager.sceneLoaded += StyleWorldText;
     }
 
-<<<<<<< HEAD
     // A world sign has a physical front (-Z in its local coordinates). Use a separate
     // shared material so the font's normal double-sided UI and nameplates are unaffected.
     public static void MakeWorldSignSingleSided(TextMeshPro text)
@@ -200,22 +199,6 @@ public static partial class UITheme
             material = new Material(source) { name = source.name + " (Front-facing signs)" };
             material.SetFloat("_CullMode", back);
             frontSignMaterials[source] = material;
-=======
-    // World signs are one-sided, unlike player names. Keep the shared font atlas and
-    // use a separate cached material so changing culling cannot affect the HUD or names.
-    private static readonly System.Collections.Generic.Dictionary<Material, Material> signMaterials = new();
-    public static void MakeWorldSignOneSided(TextMeshPro text)
-    {
-        if (text == null || !Application.isPlaying) return;
-        Material original = text.fontSharedMaterial;
-        if (original == null || !original.HasProperty("_CullMode")) return;
-        if (signMaterials.ContainsValue(original)) return;
-        if (!signMaterials.TryGetValue(original, out Material material) || material == null)
-        {
-            material = new Material(original) { name = original.name + " (front-facing signs)" };
-            material.SetFloat("_CullMode", (float)UnityEngine.Rendering.CullMode.Back);
-            signMaterials[original] = material;
->>>>>>> origin/main
         }
         text.fontSharedMaterial = material;
     }
@@ -235,11 +218,7 @@ public static partial class UITheme
         text.fontSizeMax = authoredSize;
         text.enableAutoSizing = true;
         text.overflowMode = TextOverflowModes.Truncate;
-<<<<<<< HEAD
         MakeWorldSignSingleSided(text);
-=======
-        MakeWorldSignOneSided(text);
->>>>>>> origin/main
     }
 
     private static void StyleWorldText(Scene scene, LoadSceneMode mode)
