@@ -205,6 +205,23 @@ public class OfficeMapTests
     }
 
     [Test]
+    public void Downtown_StreetCoverKeepsPromenadeAndParkEntranceOpen()
+    {
+        var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
+        foreach (float z in new[] { -3.5f, 11.7f, 35.05f, 40.5f, 54f })
+        {
+            var lane = new Bounds(new Vector3(-1f, 1.1f, z), new Vector3(2.2f, 1.8f, 0.9f));
+            Assert.IsFalse(map.boxes.Any(b => b.collider && b.Bounds.Intersects(lane)), "Promenade blocked at " + z);
+            Assert.IsFalse(map.panes.Any(p => p.Bounds.Intersects(lane)), "Glass blocks promenade at " + z);
+        }
+        foreach (float z in new[] { -3.5f, 11.7f, 40.5f, 54f })
+        {
+            Assert.IsTrue(map.boxes.Any(b => b.collider && Mathf.Abs(b.center.z - z) < .01f &&
+                Mathf.Abs(b.size.x - 2.6f) < .01f && b.size.y >= 1.3f), "Street cover missing at " + z);
+        }
+    }
+
+    [Test]
     public void Downtown_ConnectedUpperRoutesHaveClearDoorways()
     {
         var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
