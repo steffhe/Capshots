@@ -22,7 +22,7 @@ public partial class Manager
     private const float AwardsFadeIn = 0.4f;
     private const float ResultsFadeIn = 0.5f;
     // The host removes the bodies just after everyone has cut away from the frozen match
-    private const float DespawnDelay = FinalPlayTime + BannerTime + CutFadeTime + 0.3f;
+    private const float PostFinishDespawnDelay = CutFadeTime + 0.3f;
     private const float ResultsTime = 22f;
 
     // XP earned this match and the reason for the last award (the result), for the results screen
@@ -369,24 +369,46 @@ public partial class Manager
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
-        float replayLength = clip != null ? clip.FinalLength - clip.FinalStart : 0f;
+        float replayLength = clip != null ? clip.EndReplayLength(false) : 0f;
+        float bestLength = BestPlaySeconds;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - BannerTime, 0f, FinalPlayDuration);
+        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - BannerTime);
+        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestLength - BannerTime);
         if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float replaySlot = Mathf.Min(replayLength, remaining - BannerTime);
+        float replaySlot = Mathf.Min(replayLength, remaining - bestLength - BannerTime);
         if (clip != null && replaySlot > 0.25f)
         {
             StartReplay(clip, true);
             yield return new WaitForSecondsRealtime(replaySlot);
             StopReplay();
+        }
+        remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
+        float bestSlot = Mathf.Min(bestLength, remaining - BannerTime);
+        if (bestSlot > 0.25f)
+        {
+            if (BestObjectiveKind != 0) yield return PlayObjectiveHighlight(bestSlot, true);
+            else
+            {
+                float end = Time.unscaledTime + bestSlot;
+                // Large replay data may arrive a few frames after the state snapshot.
+                float dataDeadline = Mathf.Min(end - 0.6f, Time.unscaledTime + 0.5f);
+                while (localBestPlay == null && Time.unscaledTime < dataDeadline &&
+                    (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > BannerTime + 0.6f)
+                    yield return null;
+                if (localBestPlay != null && end - Time.unscaledTime > 0.25f)
+                {
+                    StartReplay(localBestPlay, true, BestPlayLabel(FinalBestPlayReason));
+                    yield return new WaitForSecondsRealtime(Mathf.Max(0f, end - Time.unscaledTime));
+                    StopReplay();
+                }
+            }
         }
         showingFinalPlay = false;
 

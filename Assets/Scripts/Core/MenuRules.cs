@@ -85,6 +85,21 @@ public static class MenuRules
         return best;
     }
 
+    public enum CosmeticTier { Common, Uncommon, Rare, Epic, Legendary, Prestige, Exclusive }
+
+    public static CosmeticTier Rarity(int unlockLevel)
+    {
+        if (unlockLevel == Hats.Exclusive) return CosmeticTier.Exclusive;
+        if (unlockLevel >= Hats.UnlockLevel(Hats.GoldenCap)) return CosmeticTier.Prestige;
+        if (unlockLevel >= 40) return CosmeticTier.Legendary;
+        if (unlockLevel >= 30) return CosmeticTier.Epic;
+        if (unlockLevel >= 20) return CosmeticTier.Rare;
+        if (unlockLevel >= 10) return CosmeticTier.Uncommon;
+        return CosmeticTier.Common;
+    }
+
+    public static string RarityName(int level) => Rarity(level).ToString().ToUpperInvariant();
+
     public enum CardState { Available, Equipped, Locked }
 
     // A cosmetic card's lasting state (hover, focus, previewing and NEW are shown on top of it).

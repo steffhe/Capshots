@@ -353,9 +353,9 @@ public class CustomizeMenu : MenuPanel
         area.offsetMax = new Vector2(-Margin, -144f);
 
         RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
-        for (int i = 0; i < Hats.Count; i++) AddHatCard(hats, i);
+        foreach (int i in Hats.DisplayOrder()) AddHatCard(hats, i);
         RectTransform faces = NewGrid(NewPage(area, "Faces"), 3, CardHeight);
-        for (int i = 0; i < Faces.Count; i++) AddFaceCard(faces, i);
+        foreach (int i in Faces.DisplayOrder()) AddFaceCard(faces, i);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
         Weapon weapon = PlayerWeapon();
         if (weapon != null)
@@ -554,9 +554,10 @@ public class CustomizeMenu : MenuPanel
     // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
     private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
     {
-        if (equipped) return "  ·  EQUIPPED";
-        if (unlocked) return "  ·  PREVIEW";
-        return $"  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED PREVIEW  ·  {UnlockText(unlockLevel)}</color>";
+        string tier = $"<color={UITheme.Hex(UITheme.CosmeticRarityColor(unlockLevel))}>{MenuRules.RarityName(unlockLevel)}</color>";
+        if (equipped) return "  ·  " + tier + "  ·  EQUIPPED";
+        if (unlocked) return "  ·  " + tier + "  ·  PREVIEW";
+        return $"  ·  {tier}  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED  ·  {UnlockText(unlockLevel)}</color>";
     }
 
     // How a locked cosmetic unlocks: its level, or the secret an exclusive hat needs
@@ -724,9 +725,10 @@ public class CustomizeMenu : MenuPanel
         MenuRules.CardState state = MenuRules.Cosmetic(unlocked, equipped);
         // In the main menu a locked card can still be clicked, to preview it
         card.button.interactable = unlocked || inMainMenu;
-        card.title.color = state == MenuRules.CardState.Locked ? UITheme.MutedText : UITheme.TextColor;
+        Color rarity = UITheme.CosmeticRarityColor(unlockLevel);
+        card.title.color = state == MenuRules.CardState.Locked && !previewingThis ? UITheme.MutedText : UITheme.TextColor;
         // A locked one's picture is dimmed and greyed, like its grey preview on the drone
-        if (card.icon != null) card.icon.color = state == MenuRules.CardState.Locked ? new Color(0.62f, 0.64f, 0.68f, 0.45f) : Color.white;
+        if (card.icon != null) card.icon.color = state == MenuRules.CardState.Locked ? new Color(0.78f, 0.80f, 0.84f, previewingThis ? 0.90f : 0.68f) : Color.white;
         UITheme.SetSelected(card.button, equipped || previewingThis, UITheme.Accent);
         card.tag.transform.SetAsLastSibling();
 
@@ -743,7 +745,7 @@ public class CustomizeMenu : MenuPanel
         {
             label = previewingThis ? "PREVIEW" : UnlockText(unlockLevel);
             fill = previewingThis ? UITheme.Border : UITheme.Track;
-            ink = previewingThis ? UITheme.TextColor : UITheme.MutedText;
+            ink = previewingThis ? UITheme.TextColor : rarity;
             card.description.text = unlockLevel == Hats.Exclusive ? requirement : "Unlocks at level " + unlockLevel;
         }
         else if (isNew)
@@ -755,8 +757,9 @@ public class CustomizeMenu : MenuPanel
         }
         else
         {
-            label = null;
-            fill = ink = Color.clear;
+            label = card.icon != null ? MenuRules.RarityName(unlockLevel) : null;
+            fill = UITheme.Track;
+            ink = rarity;
             card.description.text = "Ready to equip";
         }
         card.tag.gameObject.SetActive(label != null);

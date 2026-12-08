@@ -24,16 +24,26 @@ public static class Faces
     // The first unlock comes straight away; the rest are spread out between the hats
     private static readonly int[] unlockLevels =
     {
-        0, 1, 3, 5, 7, 9,
-        11, 14, 17, 20, 23, 26,
-        28, 30, 32, 34, 36, 38, 40,
-        Exclusive, 42, 44, 46, 48,
+        0, 1, 3, 5, 7, 9, 11, 18, 25, 13, 15, 30, 17, 38, 23, 12, 27, 49, 20, Exclusive, 14, 16, 44, 34,
     };
 
     // Bots show one of the faces unlocked by level 9, like the hats they wear
     public const int BotFaceCount = 6;
 
     public static int Count => names.Length;
+
+    // Stable IDs are independent of the order displayed in the wardrobe.
+    public static int[] DisplayOrder()
+    {
+        var order = new int[Count];
+        for (int i = 0; i < order.Length; i++) order[i] = i;
+        System.Array.Sort(order, (a, b) =>
+        {
+            int comparison = unlockLevels[a].CompareTo(unlockLevels[b]);
+            return comparison != 0 ? comparison : a.CompareTo(b);
+        });
+        return order;
+    }
 
     public static bool IsValid(int face) => face >= 0 && face < names.Length;
 

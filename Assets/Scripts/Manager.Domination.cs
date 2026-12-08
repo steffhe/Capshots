@@ -203,7 +203,8 @@ public partial class Manager
                     foreach (Player p in Player.All)
                         if (p != null && !p.IsDead && GetTeam(p.ActorId) == team && OnPoint(i, p.transform.position))
                         { defender = p; break; }
-                    RememberObjectiveHighlight(HighlightKind.DominationHold, defender, points[i].position, team);
+                    RememberObjectiveHighlight(HighlightKind.DominationHold, defender, points[i].position, team,
+                        defender != null && add >= 2 && (HostTeamKills(team) + add) % 10 == 0 ? 42 : 0);
                     break;
                 }
                 TeamScores.Set(team, TeamScores[team] + add);
@@ -272,9 +273,9 @@ public partial class Manager
             bool mine = me != null && !me.IsDead && GetTeam(LocalActor) == owner && OnPoint(point, me.transform.position);
             if (mine)
             {
-                AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
+                int xp = AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
                 GameSfx.Play2D(GameSfx.PointCaptured, 0.064f);
-                FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xpPerPointCapture} XP", TeamColors[owner]);
+                FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xp} XP", TeamColors[owner]);
                 TrackChallenge(ChallengeStat.PointsCaptured);
             }
             else if (owner == GetTeam(LocalActor)) GameSfx.Play2D(GameSfx.TeamCapture, 0.037f);

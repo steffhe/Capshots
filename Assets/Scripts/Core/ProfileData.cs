@@ -49,8 +49,27 @@ public class ProfileData
     // XP needed to go from this level to the next one
     public static int XpToNextLevel(int level)
     {
-        return 500 + 250 * level;
+        return 2000 + 200 * level;
     }
+
+    // Practice still gives progression, but cannot be the fastest way to farm account XP.
+    public static int MatchXp(int amount, bool practicePvp)
+        => amount <= 0 ? 0 : practicePvp ? System.Math.Max(1, amount / 2) : amount;
+
+    // Lower combat payouts to make the early curve last beyond a few busy rounds.
+    // Objective modes have separate score rewards, so combat pays 80% of ordinary PvP.
+    public static int CombatXp(int amount, bool objectiveMode)
+        => amount <= 0 ? 0 : objectiveMode ? amount * 2 / 5 : amount / 2;
+
+    // Short score-limit matches cannot pay the same flat bonus as an eight-minute match.
+    public static int CompletionXp(int completion, int victory, bool won, float activeSeconds)
+    {
+        float fraction = System.Math.Max(0f, System.Math.Min(1f, activeSeconds / 480f));
+        int total = System.Math.Max(0, completion) + (won ? System.Math.Max(0, victory) : 0);
+        return (int)System.Math.Round(total * fraction, System.MidpointRounding.AwayFromZero);
+    }
+
+    public static bool CountsForChallenges(bool practicePvp) => !practicePvp;
 
     // Adds XP and levels up as many times as the XP allows. Returns the number of levels gained.
     public int AddXp(int amount)

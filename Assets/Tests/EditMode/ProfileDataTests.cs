@@ -2,12 +2,41 @@ using NUnit.Framework;
 
 public class ProfileDataTests
 {
+    [TestCase(100, false, 100)]
+    [TestCase(100, true, 50)]
+    [TestCase(25, true, 12)]
+    [TestCase(1, true, 1)]
+    [TestCase(0, true, 0)]
+    public void PracticeXp_IsReducedConsistently(int amount, bool practice, int expected)
+    {
+        Assert.AreEqual(expected, ProfileData.MatchXp(amount, practice));
+        Assert.AreEqual(!practice, ProfileData.CountsForChallenges(practice));
+    }
+
+    [Test]
+    public void ObjectiveCombatXp_LeavesRoomForObjectiveRewards()
+    {
+        Assert.AreEqual(50, ProfileData.CombatXp(100, false));
+        Assert.AreEqual(40, ProfileData.CombatXp(100, true));
+    }
+
+    [TestCase(0f, true, 0)]
+    [TestCase(60f, true, 56)]
+    [TestCase(120f, true, 113)]
+    [TestCase(240f, false, 75)]
+    [TestCase(480f, true, 450)]
+    [TestCase(1200f, true, 450)]
+    public void CompletionRewardScalesWithParticipation(float seconds, bool won, int expected)
+    {
+        Assert.AreEqual(expected, ProfileData.CompletionXp(150, 300, won, seconds));
+    }
+
     [Test]
     public void XpToNextLevel_GrowsEachLevel()
     {
-        Assert.AreEqual(500, ProfileData.XpToNextLevel(0));
-        Assert.AreEqual(750, ProfileData.XpToNextLevel(1));
-        Assert.AreEqual(1000, ProfileData.XpToNextLevel(2));
+        Assert.AreEqual(2000, ProfileData.XpToNextLevel(0));
+        Assert.AreEqual(2200, ProfileData.XpToNextLevel(1));
+        Assert.AreEqual(2400, ProfileData.XpToNextLevel(2));
     }
 
     [Test]
@@ -15,9 +44,9 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        Assert.AreEqual(0, profile.AddXp(499));
+        Assert.AreEqual(0, profile.AddXp(1999));
         Assert.AreEqual(0, profile.level);
-        Assert.AreEqual(499, profile.xp);
+        Assert.AreEqual(1999, profile.xp);
     }
 
     [Test]
@@ -25,7 +54,7 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        Assert.AreEqual(1, profile.AddXp(600));
+        Assert.AreEqual(1, profile.AddXp(2100));
         Assert.AreEqual(1, profile.level);
         Assert.AreEqual(100, profile.xp);
     }
@@ -35,8 +64,8 @@ public class ProfileDataTests
     {
         ProfileData profile = new ProfileData();
 
-        // 500 for level 1, then 750 for level 2
-        Assert.AreEqual(2, profile.AddXp(1250));
+        // 2000 for level 1, then 2200 for level 2
+        Assert.AreEqual(2, profile.AddXp(4200));
         Assert.AreEqual(2, profile.level);
         Assert.AreEqual(0, profile.xp);
     }

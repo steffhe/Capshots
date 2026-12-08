@@ -18,6 +18,9 @@ public partial class Manager
     [Networked, Capacity(2)] private NetworkArray<int> ObjectiveReturnTicks => default;
     [Networked, Capacity(2)] private NetworkArray<int> HeistScores => default;
     private TickTimer goldenPointTimer;
+    // Host-only replay context; a new possession or migration starts a fresh highlight window.
+    private readonly int[] objectiveCarryStart = new int[2];
+    private int goldenHeldThisPossession;
     private TickTimer nextObjectiveSetup;
     private TickTimer objectiveSetupTimeout;
     private Vector3[] migratedCapDrops;
@@ -254,7 +257,12 @@ public partial class Manager
         ObjectiveCarriers.Set(i, 0);
         ObjectivePositions.Set(i, ObjectiveHomes[i]);
         ObjectiveReturnTicks.Set(i, 0);
-        if (IsGoldenCap) goldenPointTimer = TickTimer.None;
+        objectiveCarryStart[i] = 0;
+        if (IsGoldenCap)
+        {
+            goldenPointTimer = TickTimer.None;
+            goldenHeldThisPossession = 0;
+        }
     }
 
     private void TakeObjective(int i, Player player)
@@ -262,7 +270,12 @@ public partial class Manager
         ObjectiveCarriers.Set(i, player.ActorId + 1);
         ObjectivePositions.Set(i, player.transform.position);
         ObjectiveReturnTicks.Set(i, 0);
-        if (IsGoldenCap) goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
+        objectiveCarryStart[i] = Runner.Tick.Raw;
+        if (IsGoldenCap)
+        {
+            goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
+            goldenHeldThisPossession = 0;
+        }
         RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
@@ -302,6 +315,8 @@ public partial class Manager
             ObjectivePositions.Set(i, snapped + Vector3.up * 0.4f);
             ObjectiveReturnTicks.Set(i, Runner.Tick.Raw + Mathf.CeilToInt(CapObjectiveRules.ReturnSeconds / Runner.DeltaTime));
             goldenPointTimer = TickTimer.None;
+            objectiveCarryStart[i] = 0;
+            goldenHeldThisPossession = 0;
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
             RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot);
@@ -369,8 +384,14 @@ public partial class Manager
                 {
                     if (goldenPointTimer.Expired(Runner))
                     {
-                        RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1);
                         ChangeStats(carrier.Owner, 1, 0);
+                        int held = Stats.TryGet(carrier.Owner, out PlayerStats goldenScore) ? goldenScore.Kills : 0;
+                        goldenHeldThisPossession++;
+                        RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1,
+                            goldenHeldThisPossession >= 10 && goldenHeldThisPossession % 10 == 0 ? 45 : 0,
+                            objectiveCarryStart[i]);
+                        if (held > 0 && held % 5 == 0)
+                            RPC_GoldenHoldXp(carrier.ActorId);
                         goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
                         ScoreCheck();
                     }
@@ -381,7 +402,7 @@ public partial class Manager
                     if (team < 0 || team == i) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
-                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
+                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, objectiveCarryStart[i]);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
                         RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
@@ -446,9 +467,15 @@ public partial class Manager
         }
         else if (IsCapHeist && action == ReturnedObjective)
         {
-            AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
+            int xp = AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP RECOVERED", $"+{xp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
         }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_GoldenHoldXp(int actor)
+    {
+        if (actor == LocalActor) AwardXp(15, "GOLDEN CAP HOLD");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -460,8 +487,8 @@ public partial class Manager
         ObjectivePlayer(actor + 1)?.CapAcquired(true);
 
         bool scorer = actor == LocalActor;
-        if (scorer) AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
-        string detail = scorer ? $"CAPTURE  ·  +{HeistCaptureXp} XP" : $"{name} CAPTURED THE {ObjectiveName(1 - team)}";
+        int xp = scorer ? AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false) : 0;
+        string detail = scorer ? $"CAPTURE  ·  +{xp} XP" : $"{name} CAPTURED THE {ObjectiveName(1 - team)}";
         FeedbackUI.Objective($"{TeamNames[team]} SCORES", $"{TeamNames[0]} {blueScore}  –  {redScore} {TeamNames[1]}",
             detail, TeamColors[team], UITheme.ObjectiveBaseIcon);
         int localTeam = GetTeam(LocalActor);

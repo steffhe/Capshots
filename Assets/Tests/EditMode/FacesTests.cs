@@ -21,7 +21,7 @@ public class FacesTests
     public void UnlockLevels_RiseThroughTheList()
     {
         int previousLevel = -1;
-        for (int i = 0; i < Faces.Count; i++)
+        foreach (int i in Faces.DisplayOrder())
         {
             if (Faces.IsExclusive(i)) continue;
             Assert.Greater(Faces.UnlockLevel(i), previousLevel, Faces.Name(i));
@@ -29,8 +29,8 @@ public class FacesTests
         }
     }
 
-    [TestCase(Faces.Hearts, 13, Faces.Classic)]
-    [TestCase(Faces.Hearts, 14, Faces.Hearts)]
+    [TestCase(Faces.Hearts, 17, Faces.Classic)]
+    [TestCase(Faces.Hearts, 18, Faces.Hearts)]
     [TestCase(-1, 100, Faces.Classic)]
     [TestCase(99, 100, Faces.Classic)]
     public void Wearable_IsTheClassicFaceUntilUnlocked(int face, int level, int expected)
@@ -53,6 +53,6 @@ public class FacesTests
         Assert.IsFalse(Faces.Earned(Faces.Infected, new OutbreakRecords()));
         Assert.IsTrue(Faces.Earned(Faces.Infected, new OutbreakRecords { victories = 1 }));
         Assert.AreEqual(Faces.Infected, Faces.Wearable(Faces.Infected, 0, true));
-        Assert.IsFalse(Faces.AnyUnlockedBetween(Faces.UnlockLevel(Faces.Skull), int.MaxValue - 1));
+        Assert.IsFalse(Faces.AnyUnlockedBetween(Faces.UnlockLevel(Faces.Glitch), int.MaxValue - 1));
     }
 }
