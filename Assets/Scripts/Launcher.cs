@@ -77,6 +77,8 @@ public partial class Launcher : MonoBehaviour
     private int killsToWin = DefaultKillsToWin;
     private int matchMinutes = DefaultMatchMinutes;
     private Text winByValue;
+    private const string SetupPrefs = "menu.create.";
+    private bool createSetupOpen;
 
     public void Awake()
     {
@@ -288,6 +290,7 @@ public partial class Launcher : MonoBehaviour
     public async void Create()
     {
         if (starting) return;
+        SaveCreateSetup();
         starting = true;
         PrepareProfile();
         LoadingScreen.Show("CREATING MATCH", maps[currentmap].name, LoadingScreen.ModeName(currentmode));
@@ -335,13 +338,18 @@ public partial class Launcher : MonoBehaviour
         for (int i = 0; i < maps.Length; i++) if (maps[i].enabled) enabled.Add(i);
         if (enabled.Count == 0) return;
         string[] options = new string[enabled.Count];
-        for (int i = 0; i < options.Length; i++) options[i] = maps[enabled[i]].name.ToUpper();
+        Sprite[] artwork = new Sprite[enabled.Count];
+        for (int i = 0; i < options.Length; i++)
+        {
+            options[i] = maps[enabled[i]].name.ToUpperInvariant();
+            artwork[i] = UITheme.MapThumbnail(maps[enabled[i]].scene);
+        }
         OptionPicker.Open(mapCard != null ? mapCard : ButtonOf(mapValue), options, enabled.IndexOf(currentmap), i =>
         {
             currentmap = enabled[i];
             mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpper());
             RefreshMapCard();
-        });
+        }, artwork: artwork);
     }
 
     private static Button ButtonOf(Text label) => label != null ? label.GetComponentInParent<Button>() : null;
@@ -462,6 +470,7 @@ public partial class Launcher : MonoBehaviour
     {
         if (killsToWinValue == null) return;
         killsToWinValue.text = currentWinBy == WinByTime ? matchMinutes + " MIN" : killsToWin.ToString();
+        RefreshCreateSummary();
     }
 
     // Replaces the "Capshots" title text on each menu tab with the wordmark logo
@@ -610,6 +619,7 @@ public partial class Launcher : MonoBehaviour
     public void ChangeMaxPlayersSlider (float value)
     {
         maxPlayersValue.text = Mathf.RoundToInt(value).ToString();
+        RefreshCreateSummary();
     }
 
     // The kills slider row: the kills to win, or the match length in minutes
@@ -630,6 +640,8 @@ public partial class Launcher : MonoBehaviour
 
     public void TabCloseAll()
     {
+        if (createSetupOpen) SaveCreateSetup();
+        createSetupOpen = false;
         tabMain.SetActive(false);
         tabRooms.SetActive(false);
         tabCreate.SetActive(false);
@@ -654,22 +666,56 @@ public partial class Launcher : MonoBehaviour
         TabCloseAll();
         tabCreate.SetActive(true);
 
-        roomnameField.text = "";
+        LoadCreateSetup(false);
+        createSetupOpen = true;
+    }
 
+    // Save local preferences only; use build indices and mode IDs, never display order.
+    private void SaveCreateSetup()
+    {
+        if (maps == null || currentmap < 0 || currentmap >= maps.Length) return;
+        PlayerPrefs.SetInt(SetupPrefs + "map", maps[currentmap].scene);
+        PlayerPrefs.SetInt(SetupPrefs + "mode", currentmode);
+        PlayerPrefs.SetInt(SetupPrefs + "players", Mathf.RoundToInt(maxPlayersSlider.value));
+        PlayerPrefs.SetInt(SetupPrefs + "bots", currentbots);
+        PlayerPrefs.SetInt(SetupPrefs + "skill", currentBotSkill);
+        PlayerPrefs.SetInt(SetupPrefs + "win", currentWinBy);
+        PlayerPrefs.SetInt(SetupPrefs + "kills", killsToWin);
+        PlayerPrefs.SetInt(SetupPrefs + "minutes", matchMinutes);
+        PlayerPrefs.SetString(SetupPrefs + "title", TextRules.CleanName(roomnameField.text, TextRules.MaxTitleLength));
+        PlayerPrefs.Save();
+    }
+
+    private void LoadCreateSetup(bool defaults)
+    {
+        int Read(string key, int fallback) => defaults ? fallback : PlayerPrefs.GetInt(SetupPrefs + key, fallback);
         currentmap = NextEnabledMap(0);
-        mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpper());
-        RefreshMapCard();
-
-        currentmode = 0;
+        int savedMap = Read("map", -1);
+        for (int i = 0; i < maps.Length; i++)
+            if (maps[i].enabled && maps[i].scene == savedMap) { currentmap = i; break; }
+        int savedMode = Read("mode", 0);
+        currentmode = System.Array.IndexOf(modeOrder, savedMode) >= 0 ? savedMode : 0;
+        currentbots = Mathf.Clamp(Read("bots", 0), 0, MaxBots);
+        currentBotSkill = Mathf.Clamp(Read("skill", BotLogic.Normal), 0, BotLogic.SkillNames.Length - 1);
+        currentWinBy = Mathf.Clamp(Read("win", WinByKills), WinByKills, WinByTime);
+        killsToWin = Mathf.Clamp(Read("kills", DefaultKillsToWin), 1, MaxKillsToWin);
+        matchMinutes = Mathf.Clamp(Read("minutes", DefaultMatchMinutes), 1, MaxMatchMinutes);
+        roomnameField.text = defaults ? "" : TextRules.CleanName(PlayerPrefs.GetString(SetupPrefs + "title", ""), TextRules.MaxTitleLength);
+        maxPlayersSlider.SetValueWithoutNotify(Mathf.Clamp(Read("players", Mathf.RoundToInt(maxPlayersSlider.maxValue)), maxPlayersSlider.minValue, maxPlayersSlider.maxValue));
+        ChangeMaxPlayersSlider(maxPlayersSlider.value);
+        mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpperInvariant());
         RefreshModeText();
-
-        maxPlayersSlider.value = maxPlayersSlider.maxValue;
-        maxPlayersValue.text = Mathf.RoundToInt(maxPlayersSlider.value).ToString(); 
-
-        currentWinBy = WinByKills;
-        killsToWin = DefaultKillsToWin;
-        matchMinutes = DefaultMatchMinutes;
+        RefreshMapCard();
+        RefreshBotsText();
+        RefreshBotSkillText();
         RefreshWinBy();
+        RefreshCreateSummary();
+    }
+
+    private void ResetCreateSetup()
+    {
+        LoadCreateSetup(true);
+        SaveCreateSetup();
     }
 
     // The room list's rows, made once and reused: the list is refilled every time the lobby updates,

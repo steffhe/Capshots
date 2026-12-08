@@ -27,7 +27,7 @@ public partial class Launcher
 
     private Button quickPlayButton;
     private Button rangeButton;
-    private Button editNameButton;
+    private Button editNameButton, careerButton;
     private RectTransform menuChrome, mobileHomeAnchor, mobileWordmark;
     private UITheme.Tabs topNav;
     private Image newCosmeticsTag;
@@ -114,6 +114,10 @@ public partial class Launcher
             height = style == UITheme.ButtonStyle.Primary ? 82f : 60f;
         }
         Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
+        string kind = style == UITheme.ButtonStyle.Primary ? "play" :
+            title == "Create Match" ? "create" : title == "Join Match" || title == "Rejoin Match" ? "join" :
+            title == "Practice" ? "practice" : "target";
+        UITheme.AddCardIcon(card, kind, style == UITheme.ButtonStyle.Primary ? UITheme.AccentInk : UITheme.AccentText);
         card.transform.SetSiblingIndex(index++);
         ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);
         return card;
@@ -204,7 +208,7 @@ public partial class Launcher
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnLeft = i > 0 ? topNav.Buttons[i - 1] : null,
-                selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : editNameButton,
+                selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : (Selectable)careerButton ?? editNameButton,
             };
         }
         // Under the CO-OP tab, centred (in its corner it would cover the short label)
@@ -213,7 +217,9 @@ public partial class Launcher
         newCosmeticsTag.gameObject.SetActive(false);
         if (editNameButton != null)
         {
-            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
+            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = (Selectable)careerButton ?? topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
+        if (careerButton != null)
+            careerButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnRight = editNameButton, selectOnDown = quickPlayButton };
         }
         WireHomeNavigation(tabMain.transform.Find("Anchor"));
 
@@ -436,6 +442,12 @@ public partial class Launcher
         UITheme.Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 60f));
         levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
         UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
+        Button career = badge.gameObject.AddComponent<Button>();
+        careerButton = career;
+        career.targetGraphic = badge;
+        badge.raycastTarget = true;
+        career.onClick.AddListener(OpenCareer);
+        career.gameObject.AddComponent<MenuSoundHook>();
 
         RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
@@ -507,10 +519,73 @@ public partial class Launcher
         star.preserveAspect = true;
         UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(18f, 18f));
         unlockText = UITheme.NewText("Text", unlockChip.transform, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        Button rewards = unlockChip.gameObject.AddComponent<Button>();
+        rewards.targetGraphic = unlockChip;
+        rewards.navigation = new Navigation { mode = Navigation.Mode.None };
+        unlockChip.raycastTarget = true;
+        rewards.onClick.AddListener(OpenCareer);
+        rewards.gameObject.AddComponent<MenuSoundHook>();
         UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 
     // A small square button with a pencil drawn on it, at the right of the name
+    private void OpenCareer()
+    {
+        LifetimeStats life = myProfile.stats;
+        MenuDialog dialog = MenuDialog.Open("PLAYER CAREER", "", "DONE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+        Text identity = UITheme.NewLabel(dialog.Content, myProfile.username + "  /  LEVEL " + myProfile.level,
+            UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 34f);
+        identity.supportRichText = false;
+        UITheme.NewLabel(dialog.Content, $"{myProfile.xp:N0} / {ProfileData.XpToNextLevel(myProfile.level):N0} XP",
+            UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleCenter);
+        Image track = UITheme.NewImage("Career XP", dialog.Content, UITheme.Track, 3f);
+        UITheme.Size(track, 8f);
+        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
+        UITheme.Stretch(fill.rectTransform);
+        fill.rectTransform.anchorMax = new Vector2(MenuRules.XpProgress(myProfile.xp, myProfile.level), 1f);
+        Text stats = UITheme.NewLabel(dialog.Content, $"MATCHES {life.matches}    WIN RATE {life.WinRate}    K/D {life.KillDeathRatio}    PLAYED {life.TimePlayed}",
+            UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
+        stats.resizeTextForBestFit = true;
+        stats.resizeTextMinSize = 12;
+        stats.resizeTextMaxSize = UITheme.MenuLabelSize;
+        UITheme.NewLabel(dialog.Content, "LEVEL REWARD TRACK", UITheme.MenuLabelSize, UITheme.Reward);
+        RectTransform rewards = UITheme.NewRect("Reward Track", dialog.Content);
+        UITheme.Size(rewards, 300f);
+        ScrollRect scroll = UITheme.NewScroll(rewards, out RectTransform rows, UITheme.Space1, true);
+        int finalLevel = Hats.UnlockLevel(Hats.GoldenCap);
+        int[] hats = Hats.DisplayOrder();
+        int currentRow = 0, rowIndex = 0;
+        for (int level = 0; level <= finalLevel; level++)
+        {
+            var names = new List<string>();
+            foreach (int hat in hats)
+                if (Hats.UnlockLevel(hat) == level) names.Add(Hats.Name(hat));
+            for (int face = 0; face < Faces.Count; face++)
+                if (Faces.UnlockLevel(face) == level) names.Add(Faces.Name(face));
+            if (names.Count == 0) continue;
+            bool earned = level <= myProfile.level;
+            bool next = level == myProfile.level + 1;
+            if (earned) currentRow = rowIndex;
+            rowIndex++;
+            Image reward = UITheme.NewImage("Level " + level, rows, next ? UITheme.Track : UITheme.Surface, UITheme.ControlRadius);
+            UITheme.Size(reward, 44f);
+            Text levelText = UITheme.TextBand(reward.transform, "Level", "LVL " + level, UITheme.MenuLabelSize,
+                level == finalLevel ? UITheme.Reward : earned ? UITheme.Success : UITheme.MutedText, 12f, 0f, 0f, 44f);
+            levelText.raycastTarget = false;
+            Text items = UITheme.TextBand(reward.transform, "Reward", string.Join(" · ", names), UITheme.MenuLabelSize,
+                level == finalLevel ? UITheme.Reward : UITheme.TextColor, 86f, 100f, 0f, 44f);
+            items.resizeTextForBestFit = true;
+            items.resizeTextMinSize = 10;
+            items.resizeTextMaxSize = UITheme.MenuLabelSize;
+            UITheme.TextBand(reward.transform, "Status", earned ? "EARNED" : next ? "NEXT" : "LOCKED", UITheme.MenuCaptionSize,
+                earned ? UITheme.Success : next ? UITheme.Reward : UITheme.MutedText, 0f, 12f, 0f, 44f, TextAnchor.MiddleRight);
+        }
+        Canvas.ForceUpdateCanvases();
+        float overflow = rows.rect.height - scroll.viewport.rect.height;
+        if (overflow > 0f) scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((currentRow - 2) * 48f / overflow);
+        UITheme.NewLabel(dialog.Content, "GOLDEN CAP  /  LEVEL " + finalLevel, UITheme.MenuLabelSize, UITheme.Reward);
+    }
+
     private static Button PencilButton(RectTransform parent)
     {
         Image background = UITheme.NewImage("Edit Name", parent, Color.white, 8f);

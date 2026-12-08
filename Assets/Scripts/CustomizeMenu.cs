@@ -39,6 +39,8 @@ public class CustomizeMenu : MenuPanel
         public Image tag;
         // A hat's or face's picture (CosmeticIcons), filled in a frame at a time after the panel opens
         public Image icon;
+        public Image rarityRail;
+        public Text detail;
     }
     private readonly List<Card> hatCards = new List<Card>();
     private readonly List<Card> faceCards = new List<Card>();
@@ -81,9 +83,14 @@ public class CustomizeMenu : MenuPanel
     private const float PanelWidth = 680f;
     private const float PanelHeight = 860f;
     private const float Margin = 32f;
-    private const float CardHeight = 150f;
+    private const float CardHeight = 196f;
     // The hat or face picture at the top of a card
-    private const float IconHeight = 64f;
+    private const float IconHeight = 82f;
+    private Button filterButton, inspectButton;
+    private bool closeup;
+    private int cosmeticFilter;
+    private readonly List<GridLayoutGroup> cosmeticGrids = new List<GridLayoutGroup>();
+    private readonly Text[] emptyFilters = new Text[2];
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
     private const float MainMenuMargin = 80f;
@@ -135,8 +142,11 @@ public class CustomizeMenu : MenuPanel
         if (mainButtons != null) mainButtons.SetActive(false);
         panel.SetActive(true);
         if (inMainMenu) MenuScenery.Turnable = true;
+        closeup = false;
+        RefreshInspection();
         if (turnHint != null) turnHint.gameObject.SetActive(true);
         if (previewLabel != null) previewLabel.gameObject.SetActive(true);
+        if (inspectButton != null) inspectButton.gameObject.SetActive(true);
         // Looking at the cosmetics: the ones unlocked since last time are marked NEW this time, and
         // the Customize tab's NEW badge goes
         seenLevel = GameSettings.HatsSeenLevel;
@@ -188,6 +198,9 @@ public class CustomizeMenu : MenuPanel
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
+        closeup = false;
+        RefreshInspection();
+        if (inspectButton != null) inspectButton.gameObject.SetActive(false);
         if (turnHint != null) turnHint.gameObject.SetActive(false);
         if (previewLabel != null) previewLabel.gameObject.SetActive(false);
         if (reactionButton != null)
@@ -232,6 +245,14 @@ public class CustomizeMenu : MenuPanel
         float parentScale = anchor.lossyScale.y;
         if (parentScale <= 0f) return;
         Rect safe = Screen.safeArea;
+        int columns = UITheme.IsPhone || MenuRules.IsCompact(safe.width, safe.height) ? 2 : 3;
+        foreach (GridLayoutGroup grid in cosmeticGrids)
+        {
+            if (grid.constraintCount == columns) continue;
+            grid.constraintCount = columns;
+            float gridWidth = PanelWidth - Margin * 2f - 18f;
+            grid.cellSize = new Vector2((gridWidth - (columns - 1) * UITheme.Space2) / columns, CardHeight);
+        }
         if (inMainMenu)
         {
             float margin = (UITheme.IsPhone ? MenuRules.MobileSideMargin : MainMenuMargin) * parentScale;
@@ -266,11 +287,13 @@ public class CustomizeMenu : MenuPanel
         float width = Mathf.Max(1f, (right - left) / unit);
         float fit = Mathf.Clamp(width / 420f, 0.01f, 1f);
         foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
-            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null,
+            inspectButton != null ? (RectTransform)inspectButton.transform : null })
         {
             if (label == null) continue;
             float offset = label == (previewLabel != null ? previewLabel.rectTransform : null) ? 92f
-                : label == (turnHint != null ? turnHint.rectTransform : null) ? 56f : 136f;
+                : label == (turnHint != null ? turnHint.rectTransform : null) ? 56f
+                : label == (inspectButton != null ? (RectTransform)inspectButton.transform : null) ? 12f : 136f;
             label.localScale = new Vector3(fit, fit, 1f);
             if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2((left + right) * 0.5f, safe.yMin + offset * unit * fit), null, out Vector3 position))
@@ -288,7 +311,8 @@ public class CustomizeMenu : MenuPanel
         float right = safe.xMax - 20f * unit;
         float bottom = safe.yMin + 56f * unit;
         foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
-            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null,
+            inspectButton != null ? (RectTransform)inspectButton.transform : null })
             if (label != null && label.gameObject.activeInHierarchy)
                 bottom = Mathf.Max(bottom, Launcher.ScreenBounds(label).yMax + 16f * unit);
         region = Rect.MinMaxRect(left, bottom, right, safe.yMax - MenuRules.MobileTopClearance * unit);
@@ -350,12 +374,31 @@ public class CustomizeMenu : MenuPanel
         RectTransform area = UITheme.NewRect("Pages", rect);
         UITheme.Stretch(area);
         area.offsetMin = new Vector2(Margin, 138f);
-        area.offsetMax = new Vector2(-Margin, -144f);
+        area.offsetMax = new Vector2(-Margin, -190f);
+        filterButton = UITheme.NewButton(rect, "SHOW: ALL", UITheme.ButtonStyle.Secondary, () =>
+        {
+            string[] options = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
+            OptionPicker.Open(filterButton, options, cosmeticFilter, i =>
+            {
+                cosmeticFilter = i;
+                Refresh();
+                ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+                if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
+            });
+        }, UITheme.MenuLabelSize, 40f);
+        UITheme.Row((RectTransform)filterButton.transform, 140f, 40f);
+        ((RectTransform)filterButton.transform).offsetMin = new Vector2(Margin, ((RectTransform)filterButton.transform).offsetMin.y);
+        ((RectTransform)filterButton.transform).offsetMax = new Vector2(-Margin, ((RectTransform)filterButton.transform).offsetMax.y);
 
         RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
         foreach (int i in Hats.DisplayOrder()) AddHatCard(hats, i);
         RectTransform faces = NewGrid(NewPage(area, "Faces"), 3, CardHeight);
         foreach (int i in Faces.DisplayOrder()) AddFaceCard(faces, i);
+        cosmeticGrids.Add(hats.GetComponent<GridLayoutGroup>());
+        cosmeticGrids.Add(faces.GetComponent<GridLayoutGroup>());
+        emptyFilters[HatsTab] = UITheme.NewLabel(hats.parent, "No caps match this filter.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 64f);
+        emptyFilters[FacesTab] = UITheme.NewLabel(faces.parent, "No faces match this filter.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 64f);
+        foreach (Text empty in emptyFilters) empty.gameObject.SetActive(false);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
         Weapon weapon = PlayerWeapon();
         if (weapon != null)
@@ -385,10 +428,18 @@ public class CustomizeMenu : MenuPanel
             turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
             // Above the label, under the model
-            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else PreviewReaction(previewedReaction + 1); }, UITheme.MenuLabelSize, 40f);
+            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else OptionPicker.Open(reactionButton, ReactionNames, previewedReaction, PreviewReaction); }, UITheme.MenuLabelSize, 40f);
             UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
             ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
             reactionButton.gameObject.SetActive(false);
+            inspectButton = UITheme.NewButton(anchor, "INSPECT", UITheme.ButtonStyle.Secondary, () =>
+            {
+                closeup = !closeup;
+                RefreshInspection();
+            }, UITheme.MenuLabelSize, 36f);
+            UITheme.Place((RectTransform)inspectButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 12f), new Vector2(260f, 36f));
+            ((RectTransform)inspectButton.transform).pivot = new Vector2(0.5f, 0f);
+            inspectButton.gameObject.SetActive(false);
         }
         ShowTab(currentTab);
     }
@@ -405,7 +456,7 @@ public class CustomizeMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, area);
         UITheme.Stretch(page);
         pages.Add(page.gameObject);
-        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
         // Room round the cards for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 2, 2, 8);
         return content;
@@ -415,7 +466,7 @@ public class CustomizeMenu : MenuPanel
     {
         RectTransform grid = UITheme.NewRect("Grid", content);
         GridLayoutGroup g = grid.gameObject.AddComponent<GridLayoutGroup>();
-        float width = PanelWidth - Margin * 2f - 4f;
+        float width = PanelWidth - Margin * 2f - 18f;
         g.cellSize = new Vector2((width - (columns - 1) * UITheme.Space2) / columns, cellHeight);
         g.spacing = new Vector2(UITheme.Space2, UITheme.Space2);
         g.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
@@ -449,6 +500,18 @@ public class CustomizeMenu : MenuPanel
             card.title.horizontalOverflow = HorizontalWrapMode.Wrap;
             card.title.verticalOverflow = VerticalWrapMode.Truncate;
             card.description.gameObject.SetActive(false);
+            card.title.resizeTextForBestFit = true;
+            card.title.resizeTextMinSize = 13;
+            card.title.resizeTextMaxSize = UITheme.MenuBodySize;
+            card.detail = UITheme.TextBand(card.button.transform, "Rarity", "", UITheme.MenuCaptionSize,
+                UITheme.MutedText, UITheme.Space2, UITheme.Space2, IconHeight + 54f, 18f, TextAnchor.MiddleCenter);
+            card.rarityRail = UITheme.NewImage("Rarity Rail", card.button.transform, UITheme.MutedText, 0f);
+            RectTransform rail = card.rarityRail.rectTransform;
+            rail.anchorMin = new Vector2(0f, 0f);
+            rail.anchorMax = new Vector2(1f, 0f);
+            rail.offsetMin = new Vector2(12f, 0f);
+            rail.offsetMax = new Vector2(-12f, 3f);
+            card.rarityRail.raycastTarget = false;
         }
         list.Add(card);
         return card;
@@ -504,13 +567,14 @@ public class CustomizeMenu : MenuPanel
     {
         previewedReaction = (i % Reactions.Length + Reactions.Length) % Reactions.Length;
         Launcher.PreviewReaction(Reactions[previewedReaction]);
-        if (reactionButton != null) UITheme.SetLabel(reactionButton, UITheme.Option("REACTION", ReactionNames[previewedReaction]) + "  \u203A");
+        if (reactionButton != null) UITheme.SetLabel(reactionButton, UITheme.Option("REACTION", ReactionNames[previewedReaction]) + "  \u25BE");
     }
 
     private void ShowTab(int index)
     {
         if (pages.Count == 0) return;
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
+        RefreshInspection();
         if (currentTab != WeaponTab && previewedWeapon >= 0)
         {
             previewedWeapon = -1;
@@ -531,14 +595,23 @@ public class CustomizeMenu : MenuPanel
     }
 
     // With a controller: start on what's equipped in the open tab
+    private void RefreshInspection()
+    {
+        if (!inMainMenu) return;
+        MenuScenery.InspectionPart = closeup ? currentTab + 1 : 0;
+        if (inspectButton != null) UITheme.SetLabel(inspectButton, closeup ? "FULL DRONE" :
+            currentTab == HatsTab ? "INSPECT CAP" : currentTab == FacesTab ? "INSPECT FACE" : "INSPECT WEAPON");
+    }
+
     private void FocusEquipped()
     {
         List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : gunCards;
         int equipped = currentTab == HatsTab ? GameSettings.Hat : currentTab == FacesTab ? GameSettings.Face : StartingSlot();
-        Selectable focus = cards.Count > 0 ? cards[0].button : null;
+        Selectable focus = filterButton != null && filterButton.gameObject.activeInHierarchy ? filterButton : null;
         foreach (Card card in cards)
         {
-            if (card.index == equipped) focus = card.button;
+            if (!card.button.gameObject.activeInHierarchy || !card.button.interactable) continue;
+            if (focus == null || focus == filterButton || card.index == equipped) focus = card.button;
         }
         MenuNavigation.Focus(focus);
     }
@@ -644,6 +717,12 @@ public class CustomizeMenu : MenuPanel
 
         int level = Launcher.myProfile.level;
         levelText.text = "LEVEL " + level;
+        if (filterButton != null)
+        {
+            filterButton.gameObject.SetActive(currentTab != WeaponTab);
+            string[] filterNames = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
+            UITheme.SetLabel(filterButton, "SHOW: " + filterNames[cosmeticFilter] + "  \u25BE");
+        }
         hatsNew.gameObject.SetActive(AnyNewHat(level));
         facesNew.gameObject.SetActive(AnyNewFace(level));
 
@@ -716,6 +795,13 @@ public class CustomizeMenu : MenuPanel
                     : "PLAYER PREVIEW";
             }
         }
+        for (int tab = 0; tab < emptyFilters.Length; tab++)
+        {
+            if (emptyFilters[tab] == null) continue;
+            List<Card> list = tab == HatsTab ? hatCards : faceCards;
+            bool any = list.Exists(card => card.button.gameObject.activeSelf);
+            emptyFilters[tab].gameObject.SetActive(!any);
+        }
     }
 
     // A card's state: equipped (cyan frame), previewing (grey frame), NEW (gold tag), locked (dimmed,
@@ -727,6 +813,19 @@ public class CustomizeMenu : MenuPanel
         card.button.interactable = unlocked || inMainMenu;
         Color rarity = UITheme.CosmeticRarityColor(unlockLevel);
         card.title.color = state == MenuRules.CardState.Locked && !previewingThis ? UITheme.MutedText : UITheme.TextColor;
+        if (card.icon != null)
+        {
+            bool visible = cosmeticFilter == 0 || (cosmeticFilter == 1 && unlocked) || (cosmeticFilter == 2 && !unlocked) ||
+                (cosmeticFilter == 3 && unlocked && isNew) || (cosmeticFilter == 4 && unlockLevel == Hats.Exclusive) ||
+                (cosmeticFilter == 5 && (int)MenuRules.Rarity(unlockLevel) >= (int)MenuRules.CosmeticTier.Rare);
+            card.button.gameObject.SetActive(visible);
+            if (card.rarityRail != null) card.rarityRail.color = new Color(rarity.r, rarity.g, rarity.b, unlocked ? 0.85f : 0.4f);
+            if (card.detail != null)
+            {
+                card.detail.text = MenuRules.RarityName(unlockLevel) + (!unlocked && unlockLevel != Hats.Exclusive ? " / LVL " + unlockLevel : "");
+                card.detail.color = rarity;
+            }
+        }
         // A locked one's picture is dimmed and greyed, like its grey preview on the drone
         if (card.icon != null) card.icon.color = state == MenuRules.CardState.Locked ? new Color(0.78f, 0.80f, 0.84f, previewingThis ? 0.90f : 0.68f) : Color.white;
         UITheme.SetSelected(card.button, equipped || previewingThis, UITheme.Accent);
@@ -757,7 +856,7 @@ public class CustomizeMenu : MenuPanel
         }
         else
         {
-            label = card.icon != null ? MenuRules.RarityName(unlockLevel) : null;
+            label = card.icon != null ? "OWNED" : null;
             fill = UITheme.Track;
             ink = rarity;
             card.description.text = "Ready to equip";

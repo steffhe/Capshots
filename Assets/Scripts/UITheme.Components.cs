@@ -181,7 +181,7 @@ public static partial class UITheme
 
     // A vertically scrolling area filling 'parent'; its content stacks children (Stack). Clipped
     // with a RectMask2D (no stencil). Controller selection scrolls it (MenuNavigation.ScrollIntoView).
-    public static ScrollRect NewScroll(Transform parent, out RectTransform content, float spacing = Space3)
+    public static ScrollRect NewScroll(Transform parent, out RectTransform content, float spacing = Space3, bool showScrollbar = false)
     {
         RectTransform viewport = NewRect("Scroll", parent);
         Stretch(viewport);
@@ -208,6 +208,30 @@ public static partial class UITheme
         scroll.scrollSensitivity = 40f;
         scroll.inertia = true;
         scroll.decelerationRate = 0.08f;
+        if (showScrollbar)
+        {
+            viewport.offsetMax = new Vector2(-14f, 0f);
+            Image rail = NewImage("Scrollbar", parent, Track, 4f);
+            RectTransform rr = rail.rectTransform;
+            rr.anchorMin = new Vector2(1f, 0f);
+            rr.anchorMax = Vector2.one;
+            rr.offsetMin = new Vector2(-8f, 3f);
+            rr.offsetMax = new Vector2(0f, -3f);
+            rail.raycastTarget = true;
+            RectTransform slide = NewRect("Slide", rr);
+            Stretch(slide);
+            Image handle = NewImage("Handle", slide, MutedText, 4f);
+            Stretch(handle.rectTransform);
+            handle.raycastTarget = true;
+            Scrollbar bar = rail.gameObject.AddComponent<Scrollbar>();
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.handleRect = handle.rectTransform;
+            bar.targetGraphic = handle;
+            bar.size = 1f;
+            bar.value = 1f;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
         return scroll;
     }
 
@@ -332,6 +356,59 @@ public static partial class UITheme
             Place(mark.rectTransform, new Vector2(1f, 0.5f), new Vector2(-14f, 2f), new Vector2(28f, 40f));
         }
         return button;
+    }
+
+    // Procedural pictograms keep menu artwork consistent without external textures.
+    public static void AddCardIcon(Button card, string kind, Color ink)
+    {
+        RectTransform root = NewRect("Pictogram", card.transform);
+        Place(root, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(32f, 32f));
+        void Bar(float x, float y, float w, float h, float angle = 0f)
+        {
+            Image bar = NewImage("Stroke", root, ink, 1f);
+            Place(bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, y), new Vector2(w, h));
+            bar.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+            bar.raycastTarget = false;
+        }
+        void Dot(float x, float y, float size)
+        {
+            Image dot = NewImage("Dot", root, ink, 0f);
+            dot.sprite = Rounded;
+            dot.type = Image.Type.Simple;
+            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(x, y), Vector2.one * size);
+            dot.raycastTarget = false;
+        }
+        void Cap(float x, float y)
+        {
+            Bar(x - 2f, y + 3f, 15f, 8f);
+            Bar(x + 3f, y - 2f, 23f, 3f);
+        }
+        switch (kind)
+        {
+            case "play": Bar(0f, 5f, 19f, 3f, -32f); Bar(0f, -5f, 19f, 3f, 32f); Bar(-8f, 0f, 3f, 20f); break;
+            case "create": Bar(0f, 0f, 23f, 3f); Bar(0f, 0f, 3f, 23f); break;
+            case "join": Bar(-4f, 0f, 20f, 3f); Bar(3f, 5f, 13f, 3f, -45f); Bar(3f, -5f, 13f, 3f, 45f); Bar(12f, 0f, 3f, 25f); break;
+            case "team": Dot(-8f, 5f, 9f); Dot(8f, 5f, 9f); Bar(-8f, -5f, 12f, 6f); Bar(8f, -5f, 12f, 6f); break;
+            case "cap": Cap(0f, 0f); break;
+            case "teamcap": Cap(-4f, 6f); Cap(3f, -6f); break;
+            case "gold": Cap(0f, -4f); Bar(10f, 10f, 10f, 2f); Bar(10f, 10f, 2f, 10f); break;
+            case "heist": Cap(-3f, 5f); Bar(0f, -8f, 23f, 2f); Bar(8f, -5f, 8f, 2f, -45f); Bar(8f, -11f, 8f, 2f, 45f); break;
+            case "domination": Dot(0f, 9f, 8f); Dot(-9f, -7f, 8f); Dot(9f, -7f, 8f); break;
+            case "gun": Bar(-3f, -8f, 12f, 3f); Bar(0f, 0f, 20f, 3f); Bar(3f, 8f, 26f, 3f); break;
+            case "practice": Dot(0f, 0f, 11f); Bar(0f, -11f, 22f, 3f); Bar(-11f, -5f, 3f, 12f); Bar(11f, -5f, 3f, 12f); break;
+            default: Dot(0f, 0f, 5f); Bar(0f, 11f, 2f, 8f); Bar(0f, -11f, 2f, 8f); Bar(11f, 0f, 8f, 2f); Bar(-11f, 0f, 8f, 2f); break;
+        }
+        foreach (string name in new[] { "Title", "Description" })
+        {
+            Transform child = card.transform.Find(name);
+            if (child == null) continue;
+            RectTransform rect = (RectTransform)child;
+            rect.offsetMin = new Vector2(58f, rect.offsetMin.y);
+            Text label = child.GetComponent<Text>();
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = Mathf.Max(11, label.fontSize - 3);
+            label.resizeTextMaxSize = label.fontSize;
+        }
     }
 
     public static void SetCardText(Button card, string title, string description = null)

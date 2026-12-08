@@ -35,6 +35,9 @@ public class MenuScenery : MonoBehaviour
     // Eased camera correction that keeps the drone inside the free screen region (LateUpdate)
     private Vector3 fitOffset;
     private bool fitReady;
+    private float fittedOrthoSize;
+    // 0 = full drone, 1 = cap, 2 = visor, 3 = weapon. Local inspection only.
+    internal static int InspectionPart { get; set; }
     private Vector2 lean;
 
     private Transform model;
@@ -293,7 +296,7 @@ public class MenuScenery : MonoBehaviour
         }
         lean = Vector2.Lerp(lean, mouse, 1f - Mathf.Exp(-dt * 2.5f));
         // Reduced motion: a still camera (no drift, lean or settle); the model still turns in Customize
-        inspectBlend = Mathf.MoveTowards(inspectBlend, Turnable && CosmeticTabSelected ? 1f : 0f, dt * 2.5f);
+        inspectBlend = Mathf.MoveTowards(inspectBlend, Turnable && (CosmeticTabSelected || InspectionPart != 0) ? 1f : 0f, dt * 2.5f);
         float motion = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, inspectBlend);
 
         // Ease in from a little further back as the menu opens
@@ -333,7 +336,14 @@ public class MenuScenery : MonoBehaviour
         Vector3 wanted = FitCorrection(out bool fitted);
         cam.position = start;
         if (!fitted) wanted = Vector3.zero;
-        fitOffset = fitReady ? Vector3.Lerp(fitOffset, wanted, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4f)) : wanted;
+        float blend = GameSettings.ReducedMotion ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4f);
+        fitOffset = fitReady ? Vector3.Lerp(fitOffset, wanted, blend) : wanted;
+        if (menuCamera.orthographic)
+        {
+            float desired = fitted ? menuCamera.orthographicSize : authoredOrthoSize;
+            fittedOrthoSize = fitReady ? Mathf.Lerp(fittedOrthoSize, desired, blend) : desired;
+            menuCamera.orthographicSize = fittedOrthoSize;
+        }
         fitReady = true;
         cam.position = start + fitOffset;
     }
@@ -346,6 +356,9 @@ public class MenuScenery : MonoBehaviour
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
+        Bounds focus = default;
+        bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, InspectionPart);
+        if (inspect) local = focus;
         // Turned round in Customize (or turning back): framed by the volume it sweeps as it turns, seen
         // as if it weren't turned, so the camera holds still at every angle instead of chasing the outline
         bool turned = Turnable || turnYaw != 0f;
@@ -356,7 +369,18 @@ public class MenuScenery : MonoBehaviour
         // Never zoom in past the animated pose, nor back past half as far again (on a cramped screen the
         // menus may then overlap the drone a little, rather than it shrinking to a speck); pull back
         // and pan parallel to the image plane
-        float maxPull = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z * MaxPullBack, pulled = 0f;
+        float depthAtStart = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
+        float maxPull = depthAtStart * MaxPullBack, pulled = 0f;
+        if (inspect && ProjectBounds(local, out Rect initial, out _))
+        {
+            float occupancy = Mathf.Max(initial.width / region.width, initial.height / region.height);
+            if (occupancy < 0.82f)
+            {
+                float factor = Mathf.Clamp(occupancy / 0.82f, 0.68f, 1f);
+                if (menuCamera.orthographic) menuCamera.orthographicSize *= factor;
+                else cam.position += cam.forward * Mathf.Max(0f, depthAtStart * (1f - factor));
+            }
+        }
         for (int pass = 0; pass < 3; pass++)
         {
             if (!ProjectBounds(local, out Rect projected, out float farDepth)) return Vector3.zero;
@@ -377,6 +401,7 @@ public class MenuScenery : MonoBehaviour
             Vector2 target = new Vector2(
                 projected.width <= region.width ? Mathf.Clamp(projected.center.x, region.xMin + half.x, region.xMax - half.x) : region.center.x,
                 projected.height <= region.height ? Mathf.Clamp(projected.center.y, region.yMin + half.y, region.yMax - half.y) : region.center.y);
+            if (inspect) target = region.center;
             Vector2 delta = target - projected.center;
             if (delta.sqrMagnitude < 0.25f && ratio <= 1f) break;
             float depth = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
@@ -390,7 +415,7 @@ public class MenuScenery : MonoBehaviour
     }
 
     // The drone's framing volume in the model's own space
-    private bool MeasureModel(out Bounds local)
+    private bool MeasureModel(out Bounds local, int part = 0)
     {
         local = default;
         bool found = false;
@@ -406,6 +431,14 @@ public class MenuScenery : MonoBehaviour
             Bounds b = renderer.localBounds;
             Matrix4x4 toModel = model.worldToLocalMatrix * renderer.localToWorldMatrix;
             bool gun = gunHolder != null && renderer.transform.IsChildOf(gunHolder);
+            if (part == 3 && !gun) continue;
+            if (part == 1 || part == 2)
+            {
+                bool head = false;
+                for (Transform t = renderer.transform; t != null && t != model; t = t.parent)
+                    if (t.CompareTag("Head")) { head = true; break; }
+                if (!head || (part == 2 && renderer.transform.name != "Face")) continue;
+            }
             for (int i = 0; i < 8; i++)
             {
                 Vector3 corner = b.center + Vector3.Scale(b.extents,
@@ -427,6 +460,7 @@ public class MenuScenery : MonoBehaviour
             if (!found) { local = sphere; found = true; }
             else local.Encapsulate(sphere);
         }
+        if (found && part != 0) local.Expand(local.size * 0.14f);
         return found;
     }
 
@@ -527,6 +561,7 @@ public class MenuScenery : MonoBehaviour
     {
         Turnable = false;
         CosmeticTabSelected = false;
+        InspectionPart = 0;
         GameSettings.StartingGunChanged -= HoldStartingGun;
         if (volume != null)
         {

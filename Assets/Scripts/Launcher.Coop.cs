@@ -23,6 +23,7 @@ public partial class Launcher
         ? "Restore power, defeat Patient Zero and extract with your squad."
         : "Survive waves together. Upgrade between waves and face a boss every fifth wave.";
 
+    internal bool IsOutbreakMenu => tabCoop != null && tabCoop.activeInHierarchy;
     private bool browsingCoop;
     private CoopDifficulty selectedCoopDifficulty;
     private bool selectedCoopEndless;
@@ -89,6 +90,8 @@ public partial class Launcher
 
         Text title = UITheme.NewText("Title", coopPanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         title.text = "CO-OP / OUTBREAK";
+        UITheme.SetFont(title, UITheme.FontRole.Display);
+        title.color = UITheme.Warning;
         UITheme.Size(title, 44f);
         Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft);
         blurb.text = "1–4 players  ·  Fight the infected together  ·  In development";
@@ -99,7 +102,7 @@ public partial class Launcher
         UITheme.Size(coopRecordsText, 44f);
 
         int runStart = coopPanel.childCount;
-        CoopCaption("MAP");
+        CoopCaption("OPERATION / SURVIVAL");
         // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
         Image previewFrame = UITheme.NewImage("Map Preview", coopPanel, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Size(previewFrame, UITheme.IsPhone ? 136f : CoopPreviewHeight);
@@ -114,12 +117,17 @@ public partial class Launcher
         UITheme.Size(coopMapSummary, 54f);
 
         string[] mapNames = new string[coopMaps.GetLength(0)];
-        for (int i = 0; i < mapNames.Length; i++) mapNames[i] = $"{coopMaps[i, 1].ToUpperInvariant()}  ·  {CoopMapKind(i)}";
+        Sprite[] artwork = new Sprite[mapNames.Length];
+        for (int i = 0; i < mapNames.Length; i++)
+        {
+            mapNames[i] = $"{coopMaps[i, 1].ToUpperInvariant()}  ·  {CoopMapKind(i)}";
+            artwork[i] = UITheme.MapThumbnail(SceneUtility.GetBuildIndexByScenePath(coopMaps[i, 0]));
+        }
         coopMapButton = CoopSelector(() => OptionPicker.Open(coopMapButton, mapNames, selectedCoopMap, i =>
         {
             selectedCoopMap = i;
             RefreshCoopTab();
-        }));
+        }, artwork: artwork));
         CoopCaption("RUN SETTINGS");
         CoopDifficulty[] difficulties = InfectedRules.DifficultyOrder;
         string[] difficultyNames = System.Array.ConvertAll(difficulties, d => d.ToString().ToUpperInvariant());
@@ -371,8 +379,18 @@ public partial class Launcher
 
     private static void JournalUnlock(Transform parent, string title, bool unlocked, string requirement)
     {
-        JournalLabel(parent, (unlocked ? "UNLOCKED  /  " : "LOCKED  /  ") + title.ToUpperInvariant()
-            + "\n" + requirement, 18, unlocked ? UITheme.AccentText : UITheme.MutedText, 62f, TextAnchor.MiddleLeft);
+        Image card = UITheme.NewImage("Reward", parent, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Size(card, 68f);
+        UITheme.TextBand(card.transform, "Name", title.ToUpperInvariant(), UITheme.MenuBodySize,
+            unlocked ? UITheme.Reward : UITheme.MutedText, 12f, 110f, 6f, 26f);
+        Text detail = UITheme.TextBand(card.transform, "Requirement", requirement, UITheme.MenuCaptionSize,
+            UITheme.MutedText, 12f, 12f, 32f, 28f);
+        detail.resizeTextForBestFit = true;
+        detail.resizeTextMinSize = 10;
+        detail.resizeTextMaxSize = UITheme.MenuCaptionSize;
+        UITheme.NewTag(card.transform, unlocked ? "UNLOCKED" : "LOCKED",
+            unlocked ? UITheme.Success : UITheme.Track, unlocked ? UITheme.AccentInk : UITheme.MutedText,
+            new Vector2(1f, 1f), new Vector2(-10f, -8f));
     }
 
     private void CoopCaption(string caption)

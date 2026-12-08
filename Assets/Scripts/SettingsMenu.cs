@@ -41,6 +41,10 @@ public class SettingsMenu : MenuPanel
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
+    private RectTransform hudSample;
+    private Image hudSampleHealth, hudSampleWeapon;
+    private RectTransform touchPreview;
+    private readonly List<Image> touchPreviewControls = new List<Image>();
     private readonly Image[] previewTicks = new Image[4];
 
     private class BindingRow
@@ -244,7 +248,7 @@ public class SettingsMenu : MenuPanel
 
     #region Tabs
 
-    private static readonly string[] TabNames = { "GAME", "AUDIO & VIDEO", "HUD", "CONTROLS" };
+    private static readonly string[] TabNames = { "GAME", "AUDIO", "VIDEO", "CROSSHAIR", "HUD", "CONTROLS", "TOUCH" };
     private readonly List<GameObject> tabPages = new List<GameObject>();
     private UITheme.Tabs tabs;
     private Text pageTitle;
@@ -281,13 +285,15 @@ public class SettingsMenu : MenuPanel
         Image background = panel.GetComponent<Image>();
         background.raycastTarget = true;
         UITheme.PanelChrome(background);
+        Color opaque = UITheme.Panel;
+        opaque.a = 1f;
+        background.color = opaque;
         // Fades in each time it opens
         UITheme.Reveal(panel);
 
         Text title = UITheme.TextBand(panelRect, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space5, 24f, 48f);
         UITheme.SetFont(title, UITheme.FontRole.Display);
-        Button close = UITheme.NewButton(panelRect, "CLOSE", UITheme.ButtonStyle.Ghost, CloseSettings, UITheme.MenuLabelSize, 44f);
-        UITheme.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(-UITheme.Space5, -26f), new Vector2(110f, 44f));
+        UITheme.TextBand(panelRect, "Save Hint", "CHANGES SAVE AUTOMATICALLY", UITheme.MenuCaptionSize, UITheme.MutedText, 260f, UITheme.Space5, 24f, 48f, TextAnchor.MiddleRight);
 
         // Categories are cards under the shared header, alongside the scrolling page.
         RectTransform s = UITheme.NewRect("Sidebar", panelRect);
@@ -317,9 +323,12 @@ public class SettingsMenu : MenuPanel
         pages.offsetMax = new Vector2(0f, -64f);
 
         BuildGameTab(NewTabPage(pages, "Game"));
-        BuildAudioVideoTab(NewTabPage(pages, "Audio Video"));
+        BuildAudioTab(NewTabPage(pages, "Audio"));
+        BuildVideoTab(NewTabPage(pages, "Video"));
+        BuildCrosshairTab(NewTabPage(pages, "Crosshair"));
         BuildHudTab(NewTabPage(pages, "Hud"));
         BuildControlsTab(NewTabPage(pages, "Controls"));
+        BuildTouchTab(NewTabPage(pages, "Touch"));
 
         BuildFooter();
 
@@ -333,7 +342,7 @@ public class SettingsMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, pages);
         UITheme.Stretch(page);
         tabPages.Add(page.gameObject);
-        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
         // Room on the right for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 8, 2, 16);
         return content;
@@ -441,7 +450,7 @@ public class SettingsMenu : MenuPanel
     }
 
     // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion
-    private void BuildAudioVideoTab(RectTransform page)
+    private void BuildAudioTab(RectTransform page)
     {
         Section(page, "AUDIO");
         volumeSlider = SliderSetting(page, "MASTER VOLUME", null, 0f, 1f, false, GameSettings.Volume, Percent, v => GameSettings.Volume = v);
@@ -449,6 +458,10 @@ public class SettingsMenu : MenuPanel
         // The menu's music and the end of a match's
         musicSlider = SliderSetting(page, "MUSIC", "Menu, match and Outbreak music", 0f, 1f, false, GameSettings.MusicVolume, Percent, v => GameSettings.MusicVolume = v);
 
+    }
+
+    private void BuildVideoTab(RectTransform page)
+    {
         Section(page, "VIDEO");
         qualityButton = SelectorSetting(page, "GRAPHICS QUALITY", null, () =>
         {
@@ -492,7 +505,7 @@ public class SettingsMenu : MenuPanel
     }
 
     // The crosshair: a preview of it, then its size, colour, the dot and the spread ticks
-    private void BuildHudTab(RectTransform page)
+    private void BuildCrosshairTab(RectTransform page)
     {
         Section(page, "CROSSHAIR PREVIEW");
         // Drawn at its real size across a light and a dark wall, since its colour has to read on both
@@ -534,16 +547,59 @@ public class SettingsMenu : MenuPanel
         crosshairThicknessSlider = SliderSetting(page, "THICKNESS", null, GameSettings.MinCrosshairThickness, GameSettings.MaxCrosshairThickness, true, GameSettings.CrosshairThickness, Whole, v => GameSettings.CrosshairThickness = Mathf.RoundToInt(v));
         crosshairOutlineButton = SwitchSetting(page, "OUTLINE", "A dark edge so it reads on bright walls", GameSettings.CrosshairOutline, v => GameSettings.CrosshairOutline = v);
 
-        Section(page, "HUD");
+    }
+
+    private void BuildHudTab(RectTransform page)
+    {
+        Section(page, "HUD PREVIEW");
+        Image hudPlate = UITheme.NewImage("HUD Preview", page, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Size(hudPlate, 150f);
+        hudSample = UITheme.NewRect("Sample", hudPlate.transform);
+        UITheme.Place(hudSample, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(390f, 82f));
+        hudSampleHealth = UITheme.NewImage("Health", hudSample, UITheme.Panel, UITheme.ControlRadius);
+        UITheme.Place(hudSampleHealth.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(184f, 72f));
+        UITheme.TextBand(hudSampleHealth.transform, "Health Label", "HEALTH   72 / 100", UITheme.MenuLabelSize, UITheme.TextColor, 12f, 12f, 8f, 26f);
+        Image health = UITheme.NewImage("Health Bar", hudSampleHealth.transform, UITheme.Track, 3f);
+        UITheme.Row(health.rectTransform, 44f, 8f);
+        health.rectTransform.offsetMin = new Vector2(12f, health.rectTransform.offsetMin.y);
+        health.rectTransform.offsetMax = new Vector2(-12f, health.rectTransform.offsetMax.y);
+        Image hp = UITheme.NewImage("HP", health.transform, UITheme.Success, 3f);
+        UITheme.Stretch(hp.rectTransform);
+        hp.rectTransform.anchorMax = new Vector2(0.72f, 1f);
+        hudSampleWeapon = UITheme.NewImage("Weapon", hudSample, UITheme.Panel, UITheme.ControlRadius);
+        UITheme.Place(hudSampleWeapon.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(184f, 72f));
+        UITheme.TextBand(hudSampleWeapon.transform, "Weapon Label", "PISTOL", UITheme.MenuLabelSize, UITheme.TextColor, 12f, 12f, 8f, 26f);
+        UITheme.TextBand(hudSampleWeapon.transform, "Energy", "ENERGY  80%", UITheme.MenuHeadingSize, UITheme.AccentText, 12f, 12f, 32f, 32f);
         hudScaleSlider = SliderSetting(page, "HUD SIZE", "The health and weapon panels", GameSettings.MinHudScale, GameSettings.MaxHudScale, false, GameSettings.HudScale, Percent, v => GameSettings.HudScale = Mathf.Round(v * 20f) / 20f);
         hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
         minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
-        if (UITheme.IsPhone || TouchControls.Enabled)
+    }
+
+    private void BuildTouchTab(RectTransform page)
+    {
+        Text hint = UITheme.NewLabel(page, "Applies when playing with on-screen touch controls.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+        hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Section(page, "TOUCH LAYOUT PREVIEW");
+        Image preview = UITheme.NewImage("Touch Layout", page, UITheme.Backdrop, UITheme.ControlRadius);
+        UITheme.Size(preview, 244f);
+        touchPreview = UITheme.NewRect("Screen", preview.transform);
+        UITheme.Place(touchPreview, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(384f, 216f));
+        Image screen = UITheme.NewImage("Screen Surface", touchPreview, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Stretch(screen.rectTransform);
+        foreach (string id in GameSettings.TouchLayoutControls)
         {
-            Section(page, "TOUCH CONTROLS");
-            touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
+            Image control = UITheme.NewImage(id, touchPreview, UITheme.Accent, 20f);
+            Text label = UITheme.NewText("Label", control.transform, 9, UITheme.AccentInk, TextAnchor.MiddleCenter);
+            label.text = id;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 6;
+            label.resizeTextMaxSize = 9;
+            touchPreviewControls.Add(control);
+        }
+        Section(page, "TOUCH CONTROLS");
+        touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
             touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
             touchControlSelector = SelectorSetting(page, "ADJUST CONTROL", null, () =>
             {
@@ -571,7 +627,6 @@ public class SettingsMenu : MenuPanel
                 RefreshTouchEditor();
             }, UITheme.MenuBodySize, 48f);
             RefreshTouchEditor();
-        }
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -579,6 +634,7 @@ public class SettingsMenu : MenuPanel
     {
         Text hint = UITheme.NewLabel(page, "SELECT A ROW, THEN PRESS THE NEW KEY OR BUTTON", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
         UITheme.SetFont(hint, UITheme.FontRole.Data);
+        UITheme.NewLabel(page, "SHARED marks duplicate bindings; some actions intentionally share a control.", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 30f);
 
         Section(page, "KEYBOARD & MOUSE");
         int[] moveParts = GameInput.MovePartIndices();
@@ -646,8 +702,17 @@ public class SettingsMenu : MenuPanel
     {
         foreach (BindingRow row in bindingRows)
         {
-            row.key.text = GameInput.BindingText(row.action, row.bindingIndex);
-            row.key.color = UITheme.AccentText;
+            string path = row.action.bindings[row.bindingIndex].effectivePath;
+            bool conflict = false;
+            if (!string.IsNullOrEmpty(path))
+                foreach (BindingRow other in bindingRows)
+                {
+                    if (other == row || other.gamepad != row.gamepad) continue;
+                    if (string.Equals(path, other.action.bindings[other.bindingIndex].effectivePath, StringComparison.OrdinalIgnoreCase))
+                    { conflict = true; break; }
+                }
+            row.key.text = GameInput.BindingText(row.action, row.bindingIndex) + (conflict ? "  /  SHARED" : "");
+            row.key.color = conflict ? UITheme.Warning : UITheme.AccentText;
         }
     }
 
@@ -705,6 +770,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetLabel(touchControlSelector, control);
         UITheme.SetSlider(touchHorizontal, offset.x, Whole);
         UITheme.SetSlider(touchVertical, offset.y, Whole);
+        RefreshTouchPreview();
     }
 
     private void RefreshLabels()
@@ -722,8 +788,46 @@ public class SettingsMenu : MenuPanel
     }
 
     // The crosshair preview, drawn as HudFeedback draws the real one (ticks at a resting spread)
+    private void RefreshTouchPreview()
+    {
+        if (touchPreview == null) return;
+        Rect safe = Screen.safeArea;
+        float aspect = safe.height > 0f ? Mathf.Clamp(safe.width / safe.height, 1.25f, 2.4f) : 16f / 9f;
+        float height = Mathf.Min(216f, 420f / aspect);
+        float width = height * aspect;
+        touchPreview.sizeDelta = new Vector2(width, height);
+        float unit = height / 1080f;
+        float density = HudRules.TouchDensity(width, height);
+        float size = density * GameSettings.TouchSize;
+        Rect area = new Rect(0f, 0f, width, height);
+        for (int i = 0; i < touchPreviewControls.Count; i++)
+        {
+            string id = GameSettings.TouchLayoutControls[i];
+            if (!TouchControls.EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius)) continue;
+            float scale = id == "STICK" ? Mathf.Max(0.7f, size) : size;
+            Vector2 offset = (home + GameSettings.TouchOffset(id)) * (id == "STICK" ? scale : density);
+            Vector2 center = HudRules.TouchCenter(area, anchor, offset, unit, radius * scale);
+            Image control = touchPreviewControls[i];
+            UITheme.Place(control.rectTransform, Vector2.zero, center, Vector2.one * radius * scale * unit * 2f);
+            control.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            control.rectTransform.anchoredPosition = center;
+            Color ink = i == touchControlIndex ? UITheme.Reward : UITheme.Accent;
+            ink.a = GameSettings.TouchOpacity;
+            control.color = ink;
+        }
+    }
+
     private void RefreshPreview()
     {
+        RefreshTouchPreview();
+        if (hudSample != null)
+        {
+            hudSample.localScale = Vector3.one * GameSettings.HudScale;
+            Color panelColor = UITheme.Panel;
+            panelColor.a = GameSettings.HudOpacity;
+            hudSampleHealth.color = panelColor;
+            hudSampleWeapon.color = panelColor;
+        }
         if (previewDot == null) return;
         Color colour = GameSettings.CrosshairColour;
         float size = GameSettings.CrosshairSize;
@@ -759,9 +863,12 @@ public class SettingsMenu : MenuPanel
             switch (tab)
             {
                 case 0: GameSettings.ResetGameTab(); break;
-                case 1: GameSettings.ResetAudioVideoTab(); break;
-                case 2: GameSettings.ResetHudTab(); break;
-                default: GameInput.ResetBindings(); break;
+                case 1: GameSettings.ResetAudioTab(); break;
+                case 2: GameSettings.ResetVideoTab(); break;
+                case 3: GameSettings.ResetCrosshairTab(); break;
+                case 4: GameSettings.ResetHudDisplayTab(); break;
+                case 5: GameInput.ResetBindings(); break;
+                case 6: GameSettings.ResetTouchTab(); break;
             }
             Resync();
             RefreshBindings();
