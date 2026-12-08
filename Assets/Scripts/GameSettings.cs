@@ -596,9 +596,20 @@ public static class GameSettings
 
     public static void ResetAudioVideoTab()
     {
+        ResetAudioTab();
+        ResetVideoTab();
+    }
+
+    public static void ResetAudioTab()
+    {
         Volume = 1f;
         EffectsVolume = 1f;
         MusicVolume = 0.7f;
+        PlayerPrefs.Save();
+    }
+
+    public static void ResetVideoTab()
+    {
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
         if (HasVSync) VSync = true;
         Colourblind = false;
@@ -610,6 +621,13 @@ public static class GameSettings
 
     public static void ResetHudTab()
     {
+        ResetCrosshairTab();
+        ResetHudDisplayTab();
+        ResetTouchTab();
+    }
+
+    public static void ResetCrosshairTab()
+    {
         SetInt(CrosshairColourKey, 0);
         SetInt(CrosshairDotKey, 1);
         SetInt(CrosshairTicksKey, 1);
@@ -618,16 +636,27 @@ public static class GameSettings
         SetFloat(CrosshairGapKey, 0f);
         SetInt(CrosshairThicknessKey, 2);
         SetInt(CrosshairOutlineKey, 1);
-        SetFloat(HudScaleKey, 1f);
+        PlayerPrefs.Save();
+        CrosshairChanged?.Invoke();
+    }
+
+    public static void ResetTouchTab()
+    {
         SetFloat("settings.touchSize", 1f);
         SetFloat("settings.touchOpacity", 1f);
         foreach (string control in TouchLayoutControls) SetTouchOffset(control, Vector2.zero);
+        PlayerPrefs.Save();
+        HudChanged?.Invoke();
+    }
+
+    public static void ResetHudDisplayTab()
+    {
+        SetFloat(HudScaleKey, 1f);
         SetFloat(HudOpacityKey, UITheme.HudPanelOpacity);
         SetInt(HudAnimationsKey, 1);
         SetInt(ShowKillFeedKey, 1);
         SetInt(ShowMinimapKey, 1);
         PlayerPrefs.Save();
-        CrosshairChanged?.Invoke();
         HudChanged?.Invoke();
     }
 

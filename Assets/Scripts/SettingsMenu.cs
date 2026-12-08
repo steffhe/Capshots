@@ -246,7 +246,7 @@ public class SettingsMenu : MenuPanel
 
     #region Tabs
 
-    private static readonly string[] TabNames = { "GAME", "AUDIO & VIDEO", "HUD", "CONTROLS" };
+    private static readonly string[] TabNames = { "GAME", "AUDIO", "VIDEO", "CROSSHAIR", "HUD", "CONTROLS", "TOUCH" };
     private readonly List<GameObject> tabPages = new List<GameObject>();
     private UITheme.Tabs tabs;
     private Text pageTitle;
@@ -321,9 +321,12 @@ public class SettingsMenu : MenuPanel
         pages.offsetMax = new Vector2(0f, -64f);
 
         BuildGameTab(NewTabPage(pages, "Game"));
-        BuildAudioVideoTab(NewTabPage(pages, "Audio Video"));
+        BuildAudioTab(NewTabPage(pages, "Audio"));
+        BuildVideoTab(NewTabPage(pages, "Video"));
+        BuildCrosshairTab(NewTabPage(pages, "Crosshair"));
         BuildHudTab(NewTabPage(pages, "Hud"));
         BuildControlsTab(NewTabPage(pages, "Controls"));
+        BuildTouchTab(NewTabPage(pages, "Touch"));
 
         BuildFooter();
 
@@ -445,7 +448,7 @@ public class SettingsMenu : MenuPanel
     }
 
     // The three volumes; graphics quality, frame rate (phones) and the FPS counter; colours and reduced motion
-    private void BuildAudioVideoTab(RectTransform page)
+    private void BuildAudioTab(RectTransform page)
     {
         Section(page, "AUDIO");
         volumeSlider = SliderSetting(page, "MASTER VOLUME", null, 0f, 1f, false, GameSettings.Volume, Percent, v => GameSettings.Volume = v);
@@ -453,6 +456,10 @@ public class SettingsMenu : MenuPanel
         // The menu's music and the end of a match's
         musicSlider = SliderSetting(page, "MUSIC", "Menu, match and Outbreak music", 0f, 1f, false, GameSettings.MusicVolume, Percent, v => GameSettings.MusicVolume = v);
 
+    }
+
+    private void BuildVideoTab(RectTransform page)
+    {
         Section(page, "VIDEO");
         qualityButton = SelectorSetting(page, "GRAPHICS QUALITY", null, () =>
         {
@@ -496,7 +503,7 @@ public class SettingsMenu : MenuPanel
     }
 
     // The crosshair: a preview of it, then its size, colour, the dot and the spread ticks
-    private void BuildHudTab(RectTransform page)
+    private void BuildCrosshairTab(RectTransform page)
     {
         Section(page, "CROSSHAIR PREVIEW");
         // Drawn at its real size across a light and a dark wall, since its colour has to read on both
@@ -538,7 +545,11 @@ public class SettingsMenu : MenuPanel
         crosshairThicknessSlider = SliderSetting(page, "THICKNESS", null, GameSettings.MinCrosshairThickness, GameSettings.MaxCrosshairThickness, true, GameSettings.CrosshairThickness, Whole, v => GameSettings.CrosshairThickness = Mathf.RoundToInt(v));
         crosshairOutlineButton = SwitchSetting(page, "OUTLINE", "A dark edge so it reads on bright walls", GameSettings.CrosshairOutline, v => GameSettings.CrosshairOutline = v);
 
-        Section(page, "HUD");
+    }
+
+    private void BuildHudTab(RectTransform page)
+    {
+        Section(page, "HUD PREVIEW");
         Image hudPlate = UITheme.NewImage("HUD Preview", page, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Size(hudPlate, 150f);
         hudSample = UITheme.NewRect("Sample", hudPlate.transform);
@@ -562,9 +573,13 @@ public class SettingsMenu : MenuPanel
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
         killFeedButton = SwitchSetting(page, "KILL FEED", null, GameSettings.ShowKillFeed, v => GameSettings.ShowKillFeed = v);
         minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
-        if (UITheme.IsPhone || TouchControls.Enabled)
-        {
-            Section(page, "TOUCH CONTROLS");
+    }
+
+    private void BuildTouchTab(RectTransform page)
+    {
+        Text hint = UITheme.NewLabel(page, "Applies when playing with on-screen touch controls.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+        hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Section(page, "TOUCH CONTROLS");
             touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
             touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
             touchControlSelector = SelectorSetting(page, "ADJUST CONTROL", null, () =>
@@ -593,7 +608,6 @@ public class SettingsMenu : MenuPanel
                 RefreshTouchEditor();
             }, UITheme.MenuBodySize, 48f);
             RefreshTouchEditor();
-        }
     }
 
     // Every binding: keyboard and mouse, then the controller
@@ -601,6 +615,7 @@ public class SettingsMenu : MenuPanel
     {
         Text hint = UITheme.NewLabel(page, "SELECT A ROW, THEN PRESS THE NEW KEY OR BUTTON", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
         UITheme.SetFont(hint, UITheme.FontRole.Data);
+        UITheme.NewLabel(page, "SHARED marks duplicate bindings; some actions intentionally share a control.", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 30f);
 
         Section(page, "KEYBOARD & MOUSE");
         int[] moveParts = GameInput.MovePartIndices();
@@ -668,8 +683,17 @@ public class SettingsMenu : MenuPanel
     {
         foreach (BindingRow row in bindingRows)
         {
-            row.key.text = GameInput.BindingText(row.action, row.bindingIndex);
-            row.key.color = UITheme.AccentText;
+            string path = row.action.bindings[row.bindingIndex].effectivePath;
+            bool conflict = false;
+            if (!string.IsNullOrEmpty(path))
+                foreach (BindingRow other in bindingRows)
+                {
+                    if (other == row || other.gamepad != row.gamepad) continue;
+                    if (string.Equals(path, other.action.bindings[other.bindingIndex].effectivePath, StringComparison.OrdinalIgnoreCase))
+                    { conflict = true; break; }
+                }
+            row.key.text = GameInput.BindingText(row.action, row.bindingIndex) + (conflict ? "  /  SHARED" : "");
+            row.key.color = conflict ? UITheme.Warning : UITheme.AccentText;
         }
     }
 
@@ -789,9 +813,12 @@ public class SettingsMenu : MenuPanel
             switch (tab)
             {
                 case 0: GameSettings.ResetGameTab(); break;
-                case 1: GameSettings.ResetAudioVideoTab(); break;
-                case 2: GameSettings.ResetHudTab(); break;
-                default: GameInput.ResetBindings(); break;
+                case 1: GameSettings.ResetAudioTab(); break;
+                case 2: GameSettings.ResetVideoTab(); break;
+                case 3: GameSettings.ResetCrosshairTab(); break;
+                case 4: GameSettings.ResetHudDisplayTab(); break;
+                case 5: GameInput.ResetBindings(); break;
+                case 6: GameSettings.ResetTouchTab(); break;
             }
             Resync();
             RefreshBindings();

@@ -86,7 +86,8 @@ public class CustomizeMenu : MenuPanel
     private const float CardHeight = 196f;
     // The hat or face picture at the top of a card
     private const float IconHeight = 82f;
-    private Button filterButton;
+    private Button filterButton, inspectButton;
+    private bool closeup;
     private int cosmeticFilter;
     private readonly List<GridLayoutGroup> cosmeticGrids = new List<GridLayoutGroup>();
     private const float GunCardHeight = 112f;
@@ -140,8 +141,11 @@ public class CustomizeMenu : MenuPanel
         if (mainButtons != null) mainButtons.SetActive(false);
         panel.SetActive(true);
         if (inMainMenu) MenuScenery.Turnable = true;
+        closeup = false;
+        RefreshInspection();
         if (turnHint != null) turnHint.gameObject.SetActive(true);
         if (previewLabel != null) previewLabel.gameObject.SetActive(true);
+        if (inspectButton != null) inspectButton.gameObject.SetActive(true);
         // Looking at the cosmetics: the ones unlocked since last time are marked NEW this time, and
         // the Customize tab's NEW badge goes
         seenLevel = GameSettings.HatsSeenLevel;
@@ -193,6 +197,9 @@ public class CustomizeMenu : MenuPanel
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
+        closeup = false;
+        RefreshInspection();
+        if (inspectButton != null) inspectButton.gameObject.SetActive(false);
         if (turnHint != null) turnHint.gameObject.SetActive(false);
         if (previewLabel != null) previewLabel.gameObject.SetActive(false);
         if (reactionButton != null)
@@ -279,11 +286,13 @@ public class CustomizeMenu : MenuPanel
         float width = Mathf.Max(1f, (right - left) / unit);
         float fit = Mathf.Clamp(width / 420f, 0.01f, 1f);
         foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
-            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null,
+            inspectButton != null ? (RectTransform)inspectButton.transform : null })
         {
             if (label == null) continue;
             float offset = label == (previewLabel != null ? previewLabel.rectTransform : null) ? 92f
-                : label == (turnHint != null ? turnHint.rectTransform : null) ? 56f : 136f;
+                : label == (turnHint != null ? turnHint.rectTransform : null) ? 56f
+                : label == (inspectButton != null ? (RectTransform)inspectButton.transform : null) ? 12f : 136f;
             label.localScale = new Vector3(fit, fit, 1f);
             if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2((left + right) * 0.5f, safe.yMin + offset * unit * fit), null, out Vector3 position))
@@ -301,7 +310,8 @@ public class CustomizeMenu : MenuPanel
         float right = safe.xMax - 20f * unit;
         float bottom = safe.yMin + 56f * unit;
         foreach (RectTransform label in new[] { previewLabel != null ? previewLabel.rectTransform : null,
-            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null })
+            turnHint != null ? turnHint.rectTransform : null, reactionButton != null ? (RectTransform)reactionButton.transform : null,
+            inspectButton != null ? (RectTransform)inspectButton.transform : null })
             if (label != null && label.gameObject.activeInHierarchy)
                 bottom = Mathf.Max(bottom, Launcher.ScreenBounds(label).yMax + 16f * unit);
         region = Rect.MinMaxRect(left, bottom, right, safe.yMax - MenuRules.MobileTopClearance * unit);
@@ -366,10 +376,14 @@ public class CustomizeMenu : MenuPanel
         area.offsetMax = new Vector2(-Margin, -190f);
         filterButton = UITheme.NewButton(rect, "SHOW: ALL", UITheme.ButtonStyle.Secondary, () =>
         {
-            cosmeticFilter = (cosmeticFilter + 1) % 3;
-            Refresh();
-            ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
-            if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
+            string[] options = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
+            OptionPicker.Open(filterButton, options, cosmeticFilter, i =>
+            {
+                cosmeticFilter = i;
+                Refresh();
+                ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+                if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
+            });
         }, UITheme.MenuLabelSize, 40f);
         UITheme.Row((RectTransform)filterButton.transform, 140f, 40f);
         ((RectTransform)filterButton.transform).offsetMin = new Vector2(Margin, ((RectTransform)filterButton.transform).offsetMin.y);
@@ -414,6 +428,14 @@ public class CustomizeMenu : MenuPanel
             UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
             ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
             reactionButton.gameObject.SetActive(false);
+            inspectButton = UITheme.NewButton(anchor, "INSPECT", UITheme.ButtonStyle.Secondary, () =>
+            {
+                closeup = !closeup;
+                RefreshInspection();
+            }, UITheme.MenuLabelSize, 36f);
+            UITheme.Place((RectTransform)inspectButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 12f), new Vector2(260f, 36f));
+            ((RectTransform)inspectButton.transform).pivot = new Vector2(0.5f, 0f);
+            inspectButton.gameObject.SetActive(false);
         }
         ShowTab(currentTab);
     }
@@ -548,6 +570,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (pages.Count == 0) return;
         currentTab = (index % pages.Count + pages.Count) % pages.Count;
+        RefreshInspection();
         if (currentTab != WeaponTab && previewedWeapon >= 0)
         {
             previewedWeapon = -1;
@@ -568,6 +591,14 @@ public class CustomizeMenu : MenuPanel
     }
 
     // With a controller: start on what's equipped in the open tab
+    private void RefreshInspection()
+    {
+        if (!inMainMenu) return;
+        MenuScenery.InspectionPart = closeup ? currentTab + 1 : 0;
+        if (inspectButton != null) UITheme.SetLabel(inspectButton, closeup ? "FULL DRONE" :
+            currentTab == HatsTab ? "INSPECT CAP" : currentTab == FacesTab ? "INSPECT FACE" : "INSPECT WEAPON");
+    }
+
     private void FocusEquipped()
     {
         List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : gunCards;
@@ -685,7 +716,8 @@ public class CustomizeMenu : MenuPanel
         if (filterButton != null)
         {
             filterButton.gameObject.SetActive(currentTab != WeaponTab);
-            UITheme.SetLabel(filterButton, cosmeticFilter == 1 ? "SHOW: OWNED" : cosmeticFilter == 2 ? "SHOW: LOCKED" : "SHOW: ALL");
+            string[] filterNames = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
+            UITheme.SetLabel(filterButton, "SHOW: " + filterNames[cosmeticFilter] + "  \u25BE");
         }
         hatsNew.gameObject.SetActive(AnyNewHat(level));
         facesNew.gameObject.SetActive(AnyNewFace(level));
@@ -772,7 +804,10 @@ public class CustomizeMenu : MenuPanel
         card.title.color = state == MenuRules.CardState.Locked && !previewingThis ? UITheme.MutedText : UITheme.TextColor;
         if (card.icon != null)
         {
-            card.button.gameObject.SetActive(cosmeticFilter == 0 || (cosmeticFilter == 1 ? unlocked : !unlocked));
+            bool visible = cosmeticFilter == 0 || (cosmeticFilter == 1 && unlocked) || (cosmeticFilter == 2 && !unlocked) ||
+                (cosmeticFilter == 3 && unlocked && isNew) || (cosmeticFilter == 4 && unlockLevel == Hats.Exclusive) ||
+                (cosmeticFilter == 5 && (int)MenuRules.Rarity(unlockLevel) >= (int)MenuRules.CosmeticTier.Rare);
+            card.button.gameObject.SetActive(visible);
             if (card.rarityRail != null) card.rarityRail.color = new Color(rarity.r, rarity.g, rarity.b, unlocked ? 0.85f : 0.4f);
             if (card.detail != null)
             {

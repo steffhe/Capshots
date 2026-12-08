@@ -56,6 +56,8 @@ A persistent top bar (wordmark, PLAY / CO-OP / CUSTOMIZE / SETTINGS tabs, with a
 
 Home actions and multiplayer modes use lightweight procedural pictograms in the shared palette. The level badge and next-unlock chip open a career dialog with lifetime statistics, XP, the next four level rewards and the Golden Cap milestone. Map pickers reuse the cached arena thumbnails; option lists clamp to the safe area and scroll if needed.
 
+Create Match remembers its last arena (by build index), mode, rules, players, bots and title locally. The reset button restores defaults and the footer summarizes the selected configuration.
+
 ### Customize (`CustomizeMenu`)
 
 In the main menu, the Caps and Faces tabs hold the camera steady while keeping the background battle and normal lighting. The drone can still be rotated.
@@ -63,6 +65,8 @@ In the main menu, the Caps and Faces tabs hold the camera steady while keeping t
 Tabs CAPS / FACES / WEAPON (LB / RB), each a scrolling grid of cards; caps and faces use three columns. Card states: available, hovered (previews on the live drone), selected (keyboard / controller focus), EQUIPPED (cyan), PREVIEW (a locked item pinned on the drone), LVL n (locked, dimmed; preview only, `MenuRules.CanEquip` blocks equipping), NEW (gold, unlocked since last opened). On the menu's drone, a locked hat previews as a see-through grey ghost, and a locked face as a dim grey hologram on the screen that pulses slowly (`DroneBody.SetFace(face, lockedPreview)`). The label under the model includes its rarity and unlock level. Cosmetic cards are sorted by unlock level without changing IDs, and the tier colors reuse the menu palette. Every level through 50 unlocks at least one cap or face; Golden Cap is the last level-based reward. Outbreak exclusives remain achievement rewards. Weapon cards show the gun's own image and a stats line. Hat and face cards show a small picture above the name (`CosmeticIcons`), made by the game the first time Customize opens, one per frame, the open tab first, and kept for the session. A face is drawn from its normal-mood shapes (`FaceDesigns`) on the dark visor. On the Faces tab in the main menu, a REACTION button under the model steps its face through the moods (normal, hurt, surprised, happy, win, cap lost, tired; `Launcher.PreviewReaction`), back to normal on leaving the tab. A hat is rendered once off-screen on layer 14 (`Layers.IconRender`), on an unseen head, three-quarters from the front and framed to its bounds. Locked items' pictures are dimmed. No image files are involved, so they always match the 3D hats and faces.
 
 Cosmetic cards have larger artwork, rarity accents and explicit ownership filters. Compact layouts use two columns rather than three; reaction selection opens a direct list of supported moods. Settings uses an opaque plate and a live illustrative health/weapon panel size and opacity preview. Modal dialogs fit inside the safe area.
+
+The wardrobe additionally filters new, exclusive and rare-or-higher rewards. An explicit inspect control frames the selected cap, visor or weapon using measured renderer bounds and returns to the full drone on demand. Settings has separate Audio, Video, Crosshair, HUD, Controls and Touch pages with scoped resets; shared input bindings are marked without blocking intentional overlaps.
 
 ### Pause menu (`Pause`, `UITheme.StylePause`)
 

@@ -540,6 +540,7 @@ public partial class Launcher
         "Hold A, B and C to score", "", "Hold the cap to score", "Steal the opposing cap",
     };
     private Button mapCard;
+    private Text createSummary;
     private Button[] modeCards;
     private RectTransform createPanel, joinPanel;
     private readonly Vector3[] canvasCorners = new Vector3[4];
@@ -638,6 +639,8 @@ public partial class Launcher
         Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
         titleText.text = "CREATE MATCH";
+        Button resetSetup = UITheme.NewButton(title, "RESET DEFAULTS", UITheme.ButtonStyle.Ghost, ResetCreateSetup, UITheme.MenuLabelSize, 38f);
+        UITheme.Place((RectTransform)resetSetup.transform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(190f, 38f));
 
         WideCaption(anchor, index++, "GAME MODE");
         RectTransform grid = WideBlock(anchor, "Modes", index++, ModeCardHeight * 3f + 16f);
@@ -728,12 +731,16 @@ public partial class Launcher
             roomnameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
         }
 
-        RectTransform actions = WideBlock(anchor, "Actions", index++, 52f);
+        RectTransform actions = WideBlock(anchor, "Actions", index++, 80f);
+        createSummary = UITheme.TextBand(actions, "Match Summary", "", UITheme.MenuLabelSize, UITheme.MutedText, 4f, 4f, 0f, 24f);
+        createSummary.resizeTextForBestFit = true;
+        createSummary.resizeTextMinSize = 11;
+        createSummary.resizeTextMaxSize = UITheme.MenuLabelSize;
         Transform create = anchor.Find("Create");
         if (create != null)
         {
             create.SetParent(actions, false);
-            UITheme.Row((RectTransform)create, 0f, 52f, 0.24f, 1f);
+            UITheme.Row((RectTransform)create, 28f, 52f, 0.24f, 1f);
             UITheme.StyleButton(create.GetComponent<Button>(), UITheme.ButtonStyle.Primary, 22);
             Text label = create.GetComponentInChildren<Text>();
             if (label != null) label.text = "CREATE LOBBY";
@@ -742,14 +749,14 @@ public partial class Launcher
         if (back != null)
         {
             back.SetParent(actions, false);
-            UITheme.Row((RectTransform)back, 0f, 52f, 0f, 0.22f);
+            UITheme.Row((RectTransform)back, 28f, 52f, 0f, 0.22f);
         }
 
         var children = new System.Collections.Generic.List<Transform>();
         foreach (Transform child in anchor) children.Add(child);
         Image panel = UITheme.NewImage("Match Setup", anchor, UITheme.Panel, UITheme.PanelRadius);
         createPanel = panel.rectTransform;
-        UITheme.Size(panel, 672f, CreateWidth + CreatePadding * 2f);
+        UITheme.Size(panel, 700f, CreateWidth + CreatePadding * 2f);
         MakeDockedPanel(createPanel);
         VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         stack.spacing = UITheme.Space2;
@@ -805,6 +812,7 @@ public partial class Launcher
         }
         Transform skillRow = RowOf(botSkillValue);
         if (skillRow != null && botsNote != null) skillRow.gameObject.SetActive(currentbots > 0);
+        RefreshCreateSummary();
     }
 
     // A block as wide as the create tab, at this place in its column
@@ -860,8 +868,17 @@ public partial class Launcher
     }
 
     // The arena card: the map's name and thumbnail (Resources/MapThumbnails/<build index>)
+    private void RefreshCreateSummary()
+    {
+        if (createSummary == null || maps == null || currentmap < 0 || currentmap >= maps.Length || maxPlayersSlider == null) return;
+        string goal = currentWinBy == WinByTime ? matchMinutes + " MIN" : GunGamePicked ? "WEAPON LADDER" :
+            (FixedObjectiveTarget > 0 ? FixedObjectiveTarget : killsToWin) + " " + (DominationPicked ? "POINTS" : ScoreWord);
+        createSummary.text = $"{modeNames[currentmode]}  /  {maps[currentmap].name.ToUpperInvariant()}  /  {goal}  /  {Mathf.RoundToInt(maxPlayersSlider.value)} PLAYERS  /  {(currentbots == 0 ? "NO BOTS" : "UP TO " + currentbots + " BOTS")}";
+    }
+
     private void RefreshMapCard()
     {
+        RefreshCreateSummary();
         if (mapCard == null || maps == null || currentmap >= maps.Length) return;
         UITheme.SetCardText(mapCard, maps[currentmap].name);
         Image art = mapCard.transform.Find("Art/Thumbnail")?.GetComponent<Image>();
