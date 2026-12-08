@@ -73,11 +73,15 @@ public partial class Launcher
         UITheme.Stretch(shade.rectTransform);
         shade.raycastTarget = false;
 
-        float width = UITheme.IsPhone ? 1160f : 1040f;
+        // Share Create Match's dimensions and safe-area fit. Keep the preferred-height
+        // layout for longer content, but do not grow wider on short/landscape screens
+        // simply because the Outbreak content happens to be shorter.
         Image panel = UITheme.NewImage("Outbreak Setup", root, UITheme.Panel, UITheme.PanelRadius);
         coopPanel = panel.rectTransform;
-        coopPanel.sizeDelta = new Vector2(width + CreatePadding * 2f, 400f);
+        float referenceHeight = createPanel != null ? createPanel.rect.height : 700f;
+        coopPanel.sizeDelta = new Vector2(CreateWidth + CreatePadding * 2f, referenceHeight);
         MakeDockedPanel(coopPanel);
+        coopPanel.GetComponent<LayoutElement>().minHeight = referenceHeight;
         VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         stack.spacing = UITheme.Space2;
         stack.padding = new RectOffset((int)CreatePadding, (int)CreatePadding, (int)CreatePadding, (int)CreatePadding);
