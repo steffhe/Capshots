@@ -144,10 +144,10 @@ public partial class Player
         // of flying off for a tick or two, which dropped sprint and doubled the gun's spread
         if (isgrounded && !isJumping && velocity.y <= 0f && !controller.isGrounded) SnapToGround();
 
-        if (controller.isGrounded && velocity.y < 0f) velocity.y = -2f;
         // Where the body ended up this tick, so the gun's spread and the HUD follow this tick's landing
-        // or take-off rather than the last one
-        Grounded = OnGround();
+        // or take-off rather than the last one. A support probe can also hold us on a shallow descent.
+        Grounded = !isJumping && velocity.y <= 0f && OnGround();
+        if (Grounded && velocity.y < 0f) velocity.y = -2f;
         // Hitting a ceiling stops the jump
         if ((flags & CollisionFlags.Above) != 0 && velocity.y > 0f) velocity.y = 0f;
         // Pushing into a wall doesn't store speed: only what the body actually managed counts
@@ -156,6 +156,10 @@ public partial class Player
             horizontal = MovementRules.LimitToActual(horizontal, new Vector2(moved.x, moved.z), dt);
             velocity.x = horizontal.x;
             velocity.z = horizontal.y;
+            // A glancing collision redirects a slide along the wall rather than pushing into
+            // it again on the next tick. A dead stop still ends the slide normally.
+            if (Sliding && horizontal.sqrMagnitude > 0.0001f)
+                SlideDirection = new Vector3(horizontal.x, 0f, horizontal.y).normalized;
         }
 
         OutbreakLaunchPad launchPad = FindLaunchPad();
@@ -193,7 +197,13 @@ public partial class Player
     // below the feet (any scenery, not only the Ground layer, so every floor counts the same)
     private bool OnGround()
     {
-        return controller.isGrounded || Physics.Raycast(groundDetector.position, Vector3.down, 0.15f, ground | WorldMask, QueryTriggerInteraction.Ignore);
+        return controller.isGrounded || (Physics.Raycast(groundDetector.position, Vector3.down, 0.15f, out RaycastHit hit, ground | WorldMask, QueryTriggerInteraction.Ignore)
+            && IsWalkableSupport(hit.normal));
+    }
+
+    private bool IsWalkableSupport(Vector3 normal)
+    {
+        return normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) - 0.001f;
     }
 
     // The tick batch the physics scene was last brought up to date in
@@ -244,7 +254,9 @@ public partial class Player
         Vector3 bottom = center + Vector3.down * Mathf.Max(0f, controller.height * 0.5f - controller.radius);
         float reach = groundSnapDistance + controller.skinWidth;
         if (!Physics.SphereCast(bottom, radius, Vector3.down, out RaycastHit hit, reach, WorldMask, QueryTriggerInteraction.Ignore)) return;
-        // The controller stops when it touches the ground, so moving the full distance is safe
+        // Do not snap towards a steep side face or the edge of a wall.
+        if (!IsWalkableSupport(hit.normal)) return;
+        // The controller stops when it touches the ground, so moving the full distance is safe.
         controller.Move(Vector3.down * (hit.distance + controller.skinWidth));
     }
 
