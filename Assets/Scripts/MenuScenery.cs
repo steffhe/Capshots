@@ -25,6 +25,10 @@ public class MenuScenery : MonoBehaviour
     private const float ParallaxTurn = 1.5f;
     // How far the fit may pull the camera back, as a share of its distance to the drone
     private const float MaxPullBack = 0.5f;
+    // On roomy desktop Home screens, make the drone a focal point rather than a distant prop.
+    // Reserve the outer part of the measured display region for drift and the gun silhouette.
+    private const float HomeOccupancy = 0.92f;
+    private const float HomeClosestFactor = 0.68f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -352,7 +356,7 @@ public class MenuScenery : MonoBehaviour
     {
         fitted = false;
         Launcher launcher = Launcher.Instance;
-        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
+        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region, out bool home)) return Vector3.zero;
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
@@ -366,11 +370,18 @@ public class MenuScenery : MonoBehaviour
         unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
 
         Vector3 start = cam.position;
-        // Never zoom in past the animated pose, nor back past half as far again (on a cramped screen the
-        // menus may then overlap the drone a little, rather than it shrinking to a speck); pull back
-        // and pan parallel to the image plane
+        // On small screens retain the authored distance. Larger Home screens may zoom in a
+        // bounded amount; Customize inspection retains its own framing. On a cramped screen,
+        // pull back at most half as far again and pan parallel to the image plane.
         float depthAtStart = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
         float maxPull = depthAtStart * MaxPullBack, pulled = 0f;
+        Rect safe = Screen.safeArea;
+        // Blend by viewport dimensions, not aspect ratio alone: a small landscape browser or
+        // phone should keep its original framing even when it has the same aspect as a monitor.
+        float homeZoom = home && !Turnable && !UITheme.IsPhone
+            ? Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.InverseLerp(720f, 1080f, safe.height),
+                Mathf.InverseLerp(1280f, 1920f, safe.width)))
+            : 0f;
         if (inspect && ProjectBounds(local, out Rect initial, out _))
         {
             float occupancy = Mathf.Max(initial.width / region.width, initial.height / region.height);
@@ -379,6 +390,23 @@ public class MenuScenery : MonoBehaviour
                 float factor = Mathf.Clamp(occupancy / 0.82f, 0.68f, 1f);
                 if (menuCamera.orthographic) menuCamera.orthographicSize *= factor;
                 else cam.position += cam.forward * Mathf.Max(0f, depthAtStart * (1f - factor));
+            }
+        }
+        else if (homeZoom > 0f && ProjectBounds(local, out Rect homeInitial, out _))
+        {
+            float occupancy = Mathf.Max(homeInitial.width / region.width, homeInitial.height / region.height);
+            float factor = Mathf.Lerp(1f, Mathf.Clamp(occupancy / HomeOccupancy, HomeClosestFactor, 1f), homeZoom);
+            if (factor < 0.999f)
+            {
+                float previousSize = menuCamera.orthographicSize;
+                if (menuCamera.orthographic) menuCamera.orthographicSize *= factor;
+                else cam.position += cam.forward * Mathf.Max(0f, depthAtStart * (1f - factor));
+                // A close or oversized cosmetic must never cross the near plane.
+                if (!ProjectBounds(local, out _, out _))
+                {
+                    cam.position = start;
+                    if (menuCamera.orthographic) menuCamera.orthographicSize = previousSize;
+                }
             }
         }
         for (int pass = 0; pass < 3; pass++)
@@ -402,6 +430,8 @@ public class MenuScenery : MonoBehaviour
                 projected.width <= region.width ? Mathf.Clamp(projected.center.x, region.xMin + half.x, region.xMax - half.x) : region.center.x,
                 projected.height <= region.height ? Mathf.Clamp(projected.center.y, region.yMin + half.y, region.yMax - half.y) : region.center.y);
             if (inspect) target = region.center;
+            else if (homeZoom > 0f)
+                target = Vector2.Lerp(target, region.center, homeZoom * 0.75f);
             Vector2 delta = target - projected.center;
             if (delta.sqrMagnitude < 0.25f && ratio <= 1f) break;
             float depth = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
