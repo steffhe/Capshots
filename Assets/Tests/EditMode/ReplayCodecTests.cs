@@ -1,0 +1,136 @@
+using System;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+
+// Runtime scripts are in Assembly-CSharp, so use reflection as in the layout tests.
+public class ReplayCodecTests
+{
+    private const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic |
+        BindingFlags.Instance | BindingFlags.Static;
+    private static Type Clip => Type.GetType("KillReplayClip, Assembly-CSharp", true);
+    private static object Call(object target, string name, params object[] args)
+        => target.GetType().GetMethod(name, Flags).Invoke(target, args);
+    private static object Static(string name, params object[] args)
+        => Clip.GetMethod(name, Flags).Invoke(null, args);
+    private static T Get<T>(object target, string name)
+        => (T)target.GetType().GetProperty(name, Flags).GetValue(target);
+    private static T Field<T>(object target, string name)
+        => (T)target.GetType().GetField(name, Flags).GetValue(target);
+    private static void Set(object target, string name, object value)
+        => target.GetType().GetField(name, Flags).SetValue(target, value);
+    private static int Constant(string name) => (int)Clip.GetField(name, Flags).GetRawConstantValue();
+
+    private static object History() => Activator.CreateInstance(Clip.GetNestedType("History", Flags), true);
+
+    private static object Pose(int position, int gun)
+    {
+        object pose = Activator.CreateInstance(Clip.GetNestedType("Pose", Flags));
+        Set(pose, "Position", new Vector3(position, 0f, 0f));
+        Set(pose, "Eye", new Vector3(position, 1f, 0f));
+        Set(pose, "Yaw", 45f);
+        Set(pose, "GunForm", gun);
+        return pose;
+    }
+
+    private static void Shot(object history, int tick, int form, int kind, bool pellet)
+    {
+        var method = history.GetType().GetMethod("RecordShot", Flags);
+        var parameters = method.GetParameters();
+        method.Invoke(history, new object[] { tick, form, new Vector3(tick, 0f, 0f),
+            Enum.ToObject(parameters[3].ParameterType, 0), Vector3.up,
+            Enum.ToObject(parameters[5].ParameterType, kind), pellet });
+    }
+
+    [Test]
+    public void HistoryRetainsNineSecondsAndSamplesAcrossRingWrap()
+    {
+        object history = History();
+        for (int i = 0; i <= 500; i++) Call(history, "Record", i, Pose(i, 1));
+        Assert.AreEqual(140, Call(history, "FirstTick", 500));
+        Assert.AreEqual(140f, Field<Vector3>(Call(history, "At", 139, Pose(-1, 0)), "Position").x);
+        Assert.AreEqual(401f, Field<Vector3>(Call(history, "At", 401, Pose(-1, 0)), "Position").x);
+        Call(history, "Clear");
+        Assert.AreEqual(501, Call(history, "FirstTick", 501));
+    }
+
+    [Test]
+    public void NineSecondClipShortensWithoutCorruptingShotsWeaponsOrExtraDrones()
+    {
+        object longClip = Activator.CreateInstance(Clip, true);
+        Set(longClip, "Extended", true);
+        Set(longClip, "GunForm", 3);
+        Set(longClip, "VictimGunForm", 2);
+        Set(longClip, "DeathFlags", 1);
+        Set(longClip, "GrenadePath", new Vector3[Constant("HighlightWindowTicks") + 1]);
+        int length = Constant("HighlightDataLength");
+        var frames = new Vector3[length];
+        for (int i = 0; i < Constant("HighlightFrameCount"); i++) frames[i * 3] = new Vector3(i, 0f, 0f);
+        frames[length - 2] = new Vector3(0f, 280f, 0f);
+        Set(longClip, "Frames", frames);
+        Call(longClip, "SetLaunchPose", new Vector3(4f, 5f, 6f), 35f, 22);
+        Call(longClip, "SetStickInterval", 260, 360, 0.6f);
+        Call(longClip, "SetWeaponSample", 300, 3, 2, 10f, true, false);
+        object killer = History(), victim = History();
+        Shot(killer, 700, 0, 0, false);
+        Shot(killer, 940, 3, 2, false);
+        Shot(killer, 940, 3, 2, true);
+        Shot(victim, 1000, 2, 1, false);
+        Call(killer, "RecordTrigger", 940, Vector3.one, Vector3.forward, 2f, 5f, true);
+        Call(longClip, "CaptureShots", killer, victim, 1000);
+        var fullShots = Field<Vector4[]>(longClip, "Shots");
+        Assert.AreEqual(4, fullShots.Length);
+        Assert.AreEqual(300, Static("ShotTick", fullShots[1]));
+        Assert.AreEqual(3, Static("ShotForm", fullShots[1]));
+        Assert.AreEqual(360, Static("ShotTick", fullShots[3]));
+        Assert.AreEqual(true, Static("VictimShot", fullShots[3]));
+
+        object extraHistory = History();
+        Call(extraHistory, "Record", 640, Pose(1, 3));
+        Call(extraHistory, "Record", 920, Pose(2, 3));
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true));
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false));
+        Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
+
+        object shortClip = Call(longClip, "Shortened");
+        Assert.IsFalse(Field<bool>(shortClip, "Extended"));
+        Assert.AreEqual(3f, Get<float>(shortClip, "LeadSeconds"));
+        Assert.AreEqual(20f, Field<Vector3[]>(shortClip, "Frames")[0].x);
+        Assert.AreEqual(40, Get<int>(shortClip, "VictimStart"));
+        Assert.AreEqual(new Vector3(4f, 5f, 6f), Get<Vector3>(shortClip, "LaunchPosition"));
+        Assert.AreEqual(new Vector3(20f, 120f, 0.6f), Get<Vector3>(shortClip, "StickInterval"));
+        Assert.AreEqual(121, Field<Vector3[]>(shortClip, "GrenadePath").Length);
+        Assert.AreEqual(3, Call(shortClip, "FormAt", 60, false));
+        Assert.AreEqual(true, Call(shortClip, "VictimCrouchedAt", 60));
+        Assert.AreEqual(1, Get<int>(shortClip, "ExtraCount"));
+        Assert.AreEqual(40, Call(shortClip, "ExtraDeathTick", 0));
+        Assert.AreEqual(3, Call(shortClip, "ExtraGunForm", 0));
+        Assert.AreEqual(true, Call(shortClip, "ExtraGoldenCap", 0));
+        var shortShots = Field<Vector4[]>(shortClip, "Shots");
+        Assert.AreEqual(3, shortShots.Length);
+        Assert.AreEqual(60, Static("ShotTick", shortShots[0]));
+        Assert.AreEqual(3, Static("ShotForm", shortShots[0]));
+        Assert.AreEqual(120, Static("ShotTick", shortShots[2]));
+        Assert.AreEqual(true, Static("VictimShot", shortShots[2]));
+        Assert.AreEqual(1, Array.FindAll(shortShots, shot => (bool)Static("ExtraPellet", shot)).Length);
+        Assert.AreEqual(3, Get<int>(shortClip, "TriggerEnd") - Constant("DataLength"));
+    }
+
+    [Test]
+    public void BestPlayUsesRealTimeContextAndFinalReplayStaysShort()
+    {
+        object clip = Activator.CreateInstance(Clip, true);
+        Set(clip, "Extended", true);
+        Set(clip, "Frames", new Vector3[Constant("HighlightDataLength")]);
+        Set(clip, "Shots", Array.Empty<Vector4>());
+        Assert.AreEqual(9f, Get<float>(clip, "LeadSeconds"));
+        Assert.AreEqual(6f, (float)Call(clip, "EndReplayTime", true, 6f), 1e-4f);
+        float duration = (float)Call(clip, "EndReplayLength", true);
+        Assert.That(duration, Is.InRange(10f, 11f));
+        Assert.AreEqual(Get<float>(clip, "ClipDuration"), (float)Call(clip, "EndReplayTime", true, duration), 1e-4f);
+        object shortClip = Call(clip, "Shortened");
+        float final = (float)Call(shortClip, "EndReplayLength", false);
+        Assert.That(final, Is.InRange(4f, 7f));
+        Assert.AreEqual(Get<float>(shortClip, "ClipDuration"), (float)Call(shortClip, "EndReplayTime", false, final), 1e-4f);
+    }
+}
