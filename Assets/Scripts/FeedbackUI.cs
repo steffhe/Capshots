@@ -1229,6 +1229,9 @@ public class FeedbackUI : MonoBehaviour
         UpdateEliminated();
         UpdateAnnouncements();
         UpdateKillFeed();
+        // The replay owns the screen. Keep aging the live feed but don't draw it over replay chrome.
+        bool showLiveFeed = GameSettings.ShowKillFeed && !KillReplayView.Showing;
+        if (killFeed.gameObject.activeSelf != showLiveFeed) killFeed.gameObject.SetActive(showLiveFeed);
     }
 
     // Where a source is, in degrees clockwise from where the local player faces (seen from above)

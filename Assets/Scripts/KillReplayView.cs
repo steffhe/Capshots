@@ -85,6 +85,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private PlasmaGrenade projectile;
     private PlasmaBlast blast;
     private RectTransform overlay;
+    private Image entryFade;
     private Text respawnLabel, replayTimeLabel;
     private int shownReplayTenths = -1;
     private bool shownReplaySlow;
@@ -631,8 +632,11 @@ internal sealed class KillReplayView : MonoBehaviour
         Place(footer, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 54f));
         Text perspective = UITheme.NewText("Killer perspective", footer, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
         UITheme.SetFont(perspective, UITheme.FontRole.Body);
-        perspective.text = "KILLER’S PERSPECTIVE";
-        Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f, 4f), new Vector2(-24f, 33f));
+        perspective.text = final ? "MATCH HIGHLIGHT" : "KILLER’S PERSPECTIVE";
+        Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f, 4f), new Vector2(final ? -24f : -156f, 33f));
+        perspective.resizeTextForBestFit = true;
+        perspective.resizeTextMinSize = 10;
+        perspective.resizeTextMaxSize = 14;
 
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
@@ -657,13 +661,13 @@ internal sealed class KillReplayView : MonoBehaviour
             new Vector2(-FeedbackUI.DeathCardWidth / 2f, 70f), new Vector2(FeedbackUI.DeathCardWidth / 2f, 70f + height));
         Text label = FeedbackUI.CardText("Killer label", card, 15, final ? UITheme.Capshot : UITheme.Danger, 16f, 20f, true);
         label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : "ELIMINATED BY";
-        Text name = FeedbackUI.CardText("Killer name", card, 42, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
+        Text name = FeedbackUI.CardText("Killer name", card, 34, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
         name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
         name.supportRichText = false;
         name.resizeTextForBestFit = true;
         name.resizeTextMinSize = 20;
-        name.resizeTextMaxSize = 42;
+        name.resizeTextMaxSize = 34;
         name.horizontalOverflow = HorizontalWrapMode.Wrap;
         name.verticalOverflow = VerticalWrapMode.Truncate;
         Image divider = UITheme.NewImage("Divider", card, UITheme.AnnounceDivider, 0f);
@@ -680,6 +684,17 @@ internal sealed class KillReplayView : MonoBehaviour
             FeedbackUI.LayoutIconRow(capshotRow, star, tag, UITheme.Sparkle, 136f);
         }
 
+        // Reserve space for the bottom timeline. Scale the identification card on smaller
+        // screens rather than covering the crosshair or changing the replay camera pose.
+        if (canvas is RectTransform canvasRect)
+        {
+            float scale = Mathf.Clamp(Mathf.Min(canvasRect.rect.width / (FeedbackUI.DeathCardWidth + 100f),
+                canvasRect.rect.height * .27f / height), .55f, .9f);
+            card.pivot = new Vector2(.5f, 0f);
+            card.anchoredPosition = new Vector2(0f, 66f);
+            card.localScale = Vector3.one * scale;
+        }
+        entryFade = Bar("Replay transition", overlay, new Color(0.015f, .025f, .04f, .72f)).GetComponent<Image>();
         if (final) return;
         respawnLabel = UITheme.NewText("Respawn countdown", card, 14, UITheme.HudMuted, TextAnchor.MiddleCenter);
         UITheme.SetFont(respawnLabel, UITheme.FontRole.Data);
@@ -697,6 +712,7 @@ internal sealed class KillReplayView : MonoBehaviour
         button.onClick.AddListener(Close);
         Text hint = UITheme.NewText("Skip hint", skip.transform, 14, UITheme.TextColor, TextAnchor.MiddleCenter);
         hint.text = TouchControls.UsingTouch ? "SKIP" : "SKIP  /  JUMP";
+        entryFade.transform.SetAsLastSibling();
     }
 
     private static void Place(RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
@@ -730,6 +746,12 @@ internal sealed class KillReplayView : MonoBehaviour
     private void Update()
     {
         float elapsed = Time.unscaledTime - startedAt;
+        if (entryFade != null && entryFade.gameObject.activeSelf)
+        {
+            float alpha = .72f * (1f - Mathf.Clamp01(elapsed / .16f));
+            Color tint = entryFade.color; tint.a = alpha; entryFade.color = tint;
+            if (alpha <= 0f) entryFade.gameObject.SetActive(false);
+        }
         if (!final && (elapsed + startOffset >= clip.ClipDuration || (elapsed > 0.2f && GameInput.Pressed(GameInput.Jump))))
         {
             Close();
@@ -900,7 +922,7 @@ internal sealed class KillReplayView : MonoBehaviour
             }
         }
         Place(playhead, new Vector2(played, 0.5f), new Vector2(played, 0.5f),
-            new Vector2(-5f, -5f), new Vector2(5f, 5f));
+            new Vector2(-3.5f, -3.5f), new Vector2(3.5f, 3.5f));
         float frame = Mathf.Clamp01(elapsed / KillReplayClip.LeadIn) * (KillReplayClip.FrameCount - 1);
         int first = Mathf.Min(Mathf.FloorToInt(frame), KillReplayClip.FrameCount - 2);
         int offset = first * 3;
