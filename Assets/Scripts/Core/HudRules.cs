@@ -198,6 +198,52 @@ public static class HudRules
 
     #endregion
 
+    // Find the nearest free marker center in the screen rectangle. Testing the Cartesian
+    // product of obstacle edges also handles overlapping HUD panels and screen corners.
+    // No allocations; the caller reuses its exclusions list and reserves prior markers.
+    public static Vector2 ObjectiveMarkerPosition(Vector2 desired, Vector2 half, Vector2 screen,
+        System.Collections.Generic.IReadOnlyList<Rect> exclusions)
+    {
+        Vector2 bound = Vector2.Max(Vector2.zero, screen * .5f - half - Vector2.one * 8f);
+        Vector2 clamped = new Vector2(Mathf.Clamp(desired.x, -bound.x, bound.x), Mathf.Clamp(desired.y, -bound.y, bound.y));
+        bool Free(Vector2 p)
+        {
+            for (int i = 0; i < exclusions.Count; i++)
+            {
+                Rect r = exclusions[i];
+                if (p.x + half.x > r.xMin && p.x - half.x < r.xMax &&
+                    p.y + half.y > r.yMin && p.y - half.y < r.yMax) return false;
+            }
+            return true;
+        }
+        if (Free(clamped)) return clamped;
+        float Coordinate(int i, bool x)
+        {
+            float limit = x ? bound.x : bound.y;
+            if (i == 0) return x ? clamped.x : clamped.y;
+            if (i == 1) return -limit;
+            if (i == 2) return limit;
+            Rect r = exclusions[(i - 3) / 2];
+            bool lower = (i - 3) % 2 == 0;
+            float v = x ? (lower ? r.xMin - half.x - 1f : r.xMax + half.x + 1f)
+                : (lower ? r.yMin - half.y - 1f : r.yMax + half.y + 1f);
+            return Mathf.Clamp(v, -limit, limit);
+        }
+        Vector2 best = clamped;
+        float cost = float.PositiveInfinity;
+        int count = 3 + 2 * exclusions.Count;
+        for (int x = 0; x < count; x++)
+            for (int y = 0; y < count; y++)
+            {
+                Vector2 p = new Vector2(Coordinate(x, true), Coordinate(y, false));
+                float d = (p - clamped).sqrMagnitude;
+                if (d >= cost || !Free(p)) continue;
+                best = p; cost = d;
+            }
+        // If the entire screen is reserved (e.g. unusually large touch UI), retain the marker.
+        return best;
+    }
+
     #region Combat feedback
 
     // The hit marker's tiers, weakest first: a spawn shield (the hit did nothing), a hit, a head hit,

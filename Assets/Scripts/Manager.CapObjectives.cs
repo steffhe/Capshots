@@ -34,6 +34,8 @@ public partial class Manager
     private Image carrierIcon, carrierAccent, carrierPulseFill;
     private float carrierAcquiredAt = -10f;
     private bool carrierWasHeld;
+    private int carrierLastScore;
+    private float carrierLastPointAt;
     private readonly Vector3[] objectiveHudCorners = new Vector3[4];
     private readonly List<Rect> objectiveHudExclusions = new List<Rect>(8);
     private Text carrierTitle, carrierDetail;
@@ -648,7 +650,15 @@ public partial class Manager
         }
         carrierStatus.gameObject.SetActive(held);
         if (!held) { carrierWasHeld = false; return; }
-        if (!carrierWasHeld) carrierAcquiredAt = Time.unscaledTime;
+        int score = myind >= 0 && myind < playerInfo.Count ? playerInfo[myind].kills : 0;
+        if (!carrierWasHeld)
+        {
+            carrierAcquiredAt = carrierLastPointAt = Time.unscaledTime;
+            carrierLastScore = score;
+        }
+        bool pointAwarded = IsGoldenCap && score > carrierLastScore;
+        if (pointAwarded) carrierLastPointAt = Time.unscaledTime;
+        carrierLastScore = score;
         carrierWasHeld = true;
         float age = Time.unscaledTime - carrierAcquiredAt;
         bool acquiring = age < 1.2f;
@@ -659,9 +669,13 @@ public partial class Manager
         carrierAccent.color = carrierIcon.color = color;
         carrierTitle.text = IsGoldenCap ? (acquiring ? "GOLDEN CAP ACQUIRED" : "GOLDEN CAP HELD") : "ENEMY CAP STOLEN";
         carrierPulseFill.transform.parent.gameObject.SetActive(IsGoldenCap);
-        // The host owns the score; this is a decorative one-second cadence, not a scoring timer.
-        carrierPulseFill.color = color;
-        carrierPulseFill.fillAmount = Mathf.Repeat(Mathf.Max(0f, age), 1f);
+        // Observe the replicated score, rather than restarting a free-running cosmetic timer.
+        float sincePoint = Mathf.Max(0f, Time.unscaledTime - carrierLastPointAt);
+        float pulse = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion && score > 0
+            ? 1f - Mathf.Clamp01(sincePoint / .22f) : 0f;
+        carrierPulseFill.color = Color.Lerp(color, Color.white, pulse * .65f);
+        carrierTitle.color = Color.Lerp(UITheme.HudText, color, pulse);
+        carrierPulseFill.fillAmount = Mathf.Clamp01(sincePoint);
         carrierDetail.text = IsGoldenCap ? "STAY ALIVE  ·  +1 POINT / SEC" : blocked ? "RECOVER YOUR CAP TO SCORE" : "RETURN TO YOUR BASE";
     }
 
@@ -684,6 +698,7 @@ public partial class Manager
         // Ensure the objective layer exists even when no marker is visible.
         if (objectiveHudLayer == null) objectiveMarkers[0] = BuildObjectiveMarker(0);
         UpdateCarrierStatus(holding, team);
+        UpdateObjectiveScoreStatus(team);
         GatherObjectiveHudExclusions(hud);
         for (int i = 0; i < ObjectiveCount + (IsCapHeist ? 2 : 0); i++)
         {
@@ -741,29 +756,25 @@ public partial class Manager
             Vector2 pos = new Vector2(dir.x * hud.rect.width, dir.y * hud.rect.height);
             bool offscreen = v.z <= 0f || Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
             if (offscreen) pos *= Mathf.Min(half.x / Mathf.Max(.001f, Mathf.Abs(pos.x)), half.y / Mathf.Max(.001f, Mathf.Abs(pos.y)));
-            marker.Desired = AvoidObjectiveHud(pos, marker.Half + Vector2.one * 12f, hud.rect.size);
-            // Separation below uses the desired positions; render only the final, damped positions.
-            marker.Root.anchoredPosition = pos;
-            marker.Arrow.gameObject.SetActive(offscreen);
-            if (offscreen)
+            Vector2 margin = marker.Half + Vector2.one * 22f;
+            Vector2 target = HudRules.ObjectiveMarkerPosition(pos, margin, hud.rect.size, objectiveHudExclusions);
+            if (!marker.Positioned || (target - marker.Smoothed).sqrMagnitude > 160000f) marker.Smoothed = target;
+            else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
+            marker.Positioned = true;
+            marker.Smoothed = HudRules.ObjectiveMarkerPosition(marker.Smoothed, margin, hud.rect.size, objectiveHudExclusions);
+            marker.Root.anchoredPosition = marker.Smoothed;
+            // Reserve the actual rendered position before placing the next marker.
+            objectiveHudExclusions.Add(new Rect(marker.Smoothed - marker.Half - Vector2.one * 12f, marker.Half * 2f + Vector2.one * 24f));
+            Vector2 displacement = pos - marker.Smoothed;
+            bool redirected = displacement.sqrMagnitude > 400f;
+            marker.Arrow.gameObject.SetActive(offscreen || redirected);
+            if (offscreen || redirected)
             {
-                Vector2 way = dir.normalized;
+                Vector2 way = offscreen ? dir.normalized : displacement.normalized;
                 marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((marker.Half.x + 10f) / Mathf.Max(.001f, Mathf.Abs(way.x)), (marker.Half.y + 10f) / Mathf.Max(.001f, Mathf.Abs(way.y)));
                 marker.Arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
             }
         }
-        SeparateObjectiveMarkers(hud.rect.size);
-        foreach (var marker in objectiveMarkers)
-        {
-            if (marker == null || !marker.Visible) continue;
-            Vector2 target = marker.Root.anchoredPosition;
-            if (!marker.Positioned || (target - marker.Smoothed).sqrMagnitude > 160000f) marker.Smoothed = target;
-            else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
-            marker.Positioned = true;
-            marker.Smoothed = AvoidObjectiveHud(marker.Smoothed, marker.Half + Vector2.one * 12f, hud.rect.size);
-            marker.Root.anchoredPosition = marker.Smoothed;
-        }
-        UpdateObjectiveScoreStatus(team);
     }
 
     private void GatherObjectiveHudExclusions(RectTransform hud)
@@ -774,6 +785,10 @@ public partial class Manager
         AddObjectiveHudExclusion(hud, hud.Find("Timer") as RectTransform);
         AddObjectiveHudExclusion(hud, minimap);
         AddObjectiveHudExclusion(hud, carrierStatus);
+        AddObjectiveHudExclusion(hud, scorePanel);
+        AddObjectiveHudExclusion(hud, scoreGoalBackdrop != null ? scoreGoalBackdrop.rectTransform : null);
+        foreach (Text label in capScoreLabels)
+            if (label != null) AddObjectiveHudExclusion(hud, label.transform.parent as RectTransform);
         Vector2 size = hud.rect.size;
         // Kill feed and mobile controls are outside this HUD hierarchy.
         float top = size.y * .5f;
@@ -798,60 +813,6 @@ public partial class Manager
             lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p);
         }
         objectiveHudExclusions.Add(Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y));
-    }
-
-    private Vector2 AvoidObjectiveHud(Vector2 pos, Vector2 half, Vector2 screen)
-    {
-        Vector2 bound = Vector2.Max(Vector2.zero, screen * .5f - half - new Vector2(8f, 8f));
-        for (int pass = 0; pass < 4; pass++)
-        {
-            foreach (Rect panel in objectiveHudExclusions)
-            {
-                Rect blocked = Rect.MinMaxRect(panel.xMin - half.x, panel.yMin - half.y, panel.xMax + half.x, panel.yMax + half.y);
-                if (!blocked.Contains(pos)) continue;
-                Vector2 best = pos; float cost = float.PositiveInfinity;
-                void Candidate(Vector2 p)
-                {
-                    if (Mathf.Abs(p.x) > bound.x || Mathf.Abs(p.y) > bound.y) return;
-                    float d = (p - pos).sqrMagnitude;
-                    if (d < cost) { best = p; cost = d; }
-                }
-                Candidate(new Vector2(blocked.xMin - 1f, pos.y));
-                Candidate(new Vector2(blocked.xMax + 1f, pos.y));
-                Candidate(new Vector2(pos.x, blocked.yMin - 1f));
-                Candidate(new Vector2(pos.x, blocked.yMax + 1f));
-                pos = best;
-            }
-        }
-        return new Vector2(Mathf.Clamp(pos.x, -bound.x, bound.x), Mathf.Clamp(pos.y, -bound.y, bound.y));
-    }
-
-    private void SeparateObjectiveMarkers(Vector2 screen)
-    {
-        for (int i = 0; i < objectiveMarkers.Length; i++)
-        {
-            var marker = objectiveMarkers[i];
-            if (marker == null || !marker.Visible) continue;
-            Vector2 pos = marker.Desired;
-            for (int pass = 0; pass < 4; pass++)
-            {
-                for (int j = 0; j < i; j++)
-                {
-                    var other = objectiveMarkers[j];
-                    if (other == null || !other.Visible) continue;
-                    Vector2 delta = pos - other.Root.anchoredPosition;
-                    Vector2 space = marker.Half + other.Half + new Vector2(12f, 10f);
-                    if (Mathf.Abs(delta.x) >= space.x || Mathf.Abs(delta.y) >= space.y) continue;
-                    float up = other.Root.anchoredPosition.y + space.y, down = other.Root.anchoredPosition.y - space.y;
-                    float bound = screen.y * .5f - marker.Half.y - 42f;
-                    if (up <= bound && (down < -bound || Mathf.Abs(up - marker.Desired.y) < Mathf.Abs(down - marker.Desired.y))) pos.y = up;
-                    else if (down >= -bound) pos.y = down;
-                    else pos.x = other.Root.anchoredPosition.x + (delta.x >= 0f ? space.x : -space.x);
-                    pos.x = Mathf.Clamp(pos.x, -screen.x * .5f + marker.Half.x + 24f, screen.x * .5f - marker.Half.x - 24f);
-                }
-            }
-            marker.Root.anchoredPosition = AvoidObjectiveHud(pos, marker.Half + Vector2.one * 12f, screen);
-        }
     }
 
     private readonly Text[] capScoreLabels = new Text[2];
