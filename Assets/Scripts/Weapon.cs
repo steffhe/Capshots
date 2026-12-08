@@ -1299,15 +1299,15 @@ public class Weapon : NetworkBehaviour
         beam.SetPosition(1, hitPos);
         // Each form's own weight of beam (the shotgun's pellets thin and quick, so a blast doesn't fill
         // the screen; the sniper rifle's thick and lingering)
-        float width = template.widthMultiplier * gun.beamWidth;
+        float width = Mathf.Min(template.widthMultiplier * gun.beamWidth, 0.09f);
         beam.widthMultiplier = width;
         beam.enabled = true;
 
         if (beamBlock == null) beamBlock = new MaterialPropertyBlock();
         MaterialPropertyBlock block = beamBlock;
         beam.GetPropertyBlock(block);
-        block.SetColor("_BaseColor", new Color(color.r, color.g, color.b, 0.85f)); // URP
-        block.SetColor("_Color", new Color(color.r, color.g, color.b, 0.85f));     // built-in shaders
+        block.SetColor("_BaseColor", new Color(color.r, color.g, color.b, 0.65f)); // URP
+        block.SetColor("_Color", new Color(color.r, color.g, color.b, 0.65f));     // built-in shaders
         beam.SetPropertyBlock(block);
 
         fade.Begin(beam, width, gun.beamTime, GunSatelliteLayout.FormOf(gun));

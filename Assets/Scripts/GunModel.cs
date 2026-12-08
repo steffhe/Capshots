@@ -310,7 +310,13 @@ public class GunModel : MonoBehaviour
             t.localRotation = rotation;
             t.localScale = scale;
 
-            if (item.part.finish == GunDesign.Finish.Glow) Paint(item.renderer, s, glow * power);
+            if (item.part.finish == GunDesign.Finish.Glow)
+            {
+                // First-person and replay viewmodels retain their energy accents without
+                // flooding the sight or nearby geometry with bloom.
+                float viewGlow = s.detail ? Mathf.Lerp(0.82f, 0.52f, Mathf.Clamp01(s.aim)) : 1f;
+                Paint(item.renderer, s, Mathf.Min(glow * power * viewGlow, 5f));
+            }
             else if (ghosted) Paint(item.renderer, GunParts.ColorOf(item.part.finish), Color.black, s.ghostAlpha);
         }
 

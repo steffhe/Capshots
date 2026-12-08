@@ -65,6 +65,16 @@ public class BeamFade : MonoBehaviour
         beam.widthMultiplier = width * GunSatelliteLayout.TracerWidth(form, t);
         Color c = color;
         c.a *= left;
+        // A laser viewed almost edge-on can cover a large wedge of the near plane.
+        // Only soften its opacity, never change the recorded ray or impact.
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            Vector3 ray = end - start;
+            float u = ray.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(cam.transform.position - start, ray) / ray.sqrMagnitude) : 0f;
+            float distance = Vector3.Distance(cam.transform.position, start + ray * u);
+            c.a *= Mathf.Lerp(0.18f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
+        }
         block.SetColor("_BaseColor", c);
         block.SetColor("_Color", c);
         beam.SetPropertyBlock(block);
