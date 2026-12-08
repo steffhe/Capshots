@@ -58,6 +58,7 @@ public class CapPickup : MonoBehaviour
     private static Mesh padTickMesh;
     private bool golden;
     private SpriteRenderer[] sparkles;
+    private float sparkleScale = 1f;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
@@ -139,13 +140,19 @@ public class CapPickup : MonoBehaviour
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
         sparkles = new SpriteRenderer[golden ? 4 : 2];
+        Sprite sparkle = UITheme.Sparkle;
+        // Team objectives use a subtle world-sized glint, regardless of the UI sprite's import size.
+        if (Id < 0 && !golden && sparkle != null)
+        {
+            Vector3 size = sparkle.bounds.size;
+            sparkleScale = 0.65f / Mathf.Max(0.001f, Mathf.Max(size.x, size.y));
+        }
         for (int i = 0; i < sparkles.Length; i++)
         {
             var star = new GameObject("Capshot sparkle", typeof(SpriteRenderer));
             star.transform.SetParent(transform, false);
-            star.transform.localScale = Vector3.one * 0.20f;
             var sprite = star.GetComponent<SpriteRenderer>();
-            sprite.sprite = UITheme.Sparkle;
+            sprite.sprite = sparkle;
             sprite.color = Color.Lerp(color, Color.white, 0.45f);
             sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             sparkles[i] = sprite;
@@ -448,7 +455,7 @@ public class CapPickup : MonoBehaviour
             Transform star = sparkles[i].transform;
             star.localPosition = new Vector3(Mathf.Cos(a) * 0.38f, FloatHeight + 0.13f + (motion ? 0.045f * Mathf.Sin(a * 2f) : 0f), Mathf.Sin(a) * 0.38f);
             if (cam != null) star.rotation = cam.transform.rotation;
-            star.localScale = Vector3.one * (golden ? 1.45f : 1f) * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
+            star.localScale = Vector3.one * sparkleScale * (golden ? 1.45f : 1f) * (motion ? 0.17f + 0.035f * Mathf.Sin(a + time * 2f) : 0.19f);
         }
     }
 }
