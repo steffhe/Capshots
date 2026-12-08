@@ -52,6 +52,16 @@ public class ProfileData
         return 2000 + 200 * level;
     }
 
+    // Practice still gives progression, but cannot be the fastest way to farm account XP.
+    public static int MatchXp(int amount, bool practicePvp)
+        => amount <= 0 ? 0 : practicePvp ? System.Math.Max(1, amount / 2) : amount;
+
+    // Objective modes pay separately for the objective, so combat XP must not dominate the budget.
+    public static int CombatXp(int amount, bool objectiveMode)
+        => amount <= 0 ? 0 : objectiveMode ? amount * 4 / 5 : amount;
+
+    public static bool CountsForChallenges(bool practicePvp) => !practicePvp;
+
     // Adds XP and levels up as many times as the XP allows. Returns the number of levels gained.
     public int AddXp(int amount)
     {

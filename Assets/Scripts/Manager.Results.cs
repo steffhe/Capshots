@@ -444,8 +444,12 @@ public partial class Manager
         {
             bool hat = rewardIndex < hats.Count;
             int index = hat ? hats[rewardIndex] : faces[rewardIndex - hats.Count];
-            rewardTitle.text = $"✦  UNLOCKED  {rewardIndex + 1} / {total}";
-            rewardTitle.color = UITheme.Capshot;
+            int unlockLevel = hat ? Hats.UnlockLevel(index) : Faces.UnlockLevel(index);
+            rewardTitle.text = $"{MenuRules.RarityName(unlockLevel)}  ·  UNLOCKED  {rewardIndex + 1}/{total}";
+            rewardTitle.color = UITheme.CosmeticRarityColor(unlockLevel);
+            rewardTitle.resizeTextForBestFit = true;
+            rewardTitle.resizeTextMinSize = 14;
+            rewardTitle.resizeTextMaxSize = 23;
             rewardName.text = hat ? Hats.Name(index) : Faces.Name(index);
             if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();
             image.texture = cosmeticPreview.Draw(hat ? index : Hats.Cap, hat ? GameSettings.Face : index);
@@ -453,7 +457,7 @@ public partial class Manager
             CanvasGroup reveal = image.GetComponent<CanvasGroup>();
             if (reveal == null) reveal = image.gameObject.AddComponent<CanvasGroup>();
             if (rewardReveal != null) StopCoroutine(rewardReveal);
-            rewardReveal = StartCoroutine(FadeGroup(reveal, 0.24f));
+            rewardReveal = StartCoroutine(FadeGroup(reveal, 0.38f));
             equip.gameObject.SetActive(true);
             next.gameObject.SetActive(total > 1);
             UpdateEquipButton();

@@ -25,6 +25,21 @@ public static partial class UITheme
     public const float ControlRadius = 9f;
     public const float PanelRadius = 14f;
 
+    // Cosmetic tiers use the existing Capshots palette rather than a second loot-box palette.
+    public static Color CosmeticRarityColor(int level)
+    {
+        switch (MenuRules.Rarity(level))
+        {
+            case MenuRules.CosmeticTier.Uncommon: return Success;
+            case MenuRules.CosmeticTier.Rare: return Accent;
+            case MenuRules.CosmeticTier.Epic: return Color.Lerp(Accent, TextColor, 0.38f);
+            case MenuRules.CosmeticTier.Legendary: return Opponent;
+            case MenuRules.CosmeticTier.Prestige: return Reward;
+            case MenuRules.CosmeticTier.Exclusive: return Reward;
+            default: return MutedText;
+        }
+    }
+
     public static readonly Color Hairline = new Color(0.259f, 0.325f, 0.404f, 0.7f);
     public static readonly Color Bracket = new Color(0.631f, 0.698f, 0.773f, 0.45f);
     // A secondary button pointed at: a lighter surface (the accent is kept for the rail and primary)

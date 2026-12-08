@@ -2,6 +2,24 @@ using NUnit.Framework;
 
 public class ProfileDataTests
 {
+    [TestCase(100, false, 100)]
+    [TestCase(100, true, 50)]
+    [TestCase(25, true, 12)]
+    [TestCase(1, true, 1)]
+    [TestCase(0, true, 0)]
+    public void PracticeXp_IsReducedConsistently(int amount, bool practice, int expected)
+    {
+        Assert.AreEqual(expected, ProfileData.MatchXp(amount, practice));
+        Assert.AreEqual(!practice, ProfileData.CountsForChallenges(practice));
+    }
+
+    [Test]
+    public void ObjectiveCombatXp_LeavesRoomForObjectiveRewards()
+    {
+        Assert.AreEqual(100, ProfileData.CombatXp(100, false));
+        Assert.AreEqual(80, ProfileData.CombatXp(100, true));
+    }
+
     [Test]
     public void XpToNextLevel_GrowsEachLevel()
     {

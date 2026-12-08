@@ -371,6 +371,8 @@ public partial class Manager
                     {
                         RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1);
                         ChangeStats(carrier.Owner, 1, 0);
+                        if (Stats.TryGet(carrier.Owner, out PlayerStats holdScore) && holdScore.Kills > 0 && holdScore.Kills % 5 == 0)
+                            RPC_GoldenHoldXp(carrier.ActorId);
                         goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
                         ScoreCheck();
                     }
@@ -446,9 +448,15 @@ public partial class Manager
         }
         else if (IsCapHeist && action == ReturnedObjective)
         {
-            AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
+            int xp = AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP RECOVERED", $"+{xp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
         }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_GoldenHoldXp(int actor)
+    {
+        if (actor == LocalActor) AwardXp(25, "GOLDEN CAP HOLD");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -460,8 +468,8 @@ public partial class Manager
         ObjectivePlayer(actor + 1)?.CapAcquired(true);
 
         bool scorer = actor == LocalActor;
-        if (scorer) AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
-        string detail = scorer ? $"CAPTURE  ·  +{HeistCaptureXp} XP" : $"{name} CAPTURED THE {ObjectiveName(1 - team)}";
+        int xp = scorer ? AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false) : 0;
+        string detail = scorer ? $"CAPTURE  ·  +{xp} XP" : $"{name} CAPTURED THE {ObjectiveName(1 - team)}";
         FeedbackUI.Objective($"{TeamNames[team]} SCORES", $"{TeamNames[0]} {blueScore}  –  {redScore} {TeamNames[1]}",
             detail, TeamColors[team], UITheme.ObjectiveBaseIcon);
         int localTeam = GetTeam(LocalActor);

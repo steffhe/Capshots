@@ -70,8 +70,13 @@ public partial class Manager
     }
 
     // Kill XP is already shown on the elimination line. Level ups still show in the popup.
-    private void AwardXp(int amount, string reason, bool showAwardPopup = true)
+    private bool PracticePvp => !IsCoop && Runner != null && NetworkSession.IsPractice(Runner);
+
+    // Return the actual awarded amount so HUD and result totals use the same number.
+    private int AwardXp(int amount, string reason, bool showAwardPopup = true)
     {
+        amount = ProfileData.MatchXp(amount, PracticePvp);
+        if (amount <= 0 || InRange) return 0;
         ProfileData profile = Launcher.myProfile;
         // Added up for the results screen, which fills the level bar with the whole match's XP
         xpGained += amount;
@@ -83,7 +88,7 @@ public partial class Manager
         if (levelsGained > 0)
         {
             // The level up leads: LEVEL UP, the new level large, the award and any unlocked caps under it
-            message = LevelUpText(profile.level, message, NewHatsText(oldLevel, profile.level));
+            message = LevelUpText(profile.level, message, NewCosmeticsText(oldLevel, profile.level));
             // Let everyone update this player's level on the scoreboard
             RPC_LevelUp(levelsGained);
             // At the end of the match the fanfare plays as the results screen's level bar rolls over
@@ -93,6 +98,7 @@ public partial class Manager
         if (uiUsername != null) uiUsername.text = UsernameWithLevel(profile);
         // At the end of the match the results screen shows the XP instead
         if (!matchEnded && message.Length > 0) ShowMessage(message, levelsGained > 0 ? PopupQueue.Kind.Info : PopupQueue.Kind.Xp);
+        return amount;
     }
 
     // The level-up popup text: LEVEL UP, the new level large, then the award and any unlocked caps (either may be empty/null)
@@ -112,6 +118,18 @@ public partial class Manager
         string[] names = new string[hats.Count];
         for (int i = 0; i < names.Length; i++) names[i] = Hats.Name(hats[i]);
         return (hats.Count == 1 ? "NEW CAP UNLOCKED: " : "NEW CAPS UNLOCKED: ") + string.Join(", ", names);
+    }
+
+    public static string NewCosmeticsText(int oldLevel, int newLevel)
+    {
+        string hats = NewHatsText(oldLevel, newLevel);
+        var names = new List<string>();
+        foreach (int face in Faces.DisplayOrder())
+            if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > oldLevel && Faces.UnlockLevel(face) <= newLevel)
+                names.Add(Faces.Name(face));
+        if (names.Count == 0) return hats;
+        string faces = (names.Count == 1 ? "NEW FACE UNLOCKED: " : "NEW FACES UNLOCKED: ") + string.Join(", ", names);
+        return hats == null ? faces : hats + "\n" + faces;
     }
 
     // Lets the host update this player's level on everyone's scoreboard

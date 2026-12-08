@@ -272,9 +272,9 @@ public partial class Manager
             bool mine = me != null && !me.IsDead && GetTeam(LocalActor) == owner && OnPoint(point, me.transform.position);
             if (mine)
             {
-                AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
+                int xp = AwardXp(xpPerPointCapture, "POINT CAPTURED", showAwardPopup: false);
                 GameSfx.Play2D(GameSfx.PointCaptured, 0.064f);
-                FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xpPerPointCapture} XP", TeamColors[owner]);
+                FeedbackUI.Objective($"POINT {letter} CAPTURED", letter, $"+{xp} XP", TeamColors[owner]);
                 TrackChallenge(ChallengeStat.PointsCaptured);
             }
             else if (owner == GetTeam(LocalActor)) GameSfx.Play2D(GameSfx.TeamCapture, 0.037f);

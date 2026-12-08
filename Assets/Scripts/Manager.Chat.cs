@@ -69,10 +69,11 @@ public partial class Manager
                 }
 
                 int bonus = KillStreaks.BonusXp(multiKill, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
-                killXp = xpPerKill + bonus + (headshot ? xpCapshotBonus : 0);
+                killXp = ProfileData.CombatXp(xpPerKill + bonus + (headshot ? xpCapshotBonus : 0),
+                    IsCapGrab || IsObjectiveCapMode || IsDomination);
                 string reason = callout ?? "KILL";
                 if (headshot) reason = callout == null ? "CAPSHOT" : "CAPSHOT + " + callout;
-                AwardXp(killXp, reason, showAwardPopup: false);
+                killXp = AwardXp(killXp, reason, showAwardPopup: false);
                 TrackKill(weapon, headshot, multiKill, streak);
             }
 

@@ -218,13 +218,13 @@ public partial class Manager
             if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED");
             else if (denied)
             {
-                AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);
-                FeedbackUI.Objective("CAP DENIED", $"+{xpPerDeny} XP", "CAP SAVED", UITheme.HudMuted);
+                int xp = AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);
+                FeedbackUI.Objective("CAP DENIED", $"+{xp} XP", "CAP SAVED", UITheme.HudMuted);
             }
             else
             {
                 int xp = xpPerCap + (aerial ? AirCatchXp : 0);
-                AwardXp(xp, "CAP GRABBED", showAwardPopup: false);
+                xp = AwardXp(xp, "CAP GRABBED", showAwardPopup: false);
                 string title = aerial ? "AIR CATCH" : "CAP COLLECTED";
                 string chain = run >= 2 ? $"  ·  {run} CAP STREAK" : "";
                 FeedbackUI.Objective(title, "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP{chain}", UITheme.HudAccent);
@@ -262,8 +262,8 @@ public partial class Manager
         {
             FeedbackUI.Pickup();
             if (!scores) return;
-            AwardXp(xpPerCap, "CAP SNATCHED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP SNATCHED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xpPerCap} XP", UITheme.HudAccent);
+            int xp = AwardXp(xpPerCap, "CAP SNATCHED", showAwardPopup: false);
+            FeedbackUI.Objective("CAP SNATCHED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP", UITheme.HudAccent);
             TrackChallenge(ChallengeStat.CapsGrabbed);
         }
         else if (victim == me && scores)

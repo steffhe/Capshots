@@ -69,6 +69,12 @@ public partial class Manager
             case ChallengeStat.Wins: life.wins += amount; break;
         }
 
+        // Practice events may still count in personal statistics, but cannot complete challenges.
+        if (!ProfileData.CountsForChallenges(PracticePvp))
+        {
+            if (save) Data.SaveProfile(profile);
+            return;
+        }
         List<ChallengeDefinition> completed = profile.challenges.Add(stat, amount);
         foreach (ChallengeDefinition done in completed)
         {
