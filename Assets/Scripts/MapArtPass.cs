@@ -183,6 +183,91 @@ public sealed class MapArtPass : SetDressing
         }
     }
 
+    // A second visual layer for Downtown, attached to the existing authored surfaces.
+    // These details are batched with the rest of the district; none add a collider or light.
+    private void DowntownDetail(OfficeMapData.Box b, string material)
+    {
+        Vector3 c = b.center;
+        if (Mathf.Abs(c.x) < 10f || Mathf.Abs(c.x) > 31f || c.z < -9f || c.z > 62f) return;
+        float w = Mathf.Max(b.size.x, b.size.z), d = Mathf.Min(b.size.x, b.size.z);
+
+        // Give the actual mission terminal displays a dark bezel and readable telemetry rather than
+        // an uninterrupted cyan slab. Skip buried faces and keep the original lit edge.
+        if ((material == "teal" || material == "glow") && d < .04f && w > .6f && w < 1.6f &&
+            b.size.y > .28f && b.size.y < .65f && c.y > 1.1f && c.y < 6f)
+        {
+            Monitor(b);
+            return;
+        }
+
+        // Grocery packaging already sits on authored shelves. Add printed bands and labels,
+        // inset into the front face rather than inventing collisionless loose boxes.
+        bool market = c.x < -13f && c.x > -26f && Mathf.Abs(c.z) < 7.5f;
+        if (market && !b.collider && b.size.x > .3f && b.size.x < .45f &&
+            b.size.z > .35f && b.size.z < .45f && b.size.y > .12f && b.size.y < .25f)
+        {
+            for (int side = 0; side <= 2; side += 2)
+            {
+                Face(b, side, out Vector3 face, out Quaternion q, out float width);
+                if (!ClearFace(face, q, width, b.size.y)) continue;
+                var batch = Batch(face);
+                Panel(batch, Light, face, q, 0f, b.size.y * .05f, .005f, width * .72f, b.size.y * .58f, .004f);
+                Panel(batch, Deep, face, q, -width * .10f, b.size.y * .10f, .010f, width * .35f, b.size.y * .10f, .003f);
+                Panel(batch, material == "teal" ? Navy : Teal, face, q, width * .18f, -b.size.y * .10f, .010f, width * .13f, b.size.y * .19f, .003f);
+            }
+            return;
+        }
+
+        // Break up flat storefront bases with a kick band and recessed-looking panels.
+        // Only the street-facing face is decorated; windows and doorways stay untouched.
+        if (b.collider && (material == "bone" || material == "clay") && c.y > .35f && c.y < .65f &&
+            b.size.y > .55f && b.size.y < .95f && d < .35f && w >= 2f && w <= 7f)
+        {
+            int side = b.size.x < b.size.z ? (c.x < 0f ? 1 : 3) : -1;
+            if (side < 0 || !Reserve(c, 18)) return;
+            Face(b, side, out Vector3 face, out Quaternion q, out float width);
+            if (!ClearFace(face, q, width, b.size.y)) return;
+            var batch = Batch(face);
+            Panel(batch, Deep, face, q, 0f, -b.size.y * .36f, .012f, width * .97f, .075f, .016f);
+            int count = Mathf.Clamp(Mathf.RoundToInt(width / 1.25f), 2, 5);
+            for (int i = 0; i < count; i++)
+            {
+                float x = width * ((i + .5f) / count - .5f);
+                Panel(batch, Steel, face, q, x, 0f, .008f, width / count * .85f, b.size.y * .48f, .008f);
+                Panel(batch, Mist, face, q, x, 0f, .016f, width / count * .77f, b.size.y * .37f, .006f);
+            }
+            return;
+        }
+
+        // Louvered service equipment on roofs: a restrained aerospace industrial detail.
+        if (material == "steel" && !b.collider && c.y > 8f && c.y < 14f &&
+            b.size.y > .65f && b.size.y < 1.5f && w > 1.2f && w < 3.5f && d > .8f && Reserve(c, 18))
+        {
+            for (int side = 0; side < 4; side += 2)
+            {
+                Face(b, side, out Vector3 face, out Quaternion q, out float width);
+                if (!ClearFace(face, q, width, b.size.y)) continue;
+                var batch = Batch(face);
+                Panel(batch, Ink, face, q, 0f, 0f, .010f, width * .8f, b.size.y * .68f);
+                for (int i = 0; i < 5; i++)
+                    Panel(batch, Steel, face, q, 0f, b.size.y * (-.24f + .12f * i), .025f, width * .72f, b.size.y * .045f, .009f);
+            }
+        }
+    }
+
+    private void DowntownStreetDetail()
+    {
+        // Edge markings follow the existing asphalt/sidewalk boundary. Leave the park,
+        // crosswalks and approach areas alone; no new collision or route changes.
+        foreach (float x in new[] { -6.68f, 4.68f })
+        foreach (float z in new[] { -13f, -4f, 5f, 11f, 51f, 60f })
+        {
+            Vector3 p = new Vector3(x, .024f, z);
+            if (Covered(p)) continue;
+            Part(Batch(p), new Color(.57f, .62f, .64f), p, Quaternion.identity, new Vector3(.095f, .009f, 4.5f));
+        }
+    }
+
     private void OfficeFurniture(OfficeMapData.Box b, string name)
     {
         if (name != "counter" && name != "printer" && name != "sofa") return;
@@ -277,6 +362,15 @@ public sealed class MapArtPass : SetDressing
             else if (office) art.OfficeFurniture(b, name);
             else if (downtown) art.DowntownFurnishing(b, name);
             else if (infected) art.InfectionSurface(b, name);
+        }
+        if (downtown)
+        {
+            foreach (var b in data.boxes)
+            {
+                if (b.material < 0 || b.glass || b.far || b.pitch != 0f) continue;
+                art.DowntownDetail(b, data.materials[b.material].name);
+            }
+            art.DowntownStreetDetail();
         }
         art.Finish();
     }
