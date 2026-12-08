@@ -58,7 +58,7 @@ public class BeamFade : MonoBehaviour
     {
         float t = Mathf.Clamp01(seconds / duration);
         // Fades quickly at first, then lingers faintly
-        float left = (1f - t) * (1f - t);
+        float left = 1f - t * t;
         // The first frame always shows the exact ray. Later frames retract the tail, never
         // move the impact point or suggest a projectile has hit something else.
         beam.SetPosition(0, Vector3.LerpUnclamped(start, end, GunSatelliteLayout.TracerRetraction(form, t)));
@@ -73,7 +73,7 @@ public class BeamFade : MonoBehaviour
             Vector3 ray = end - start;
             float u = ray.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(cam.transform.position - start, ray) / ray.sqrMagnitude) : 0f;
             float distance = Vector3.Distance(cam.transform.position, start + ray * u);
-            c.a *= Mathf.Lerp(0.18f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
+            c.a *= Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
         }
         block.SetColor("_BaseColor", c);
         block.SetColor("_Color", c);
