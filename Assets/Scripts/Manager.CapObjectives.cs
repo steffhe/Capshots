@@ -23,7 +23,7 @@ public partial class Manager
     private Vector3[] migratedCapDrops;
     private float[] migratedCapSeconds;
     private bool objectiveFallback;
-    private const byte TakenObjective = 0, DroppedObjective = 1, ReturnedObjective = 2, CapturedObjective = 3;
+    private const byte TakenObjective = 0, DroppedObjective = 1, ReturnedObjective = 2;
     private const int HeistCaptureXp = 100, HeistReturnXp = 25;
     private int objectiveDefenseKiller = -1, objectiveDefenseVictim = -1;
     private readonly CapPickup[] objectivePickups = new CapPickup[2];
@@ -43,9 +43,14 @@ public partial class Manager
     private NavMeshPath objectivePath;
     private readonly Vector3[] objectiveViewPositions = new Vector3[2];
     private readonly Color[] objectiveViewColors = new Color[2];
-    private Vector3 goldenLaunchFrom, goldenLaunchLanding;
-    private int goldenLaunchReturnTick;
-    private float goldenLaunchReceived = -10f;
+    private const float HeistCarryHeight = 2f;
+    private struct ObjectiveFlight
+    {
+        public Vector3 from, landing;
+        public int returnTick;
+        public float received;
+    }
+    private readonly ObjectiveFlight[] objectiveFlights = new ObjectiveFlight[2];
     private int ObjectiveCount => IsGoldenCap ? 1 : 2;
 
     private int HeistScore(int team) => Object != null && Object.IsValid && team >= 0 && team < 2 ? HeistScores[team] : 0;
@@ -261,7 +266,7 @@ public partial class Manager
         RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
-    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3? capFrom = null, bool headshot = false)
+    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3 carrierPosition, bool headshot)
     {
         if (!IsObjectiveCapMode || !HasStateAuthority || !CapObjectivesReady || State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount; i++)
@@ -298,22 +303,22 @@ public partial class Manager
             ObjectiveReturnTicks.Set(i, Runner.Tick.Raw + Mathf.CeilToInt(CapObjectiveRules.ReturnSeconds / Runner.DeltaTime));
             goldenPointTimer = TickTimer.None;
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
-            if (IsGoldenCap && capFrom.HasValue)
-                RPC_GoldenCapFlight(capFrom.Value, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot);
+            Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
+            RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot);
         }
     }
 
     // Cosmetic event only; replicated state still decides the drop, pickup and return.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_GoldenCapFlight(Vector3 from, Vector3 landing, int returnTick, bool headshot)
+    private void RPC_ObjectiveFlight(int index, Vector3 from, Vector3 landing, int returnTick, bool headshot)
     {
-        goldenLaunchFrom = from;
-        goldenLaunchLanding = landing;
-        goldenLaunchReturnTick = returnTick;
-        goldenLaunchReceived = Time.time;
+        objectiveFlights[index] = new ObjectiveFlight
+        {
+            from = from, landing = landing, returnTick = returnTick, received = Time.time
+        };
         // Headshots already emit the regular burst from the ragdoll.
         if (!headshot && !objectiveReplayActive && replayView == null)
-            CapshotBurst.Spawn(from, (landing - from).normalized, ObjectiveColor(0));
+            CapshotBurst.Spawn(from, (landing - from).normalized, ObjectiveColor(index));
     }
 
     private bool ObjectiveReach(Player p, Vector3 at, float radius)
@@ -379,7 +384,7 @@ public partial class Manager
                         RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
-                        RPC_ObjectiveEvent(i, CapturedObjective, carrier.ActorId);
+                        RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
                         ReturnObjective(i);
                         ScoreCheck();
                     }
@@ -426,14 +431,12 @@ public partial class Manager
         string objective = ObjectiveName(index);
         string message = action == TakenObjective ? $"{name} TOOK THE {objective}"
             : action == DroppedObjective ? $"{objective} DROPPED"
-            : action == CapturedObjective ? $"{name} CAPTURED THE {objective}"
             : actor >= 0 ? $"{name} RETURNED THE {objective}" : $"{objective} RETURNED HOME";
         FeedbackUI.AddKillFeedNote(message);
-        if (IsCapHeist && action == CapturedObjective && heistBases[1 - index] != null) heistBases[1 - index].Pulse();
-        if (actor >= 0 && (action == TakenObjective || action == CapturedObjective || action == ReturnedObjective))
+        if (actor >= 0 && (action == TakenObjective || action == ReturnedObjective))
             foreach (Player p in Player.All)
                 if (p != null && p.Object != null && p.Object.IsValid && !p.IsDead && p.ActorId == actor)
-                    p.CapAcquired(action == CapturedObjective || IsGoldenCap);
+                    p.CapAcquired(IsGoldenCap);
         if (actor != LocalActor) return;
         if (action == TakenObjective)
         {
@@ -446,11 +449,23 @@ public partial class Manager
             AwardXp(HeistReturnXp, "CAP RECOVERED", showAwardPopup: false);
             FeedbackUI.Objective("CAP RECOVERED", $"+{HeistReturnXp} XP", "YOUR CAP IS HOME", UITheme.HudAccent, UITheme.ShieldIcon);
         }
-        else if (action == CapturedObjective)
-        {
-            AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP CAPTURED", "+1", $"TEAM SCORE  ·  +{HeistCaptureXp} XP", UITheme.HudAccent, UITheme.ObjectiveBaseIcon);
-        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_HeistCapture(int team, int actor, int blueScore, int redScore)
+    {
+        string name = ChatUI.Escape(GetPlayerName(actor));
+        FeedbackUI.AddKillFeedNote($"{name} CAPTURED THE {ObjectiveName(1 - team)}");
+        if (heistBases[team] != null) heistBases[team].Pulse();
+        ObjectivePlayer(actor + 1)?.CapAcquired(true);
+
+        bool scorer = actor == LocalActor;
+        if (scorer) AwardXp(HeistCaptureXp, "CAP CAPTURED", showAwardPopup: false);
+        string detail = scorer ? $"CAPTURE  ·  +{HeistCaptureXp} XP" : $"{name} CAPTURED THE {ObjectiveName(1 - team)}";
+        FeedbackUI.Objective($"{TeamNames[team]} SCORES", $"{TeamNames[0]} {blueScore}  –  {redScore} {TeamNames[1]}",
+            detail, TeamColors[team], UITheme.ObjectiveBaseIcon);
+        int localTeam = GetTeam(LocalActor);
+        GameSfx.Play2D(localTeam >= 0 && localTeam != team ? GameSfx.PointLost : GameSfx.PointCaptured, 0.064f);
     }
 
     private bool ConsumeObjectiveDefense(int killer, int victim)
@@ -557,20 +572,21 @@ public partial class Manager
                     view.SetColor(color);
                     objectiveViewColors[i] = color;
                 }
-                view.transform.position = carrier.transform.position + Vector3.up * 2f;
+                view.transform.position = carrier.transform.position + Vector3.up * HeistCarryHeight;
                 view.transform.rotation = Quaternion.Euler(0f, carrier.transform.eulerAngles.y, 0f);
             }
             else
             {
                 if (objectiveCarriedViews[i] != null) objectiveCarriedViews[i].gameObject.SetActive(false);
                 Vector3 at = ObjectivePositions[i];
-                bool launch = IsGoldenCap && !ObjectiveHome(i) && goldenLaunchReturnTick == ObjectiveReturnTicks[i] &&
-                    goldenLaunchLanding == at && Time.time - goldenLaunchReceived < 0.75f;
+                ObjectiveFlight flight = objectiveFlights[i];
+                bool launch = flight.returnTick != 0 && flight.returnTick == ObjectiveReturnTicks[i] &&
+                    flight.landing == at && Time.time - flight.received < 0.75f;
                 if (launch || objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
                 {
                     if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
-                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? goldenLaunchFrom : at, stationary: !launch);
-                    if (launch) goldenLaunchReceived = -10f;
+                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? flight.from : at, stationary: !launch);
+                    if (launch) objectiveFlights[i] = default;
                     objectivePickups[i].transform.SetParent(transform, true);
                     objectiveViewPositions[i] = at;
                     objectiveViewColors[i] = color;

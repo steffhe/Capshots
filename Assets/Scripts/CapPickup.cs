@@ -357,6 +357,7 @@ public class CapPickup : MonoBehaviour
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
             padTicks.enabled = true;
+            foreach (SpriteRenderer star in sparkles) star.enabled = true;
             beam.SetVisible(true);
             if (goldenPedestal != null) goldenPedestal.enabled = true;
             GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
