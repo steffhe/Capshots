@@ -58,7 +58,7 @@ public partial class PlayerCap : MonoBehaviour
     // The head's radius (metres), while building
     private float headRadius;
     private SpriteRenderer[] goldenSparkles;
-    private float goldenSparkleScale, goldenSparkleRadius, goldenSparkleHeight;
+    private float goldenSparkleScale;
     // How many prints this hat has made so far, while building (see Print)
     private int printCount;
 
@@ -104,10 +104,8 @@ public partial class PlayerCap : MonoBehaviour
         if (wearableSparkles && !solid && hat == Hats.GoldenCap)
         {
             // Stay outside the crown, above the face and within the hat silhouette's scale.
-            cap.goldenSparkleRadius = 1.55f * r;
-            cap.goldenSparkleHeight = 1.2f * r;
             float sparkleDiameter = Mathf.Clamp(0.48f * r, 0.12f, 0.24f) * CapPickup.ObjectiveCapSparkleSizeFactor;
-            cap.goldenSparkles = CapPickup.CreateOrbitSparkles(root.transform, sparkleDiameter, out cap.goldenSparkleScale);
+            cap.goldenSparkles = CapPickup.CreateSparkles(root.transform, sparkleDiameter, 1.55f * r, 1.2f * r, out cap.goldenSparkleScale);
             cap.UpdateGoldenSparkles();
         }
         return cap;
@@ -118,8 +116,7 @@ public partial class PlayerCap : MonoBehaviour
     private void UpdateGoldenSparkles()
     {
         if (goldenSparkles == null || locked) return;
-        CapPickup.AnimateOrbitSparkles(goldenSparkles, goldenSparkleScale, goldenSparkleRadius,
-            goldenSparkleHeight, goldenSparkleRadius * 0.1f, Time.time);
+        CapPickup.TwinkleSparkles(goldenSparkles, goldenSparkleScale, Time.time);
     }
 
     public void SetColor(Color color)
