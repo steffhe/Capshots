@@ -642,32 +642,11 @@ public partial class Launcher
         Button resetSetup = UITheme.NewButton(title, "RESET DEFAULTS", UITheme.ButtonStyle.Ghost, ResetCreateSetup, UITheme.MenuLabelSize, 38f);
         UITheme.Place((RectTransform)resetSetup.transform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(190f, 38f));
 
-        WideCaption(anchor, index++, "GAME MODE");
-        RectTransform grid = WideBlock(anchor, "Modes", index++, ModeCardHeight * 3f + 16f);
-        GridLayoutGroup cells = grid.gameObject.AddComponent<GridLayoutGroup>();
-        cells.cellSize = new Vector2((CreateWidth - 16f) / 3f, ModeCardHeight);
-        cells.spacing = new Vector2(8f, 8f);
-        cells.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        cells.constraintCount = 3;
         modeCards = new Button[modeNames.Length];
-        foreach (int mode in modeOrder)
-        {
-            int picked = mode;
-            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 18);
-            string icon;
-            switch ((MatchMode)mode)
-            {
-                case MatchMode.TeamDeathmatch: icon = "team"; break;
-                case MatchMode.CapGrab: icon = "cap"; break;
-                case MatchMode.TeamCapGrab: icon = "teamcap"; break;
-                case MatchMode.GunGame: icon = "gun"; break;
-                case MatchMode.Domination: icon = "domination"; break;
-                case MatchMode.GoldenCap: icon = "gold"; break;
-                case MatchMode.CapHeist: icon = "heist"; break;
-                default: icon = "target"; break;
-            }
-            UITheme.AddCardIcon(modeCards[mode], icon, icon == "gold" ? UITheme.Reward : UITheme.AccentText);
-        }
+        WideCaption(anchor, index++, "CAP MODES");
+        BuildModeGroup(anchor, index++, MatchMode.CapGrab, MatchMode.TeamCapGrab, MatchMode.GoldenCap, MatchMode.CapHeist);
+        WideCaption(anchor, index++, "CLASSIC MODES");
+        BuildModeGroup(anchor, index++, MatchMode.FreeForAll, MatchMode.TeamDeathmatch, MatchMode.Domination, MatchMode.GunGame);
 
         const float arenaWidth = 300f, gap = 20f;
         float groupWidth = CreateWidth - arenaWidth - gap;
@@ -769,6 +748,35 @@ public partial class Launcher
         RefreshModeCards();
         RefreshMapCard();
         RefreshCreateGroups();
+    }
+
+    private void BuildModeGroup(Transform anchor, int index, params MatchMode[] modes)
+    {
+        RectTransform grid = WideBlock(anchor, "Modes", index, ModeCardHeight);
+        GridLayoutGroup cells = grid.gameObject.AddComponent<GridLayoutGroup>();
+        cells.cellSize = new Vector2((CreateWidth - 24f) / 4f, ModeCardHeight);
+        cells.spacing = new Vector2(8f, 8f);
+        cells.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        cells.constraintCount = 4;
+        foreach (MatchMode matchMode in modes)
+        {
+            int mode = (int)matchMode;
+            int picked = mode;
+            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 18);
+            string icon;
+            switch ((MatchMode)mode)
+            {
+                case MatchMode.TeamDeathmatch: icon = "team"; break;
+                case MatchMode.CapGrab: icon = "cap"; break;
+                case MatchMode.TeamCapGrab: icon = "teamcap"; break;
+                case MatchMode.GunGame: icon = "gun"; break;
+                case MatchMode.Domination: icon = "domination"; break;
+                case MatchMode.GoldenCap: icon = "gold"; break;
+                case MatchMode.CapHeist: icon = "heist"; break;
+                default: icon = "target"; break;
+            }
+            UITheme.AddCardIcon(modeCards[mode], icon, icon == "gold" ? UITheme.Reward : UITheme.AccentText);
+        }
     }
 
     private const float GroupNoteHeight = 54f;
