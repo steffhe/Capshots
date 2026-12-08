@@ -148,6 +148,20 @@ public class MovementRulesTests
     }
 
     [Test]
+    public void LimitToActual_FollowsGlancingCollisionWithoutSpeedGain()
+    {
+        Vector2 velocity = new Vector2(10f, 0f);
+        Vector2 actual = new Vector2(8f, 6f);
+        Vector2 result = MovementRules.LimitToActual(velocity, actual * Dt, Dt);
+        Assert.That(Vector2.Distance(actual, result), Is.LessThan(0.001f));
+        result = MovementRules.LimitToActual(velocity, actual * (Dt * 2f), Dt);
+        Assert.That(result.magnitude, Is.EqualTo(10f).Within(0.001f));
+        Assert.That(Vector2.Dot(result.normalized, actual.normalized), Is.GreaterThan(0.999f));
+        Assert.AreEqual(Vector2.zero, MovementRules.LimitToActual(velocity, Vector2.left * Dt, Dt));
+        Assert.AreEqual(Vector2.zero, MovementRules.LimitToActual(Vector2.zero, Vector2.right * Dt, Dt));
+    }
+
+    [Test]
     public void Slide_SlowsToCrouchingSpeedButNoLower()
     {
         Vector2 v = MovementRules.SlideStep(Vector2.up, 18f, Vector2.up, 90f, 17f, 5f, Dt);
