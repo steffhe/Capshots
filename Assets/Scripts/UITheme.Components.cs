@@ -181,7 +181,7 @@ public static partial class UITheme
 
     // A vertically scrolling area filling 'parent'; its content stacks children (Stack). Clipped
     // with a RectMask2D (no stencil). Controller selection scrolls it (MenuNavigation.ScrollIntoView).
-    public static ScrollRect NewScroll(Transform parent, out RectTransform content, float spacing = Space3)
+    public static ScrollRect NewScroll(Transform parent, out RectTransform content, float spacing = Space3, bool showScrollbar = false)
     {
         RectTransform viewport = NewRect("Scroll", parent);
         Stretch(viewport);
@@ -208,6 +208,30 @@ public static partial class UITheme
         scroll.scrollSensitivity = 40f;
         scroll.inertia = true;
         scroll.decelerationRate = 0.08f;
+        if (showScrollbar)
+        {
+            viewport.offsetMax = new Vector2(-14f, 0f);
+            Image rail = NewImage("Scrollbar", parent, Track, 4f);
+            RectTransform rr = rail.rectTransform;
+            rr.anchorMin = new Vector2(1f, 0f);
+            rr.anchorMax = Vector2.one;
+            rr.offsetMin = new Vector2(-8f, 3f);
+            rr.offsetMax = new Vector2(0f, -3f);
+            rail.raycastTarget = true;
+            RectTransform slide = NewRect("Slide", rr);
+            Stretch(slide);
+            Image handle = NewImage("Handle", slide, MutedText, 4f);
+            Stretch(handle.rectTransform);
+            handle.raycastTarget = true;
+            Scrollbar bar = rail.gameObject.AddComponent<Scrollbar>();
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.handleRect = handle.rectTransform;
+            bar.targetGraphic = handle;
+            bar.size = 1f;
+            bar.value = 1f;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
         return scroll;
     }
 

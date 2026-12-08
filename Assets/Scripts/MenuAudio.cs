@@ -15,7 +15,8 @@ public class MenuAudio : MonoBehaviour
     private static MenuAudio instance;
     private static AudioClip music, hover, click, drillComplete, matchFinish, matchWon, matchLost;
 
-    private AudioSource musicSource, uiSource;
+    private AudioSource musicSource, uiSource, outbreakAmbience;
+    private float outbreakBlend;
     private float fade;
     private float nextScan;
     private float lastClickAt = -1f;
@@ -91,7 +92,25 @@ public class MenuAudio : MonoBehaviour
         {
             bool leaving = LoadingScreen.Visible;
             fade = Mathf.MoveTowards(fade, leaving ? 0f : 1f, Time.unscaledDeltaTime / (leaving ? FadeOut : FadeIn));
-            musicSource.volume = MusicLevel * GameSettings.MusicOutput * fade;
+            bool outbreak = Launcher.Instance != null && Launcher.Instance.IsOutbreakMenu && !leaving;
+            outbreakBlend = Mathf.MoveTowards(outbreakBlend, outbreak ? 1f : 0f, Time.unscaledDeltaTime * 1.5f);
+            if (outbreak && outbreakAmbience == null)
+            {
+                outbreakAmbience = gameObject.AddComponent<AudioSource>();
+                outbreakAmbience.loop = true;
+                outbreakAmbience.playOnAwake = false;
+                outbreakAmbience.spatialBlend = 0f;
+                outbreakAmbience.ignoreListenerVolume = true;
+                outbreakAmbience.clip = GameSfx.Ambience("hangar");
+                outbreakAmbience.volume = 0f;
+            }
+            if (outbreakAmbience != null)
+            {
+                outbreakAmbience.volume = 0.13f * outbreakBlend * fade * GameSettings.MusicOutput;
+                if (outbreakBlend > 0f && !outbreakAmbience.isPlaying) outbreakAmbience.Play();
+                else if (outbreakBlend <= 0f && outbreakAmbience.isPlaying) outbreakAmbience.Stop();
+            }
+            musicSource.volume = MusicLevel * GameSettings.MusicOutput * fade * Mathf.Lerp(1f, 0.38f, outbreakBlend);
         }
 
         if (MenuNavigation.InMenu && Time.unscaledTime >= nextScan)

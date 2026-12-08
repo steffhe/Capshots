@@ -4,7 +4,7 @@ using UnityEngine.UI;
 // The front page's challenges card (under the profile card, top right, with an accent stripe and a
 // NEW badge the first time a day's set is shown): how
 // many are done, today's three daily challenges and this week's one with their progress and XP,
-// when they reset, and a line of lifetime stats.
+// when they reset. Lifetime stats live in the career dialog.
 // Also the REJOIN card at the top of the column after a dropped connection (NetworkSession.PendingRejoin).
 // Menu only; the progress is counted in a match by Manager.Challenges.cs.
 public partial class Launcher
@@ -20,7 +20,6 @@ public partial class Launcher
     private Image challengesNewTag;
     private bool challengesNew;
     private const string ChallengesSeenKey = "challenges.seenDay";
-    private Text lifetimeLine;
     private Button rejoinButton;
 
     private const float ChallengeRowHeight = 48f, ChallengeHeaderHeight = 46f;
@@ -29,8 +28,7 @@ public partial class Launcher
     {
         RectTransform chrome = MenuChrome();
         int rows = ChallengeRules.DailyCount + 1;
-        // (no lifetime line on a phone: the card keeps to the challenges)
-        float height = ChallengeHeaderHeight + rows * ChallengeRowHeight + 12f + (UITheme.IsPhone ? 0f : 30f);
+        float height = ChallengeHeaderHeight + rows * ChallengeRowHeight + 12f;
         Image card = UITheme.NewImage("Challenges Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card, false);
         challengesCard = card.rectTransform;
@@ -71,14 +69,6 @@ public partial class Launcher
             challengeTitles[i] = title;
             challengeCounts[i] = count;
             challengeFills[i] = fill.rectTransform;
-        }
-
-        if (!UITheme.IsPhone)
-        {
-            lifetimeLine = UITheme.NewText("Lifetime", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
-            lifetimeLine.supportRichText = true;
-            FitChallengeLine(lifetimeLine, 11);
-            RowInset(lifetimeLine.rectTransform, height - 36f, 24f, 16f, 16f);
         }
 
         RefreshChallengesCard();
@@ -138,10 +128,7 @@ public partial class Launcher
         int hours = Mathf.Max(0, Mathf.CeilToInt((float)(now.Date.AddDays(1) - now).TotalHours));
         challengeReset.text = $"NEW IN {hours}H";
 
-        if (lifetimeLine == null) return;
-        LifetimeStats life = myProfile.stats;
-        string value(string text) => $"<color={UITheme.Hex(UITheme.TextColor)}>{text}</color>";
-        lifetimeLine.text = $"MATCHES {value(life.matches.ToString())}   WINS {value(life.WinRate)}   K/D {value(life.KillDeathRatio)}   PLAYED {value(life.TimePlayed)}";
+
     }
 
     // After a dropped connection: back into the same match, while it's still on

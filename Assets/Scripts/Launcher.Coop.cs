@@ -23,6 +23,7 @@ public partial class Launcher
         ? "Restore power, defeat Patient Zero and extract with your squad."
         : "Survive waves together. Upgrade between waves and face a boss every fifth wave.";
 
+    internal bool IsOutbreakMenu => tabCoop != null && tabCoop.activeInHierarchy;
     private bool browsingCoop;
     private CoopDifficulty selectedCoopDifficulty;
     private bool selectedCoopEndless;

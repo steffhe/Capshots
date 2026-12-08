@@ -90,6 +90,7 @@ public class CustomizeMenu : MenuPanel
     private bool closeup;
     private int cosmeticFilter;
     private readonly List<GridLayoutGroup> cosmeticGrids = new List<GridLayoutGroup>();
+    private readonly Text[] emptyFilters = new Text[2];
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
     private const float MainMenuMargin = 80f;
@@ -249,7 +250,7 @@ public class CustomizeMenu : MenuPanel
         {
             if (grid.constraintCount == columns) continue;
             grid.constraintCount = columns;
-            float gridWidth = PanelWidth - Margin * 2f - 4f;
+            float gridWidth = PanelWidth - Margin * 2f - 18f;
             grid.cellSize = new Vector2((gridWidth - (columns - 1) * UITheme.Space2) / columns, CardHeight);
         }
         if (inMainMenu)
@@ -395,6 +396,9 @@ public class CustomizeMenu : MenuPanel
         foreach (int i in Faces.DisplayOrder()) AddFaceCard(faces, i);
         cosmeticGrids.Add(hats.GetComponent<GridLayoutGroup>());
         cosmeticGrids.Add(faces.GetComponent<GridLayoutGroup>());
+        emptyFilters[HatsTab] = UITheme.NewLabel(hats.parent, "No caps match this filter.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 64f);
+        emptyFilters[FacesTab] = UITheme.NewLabel(faces.parent, "No faces match this filter.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 64f);
+        foreach (Text empty in emptyFilters) empty.gameObject.SetActive(false);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
         Weapon weapon = PlayerWeapon();
         if (weapon != null)
@@ -452,7 +456,7 @@ public class CustomizeMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, area);
         UITheme.Stretch(page);
         pages.Add(page.gameObject);
-        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
         // Room round the cards for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 2, 2, 8);
         return content;
@@ -462,7 +466,7 @@ public class CustomizeMenu : MenuPanel
     {
         RectTransform grid = UITheme.NewRect("Grid", content);
         GridLayoutGroup g = grid.gameObject.AddComponent<GridLayoutGroup>();
-        float width = PanelWidth - Margin * 2f - 4f;
+        float width = PanelWidth - Margin * 2f - 18f;
         g.cellSize = new Vector2((width - (columns - 1) * UITheme.Space2) / columns, cellHeight);
         g.spacing = new Vector2(UITheme.Space2, UITheme.Space2);
         g.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
@@ -790,6 +794,13 @@ public class CustomizeMenu : MenuPanel
                     ? weapon.loadout[shown].gunName.ToUpperInvariant() + (shown == slot ? "  ·  EQUIPPED" : "  ·  PREVIEW")
                     : "PLAYER PREVIEW";
             }
+        }
+        for (int tab = 0; tab < emptyFilters.Length; tab++)
+        {
+            if (emptyFilters[tab] == null) continue;
+            List<Card> list = tab == HatsTab ? hatCards : faceCards;
+            bool any = list.Exists(card => card.button.gameObject.activeSelf);
+            emptyFilters[tab].gameObject.SetActive(!any);
         }
     }
 

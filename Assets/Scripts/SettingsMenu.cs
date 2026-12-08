@@ -43,6 +43,8 @@ public class SettingsMenu : MenuPanel
     private Image previewDot;
     private RectTransform hudSample;
     private Image hudSampleHealth, hudSampleWeapon;
+    private RectTransform touchPreview;
+    private readonly List<Image> touchPreviewControls = new List<Image>();
     private readonly Image[] previewTicks = new Image[4];
 
     private class BindingRow
@@ -340,7 +342,7 @@ public class SettingsMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, pages);
         UITheme.Stretch(page);
         tabPages.Add(page.gameObject);
-        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2);
+        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
         // Room on the right for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 8, 2, 16);
         return content;
@@ -579,8 +581,25 @@ public class SettingsMenu : MenuPanel
     {
         Text hint = UITheme.NewLabel(page, "Applies when playing with on-screen touch controls.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
         hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Section(page, "TOUCH LAYOUT PREVIEW");
+        Image preview = UITheme.NewImage("Touch Layout", page, UITheme.Backdrop, UITheme.ControlRadius);
+        UITheme.Size(preview, 244f);
+        touchPreview = UITheme.NewRect("Screen", preview.transform);
+        UITheme.Place(touchPreview, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(384f, 216f));
+        Image screen = UITheme.NewImage("Screen Surface", touchPreview, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Stretch(screen.rectTransform);
+        foreach (string id in GameSettings.TouchLayoutControls)
+        {
+            Image control = UITheme.NewImage(id, touchPreview, UITheme.Accent, 20f);
+            Text label = UITheme.NewText("Label", control.transform, 9, UITheme.AccentInk, TextAnchor.MiddleCenter);
+            label.text = id;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 6;
+            label.resizeTextMaxSize = 9;
+            touchPreviewControls.Add(control);
+        }
         Section(page, "TOUCH CONTROLS");
-            touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
+        touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
             touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
             touchControlSelector = SelectorSetting(page, "ADJUST CONTROL", null, () =>
             {
@@ -751,6 +770,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetLabel(touchControlSelector, control);
         UITheme.SetSlider(touchHorizontal, offset.x, Whole);
         UITheme.SetSlider(touchVertical, offset.y, Whole);
+        RefreshTouchPreview();
     }
 
     private void RefreshLabels()
@@ -768,8 +788,38 @@ public class SettingsMenu : MenuPanel
     }
 
     // The crosshair preview, drawn as HudFeedback draws the real one (ticks at a resting spread)
+    private void RefreshTouchPreview()
+    {
+        if (touchPreview == null) return;
+        Rect safe = Screen.safeArea;
+        float aspect = safe.height > 0f ? Mathf.Clamp(safe.width / safe.height, 1.25f, 2.4f) : 16f / 9f;
+        float height = Mathf.Min(216f, 420f / aspect);
+        float width = height * aspect;
+        touchPreview.sizeDelta = new Vector2(width, height);
+        float unit = height / 1080f;
+        float density = HudRules.TouchDensity(width, height);
+        float size = density * GameSettings.TouchSize;
+        Rect area = new Rect(0f, 0f, width, height);
+        for (int i = 0; i < touchPreviewControls.Count; i++)
+        {
+            string id = GameSettings.TouchLayoutControls[i];
+            if (!TouchControls.EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius)) continue;
+            float scale = id == "STICK" ? Mathf.Max(0.7f, size) : size;
+            Vector2 offset = (home + GameSettings.TouchOffset(id)) * (id == "STICK" ? scale : density);
+            Vector2 center = HudRules.TouchCenter(area, anchor, offset, unit, radius * scale);
+            Image control = touchPreviewControls[i];
+            UITheme.Place(control.rectTransform, Vector2.zero, center, Vector2.one * radius * scale * unit * 2f);
+            control.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            control.rectTransform.anchoredPosition = center;
+            Color ink = i == touchControlIndex ? UITheme.Reward : UITheme.Accent;
+            ink.a = GameSettings.TouchOpacity;
+            control.color = ink;
+        }
+    }
+
     private void RefreshPreview()
     {
+        RefreshTouchPreview();
         if (hudSample != null)
         {
             hudSample.localScale = Vector3.one * GameSettings.HudScale;

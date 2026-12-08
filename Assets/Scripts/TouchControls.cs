@@ -240,6 +240,32 @@ public class TouchControls : MonoBehaviour
 
     #region Building
 
+    // Single source for the editable controls' homes, shared by gameplay and settings preview.
+    internal static bool EditableHome(string id, out Vector2 anchor, out Vector2 home, out float radius)
+    {
+        anchor = new Vector2(1f, 0f);
+        switch (id)
+        {
+            case "STICK": anchor = Vector2.zero; home = StickHome; radius = StickRadius; return true;
+            case "FIRE": home = new Vector2(-250f, 340f); radius = 105f; return true;
+            case "AIM": home = new Vector2(-460f, 290f); radius = 62f; return true;
+            case "JUMP": home = new Vector2(-120f, 170f); radius = 70f; return true;
+            case "CROUCH": home = new Vector2(-310f, 140f); radius = 60f; return true;
+            case "RELOAD": home = new Vector2(-120f, 510f); radius = 55f; return true;
+            case "SWAP": home = new Vector2(-440f, 480f); radius = 55f; return true;
+            case "NADE": home = new Vector2(-280f, 560f); radius = 50f; return true;
+            case "GRAB": home = new Vector2(-470f, 135f); radius = 50f; return true;
+            case "PING": home = new Vector2(-120f, 680f); radius = 45f; return true;
+            default: home = Vector2.zero; radius = 0f; return false;
+        }
+    }
+
+    private TouchButton AddEditableButton(string id, InputAction[] actions)
+    {
+        EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius);
+        return AddButton(id, actions, anchor, home, radius);
+    }
+
     private void Build()
     {
         root = (RectTransform)transform;
@@ -248,18 +274,18 @@ public class TouchControls : MonoBehaviour
         controlOpacity = gameObject.AddComponent<CanvasGroup>();
 
         // Right thumb cluster
-        AddButton("FIRE", new[] { GameInput.Fire }, new Vector2(1f, 0f), new Vector2(-250f, 340f), 105f).look = true;
-        aimButton = AddButton("AIM", new[] { GameInput.Aim }, new Vector2(1f, 0f), new Vector2(-460f, 290f), 62f);
+        AddEditableButton("FIRE", new[] { GameInput.Fire }).look = true;
+        aimButton = AddEditableButton("AIM", new[] { GameInput.Aim });
         aimButton.toggle = true;
-        AddButton("JUMP", new[] { GameInput.Jump }, new Vector2(1f, 0f), new Vector2(-120f, 170f), 70f);
+        AddEditableButton("JUMP", new[] { GameInput.Jump });
         // Crouches when standing, slides when sprinting (the player only does the one that fits)
-        AddButton("CROUCH", new[] { GameInput.Crouch }, new Vector2(1f, 0f), new Vector2(-310f, 140f), 60f);
-        AddButton("RELOAD", new[] { GameInput.Reload }, new Vector2(1f, 0f), new Vector2(-120f, 510f), 55f);
-        AddButton("SWAP", new[] { GameInput.WeaponNext }, new Vector2(1f, 0f), new Vector2(-440f, 480f), 55f);
-        grenadeButton = AddButton("NADE", new[] { GameInput.Grenade }, new Vector2(1f, 0f), new Vector2(-280f, 560f), 50f);
+        AddEditableButton("CROUCH", new[] { GameInput.Crouch });
+        AddEditableButton("RELOAD", new[] { GameInput.Reload });
+        AddEditableButton("SWAP", new[] { GameInput.WeaponNext });
+        grenadeButton = AddEditableButton("NADE", new[] { GameInput.Grenade });
         // Snatches a cap from behind, shoves from the front (SnatchRules)
-        AddButton("GRAB", new[] { GameInput.Snatch }, new Vector2(1f, 0f), new Vector2(-470f, 135f), 50f);
-        pingButton = AddButton("PING", new[] { GameInput.Ping }, new Vector2(1f, 0f), new Vector2(-120f, 680f), 45f);
+        AddEditableButton("GRAB", new[] { GameInput.Snatch });
+        pingButton = AddEditableButton("PING", new[] { GameInput.Ping });
         pingButton.image.gameObject.SetActive(false);
 
         // Top middle, either side of the score strip (HudRules.TopButtonOffset), clear of the kill feed
