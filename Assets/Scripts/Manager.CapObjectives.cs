@@ -31,7 +31,11 @@ public partial class Manager
     private readonly ObjectiveHudMarker[] objectiveMarkers = new ObjectiveHudMarker[4];
     private readonly HeistBaseView[] heistBases = new HeistBaseView[2];
     private RectTransform objectiveHudLayer, carrierStatus;
-    private Image carrierIcon, carrierAccent;
+    private Image carrierIcon, carrierAccent, carrierPulseFill;
+    private float carrierAcquiredAt = -10f;
+    private bool carrierWasHeld;
+    private readonly Vector3[] objectiveHudCorners = new Vector3[4];
+    private readonly List<Rect> objectiveHudExclusions = new List<Rect>(8);
     private Text carrierTitle, carrierDetail;
     // NavMeshPath allocates Unity native state: create only on the host, after Awake.
     private NavMeshPath objectivePath;
@@ -432,7 +436,8 @@ public partial class Manager
         if (action == TakenObjective)
         {
             FeedbackUI.Pickup();
-            FeedbackUI.Objective(IsGoldenCap ? "GOLDEN CAP ACQUIRED" : "ENEMY CAP STOLEN", "", IsGoldenCap ? "STAY ALIVE TO SCORE" : "RETURN TO YOUR BASE", ObjectiveColor(index), UITheme.ObjectiveCapIcon);
+            // The persistent possession card provides the acquisition animation itself.
+            carrierAcquiredAt = Time.unscaledTime;
         }
         else if (IsCapHeist && action == ReturnedObjective)
         {
@@ -634,14 +639,29 @@ public partial class Manager
             UITheme.Place(carrierTitle.rectTransform, new Vector2(0f, 1f), new Vector2(60f, -10f), new Vector2(222f, 22f));
             carrierDetail = UITheme.CreateHudLabel(carrierStatus,"Instruction","", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
             UITheme.Place(carrierDetail.rectTransform, new Vector2(0f, 1f), new Vector2(60f, -34f), new Vector2(222f, 20f));
+            var track = UITheme.NewImage("Scoring track", carrierStatus, UITheme.HudTrack, 1f);
+            UITheme.Place(track.rectTransform, new Vector2(.5f, 0f), new Vector2(0f, 4f), new Vector2(270f, 3f));
+            carrierPulseFill = UITheme.NewImage("Scoring pulse", track.transform, Color.white, 0f);
+            UITheme.Stretch(carrierPulseFill.rectTransform);
+            carrierPulseFill.type = Image.Type.Filled;
+            carrierPulseFill.fillMethod = Image.FillMethod.Horizontal;
         }
         carrierStatus.gameObject.SetActive(held);
-        if (!held) return;
+        if (!held) { carrierWasHeld = false; return; }
+        if (!carrierWasHeld) carrierAcquiredAt = Time.unscaledTime;
+        carrierWasHeld = true;
+        float age = Time.unscaledTime - carrierAcquiredAt;
+        bool acquiring = age < 1.2f;
+        carrierStatus.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1f + .075f * Mathf.Max(0f, 1f - age / .25f) : 1f);
         bool blocked = IsCapHeist && !ObjectiveHome(team);
         Color color = IsGoldenCap ? ObjectiveColor(0) : blocked ? UITheme.Danger : TeamColors[team];
         carrierIcon.sprite = IsGoldenCap ? UITheme.ObjectiveCapIcon : blocked ? UITheme.ShieldIcon : UITheme.ObjectiveBaseIcon;
         carrierAccent.color = carrierIcon.color = color;
-        carrierTitle.text = IsGoldenCap ? "GOLDEN CAP HELD" : "ENEMY CAP STOLEN";
+        carrierTitle.text = IsGoldenCap ? (acquiring ? "GOLDEN CAP ACQUIRED" : "GOLDEN CAP HELD") : "ENEMY CAP STOLEN";
+        carrierPulseFill.transform.parent.gameObject.SetActive(IsGoldenCap);
+        // The host owns the score; this is a decorative one-second cadence, not a scoring timer.
+        carrierPulseFill.color = color;
+        carrierPulseFill.fillAmount = Mathf.Repeat(Mathf.Max(0f, age), 1f);
         carrierDetail.text = IsGoldenCap ? "STAY ALIVE  ·  +1 POINT / SEC" : blocked ? "RECOVER YOUR CAP TO SCORE" : "RETURN TO YOUR BASE";
     }
 
@@ -651,6 +671,7 @@ public partial class Manager
         if (Hud == null || !Hud.activeInHierarchy || objectiveReplayActive || replayView != null || local == null || local.normalCam == null || local.IsDead)
         {
             if (objectiveHudLayer != null) objectiveHudLayer.gameObject.SetActive(false);
+            carrierWasHeld = false;
             foreach (var marker in objectiveMarkers) if (marker != null) marker.Positioned = false;
             foreach (Text label in capScoreLabels) if (label != null) label.transform.parent.gameObject.SetActive(false);
             return;
@@ -660,6 +681,10 @@ public partial class Manager
         int team = GetTeam(local.ActorId);
         bool returning = IsCapHeist && team >= 0 && team <= 1 && ObjectiveCarriers[1 - team] == local.ActorId + 1;
         bool holding = IsGoldenCap ? IsGoldenCarrier(local.ActorId) : returning;
+        // Ensure the objective layer exists even when no marker is visible.
+        if (objectiveHudLayer == null) objectiveMarkers[0] = BuildObjectiveMarker(0);
+        UpdateCarrierStatus(holding, team);
+        GatherObjectiveHudExclusions(hud);
         for (int i = 0; i < ObjectiveCount + (IsCapHeist ? 2 : 0); i++)
         {
             var marker = objectiveMarkers[i] ?? (objectiveMarkers[i] = BuildObjectiveMarker(i));
@@ -716,7 +741,7 @@ public partial class Manager
             Vector2 pos = new Vector2(dir.x * hud.rect.width, dir.y * hud.rect.height);
             bool offscreen = v.z <= 0f || Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
             if (offscreen) pos *= Mathf.Min(half.x / Mathf.Max(.001f, Mathf.Abs(pos.x)), half.y / Mathf.Max(.001f, Mathf.Abs(pos.y)));
-            marker.Desired = pos;
+            marker.Desired = AvoidObjectiveHud(pos, marker.Half + Vector2.one * 12f, hud.rect.size);
             // Separation below uses the desired positions; render only the final, damped positions.
             marker.Root.anchoredPosition = pos;
             marker.Arrow.gameObject.SetActive(offscreen);
@@ -735,10 +760,70 @@ public partial class Manager
             if (!marker.Positioned || (target - marker.Smoothed).sqrMagnitude > 160000f) marker.Smoothed = target;
             else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
             marker.Positioned = true;
+            marker.Smoothed = AvoidObjectiveHud(marker.Smoothed, marker.Half + Vector2.one * 12f, hud.rect.size);
             marker.Root.anchoredPosition = marker.Smoothed;
         }
-        UpdateCarrierStatus(holding, team);
         UpdateObjectiveScoreStatus(team);
+    }
+
+    private void GatherObjectiveHudExclusions(RectTransform hud)
+    {
+        objectiveHudExclusions.Clear();
+        AddObjectiveHudExclusion(hud, hud.Find("Ammo") as RectTransform);
+        AddObjectiveHudExclusion(hud, hud.Find("Health") as RectTransform);
+        AddObjectiveHudExclusion(hud, hud.Find("Timer") as RectTransform);
+        AddObjectiveHudExclusion(hud, minimap);
+        AddObjectiveHudExclusion(hud, carrierStatus);
+        Vector2 size = hud.rect.size;
+        // Kill feed and mobile controls are outside this HUD hierarchy.
+        float top = size.y * .5f;
+        float right = size.x * .5f;
+        objectiveHudExclusions.Add(new Rect(right - Mathf.Min(320f, size.x * .3f), top - 150f, Mathf.Min(320f, size.x * .3f), 150f));
+        if (TouchControls.UsingTouch)
+        {
+            objectiveHudExclusions.Add(new Rect(-right, -top, size.x * .27f, size.y * .34f));
+            objectiveHudExclusions.Add(new Rect(right - size.x * .30f, -top, size.x * .30f, size.y * .40f));
+        }
+    }
+
+    private void AddObjectiveHudExclusion(RectTransform hud, RectTransform panel)
+    {
+        if (panel == null || !panel.gameObject.activeInHierarchy) return;
+        panel.GetWorldCorners(objectiveHudCorners);
+        Vector2 lo = hud.InverseTransformPoint(objectiveHudCorners[0]);
+        Vector2 hi = lo;
+        for (int i = 1; i < 4; i++)
+        {
+            Vector2 p = hud.InverseTransformPoint(objectiveHudCorners[i]);
+            lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p);
+        }
+        objectiveHudExclusions.Add(Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y));
+    }
+
+    private Vector2 AvoidObjectiveHud(Vector2 pos, Vector2 half, Vector2 screen)
+    {
+        Vector2 bound = Vector2.Max(Vector2.zero, screen * .5f - half - new Vector2(8f, 8f));
+        for (int pass = 0; pass < 4; pass++)
+        {
+            foreach (Rect panel in objectiveHudExclusions)
+            {
+                Rect blocked = Rect.MinMaxRect(panel.xMin - half.x, panel.yMin - half.y, panel.xMax + half.x, panel.yMax + half.y);
+                if (!blocked.Contains(pos)) continue;
+                Vector2 best = pos; float cost = float.PositiveInfinity;
+                void Candidate(Vector2 p)
+                {
+                    if (Mathf.Abs(p.x) > bound.x || Mathf.Abs(p.y) > bound.y) return;
+                    float d = (p - pos).sqrMagnitude;
+                    if (d < cost) { best = p; cost = d; }
+                }
+                Candidate(new Vector2(blocked.xMin - 1f, pos.y));
+                Candidate(new Vector2(blocked.xMax + 1f, pos.y));
+                Candidate(new Vector2(pos.x, blocked.yMin - 1f));
+                Candidate(new Vector2(pos.x, blocked.yMax + 1f));
+                pos = best;
+            }
+        }
+        return new Vector2(Mathf.Clamp(pos.x, -bound.x, bound.x), Mathf.Clamp(pos.y, -bound.y, bound.y));
     }
 
     private void SeparateObjectiveMarkers(Vector2 screen)
@@ -765,7 +850,7 @@ public partial class Manager
                     pos.x = Mathf.Clamp(pos.x, -screen.x * .5f + marker.Half.x + 24f, screen.x * .5f - marker.Half.x - 24f);
                 }
             }
-            marker.Root.anchoredPosition = pos;
+            marker.Root.anchoredPosition = AvoidObjectiveHud(pos, marker.Half + Vector2.one * 12f, screen);
         }
     }
 
