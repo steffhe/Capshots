@@ -242,8 +242,8 @@ public class CustomizeMenu : MenuPanel
         {
             if (grid.constraintCount == columns) continue;
             grid.constraintCount = columns;
-            float width = PanelWidth - Margin * 2f - 4f;
-            grid.cellSize = new Vector2((width - (columns - 1) * UITheme.Space2) / columns, CardHeight);
+            float gridWidth = PanelWidth - Margin * 2f - 4f;
+            grid.cellSize = new Vector2((gridWidth - (columns - 1) * UITheme.Space2) / columns, CardHeight);
         }
         if (inMainMenu)
         {
