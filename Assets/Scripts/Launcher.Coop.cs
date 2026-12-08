@@ -89,6 +89,8 @@ public partial class Launcher
 
         Text title = UITheme.NewText("Title", coopPanel, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         title.text = "CO-OP / OUTBREAK";
+        UITheme.SetFont(title, UITheme.FontRole.Display);
+        title.color = UITheme.Warning;
         UITheme.Size(title, 44f);
         Text blurb = UITheme.NewText("Blurb", coopPanel, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft);
         blurb.text = "1–4 players  ·  Fight the infected together  ·  In development";
@@ -99,7 +101,7 @@ public partial class Launcher
         UITheme.Size(coopRecordsText, 44f);
 
         int runStart = coopPanel.childCount;
-        CoopCaption("MAP");
+        CoopCaption("OPERATION / SURVIVAL");
         // The picked map's thumbnail (Resources/MapThumbnails/<build index>), filling a rounded frame
         Image previewFrame = UITheme.NewImage("Map Preview", coopPanel, UITheme.Surface, UITheme.ControlRadius);
         UITheme.Size(previewFrame, UITheme.IsPhone ? 136f : CoopPreviewHeight);

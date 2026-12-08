@@ -41,6 +41,8 @@ public class SettingsMenu : MenuPanel
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
     private Image previewDot;
+    private RectTransform hudSample;
+    private Image hudSampleHealth, hudSampleWeapon;
     private readonly Image[] previewTicks = new Image[4];
 
     private class BindingRow
@@ -281,13 +283,15 @@ public class SettingsMenu : MenuPanel
         Image background = panel.GetComponent<Image>();
         background.raycastTarget = true;
         UITheme.PanelChrome(background);
+        Color opaque = UITheme.Panel;
+        opaque.a = 1f;
+        background.color = opaque;
         // Fades in each time it opens
         UITheme.Reveal(panel);
 
         Text title = UITheme.TextBand(panelRect, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space5, 24f, 48f);
         UITheme.SetFont(title, UITheme.FontRole.Display);
-        Button close = UITheme.NewButton(panelRect, "CLOSE", UITheme.ButtonStyle.Ghost, CloseSettings, UITheme.MenuLabelSize, 44f);
-        UITheme.Place((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(-UITheme.Space5, -26f), new Vector2(110f, 44f));
+        UITheme.TextBand(panelRect, "Save Hint", "CHANGES SAVE AUTOMATICALLY", UITheme.MenuCaptionSize, UITheme.MutedText, 260f, UITheme.Space5, 24f, 48f, TextAnchor.MiddleRight);
 
         // Categories are cards under the shared header, alongside the scrolling page.
         RectTransform s = UITheme.NewRect("Sidebar", panelRect);
@@ -535,6 +539,24 @@ public class SettingsMenu : MenuPanel
         crosshairOutlineButton = SwitchSetting(page, "OUTLINE", "A dark edge so it reads on bright walls", GameSettings.CrosshairOutline, v => GameSettings.CrosshairOutline = v);
 
         Section(page, "HUD");
+        Image hudPlate = UITheme.NewImage("HUD Preview", page, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Size(hudPlate, 150f);
+        hudSample = UITheme.NewRect("Sample", hudPlate.transform);
+        UITheme.Place(hudSample, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(390f, 82f));
+        hudSampleHealth = UITheme.NewImage("Health", hudSample, UITheme.Panel, UITheme.ControlRadius);
+        UITheme.Place(hudSampleHealth.rectTransform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(184f, 72f));
+        UITheme.TextBand(hudSampleHealth.transform, "Health Label", "HEALTH   72 / 100", UITheme.MenuLabelSize, UITheme.TextColor, 12f, 12f, 8f, 26f);
+        Image health = UITheme.NewImage("Health Bar", hudSampleHealth.transform, UITheme.Track, 3f);
+        UITheme.Row(health.rectTransform, 44f, 8f);
+        health.rectTransform.offsetMin = new Vector2(12f, health.rectTransform.offsetMin.y);
+        health.rectTransform.offsetMax = new Vector2(-12f, health.rectTransform.offsetMax.y);
+        Image hp = UITheme.NewImage("HP", health.transform, UITheme.Success, 3f);
+        UITheme.Stretch(hp.rectTransform);
+        hp.rectTransform.anchorMax = new Vector2(0.72f, 1f);
+        hudSampleWeapon = UITheme.NewImage("Weapon", hudSample, UITheme.Panel, UITheme.ControlRadius);
+        UITheme.Place(hudSampleWeapon.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(184f, 72f));
+        UITheme.TextBand(hudSampleWeapon.transform, "Weapon Label", "PISTOL", UITheme.MenuLabelSize, UITheme.TextColor, 12f, 12f, 8f, 26f);
+        UITheme.TextBand(hudSampleWeapon.transform, "Energy", "ENERGY  80%", UITheme.MenuHeadingSize, UITheme.AccentText, 12f, 12f, 32f, 32f);
         hudScaleSlider = SliderSetting(page, "HUD SIZE", "The health and weapon panels", GameSettings.MinHudScale, GameSettings.MaxHudScale, false, GameSettings.HudScale, Percent, v => GameSettings.HudScale = Mathf.Round(v * 20f) / 20f);
         hudOpacitySlider = SliderSetting(page, "PANEL OPACITY", null, GameSettings.MinHudOpacity, GameSettings.MaxHudOpacity, false, GameSettings.HudOpacity, Percent, v => GameSettings.HudOpacity = Mathf.Round(v * 20f) / 20f);
         hudAnimationsButton = SwitchSetting(page, "HUD ANIMATIONS", "Pops and pulses on the readouts and the cap shot stamp", GameSettings.HudAnimations, v => GameSettings.HudAnimations = v);
@@ -724,6 +746,14 @@ public class SettingsMenu : MenuPanel
     // The crosshair preview, drawn as HudFeedback draws the real one (ticks at a resting spread)
     private void RefreshPreview()
     {
+        if (hudSample != null)
+        {
+            hudSample.localScale = Vector3.one * GameSettings.HudScale;
+            Color panelColor = UITheme.Panel;
+            panelColor.a = GameSettings.HudOpacity;
+            hudSampleHealth.color = panelColor;
+            hudSampleWeapon.color = panelColor;
+        }
         if (previewDot == null) return;
         Color colour = GameSettings.CrosshairColour;
         float size = GameSettings.CrosshairSize;

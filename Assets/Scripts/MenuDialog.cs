@@ -121,6 +121,14 @@ public class MenuDialog : MonoBehaviour
     }
 
     // Esc / B: cancel, if this dialog can be cancelled and it's the one on top
+    private void LateUpdate()
+    {
+        if (Panel == null || !(Panel.parent is RectTransform safe)) return;
+        float fit = Mathf.Max(0.01f, MenuRules.FitScale(Panel.rect.width, Panel.rect.height,
+            Mathf.Max(1f, safe.rect.width - 24f), Mathf.Max(1f, safe.rect.height - 24f)));
+        Panel.localScale = new Vector3(fit, fit, 1f);
+    }
+
     private void Update()
     {
         if (top != this || onCancel == null) return;

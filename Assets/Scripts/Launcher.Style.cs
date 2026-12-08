@@ -161,8 +161,20 @@ public partial class Launcher
         if (unlockText != null)
         {
             int next = MenuRules.NextCosmeticUnlockLevel(myProfile.level);
-            unlockText.text = next < 0 ? "" : $"NEXT COSMETIC UNLOCK  ·  <color={UITheme.Hex(UITheme.Reward)}>LVL {next}</color>";
-            if (unlockChip != null && next < 0) unlockChip.gameObject.SetActive(false);
+            string name = "";
+            if (next >= 0)
+            {
+                int hat = Hats.NextUnlock(myProfile.level);
+                if (hat >= 0 && Hats.UnlockLevel(hat) == next) name = Hats.Name(hat);
+                else for (int f = 0; f < Faces.Count; f++)
+                    if (Faces.UnlockLevel(f) == next) { name = Faces.Name(f); break; }
+            }
+            unlockText.text = next < 0 ? "ALL LEVEL REWARDS EARNED" :
+                $"<color={UITheme.Hex(UITheme.Reward)}>LVL {next}</color>  ·  {name.ToUpperInvariant()}";
+            unlockText.resizeTextForBestFit = true;
+            unlockText.resizeTextMinSize = 10;
+            unlockText.resizeTextMaxSize = UITheme.MenuCaptionSize;
+            if (unlockChip != null) unlockChip.gameObject.SetActive(true);
         }
         RefreshChallengesCard();
     }
@@ -638,7 +650,20 @@ public partial class Launcher
         foreach (int mode in modeOrder)
         {
             int picked = mode;
-            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 16);
+            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 18);
+            string icon;
+            switch ((MatchMode)mode)
+            {
+                case MatchMode.TeamDeathmatch: icon = "team"; break;
+                case MatchMode.CapGrab: icon = "cap"; break;
+                case MatchMode.TeamCapGrab: icon = "teamcap"; break;
+                case MatchMode.GunGame: icon = "gun"; break;
+                case MatchMode.Domination: icon = "domination"; break;
+                case MatchMode.GoldenCap: icon = "gold"; break;
+                case MatchMode.CapHeist: icon = "heist"; break;
+                default: icon = "target"; break;
+            }
+            UITheme.AddCardIcon(modeCards[mode], icon, icon == "gold" ? UITheme.Reward : UITheme.AccentText);
         }
 
         const float arenaWidth = 300f, gap = 20f;
@@ -664,6 +689,9 @@ public partial class Launcher
         Image shade = UITheme.NewImage("Caption Background", artFrame.transform, new Color(0.063f, 0.098f, 0.145f, 0.9f), 0f);
         UITheme.Row(shade.rectTransform, MapCardHeight - 52f, 46f);
         Text mapTitle = mapCard.transform.Find("Title").GetComponent<Text>();
+        mapTitle.resizeTextForBestFit = true;
+        mapTitle.resizeTextMinSize = 14;
+        mapTitle.resizeTextMaxSize = UITheme.MenuHeadingSize;
         UITheme.Row(mapTitle.rectTransform, MapCardHeight - 48f, 38f, 0f, 0.7f);
         mapTitle.rectTransform.offsetMin = new Vector2(20f, mapTitle.rectTransform.offsetMin.y);
         Text mapChange = mapCard.transform.Find("Description").GetComponent<Text>();

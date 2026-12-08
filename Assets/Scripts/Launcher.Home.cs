@@ -114,6 +114,10 @@ public partial class Launcher
             height = style == UITheme.ButtonStyle.Primary ? 82f : 60f;
         }
         Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
+        string kind = style == UITheme.ButtonStyle.Primary ? "play" :
+            title == "Create Match" ? "create" : title == "Join Match" || title == "Rejoin Match" ? "join" :
+            title == "Practice" ? "practice" : "target";
+        UITheme.AddCardIcon(card, kind, style == UITheme.ButtonStyle.Primary ? UITheme.AccentInk : UITheme.AccentText);
         card.transform.SetSiblingIndex(index++);
         ((RectTransform)card.transform).sizeDelta = new Vector2(HomeWidth, height);
         return card;
@@ -436,6 +440,11 @@ public partial class Launcher
         UITheme.Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 60f));
         levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
         UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
+        Button career = badge.gameObject.AddComponent<Button>();
+        career.targetGraphic = badge;
+        badge.raycastTarget = true;
+        career.onClick.AddListener(OpenCareer);
+        career.gameObject.AddComponent<MenuSoundHook>();
 
         RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
@@ -511,6 +520,47 @@ public partial class Launcher
     }
 
     // A small square button with a pencil drawn on it, at the right of the name
+    private void OpenCareer()
+    {
+        LifetimeStats life = myProfile.stats;
+        MenuDialog dialog = MenuDialog.Open("PLAYER CAREER", "", "DONE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+        Text identity = UITheme.NewLabel(dialog.Content, myProfile.username + "  /  LEVEL " + myProfile.level,
+            UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 34f);
+        identity.supportRichText = false;
+        UITheme.NewLabel(dialog.Content, $"{myProfile.xp:N0} / {ProfileData.XpToNextLevel(myProfile.level):N0} XP",
+            UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleCenter);
+        Image track = UITheme.NewImage("Career XP", dialog.Content, UITheme.Track, 3f);
+        UITheme.Size(track, 8f);
+        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
+        UITheme.Stretch(fill.rectTransform);
+        fill.rectTransform.anchorMax = new Vector2(MenuRules.XpProgress(myProfile.xp, myProfile.level), 1f);
+        Text stats = UITheme.NewLabel(dialog.Content, $"MATCHES {life.matches}    WIN RATE {life.WinRate}    K/D {life.KillDeathRatio}    PLAYED {life.TimePlayed}",
+            UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
+        stats.resizeTextForBestFit = true;
+        stats.resizeTextMinSize = 12;
+        stats.resizeTextMaxSize = UITheme.MenuLabelSize;
+        UITheme.NewLabel(dialog.Content, "UPCOMING LEVEL REWARDS", UITheme.MenuLabelSize, UITheme.Reward);
+        int shown = 0;
+        for (int level = myProfile.level + 1; level <= Hats.UnlockLevel(Hats.GoldenCap) && shown < 4; level++)
+        {
+            var names = new List<string>();
+            foreach (int hat in Hats.DisplayOrder())
+                if (Hats.UnlockLevel(hat) == level) names.Add(Hats.Name(hat));
+            for (int face = 0; face < Faces.Count; face++)
+                if (Faces.UnlockLevel(face) == level) names.Add(Faces.Name(face));
+            if (names.Count == 0) continue;
+            Text reward = UITheme.NewLabel(dialog.Content, $"LVL {level}  /  {string.Join(" · ", names)}",
+                UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft, 32f);
+            reward.resizeTextForBestFit = true;
+            reward.resizeTextMinSize = 12;
+            reward.resizeTextMaxSize = UITheme.MenuBodySize;
+            shown++;
+        }
+        if (shown == 0) UITheme.NewLabel(dialog.Content, "All level rewards earned.", UITheme.MenuBodySize, UITheme.Success);
+        UITheme.NewLabel(dialog.Content, "GOLDEN CAP  /  LEVEL " + Hats.UnlockLevel(Hats.GoldenCap),
+            UITheme.MenuLabelSize, UITheme.Reward);
+    }
+
     private static Button PencilButton(RectTransform parent)
     {
         Image background = UITheme.NewImage("Edit Name", parent, Color.white, 8f);
