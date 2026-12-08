@@ -160,7 +160,7 @@ public class HoverVisuals : MonoBehaviour
             go.transform.SetParent(transform, false);
             go.transform.localPosition = new Vector3(i == 0 ? -0.17f : 0.17f, feet + 0.38f, -0.25f);
             var trail = go.AddComponent<TrailRenderer>();
-            trail.sharedMaterial = GlowMaterial();
+            trail.sharedMaterial = RibbonMaterial();
             trail.time = 0.13f;
             trail.minVertexDistance = 0.10f;
             trail.startWidth = 0.09f;
@@ -178,8 +178,9 @@ public class HoverVisuals : MonoBehaviour
         if (movementTrails == null) return;
         foreach (TrailRenderer trail in movementTrails)
         {
-            trail.startColor = new Color(color.r, color.g, color.b, 0.48f);
-            trail.endColor = new Color(color.r, color.g, color.b, 0f);
+            Color tint = PlayerCap.ColorFor(player.ActorId);
+            trail.startColor = new Color(tint.r, tint.g, tint.b, 0.72f);
+            trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);
         }
     }
 
@@ -272,6 +273,37 @@ public class HoverVisuals : MonoBehaviour
     // The glow material for a faint round pool of light on the floor (cap pickups, Domination points):
     // see-through both ways and without the emission keyword, which would light the whole quad, not
     // just the round falloff in its texture (GlowTexture)
+    // Unlike the floor/beam template, this shader explicitly multiplies vertex colour and alpha.
+    // One shared transparent material for all world-space ribbons, including pooled shot beams.
+    private static Material ribbonMaterial;
+    internal static Material RibbonMaterial()
+    {
+        if (ribbonMaterial != null) return ribbonMaterial;
+        Shader shader = Resources.Load<Shader>("WorldRibbon");
+        if (shader == null) return GlowMaterial();
+        ribbonMaterial = new Material(shader) { name = "World Ribbon" };
+        return ribbonMaterial;
+    }
+
+    internal static TrailRenderer CapFlightTrail(Transform target, Color tint)
+    {
+        TrailRenderer trail = target.GetComponent<TrailRenderer>();
+        if (trail == null) trail = target.gameObject.AddComponent<TrailRenderer>();
+        trail.emitting = false;
+        trail.Clear();
+        trail.sharedMaterial = RibbonMaterial();
+        trail.time = 0.20f;
+        trail.minVertexDistance = 0.06f;
+        trail.startWidth = 0.12f;
+        trail.endWidth = 0f;
+        trail.startColor = new Color(tint.r, tint.g, tint.b, 0.85f);
+        trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);
+        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        trail.receiveShadows = false;
+        trail.emitting = HudFeedback.DecorativeMotion;
+        return trail;
+    }
+
     private static Material poolMaterial;
     internal static Material PoolMaterial()
     {
