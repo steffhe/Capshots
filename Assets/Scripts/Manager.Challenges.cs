@@ -9,6 +9,9 @@ public partial class Manager
 {
     // Realtime the local player started playing the current match (-1 when not playing)
     private float playingSince = -1f;
+    private float previousMatchSeconds;
+    private float ActiveMatchSeconds => previousMatchSeconds +
+        (playingSince < 0f ? 0f : Mathf.Max(0f, Time.realtimeSinceStartup - playingSince));
 
     private static ProfileData Profile
     {

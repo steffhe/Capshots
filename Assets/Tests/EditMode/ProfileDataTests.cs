@@ -16,8 +16,19 @@ public class ProfileDataTests
     [Test]
     public void ObjectiveCombatXp_LeavesRoomForObjectiveRewards()
     {
-        Assert.AreEqual(100, ProfileData.CombatXp(100, false));
-        Assert.AreEqual(80, ProfileData.CombatXp(100, true));
+        Assert.AreEqual(50, ProfileData.CombatXp(100, false));
+        Assert.AreEqual(40, ProfileData.CombatXp(100, true));
+    }
+
+    [TestCase(0f, true, 0)]
+    [TestCase(60f, true, 56)]
+    [TestCase(120f, true, 113)]
+    [TestCase(240f, false, 75)]
+    [TestCase(480f, true, 450)]
+    [TestCase(1200f, true, 450)]
+    public void CompletionRewardScalesWithParticipation(float seconds, bool won, int expected)
+    {
+        Assert.AreEqual(expected, ProfileData.CompletionXp(150, 300, won, seconds));
     }
 
     [Test]

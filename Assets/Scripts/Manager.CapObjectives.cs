@@ -475,7 +475,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_GoldenHoldXp(int actor)
     {
-        if (actor == LocalActor) AwardXp(25, "GOLDEN CAP HOLD");
+        if (actor == LocalActor) AwardXp(15, "GOLDEN CAP HOLD");
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

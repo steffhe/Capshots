@@ -25,6 +25,7 @@ public partial class Manager
         public List<PlayerInfo> players;
         public int[] glass;
         public int xpStartLevel, xpStartXp, xpGained;
+        public float activeMatchSeconds;
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
         public int[] heistScore;
@@ -98,6 +99,7 @@ public partial class Manager
             xpStartLevel = xpStartLevel,
             xpStartXp = xpStartXp,
             xpGained = xpGained,
+            activeMatchSeconds = ActiveMatchSeconds,
             domination = SaveDomination(),
             heistScore = IsCapHeist ? new[] { HeistScore(0), HeistScore(1) } : null,
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
@@ -140,6 +142,7 @@ public partial class Manager
         xpStartLevel = from.xpStartLevel;
         xpStartXp = from.xpStartXp;
         xpGained = from.xpGained;
+        previousMatchSeconds = from.activeMatchSeconds;
     }
 
     // New host: the clock and the bots, before anyone is added. People get their scores back as

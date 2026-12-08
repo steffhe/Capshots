@@ -51,8 +51,8 @@ public partial class Manager
             int myTeam = GetTeam(LocalActor);
             int winner = WinningTeam();
             bool teamWon = myTeam >= 0 && myTeam == winner;
-            if (teamWon) AwardXp(xpMatchComplete + xpWin, "VICTORY");
-            else AwardXp(xpMatchComplete, winner < 0 ? "DRAW" : "MATCH COMPLETE");
+            AwardXp(ProfileData.CompletionXp(xpMatchComplete, xpWin, teamWon, ActiveMatchSeconds),
+                teamWon ? "VICTORY" : winner < 0 ? "DRAW" : "MATCH COMPLETE");
             return teamWon;
         }
 
@@ -64,8 +64,8 @@ public partial class Manager
         }
 
         bool won = topKills > 0 && myKills == topKills;
-        if (won) AwardXp(xpMatchComplete + xpWin, "VICTORY");
-        else AwardXp(xpMatchComplete, "MATCH COMPLETE");
+        AwardXp(ProfileData.CompletionXp(xpMatchComplete, xpWin, won, ActiveMatchSeconds),
+            won ? "VICTORY" : "MATCH COMPLETE");
         return won;
     }
 

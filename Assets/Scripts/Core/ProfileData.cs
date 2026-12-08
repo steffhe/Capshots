@@ -56,9 +56,18 @@ public class ProfileData
     public static int MatchXp(int amount, bool practicePvp)
         => amount <= 0 ? 0 : practicePvp ? System.Math.Max(1, amount / 2) : amount;
 
-    // Objective modes pay separately for the objective, so combat XP must not dominate the budget.
+    // Lower combat payouts to make the early curve last beyond a few busy rounds.
+    // Objective modes have separate score rewards, so combat pays 80% of ordinary PvP.
     public static int CombatXp(int amount, bool objectiveMode)
-        => amount <= 0 ? 0 : objectiveMode ? amount * 4 / 5 : amount;
+        => amount <= 0 ? 0 : objectiveMode ? amount * 2 / 5 : amount / 2;
+
+    // Short score-limit matches cannot pay the same flat bonus as an eight-minute match.
+    public static int CompletionXp(int completion, int victory, bool won, float activeSeconds)
+    {
+        float fraction = System.Math.Max(0f, System.Math.Min(1f, activeSeconds / 480f));
+        int total = System.Math.Max(0, completion) + (won ? System.Math.Max(0, victory) : 0);
+        return (int)System.Math.Round(total * fraction, System.MidpointRounding.AwayFromZero);
+    }
 
     public static bool CountsForChallenges(bool practicePvp) => !practicePvp;
 

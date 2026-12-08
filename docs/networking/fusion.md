@@ -109,3 +109,7 @@ Outbreak additionally carries its phase, wave, unspawned count, deterministic co
 - A new local-only physics object that collides (like ragdolls) must not be on a layer that players or simulation queries use; put it on `Ragdoll` or a layer of its own.
 - Forgetting host migration: new host-only state that should survive must be added to `MigrationCarry`.
 - Changing networked layout (fields, RPC signatures) breaks compatibility with other releases; the app version already separates releases.
+
+### End-of-match highlights
+
+The host retains nine seconds of replay history and keeps at most eight distinct exceptional candidates. It rebases the latest three seconds into the existing compact death/final replay format (including shot/trigger ticks, extra drones and grenade paths). The selected long combat highlight travels once via a reliable-large RPC; only its duration/reason and compact objective pose arrays are networked. Missing or late highlight data is skipped without extending the host deadline. A host migration starts new cosmetic replay history, while saved account XP and participation time carry over.
