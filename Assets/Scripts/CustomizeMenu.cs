@@ -83,7 +83,7 @@ public class CustomizeMenu : MenuPanel
     private const float PanelWidth = 680f;
     private const float PanelHeight = 860f;
     private const float Margin = 32f;
-    private const float CardHeight = 184f;
+    private const float CardHeight = 196f;
     // The hat or face picture at the top of a card
     private const float IconHeight = 82f;
     private Button filterButton;
@@ -368,6 +368,8 @@ public class CustomizeMenu : MenuPanel
         {
             cosmeticFilter = (cosmeticFilter + 1) % 3;
             Refresh();
+            ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+            if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
         }, UITheme.MenuLabelSize, 40f);
         UITheme.Row((RectTransform)filterButton.transform, 140f, 40f);
         ((RectTransform)filterButton.transform).offsetMin = new Vector2(Margin, ((RectTransform)filterButton.transform).offsetMin.y);
@@ -408,7 +410,7 @@ public class CustomizeMenu : MenuPanel
             turnHint.rectTransform.pivot = new Vector2(0.5f, 0f);
             turnHint.gameObject.SetActive(false);
             // Above the label, under the model
-            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else PreviewReaction(previewedReaction + 1); }, UITheme.MenuLabelSize, 40f);
+            reactionButton = UITheme.NewButton(anchor, "", UITheme.ButtonStyle.Secondary, () => { if (currentTab == WeaponTab) MenuScenery.AnimateWeaponPreview(); else OptionPicker.Open(reactionButton, ReactionNames, previewedReaction, PreviewReaction); }, UITheme.MenuLabelSize, 40f);
             UITheme.Place((RectTransform)reactionButton.transform, new Vector2(0.7f, 0f), new Vector2(0f, 136f), new Vector2(340f, 40f));
             ((RectTransform)reactionButton.transform).pivot = new Vector2(0.5f, 0f);
             reactionButton.gameObject.SetActive(false);
@@ -539,7 +541,7 @@ public class CustomizeMenu : MenuPanel
     {
         previewedReaction = (i % Reactions.Length + Reactions.Length) % Reactions.Length;
         Launcher.PreviewReaction(Reactions[previewedReaction]);
-        if (reactionButton != null) UITheme.SetLabel(reactionButton, UITheme.Option("REACTION", ReactionNames[previewedReaction]) + "  \u203A");
+        if (reactionButton != null) UITheme.SetLabel(reactionButton, UITheme.Option("REACTION", ReactionNames[previewedReaction]) + "  \u25BE");
     }
 
     private void ShowTab(int index)
@@ -808,7 +810,7 @@ public class CustomizeMenu : MenuPanel
         }
         else
         {
-            label = card.icon != null ? MenuRules.RarityName(unlockLevel) : null;
+            label = card.icon != null ? "OWNED" : null;
             fill = UITheme.Track;
             ink = rarity;
             card.description.text = "Ready to equip";

@@ -335,13 +335,18 @@ public partial class Launcher : MonoBehaviour
         for (int i = 0; i < maps.Length; i++) if (maps[i].enabled) enabled.Add(i);
         if (enabled.Count == 0) return;
         string[] options = new string[enabled.Count];
-        for (int i = 0; i < options.Length; i++) options[i] = maps[enabled[i]].name.ToUpper();
+        Sprite[] artwork = new Sprite[enabled.Count];
+        for (int i = 0; i < options.Length; i++)
+        {
+            options[i] = maps[enabled[i]].name.ToUpperInvariant();
+            artwork[i] = UITheme.MapThumbnail(maps[enabled[i]].scene);
+        }
         OptionPicker.Open(mapCard != null ? mapCard : ButtonOf(mapValue), options, enabled.IndexOf(currentmap), i =>
         {
             currentmap = enabled[i];
             mapValue.text = UITheme.Option("MAP", maps[currentmap].name.ToUpper());
             RefreshMapCard();
-        });
+        }, artwork: artwork);
     }
 
     private static Button ButtonOf(Text label) => label != null ? label.GetComponentInParent<Button>() : null;

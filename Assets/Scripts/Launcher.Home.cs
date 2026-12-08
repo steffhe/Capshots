@@ -27,7 +27,7 @@ public partial class Launcher
 
     private Button quickPlayButton;
     private Button rangeButton;
-    private Button editNameButton;
+    private Button editNameButton, careerButton;
     private RectTransform menuChrome, mobileHomeAnchor, mobileWordmark;
     private UITheme.Tabs topNav;
     private Image newCosmeticsTag;
@@ -208,7 +208,7 @@ public partial class Launcher
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnLeft = i > 0 ? topNav.Buttons[i - 1] : null,
-                selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : editNameButton,
+                selectOnRight = i < topNav.Buttons.Count - 1 ? (Selectable)topNav.Buttons[i + 1] : (Selectable)careerButton ?? editNameButton,
             };
         }
         // Under the CO-OP tab, centred (in its corner it would cover the short label)
@@ -217,7 +217,9 @@ public partial class Launcher
         newCosmeticsTag.gameObject.SetActive(false);
         if (editNameButton != null)
         {
-            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
+            editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = (Selectable)careerButton ?? topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
+        if (careerButton != null)
+            careerButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnRight = editNameButton, selectOnDown = quickPlayButton };
         }
         WireHomeNavigation(tabMain.transform.Find("Anchor"));
 
@@ -441,6 +443,7 @@ public partial class Launcher
         levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
         UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
         Button career = badge.gameObject.AddComponent<Button>();
+        careerButton = career;
         career.targetGraphic = badge;
         badge.raycastTarget = true;
         career.onClick.AddListener(OpenCareer);
@@ -516,6 +519,12 @@ public partial class Launcher
         star.preserveAspect = true;
         UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(18f, 18f));
         unlockText = UITheme.NewText("Text", unlockChip.transform, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        Button rewards = unlockChip.gameObject.AddComponent<Button>();
+        rewards.targetGraphic = unlockChip;
+        rewards.navigation = new Navigation { mode = Navigation.Mode.None };
+        unlockChip.raycastTarget = true;
+        rewards.onClick.AddListener(OpenCareer);
+        rewards.gameObject.AddComponent<MenuSoundHook>();
         UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 

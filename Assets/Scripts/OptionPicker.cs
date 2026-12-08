@@ -23,7 +23,7 @@ public class OptionPicker : MonoBehaviour
     private Action<int> onPreview;
 
     // Opens the list for owner (the option's button). onPick gets the index of the choice picked.
-    public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null)
+    public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null, Sprite[] artwork = null)
     {
         Close();
         if (owner == null || options == null || options.Length == 0) return;
@@ -56,12 +56,21 @@ public class OptionPicker : MonoBehaviour
         ownerRect.GetWorldCorners(corners);
         Vector2 min = coverRect.InverseTransformPoint(corners[0]);
         Vector2 max = coverRect.InverseTransformPoint(corners[2]);
-        float width = max.x - min.x;
-        float rowHeight = Mathf.Clamp((max.y - min.y) * 0.85f, MinRowHeight, MaxRowHeight);
-        float height = options.Length * rowHeight + Padding * 2f;
+        Rect screen = coverRect.rect;
+        Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        Rect safe = Screen.safeArea;
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.min, camera, out Vector2 safeMin) &&
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.max, camera, out Vector2 safeMax))
+        {
+            Rect bounded = Rect.MinMaxRect(Mathf.Max(screen.xMin, safeMin.x), Mathf.Max(screen.yMin, safeMin.y),
+                Mathf.Min(screen.xMax, safeMax.x), Mathf.Min(screen.yMax, safeMax.y));
+            if (bounded.width > 12f && bounded.height > 12f) screen = bounded;
+        }
+        float width = Mathf.Min(screen.width, Mathf.Max(max.x - min.x, artwork != null ? 420f : 220f));
+        float rowHeight = artwork != null ? 78f : Mathf.Clamp((max.y - min.y) * 0.85f, MinRowHeight, MaxRowHeight);
+        float height = Mathf.Min(options.Length * rowHeight + Padding * 2f, Mathf.Max(1f, screen.height - 12f));
 
         // Under the button, or over it if it would run off the bottom; kept on screen either way
-        Rect screen = coverRect.rect;
         float top = min.y - Gap;
         if (top - height < screen.yMin && max.y + Gap + height <= screen.yMax) top = max.y + Gap + height;
         top = Mathf.Clamp(top, screen.yMin + height, screen.yMax);
@@ -73,16 +82,20 @@ public class OptionPicker : MonoBehaviour
         RectTransform panelRect = panel.rectTransform;
         panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
         panelRect.pivot = new Vector2(0f, 1f);
-        panelRect.anchoredPosition = new Vector2(min.x, top);
+        panelRect.anchoredPosition = new Vector2(Mathf.Clamp(min.x, screen.xMin, screen.xMax - width), top);
         panelRect.sizeDelta = new Vector2(width, height);
 
+        ScrollRect scroll = UITheme.NewScroll(panelRect, out RectTransform content, 2f);
+        scroll.viewport.offsetMin = new Vector2(Padding, Padding);
+        scroll.viewport.offsetMax = new Vector2(-Padding, -Padding);
         Button[] rows = new Button[options.Length];
         for (int i = 0; i < options.Length; i++)
         {
             int index = i;
             GameObject row = new GameObject(options[i], typeof(RectTransform), typeof(Image), typeof(Button));
             RectTransform rowRect = (RectTransform)row.transform;
-            rowRect.SetParent(panelRect, false);
+            rowRect.SetParent(content, false);
+            UITheme.Size(rowRect, rowHeight - 2f);
             rowRect.anchorMin = new Vector2(0f, 1f);
             rowRect.anchorMax = new Vector2(1f, 1f);
             rowRect.pivot = new Vector2(0.5f, 1f);
@@ -99,6 +112,20 @@ public class OptionPicker : MonoBehaviour
             Text label = UITheme.NewText("Label", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
             UITheme.Inset(label.rectTransform, 14f, 14f);
             label.text = options[i];
+            label.color = i == selected ? UITheme.AccentInk : UITheme.TextColor;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = 18;
+            row.AddComponent<MenuSoundHook>();
+            if (artwork != null && i < artwork.Length && artwork[i] != null && width >= 240f)
+            {
+                Image thumbnail = UITheme.NewImage("Arena Art", row.transform, Color.white, 0f);
+                thumbnail.sprite = artwork[i];
+                thumbnail.type = Image.Type.Simple;
+                thumbnail.preserveAspect = true;
+                UITheme.Place(thumbnail.rectTransform, new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(108f, 62f));
+                UITheme.Inset(label.rectTransform, 126f, 12f);
+            }
         }
 
         // A controller moves up and down the list, and can't wander off it to the buttons behind
@@ -111,7 +138,11 @@ public class OptionPicker : MonoBehaviour
                 selectOnDown = rows[(i + 1) % rows.Length],
             };
         }
-        MenuNavigation.Focus(rows[Mathf.Clamp(selected, 0, rows.Length - 1)]);
+        Canvas.ForceUpdateCanvases();
+        int initial = Mathf.Clamp(selected, 0, rows.Length - 1);
+        float overflow = content.rect.height - scroll.viewport.rect.height;
+        if (overflow > 0f) scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((initial * rowHeight - height * 0.35f) / overflow);
+        MenuNavigation.Focus(rows[initial]);
     }
 
     private void Preview(int index)

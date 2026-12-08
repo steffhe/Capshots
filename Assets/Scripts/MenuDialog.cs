@@ -113,7 +113,7 @@ public class MenuDialog : MonoBehaviour
         }
         if (cancel == null && confirm == null) buttons.gameObject.SetActive(false);
 
-        UITheme.Reveal(panel.gameObject, true);
+        UITheme.Reveal(panel.gameObject);
         MenuNavigation.PushModal(root.transform);
         Selectable first = dialog.Confirm != null ? dialog.Confirm : dialog.Cancel;
         if (first != null) MenuNavigation.Focus(first);
