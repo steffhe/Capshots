@@ -23,7 +23,8 @@ public partial class Player
         bool slide = pressed.IsSet(InputButton.Slide);
 
         //States
-        bool isgrounded = OnGround();
+        // Ignore a nearby floor while ascending from a jump or launch pad.
+        bool isgrounded = Velocity.y <= 0f && OnGround();
         if (isgrounded) LastGroundedTick = tick;
         // A jump pressed a moment before landing still happens (the buffer), and one pressed a moment
         // after running off an edge too (coyote time)
