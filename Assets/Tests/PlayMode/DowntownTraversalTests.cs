@@ -54,6 +54,14 @@ public class DowntownTraversalTests
             }
             Assert.Greater(pawn.transform.position.y,4.4f,"player reaches upper landing with production capsule settings");
             Assert.Greater(pawn.transform.position.z,Offset.z+4.5f,"player climbs the length of the staircase");
+            // Reverse from the landing and descend at a faster pace without jumping.
+            for(int i=0;i<120;i++)
+            {
+                cc.Move(Vector3.back*.12f+Vector3.down*.06f);
+                if(i%20==0) yield return null;
+            }
+            Assert.Less(pawn.transform.position.z,Offset.z-7f,"player exits the lower approach");
+            Assert.Less(pawn.transform.position.y,1.6f,"player reaches ground level again");
         }
         finally { Object.Destroy(pawn); Object.Destroy(root); }
     }
