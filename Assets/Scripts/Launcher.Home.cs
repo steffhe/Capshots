@@ -724,11 +724,13 @@ public partial class Launcher
         return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
     }
 
-    internal bool TryGetDroneDisplayRect(out Rect region)
+    internal bool TryGetDroneDisplayRect(out Rect region, out bool home)
     {
         region = default;
+        home = false;
         if (menuChrome == null || !menuChrome.gameObject.activeInHierarchy) return false;
         int screen = MenuScreen();
+        home = screen == 0;
         if (screen == 1 && customizeMenu != null) return customizeMenu.TryGetDroneRegion(out region);
         if (screen != 0 && screen != 3 && screen != CoopScreen) return false;
         Rect safe = ScreenBounds(menuChrome);
