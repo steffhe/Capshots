@@ -61,6 +61,7 @@ public class HoverVisuals : MonoBehaviour
 
     private Transform glow;
     private TrailRenderer[] movementTrails;
+    private bool trailSliding;
     private Renderer glowRenderer;
     private Light glowLight;
     private MaterialPropertyBlock block;
@@ -161,10 +162,14 @@ public class HoverVisuals : MonoBehaviour
             go.transform.localPosition = new Vector3(i == 0 ? -0.17f : 0.17f, feet + 0.38f, -0.25f);
             var trail = go.AddComponent<TrailRenderer>();
             trail.sharedMaterial = RibbonMaterial();
-            trail.time = 0.13f;
-            trail.minVertexDistance = 0.10f;
-            trail.startWidth = 0.09f;
-            trail.endWidth = 0f;
+            trail.time = 0.15f;
+            trail.minVertexDistance = 0.12f;
+            trail.widthMultiplier = 0.12f;
+            trail.widthCurve = MovementRibbonWidth;
+            trail.colorGradient = MovementRibbonGradient;
+            trail.textureMode = LineTextureMode.Stretch;
+            trail.alignment = LineAlignment.View;
+            trail.numCornerVertices = trail.numCapVertices = 0;
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.receiveShadows = false;
             trail.emitting = false;
@@ -176,21 +181,28 @@ public class HoverVisuals : MonoBehaviour
     private void RefreshTrailColor()
     {
         if (movementTrails == null) return;
-        foreach (TrailRenderer trail in movementTrails)
-        {
-            Color tint = PlayerCap.ColorFor(player.ActorId);
-            trail.startColor = new Color(tint.r, tint.g, tint.b, 0.72f);
-            trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);
-        }
+        Color tint = PlayerCap.ColorFor(player.ActorId);
+        foreach (TrailRenderer trail in movementTrails) TintRibbon(trail, tint);
     }
 
     private void UpdateMovementTrails(bool snapped)
     {
         if (movementTrails == null) return;
         bool clear = snapped || player.IsDead || player.IsDowned || GameSettings.ReducedMotion;
-        bool emit = !clear && (velocity.sqrMagnitude > Mathf.Pow(Mathf.Lerp(player.WalkSpeed, player.SprintSpeed, 0.65f), 2f) || player.RenderedSlideAmount > 0.4f);
+        // Sliding gets a slightly broader, more deliberate streak. Change renderer settings
+        // only on a state transition, not on every frame of every remote player.
+        bool sliding = !clear && player.RenderedSlideAmount > (trailSliding ? 0.25f : 0.4f);
+        bool styleChanged = sliding != trailSliding;
+        trailSliding = sliding;
+        float threshold = Mathf.Lerp(player.WalkSpeed, player.SprintSpeed, 0.65f);
+        bool emit = !clear && (velocity.sqrMagnitude > threshold * threshold || sliding);
         foreach (TrailRenderer trail in movementTrails)
         {
+            if (styleChanged)
+            {
+                trail.widthMultiplier = sliding ? 0.15f : 0.12f;
+                trail.time = sliding ? 0.18f : 0.15f;
+            }
             trail.emitting = emit;
             if (clear && trail.positionCount > 0) trail.Clear();
         }
@@ -276,6 +288,35 @@ public class HoverVisuals : MonoBehaviour
     // Unlike the floor/beam template, this shader explicitly multiplies vertex colour and alpha.
     // One shared transparent material for all world-space ribbons, including pooled shot beams.
     private static Material ribbonMaterial;
+    private static MaterialPropertyBlock ribbonTint;
+    // All gradients and curves are cached; the shader supplies the transverse core and edge.
+    private static readonly AnimationCurve MovementRibbonWidth = new AnimationCurve(
+        new Keyframe(0f, 0.72f), new Keyframe(0.2f, 1f), new Keyframe(0.65f, 0.48f), new Keyframe(1f, 0f));
+    private static readonly AnimationCurve CapRibbonWidth = new AnimationCurve(
+        new Keyframe(0f, 0.82f), new Keyframe(0.18f, 1f), new Keyframe(0.65f, 0.42f), new Keyframe(1f, 0f));
+    private static readonly Gradient MovementRibbonGradient = RibbonGradient(0.88f, 0.58f);
+    private static readonly Gradient CapRibbonGradient = RibbonGradient(0.96f, 0.72f);
+
+    private static Gradient RibbonGradient(float head, float shoulder)
+    {
+        var gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(head, 0f), new GradientAlphaKey(shoulder, 0.35f),
+                new GradientAlphaKey(0.16f, 0.75f), new GradientAlphaKey(0f, 1f) });
+        return gradient;
+    }
+
+    private static void TintRibbon(Renderer renderer, Color tint)
+    {
+        if (ribbonTint == null) ribbonTint = new MaterialPropertyBlock();
+        ribbonTint.Clear();
+        tint.a = 1f;
+        ribbonTint.SetColor(ColorId, tint);
+        ribbonTint.SetColor(BaseColorId, tint);
+        renderer.SetPropertyBlock(ribbonTint);
+    }
+
     internal static Material RibbonMaterial()
     {
         if (ribbonMaterial != null) return ribbonMaterial;
@@ -292,12 +333,15 @@ public class HoverVisuals : MonoBehaviour
         trail.emitting = false;
         trail.Clear();
         trail.sharedMaterial = RibbonMaterial();
-        trail.time = 0.20f;
-        trail.minVertexDistance = 0.06f;
-        trail.startWidth = 0.12f;
-        trail.endWidth = 0f;
-        trail.startColor = new Color(tint.r, tint.g, tint.b, 0.85f);
-        trail.endColor = new Color(tint.r, tint.g, tint.b, 0f);
+        trail.time = 0.23f;
+        trail.minVertexDistance = 0.09f;
+        trail.widthMultiplier = 0.15f;
+        trail.widthCurve = CapRibbonWidth;
+        trail.colorGradient = CapRibbonGradient;
+        trail.textureMode = LineTextureMode.Stretch;
+        trail.alignment = LineAlignment.View;
+        trail.numCornerVertices = trail.numCapVertices = 0;
+        TintRibbon(trail, tint);
         trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         trail.receiveShadows = false;
         trail.emitting = HudFeedback.DecorativeMotion;
