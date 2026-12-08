@@ -50,4 +50,46 @@ public class GunFormsTests
         Assert.AreEqual(1, GunForms.IndexOf(new Gun[] { null }, "Shotgun", 1));
         Assert.AreEqual(1, GunForms.IndexOf(null, "Shotgun", 1));
     }
+
+    [TestCase("Pistol", 0.055f)]
+    [TestCase("Machine Gun", 0.055f)]
+    public void Ads_RearSightHasClearHorizontalOpening(string gunName, float minimumOpening)
+    {
+        GameObject prefab = Resources.Load<GameObject>(gunName);
+        Assert.IsNotNull(prefab);
+        Transform sights = prefab.transform.Find("Anchor/Design/Sights");
+        Assert.IsNotNull(sights);
+        Transform left = sights.Find(gunName == "Pistol" ? "Rear Left" : "Ring Left");
+        Transform right = sights.Find(gunName == "Pistol" ? "Rear Right" : "Ring Right");
+        Assert.IsNotNull(left);
+        Assert.IsNotNull(right);
+        float opening = right.localPosition.x - right.localScale.x * .5f
+            - left.localPosition.x - left.localScale.x * .5f;
+        Assert.GreaterOrEqual(opening, minimumOpening);
+    }
+
+    [Test]
+    public void Sniper_ReticleFitsInsideScopeOpening()
+    {
+        GameObject prefab = Resources.Load<GameObject>("Sniper Rifle");
+        Assert.IsNotNull(prefab);
+        Transform design = prefab.transform.Find("Anchor/Design");
+        Transform bottom = design.Find("Scope Bottom"), top = design.Find("Scope Top");
+        Transform left = design.Find("Scope Left"), right = design.Find("Scope Right");
+        Transform reticle = design.Find("Reticle");
+        float minY = bottom.localPosition.y + bottom.localScale.x * .5f;
+        float maxY = top.localPosition.y - top.localScale.x * .5f;
+        float minX = left.localPosition.x + left.localScale.x * .5f;
+        float maxX = right.localPosition.x - right.localScale.x * .5f;
+        foreach (Transform mark in reticle)
+        {
+            Vector3 center = reticle.localPosition + mark.localPosition;
+            Vector3 half = mark.localScale * .5f;
+            Assert.Greater(center.x - half.x, minX, mark.name);
+            Assert.Less(center.x + half.x, maxX, mark.name);
+            Assert.Greater(center.y - half.y, minY, mark.name);
+            Assert.Less(center.y + half.y, maxY, mark.name);
+        }
+    }
+
 }
