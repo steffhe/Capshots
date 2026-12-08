@@ -57,7 +57,7 @@ public class BeamFade : MonoBehaviour
     internal bool SampleAge(float seconds)
     {
         float t = Mathf.Clamp01(seconds / duration);
-        // Fades quickly at first, then lingers faintly
+        // Holds a readable core early, then fades towards the end.
         float left = 1f - t * t;
         // The first frame always shows the exact ray. Later frames retract the tail, never
         // move the impact point or suggest a projectile has hit something else.
