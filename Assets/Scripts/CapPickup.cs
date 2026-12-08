@@ -60,6 +60,7 @@ public class CapPickup : MonoBehaviour
     private SpriteRenderer[] sparkles;
     private float sparkleScale = 1f;
     private const float SparkleWorldSize = 0.24f;
+    internal const float GoldenCapSparkleSizeFactor = 0.85f;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
@@ -140,7 +141,8 @@ public class CapPickup : MonoBehaviour
 
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
-        sparkles = CreateOrbitSparkles(transform, SparkleWorldSize, out sparkleScale);
+        float sparkleDiameter = hat == Hats.GoldenCap ? SparkleWorldSize * GoldenCapSparkleSizeFactor : SparkleWorldSize;
+        sparkles = CreateOrbitSparkles(transform, sparkleDiameter, out sparkleScale);
         if (golden)
         {
             var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);

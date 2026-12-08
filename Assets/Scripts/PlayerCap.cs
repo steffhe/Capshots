@@ -106,7 +106,8 @@ public partial class PlayerCap : MonoBehaviour
             // Stay outside the crown, above the face and within the hat silhouette's scale.
             cap.goldenSparkleRadius = 1.55f * r;
             cap.goldenSparkleHeight = 1.2f * r;
-            cap.goldenSparkles = CapPickup.CreateOrbitSparkles(root.transform, Mathf.Clamp(0.48f * r, 0.12f, 0.24f), out cap.goldenSparkleScale);
+            float sparkleDiameter = Mathf.Clamp(0.48f * r, 0.12f, 0.24f) * CapPickup.GoldenCapSparkleSizeFactor;
+            cap.goldenSparkles = CapPickup.CreateOrbitSparkles(root.transform, sparkleDiameter, out cap.goldenSparkleScale);
             cap.UpdateGoldenSparkles();
         }
         return cap;
