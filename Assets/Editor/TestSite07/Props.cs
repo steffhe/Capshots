@@ -921,10 +921,11 @@ namespace TestSite07
             }
             float angle = Mathf.Atan2(StairRise, StairRun);
             float length = Mathf.Sqrt(StairRise * StairRise + StairRun * StairRun);
-            float rampAngle = Mathf.Atan2(StairRise - rise, StairRun);
-            float rampLength = Mathf.Sqrt((StairRise - rise) * (StairRise - rise) + StairRun * StairRun);
+            // Start flush with the ground instead of presenting a full riser at the entrance.
+            float rampAngle = Mathf.Atan2(StairRise, StairRun);
+            float rampLength = length;
             Vector3 normal = new Vector3(0, Mathf.Cos(rampAngle), -Mathf.Sin(rampAngle));
-            Vector3 surface = V(0, (StairRise + rise) / 2f, StairRun / 2f);
+            Vector3 surface = V(0, StairRise / 2f, StairRun / 2f);
             p.ColRot(surface - normal * 0.15f, V(StairWidth, 0.3f, rampLength), Quaternion.Euler(-rampAngle * Mathf.Rad2Deg, 0, 0));
             for (int k = 1; k < 4; k++)
             {
