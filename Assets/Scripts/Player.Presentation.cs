@@ -37,7 +37,7 @@ public partial class Player
         UpdateProtectionGhost();
 
         float protectionLeft = ProtectionTimer.RemainingTime(Runner) ?? 0f;
-        HudFeedback.SetProtection(protectionLeft);
+        HudFeedback.SetProtection(protectionLeft, spawnProtectionTime);
 
         //Axis'
         Vector2 moveInput = GameInput.MoveValue;
