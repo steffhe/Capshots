@@ -8,8 +8,8 @@ using UnityEngine.SceneManagement;
 // Editor only: "Capshots/Capture all map overviews". Enters Play Mode in the menu and, like a player
 // starting practice, starts an offline match (no bots) on every map in the build in turn (not the menu
 // or the Shooting Range): a map opened on its own has no session (Manager sends it back to the menu)
-// and runtime-built maps only build in a match. Once the map camera has scouted its vantage points
-// (MapCamera.BestOverview: the view that shows the most of the map) it renders that view
+// and runtime-built maps only build in a match. Once ready, it renders the map's overview pose
+// (or the map camera's best scouted view for a new map)
 // (CaptureMapThumbnail.Render), leaves to the menu and starts the next. The queue lives in SessionState,
 // so it survives the domain reload of entering Play Mode; the scene that was open comes back at the end.
 [InitializeOnLoad]
@@ -121,13 +121,13 @@ internal static class CaptureMapOverviews
                 Manager manager = Manager.Instance;
                 MapCamera director = manager != null && manager.mapcam != null ? manager.mapcam.GetComponent<MapCamera>() : null;
                 Camera source = manager != null && manager.mapcam != null ? manager.mapcam.GetComponentInChildren<Camera>(true) : null;
-                bool ready = director != null && source != null && director.BestOverview(out _, out _);
-                if (!ready && waited < GiveUpSeconds) return;
-                if (ready && director.BestOverview(out Vector3 position, out Quaternion rotation))
+                if (director != null && source != null &&
+                    director.TryGetOverview(out Vector3 position, out Quaternion rotation))
                 {
-                    if (!CaptureMapThumbnail.Render(source, position, rotation, index))
+                    if (!CaptureMapThumbnail.Render(source, position, rotation, index, MapCamera.OverviewFov))
                         Debug.LogWarning($"Map overview {index}: the render pipeline couldn't render it");
                 }
+                else if (waited < GiveUpSeconds) return;
                 else Debug.LogWarning($"Map overview {index}: no map camera was ready after {GiveUpSeconds} s; skipped");
                 Next(queue);
                 return;

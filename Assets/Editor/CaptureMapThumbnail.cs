@@ -31,7 +31,7 @@ internal static class CaptureMapThumbnail
 
     // Renders the map from this position with the source camera's settings (no players, guns, ragdolls
     // or overlay UI) and saves it as the map's image. False if the render pipeline can't do it.
-    internal static bool Render(Camera source, Vector3 position, Quaternion rotation, int buildIndex)
+    internal static bool Render(Camera source, Vector3 position, Quaternion rotation, int buildIndex, float? fieldOfView = null)
     {
         RenderTexture target = RenderTexture.GetTemporary(Width, Height, 24, RenderTextureFormat.ARGB32);
         RenderTexture previous = RenderTexture.active;
@@ -45,6 +45,7 @@ internal static class CaptureMapThumbnail
             camera.enabled = false;
             camera.targetTexture = null;
             camera.aspect = (float)Width / Height;
+            if (fieldOfView.HasValue) camera.fieldOfView = fieldOfView.Value;
             camera.cullingMask &= ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Hitbox) |
                 (1 << Layers.LocalGun) | (1 << Layers.Gun) | (1 << Layers.Ragdoll) | (1 << Layers.ReplayGun));
             camera.transform.SetPositionAndRotation(position, rotation);

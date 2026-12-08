@@ -20,6 +20,28 @@ using UnityEngine;
 // Purely local presentation; nothing here is networked.
 public class MapCamera : MonoBehaviour
 {
+    public const float OverviewFov = 55f;
+    private const float OpeningPanDegrees = 5f, OpeningZoomDegrees = 3f;
+    private Quaternion openingRotation;
+    private float openingDuration;
+    private float openingViewUntil;
+
+    // Start at the thumbnail framing, then pan and zoom during the join-to-spawn wait.
+    public void ShowOpeningView(float duration)
+    {
+        if (!TryGetOverview(out Vector3 position, out Quaternion rotation)) return;
+        transform.SetPositionAndRotation(position, rotation);
+        if (cam != null) cam.fieldOfView = OverviewFov;
+        openingRotation = rotation;
+        openingDuration = duration;
+        openingViewUntil = Time.unscaledTime + duration;
+    }
+
+    private void OnDisable()
+    {
+        openingViewUntil = 0f;
+    }
+
     // The body to follow, or null for the directed shots
     public Transform Follow
     {
@@ -135,7 +157,16 @@ public class MapCamera : MonoBehaviour
     {
         if (follow != null)
         {
+            openingViewUntil = 0f;
             FollowShot();
+            return;
+        }
+        if (Time.unscaledTime < openingViewUntil)
+        {
+            float progress = 1f - (openingViewUntil - Time.unscaledTime) / openingDuration;
+            float ease = HudFeedback.DecorativeMotion ? Mathf.SmoothStep(0f, 1f, progress) : 0f;
+            transform.rotation = Quaternion.AngleAxis(OpeningPanDegrees * ease, Vector3.up) * openingRotation;
+            if (cam != null) cam.fieldOfView = OverviewFov - OpeningZoomDegrees * ease;
             return;
         }
         // Until the Manager hands over the spawn points, the scene's view stays as it is
@@ -389,13 +420,48 @@ public class MapCamera : MonoBehaviour
         shots.Add(authored);
     }
 
+    public bool TryGetOverview(out Vector3 position, out Quaternion rotation)
+    {
+        // These layouts supply their own overview: the lunar arena, office courtyard and facility.
+        string scene = gameObject.scene.name;
+        bool useLayout = scene == "Prototype" || scene == "Office" || scene == "Containment 09";
+        if (!BestOverview(out position, out rotation, useLayout)) return false;
+
+        Vector3 target;
+        switch (scene)
+        {
+            case "Map 2": // Look across the deck with the solar wings extending left and right.
+                position = new Vector3(-14f, 48f, -64f);
+                target = new Vector3(5f, 2f, 22f);
+                break;
+            case "Downtown": // Across the two cross streets towards the eastern launch complex.
+                position = new Vector3(-76f, 56f, 8f);
+                target = new Vector3(-1f, 3f, 30f);
+                break;
+            case "Test Site 07": // Across the diner and courtyard tower towards the utility yards.
+                position = new Vector3(-30f, 56f, 15f);
+                target = new Vector3(60f, 2f, 45f);
+                break;
+            default:
+                return true;
+        }
+        rotation = Quaternion.LookRotation(target - position, Vector3.up);
+        return true;
+    }
+
     // The vantage point that shows the most of the map (the hand-picked scene view included, if it
     // scores best), for the map's overview image (Editor: CaptureMapOverviews). False until scouted.
-    public bool BestOverview(out Vector3 position, out Quaternion rotation)
+    public bool BestOverview(out Vector3 position, out Quaternion rotation, bool useAuthoredView = false)
     {
         position = transform.position;
         rotation = transform.rotation;
         if (!planned || shots.Count == 0) return false;
+        if (useAuthoredView)
+        {
+            position = authoredPosition;
+            rotation = authoredRotation;
+            return true;
+        }
         Shot best = shots[0];
         foreach (Shot shot in shots) if (shot.quality > best.quality) best = shot;
         Vector3 forward = best.look - best.position;

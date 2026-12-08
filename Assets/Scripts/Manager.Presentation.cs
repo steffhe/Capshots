@@ -59,6 +59,7 @@ public partial class Manager
             GameSfx.Play2D(GameSfx.Alert, 0.024f);
             return;
         }
+        if (mapcam != null && Player.Local == null) mapcam.GetComponent<MapCamera>()?.ShowOpeningView(joinSpawnTime);
         introRoutine = StartCoroutine(IntroBanner());
     }
 
