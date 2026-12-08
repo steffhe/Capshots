@@ -23,6 +23,7 @@ public class DeadPlayer : MonoBehaviour
     // The hat on the head (also when it stays on), for LoseCap
     private Transform headHat;
     private Rigidbody capBody;
+    private TrailRenderer capTrail;
     // Only ordinary live ragdolls are reused. Local camera targets, snatched hats, replay
     // bodies and infected with per-death armour/pose keep their existing independent lifetime.
     private static readonly List<DeadPlayer> idle = new List<DeadPlayer>();
@@ -162,6 +163,7 @@ public class DeadPlayer : MonoBehaviour
         StopBody(body);
         StopBody(headBody);
         StopBody(capBody);
+        if (capTrail != null) { capTrail.emitting = false; capTrail.Clear(); }
         gameObject.SetActive(false);
         if (cap != null)
         {
@@ -420,7 +422,11 @@ public class DeadPlayer : MonoBehaviour
         // (In Cap Grab the cap pickup flies off instead: see CapPickup.)
         if (headshot)
         {
-            if (headCap != null) KnockOffCap(headCap.transform, headVelocity, push, knockback, random);
+            if (headCap != null)
+            {
+                KnockOffCap(headCap.transform, headVelocity, push, knockback, random);
+                capTrail = HoverVisuals.CapFlightTrail(headCap.transform, capColor);
+            }
             CapshotBurst.Spawn(head.position, push, capColor, replayEffects);
         }
 
@@ -543,6 +549,14 @@ public class DeadPlayer : MonoBehaviour
     {
         // A knocked-off cap that has started falling catches the air and flutters down.
         if (capBody != null && capBody.linearDamping < 2f && capBody.linearVelocity.y < 0f) capBody.linearDamping = 2f;
+        if (capTrail != null)
+        {
+            bool decorative = HudFeedback.DecorativeMotion;
+            // A cap can slow at the apex and accelerate again. Do not permanently disable
+            // its ribbon there; stop when resting and never emit during a reduced-motion run.
+            capTrail.emitting = decorative && capBody != null && capBody.linearVelocity.sqrMagnitude > 0.36f;
+            if (!decorative && capTrail.positionCount > 0) capTrail.Clear();
+        }
     }
 
     // Keeps the body from shrinking away for now (called every frame for as long as it should stay)

@@ -288,7 +288,8 @@ public class ShotEffects : MonoBehaviour
     {
         GameObject beamObject = new GameObject("Laser");
         beamObject.transform.SetParent(transform, false);
-        beamObject.AddComponent<LineRenderer>();
+        LineRenderer line = beamObject.AddComponent<LineRenderer>();
+        line.sharedMaterial = HoverVisuals.RibbonMaterial();
         return beamObject.AddComponent<BeamFade>();
     }
 
@@ -307,7 +308,8 @@ public class ShotEffects : MonoBehaviour
         }
 
         beam.gameObject.layer = layer;
-        Weapon.CopyLineSettings(template, beam.Line);
+        // StartTracer owns the ribbon style. Avoid copying material arrays and gradient
+        // objects from a gun prefab for every pellet of every shot.
         beam.gameObject.SetActive(true);
         return beam;
     }

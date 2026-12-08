@@ -9,10 +9,18 @@ public class BeamFade : MonoBehaviour
     private Color color;
     private Vector3 start, end;
     private GunSatelliteLayout.Form form;
+    private static int cameraFrame = -1;
+    private static Camera mainCamera;
     private static readonly AnimationCurve PistolProfile = Curve(0.16f, 0.90f, 1f, 0.30f);
     private static readonly AnimationCurve RotaryProfile = Curve(0.10f, 0.58f, 1f, 0.16f);
     private static readonly AnimationCurve PelletProfile = Curve(0.64f, 0.80f, 0.48f, 0.10f);
     private static readonly AnimationCurve RailProfile = Curve(0.62f, 0.94f, 0.94f, 0.66f);
+    // World tracers contain only two vertices. The end widths must therefore carry the
+    // visible shape; interior curve keys alone cannot make the beam wider in the middle.
+    private static readonly AnimationCurve RibbonPistol = AnimationCurve.Linear(0f, 0.58f, 1f, 0.85f);
+    private static readonly AnimationCurve RibbonRotary = AnimationCurve.Linear(0f, 0.36f, 1f, 0.66f);
+    private static readonly AnimationCurve RibbonPellet = AnimationCurve.Linear(0f, 0.70f, 1f, 0.25f);
+    private static readonly AnimationCurve RibbonRail = AnimationCurve.Linear(0f, 0.96f, 1f, 0.86f);
 
     private static AnimationCurve Curve(float a, float b, float c, float d) =>
         new AnimationCurve(new Keyframe(0f, a), new Keyframe(0.22f, b), new Keyframe(0.78f, c), new Keyframe(1f, d));
@@ -27,7 +35,7 @@ public class BeamFade : MonoBehaviour
         }
     }
 
-    public void Begin(LineRenderer line, float startWidth, float seconds, GunSatelliteLayout.Form shotForm = GunSatelliteLayout.Form.Tight)
+    public void Begin(LineRenderer line, float startWidth, float seconds, GunSatelliteLayout.Form shotForm = GunSatelliteLayout.Form.Tight, bool softRibbon = false)
     {
         beam = line;
         width = startWidth;
@@ -36,9 +44,11 @@ public class BeamFade : MonoBehaviour
         form = shotForm;
         start = beam.GetPosition(0);
         end = beam.GetPosition(1);
-        beam.widthCurve = form == GunSatelliteLayout.Form.Orbit ? RotaryProfile :
-            form == GunSatelliteLayout.Form.Fan ? PelletProfile :
-            form == GunSatelliteLayout.Form.Rail ? RailProfile : PistolProfile;
+        beam.widthCurve = softRibbon
+            ? (form == GunSatelliteLayout.Form.Orbit ? RibbonRotary : form == GunSatelliteLayout.Form.Fan ? RibbonPellet :
+                form == GunSatelliteLayout.Form.Rail ? RibbonRail : RibbonPistol)
+            : (form == GunSatelliteLayout.Form.Orbit ? RotaryProfile : form == GunSatelliteLayout.Form.Fan ? PelletProfile :
+                form == GunSatelliteLayout.Form.Rail ? RailProfile : PistolProfile);
         if (block == null) block = new MaterialPropertyBlock();
         beam.GetPropertyBlock(block);
         color = block.GetColor("_BaseColor");
@@ -57,8 +67,8 @@ public class BeamFade : MonoBehaviour
     internal bool SampleAge(float seconds)
     {
         float t = Mathf.Clamp01(seconds / duration);
-        // Fades quickly at first, then lingers faintly
-        float left = (1f - t) * (1f - t);
+        // Holds a readable core early, then fades towards the end.
+        float left = 1f - t * t;
         // The first frame always shows the exact ray. Later frames retract the tail, never
         // move the impact point or suggest a projectile has hit something else.
         beam.SetPosition(0, Vector3.LerpUnclamped(start, end, GunSatelliteLayout.TracerRetraction(form, t)));
@@ -67,13 +77,19 @@ public class BeamFade : MonoBehaviour
         c.a *= left;
         // A laser viewed almost edge-on can cover a large wedge of the near plane.
         // Only soften its opacity, never change the recorded ray or impact.
-        Camera cam = Camera.main;
+        // Share the camera lookup across all active tracers in the same frame.
+        if (cameraFrame != Time.frameCount)
+        {
+            cameraFrame = Time.frameCount;
+            mainCamera = Camera.main;
+        }
+        Camera cam = mainCamera;
         if (cam != null)
         {
             Vector3 ray = end - start;
             float u = ray.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(cam.transform.position - start, ray) / ray.sqrMagnitude) : 0f;
             float distance = Vector3.Distance(cam.transform.position, start + ray * u);
-            c.a *= Mathf.Lerp(0.18f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
+            c.a *= Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
         }
         block.SetColor("_BaseColor", c);
         block.SetColor("_Color", c);

@@ -88,7 +88,7 @@ public class CapPickup : MonoBehaviour
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
     // the ground starts when it lands)
-    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom, bool stationary = false)
+    public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom, bool stationary = false, Color? flightTint = null)
     {
         GameObject root = new GameObject("Cap Pickup " + id);
         root.transform.position = position;
@@ -99,7 +99,7 @@ public class CapPickup : MonoBehaviour
         pickup.color = color;
         pickup.Build(hat, mine);
         if (stationary) pickup.PlaceOnGround(lifetime);
-        else pickup.Launch(flyFrom, lifetime);
+        else pickup.Launch(flyFrom, lifetime, flightTint ?? color);
         return pickup;
     }
 
@@ -231,7 +231,7 @@ public class CapPickup : MonoBehaviour
         beam.SetVisible(true);
     }
 
-    private void Launch(Vector3 from, float lifetime)
+    private void Launch(Vector3 from, float lifetime, Color flightTint)
     {
         this.lifetime = lifetime;
         flying = true;
@@ -252,24 +252,26 @@ public class CapPickup : MonoBehaviour
         beam.SetVisible(false);
         glow.intensity = 0f;
         Fly(launchedAt);
-        flightTrail = pivot.gameObject.AddComponent<TrailRenderer>();
-        flightTrail.sharedMaterial = markerMaterial;
-        flightTrail.time = 0.20f;
-        flightTrail.minVertexDistance = 0.06f;
-        flightTrail.startWidth = 0.12f;
-        flightTrail.endWidth = 0f;
-        flightTrail.startColor = new Color(color.r, color.g, color.b, 0.8f);
-        flightTrail.endColor = new Color(color.r, color.g, color.b, 0f);
-        flightTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        flightTrail.receiveShadows = false;
-        flightTrail.emitting = HudFeedback.DecorativeMotion;
+        flightTrail = HoverVisuals.CapFlightTrail(pivot, flightTint);
     }
 
     // The cap tumbles along the shot direction and settles upright.
     internal void ReplayFlight(float elapsed)
     {
         // Replays sample the same tumble curve as live cap drops.
-        if (flying) Fly(launchedAt + elapsed);
+        if (flying)
+        {
+            Fly(launchedAt + elapsed);
+            UpdateFlightRibbon(elapsed < FlightTime);
+        }
+    }
+
+    private void UpdateFlightRibbon(bool inFlight)
+    {
+        if (flightTrail == null) return;
+        bool decorative = HudFeedback.DecorativeMotion;
+        flightTrail.emitting = inFlight && decorative;
+        if (!decorative && flightTrail.positionCount > 0) flightTrail.Clear();
     }
 
     private void Fly(float time)
@@ -347,6 +349,7 @@ public class CapPickup : MonoBehaviour
             if (time < landsAt)
             {
                 Fly(time);
+                UpdateFlightRibbon(true);
                 return;
             }
             // Landed: the ring, column of light and glow come up
