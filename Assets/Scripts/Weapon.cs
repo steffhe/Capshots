@@ -1293,8 +1293,14 @@ public class Weapon : NetworkBehaviour
     internal static void StartTracer(BeamFade fade, LineRenderer template, Gun gun, Vector3 hitPos, Color color, Vector3? recordedMuzzle = null)
     {
         LineRenderer beam = fade.Line;
+        // The shared ribbon shader supplies the soft edge/core without a second renderer.
         beam.sharedMaterial = HoverVisuals.RibbonMaterial();
         beam.startColor = beam.endColor = Color.white;
+        beam.textureMode = LineTextureMode.Stretch;
+        beam.alignment = LineAlignment.View;
+        beam.numCornerVertices = beam.numCapVertices = 0;
+        beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        beam.receiveShadows = false;
         beam.useWorldSpace = true;
         beam.positionCount = 2;
         beam.SetPosition(0, recordedMuzzle ?? template.transform.position);
@@ -1307,7 +1313,7 @@ public class Weapon : NetworkBehaviour
 
         if (beamBlock == null) beamBlock = new MaterialPropertyBlock();
         MaterialPropertyBlock block = beamBlock;
-        beam.GetPropertyBlock(block);
+        block.Clear();
         block.SetColor("_BaseColor", new Color(color.r, color.g, color.b, 0.92f)); // URP
         block.SetColor("_Color", new Color(color.r, color.g, color.b, 0.92f));     // built-in shaders
         beam.SetPropertyBlock(block);
