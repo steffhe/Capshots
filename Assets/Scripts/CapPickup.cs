@@ -259,7 +259,19 @@ public class CapPickup : MonoBehaviour
     internal void ReplayFlight(float elapsed)
     {
         // Replays sample the same tumble curve as live cap drops.
-        if (flying) Fly(launchedAt + elapsed);
+        if (flying)
+        {
+            Fly(launchedAt + elapsed);
+            UpdateFlightRibbon(elapsed < FlightTime);
+        }
+    }
+
+    private void UpdateFlightRibbon(bool inFlight)
+    {
+        if (flightTrail == null) return;
+        bool decorative = HudFeedback.DecorativeMotion;
+        flightTrail.emitting = inFlight && decorative;
+        if (!decorative && flightTrail.positionCount > 0) flightTrail.Clear();
     }
 
     private void Fly(float time)
@@ -337,6 +349,7 @@ public class CapPickup : MonoBehaviour
             if (time < landsAt)
             {
                 Fly(time);
+                UpdateFlightRibbon(true);
                 return;
             }
             // Landed: the ring, column of light and glow come up
