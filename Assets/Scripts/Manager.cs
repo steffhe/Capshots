@@ -91,6 +91,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void OnDestroy()
     {
+        ReleaseMinimapTerrain();
         GameInput.LookCaptured = false;
         if (Instance == this) Instance = null;
         StopReplay();
