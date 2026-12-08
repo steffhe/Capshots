@@ -114,7 +114,12 @@ public static class MovementRules
     {
         if (dt <= 0f) return velocity;
         Vector2 actual = moved / dt;
-        return actual.sqrMagnitude < velocity.sqrMagnitude ? actual : velocity;
+        float speed = velocity.magnitude;
+        // Do not turn an external separation push or a depenetration into backwards momentum.
+        if (speed <= 0.0001f || Vector2.Dot(actual, velocity) <= 0f) return Vector2.zero;
+        // Keep the actual tangent of the collision, including when the controller redirected
+        // a full-speed movement along a wall. Never gain speed from a collision.
+        return Vector2.ClampMagnitude(actual, speed);
     }
 
     // How high a jump rises, as Player simulates it: gravity (negative) is added to the vertical speed
