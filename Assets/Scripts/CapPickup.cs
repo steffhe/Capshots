@@ -60,7 +60,7 @@ public class CapPickup : MonoBehaviour
     private SpriteRenderer[] sparkles;
     private float sparkleScale = 1f;
     private const float SparkleWorldSize = 0.24f;
-    internal const float GoldenCapSparkleSizeFactor = 0.85f;
+    internal const float ObjectiveCapSparkleSizeFactor = 0.85f;
     private Renderer goldenPedestal;
     private BeaconPillar beam;
     private Renderer pool;
@@ -122,7 +122,8 @@ public class CapPickup : MonoBehaviour
         ring.transform.localPosition = Vector3.up * (0.03f - GroundOffset);
         ring.startWidth = ring.endWidth = 0.06f;
         DrawRing(1f);
-        golden = Id < 0 && hat == Hats.GoldenCap;
+        bool objectiveCap = Id < 0;
+        golden = objectiveCap && hat == Hats.GoldenCap;
         // All eight brackets share one mesh and renderer instead of eight line renderers.
         var brackets = new GameObject("Pickup pad brackets", typeof(MeshFilter), typeof(MeshRenderer));
         brackets.transform.SetParent(ring.transform, false);
@@ -141,7 +142,7 @@ public class CapPickup : MonoBehaviour
 
         pool = FloorPool(color);
         // Brand-shaped glints, not more point lights. They become visible on landing.
-        float sparkleDiameter = hat == Hats.GoldenCap ? SparkleWorldSize * GoldenCapSparkleSizeFactor : SparkleWorldSize;
+        float sparkleDiameter = objectiveCap || hat == Hats.GoldenCap ? SparkleWorldSize * ObjectiveCapSparkleSizeFactor : SparkleWorldSize;
         sparkles = CreateOrbitSparkles(transform, sparkleDiameter, out sparkleScale);
         if (golden)
         {
