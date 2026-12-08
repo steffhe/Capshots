@@ -1318,7 +1318,7 @@ public class Weapon : NetworkBehaviour
         block.SetColor("_Color", new Color(color.r, color.g, color.b, 0.92f));     // built-in shaders
         beam.SetPropertyBlock(block);
 
-        fade.Begin(beam, width, gun.beamTime, GunSatelliteLayout.FormOf(gun));
+        fade.Begin(beam, width, gun.beamTime, GunSatelliteLayout.FormOf(gun), softRibbon: true);
     }
 
     // The colour this player's shots glow in: the team colour in Team Deathmatch, otherwise the player's
