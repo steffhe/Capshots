@@ -1142,7 +1142,7 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             replayCap = CapPickup.Create(clip.GoldenVictim ? -100 : 0, clip.CapLanding, clip.Victim, victimHat,
                 clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, float.PositiveInfinity,
-                false, position + Vector3.up * Player.HeadHeight);
+                false, position + Vector3.up * Player.HeadHeight, flightTint: capColor);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
         }
