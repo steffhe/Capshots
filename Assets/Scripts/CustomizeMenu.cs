@@ -554,9 +554,10 @@ public class CustomizeMenu : MenuPanel
     // What the preview under the model is: equipped, a preview, or a locked one (dimmed, with its level)
     private static string PreviewState(bool equipped, bool unlocked, int unlockLevel)
     {
-        if (equipped) return "  ·  EQUIPPED";
-        if (unlocked) return "  ·  PREVIEW";
-        return $"  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED PREVIEW  ·  {UnlockText(unlockLevel)}</color>";
+        string tier = $"<color={UITheme.Hex(UITheme.CosmeticRarityColor(unlockLevel))}>{MenuRules.RarityName(unlockLevel)}</color>";
+        if (equipped) return "  ·  " + tier + "  ·  EQUIPPED";
+        if (unlocked) return "  ·  " + tier + "  ·  PREVIEW";
+        return $"  ·  {tier}  ·  <color={UITheme.Hex(UITheme.MutedText)}>LOCKED  ·  {UnlockText(unlockLevel)}</color>";
     }
 
     // How a locked cosmetic unlocks: its level, or the secret an exclusive hat needs
@@ -756,7 +757,7 @@ public class CustomizeMenu : MenuPanel
         }
         else
         {
-            label = MenuRules.RarityName(unlockLevel);
+            label = card.icon != null ? MenuRules.RarityName(unlockLevel) : null;
             fill = UITheme.Track;
             ink = rarity;
             card.description.text = "Ready to equip";

@@ -18,6 +18,25 @@ public class HighlightRulesTests
     }
 
     [Test]
+    public void RoutineKillsDoNotQualifyAndOverlappingPlaysAreNotRepeated()
+    {
+        Assert.IsFalse(HighlightRules.Qualifies(1, 0, false, false));
+        Assert.IsTrue(HighlightRules.Qualifies(2, 0, false, false));
+        Assert.IsTrue(HighlightRules.Qualifies(1, 3, false, false));
+        Assert.IsTrue(HighlightRules.Qualifies(1, 0, false, true));
+        Assert.IsTrue(HighlightRules.Overlaps(7, 400, 7, 700, 360));
+        Assert.IsFalse(HighlightRules.Overlaps(7, 400, 8, 400, 360));
+        Assert.IsFalse(HighlightRules.Overlaps(7, 400, 7, 761, 360));
+    }
+
+    [Test]
+    public void FinishDurationIncludesBothIndependentReplaySlots()
+    {
+        Assert.AreEqual(18.1f, HighlightRules.FinishSeconds(1.5f, 4.8f, 0f, 10.2f, 1.6f), 1e-4f);
+        Assert.AreEqual(3.1f, HighlightRules.FinishSeconds(1.5f, 0f, 0f, 0f, 1.6f), 1e-4f);
+    }
+
+    [Test]
     public void SelectionIsStableAndBonusesAreBounded()
     {
         Assert.IsFalse(HighlightRules.Prefer(30, 30));

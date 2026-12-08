@@ -22,7 +22,7 @@ public partial class Manager
     private const float AwardsFadeIn = 0.4f;
     private const float ResultsFadeIn = 0.5f;
     // The host removes the bodies just after everyone has cut away from the frozen match
-    private const float DespawnDelay = FinalPlayTime + BannerTime + CutFadeTime + 0.3f;
+    private const float PostFinishDespawnDelay = CutFadeTime + 0.3f;
     private const float ResultsTime = 22f;
 
     // XP earned this match and the reason for the last award (the result), for the results screen
@@ -398,7 +398,8 @@ public partial class Manager
             {
                 float end = Time.unscaledTime + bestSlot;
                 // Large replay data may arrive a few frames after the state snapshot.
-                while (localBestPlay == null && Time.unscaledTime < end - 0.6f &&
+                float dataDeadline = Mathf.Min(end - 0.6f, Time.unscaledTime + 0.5f);
+                while (localBestPlay == null && Time.unscaledTime < dataDeadline &&
                     (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > BannerTime + 0.6f)
                     yield return null;
                 if (localBestPlay != null && end - Time.unscaledTime > 0.25f)

@@ -14,5 +14,8 @@ public static class HighlightRules
     public static bool Overlaps(int actor, int tick, int otherActor, int otherTick, int windowTicks)
         => actor >= 0 && actor == otherActor && System.Math.Abs((long)tick - otherTick) <= windowTicks;
 
+    public static float FinishSeconds(float intro, float objective, float final, float best, float banner)
+        => intro + objective + final + best + banner;
+
     public static bool Prefer(int candidate, int current) => candidate > current;
 }

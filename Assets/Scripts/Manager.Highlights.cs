@@ -58,6 +58,9 @@ public partial class Manager
         playerHighlights.Clear();
         teamHighlights[0] = teamHighlights[1] = null;
         highlightCandidates.Clear();
+        replayDeaths.Clear();
+        foreach (Player p in Player.All)
+            if (p != null && p.Object != null && p.Object.IsValid) p.ReplayHistory.Clear();
         localBestPlay = lastKillReplay = null;
         BestPlaySeconds = 0f;
         BestObjectiveKind = 0;
@@ -117,7 +120,7 @@ public partial class Manager
         }
     }
 
-    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team, int score = 0)
+    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team, int score = 0, int earliestTick = int.MinValue)
     {
         if (!HasStateAuthority || State != GameState.Playing || InRange || IsCoop) return;
         if (kind == HighlightKind.CapCollection) lastScoringSnatchActor = -1;
@@ -129,7 +132,7 @@ public partial class Manager
             Face = actor != null ? GetPlayerFace(actor.ActorId) : 0, Tick = tick,
             Target = target, Frames = new Vector4[count] };
         if (actor != null)
-            clip.StartSample = Mathf.Clamp(Mathf.CeilToInt((actor.ReplayHistory.FirstTick(tick) - first) /
+            clip.StartSample = Mathf.Clamp(Mathf.CeilToInt((Mathf.Max(actor.ReplayHistory.FirstTick(tick), earliestTick) - first) /
                 (float)KillReplayClip.SampleTicks), 0, count - 1);
         for (int i = 0; i < count; i++)
         {

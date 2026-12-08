@@ -335,7 +335,8 @@ internal sealed class KillReplayView : MonoBehaviour
             if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
             if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
             else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
-            var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor) };
+            var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor),
+                Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
             extra.Gun = CreateMount(extra.Root, 0, color);
             extra.Gun.Mount.localPosition = victimMountPosition;
             extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
@@ -645,6 +646,22 @@ internal sealed class KillReplayView : MonoBehaviour
         float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, clip.LeadSeconds);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
+        int eliminations = 1;
+        if (bestPlay)
+        {
+            for (int i = 0; i < clip.ExtraCount; i++)
+            {
+                int death = clip.ExtraDeathTick(i);
+                if (death < clip.KillerStart || death >= clip.Ticks) continue;
+                float position = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, death / 40f);
+                RectTransform killMarker = Bar("Earlier elimination", track, clip.ExtraHeadshot(i) ? UITheme.Capshot : UITheme.HudAccent);
+                Place(killMarker, new Vector2(position, 0f), new Vector2(position, 1f), new Vector2(-1.5f, -3f), new Vector2(1.5f, 3f));
+                eliminations++;
+            }
+            perspective.text = eliminations > 1 ? $"BEST PLAY  /  {eliminations} ELIMINATIONS" : "BEST PLAY  /  FULL SEQUENCE";
+            RectTransform accentRule = Bar("Highlight accent", top, UITheme.HudAccent);
+            Place(accentRule, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 2f));
+        }
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
         playhead = knob.rectTransform;
 
@@ -691,9 +708,19 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             float scale = Mathf.Clamp(Mathf.Min(canvasRect.rect.width / (FeedbackUI.DeathCardWidth + 100f),
                 canvasRect.rect.height * .27f / height), .55f, .9f);
-            card.pivot = new Vector2(.5f, 0f);
-            card.anchoredPosition = new Vector2(0f, 66f);
-            card.localScale = Vector3.one * scale;
+            bool dock = bestPlay && canvasRect.rect.width / Mathf.Max(1f, canvasRect.rect.height) >= 1.5f;
+            if (dock)
+            {
+                card.anchorMin = card.anchorMax = Vector2.zero;
+                card.pivot = Vector2.zero;
+                card.anchoredPosition = new Vector2(24f, 66f);
+            }
+            else
+            {
+                card.pivot = new Vector2(.5f, 0f);
+                card.anchoredPosition = new Vector2(0f, 66f);
+            }
+            card.localScale = Vector3.one * (dock ? Mathf.Min(scale, 0.76f) : scale);
         }
         entryFade = Bar("Replay transition", overlay, new Color(0.015f, .025f, .04f, .72f)).GetComponent<Image>();
         if (final) return;
@@ -1032,7 +1059,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 // Let the decisive moment leave the weapon's first-person view. Keep the camera
                 // separate from the reconstructed attacker rig so effects and muzzle stay correct.
                 Vector3 focus = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
-                float blendToImpact = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f));
+                float blendToImpact = HudFeedback.DecorativeMotion
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
                 Vector3 cameraOffset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
                 float distance = cameraOffset.magnitude;

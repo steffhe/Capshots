@@ -70,7 +70,7 @@ internal sealed class KillReplayClip
     internal Vector3 ExtraPosition(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + frame];
     internal float ExtraYaw(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + Samples + frame / 3][frame % 3];
     internal int ExtraStart(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].x;
-    internal int ExtraGunForm(int extra) => (int)Frames[ExtraOffset(extra) + ExtraLength - 1].y;
+    internal int ExtraGunForm(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].y;
 
     // Host, after CaptureShots: another drone in the clip, sampled at the clip's frames. deathTick is
     // the tick it died (or -1 if it lived), push its death impulse.
@@ -248,6 +248,15 @@ internal sealed class KillReplayClip
         private readonly int[] ticks = new int[Capacity];
         private int next, count;
         public int FirstTick(int fallback) => count == 0 ? fallback : ticks[(next - count + Capacity) % Capacity];
+
+        public void Clear()
+        {
+            next = count = 0;
+            shots.Clear();
+            triggers.Clear();
+            System.Array.Clear(actionTicks, 0, actionTicks.Length);
+            System.Array.Clear(actions, 0, actions.Length);
+        }
 
         // Written after Weapon simulates input, independently of Player simulation order.
         private readonly int[] actionTicks = new int[Capacity + 1];

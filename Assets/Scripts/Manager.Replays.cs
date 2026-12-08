@@ -36,8 +36,10 @@ public partial class Manager
         replayExtras.Clear();
         replayExtras.Add(clip.Victim);
         replayExtras.Add(clip.Killer);
-        foreach (ReplayDeath d in replayDeaths)
+        // Recent deaths first so shortening the clip still retains the relevant opponents.
+        for (int i = replayDeaths.Count - 1; i >= 0; i--)
         {
+            ReplayDeath d = replayDeaths[i];
             if (d.Killer != clip.Killer || d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.Tick > tick || replayExtras.Contains(d.Actor)) continue;
             if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, d.Tick, d.Headshot, d.Push, d.GoldenCap)) return;
             replayExtras.Add(d.Actor);

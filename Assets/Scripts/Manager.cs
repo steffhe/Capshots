@@ -1019,7 +1019,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SendAwards();
         ScheduleResults();
 
-        despawnTimer = TickTimer.CreateFromSeconds(Runner, DespawnDelay + (FinalPlayDuration - FinalPlayTime) + HighlightDuration + BestPlaySeconds + (HasFinalReplay ? lastKillReplay.EndReplayLength(false) : 0f));
+        despawnTimer = TickTimer.CreateFromSeconds(Runner,
+            (FinishViewDeadline.RemainingTime(Runner) ?? 0f) + PostFinishDespawnDelay);
     }
 
     // A copy of the keys, so Stats can be changed while going through them

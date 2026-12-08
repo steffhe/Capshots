@@ -399,10 +399,13 @@ public partial class Manager
             finishRewards?.Invoke();
         }, 87f);
         int finalLevel = Launcher.myProfile.level;
-        List<int> hats = Hats.UnlockedBetween(xpStartLevel, finalLevel);
-        List<int> faces = new List<int>();
+        var unlocks = new List<(bool Hat, int Id, int Level)>();
+        foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))
+            unlocks.Add((true, hat, Hats.UnlockLevel(hat)));
         foreach (int face in Faces.DisplayOrder())
-            if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel) faces.Add(face);
+            if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel)
+                unlocks.Add((false, face, Faces.UnlockLevel(face)));
+        unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
         Text rewardName = ResultText(rewards, "Reward", "", 22, UITheme.TextColor, 47f, 32f, left: 0.20f, right: 0.67f);
         RawImage image = new GameObject("Cosmetic Preview", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
@@ -411,7 +414,7 @@ public partial class Manager
         image.raycastTarget = false;
         image.enabled = false;
 
-        int rewardIndex = 0, total = hats.Count + faces.Count;
+        int rewardIndex = 0, total = unlocks.Count;
         Button equip = null;
         Button next = ResultsAction(rewards, "NEXT", 507f, 101f, null, 72f);
         next.onClick.AddListener(() =>
@@ -424,8 +427,9 @@ public partial class Manager
             22, UITheme.MutedText, 42f, 48f);
         equip = ResultsAction(rewards, "EQUIP", 395f, 104f, () =>
         {
-            if (rewardIndex < hats.Count) GameSettings.Hat = hats[rewardIndex];
-            else GameSettings.Face = faces[rewardIndex - hats.Count];
+            var unlocked = unlocks[rewardIndex];
+            if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
+            else GameSettings.Face = unlocked.Id;
             UpdateEquipButton();
         }, 72f);
         UITheme.StyleButtonBackground(equip, UITheme.ButtonStyle.Primary);
@@ -434,17 +438,18 @@ public partial class Manager
 
         void UpdateEquipButton()
         {
-            bool equipped = rewardIndex < hats.Count ? GameSettings.Hat == hats[rewardIndex]
-                : GameSettings.Face == faces[rewardIndex - hats.Count];
+            var unlocked = unlocks[rewardIndex];
+            bool equipped = unlocked.Hat ? GameSettings.Hat == unlocked.Id : GameSettings.Face == unlocked.Id;
             equip.interactable = !equipped;
             equip.GetComponentInChildren<Text>().text = equipped ? "EQUIPPED" : "EQUIP";
         }
 
         void ShowReward()
         {
-            bool hat = rewardIndex < hats.Count;
-            int index = hat ? hats[rewardIndex] : faces[rewardIndex - hats.Count];
-            int unlockLevel = hat ? Hats.UnlockLevel(index) : Faces.UnlockLevel(index);
+            var unlocked = unlocks[rewardIndex];
+            bool hat = unlocked.Hat;
+            int index = unlocked.Id;
+            int unlockLevel = unlocked.Level;
             rewardTitle.text = $"{MenuRules.RarityName(unlockLevel)}  ·  UNLOCKED  {rewardIndex + 1}/{total}";
             rewardTitle.color = UITheme.CosmeticRarityColor(unlockLevel);
             rewardTitle.resizeTextForBestFit = true;
@@ -523,6 +528,13 @@ public partial class Manager
         if (levelUpStar != null && levelUpStar.activeSelf != levelledUp) levelUpStar.SetActive(levelledUp);
         fill.anchorMax = new Vector2(Mathf.Clamp01(xp / needed), 1f);
         progress.text = $"{Mathf.CeilToInt(Mathf.Max(0, needed - xp))} XP TO NEXT LEVEL";
+        if (PracticePvp)
+        {
+            progress.text = "50% PRACTICE XP  ·  " + progress.text;
+            progress.resizeTextForBestFit = true;
+            progress.resizeTextMinSize = 12;
+            progress.resizeTextMaxSize = 20;
+        }
     }
 
     private IEnumerator FillXp(Text levelText, RectTransform fill, Text progress)

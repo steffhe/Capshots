@@ -34,7 +34,7 @@ public static class Hats
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
     private static readonly int[] unlockLevels =
     {
-        0, 18, 1, 10, 9, 11, 2, 16, 8, 20, 12, 4, 24, 26, 6, 28, 3, 30, 7, 22, 15, 5, 38, 37, 35, 40, 36, 34, 42, 44, 32, 13, 17, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive,
+        0, 39, 1, 10, 9, 19, 2, 31, 8, 29, 21, 4, 24, 26, 6, 28, 3, 41, 7, 22, 15, 5, 43, 37, 35, 40, 36, 45, 42, 47, 32, 13, 33, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive,
     };
 
     // Bots wear one of the first ten hats in unlock order, not the first ten saved IDs.

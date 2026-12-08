@@ -80,6 +80,13 @@ public class MenuRulesTests
     }
 
     [Test]
+    public void EveryLevelThroughGoldenCapHasACosmeticReward()
+    {
+        for (int level = 1; level <= Hats.UnlockLevel(Hats.GoldenCap); level++)
+            Assert.AreEqual(level, MenuRules.NextCosmeticUnlockLevel(level - 1), $"Level {level}");
+    }
+
+    [Test]
     public void Rarity_RecognizesPrestigeAndExclusiveRewards()
     {
         Assert.AreEqual(MenuRules.CosmeticTier.Common, MenuRules.Rarity(0));
