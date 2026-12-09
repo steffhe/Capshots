@@ -551,7 +551,7 @@ public partial class Manager
         bool votesOpen = false;
         while (Object != null && Object.IsValid)
         {
-            if (closingResults) yield break;
+            if (closingResults) { CloseResultEndDialog(); yield break; }
             ResizeResults();
             bool acceptingVotes = VoteIsOpen;
             if (acceptingVotes != votesOpen)
@@ -573,6 +573,7 @@ public partial class Manager
             if (remaining <= 0f) break;
             yield return null;
         }
+        CloseResultEndDialog();
         if (Object == null || !Object.IsValid) yield break;
         CloseVoteControls();
 

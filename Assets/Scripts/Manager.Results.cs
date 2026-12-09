@@ -20,6 +20,9 @@ public partial class Manager
     private RectTransform resultBoardViewport, resultBoardContent;
     private Button resultBoardUp, resultBoardDown;
     private int resultBoardRows;
+    private ScrollRect resultBoardScroll;
+    private Text resultBoardRange;
+    private MenuDialog resultEndDialog;
 
     private Text ShowResults(string title, Color color, string kicker, string subtitle)
     {
@@ -32,16 +35,20 @@ public partial class Manager
         UITheme.Stretch(dim.rectTransform);
         dim.raycastTarget = true;
 
-        resultsRoot = NewLayer("Results", new Vector2(0.5f, 0.5f), new Vector2(1440f, 864f), dim.transform);
+        RectTransform safe = UITheme.NewSafeArea(dim.transform, "Results Safe Area");
+        resultsRoot = NewLayer("Results", new Vector2(0.5f, 0.5f), new Vector2(1440f, 864f), safe);
         compactResultLayout = null;
         resultVotePage = resultReportPage = null;
         resultVoteTab = resultReportTab = null;
         resultBoardViewport = resultBoardContent = null;
         resultBoardUp = resultBoardDown = null;
+        resultBoardScroll = null;
+        resultBoardRange = null;
+        CloseResultEndDialog();
         voteButtons.Clear();
         voteInstruction = null;
         ResizeResults();
-        Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Surface, UITheme.PanelRadius);
+        Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Backdrop, UITheme.PanelRadius);
         UITheme.Stretch(frame.rectTransform);
         frame.rectTransform.offsetMin = new Vector2(-16f, -16f);
         frame.rectTransform.offsetMax = new Vector2(16f, 16f);
@@ -122,7 +129,7 @@ public partial class Manager
         UITheme.Stretch(countdownFill);
         if (HasStateAuthority && !NetworkSession.IsPractice(Runner))
         {
-            Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, () => ConfirmEndLobby(footer));
+            Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, ConfirmEndLobby);
             UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
             end.GetComponentInChildren<Text>().color = UITheme.DangerText;
             MenuNavigation.Focus(voting ? resultVoteTab : end);
@@ -315,6 +322,7 @@ public partial class Manager
         UITheme.StyleButton(resultVoteTab, vote ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
         UITheme.StyleButton(resultReportTab, vote ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
         if (vote) RefreshVotes();
+        else RefreshResultBoardScroll();
         if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(vote ? resultVoteTab : resultReportTab);
     }
 
@@ -343,7 +351,7 @@ public partial class Manager
                 MoveAction(rewards.Find("EQUIP"), rewardWidth - 229f);
                 MoveAction(rewards.Find("NEXT"), rewardWidth - 117f);
             }
-            // Keep the footer fully inside its frame, including the host confirmation.
+            // Keep the footer fully inside its frame.
             RectTransform footer = resultsRoot.Find("Next Match") as RectTransform;
             if (footer != null)
             {
@@ -357,12 +365,6 @@ public partial class Manager
                     UITheme.Row(track,50f,6f,.018f,compact ? .36f : .49f);
                 MoveAction(footer.Find("END LOBBY"),width-260f);
                 MoveAction(footer.Find("LEAVE MATCH"),width-260f);
-                Transform confirm = footer.Find("Confirm End Lobby");
-                if (confirm != null)
-                {
-                    MoveAction(confirm.Find("CANCEL"),width-592f);
-                    MoveAction(confirm.Find("END LOBBY FOR EVERYONE"),width-386f);
-                }
             }
             LayoutVoteCards(compact);
             if (resultBoardViewport != null)
@@ -375,8 +377,8 @@ public partial class Manager
                 resultBoardContent.anchoredPosition = new Vector2(0f,Mathf.Clamp(y,0f,overflow));
                 MoveAction(resultBoardUp.transform,width-118f);
                 MoveAction(resultBoardDown.transform,width-62f);
-                resultBoardUp.gameObject.SetActive(overflow>0f);
-                resultBoardDown.gameObject.SetActive(overflow>0f);
+                if (resultBoardScroll != null) resultBoardScroll.StopMovement();
+                RefreshResultBoardScroll();
             }
         }
         float scale = Mathf.Max(0.01f, Mathf.Min((view.width - 32f) / (width+32f), (view.height - 32f) / (height+32f)));
@@ -434,6 +436,12 @@ public partial class Manager
     private void BuildResultsBoard(RectTransform panel, List<PlayerInfo> sorted, int me)
     {
         BuildBoardHeader(panel, "FINAL SCOREBOARD");
+        // The live scoreboard uses wider cell padding. Fit the same columns in narrower result layouts.
+        foreach (Transform child in panel)
+            if (child.name == "Cell" && child is RectTransform cell) InsetResultBoardCell(cell);
+        if (panel.Find("Capshot Icon") is RectTransform capshotIcon)
+            capshotIcon.gameObject.SetActive(false); // the column heading already identifies capshots
+        resultBoardRange = ResultText(panel, "Visible Players", "", 16, UITheme.MutedText, 8f, 38f, TextAnchor.MiddleRight, .42f, .89f);
         float viewportHeight = Mathf.Max(100f,panel.rect.height - 98f);
 
         Image viewport = UITheme.NewImage("Rows", panel, Color.clear, 0f);
@@ -456,6 +464,7 @@ public partial class Manager
             if (mine) localRow = index;
             ScoreboardRow row = CreateBoardRow(content, index);
             FillBoardRow(row, player, index, mine);
+            foreach (Text cell in row.Cells) InsetResultBoardCell(cell.rectTransform);
             // Competition ranks match the personal placement: tied scores share the rank.
             if (!IsTeamMode)
             {
@@ -475,15 +484,41 @@ public partial class Manager
         resultBoardContent = content;
         resultBoardUp = ResultsAction(panel,"▲",panel.rect.width-118f,50f,()=>ScrollResults(-ScoreboardRowHeight*4f),27f);
         resultBoardDown = ResultsAction(panel,"▼",panel.rect.width-62f,50f,()=>ScrollResults(ScoreboardRowHeight*4f),27f);
-        resultBoardUp.gameObject.SetActive(overflow>0f);
-        resultBoardDown.gameObject.SetActive(overflow>0f);
+        resultBoardScroll = scroll;
+        scroll.onValueChanged.AddListener(_ => RefreshResultBoardScroll());
+        RefreshResultBoardScroll();
 
         void ScrollResults(float delta)
         {
             scroll.StopMovement();
             float limit = Mathf.Max(0f,content.rect.height-viewport.rectTransform.rect.height);
             content.anchoredPosition = new Vector2(0f,Mathf.Clamp(content.anchoredPosition.y+delta,0f,limit));
+            RefreshResultBoardScroll();
         }
+    }
+
+    private static void InsetResultBoardCell(RectTransform cell)
+    {
+        cell.offsetMin += new Vector2(-12f, 0f);
+        cell.offsetMax += new Vector2(12f, 0f);
+    }
+
+    private void RefreshResultBoardScroll()
+    {
+        if (resultBoardViewport == null || resultBoardContent == null || resultBoardUp == null || resultBoardDown == null) return;
+        float viewportHeight = resultBoardViewport.rect.height;
+        float limit = Mathf.Max(0f, resultBoardContent.rect.height - viewportHeight);
+        float y = Mathf.Clamp(resultBoardContent.anchoredPosition.y, 0f, limit);
+        bool overflow = limit > .5f;
+        resultBoardUp.gameObject.SetActive(overflow);
+        resultBoardDown.gameObject.SetActive(overflow);
+        resultBoardUp.interactable = overflow && y > .5f;
+        resultBoardDown.interactable = overflow && y < limit - .5f;
+        if (resultBoardRange == null) return;
+        int first = Mathf.Clamp(Mathf.FloorToInt(y / ScoreboardRowHeight) + 1, 1, Mathf.Max(1, resultBoardRows));
+        int last = Mathf.Min(resultBoardRows, Mathf.CeilToInt((y + viewportHeight) / ScoreboardRowHeight));
+        resultBoardRange.text = resultBoardRows == 0 ? "NO PLAYER STATS"
+            : overflow ? $"{first}–{Mathf.Max(first, last)} OF {resultBoardRows} PLAYERS" : $"{resultBoardRows} PLAYERS";
     }
 
     private static IEnumerator RevealResultRow(CanvasGroup group, float delay)
@@ -542,6 +577,7 @@ public partial class Manager
                 unlocks.Add((false, face, Faces.UnlockLevel(face)));
         unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
+        UITheme.SetFont(rewardTitle, UITheme.FontRole.Display);
         Text rewardName = ResultText(rewards, "Reward", "", 22, UITheme.TextColor, 52f, 48f, left: 0.20f, right: 0.63f);
         RawImage image = new GameObject("Cosmetic Preview", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         image.transform.SetParent(rewards, false);
@@ -613,7 +649,8 @@ public partial class Manager
             rewardRoutine = null;
             finishRewards = null;
         };
-        rewardRoutine = StartCoroutine(FillXp(level, fill, progress));
+        if (GameSettings.ReducedMotion || xpGained <= 0) finishRewards?.Invoke();
+        else rewardRoutine = StartCoroutine(FillXp(level, fill, progress));
     }
 
     private static Button ResultsAction(RectTransform parent, string label, float x, float width, UnityEngine.Events.UnityAction action, float top = -1f)
@@ -636,23 +673,24 @@ public partial class Manager
 
     public bool LeavingEndsResultsLobby => Ending && HasStateAuthority && !NetworkSession.IsPractice(Runner);
 
-    private void ConfirmEndLobby(RectTransform footer)
+    private void ConfirmEndLobby()
     {
-        if (!HasStateAuthority || footer.Find("Confirm End Lobby") != null) return;
-        Transform previous = footer.Find("END LOBBY");
-        previous.gameObject.SetActive(false);
-        RectTransform confirm = NewLayer("Confirm End Lobby", new Vector2(0f, 0.5f), Vector2.zero, footer);
-        UITheme.Stretch(confirm);
-        Button cancel = ResultsAction(confirm, "CANCEL", footer.rect.width-592f, 190f, () =>
-        {
-            Destroy(confirm.gameObject);
-            previous.gameObject.SetActive(true);
-            MenuNavigation.Focus(previous.GetComponent<Button>());
-        });
-        Button end = ResultsAction(confirm, "END LOBBY FOR EVERYONE", footer.rect.width-386f, 362f, EndResultsLobby);
-        UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
-        end.GetComponentInChildren<Text>().color = UITheme.DangerText;
-        MenuNavigation.Focus(cancel);
+        if (!HasStateAuthority || closingResults || resultEndDialog != null || MenuDialog.IsOpen) return;
+        resultEndDialog = MenuDialog.Open("End lobby?", "This ends the lobby for everyone and returns all players to the main menu.",
+            "END LOBBY", UITheme.ButtonStyle.Danger, () =>
+            {
+                resultEndDialog = null;
+                if (Object != null && Object.IsValid && HasStateAuthority && !closingResults && !ResultsDeadline.ExpiredOrNotRunning(Runner))
+                    EndResultsLobby();
+            }, onCancel: () => resultEndDialog = null);
+        // Prefer the safe action when a controller opens a destructive confirmation.
+        MenuNavigation.Focus(resultEndDialog.Cancel);
+    }
+
+    private void CloseResultEndDialog()
+    {
+        if (resultEndDialog != null) resultEndDialog.Close();
+        resultEndDialog = null;
     }
 
     private void DrawResultXp(Text levelText, RectTransform fill, Text progress, int level, float xp)

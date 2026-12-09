@@ -210,17 +210,23 @@ public partial class Manager
             button.onClick.AddListener(() => Vote(index));
 
             MapData data = maps[map];
-            Sprite thumbnail = Resources.Load<Sprite>($"MapThumbnails/{data.scene}");
+            Sprite thumbnail = UITheme.MapThumbnail(data.scene);
             RectTransform artRect;
             if (thumbnail != null)
             {
-                Image art = UITheme.NewImage("Map Thumbnail", background.transform, Color.white, 0f);
+                Image preview = UITheme.NewImage("Map Thumbnail", background.transform, UITheme.Backdrop, 0f);
+                artRect = preview.rectTransform;
+                UITheme.Row(artRect, 8f, 146f, .025f, .975f);
+                preview.gameObject.AddComponent<RectMask2D>();
+                Image art = UITheme.NewImage("Art", preview.transform, Color.white, 0f);
                 art.sprite = thumbnail;
                 art.type = Image.Type.Simple;
-                art.preserveAspect = true;
-                UITheme.Row(art.rectTransform, 8f, 146f, .025f, .975f);
-                art.raycastTarget = false;
-                artRect = art.rectTransform;
+                UITheme.Stretch(art.rectTransform);
+                AspectRatioFitter fit = art.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                fit.aspectRatio = thumbnail.rect.width / Mathf.Max(1f, thumbnail.rect.height);
+                // Keep the whole card as the hit target, including the clipped artwork.
+                preview.raycastTarget = art.raycastTarget = false;
             }
             else
             {
@@ -297,6 +303,7 @@ public partial class Manager
     private void Vote(int option)
     {
         if (!VoteIsOpen || closingResults) return;
+        if (option == myVote) return;
         myVote = option;
         RPC_Vote((byte)option);
         RefreshVotes();
@@ -331,7 +338,7 @@ public partial class Manager
         if (voteInstruction != null)
         {
             voteInstruction.text = voteAccepting
-                ? (myVote >= 0 ? $"VOTE CAST  ·  {total} TOTAL  ·  CHANGE ANY TIME" : $"SELECT A MAP  ·  {total} VOTES CAST")
+                ? (myVote >= 0 ? $"YOUR VOTE  ·  {total} TOTAL  ·  CHANGE ANY TIME" : $"SELECT A MAP  ·  {total} VOTES CAST")
                 : ResultsDeadline.ExpiredOrNotRunning(Runner) || closingResults ? "VOTING CLOSED" : "VOTING OPENS SHORTLY";
             voteInstruction.color = voteAccepting && myVote >= 0 ? UITheme.Success : UITheme.MutedText;
         }
