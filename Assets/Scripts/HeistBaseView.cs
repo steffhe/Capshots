@@ -6,7 +6,7 @@ public sealed class HeistBaseView : MonoBehaviour
     private LineRenderer outer, inner, pulseRing;
     private Renderer segments;
     private static Mesh segmentMesh;
-    private readonly MaterialPropertyBlock tintBlock = new MaterialPropertyBlock();
+    private MaterialPropertyBlock tintBlock;
     private SpriteRenderer emblem;
     private LineRenderer statusDiamond;
     private float pulseAt = -10f;
@@ -166,6 +166,8 @@ public sealed class HeistBaseView : MonoBehaviour
     {
         if (renderer == null) return;
         if (renderer is LineRenderer line) line.startColor = line.endColor = color;
+        // Native Unity resources must be constructed on the main thread, not in field initializers.
+        tintBlock ??= new MaterialPropertyBlock();
         tintBlock.Clear();
         tintBlock.SetColor("_BaseColor", color);
         tintBlock.SetColor("_Color", color);
