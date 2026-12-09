@@ -55,6 +55,7 @@ public class AwardStage : MonoBehaviour
         public Transform root;
         public Vector3 home;
         public float yaw, phase, scale;
+        public float jumpTravel = 1f;
         // Feet to the top of its hat at scale 1, measured once it's dressed
         public float top = DroneTop;
         public float shownAt = -1f;
@@ -358,16 +359,7 @@ public class AwardStage : MonoBehaviour
             Drone drone = BuildDrone(entries[i], i);
             Vector3 feet = FeetOver(cardRects[i]);
             floor = feet;
-            float wanted = entries.Count == 1 ? 1.12f : entries.Count == 3 ? (i == 0 ? 1.04f : 0.9f) : entries.Count >= 4 ? 0.9f : 1f;
-            // Never so big (or so high) that its hat reaches the title band at rest (your own drone's
-            // jump may rise past it for a moment rather than shrinking it)
-            float room = CeilingY(feet) - feet.y - HoverHeight - 0.1f - (entries[i].mine ? JumpRoom : 0f);
-            drone.scale = Mathf.Clamp(room / drone.top, 0.42f, wanted);
-            drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
-            // Turned a little towards the middle, so the guns don't point straight out of the screen
-            float side = feet.x - transform.position.x;
-            // (+z is the way a drone faces, and the camera looks along +z, so 180 faces the camera)
-            drone.yaw = 180f + Mathf.Clamp(side * 14f, -35f, 35f) + (Mathf.Abs(side) < 0.3f ? 20f : 0f);
+            FrameAwardDrone(drone, feet, i, entries.Count);
             drone.root.position = drone.home;
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw, 0f);
             drone.pedestal = Pedestal(feet, entries[i].color);
@@ -829,17 +821,45 @@ public class AwardStage : MonoBehaviour
         return Mathf.Clamp(highest - root.position.y + FeetToRoot, 1.6f, DroneTop);
     }
 
-    // The height, on the plane the drones stand in above these feet, of the title band's bottom edge
+    // Use the same standing framing for every winner, including the interactive local drone.
+    // The jump is presentation-only: fit its travel to the remaining viewport height, not the model
+    // to a hypothetical jump. This keeps the camera, neighbouring drones and their cards stationary.
+    private void FrameAwardDrone(Drone drone, Vector3 feet, int index, int count)
+    {
+        float wanted = count == 1 ? 1.12f : count == 3 ? (index == 0 ? 1.04f : .9f) : count >= 4 ? .9f : 1f;
+        float room = CeilingY(feet) - feet.y - HoverHeight - .1f;
+        drone.scale = Mathf.Clamp(room / drone.top, .42f, wanted);
+        drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
+        float side = feet.x - transform.position.x;
+        // +z is the way a drone faces, and the camera looks along +z.
+        drone.yaw = 180f + Mathf.Clamp(side * 14f, -35f, 35f) + (Mathf.Abs(side) < .3f ? 20f : 0f);
+
+        drone.jumpTravel = 1f;
+        if (drone != myDrone) return;
+        // Allow a brief rise into the title's space, but keep the hat inside the actual viewport.
+        // Account for the measured top at standing scale and a little perspective/bob margin.
+        float standingTop = feet.y + HoverHeight + drone.top * drone.scale;
+        float visibleTop = HeightOnStage(feet, cam.pixelRect.yMax - cam.pixelRect.height * .025f);
+        float travel = Mathf.Max(0f, visibleTop - standingTop - .12f);
+        float apex = JumpSpeed * JumpSpeed / (2f * JumpGravity);
+        drone.jumpTravel = Mathf.Clamp01(travel / apex);
+    }
+
+    // Height on the plane the drones stand in at the supplied screen-space y.
+    private float HeightOnStage(Vector3 feet, float screenY)
+    {
+        Vector3 point = cam.WorldToScreenPoint(feet);
+        Ray ray = cam.ScreenPointToRay(new Vector3(point.x, screenY, 0f));
+        Plane plane = new Plane(Vector3.back, transform.position);
+        return plane.Raycast(ray, out float distance) ? ray.GetPoint(distance).y : feet.y + 10f;
+    }
+
     private float CeilingY(Vector3 feet)
     {
         if (titleGroup == null) return feet.y + 10f;
         Vector3[] corners = new Vector3[4];
         ((RectTransform)titleGroup.transform).GetWorldCorners(corners);
-        Vector3 screenPoint = cam.WorldToScreenPoint(feet);
-        screenPoint.y = corners[0].y - Screen.height * 0.02f;
-        Ray ray = cam.ScreenPointToRay(new Vector3(screenPoint.x, screenPoint.y, 0f));
-        Plane plane = new Plane(Vector3.back, transform.position);
-        return plane.Raycast(ray, out float distance) ? ray.GetPoint(distance).y : feet.y + 10f;
+        return HeightOnStage(feet, corners[0].y - Screen.height * .02f);
     }
 
     // Where a drone's feet go to stand just over this card: the card's top middle on screen, on the
@@ -1024,12 +1044,7 @@ public class AwardStage : MonoBehaviour
             {
                 Drone d = drones[i];
                 Vector3 feet = FeetOver(cardRects[i]);
-                float wanted = drones.Count == 1 ? 1.12f : drones.Count == 3 ? (i == 0 ? 1.04f : .9f) : drones.Count >= 4 ? .9f : 1f;
-                float room = CeilingY(feet)-feet.y-HoverHeight-.1f-(d == myDrone ? JumpRoom : 0f);
-                d.scale = Mathf.Clamp(room/d.top,.42f,wanted);
-                d.home = feet + Vector3.up*(FeetToRoot*d.scale+HoverHeight);
-                float side = feet.x-transform.position.x;
-                d.yaw = 180f+Mathf.Clamp(side*14f,-35f,35f)+(Mathf.Abs(side)<.3f?20f:0f);
+                FrameAwardDrone(d, feet, i, drones.Count);
                 d.pedestal.position = feet + Vector3.up*.005f;
                 d.spot.position = feet + d.spotOffset;
             }
@@ -1133,7 +1148,7 @@ public class AwardStage : MonoBehaviour
                 myDrone.headPosition,myDrone.headScale,lowBody,lowHead.localPosition,blend,0f);
             if (myGun != null) myGun.localPosition = myDrone.gunPosition + Vector3.down * (.25f * blend);
         }
-        return myHeight - CrouchDrop * blend;
+        return myHeight * myDrone.jumpTravel - CrouchDrop * blend;
     }
 
     // After Update has turned the drones: your own drone's gun points where the cursor is (a point
