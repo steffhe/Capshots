@@ -27,7 +27,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public bool ready, crouched, local;
-        public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, crouch;
+        public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
         public Color color;
@@ -44,7 +44,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Transform lowBody, lowHead;
     private Gun displayForm;
     private float aspect = 3f, nextRender, deploymentAt = -1;
-    private int count;
+    private int count, previousFirst = -1;
     private bool localVisible, hasStage;
 
     public void Build(LobbyRoom source, RawImage output, RectTransform input)
@@ -156,6 +156,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     public void Refresh(LobbyRoom.Roster state, int first, int capacity)
     {
         if (!hasStage || state == null) return;
+        bool samePage = previousFirst == first;
+        previousFirst = first;
         int newCount = LobbyShowcaseRules.SlotsOnPage(first, capacity);
         if (newCount != count) { count = newCount; Frame(); }
         localVisible = false;
@@ -171,10 +173,20 @@ public sealed class LobbyShowcase : MonoBehaviour
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
             if (member == null || !member.registered)
             {
-                ClearAvatar(slot);
+                // Animate a vacant pad only when the old actor actually left this roster,
+                // not when paging or reordering. Never allocate an extra preview model.
+                bool gone = samePage && slot.avatar != null &&
+                    System.Array.FindIndex(state.members, entry => entry.actor == slot.actor) < 0;
+                if (gone && !GameSettings.ReducedMotion)
+                {
+                    if (slot.departingAt < 0) slot.departingAt = Time.unscaledTime;
+                    slot.local = false;
+                }
+                else ClearAvatar(slot);
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
                 continue;
             }
+            if (slot.departingAt >= 0) ClearAvatar(slot);
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : PlayerCap.ColorFor(member.actor);
@@ -227,6 +239,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void BuildAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)
     {
         slot.actor = member.actor;
+        slot.departingAt = -1;
         slot.local = local;
         slot.color = color;
         slot.arrived = Time.unscaledTime;
@@ -304,6 +317,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.flash = null;
         slot.satellites = null;
         slot.actor = slot.hat = slot.face = -1;
+        slot.departingAt = -1;
         slot.local = slot.ready = slot.crouched = false;
     }
 
@@ -337,6 +351,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             Slot slot = slots[i];
             if (slot.avatar == null || !slot.pad.gameObject.activeSelf) continue;
+            if (slot.departingAt >= 0)
+            {
+                float leave = Mathf.Clamp01((now - slot.departingAt) / .35f);
+                if (leave >= 1 || reduced) { ClearAvatar(slot); continue; }
+                slot.avatar.localScale = Vector3.one * Mathf.Lerp(1f, .15f, leave);
+                slot.avatar.localPosition = slot.home + Vector3.up * (.5f * leave);
+                continue;
+            }
             float arrive = reduced ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - slot.arrived) / .45f));
             float jumpAge = (now - slot.jumpAt) / JumpDuration;
             float jump = jumpAge >= 0 && jumpAge <= 1 ? Mathf.Sin(jumpAge * Mathf.PI) * JumpHeight : 0;

@@ -55,6 +55,7 @@ public partial class Manager
             if (hash > 0 && keys.Count < LobbySocialRules.MaxRemovedHashes) keys.Add(hash);
     }
     internal static void MarkLobbyRemoved() { RemovedByHost = true; }
+    internal static void ResetLobbyRemoved() { RemovedByHost = false; }
 
     // Online only, with at least one other person in the room
     public bool CanOpenPlayers

@@ -73,7 +73,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
             UITheme.NewButton(quick, message, UITheme.ButtonStyle.Secondary, () => Send(value), 17, 44);
         }
         RefreshChat();
-        MenuNavigation.Focus(input);
+        MenuNavigation.Focus(send);
     }
 
     private static void Inset(RectTransform rect)
@@ -184,11 +184,16 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var member = FindSelected();
         if (member == null || !room.CanManage) return;
         int actor = member.actor;
+        string expectedName = member.name;
+        // Close this panel first; a confirmation should not leave two modal scopes active
+        // when a host starts a match or the selected player leaves.
+        dialog.Close();
         MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + " will be disconnected and blocked from rejoining this room using the same installation.",
             "REMOVE", UITheme.ButtonStyle.Danger, () =>
             {
-                if (room != null && room.RemoveMember(actor)) { feedback.text = "PLAYER REMOVED"; selectedActor = -1; Step(1); }
-                else if (feedback != null) feedback.text = "PLAYER NO LONGER AVAILABLE / REMOVAL LIMIT";
+                if (room == null || !room.Active) return;
+                if (!room.RemoveMember(actor, expectedName))
+                    MenuDialog.Open("Player unavailable", "The player left, changed identity, or the room's removal limit was reached.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
             }, "CANCEL");
     }
 

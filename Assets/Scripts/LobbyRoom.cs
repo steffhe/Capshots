@@ -604,6 +604,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         {
             generation = reserved;
             roster.revision = 0;
+            lastSeenSocial = 0;
+            seenSocial = false;
             nextRegister = 0f;
         }
         if (reserved != generation) return;

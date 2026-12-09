@@ -173,6 +173,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         ClearLobbyTeams();
         ClearPartyLocal();
+        Manager.ResetLobbyRemoved();
         // Only one runner at a time. Shutting down also destroys its GameObject.
         if (runner != null) runner.Shutdown();
 
@@ -457,7 +458,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearRejoin();
         // Fade to the loading screen first, so the match doesn't just cut to the menu
         bool covered = LoadingScreen.Visible;
-        LoadingScreen.Show("RETURNING TO MENU");
+        LoadingScreen.Show(Manager.RemovedByHost ? "REMOVED BY THE HOST" : "RETURNING TO MENU");
 
         if (session != null && session.migrating)
         {

@@ -507,6 +507,9 @@ public partial class Launcher
                 UITheme.SetFont(mapName, UITheme.FontRole.Body);
                 mapName.horizontalOverflow = HorizontalWrapMode.Wrap;
                 mapName.verticalOverflow = VerticalWrapMode.Truncate;
+                mapName.resizeTextForBestFit = true;
+                mapName.resizeTextMinSize = 10;
+                mapName.resizeTextMaxSize = 13;
                 UITheme.Stretch(mapName.rectTransform);
             }
         }

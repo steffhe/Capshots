@@ -127,12 +127,12 @@ public sealed partial class LobbyRoom
         seenSocial = true;
     }
 
-    public bool RemoveMember(int actor)
+    public bool RemoveMember(int actor, string expectedName)
     {
         if (!CanManage || actor == LocalActor) return false;
         foreach (var pair in members)
         {
-            if (pair.Value.actor != actor || !pair.Value.registered || !runner.IsPlayerCommitted(pair.Key) ||
+            if (pair.Value.actor != actor || pair.Value.name != expectedName || !pair.Value.registered || !runner.IsPlayerCommitted(pair.Key) ||
                 pendingRemovals.ContainsKey(pair.Key)) continue;
             if (!lobbyKeys.TryGetValue(pair.Key, out int key) || !Manager.BanLobbyKey(runner, key)) return false;
             AddSocial(actor, pair.Value.name, "REMOVED BY HOST", LobbySocialRules.System);
@@ -159,8 +159,16 @@ public sealed partial class LobbyRoom
             if (now >= pair.Value || !runner.IsPlayerCommitted(pair.Key)) removalScratch.Add(pair.Key);
         foreach (PlayerRef player in removalScratch)
         {
+            if (!runner.IsPlayerCommitted(player))
+            {
+                // A rejected registration may never have entered the roster. Do not leave
+                // a stale pending kick blocking deployment forever.
+                pendingRemovals.Remove(player);
+                if (members.ContainsKey(player)) members[player].registered = false;
+                dirty = true;
+                continue;
+            }
             if (runner.IsPlayerValid(player)) runner.Disconnect(player, null);
-            // PollMembers drops the pending entry after the connection actually leaves.
             if (pendingRemovals.ContainsKey(player)) pendingRemovals[player] = now + 1f;
         }
     }
