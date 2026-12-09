@@ -51,6 +51,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Texture2D qr;
     private bool portrait;
     private float lastWidth, lastHeight;
+    private Rect lastSafeArea;
+    private int lastScreenWidth, lastScreenHeight;
     private readonly Row[] rows = new Row[16];
 
     private sealed class Row
@@ -275,11 +277,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
             copyLink.GetComponentInChildren<Text>().text = "COPY LINK";
         }
         if(portrait && matchPage && !MenuDialog.IsOpen) EnsureQr();
-        if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1) Layout(false);
+        if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1 ||
+            lastSafeArea != Screen.safeArea || lastScreenWidth != Screen.width || lastScreenHeight != Screen.height) Layout(false);
     }
 
     private void Layout(bool first)
     {
+        lastSafeArea = Screen.safeArea;
+        lastScreenWidth = Screen.width; lastScreenHeight = Screen.height;
         lastWidth = safe.rect.width;
         lastHeight = safe.rect.height;
         portrait = lastWidth < lastHeight * .95f;
