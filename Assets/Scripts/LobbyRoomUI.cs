@@ -16,7 +16,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Button squadTab, matchTab, copyCode, copyLink;
     private Text rosterHeadingText, inviteHeading;
     private bool matchPage, readyStyled, readyStyledHost, launching, pageBeforeLaunch;
-    private int pageBeforeCustomize = -1;
+    private int pageBeforeCustomize = -1, squadPageBeforeLaunch;
+    private CanvasGroup footerGroup;
     private CanvasGroup[] secondaryGroups;
     private Text guestVisibility, inviteCaption;
     private Button shareButton;
@@ -205,6 +206,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         squadTab = UITheme.NewButton(tabs, "01  SQUAD", UITheme.ButtonStyle.Primary, () => SelectPage(false), 23, 52);
         matchTab = UITheme.NewButton(tabs, "02  MATCH / INVITE", UITheme.ButtonStyle.Secondary, () => SelectPage(true), 23, 52);
         footer = Panel("Readiness", shell);
+        footerGroup = footer.gameObject.AddComponent<CanvasGroup>();
         status = Label(footer, "WAITING FOR CONNECTION", 21, UITheme.TextColor, UITheme.FontRole.Data);
         Image progress = UITheme.NewImage("Progress", footer, UITheme.Track, 3);
         progressTrack = progress.rectTransform;
@@ -329,9 +331,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
     internal void RestoreCosmeticPage()
     {
         if (pageBeforeCustomize < 0) return;
-        page = pageBeforeCustomize;
+        int restorePage = pageBeforeCustomize;
         pageBeforeCustomize = -1;
-        if (room != null && room.Active && !launching) Refresh();
+        if (launching) { squadPageBeforeLaunch = restorePage; return; }
+        page = restorePage;
+        if (room != null && room.Active) Refresh();
     }
 
     private void BuildInlineChat()
@@ -477,7 +481,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
         shell.sizeDelta = new Vector2(w, h);
         float fit = Mathf.Max(.01f, MenuRules.FitScale(w, h, Mathf.Max(1, lastWidth - 28), Mathf.Max(1, lastHeight - 28)));
         shell.localScale = new Vector3(fit, fit, 1);
-        Box(header, 0, 0, w, 90);
         LayoutHeader(portrait ? w : 496f);
         tabs.gameObject.SetActive(portrait);
         Box(tabs, 0, 108, w, 52);
@@ -525,7 +528,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
             stageFrame.SetSiblingIndex(1);
             UITheme.Stretch(stageFrame);
             stageFrame.gameObject.SetActive(true);
-            Box(header, 0, 0, left, 102);
             float compactShift = compact ? 36f : 0f;
             Box(invitePanel,0,110,left,386-compactShift);
             Box(inviteHeading.rectTransform,18,12,left-36,28);
@@ -542,7 +544,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(footer,0,508-compactShift,left,284);
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
-            Box(rosterHeadingText.rectTransform, 16, 12, right - 250, 42);
+            Box(rosterHeadingText.rectTransform, 16, 12, right - 160, 42);
             Box(inlineChat,0,110,left,386-compactShift);
             Box(prevPage.GetComponent<RectTransform>(), right - 144, 16, 38, 36);
             Box(pageLabel.rectTransform, right - 103, 16, 60, 36);
@@ -606,7 +608,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(header, 0, 0, width, 104);
         Box(subtitle.rectTransform, 120, 0, width - 124, 36);
         Box(leaveButton.GetComponent<RectTransform>(), 0, 0, 110, 36);
-        Box(title.rectTransform, 4, 32, width - 8, 38);
+        Box(title.rectTransform, 4, 33, width - 8, 35);
         Box(visibilityButton.GetComponent<RectTransform>(), 4, 68, 172, 36);
         Box(guestVisibility.rectTransform, 4, 68, 172, 36);
         Box(population.rectTransform, 188, 68, width - 192, 36);
@@ -636,6 +638,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (group.interactable == launching) group.interactable = !launching;
             if (group.blocksRaycasts == launching) group.blocksRaycasts = !launching;
         }
+        // Keep the host cancel action readable until deployment is committed, then fade it too.
+        float footerAlpha = !launching ? 1f : room.State.deploying ? 0f : room.State.countdown == 1 ? .8f : 1f;
+        footerGroup.alpha = GameSettings.ReducedMotion ? footerAlpha : Mathf.MoveTowards(footerGroup.alpha, footerAlpha, Time.unscaledDeltaTime * 5f);
+        footerGroup.interactable = footerGroup.blocksRaycasts = !room.State.deploying;
     }
 
     private void SetLaunching(bool value)
@@ -645,11 +651,18 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (value)
         {
             pageBeforeLaunch = matchPage;
+            squadPageBeforeLaunch = pageBeforeCustomize >= 0 ? pageBeforeCustomize : page;
+            for (int i = 0; i < room.State.members.Length; i++)
+                if (room.State.members[i].actor == room.LocalActor) { page = i / LobbyShowcaseRules.PageSize; break; }
             OptionPicker.Close();
             MenuDialog.CloseForLobbyTransition();
             if (matchPage) SelectPage(false, false);
         }
-        else if (pageBeforeLaunch) SelectPage(true, false);
+        else
+        {
+            page = squadPageBeforeLaunch;
+            if (pageBeforeLaunch) SelectPage(true, false);
+        }
         LayoutPrimaryActions();
         UpdateLaunchUI();
     }
@@ -840,7 +853,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             ready == count ? "SQUAD READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
         if (!state.deploying && !state.settingsPending && state.countdown < 0 && !string.IsNullOrEmpty(state.settingsNotice))
             status.text = state.settingsNotice;
-        status.color = count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success : UITheme.TextColor;
+        status.color = launching ? UITheme.AccentText : count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success : UITheme.TextColor;
         progressFill.rectTransform.anchorMax = new Vector2(count > 0 ? (float)ready / count : 0, 1);
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
         bool localRegistered = false;
