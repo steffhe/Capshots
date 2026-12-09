@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // A dead player's body, tumbling around under physics for a few seconds.
 // Purely cosmetic: every client spawns its own copy (see Manager.SpawnRagdoll_R) and simulates it
@@ -27,6 +28,12 @@ public class DeadPlayer : MonoBehaviour
     // Only ordinary live ragdolls are reused. Local camera targets, snatched hats, replay
     // bodies and infected with per-death armour/pose keep their existing independent lifetime.
     private static readonly List<DeadPlayer> idle = new List<DeadPlayer>();
+    private static readonly List<DeadPlayer> replayIdle = new List<DeadPlayer>();
+    private bool replayPooled;
+    private Scene replayHome;
+    private static int replayPoolHits, replayPoolMisses;
+    internal static int ReplayPoolHits => replayPoolHits;
+    internal static int ReplayPoolMisses => replayPoolMisses;
     private static GameObject prefab;
     private bool reusable, prepared;
     private int pooledHat;
@@ -74,6 +81,80 @@ public class DeadPlayer : MonoBehaviour
             if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
         }
         return dead;
+    }
+
+    // Replay bodies never enter the live pool. Store inactive assembled bodies in the map
+    // scene; move them to an isolated physics scene before detaching the head/cap.
+    internal static DeadPlayer AcquireReplay(Scene home, Scene simulation, Vector3 position, Quaternion rotation,
+        Color accent, bool teamMode, int hat, bool headshot)
+    {
+        DeadPlayer dead = null;
+        for (int i = replayIdle.Count-1; i >= 0; i--)
+        {
+            DeadPlayer candidate = replayIdle[i];
+            if (candidate == null) { replayIdle.RemoveAt(i); continue; }
+            if (candidate.gameObject.scene != home || candidate.pooledHat != hat || candidate.pooledHeadshot != headshot) continue;
+            dead = candidate; replayIdle.RemoveAt(i); break;
+        }
+        if (dead == null)
+        {
+            replayPoolMisses++;
+            dead = CreateReplayBody(home,hat,headshot);
+            if (dead == null) return null;
+        }
+        else replayPoolHits++;
+        SceneManager.MoveGameObjectToScene(dead.gameObject,simulation);
+        dead.transform.SetPositionAndRotation(position,rotation);
+        dead.gameObject.SetActive(true);
+        dead.Dress(accent,teamMode);
+        if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
+        return dead;
+    }
+
+    private static DeadPlayer CreateReplayBody(Scene home,int hat,bool headshot)
+    {
+        if (prefab == null) prefab = Resources.Load<GameObject>("Dead Player");
+        if (prefab == null) return null;
+        DeadPlayer dead = Instantiate(prefab).GetComponent<DeadPlayer>();
+        if (dead == null) return null;
+        dead.pooledHat = hat;
+        dead.pooledHeadshot = headshot;
+        dead.replayHome = home;
+        dead.Prepare(Color.white,false);
+        dead.replayPooled = dead.prepared;
+        dead.gameObject.SetActive(false);
+        if (home.IsValid() && home.isLoaded) SceneManager.MoveGameObjectToScene(dead.gameObject,home);
+        return dead;
+    }
+
+    internal static System.Collections.IEnumerator PrewarmReplay()
+    {
+        Scene home = SceneManager.GetActiveScene();
+        int target = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 2 : 4;
+        for (int i = 0; i < target; i++)
+        {
+            int hat = i < 2 ? NoHat : Hats.Cap;
+            bool headshot = (i & 1) != 0;
+            if (replayIdle.Exists(d => d != null && d.gameObject.scene == home && d.pooledHat == hat && d.pooledHeadshot == headshot)) continue;
+            DeadPlayer dead = CreateReplayBody(home,hat,headshot);
+            if (dead == null) yield break;
+            if (!dead.replayPooled) { Destroy(dead.gameObject); continue; }
+            replayIdle.Add(dead);
+            yield return null;
+        }
+    }
+
+    internal void ReleaseReplay()
+    {
+        if (!replayPooled || !prepared || !replayHome.IsValid() || !replayHome.isLoaded)
+        { gameObject.SetActive(false); Destroy(gameObject); return; }
+        ResetForPool();
+        PutOnRagdollLayer();
+        SceneManager.MoveGameObjectToScene(gameObject,replayHome);
+        replayIdle.RemoveAll(d => d == null);
+        int limit = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 4 : 8;
+        if (replayIdle.Count < limit) replayIdle.Add(this);
+        else Destroy(gameObject);
     }
 
     private void Prepare(Color accent, bool teamMode)
@@ -148,9 +229,11 @@ public class DeadPlayer : MonoBehaviour
         part.useGravity = false;
     }
 
-    private void ReturnToPool()
+    private void ResetForPool()
     {
         StopAllCoroutines();
+        foreach (var pair in replayIgnored) SetIgnored(pair.First,pair.Second,false);
+        replayIgnored.Clear();
         foreach (var pair in liveIgnored) SetIgnored(pair.First, pair.Second, false);
         liveIgnored.Clear();
         if (cap != null && head != null)
@@ -189,6 +272,11 @@ public class DeadPlayer : MonoBehaviour
         slowSpeed = 1f;
         lifetime = initialLifetime;
         manualPhysics = false;
+    }
+
+    private void ReturnToPool()
+    {
+        ResetForPool();
         int limit = Application.isMobilePlatform ? 4 : 10;
         idle.RemoveAll(d => d == null);
         if (idle.Count < limit) idle.Add(this);

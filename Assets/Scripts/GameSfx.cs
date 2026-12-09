@@ -180,7 +180,7 @@ public static class GameSfx
             () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
-            () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => StationInstall, () => ArcZap,
+            () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => HighlightReveal, () => StationInstall, () => ArcZap,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
             () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy,
             () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
@@ -205,7 +205,7 @@ public static class GameSfx
     private static AudioClip impactHard, impactSoft, whiz;
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
-    private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop;
+    private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop, highlightReveal;
     private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
     private static AudioClip infectedChatter, infectedScreech, infectedBlink;
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy;
@@ -213,6 +213,11 @@ public static class GameSfx
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
 
     // Match flow
+    public static AudioClip HighlightReveal => highlightReveal ??= Make("Highlight Reveal", 1.6f, t =>
+        Note(t, 0f, 392f, 5f) * .45f + Note(t, .14f, 587.33f, 5f) * .35f +
+        Note(t, .28f, 783.99f, 4f) * .42f + Note(t, .42f, 987.77f, 3.5f) * .35f +
+        Note(t, .42f, 1174.66f, 4f) * .25f + Tone(t, 75f) * Decay(t, 7f) * .25f);
+
     public static AudioClip Tick => tick ??= Make("Countdown Tick", 0.07f, t => Tone(t, 1250f) * Decay(t, 70f) + Tone(t, 2500f) * Decay(t, 140f) * 0.3f);
     public static AudioClip TickFinal => tickFinal ??= Make("Countdown Tick Final", 0.16f, t => (Tone(t, 1870f) + Tone(t, 2805f) * 0.35f) * Decay(t, 28f));
     // FIGHT!: a rush of air rising into a bright A major chord over a thump

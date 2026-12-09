@@ -91,6 +91,7 @@ public partial class Manager
         }
         BalanceTeamsOnRespawn(player);
         Transform spawn = InRange ? RangeSpawn(IsBot(player)) : ChooseSpawnPoint(player);
+        RecordReplayFx(KillReplayClip.FxSpawn, player.PlayerId, spawn.position - Vector3.up, Vector3.zero, Runner.Tick.Raw);
         if (IsBot(player)) SpawnBot(player, spawn);
         else Runner.Spawn(playerPrefabObject, spawn.position, spawn.rotation, player);
     }

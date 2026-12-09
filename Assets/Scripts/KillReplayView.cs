@@ -6,6 +6,17 @@ using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 
 // Cosmetic drivers share the clip clock, including the slowed last second.
+// All effect instances register once for their lifetime. Inactive pool entries are ignored.
+internal static class ReplayEffectRegistry
+{
+    private static readonly HashSet<Component> effects = new HashSet<Component>();
+    internal static HashSet<Component> Effects => effects;
+    internal static void Register(Component effect) => effects.Add(effect);
+    internal static void Unregister(Component effect) => effects.Remove(effect);
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset() => effects.Clear();
+}
+
 internal sealed class ReplayGunClock
 {
     public float Time, Delta;
@@ -24,6 +35,21 @@ internal sealed class KillReplayView : MonoBehaviour
     private readonly float[] aimAtTick = new float[KillReplayClip.HighlightWindowTicks + 1];
     private float startOffset;
     private bool firstDraw = true;
+    private bool contextOnly;
+    private Transform worldRoot;
+    private Transform WorldRoot
+    {
+        get
+        {
+            if (worldRoot == null)
+            {
+                worldRoot = new GameObject("Replay World").transform;
+                worldRoot.SetParent(transform, false);
+                worldRoot.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            }
+            return worldRoot;
+        }
+    }
     private Transform victim, body, head;
     private Player playerTemplate;
     private float stanceProgress, slideProgress;
@@ -50,20 +76,56 @@ internal sealed class KillReplayView : MonoBehaviour
     private Color victimColor;
     private bool teamMode;
     private int victimHat;
+    private PlayerCap victimReplayHat;
     private Scene deathScene;
     private PhysicsScene deathPhysics;
     private DeadPlayer ragdoll;
     private CapPickup replayCap;
+    private bool replayCapTracked;
+    private sealed class PickupView
+    {
+        public CapPickup Pickup;
+        public PlayerCap Carried;
+        public bool Finished;
+    }
+    private PickupView[] pickupViews;
+    private sealed class FxGrenadeTrack
+    {
+        public int Actor, Id, EndKind;
+        public float End = float.PositiveInfinity;
+        public Vector3 EndPosition;
+        public readonly List<Vector4> Samples = new List<Vector4>();
+        public readonly List<Vector2> States = new List<Vector2>();
+        public PlasmaGrenade Grenade;
+        public PlasmaBlast Blast;
+        public bool Finished, Primary;
+    }
+    private readonly Dictionary<int, FxGrenadeTrack> fxGrenades = new Dictionary<int, FxGrenadeTrack>();
+    private readonly List<(WarpFlash Warp, float Start)> replayWarps = new List<(WarpFlash, float)>();
+    private readonly Dictionary<int, Renderer> replayGlass = new Dictionary<int, Renderer>();
+    private readonly HeistBaseView[] replayBases = new HeistBaseView[2];
+    private readonly bool[] replayBaseHome = new bool[2];
+    private readonly int[] replayBaseScores = new int[2];
+    private int nextFx;
+    private bool fxInitialized;
+    private ExtraDrone worldAttacker;
     private float deathSimulated;
     private static int nextDeathScene;
     private Camera replayCamera;
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
     private AudioListener liveListener, ownListener;
+    private bool createdReplayListener, originalListenerEnabled;
+    private readonly List<AudioListener> suspendedListeners = new List<AudioListener>();
+    private float nextListenerScan;
     private AudioSource blastSound, hitSound;
     private bool attackerReloading;
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
     // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
+
+    private readonly Collider[] replayCollisionBuffer = new Collider[256];
+    private readonly HashSet<Scene> replayPhysicsScenes = new HashSet<Scene>();
+
     private readonly List<Renderer> hiddenLive = new List<Renderer>();
     private readonly List<Light> hiddenLights = new List<Light>();
     private readonly List<Light> lightBuffer = new List<Light>();
@@ -146,6 +208,8 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
         view.BuildExtras();
+        view.BuildPickups();
+        view.BuildFx();
         view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
         view.BuildAimTrack();
         view.startOffset = clip.StartTime;
@@ -157,39 +221,76 @@ internal sealed class KillReplayView : MonoBehaviour
         return view;
     }
 
+    // Objective highlights share the combat replay actor/effect renderer but keep their
+    // existing scoring-event camera and overlay. The manager advances this context explicitly.
+    internal static KillReplayView CreateContext(Transform parent, Camera camera, KillReplayClip context, string playerPrefab)
+    {
+        var view = new GameObject("Objective Replay Context").AddComponent<KillReplayView>();
+        view.transform.SetParent(parent, false);
+        view.contextOnly = true;
+        view.clip = context;
+        view.replayCamera = camera;
+        view.attacker = CreateMount(view.transform, 0, Color.white);
+        view.defender = CreateMount(view.transform, 0, Color.white);
+        GameObject prefab = Resources.Load<GameObject>(playerPrefab);
+        Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
+        view.playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
+        view.markPrefab = weapon != null ? weapon.bulletholePrefab : null;
+        view.forms = weapon != null ? weapon.loadout : null;
+        if (weapon != null)
+        {
+            view.defender.Clock.CellSwapTime = weapon.CellSwapTime;
+            if (weapon.weaponParent != null) view.victimMountPosition = prefab.transform.InverseTransformPoint(weapon.weaponParent.position);
+        }
+        for (int i = 0; i < view.fieldHits.Length; i++) view.fieldHits[i].w = -10000f;
+        RenderPipelineManager.beginCameraRendering += view.BeginCamera;
+        RenderPipelineManager.endCameraRendering += view.EndCamera;
+        view.previousDrawTime = context.StartTime;
+        view.BuildExtras();
+        view.BuildPickups();
+        view.BuildFx();
+        return view;
+    }
+
+    internal void DrawContext(float tickTime, float elapsed)
+    {
+        attacker.Clock.Delta = Mathf.Max(0f, elapsed - previousDrawTime);
+        attacker.Clock.Time = elapsed;
+        previousDrawTime = elapsed;
+        DrawExtras(tickTime, elapsed);
+        DrawPickups(elapsed);
+        DrawFx(elapsed);
+        PlayShots(elapsed, 0f);
+        EnsureListener();
+        UpdateReplayAudio();
+    }
+
     private void BeginCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera != replayCamera) return;
+        if (!isActiveAndEnabled || camera != replayCamera) return;
         BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
         foreach (Player actor in Player.All)
             if (actor != null) HideLights(actor.transform);
-        HideLive<NeckSparks>();
-        HideLive<ShotEffects>();
-        HideLive<BeamFade>();
-        HideLive<PlasmaGrenade>();
-        HideLive<PlasmaBlast>();
-        HideLive<CapPickup>();
-        HideLive<KillSpark>();
-        HideLive<CapshotBurst>();
-        HideLive<WarpFlash>();
+        foreach (Component live in ReplayEffectRegistry.Effects)
+        {
+            if (live == null || !live.gameObject.activeInHierarchy || ReplayOwned(live)) continue;
+            HideLive(live);
+        }
     }
 
-    private void HideLive<T>() where T : Component
+    private bool ReplayOwned(Component live) => live.transform.IsChildOf(transform) ||
+        replayPhysicsScenes.Contains(live.gameObject.scene) || live == replayImpacts || live == projectile || live == blast;
+
+    private void HideLive(Component live)
     {
-        foreach (T live in FindObjectsByType<T>(FindObjectsSortMode.None))
+        Transform t = live.transform;
+        HideLights(t);
+        t.GetComponentsInChildren(false, rendererBuffer);
+        foreach (Renderer r in rendererBuffer)
         {
-            Transform t = live.transform;
-            if (t.IsChildOf(transform) || live.gameObject.scene == deathScene) continue;
-            Component own = live;
-            if (own == replayImpacts || own == projectile || own == blast) continue;
-            HideLights(t);
-            t.GetComponentsInChildren(false, rendererBuffer);
-            foreach (Renderer r in rendererBuffer)
-            {
-                if (r.forceRenderingOff) continue;
-                r.forceRenderingOff = true;
-                hiddenLive.Add(r);
-            }
+            if (r.forceRenderingOff) continue;
+            r.forceRenderingOff = true;
+            hiddenLive.Add(r);
         }
         rendererBuffer.Clear();
     }
@@ -215,7 +316,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void EndCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera == replayCamera) BoundaryField.RestoreLiveRipples();
+        if (camera == replayCamera && isActiveAndEnabled) BoundaryField.RestoreLiveRipples();
         if (camera == replayCamera) ShowLive();
     }
 
@@ -251,6 +352,7 @@ internal sealed class KillReplayView : MonoBehaviour
         victimColor = color;
         this.teamMode = teamMode;
         victimHat = hat;
+        victimReplayHat = head.GetComponentInChildren<PlayerCap>(true);
     }
 
     private void BuildGun(string playerPrefab, Color killerColor)
@@ -294,7 +396,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private Transform BuildDrone(string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
     {
-        return BuildHighlightDrone(transform, name, color, teamMode, hat, face, out droneBody, out droneHead);
+        return BuildHighlightDrone(WorldRoot, name, color, teamMode, hat, face, out droneBody, out droneHead);
     }
 
     internal static Transform BuildHighlightDrone(Transform parent, string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
@@ -312,14 +414,21 @@ internal sealed class KillReplayView : MonoBehaviour
         return root;
     }
 
-    // Other drones the killer hit or killed in the clip (KillReplayClip.AddExtra): a body holding its
-    // gun, following its sampled path, that pops (sparks, or a capshot burst) when it dies
+    // Other participants use the same shell poses, weapon effects and isolated ragdolls as the main victim.
     private sealed class ExtraDrone
     {
-        public Transform Root;
+        public Transform Root, Body, Head;
         public HeldGun Gun;
         public Color CapColor;
-        public bool Gone;
+        public bool Gone, Teams, PrimaryAttacker;
+        public TrailRenderer[] Trails;
+        public int Hat, NextShot;
+        public PlayerCap WornHat;
+        public float Stance, Slide;
+        public DeadPlayer Ragdoll;
+        public Scene Scene;
+        public float Simulated;
+        public PlayerSounds Sounds;
     }
     private readonly List<ExtraDrone> extras = new List<ExtraDrone>();
 
@@ -335,8 +444,19 @@ internal sealed class KillReplayView : MonoBehaviour
             if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
             if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
             else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
-            var extra = new ExtraDrone { Root = BuildDrone("Replay Drone", color, teams, hat, face, out _, out _), CapColor = PlayerCap.ColorFor(actor),
+            var extra = new ExtraDrone { CapColor = PlayerCap.ColorFor(actor), Teams = teams, Hat = hat,
                 Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
+            extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
+            extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
+            extra.PrimaryAttacker = !contextOnly && actor == clip.Killer && clip.ExtraDeathTick(e) < 0;
+            if (extra.PrimaryAttacker) worldAttacker = extra;
+            extra.Trails = new[] { HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, -1), HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, 1) };
+            var emitter = new GameObject("Replay Bystander Audio");
+            emitter.transform.SetParent(transform, false);
+            extra.Sounds = emitter.AddComponent<PlayerSounds>();
+            extra.Sounds.SpatializeReplayShots();
+            while (extra.NextShot < clip.ExtraShotCount(e) &&
+                KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
             extra.Gun = CreateMount(extra.Root, 0, color);
             extra.Gun.Mount.localPosition = victimMountPosition;
             extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
@@ -347,7 +467,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
     }
 
-    private void DrawExtras(float tickTime)
+    private void DrawExtras(float tickTime, float elapsed)
     {
         int tick = Mathf.FloorToInt(tickTime);
         float frame = tickTime / KillReplayClip.SampleTicks;
@@ -358,24 +478,518 @@ internal sealed class KillReplayView : MonoBehaviour
             ExtraDrone extra = extras[e];
             extra.Gun.Clock.Time = attacker.Clock.Time;
             extra.Gun.Clock.Delta = attacker.Clock.Delta;
-            if (extra.Gone) continue;
+            if (extra.Gone)
+            {
+                StepExtraDeath(extra, elapsed - clip.ExtraDeathTick(e) / 40f);
+                continue;
+            }
             Vector3 position = Vector3.Lerp(clip.ExtraPosition(e, first), clip.ExtraPosition(e, first + 1), blend);
             float yaw = Mathf.LerpAngle(clip.ExtraYaw(e, first), clip.ExtraYaw(e, first + 1), blend);
             extra.Root.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             int death = clip.ExtraDeathTick(e);
             if (death >= 0 && tick >= death)
             {
+                PlayExtraShots(extra, e, death, elapsed);
                 extra.Gone = true;
                 extra.Root.gameObject.SetActive(false);
                 Vector3 push = clip.ExtraPush(e);
-                if (clip.ExtraHeadshot(e)) CapshotBurst.Spawn(position + Vector3.up * Player.HeadHeight, push, extra.CapColor, transform);
-                else KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, transform);
+                float deathSample = death / (float)KillReplayClip.SampleTicks;
+                int deathFrame = Mathf.Min(clip.Samples - 2, Mathf.FloorToInt(deathSample));
+                position = Vector3.Lerp(clip.ExtraPosition(e, deathFrame), clip.ExtraPosition(e, deathFrame + 1), deathSample - deathFrame);
+                yaw = Mathf.LerpAngle(clip.ExtraYaw(e, deathFrame), clip.ExtraYaw(e, deathFrame + 1), deathSample - deathFrame);
+                Vector3 velocity = deathFrame > 0 ? (clip.ExtraPosition(e, deathFrame) - clip.ExtraPosition(e, deathFrame - 1))
+                    * (40f / KillReplayClip.SampleTicks) : Vector3.zero;
+                StartExtraDeath(extra, position, yaw, velocity, push, clip.ExtraHeadshot(e), clip.ExtraActor(e), death);
+                StepExtraDeath(extra, elapsed - death / 40f);
                 nextAudioScan = 0f;
                 continue;
             }
             bool visible = tick >= clip.ExtraStart(e);
-            if (extra.Root.gameObject.activeSelf != visible) extra.Root.gameObject.SetActive(visible);
+            bool worldVisible = visible && !extra.PrimaryAttacker;
+            if (extra.Root.gameObject.activeSelf != worldVisible) extra.Root.gameObject.SetActive(worldVisible);
+            if (!visible) continue;
+            SampleWornHat(clip.ExtraActor(e), extra.Head, extra.Gun.Color, extra.Hat, tickTime, ref extra.WornHat);
+            int sample = blend >= 1f ? first + 1 : first;
+            bool crouched = clip.ExtraCrouched(e, sample), sliding = clip.ExtraSliding(e, sample);
+            Player.AdvanceStance(ref extra.Stance, ref extra.Slide, crouched, sliding, extra.Gun.Clock.Delta);
+            float crouch = Mathf.SmoothStep(0f, 1f, extra.Stance);
+            if (playerTemplate != null)
+            {
+                Transform standing = playerTemplate.standingCollider.transform;
+                Transform standingHead = playerTemplate.standingColliderHead.transform;
+                Player.ApplyShellPose(extra.Body, extra.Head, standing.localRotation, standing.localPosition, standing.localScale,
+                    standingHead.localPosition, standingHead.localScale, playerTemplate.crouchingCollider.transform,
+                    playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, extra.Slide));
+                extra.Gun.Mount.localPosition = victimMountPosition + Vector3.down *
+                    Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, extra.Slide);
+            }
+            extra.Gun.Mount.localRotation = Quaternion.Euler(-Mathf.LerpAngle(clip.ExtraPitch(e, first), clip.ExtraPitch(e, first + 1), blend), 0f, 0f);
+            int anim = clip.ExtraAnimation(e, sample), action = clip.ExtraActions(e, sample);
+            extra.Gun.Clock.Energy = (anim & 127) / 127f;
+            extra.Gun.Clock.Reload = KillReplayClip.Phase(anim, 7);
+            extra.Gun.Clock.Aiming = (action & 256) != 0;
+            extra.Gun.Clock.Cook = HandPhase(action & 255, action & 255, 1, 0f);
+            extra.Gun.Clock.Throw = HandPhase(action & 255, action & 255, 128, 0f);
+            float morph = KillReplayClip.Phase(anim, 14);
+            Equip(extra.Gun, clip.ExtraFormAt(e, sample), morph);
+            if (extra.Gun.Morph != null)
+            {
+                extra.Gun.Morph.SampleReplay(morph);
+                if (morph < 0f || morph >= 1f) extra.Gun.Morph = null;
+            }
+            RecoverKick(extra.Gun, elapsed);
+            if (!extra.PrimaryAttacker) PlayExtraShots(extra, e, tick, elapsed);
+            SampleMovementTrail(extra, e, tickTime, sliding);
+            extra.Gun.Flash.Sample(elapsed, extra.Gun.Model, extra.Gun.Muzzle);
         }
+    }
+
+    private void SampleMovementTrail(ExtraDrone extra, int e, float tick, bool sliding)
+    {
+        Vector3 PositionAt(float at, out float yaw)
+        {
+            float frame = Mathf.Clamp(at / KillReplayClip.SampleTicks, 0f, clip.Samples-1);
+            int first = Mathf.Min(Mathf.FloorToInt(frame), clip.Samples-2);
+            float blend = frame-first;
+            yaw = Mathf.LerpAngle(clip.ExtraYaw(e,first),clip.ExtraYaw(e,first+1),blend);
+            return Vector3.Lerp(clip.ExtraPosition(e,first),clip.ExtraPosition(e,first+1),blend);
+        }
+        float begin = Mathf.Max(clip.ExtraStart(e), tick - (sliding ? 7.2f : 6f));
+        Vector3 from = PositionAt(begin, out _), to = PositionAt(tick, out _);
+        bool show = !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin &&
+            (to-from).sqrMagnitude < 9f && (sliding || (to-from).magnitude * 40f / (tick-begin) > 7f);
+        for (int side = 0; side < extra.Trails.Length; side++)
+        {
+            TrailRenderer trail = extra.Trails[side];
+            trail.emitting = false;
+            trail.Clear();
+            if (!show) continue;
+            trail.widthMultiplier = sliding ? .15f : .12f;
+            trail.time = sliding ? .18f : .15f;
+            for (int i = 0; i <= 6; i++)
+            {
+                float at = Mathf.Lerp(begin,tick,i/6f);
+                Vector3 pos = PositionAt(at,out float yaw);
+                trail.AddPosition(pos + Quaternion.Euler(0f,yaw,0f) * new Vector3(side == 0 ? -.17f : .17f,-.59f,-.25f));
+            }
+        }
+    }
+
+    private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
+    {
+        while (extra.NextShot < clip.ExtraShotCount(e))
+        {
+            int index = extra.NextShot;
+            Vector4 shot = clip.ExtraShot(e, index);
+            int shotTick = KillReplayClip.ShotTick(shot);
+            if (shotTick > tick) break;
+            extra.NextShot++;
+            HeldGun held = extra.Gun;
+            Equip(held, KillReplayClip.ShotForm(shot));
+            float shotTime = shotTick / 40f;
+            Vector3 muzzle = clip.ExtraHasMuzzle(e, index) ? clip.ExtraMuzzle(e, index) : held.Muzzle;
+            DrawBeam(held, muzzle, new Vector3(shot.x, shot.y, shot.z), shotTime, elapsed);
+            ShowContact(held, shot, shotTime);
+            if (KillReplayClip.ExtraPellet(shot) || held.Form == null || held.Model == null) continue;
+            held.Clock.LastShot = shotTime;
+            Weapon.KickModel(held.Model, held.Form);
+            held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer, false, shotTime);
+            extra.Sounds.transform.position = muzzle;
+            extra.Sounds.PlayShot(held.Form);
+        }
+    }
+
+    private void StartExtraDeath(ExtraDrone extra, Vector3 position, float yaw, Vector3 velocity, Vector3 push, bool headshot, int actor, int tick)
+    {
+        GameObject prefab = Resources.Load<GameObject>("Dead Player");
+        if (prefab == null || prefab.GetComponent<DeadPlayer>() == null) return;
+        extra.Scene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+        replayPhysicsScenes.Add(extra.Scene);
+        CopyNearbySurfaces(position, extra.Scene, 9f);
+        int hat = HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.WornHat != null ? extra.WornHat.Hat : extra.Hat;
+        extra.Ragdoll = DeadPlayer.AcquireReplay(gameObject.scene, extra.Scene, position, Quaternion.Euler(0f,yaw,0f),
+            extra.CapColor,extra.Teams,hat,headshot);
+        if (extra.Ragdoll == null) { ReleaseExtraDeath(extra); return; }
+        extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
+            push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
+        extra.Ragdoll.ShowInReplay();
+        if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
+    }
+
+    private void StepExtraDeath(ExtraDrone extra, float age)
+    {
+        if (extra.Ragdoll == null || !extra.Scene.IsValid()) return;
+        if (age >= extra.Ragdoll.lifetime)
+        {
+            ReleaseExtraDeath(extra);
+            return;
+        }
+        const float step = 0.02f;
+        PhysicsScene physics = extra.Scene.GetPhysicsScene();
+        int steps = 0;
+        while (extra.Simulated + step <= age && steps++ < 8)
+        {
+            extra.Ragdoll.StepReplayPhysics(extra.Simulated);
+            physics.Simulate(step);
+            extra.Simulated += step;
+        }
+    }
+
+    private void ReleaseExtraDeath(ExtraDrone extra)
+    {
+        if (!extra.Scene.IsValid() || !extra.Scene.isLoaded) return;
+        if (extra.Ragdoll != null) extra.Ragdoll.ReleaseReplay();
+        foreach (GameObject root in extra.Scene.GetRootGameObjects()) root.SetActive(false);
+        replayPhysicsScenes.Remove(extra.Scene);
+        SceneManager.UnloadSceneAsync(extra.Scene);
+        extra.Scene = default;
+        extra.Ragdoll = null;
+    }
+
+    private void BuildFx()
+    {
+        for (int i = 0; i < clip.Effects.Length; i += KillReplayClip.FxStride)
+        {
+            Vector3 h = clip.Effects[i], p = clip.Effects[i + 1], data = clip.Effects[i + 2];
+            int kind = (int)h.x;
+            if (kind == KillReplayClip.FxGlass && OfficeGlass.Instance != null && !replayGlass.ContainsKey((int)data.x))
+            {
+                Renderer proxy = OfficeGlass.Instance.ReplayPane((int)data.x, WorldRoot);
+                if (proxy != null)
+                {
+                    replayGlass.Add((int)data.x, proxy);
+                    OfficeGlass.Instance.SampleReplayPane(proxy, Mathf.Max(0, (int)data.y - 1));
+                }
+            }
+            if (kind == KillReplayClip.FxHeistBase && h.z >= 0 && h.z < 2 && replayBases[(int)h.z] == null)
+            {
+                int team = (int)h.z;
+                replayBases[team] = HeistBaseView.Create(WorldRoot, p, Manager.TeamColors[team]);
+                replayBaseHome[team] = data.x > 0f;
+                replayBaseScores[team] = (int)data.y;
+            }
+            if (kind != KillReplayClip.FxGrenade && kind != KillReplayClip.FxBlast && kind != KillReplayClip.FxGrenadeGone) continue;
+            int id = (int)data.x;
+            if (!fxGrenades.TryGetValue(id, out FxGrenadeTrack track))
+            {
+                track = new FxGrenadeTrack { Actor = (int)h.z, Id = id };
+                fxGrenades.Add(id, track);
+            }
+            if (kind == KillReplayClip.FxGrenade)
+            {
+                track.Samples.Add(new Vector4(p.x,p.y,p.z,h.y));
+                track.States.Add(new Vector2(data.y,data.z));
+            }
+            else
+            {
+                track.End = h.y;
+                track.EndKind = kind;
+                track.EndPosition = p;
+                // The main lethal projectile already has its full-resolution path and effect.
+                track.Primary = !contextOnly && clip.Grenade && (int)h.z == clip.Killer &&
+                    Mathf.Abs(h.y - clip.Ticks) <= 2f && (p - clip.Impact).sqrMagnitude < .25f;
+            }
+        }
+    }
+
+    private void DrawFx(float elapsed)
+    {
+        float tick = elapsed * 40f;
+        bool initial = !fxInitialized;
+        fxInitialized = true;
+        foreach (FxGrenadeTrack track in fxGrenades.Values)
+        {
+            if (track.Primary || track.Finished) continue;
+            if (tick >= track.End)
+            {
+                if (track.Grenade != null) { Destroy(track.Grenade.gameObject); track.Grenade = null; }
+                float age = (tick - track.End) / 40f;
+                if (track.EndKind != KillReplayClip.FxBlast || age > 1.5f)
+                {
+                    if (track.Blast != null) Destroy(track.Blast.gameObject);
+                    track.Finished = true;
+                    continue;
+                }
+                if (track.Blast == null)
+                {
+                    track.Blast = PlasmaBlast.SpawnReplay(track.EndPosition, Color.Lerp(PlayerCap.ColorFor(track.Actor), Color.white, .25f));
+                    track.Blast.transform.SetParent(WorldRoot, true);
+                    if (!initial) GameSfx.PlayAt(PlasmaSounds.Boom, track.EndPosition, .5f, 110f);
+                    track.Blast.StepVisual(Mathf.Min(age, .15f));
+                }
+                else track.Blast.StepVisual(attacker.Clock.Delta);
+                continue;
+            }
+            if (track.Samples.Count == 0 || tick < track.Samples[0].w) continue;
+            int sample = 0;
+            while (sample + 1 < track.Samples.Count && track.Samples[sample + 1].w <= tick) sample++;
+            Vector4 a = track.Samples[sample];
+            Vector4 b = sample + 1 < track.Samples.Count ? track.Samples[sample + 1] :
+                track.End < float.PositiveInfinity ? new Vector4(track.EndPosition.x,track.EndPosition.y,track.EndPosition.z,track.End) : a;
+            float blend = Mathf.InverseLerp(a.w,b.w,tick);
+            Vector3 from = new Vector3(a.x,a.y,a.z), to = new Vector3(b.x,b.y,b.z);
+            Vector3 at = Vector3.Lerp(from,to,blend);
+            if (track.Grenade == null)
+            {
+                track.Grenade = PlasmaGrenade.CreateReplay(at, Color.Lerp(PlayerCap.ColorFor(track.Actor), Color.white, .25f));
+                track.Grenade.transform.SetParent(WorldRoot, true);
+            }
+            Vector2 state = track.States[sample];
+            float remaining = Mathf.Max(0f, state.x - (tick-a.w)/40f);
+            track.Grenade.SampleReplay(at, (to-from) * (40f / Mathf.Max(1f,b.w-a.w)),
+                remaining, attacker.Clock.Delta, state.y > 0f ? (tick-a.w)/40f : -1f, Mathf.Max(.05f,state.x));
+        }
+        while (nextFx < clip.Effects.Length && clip.Effects[nextFx].y <= tick)
+        {
+            Vector3 h = clip.Effects[nextFx], p = clip.Effects[nextFx+1], data = clip.Effects[nextFx+2];
+            nextFx += KillReplayClip.FxStride;
+            int kind = (int)h.x, actor = (int)h.z;
+            float age = (tick - h.y)/40f;
+            if (kind == KillReplayClip.FxHeistBase && actor >= 0 && actor < 2)
+            {
+                replayBaseHome[actor] = data.x > 0f;
+                replayBaseScores[actor] = (int)data.y;
+                if (replayBases[actor] != null)
+                    replayBases[actor].SampleReplay(elapsed, replayCamera, Manager.TeamColors[actor],
+                        replayBaseHome[actor], replayBaseScores[actor], initial);
+            }
+            if (kind == KillReplayClip.FxGlass && OfficeGlass.Instance != null &&
+                replayGlass.TryGetValue((int)data.x, out Renderer proxy))
+                OfficeGlass.Instance.SampleReplayPane(proxy, (int)data.y);
+            if (age > .5f) continue;
+            if (kind == KillReplayClip.FxSpawn)
+            {
+                WarpFlash warp = WarpFlash.SpawnReplay(p, PlayerCap.ColorFor(actor));
+                warp.transform.SetParent(WorldRoot, true);
+                replayWarps.Add((warp,h.y/40f));
+            }
+            else if (kind == KillReplayClip.FxGrab && !(actor == clip.Killer && !contextOnly && clip.Grabbed && h.y >= clip.Ticks-2))
+            {
+                HeldGun held = actor == clip.Killer && !contextOnly ? attacker : actor == clip.Victim && !contextOnly ? defender : null;
+                PlayerSounds sounds = held == attacker ? gunSounds : held == defender ? returnFire : null;
+                foreach (ExtraDrone extra in extras)
+                    if (held == null && extra.Root.gameObject.activeSelf && clip.ExtraActor(extras.IndexOf(extra)) == actor)
+                    { held = extra.Gun; sounds = extra.Sounds; break; }
+                var grab = (DroneHands.GrabKind)(int)data.x;
+                Color color = data.y >= 0f ? PlayerCap.ColorFor((int)data.y) : Color.white;
+                if (held != null && held.Hands != null) held.Hands.Grab(grab, true, (int)data.z, color);
+                if (!initial && sounds != null) { sounds.PlaySwipe(); sounds.PlayGrabImpact((int)grab); }
+                if (grab != DroneHands.GrabKind.Miss)
+                {
+                    EnsureReplayImpacts();
+                    replayImpacts.Emit(p, Vector3.up, color, grab == DroneHands.GrabKind.Snatch ? 12 : 8, ShotEffects.Surface.Default);
+                }
+            }
+            else if (kind == KillReplayClip.FxGlass || kind == KillReplayClip.FxShield)
+            {
+                EnsureReplayImpacts();
+                replayImpacts.Emit(p, kind == KillReplayClip.FxShield ? -data.normalized : Vector3.up,
+                    kind == KillReplayClip.FxShield ? UITheme.Accent : new Color(.65f,.85f,1f),
+                    kind == KillReplayClip.FxGlass && data.y == OfficeGlass.Broken ? 18 : 6,
+                    kind == KillReplayClip.FxGlass ? ShotEffects.Surface.Glass : ShotEffects.Surface.Default);
+            }
+        }
+        for (int team = 0; team < 2; team++)
+            if (replayBases[team] != null)
+                replayBases[team].SampleReplay(elapsed, replayCamera, Manager.TeamColors[team], replayBaseHome[team], replayBaseScores[team], false);
+        for (int i = replayWarps.Count - 1; i >= 0; i--)
+        {
+            var entry = replayWarps[i];
+            if (!entry.Warp.SampleReplay(elapsed-entry.Start)) continue;
+            Destroy(entry.Warp.gameObject);
+            replayWarps.RemoveAt(i);
+        }
+    }
+
+    private void EnsureReplayImpacts()
+    {
+        if (replayImpacts != null) return;
+        replayImpacts = new GameObject("Replay impacts").AddComponent<ShotEffects>();
+        replayImpacts.enabled = false;
+        replayImpacts.transform.SetParent(WorldRoot, false);
+    }
+
+    private void BuildPickups()
+    {
+        pickupViews = new PickupView[clip.Pickups.Length / KillReplayClip.PickupStride];
+        for (int i = 0; i < pickupViews.Length; i++) pickupViews[i] = new PickupView();
+    }
+
+    private int PickupOffset(int index) => index * KillReplayClip.PickupStride;
+
+    private Color PickupColor(int id, int owner, int hat)
+        => id >= 0 ? PlayerCap.ColorFor(owner) :
+            hat == Hats.GoldenCap ? new Color(1f, .76f, .24f) : Manager.TeamColors[Mathf.Clamp(-100 - id, 0, 1)];
+
+    private bool FriendlyPickup(int owner)
+    {
+        if (owner < 0) return false;
+        Manager manager = Manager.Instance;
+        return manager != null && manager.IsFriendlyReplayPickup(owner);
+    }
+
+    private Transform ReplayActorRoot(int actor)
+    {
+        if (!contextOnly && actor == clip.Victim && victim != null && victim.gameObject.activeSelf) return victim;
+        for (int e = 0; e < extras.Count; e++)
+            if (clip.ExtraActor(e) == actor && extras[e].Root.gameObject.activeSelf) return extras[e].Root;
+        return null;
+    }
+
+    private CapPickup FindDroppedPickup(int actor, int tick, Vector3? landing = null)
+    {
+        if (pickupViews == null) return null;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            if (((int)timing.z & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) != 0 ||
+                Mathf.Abs(timing.x - tick) > 2f) continue;
+            if ((int)info.y != actor && ((int)info.x >= 0 || (int)style.y != actor)) continue;
+            if (landing.HasValue && (clip.Pickups[offset] - landing.Value).sqrMagnitude > 0.01f) continue;
+            return pickupViews[i].Pickup;
+        }
+        return null;
+    }
+
+    private bool HasActorDrop(int actor, int tick)
+    {
+        for (int i = 0; i < clip.Pickups.Length; i += KillReplayClip.PickupStride)
+        {
+            Vector3 info = clip.Pickups[i + 2], timing = clip.Pickups[i + 3], style = clip.Pickups[i + 4];
+            if (((int)timing.z & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) == 0 &&
+                Mathf.Abs(timing.x - tick) <= 2f &&
+                ((int)info.y == actor || (int)info.x < 0 && (int)info.z == Hats.GoldenCap && (int)style.y == actor)) return true;
+        }
+        return false;
+    }
+
+    private bool GoldenWornAt(int actor, float tick, bool fallback)
+    {
+        bool recorded = false;
+        for (int i = 0; i < clip.Pickups.Length; i += KillReplayClip.PickupStride)
+        {
+            Vector3 info = clip.Pickups[i + 2], timing = clip.Pickups[i + 3], style = clip.Pickups[i + 4];
+            if ((int)info.x != -100 || (int)info.z != Hats.GoldenCap) continue;
+            recorded = true;
+            if (((int)timing.z & KillReplayClip.PickupCarried) != 0 && (int)style.z == actor &&
+                tick >= timing.x && tick < timing.y) return true;
+        }
+        return !recorded && fallback;
+    }
+
+    private void SampleWornHat(int actor, Transform anchor, Color tint, int fallback, float tick, ref PlayerCap worn)
+    {
+        Manager manager = Manager.Instance;
+        if (manager == null || !manager.IsGoldenCap) return;
+        int hat;
+        if (GoldenWornAt(actor, tick, fallback == Hats.GoldenCap)) hat = Hats.GoldenCap;
+        else
+        {
+            manager.ReplayLook(actor, out _, out _, out hat, out _);
+            if (hat == Hats.GoldenCap) hat = Hats.Cap;
+        }
+        if (worn == null || worn.Hat != hat)
+        {
+            if (worn != null)
+            {
+                worn.gameObject.SetActive(false);
+                Destroy(worn.gameObject);
+            }
+            worn = PlayerCap.Attach(anchor, tint, false, hat);
+        }
+        if (worn != null) worn.SampleReplaySparkles(tick / 40f);
+    }
+
+    private void DrawPickups(float elapsed)
+    {
+        if (pickupViews == null) return;
+        float tick = elapsed * 40f;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            PickupView view = pickupViews[i];
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            int id = (int)info.x, owner = (int)info.y, hat = (int)info.z, flags = (int)timing.z;
+            bool collected = (flags & KillReplayClip.PickupCollected) != 0;
+            bool carried = (flags & KillReplayClip.PickupCarried) != 0;
+            if (view.Finished || tick < timing.x) continue;
+            if (carried)
+            {
+                DrawCarriedPickup(view, info, timing, style, tick);
+                continue;
+            }
+            float age = (tick - timing.x) / 40f;
+            float endAge = (timing.y - timing.x) / 40f;
+            bool atEnd = tick >= timing.y;
+            bool expired = (flags & KillReplayClip.PickupExpired) != 0;
+            if (atEnd && !collected)
+            {
+                if (view.Pickup != null)
+                {
+                    if (expired) view.Pickup.ReplaySample(endAge, true);
+                    view.Pickup.gameObject.SetActive(false);
+                }
+                view.Finished = true;
+                continue;
+            }
+            if (atEnd && tick >= timing.y + 12f)
+            {
+                if (view.Pickup != null) view.Pickup.gameObject.SetActive(false);
+                view.Finished = true;
+                continue;
+            }
+            bool fresh = view.Pickup == null;
+            if (fresh)
+            {
+                Color tint = PickupColor(id, owner, hat);
+                Color flightTint = style.y >= 0f ? PlayerCap.ColorFor((int)style.y) : tint;
+                view.Pickup = CapPickup.Create(id, clip.Pickups[offset], owner, hat, tint,
+                    style.x < 0f ? float.PositiveInfinity : style.x, FriendlyPickup(owner),
+                    clip.Pickups[offset + 1], stationary: (flags & KillReplayClip.PickupStationary) != 0, flightTint: flightTint);
+                view.Pickup.transform.SetParent(WorldRoot, true);
+                view.Pickup.enabled = false;
+                nextAudioScan = 0f;
+            }
+            if (atEnd)
+                view.Pickup.ReplayCollect(endAge, (flags & KillReplayClip.PickupDenied) != 0, !fresh || tick - timing.y <= 2f);
+            view.Pickup.ReplaySample(age, !fresh);
+            if (!view.Pickup.gameObject.activeSelf) view.Finished = true;
+        }
+    }
+
+    private void DrawCarriedPickups(float elapsed)
+    {
+        if (pickupViews == null) return;
+        float tick = elapsed * 40f;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            if (((int)timing.z & KillReplayClip.PickupCarried) != 0 && tick >= timing.x && !pickupViews[i].Finished)
+                DrawCarriedPickup(pickupViews[i], info, timing, style, tick);
+        }
+    }
+
+    private void DrawCarriedPickup(PickupView view, Vector3 info, Vector3 timing, Vector3 style, float tick)
+    {
+        int id = (int)info.x, owner = (int)info.y, hat = (int)info.z;
+        if (hat == Hats.GoldenCap) return;
+        Transform carrier = tick < timing.y ? ReplayActorRoot((int)style.z) : null;
+        if (carrier == null)
+        {
+            if (view.Carried != null) view.Carried.gameObject.SetActive(false);
+            if (tick >= timing.y) view.Finished = true;
+            return;
+        }
+        if (view.Carried == null)
+        {
+            Transform anchor = new GameObject("Replay carried team cap").transform;
+            anchor.SetParent(WorldRoot, false);
+            view.Carried = PlayerCap.Attach(anchor, PickupColor(id, owner, hat), false, hat);
+        }
+        view.Carried.gameObject.SetActive(true);
+        view.Carried.transform.SetPositionAndRotation(carrier.position + Vector3.up * 2f, carrier.rotation);
     }
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
@@ -561,11 +1175,7 @@ internal sealed class KillReplayView : MonoBehaviour
             nextFieldHit = (nextFieldHit + 1) % fieldHits.Length;
             return;
         }
-        if (replayImpacts == null)
-        {
-            replayImpacts = new GameObject("Replay impacts").AddComponent<ShotEffects>();
-            replayImpacts.enabled = false;
-        }
+        EnsureReplayImpacts();
         Vector3 normal = KillReplayClip.ShotNormal(shot);
         int count = held.Form.impactSparks;
         if (kind == KillReplayClip.ContactKind.Scenery) replayImpacts.PlaceMark(markPrefab, end, normal, shotTime);
@@ -579,11 +1189,13 @@ internal sealed class KillReplayView : MonoBehaviour
         float age = elapsed - shotTime;
         if (age >= Mathf.Max(0.01f, held.Form.beamTime)) return;
 
-        int index = beams.FindIndex(candidate => !candidate.Fade.Line.enabled);
+        int index = -1;
+        for (int i = 0; i < beams.Count; i++)
+            if (!beams[i].Fade.Line.enabled) { index = i; break; }
         if (index < 0)
         {
             var tracer = new GameObject("Replay Tracer", typeof(LineRenderer), typeof(BeamFade));
-            tracer.transform.SetParent(transform, false);
+            tracer.transform.SetParent(WorldRoot, false);
             index = beams.Count;
             beams.Add(new ReplayBeam { Fade = tracer.GetComponent<BeamFade>() });
         }
@@ -641,7 +1253,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
-        progress = Bar("Elapsed", track, final && !bestPlay ? UITheme.Capshot : UITheme.HudAccent);
+        progress = Bar("Elapsed", track, bestPlay ? UITheme.Reward : final ? UITheme.HudAccent : UITheme.HudAccent);
         float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, clip.LeadSeconds);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
@@ -657,8 +1269,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 Place(killMarker, new Vector2(position, 0f), new Vector2(position, 1f), new Vector2(-1.5f, -3f), new Vector2(1.5f, 3f));
                 eliminations++;
             }
-            perspective.text = eliminations > 1 ? $"BEST PLAY  /  {eliminations} ELIMINATIONS" : "BEST PLAY  /  FULL SEQUENCE";
-            RectTransform accentRule = Bar("Highlight accent", top, UITheme.HudAccent);
+            perspective.text = eliminations > 1 ? $"HIGHLIGHT  /  {eliminations} ELIMINATIONS SHOWN" : "HIGHLIGHT  /  FULL SEQUENCE";
+            RectTransform accentRule = Bar("Highlight accent", top, UITheme.Reward);
             Place(accentRule, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 2f));
         }
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
@@ -772,6 +1384,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void Update()
     {
+        if (contextOnly) return;
         float elapsed = Time.unscaledTime - startedAt;
         if (entryFade != null && entryFade.gameObject.activeSelf)
         {
@@ -790,6 +1403,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (contextOnly) return;
         EnsureListener();
         UpdateReplayAudio();
     }
@@ -798,14 +1412,40 @@ internal sealed class KillReplayView : MonoBehaviour
     // camera listening (the map camera stays off when the match ended), so the replay camera listens then
     private void EnsureListener()
     {
-        foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+        if (replayCamera == null) return;
+        if (ownListener == null)
         {
-            if (listener == ownListener || !listener.isActiveAndEnabled) continue;
-            if (ownListener != null) ownListener.enabled = false;
-            return;
+            ownListener = replayCamera.GetComponent<AudioListener>();
+            createdReplayListener = ownListener == null;
+            if (createdReplayListener) ownListener = replayCamera.gameObject.AddComponent<AudioListener>();
+            originalListenerEnabled = !createdReplayListener && ownListener.enabled;
+            nextListenerScan = 0f;
         }
-        if (ownListener == null) ownListener = replayCamera.gameObject.AddComponent<AudioListener>();
+        if (Time.unscaledTime >= nextListenerScan)
+        {
+            nextListenerScan = Time.unscaledTime + .25f;
+            foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+            {
+                if (listener == ownListener || !listener.isActiveAndEnabled) continue;
+                if (!suspendedListeners.Contains(listener)) suspendedListeners.Add(listener);
+                listener.enabled = false;
+            }
+        }
         ownListener.enabled = true;
+        liveListener = ownListener;
+    }
+
+    private void RestoreListeners()
+    {
+        if (ownListener != null)
+        {
+            ownListener.enabled = originalListenerEnabled;
+            if (createdReplayListener) Destroy(ownListener);
+        }
+        ownListener = liveListener = null;
+        foreach (AudioListener listener in suspendedListeners)
+            if (listener != null) listener.enabled = true;
+        suspendedListeners.Clear();
     }
 
     private void PositionReturnFire()
@@ -832,12 +1472,9 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 if (!knownSources.Add(source)) continue;
                 if (returnFire != null && source.transform == returnFire.transform) continue;
-                if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene)
-                {
-                    // The live listener may still be following the local player or the map camera.
-                    source.spatialBlend = 0f;
+                if (extras.Exists(e => e.Sounds != null && source.transform == e.Sounds.transform)) continue;
+                if (source.transform.IsChildOf(transform) || replayPhysicsScenes.Contains(source.gameObject.scene))
                     continue;
-                }
 
                 duckedSources.Add(new DuckedSource
                 {
@@ -864,6 +1501,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private void OnDisable()
     {
         ShowLive();
+        RestoreListeners();
+        BoundaryField.RestoreLiveRipples();
         foreach (DuckedSource entry in duckedSources)
         {
             if (entry.Source != null && Mathf.Approximately(entry.Source.volume, entry.AppliedVolume))
@@ -958,6 +1597,8 @@ internal sealed class KillReplayView : MonoBehaviour
         int tick = Mathf.FloorToInt(tickTime);
         SampleAim(first, tickTime, false, out Vector3 eye, out Vector2 viewAngles);
         transform.SetPositionAndRotation(eye, Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f));
+        // The camera rig moves; recorded world objects must not inherit that motion.
+        WorldRoot.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
         int nextTick = Mathf.Min(tick + 1, clip.Ticks);
         float victimPitch = Mathf.LerpAngle(PitchAt(tick), PitchAt(nextTick), tickTime - tick);
         float aimBlend = AimBlend(tick, Mathf.Max(0f, elapsed - tick * (clip.LeadSeconds / clip.Ticks)));
@@ -967,6 +1608,7 @@ internal sealed class KillReplayView : MonoBehaviour
         bool sliding = clip.VictimSlidingAt(tick);
         bool victimVisible = tick >= clip.VictimStart;
         if (!impactPlayed && victim.gameObject.activeSelf != victimVisible) victim.gameObject.SetActive(victimVisible);
+        if (!impactPlayed && victimVisible) SampleWornHat(clip.Victim, head, victimColor, victimHat, tickTime, ref victimReplayHat);
         if (firstDraw || tick == clip.VictimStart)
         {
             stanceProgress = crouched ? 1f : 0f;
@@ -994,7 +1636,9 @@ internal sealed class KillReplayView : MonoBehaviour
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
-        DrawExtras(tickTime);
+        DrawExtras(tickTime, elapsed);
+        DrawPickups(elapsed);
+        DrawFx(elapsed);
         PlayShots(elapsed, aimBlend);
         SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
         // The cell swap's sounds, as the live gun plays them (Weapon.PlayReloadSound)
@@ -1045,8 +1689,9 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             // Step in replay time only. The live physics world keeps its own clock.
             const float step = 0.01f;
-            if (replayCap != null) replayCap.ReplayFlight(deathTime);
-            while (deathSimulated + step <= deathTime)
+            if (replayCap != null && !replayCapTracked) replayCap.ReplayFlight(deathTime);
+            int steps = 0;
+            while (deathSimulated + step <= deathTime && steps++ < 16)
             {
                 ragdoll.StepReplayPhysics(deathSimulated);
                 deathPhysics.Simulate(step);
@@ -1057,11 +1702,11 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 // Let the decisive moment leave the weapon's first-person view. Keep the camera
                 // separate from the reconstructed attacker rig so effects and muzzle stay correct.
-                Vector3 focus = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
+                Vector3 focus = replayCap != null && replayCap.gameObject.activeSelf ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 float blendToImpact = HudFeedback.DecorativeMotion
                     ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
-                Vector3 cameraOffset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
+                Vector3 cameraOffset = aim * new Vector3(1.1f, 0.45f, -1.4f) * blendToImpact;
                 float distance = cameraOffset.magnitude;
                 if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, cameraOffset.normalized,
                     out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
@@ -1073,11 +1718,18 @@ internal sealed class KillReplayView : MonoBehaviour
                     Quaternion rotation = Quaternion.Slerp(aim, Quaternion.LookRotation(direction), blendToImpact);
                     replayCamera.transform.SetPositionAndRotation(position, rotation);
                     replayCamera.fieldOfView = Mathf.Lerp(replayCamera.fieldOfView, 68f, blendToImpact);
-                    if (gunCamera != null && blendToImpact > 0.15f) gunCamera.enabled = false;
+                    bool thirdPerson = worldAttacker != null && blendToImpact > .25f &&
+                        Vector3.Distance(position, worldAttacker.Root.position) > 1.1f;
+                    if (gunCamera != null && (thirdPerson || worldAttacker == null && blendToImpact > .35f)) gunCamera.enabled = false;
+                    if (thirdPerson) worldAttacker.Root.gameObject.SetActive(true);
                 }
             }
         }
 
+        if (chasing && worldAttacker != null &&
+            Vector3.Distance(replayCamera.transform.position, worldAttacker.Root.position) > .8f)
+            worldAttacker.Root.gameObject.SetActive(true);
+        if (worldAttacker != null && worldAttacker.Root.gameObject.activeSelf) DrawCarriedPickups(elapsed);
         if (blast != null) blast.StepVisual(Mathf.Min(attacker.Clock.Delta, Mathf.Max(0f, elapsed - clip.LeadSeconds)));
         RecoverKick(attacker, elapsed);
         RecoverKick(defender, elapsed);
@@ -1125,40 +1777,58 @@ internal sealed class KillReplayView : MonoBehaviour
 
         deathScene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene,
             new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+        replayPhysicsScenes.Add(deathScene);
         deathPhysics = deathScene.GetPhysicsScene();
-        foreach (Collider surface in Physics.OverlapSphere(position, 12f, Player.WorldMask, QueryTriggerInteraction.Ignore))
-            CopySurface(surface);
+        CopyNearbySurfaces(position, deathScene, 12f);
 
-        GameObject body = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
-        SceneManager.MoveGameObjectToScene(body, deathScene);
-        ragdoll = body.GetComponent<DeadPlayer>();
         Vector3 impulse = clip.DeathImpulse;
         Color capColor = PlayerCap.ColorFor(clip.Victim);
-        ragdoll.Dress(capColor, teamMode);
+        int hat = clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat;
+        ragdoll = DeadPlayer.AcquireReplay(gameObject.scene,deathScene,position,Quaternion.Euler(0f,yaw,0f),
+            capColor,teamMode,hat,clip.Headshot);
+        if (ragdoll == null) { ReleaseDeathScene(); return; }
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
-            clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
+            clip.Headshot, capColor, hat, clip.LaunchSeed, WorldRoot);
         if (clip.CapDrops)
         {
+            replayCap = FindDroppedPickup(clip.Victim, clip.Ticks, clip.CapLanding);
+            replayCapTracked = replayCap != null;
+        }
+        if (clip.CapDrops && !replayCapTracked)
+        {
             replayCap = CapPickup.Create(clip.GoldenVictim ? -100 : 0, clip.CapLanding, clip.Victim, victimHat,
-                clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, float.PositiveInfinity,
-                false, position + Vector3.up * Player.HeadHeight, flightTint: capColor);
+                clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, clip.GoldenVictim ? float.PositiveInfinity : Manager.CapLifetime,
+                !clip.GoldenVictim && FriendlyPickup(clip.Victim), position + Vector3.up * Player.HeadHeight, flightTint: capColor);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
+            replayCap.ReplayFlight(0f);
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, capColor, transform);
+        if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
         victim.gameObject.SetActive(false);
         nextAudioScan = 0f;
     }
 
     // The replay ragdoll can bounce off nearby scenery without touching the live players or props.
-    private void CopySurface(Collider source)
+    private void CopyNearbySurfaces(Vector3 position, Scene scene, float radius)
+    {
+        int count = Physics.OverlapSphereNonAlloc(position, radius, replayCollisionBuffer,
+            Player.WorldMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            Collider surface = replayCollisionBuffer[i];
+            if (surface != null) CopySurface(surface, scene);
+            replayCollisionBuffer[i] = null;
+        }
+    }
+
+    private void CopySurface(Collider source, Scene scene)
     {
         if (source.attachedRigidbody != null) return;
         if (!(source is BoxCollider || source is MeshCollider || source is CapsuleCollider || source is SphereCollider)) return;
 
         GameObject proxy = new GameObject("Replay Collision");
-        SceneManager.MoveGameObjectToScene(proxy, deathScene);
+        SceneManager.MoveGameObjectToScene(proxy, scene);
         Transform pose = source.transform;
         proxy.transform.SetPositionAndRotation(pose.position, pose.rotation);
         proxy.transform.localScale = pose.lossyScale;
@@ -1200,8 +1870,11 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void ReleaseDeathScene()
     {
+        foreach (ExtraDrone extra in extras) ReleaseExtraDeath(extra);
         if (!deathScene.IsValid() || !deathScene.isLoaded) return;
+        if (ragdoll != null) { ragdoll.ReleaseReplay(); ragdoll = null; }
         foreach (GameObject root in deathScene.GetRootGameObjects()) root.SetActive(false);
+        replayPhysicsScenes.Remove(deathScene);
         SceneManager.UnloadSceneAsync(deathScene);
         deathScene = default;
     }
@@ -1210,6 +1883,8 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         ReleaseDeathScene();
         if (overlay != null) overlay.gameObject.SetActive(false);
+        if (!contextOnly && replayCamera != null) replayCamera.enabled = false;
+        if (gunCamera != null) gunCamera.enabled = false;
         gameObject.SetActive(false);
         Destroy(gameObject);
     }

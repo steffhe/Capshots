@@ -254,6 +254,33 @@ public class OfficeGlass : MonoBehaviour
 
     internal bool IsPane(Collider collider) => paneOfCollider.ContainsKey(collider);
 
+    // Never modify replicated panes, colliders, or navigation to rewind a highlight.
+    // Reconstruct panes currently broken but present at an earlier recorded tick.
+    internal Renderer ReplayPane(int index, Transform parent)
+    {
+        if (index < 0 || index >= panes.Count || panes[index].state != Broken) return null;
+        Pane pane = panes[index];
+        var proxy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        proxy.name = "Historical glass";
+        proxy.transform.SetParent(parent, false);
+        proxy.transform.SetPositionAndRotation(transform.TransformPoint(pane.data.center), transform.rotation);
+        proxy.transform.localScale = pane.data.size;
+        Collider collider = proxy.GetComponent<Collider>();
+        collider.enabled = false;
+        Destroy(collider);
+        Renderer renderer = proxy.GetComponent<Renderer>();
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.sharedMaterial = intactMaterial;
+        return renderer;
+    }
+
+    internal void SampleReplayPane(Renderer proxy, int state)
+    {
+        if (proxy == null) return;
+        proxy.enabled = state < Broken;
+        if (state < Broken) proxy.sharedMaterial = state == Cracked ? crackedMaterial : intactMaterial;
+    }
+
     // A pane's state from the Manager. With effects, a crack or shatter is seen and heard;
     // without (a player joining a match in progress), the pane just shows as it is.
     public void SetState(int index, int state, bool effects)

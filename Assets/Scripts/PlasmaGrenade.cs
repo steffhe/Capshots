@@ -9,6 +9,7 @@ using UnityEngine;
 // thrower's own game starts its copy straight away, so the throw never waits for the host.
 public class PlasmaGrenade : MonoBehaviour
 {
+    private void Awake() => ReplayEffectRegistry.Register(this);
     // How long past its fuse a copy waits for the host to say it went off before quietly fading away
     // (a throw the host never saw, or a lost message)
     private const float OrphanTime = 2f;
@@ -438,6 +439,7 @@ public class PlasmaGrenade : MonoBehaviour
 
     private void OnDestroy()
     {
+        ReplayEffectRegistry.Unregister(this);
         if (tail == null) return;
         foreach (Transform t in tail) if (t != null) Destroy(t.gameObject);
     }
@@ -450,6 +452,8 @@ public class PlasmaGrenade : MonoBehaviour
 // colour) that arc out, skip off the floor and burn out, and a deep electric boom. Purely cosmetic.
 public class PlasmaBlast : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private const float Duration = 0.55f;
     private const float FlashIntensity = 10f;
     private const int SparkCount = 90;

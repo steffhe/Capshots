@@ -111,12 +111,24 @@ public partial class PlayerCap : MonoBehaviour
         return cap;
     }
 
-    private void LateUpdate() => UpdateGoldenSparkles();
+    private bool replaySparkles;
+    private void LateUpdate()
+    {
+        if (!replaySparkles) UpdateGoldenSparkles();
+    }
 
-    private void UpdateGoldenSparkles()
+    private void UpdateGoldenSparkles() => SampleGoldenSparkles(Time.time);
+
+    internal void SampleReplaySparkles(float time)
+    {
+        replaySparkles = true;
+        SampleGoldenSparkles(time);
+    }
+
+    private void SampleGoldenSparkles(float time)
     {
         if (goldenSparkles == null || locked) return;
-        CapPickup.TwinkleSparkles(goldenSparkles, goldenSparkleScale, Time.time);
+        CapPickup.TwinkleSparkles(goldenSparkles, goldenSparkleScale, time);
     }
 
     public void SetColor(Color color)

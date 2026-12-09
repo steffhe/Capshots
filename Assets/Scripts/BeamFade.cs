@@ -3,6 +3,8 @@ using UnityEngine;
 // Thins out and fades a laser beam, then puts it away (see ShotEffects)
 public class BeamFade : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private LineRenderer beam;
     private float width, duration, age;
     private MaterialPropertyBlock block;
