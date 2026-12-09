@@ -250,7 +250,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         // Outbreak's last stand: your body stays down while the infected crowd round it
         if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
-        bool showMap = objectiveReplayActive || (!alive && !DeathCam.Active);
+        bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active);
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
         // the map underneath (the camera only; its audio listener keeps running)
@@ -258,10 +258,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool covered = replayView != null || activeAwardsStage != null;
         if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && !objectiveReplayActive && replayView == null && (!matchEnded || showingFinalPlay);
+        bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
-        bool showClock = !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
+        bool showClock = activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapObjectiveView();

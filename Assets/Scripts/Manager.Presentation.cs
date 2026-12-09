@@ -197,6 +197,54 @@ public partial class Manager
         return announcement;
     }
 
+    private IEnumerator PlayBestPlayerIntro(float duration)
+    {
+        float until = Time.unscaledTime + duration;
+        Camera template = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
+        if (template == null) yield break;
+        GameObject prefab = Resources.Load<GameObject>(playerPrefab);
+        Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
+        Gun form = weapon != null && weapon.loadout != null && BestPlayForm >= 0 && BestPlayForm < weapon.loadout.Length
+            ? weapon.loadout[BestPlayForm] : null;
+        string name = BestPlayName.ToString();
+        var entry = new AwardStage.Entry
+        {
+            name = string.IsNullOrEmpty(name) ? GetPlayerName(BestPlayActor) : name,
+            color = BestPlayTeam >= 0 && BestPlayTeam < TeamColors.Length ? TeamColors[BestPlayTeam] : PlayerCap.ColorFor(BestPlayActor),
+            teamMode = BestPlayTeam >= 0, hat = BestPlayHat, face = BestPlayFace,
+            weapon = form, unarmed = BestPlayForm == -2, won = true, mine = false
+        };
+        string label = BestPlayLabel(FinalBestPlayReason);
+        int separator = label.IndexOf("  /  ", System.StringComparison.Ordinal);
+        string reason = separator >= 0 ? label.Substring(separator + 5) : "MATCH HIGHLIGHT";
+        entry.titles.Add(reason);
+        entry.details.Add("");
+        GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
+        bool wasLocal = localCamera != null && localCamera.activeSelf;
+        if (localCamera != null) localCamera.SetActive(false);
+        DeathCam.End();
+        bool mapWasActive = mapcam.activeSelf;
+        mapcam.SetActive(true);
+        template.enabled = false;
+        try
+        {
+            activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
+            yield return activeAwardsStage.PlayHighlight(until);
+        }
+        finally
+        {
+            if (activeAwardsStage != null)
+            {
+                activeAwardsStage.HideHighlight();
+                Destroy(activeAwardsStage.gameObject);
+                activeAwardsStage = null;
+            }
+            if (localCamera != null) localCamera.SetActive(wasLocal);
+            if (mapcam != null) mapcam.SetActive(mapWasActive);
+            if (template != null) template.enabled = true;
+        }
+    }
+
     private void ClearWarmupView()
     {
         pendingDeathReplay = null;
@@ -372,24 +420,29 @@ public partial class Manager
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
         float replayLength = clip != null ? clip.EndReplayLength(false) : 0f;
         float bestLength = BestPlaySeconds;
+        float bestIntro = BestPlayIntroDuration;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestLength - BannerTime, 0f, FinalPlayDuration);
+        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength - BannerTime, 0f, FinalPlayDuration);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestLength - BannerTime);
+        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength - BannerTime);
         if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float replaySlot = Mathf.Min(replayLength, remaining - bestLength - BannerTime);
+        float replaySlot = Mathf.Min(replayLength, remaining - bestIntro - bestLength - BannerTime);
         if (clip != null && replaySlot > 0.25f)
         {
             StartReplay(clip, true);
             yield return new WaitForSecondsRealtime(replaySlot);
             StopReplay();
         }
+        remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
+        float introSlot = Mathf.Min(bestIntro, remaining - bestLength - BannerTime);
+        if (introSlot > 0.25f && BestPlayActor >= 0)
+            yield return PlayBestPlayerIntro(introSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float bestSlot = Mathf.Min(bestLength, remaining - BannerTime);
         if (bestSlot > 0.25f)

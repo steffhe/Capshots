@@ -24,6 +24,9 @@ public partial class Manager
         if (state >= OfficeGlass.Broken) return;
         value = (value & ~(3 << shift)) | ((state + 1) << shift);
         GlassPanes.Set(word, value);
+        Collider surface = OfficeGlass.Instance != null ? OfficeGlass.Instance.ColliderOf(pane) : null;
+        if (surface != null) RecordReplayFx(KillReplayClip.FxGlass, -1, surface.bounds.center,
+            new Vector3(pane, state + 1, 0), Runner.Tick.Raw);
     }
 
     // Shows any panes that changed. Without effects (when joining), they just appear as they are.

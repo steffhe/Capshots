@@ -15,7 +15,7 @@ public partial class Manager
     internal class LiveGrenade
     {
         public long key;
-        public int body, number;
+        public int body, number, replayId;
         public PlayerRef owner;
         public int ownerActor;
         public Vector3 position, velocity;
@@ -84,9 +84,18 @@ public partial class Manager
             releasePose = shooter != null && shooter.Object != null && shooter.Object.IsValid ? shooter.ReplayPose :
                 new KillReplayClip.Pose { Eye = origin, Position = origin, GunForm = -1 },
         };
+        grenade.replayId = ++nextReplayGrenade;
         grenade.Record(Runner.Tick.Raw);
+        RecordReplayGrenade(grenade);
         liveGrenades.Add(grenade);
         RPC_GrenadeThrown(body, number, ownerActor, origin, velocity, fuse);
+    }
+
+    private void RecordReplayGrenade(LiveGrenade g)
+    {
+        if (g.replayId <= 0) return;
+        RecordReplayFx(KillReplayClip.FxGrenade, g.ownerActor, g.position,
+            new Vector3(g.replayId, g.fuse, g.stickTick.HasValue && !g.wasStuck ? 1f : 0f), Runner.Tick.Raw);
     }
 
     // Host only: a player held a grenade for its whole fuse. It goes off in their hand, as if stuck
@@ -199,6 +208,8 @@ public partial class Manager
 
                 if (g.position.y < killHeight)
                 {
+                    RecordReplayFx(KillReplayClip.FxGrenadeGone, g.ownerActor, g.position,
+                        new Vector3(g.replayId, 0f, 0f), Runner.Tick.Raw);
                     liveGrenades.RemoveAt(i);
                     RPC_GrenadeGone(g.body, g.number);
                     continue;
@@ -206,6 +217,7 @@ public partial class Manager
             }
 
             g.Record(Runner.Tick.Raw);
+            if (Runner.Tick.Raw % 4 == 0) RecordReplayGrenade(g);
             if (g.fuse <= 0f)
             {
                 liveGrenades.RemoveAt(i);
@@ -243,6 +255,8 @@ public partial class Manager
     private void Detonate(LiveGrenade g)
     {
         Vector3 center = g.position;
+        if (g.replayId <= 0) g.replayId = ++nextReplayGrenade;
+        RecordReplayFx(KillReplayClip.FxBlast, g.ownerActor, center, new Vector3(g.replayId, 0f, 0f), Runner.Tick.Raw);
         RPC_GrenadeExploded(g.body, g.number, g.ownerActor, center);
         OfficeGlass.Blast(center, PlasmaGrenadeRules.BlastRadius * 0.6f);
 

@@ -255,10 +255,13 @@ public partial class Manager
 
     private void ReturnObjective(int i)
     {
+        RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+            ObjectiveHomes[i], ObjectiveHomes[i], float.PositiveInfinity, true, -1, Runner.Tick.Raw);
         ObjectiveCarriers.Set(i, 0);
         ObjectivePositions.Set(i, ObjectiveHomes[i]);
         ObjectiveReturnTicks.Set(i, 0);
         objectiveCarryStart[i] = 0;
+        RecordReplayHeistBases(true);
         if (IsGoldenCap)
         {
             goldenPointTimer = TickTimer.None;
@@ -268,10 +271,15 @@ public partial class Manager
 
     private void TakeObjective(int i, Player player)
     {
+        if (activeReplayPickups.TryGetValue(-100-i, out ReplayPickupTrack previous) && previous.Carrier < 0)
+            FinishReplayPickup(-100-i, Runner.Tick.Raw, 0);
+        RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+            player.transform.position, player.transform.position, float.PositiveInfinity, true, -1, Runner.Tick.Raw, player.ActorId);
         ObjectiveCarriers.Set(i, player.ActorId + 1);
         ObjectivePositions.Set(i, player.transform.position);
         ObjectiveReturnTicks.Set(i, 0);
         objectiveCarryStart[i] = Runner.Tick.Raw;
+        RecordReplayHeistBases(true);
         if (IsGoldenCap)
         {
             goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
@@ -280,7 +288,7 @@ public partial class Manager
         RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
-    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3 carrierPosition, bool headshot)
+    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3 carrierPosition, bool headshot, int replayDeathTick = int.MinValue)
     {
         if (!IsObjectiveCapMode || !HasStateAuthority || !CapObjectivesReady || State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount; i++)
@@ -319,8 +327,11 @@ public partial class Manager
             goldenPointTimer = TickTimer.None;
             objectiveCarryStart[i] = 0;
             goldenHeldThisPossession = 0;
+            RecordReplayHeistBases(true);
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
+            RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+                ObjectivePositions[i], from, float.PositiveInfinity, false, victim.PlayerId, replayDeathTick == int.MinValue ? Runner.Tick.Raw : replayDeathTick);
             RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot, victim.PlayerId);
         }
     }
@@ -346,6 +357,14 @@ public partial class Manager
             !Physics.Linecast(p.transform.position, at, Player.WorldMask, QueryTriggerInteraction.Ignore);
     }
 
+    private void RecordReplayHeistBases(bool force = false)
+    {
+        if (!IsCapHeist || !CapObjectivesReady || State != GameState.Playing || (!force && Runner.Tick.Raw % 40 != 0)) return;
+        for (int i = 0; i < 2; i++)
+            RecordReplayFx(KillReplayClip.FxHeistBase, i, ObjectiveHomes[i] - Vector3.up * .4f,
+                new Vector3(ObjectiveHome(i) ? 1f : 0f, HeistScores[i], 0f), Runner.Tick.Raw);
+    }
+
     private void TickCapObjectives()
     {
         if (!IsObjectiveCapMode || InRange || !Runner.IsForward || (State != GameState.Playing && State != GameState.Starting && State != GameState.Deploying)) return;
@@ -368,9 +387,16 @@ public partial class Manager
         }
         // Placement can complete during deployment so the first scored respawns already know their base.
         if (State != GameState.Playing) return;
+        RecordReplayHeistBases();
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
             int encoded = ObjectiveCarriers[i];
+            // Objective setup can finish during deployment or after a host migration.
+            // Seed a ground/carried interval on the first playing tick if needed.
+            if (!activeReplayPickups.ContainsKey(-100 - i))
+                RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+                    ObjectivePositions[i], ObjectivePositions[i], float.PositiveInfinity, true, -1, Runner.Tick.Raw,
+                    encoded > 0 ? encoded - 1 : -1);
             if (encoded != 0)
             {
                 Player carrier = ObjectivePlayer(encoded);
@@ -405,11 +431,15 @@ public partial class Manager
                     if (team < 0 || team == i) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
-                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, objectiveCarryStart[i]);
+                        // Capture the returned enemy pickup on the scoring tick, before the highlight is frozen.
+                        RecordReplayPickup(-100 - i, -1, Hats.Cap, ObjectiveHomes[i], ObjectiveHomes[i],
+                            float.PositiveInfinity, true, -1, Runner.Tick.Raw);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
-                        RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
+                        int carryStart = objectiveCarryStart[i];
                         ReturnObjective(i);
+                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, carryStart);
+                        RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
                         ScoreCheck();
                     }
                 }

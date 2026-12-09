@@ -88,11 +88,38 @@ public class ReplayCodecTests
         object extraHistory = History();
         Call(extraHistory, "Record", 640, Pose(1, 3));
         Call(extraHistory, "Record", 920, Pose(2, 3));
-        Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true));
-        Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false));
+        Shot(extraHistory, 890, 2, 2, false);
+        Call(extraHistory, "RecordTrigger", 890, Vector3.one, Vector3.right, 2f, 5f, false);
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true, true));
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false, true));
         Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
 
+        int collected = Constant("PickupCollected"), stationary = Constant("PickupStationary");
+        int stillPresent = Constant("PickupStillPresent");
+        Set(longClip, "Pickups", new Vector3[] {
+            Vector3.one, Vector3.zero, new Vector3(12, 7, 1), new Vector3(100, 300, collected), new Vector3(15, 7, -1),
+            Vector3.right, Vector3.right, new Vector3(-100, -1, 1), new Vector3(200, stillPresent, stationary), new Vector3(-1, -1, -1),
+            Vector3.forward, Vector3.zero, new Vector3(13, 8, 1), new Vector3(10, 200, collected), new Vector3(15, 8, -1)
+        });
+        int grenadeFx = Constant("FxGrenade"), blastFx = Constant("FxBlast"), baseFx = Constant("FxHeistBase");
+        Set(longClip, "Effects", new Vector3[] {
+            new Vector3(grenadeFx, 120, 7), Vector3.one, new Vector3(1, 1, 0),
+            new Vector3(baseFx, 200, 0), Vector3.zero, Vector3.one,
+            new Vector3(grenadeFx, 236, 7), Vector3.right, new Vector3(2, 1, 0),
+            new Vector3(blastFx, 320, 7), Vector3.forward, new Vector3(2, 0, 0)
+        });
         object shortClip = Call(longClip, "Shortened");
+        var fxData = Field<Vector3[]>(shortClip, "Effects");
+        Assert.AreEqual(9, fxData.Length);
+        Assert.AreEqual(new Vector3(baseFx, -40, 0), fxData[0]);
+        Assert.AreEqual(new Vector3(grenadeFx, -4, 7), fxData[3]);
+        Assert.AreEqual(new Vector3(blastFx, 80, 7), fxData[6]);
+        Assert.AreEqual(true, Static("ValidFxData", fxData, false));
+        var pickupData = Field<Vector3[]>(shortClip, "Pickups");
+        Assert.AreEqual(10, pickupData.Length);
+        Assert.AreEqual(new Vector3(-140, 60, collected), pickupData[3]);
+        Assert.AreEqual(new Vector3(-40, stillPresent, stationary), pickupData[8]);
+        Assert.AreEqual(true, Static("ValidPickupData", pickupData, false));
         Assert.IsFalse(Field<bool>(shortClip, "Extended"));
         Assert.AreEqual(3f, Get<float>(shortClip, "LeadSeconds"));
         Assert.AreEqual(20f, Field<Vector3[]>(shortClip, "Frames")[0].x);
@@ -106,6 +133,12 @@ public class ReplayCodecTests
         Assert.AreEqual(40, Call(shortClip, "ExtraDeathTick", 0));
         Assert.AreEqual(3, Call(shortClip, "ExtraGunForm", 0));
         Assert.AreEqual(true, Call(shortClip, "ExtraGoldenCap", 0));
+        Assert.AreEqual(1, Call(shortClip, "ExtraShotCount", 0));
+        Vector4 extraShot = (Vector4)Call(shortClip, "ExtraShot", 0, 0);
+        Assert.AreEqual(10, Static("ShotTick", extraShot));
+        Assert.AreEqual(2, Static("ShotForm", extraShot));
+        Assert.AreEqual(Vector3.right, Call(shortClip, "ExtraMuzzle", 0, 0));
+        Assert.AreEqual(true, Call(shortClip, "ExtraHasMuzzle", 0, 0));
         var shortShots = Field<Vector4[]>(shortClip, "Shots");
         Assert.AreEqual(3, shortShots.Length);
         Assert.AreEqual(60, Static("ShotTick", shortShots[0]));

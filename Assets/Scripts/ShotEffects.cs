@@ -8,6 +8,7 @@ using UnityEngine;
 // map starts with a fresh one.
 public class ShotEffects : MonoBehaviour
 {
+    private void Awake() => ReplayEffectRegistry.Register(this);
     // Enough for a long firefight; past this, the oldest mark is moved to the newest spot
     private const int MaxMarks = 96;
     private const float MarkLife = 5f;
@@ -367,6 +368,7 @@ public class ShotEffects : MonoBehaviour
 
     void OnDestroy()
     {
+        ReplayEffectRegistry.Unregister(this);
         if (instance == this) instance = null;
     }
 }

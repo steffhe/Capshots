@@ -3,11 +3,15 @@ using UnityEngine;
 // Persistent local capture-zone visuals. A base remains visible even when its cap is stolen.
 public sealed class HeistBaseView : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private LineRenderer outer, inner, pulseRing;
     private readonly LineRenderer[] segments = new LineRenderer[12];
     private SpriteRenderer emblem;
     private LineRenderer statusDiamond;
     private float pulseAt = -10f;
+    private bool replay;
+    private float replayTime;
     private int shownScore = -1;
     private BeaconPillar beacon;
     private Color shownColor;
@@ -113,16 +117,32 @@ public sealed class HeistBaseView : MonoBehaviour
         renderer.SetPropertyBlock(block);
     }
 
-    public void Pulse() { pulseAt = Time.unscaledTime; }
+    public void Pulse() { pulseAt = replay ? replayTime : Time.unscaledTime; }
+
+    internal void SampleReplay(float elapsed, Camera camera, Color color, bool home, int score, bool initial)
+    {
+        replay = true;
+        replayTime = elapsed;
+        if (initial) initialized = false;
+        Show(color, home, score);
+        if (beacon != null) { beacon.enabled = false; beacon.Sample(elapsed); }
+        SampleVisual(elapsed, camera);
+    }
+
     private void LateUpdate()
     {
-        if (emblem != null && Camera.main != null)
+        if (!replay) SampleVisual(Time.unscaledTime, Camera.main);
+    }
+
+    private void SampleVisual(float time, Camera camera)
+    {
+        if (emblem != null && camera != null)
         {
-            emblem.transform.rotation = Camera.main.transform.rotation;
-            emblem.transform.localPosition = Vector3.up * (2.55f + (GameSettings.HudAnimations?.10f * Mathf.Sin(Time.time * 2f):0f));
+            emblem.transform.rotation = camera.transform.rotation;
+            emblem.transform.localPosition = Vector3.up * (2.55f + (GameSettings.HudAnimations?.10f * Mathf.Sin(time * 2f):0f));
         }
         if (pulseRing == null) return;
-        float t = (Time.unscaledTime - pulseAt) / .8f;
+        float t = (time - pulseAt) / .8f;
         pulseRing.enabled = t >= 0f && t < 1f;
         if (pulseRing.enabled)
         {

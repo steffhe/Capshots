@@ -50,6 +50,7 @@ public class NeckSparks : MonoBehaviour
 
     private void Awake()
     {
+        ReplayEffectRegistry.Register(this);
         block = new MaterialPropertyBlock();
 
         flash = gameObject.AddComponent<Light>();
@@ -163,6 +164,7 @@ public class NeckSparks : MonoBehaviour
 
     private void OnDestroy()
     {
+        ReplayEffectRegistry.Unregister(this);
         // The host (the ragdoll, or its head) went: take any sparks still flying with it
         foreach (Spark s in sparks) if (s.transform != null) Destroy(s.transform.gameObject);
         sparks.Clear();
