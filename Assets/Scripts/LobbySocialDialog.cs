@@ -23,10 +23,10 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private Text playerLabel, muteLabel;
     private Button mute, remove, previous, next;
 
-    public static void OpenChat(LobbyRoom room)
+    public static void OpenChat(LobbyRoom room, bool compactOverride = false)
     {
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
-        bool compact = Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
+        bool compact = compactOverride || Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
         var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
