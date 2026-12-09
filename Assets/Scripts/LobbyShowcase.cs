@@ -421,7 +421,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (now < nextRender) { view.enabled = false; skippedFrames++; return; }
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
-        nextRender = now + interval;
+        // Preserve the sampling cadence instead of rounding every interval up to a main
+        // frame; do not catch up with bursts after a hitch or a closed modal.
+        nextRender = Mathf.Max(now, nextRender + interval);
+        if (nextRender <= now) nextRender = now + interval;
         for (int i = 0; i < slots.Length; i++)
         {
             Slot slot = slots[i];

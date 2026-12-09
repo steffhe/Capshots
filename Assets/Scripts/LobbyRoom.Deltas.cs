@@ -53,6 +53,15 @@ public sealed partial class LobbyRoom
 
     private void SendRoster(float now)
     {
+        bool hasPeer = false;
+        foreach (PlayerRef peer in members.Keys)
+            if (peer != runner.LocalPlayer && runner.IsPlayerCommitted(peer)) { hasPeer = true; break; }
+        if (!hasPeer)
+        {
+            baseline = null;
+            nextFull = now + LobbyTrafficRules.FullInterval;
+            return;
+        }
         bool full = baseline == null || now >= nextFull || roster.deploying || !SameMembership(baseline, roster);
         byte[] bytes = null;
         if (!full)
@@ -85,7 +94,7 @@ public sealed partial class LobbyRoom
             string json = JsonUtility.ToJson(roster);
             bytes = Encoding.UTF8.GetBytes(json);
             if (bytes.Length > MaxSnapshotBytes)
-            { Debug.LogWarning("Lobby snapshot exceeds bounded transport size."); return; }
+            { Debug.LogWarning("Lobby snapshot exceeds bounded transport size."); nextFull = now + LobbyTrafficRules.FullInterval; return; }
             // The host's roster contains mutable Member references. Freeze a separate baseline.
             baseline = JsonUtility.FromJson<Roster>(json);
             baselineBytes = bytes.Length;

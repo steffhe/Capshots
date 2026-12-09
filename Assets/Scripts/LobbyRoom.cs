@@ -631,11 +631,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
         nextPublish = now + .2f;
-        nextHeartbeat = now + LobbyTrafficRules.FullInterval;
         dirty = false;
         RememberLocalPreference();
         ObserveSocial();
         SendRoster(now);
+        // An ordinary delta must not postpone the next full reconciliation heartbeat.
+        nextHeartbeat = Mathf.Max(now + .2f, nextFull);
         if (ui != null) ui.Refresh();
     }
 
