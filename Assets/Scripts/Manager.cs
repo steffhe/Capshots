@@ -258,10 +258,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool covered = replayView != null || activeAwardsStage != null;
         if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && !objectiveReplayActive && replayView == null && (!matchEnded || showingFinalPlay);
+        bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
-        bool showClock = !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
+        bool showClock = activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         if (InRange) UpdateRangeHud();
         UpdateCapObjectiveView();
