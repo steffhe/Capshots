@@ -1260,7 +1260,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         foreach (Transform child in root) SetLayer(child);
     }
 
-    private void OnDisable()
+    internal void ReleaseStage()
     {
         if(engineAudio!=null)engineAudio.Stop();
         foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
@@ -1275,6 +1275,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         else if (view != null) view.enabled = false;
         hasStage = false;
     }
+
+    private void OnDisable() => ReleaseStage();
 
     private void OnDestroy()
     {
