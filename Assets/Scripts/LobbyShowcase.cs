@@ -76,7 +76,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     public bool CanDockCosmetics=>sharedScene && immersive && Screen.width>=Screen.height*1.3f && localVisible;
     private float normalAspect;
     private int launchCount=-1;
-    private bool launchSoundPlayed;
+    private bool launchSoundPlayed, launchEnginePlayed;
+    private int activeLaunchSerial=-1;
     private AudioSource engineAudio;
     private Transform distantCraft;
     private Transform dish;
@@ -648,19 +649,21 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void SyncLaunchClock(LobbyRoom.Roster state)
     {
         launchCount=state.countdown;
+        if(activeLaunchSerial!=state.countdownSerial || (state.countdown<0 && deploymentAt>=0f))
+        {
+            activeLaunchSerial=state.countdownSerial;
+            deploymentAt=-1;launchSoundPlayed=false;launchEnginePlayed=false;
+            if(engineAudio!=null)engineAudio.Stop();
+            foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
+            visualDirty=true;
+        }
         if(state.countdown>=0)
         {
             float elapsed=LobbyPresentationRules.CountdownElapsed(state.countdown,state.countdownRemainingMs);
             float start=Time.unscaledTime-elapsed;
             deploymentAt=deploymentAt<0?start:Mathf.Min(deploymentAt,start);
         }
-        else if(deploymentAt>=0f)
-        {
-            deploymentAt=-1;launchSoundPlayed=false;
-            if(engineAudio!=null)engineAudio.Stop();
-            foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
-            visualDirty=true;
-        }
+
     }
 
     public void RefreshAim(LobbyRoom.Roster state)
@@ -1022,8 +1025,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             SetAspect(previewing?normalAspect:aspect);visualDirty=true;
         }
         float launchAge=deploymentAt>=0?now-deploymentAt:-1f;
-        if(launchAge>=0f && launchAge<1.95f && engineAudio!=null && !engineAudio.isPlaying && !launchSoundPlayed)
+        if(launchAge>=0f && launchAge<1.95f && engineAudio!=null && engineAudio.clip!=null && !launchEnginePlayed && !launchSoundPlayed)
         {
+            launchEnginePlayed=true;
             engineAudio.time=Mathf.Min(launchAge,Mathf.Max(0,engineAudio.clip.length-.05f));
             engineAudio.Play();
         }
@@ -1093,7 +1097,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.crouch = Mathf.MoveTowards(slot.crouch, slot.crouched ? 1 : 0, dt * 6);
             float blend = Mathf.SmoothStep(0, 1, slot.crouch);
             float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
-            float stagger=slot.local?0f:Mathf.Min(.18f,i*.06f+.04f);
+            float stagger=LobbyPresentationRules.LaunchStagger(slot.actor);
             float launch=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchHeight(launchAge,stagger):0f;
             float thrust=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchThrust(launchAge,stagger):0f;
             slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-.13f*blend:0f)+launch+(1-arrive)*.78f)
