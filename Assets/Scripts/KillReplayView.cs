@@ -611,7 +611,7 @@ internal sealed class KillReplayView : MonoBehaviour
             Vector3 info = clip.Pickups[i + 2], timing = clip.Pickups[i + 3], style = clip.Pickups[i + 4];
             if (((int)timing.z & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) == 0 &&
                 Mathf.Abs(timing.x - tick) <= 2f &&
-                ((int)info.y == actor || (int)info.x < 0 && (int)style.y == actor)) return true;
+                ((int)info.y == actor || (int)info.x < 0 && (int)info.z == Hats.GoldenCap && (int)style.y == actor)) return true;
         }
         return false;
     }
@@ -723,6 +723,7 @@ internal sealed class KillReplayView : MonoBehaviour
             if (atEnd)
                 view.Pickup.ReplayCollect(endAge, (flags & KillReplayClip.PickupDenied) != 0, !fresh || tick - timing.y <= 2f);
             view.Pickup.ReplaySample(age, !fresh);
+            if (!view.Pickup.gameObject.activeSelf) view.Finished = true;
         }
     }
 
@@ -1500,7 +1501,7 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             replayCap = CapPickup.Create(clip.GoldenVictim ? -100 : 0, clip.CapLanding, clip.Victim, victimHat,
                 clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, clip.GoldenVictim ? float.PositiveInfinity : Manager.CapLifetime,
-                false, position + Vector3.up * Player.HeadHeight, flightTint: capColor);
+                !clip.GoldenVictim && FriendlyPickup(clip.Victim), position + Vector3.up * Player.HeadHeight, flightTint: capColor);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
             replayCap.ReplayFlight(0f);
