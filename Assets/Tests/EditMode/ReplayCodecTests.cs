@@ -88,6 +88,8 @@ public class ReplayCodecTests
         object extraHistory = History();
         Call(extraHistory, "Record", 640, Pose(1, 3));
         Call(extraHistory, "Record", 920, Pose(2, 3));
+        Shot(extraHistory, 890, 2, 2, false);
+        Call(extraHistory, "RecordTrigger", 890, Vector3.one, Vector3.right, 2f, 5f, false);
         Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true));
         Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false));
         Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
@@ -106,6 +108,12 @@ public class ReplayCodecTests
         Assert.AreEqual(40, Call(shortClip, "ExtraDeathTick", 0));
         Assert.AreEqual(3, Call(shortClip, "ExtraGunForm", 0));
         Assert.AreEqual(true, Call(shortClip, "ExtraGoldenCap", 0));
+        Assert.AreEqual(1, Call(shortClip, "ExtraShotCount", 0));
+        Vector4 extraShot = (Vector4)Call(shortClip, "ExtraShot", 0, 0);
+        Assert.AreEqual(10, Static("ShotTick", extraShot));
+        Assert.AreEqual(2, Static("ShotForm", extraShot));
+        Assert.AreEqual(Vector3.right, Call(shortClip, "ExtraMuzzle", 0, 0));
+        Assert.AreEqual(true, Call(shortClip, "ExtraHasMuzzle", 0, 0));
         var shortShots = Field<Vector4[]>(shortClip, "Shots");
         Assert.AreEqual(3, shortShots.Length);
         Assert.AreEqual(60, Static("ShotTick", shortShots[0]));
