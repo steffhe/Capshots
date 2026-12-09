@@ -665,7 +665,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         if (SceneManager.GetActiveScene().buildIndex != MenuScene) return;
         bool waiting=ExpectsMenuParty(runner) || (LobbyRules.IsDedicated(LobbyFlags(runner))&&LobbyRules.NeedsReadyUp(LobbyFlags(runner)));
-        if (!waiting) Launcher.PreparePartyMapLoading(runner);
+        if (!waiting)
+        {
+            if(!Launcher.PreparePartyMapLoading(runner) && LoadingScreen.Visible)
+            {LoadingScreen.SetMatch(runner);LoadingScreen.SetStatus("LOADING MAP");}
+        }
         else if (LoadingScreen.Visible) LoadingScreen.SetStatus("JOINING LOBBY");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
