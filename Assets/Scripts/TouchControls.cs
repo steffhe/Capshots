@@ -426,8 +426,9 @@ public class TouchControls : MonoBehaviour
 
         UpdateMode();
         bool modal = MenuDialog.IsOpen || OptionPicker.Showing || GameInput.LookCaptured;
-        canvas.enabled = usingTouch && !Pause.paused && !modal;
-        if (!usingTouch || GameInput.Blocked || modal)
+        bool finale = Manager.Instance != null && Manager.Instance.Ending;
+        canvas.enabled = usingTouch && !Pause.paused && !modal && !finale;
+        if (!usingTouch || GameInput.Blocked || modal || finale)
         {
             ReleaseAll();
             return;

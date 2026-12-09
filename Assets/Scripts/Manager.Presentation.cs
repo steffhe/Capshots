@@ -34,7 +34,7 @@ public partial class Manager
     private AwardStage activeAwardsStage;
     private bool showingFinishView;
     private bool showingFinalPlay;
-    internal bool EndScreenHasCursor => matchEnded && !showingFinishView;
+    internal bool EndScreenHasCursor => matchEnded && (!showingFinishView || activeAwardsStage != null);
 
     // Where the level bar starts on the results screen: the profile as the match began
     private void RememberStartingXp()
@@ -212,7 +212,7 @@ public partial class Manager
             name = string.IsNullOrEmpty(name) ? GetPlayerName(BestPlayActor) : name,
             color = BestPlayTeam >= 0 && BestPlayTeam < TeamColors.Length ? TeamColors[BestPlayTeam] : PlayerCap.ColorFor(BestPlayActor),
             teamMode = BestPlayTeam >= 0, hat = BestPlayHat, face = BestPlayFace,
-            weapon = form, unarmed = BestPlayForm == -2, won = true, mine = false
+            weapon = form, unarmed = BestPlayForm == -2, won = true, mine = BestPlayActor == LocalActor
         };
         string label = BestPlayLabel(FinalBestPlayReason);
         int separator = label.IndexOf("  /  ", System.StringComparison.Ordinal);
@@ -229,6 +229,7 @@ public partial class Manager
         try
         {
             activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
+            if (!TouchControls.UsingTouch) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             yield return activeAwardsStage.PlayHighlight(until);
         }
         finally
@@ -404,17 +405,32 @@ public partial class Manager
         // Keep the final score visible, then give everyone the same replay slot.
         StopReplay();
         FeedbackUI.ClearCombat();
-        // A cinematic band: why it ended over MATCH COMPLETE, before the final replay and results
+        // Announce the actual result immediately, before any cinematic playback.
+        DescribeResult(timeUp, out string kicker, out string title, out Color titleColor, out string subtitle);
+        MenuAudio.MatchFinished(localOutcome);
+        string winningTitle = ResultWinner(SortPlayers(playerInfo));
+        string openingTitle = title == "VICTORY" || title == "TIED FOR 1ST" || winningTitle == null ? title : winningTitle;
+        string openingSubtitle = winningTitle != null && openingTitle == title ? winningTitle + "  ·  " + subtitle : subtitle;
         bool coopVictory = IsCoop && OutbreakPhase == CoopPhase.Victory;
-        RectTransform announcement = IsCoop
-            ? BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
+        RectTransform announcement;
+        CanvasGroup introduction;
+        if (IsCoop)
+        {
+            announcement = BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
                 title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
-                tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted)
-            : BuildMatchComplete(timeUp ? "TIME LIMIT REACHED" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED");
-        CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
+                tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted);
+            introduction = announcement.gameObject.AddComponent<CanvasGroup>();
+        }
+        else
+        {
+            announcement = BuildBanner(kicker, openingTitle, openingTitle == title ? titleColor : UITheme.Reward,
+                openingSubtitle, out introduction, out _, out _);
+            endVolume = CreateEndVolume();
+            endVolume.weight = .65f;
+        }
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
-        StartCoroutine(FadeGroup(introduction, 0.25f));
+        StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f,BannerRevealTime)));
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
@@ -422,17 +438,18 @@ public partial class Manager
         float bestLength = BestPlaySeconds;
         float bestIntro = BestPlayIntroDuration;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength - BannerTime, 0f, FinalPlayDuration);
+        float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength, 0f, FinalPlayDuration + BannerTime);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
+        if (endVolume != null) endVolume.weight = 0f;
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength - BannerTime);
+        float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength);
         if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float replaySlot = Mathf.Min(replayLength, remaining - bestIntro - bestLength - BannerTime);
+        float replaySlot = Mathf.Min(replayLength, remaining - bestIntro - bestLength);
         if (clip != null && replaySlot > 0.25f)
         {
             StartReplay(clip, true);
@@ -440,11 +457,11 @@ public partial class Manager
             StopReplay();
         }
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float introSlot = Mathf.Min(bestIntro, remaining - bestLength - BannerTime);
+        float introSlot = Mathf.Min(bestIntro, remaining - bestLength);
         if (introSlot > 0.25f && BestPlayActor >= 0)
             yield return PlayBestPlayerIntro(introSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        float bestSlot = Mathf.Min(bestLength, remaining - BannerTime);
+        float bestSlot = Mathf.Min(bestLength, remaining);
         if (bestSlot > 0.25f)
         {
             if (BestObjectiveKind != 0) yield return PlayObjectiveHighlight(bestSlot, true);
@@ -454,7 +471,7 @@ public partial class Manager
                 // Large replay data may arrive a few frames after the state snapshot.
                 float dataDeadline = Mathf.Min(end - 0.6f, Time.unscaledTime + 0.5f);
                 while (localBestPlay == null && Time.unscaledTime < dataDeadline &&
-                    (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > BannerTime + 0.6f)
+                    (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > 0.6f)
                     yield return null;
                 if (localBestPlay != null && end - Time.unscaledTime > 0.25f)
                 {
@@ -466,27 +483,8 @@ public partial class Manager
         }
         showingFinalPlay = false;
 
-        string kicker, title, subtitle;
-        Color titleColor;
-        DescribeResult(timeUp, out kicker, out title, out titleColor, out subtitle);
-        MenuAudio.MatchFinished(localOutcome);
-
-        // 1. Frozen in place: drain the colour and show the result over the match
-        endVolume = CreateEndVolume();
-        RectTransform banner = BuildBanner(kicker, title, titleColor, subtitle, out CanvasGroup bannerGroup, out RectTransform band, out Text titleText);
-        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / BannerRevealTime)
-        {
-            float e = Mathf.SmoothStep(0f, 1f, t);
-            bannerGroup.alpha = e;
-            band.localScale = HudFeedback.DecorativeMotion ? new Vector3(1f, Mathf.Lerp(0.9f, 1f, e), 1f) : Vector3.one;
-            titleText.rectTransform.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(0.96f, 1f, e) : 1f);
-            endVolume.weight = e;
-            yield return null;
-        }
-        bannerGroup.alpha = 1f;
-        band.localScale = titleText.rectTransform.localScale = Vector3.one;
-        endVolume.weight = 1f;
-
+        // The outcome has already been shown. Preserve the common tick deadline rather
+        // than showing a second result banner after the Play of the Game.
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
 
@@ -497,8 +495,7 @@ public partial class Manager
         yield return FadeImage(black, 0f, 1f, CutFadeTime);
 
         showingFinishView = false;
-        Destroy(banner.gameObject);
-        endVolume.weight = 0f;
+        if (endVolume != null) endVolume.weight = 0f;
         DeathCam.End();
         if (Player.Local != null && Player.Local.cameraParent != null) Player.Local.cameraParent.SetActive(false);
         mapcam.SetActive(true);
@@ -559,7 +556,7 @@ public partial class Manager
             if (acceptingVotes != votesOpen)
             {
                 foreach (VoteButton vote in voteButtons) vote.button.interactable = acceptingVotes;
-                if (acceptingVotes && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
+                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
                 votesOpen = acceptingVotes;
             }
             remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;
@@ -671,22 +668,22 @@ public partial class Manager
         else if (myKills == top.kills && leaders > 1)
         {
             title = "TIED FOR 1ST"; color = win;
-            subtitle = $"SHARING THE TOP WITH {myKills} {ScoreWord}";
+            subtitle = $"SHARING THE TOP WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else if (myKills == top.kills)
         {
             title = "VICTORY"; color = win;
-            subtitle = $"TOP OF THE BOARD WITH {myKills} {ScoreWord}";
+            subtitle = $"TOP OF THE BOARD WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else if (leaders > 1)
         {
             title = "TIE AT THE TOP"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {ScoreWord}";
+            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else
         {
             title = TextRules.Escape(top.profile.username.ToUpperInvariant()) + " WINS"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {ScoreWord}";
+            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
     }
 

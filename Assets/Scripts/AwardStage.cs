@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 // The awards screen at the end of a match, between the result banner and the results (scoreboard,
 // XP and map vote): MATCH AWARDS along the top, and for each award a card with who won it and why,
@@ -59,7 +60,15 @@ public class AwardStage : MonoBehaviour
         public float shownAt = -1f;
         public bool winner;
         public string award;
-        public Transform weapon, head, prop;
+        public Transform weapon, head, prop, body, pedestal, spot;
+        public Vector3 spotOffset;
+        public Gun form;
+        public LineRenderer muzzle;
+        public Color color;
+        public GunSatellites satellites;
+        public PlayerSounds sounds;
+        public Vector3 bodyPosition, bodyScale, headPosition, headScale, gunPosition;
+        public Quaternion bodyRotation;
         public PlasmaGrenade grenade;
         public Quaternion headRest, weaponRest;
     }
@@ -79,9 +88,22 @@ public class AwardStage : MonoBehaviour
     // Your own drone, if you won an award: it jumps and crouches with the game's Jump and Crouch
     // (crouch toggles, as in a match; jumping stands it up)
     private Drone myDrone;
-    private float myHeight, myRise, myCrouch, myLanding;
+    private float myHeight, myRise, myCrouch;
+    private Transform lowBody, lowHead;
+    private float nextStageShot, recoil, touchYaw, touchPitch;
+    private bool touchJump, touchCrouch, touchFire, touchFireHeld;
+    private RectTransform touchStageControls, desktopStageControls;
+    private int aimFinger = int.MinValue;
+    private int fireFinger = int.MinValue;
+    private RectTransform stageControls;
+    private int stageWidth, stageHeight;
+    private readonly BeamFade[] stageBeams = new BeamFade[12];
+    private readonly float[] beamStarted = new float[12];
+    private int nextBeam;
+    internal bool Interactive => myDrone != null && myDrone.root.gameObject.activeInHierarchy;
     private bool myCrouched;
     private const float JumpSpeed = 4.6f, JumpGravity = 15f, CrouchDrop = 0.13f;
+    private const float JumpRoom = .8f;
     private Gun[] forms;
     private Gun startingGun;
 
@@ -96,7 +118,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // Single-player cinematic, using the exact same character builder as the award lineup.
-    // No interaction or gameplay camera is needed on this stage.
+    // Local featured player can pose and fire using the same stage controls as award winners.
     public static AwardStage CreateHighlight(Entry entry, Camera template, Transform canvas, string reason)
     {
         AwardStage stage = new GameObject("Play of the Game Stage").AddComponent<AwardStage>();
@@ -127,6 +149,8 @@ public class AwardStage : MonoBehaviour
         BuildLights();
         highlightDrone = BuildDrone(entry, 0);
         highlightDrone.root.gameObject.SetActive(true);
+        highlightDrone.scale = 1f;
+        highlightDrone.shownAt = Time.time;
         highlightDrone.home = transform.position;
         highlightDrone.root.SetPositionAndRotation(highlightDrone.home, Quaternion.Euler(0f, 180f, 0f));
         Bounds bounds = new Bounds(highlightDrone.home, Vector3.one);
@@ -135,7 +159,8 @@ public class AwardStage : MonoBehaviour
                 bounds.Encapsulate(renderer.bounds);
         highlightFocus = bounds.center;
         highlightHorizontal = Mathf.Max(.75f, new Vector2(bounds.extents.x, bounds.extents.z).magnitude + .12f);
-        highlightVertical = Mathf.Max(.9f, bounds.extents.y + .15f);
+        highlightVertical = Mathf.Max(.9f, bounds.extents.y + (entry.mine ? JumpRoom*.5f+.15f : .15f));
+        if (entry.mine) highlightFocus += Vector3.up*(JumpRoom*.5f);
         float floorY = highlightDrone.home.y - FeetToRoot - HoverHeight;
         Vector3 feet = new Vector3(highlightDrone.home.x, floorY, highlightDrone.home.z);
         Pedestal(feet, entry.color);
@@ -165,6 +190,7 @@ public class AwardStage : MonoBehaviour
         highlightFade = UITheme.NewImage("Cinematic Cut", screen, Color.black, 0f);
         UITheme.Stretch(highlightFade.rectTransform);
         highlightFade.raycastTarget = false;
+        if (entry.mine) BuildStageControls(screen);
         LayoutHighlight();
         FrameHighlight(0f);
     }
@@ -224,7 +250,7 @@ public class AwardStage : MonoBehaviour
     {
         highlightWide = Screen.width >= Screen.height * 1.35f;
         if (highlightWide) SetHighlightRect(highlightText, .055f, .27f, .48f, .65f);
-        else SetHighlightRect(highlightText, .075f, .065f, .925f, .35f);
+        else SetHighlightRect(highlightText, .075f, myDrone != null ? .095f : .065f, .925f, .35f);
     }
 
     private void FrameHighlight(float reveal)
@@ -272,12 +298,13 @@ public class AwardStage : MonoBehaviour
                 float alpha = Mathf.Max(1f-Mathf.Clamp01(age/.20f), Mathf.Clamp01((age-duration+.20f)/.20f));
                 highlightFade.color = new Color(.015f,.025f,.04f,alpha);
             }
-            if (highlightWeapon != null && !reduced)
+            if (highlightWeapon != null && !reduced && highlightDrone != myDrone)
                 highlightWeapon.localRotation = Quaternion.Euler(Mathf.Lerp(-18f,0f,reveal), 0f, Mathf.Sin(reveal*Mathf.PI)*-7f);
             if (!reduced)
                 for (int i = 0; i < highlightAccents.Count; i++)
                     highlightAccents[i].localPosition = new Vector3(-6f+i*3f+age*.18f, highlightAccents[i].localPosition.y, highlightAccents[i].localPosition.z);
-            highlightDrone.root.position = highlightDrone.home + Vector3.up * (reduced ? 0f : Mathf.Sin(age * 2.8f) * .045f);
+            float jump = highlightDrone == myDrone ? MoveMine(Time.unscaledDeltaTime) : 0f;
+            highlightDrone.root.position = highlightDrone.home + Vector3.up * (jump + (reduced ? 0f : Mathf.Sin(age * 2.8f) * .045f));
             highlightDrone.root.rotation = Quaternion.Euler(0f, reduced ? 195f : Mathf.Lerp(148f, 195f, reveal) + Mathf.Sin(age * 1.5f) * 4f, 0f);
             FrameHighlight(reduced ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / duration)));
             yield return null;
@@ -334,8 +361,8 @@ public class AwardStage : MonoBehaviour
             float wanted = entries.Count == 1 ? 1.12f : entries.Count == 3 ? (i == 0 ? 1.04f : 0.9f) : entries.Count >= 4 ? 0.9f : 1f;
             // Never so big (or so high) that its hat reaches the title band at rest (your own drone's
             // jump may rise past it for a moment rather than shrinking it)
-            float room = CeilingY(feet) - feet.y - HoverHeight - 0.1f;
-            drone.scale = Mathf.Clamp(room / drone.top, 0.55f, wanted);
+            float room = CeilingY(feet) - feet.y - HoverHeight - 0.1f - (entries[i].mine ? JumpRoom : 0f);
+            drone.scale = Mathf.Clamp(room / drone.top, 0.42f, wanted);
             drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
             // Turned a little towards the middle, so the guns don't point straight out of the screen
             float side = feet.x - transform.position.x;
@@ -343,13 +370,16 @@ public class AwardStage : MonoBehaviour
             drone.yaw = 180f + Mathf.Clamp(side * 14f, -35f, 35f) + (Mathf.Abs(side) < 0.3f ? 20f : 0f);
             drone.root.position = drone.home;
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw, 0f);
-            Pedestal(feet, entries[i].color);
-            Spotlight(feet, entries[i].color);
+            drone.pedestal = Pedestal(feet, entries[i].color);
+            drone.spot = Spotlight(feet, entries[i].color);
+            drone.spotOffset = drone.spot.position - feet;
             drones.Add(drone);
         }
         Floor(floor.y);
         Backdrop(entries, floor.y);
         Confetti(floor.y);
+        if (myDrone != null) BuildStageControls(screen);
+        stageWidth = Screen.width; stageHeight = Screen.height;
     }
 
     // How far behind the drones the backdrop stands
@@ -407,7 +437,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // A spotlight from above and in front, making a pool of light round each drone
-    private void Spotlight(Vector3 feet, Color color)
+    private Transform Spotlight(Vector3 feet, Color color)
     {
         Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 9f);
         spot.transform.position = feet + new Vector3(0f, 5f, -2.5f);
@@ -415,6 +445,7 @@ public class AwardStage : MonoBehaviour
         spot.range = 12f;
         spot.spotAngle = 32f;
         spot.innerSpotAngle = 18f;
+        return spot.transform;
     }
 
     private static void Paint(Transform part, Material material, Color color, Color emission)
@@ -516,6 +547,12 @@ public class AwardStage : MonoBehaviour
     private void LoadForms()
     {
         GameObject prefab = Resources.Load<GameObject>("Player");
+        Player pose = prefab != null ? prefab.GetComponent<Player>() : null;
+        if (pose != null && pose.crouchingCollider != null && pose.crouchingColliderHead != null)
+        {
+            lowBody = pose.crouchingCollider.transform;
+            lowHead = pose.crouchingColliderHead.transform;
+        }
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         if (weapon == null || weapon.loadout == null) return;
         if (weapon.loadout.Length > 0) startingGun = weapon.loadout[weapon.PreferredStartingSlot];
@@ -591,6 +628,7 @@ public class AwardStage : MonoBehaviour
     private Drone BuildDrone(Entry entry, int index)
     {
         Drone drone = new Drone { phase = index * 1.7f, winner = entry.won, award = entry.titles.Count > 0 ? entry.titles[0] : "" };
+        drone.color = entry.color;
         if (entry.mine) myDrone = drone;
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
@@ -610,12 +648,15 @@ public class AwardStage : MonoBehaviour
         else if (dressed != null) dressed.Celebrate(float.PositiveInfinity);
         PlayerCap.Attach(head, entry.color, false, entry.hat);
         drone.head = head;
+        drone.body = body;
+        drone.bodyPosition = body.localPosition; drone.bodyScale = body.localScale; drone.bodyRotation = body.localRotation;
+        drone.headPosition = head.localPosition; drone.headScale = head.localScale;
         drone.headRest = head.localRotation;
 
         Gun form = entry.weapon;
-        if (!entry.unarmed && (form == null || form.prefab == null))
+        if ((!entry.unarmed || entry.mine) && (form == null || form.prefab == null))
             form = entry.mine && startingGun != null && startingGun.prefab != null ? startingGun : FormFor(entry.titles[0]);
-        if (!entry.unarmed && form != null)
+        if ((!entry.unarmed || entry.mine) && form != null)
         {
             Transform holder = new GameObject("Weapon").transform;
             // Your own drone aims its gun at the cursor, like the main menu's (see AimMyGun)
@@ -623,16 +664,36 @@ public class AwardStage : MonoBehaviour
             holder.SetParent(drone.root, false);
             holder.localPosition = new Vector3(-0.031f, RootToGun, 0f);
             drone.weapon = holder;
+            drone.gunPosition = holder.localPosition;
             drone.weaponRest = holder.localRotation;
+            drone.form = form;
             GameObject gun = Instantiate(form.prefab, holder, false);
             gun.name = form.prefab.name;
             GunModel.Build(gun, form);
             foreach (Sway sway in gun.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
             foreach (Collider c in gun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-            foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
+            foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true))
+            {
+                if (drone.muzzle == null) drone.muzzle = line;
+                line.enabled = false;
+            }
             DroneHands.AttachToDisplay(drone.root, gun, entry.color);
             GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
             if (satellites != null) satellites.demoShots = false;
+            drone.satellites = satellites;
+            if (entry.mine)
+            {
+                drone.sounds = drone.root.gameObject.AddComponent<PlayerSounds>();
+                // Small, stage-owned pool: never share live gameplay effects or leave a tracer behind.
+                for (int i = 0; i < stageBeams.Length; i++)
+                {
+                    var beam = new GameObject("Stage tracer",typeof(LineRenderer),typeof(BeamFade));
+                    beam.transform.SetParent(transform,false);
+                    stageBeams[i] = beam.GetComponent<BeamFade>();
+                    stageBeams[i].enabled = false;
+                    stageBeams[i].Line.enabled = false;
+                }
+            }
         }
 
         BuildAwardProp(drone, entry);
@@ -729,7 +790,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // A glowing ring on the floor under each drone, in its colour, with a little light of the same
-    private void Pedestal(Vector3 feet, Color color)
+    private Transform Pedestal(Vector3 feet, Color color)
     {
         Transform ring = Primitive(PrimitiveType.Cylinder, "Ring", transform);
         ring.position = feet + Vector3.up * 0.005f;
@@ -746,6 +807,8 @@ public class AwardStage : MonoBehaviour
         Light glow = NewLight("Glow", LightType.Point, color, 1.6f);
         glow.transform.position = feet + new Vector3(0f, 0.35f, -0.5f);
         glow.range = 2.5f;
+        glow.transform.SetParent(ring,true);
+        return ring;
     }
 
     // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres): the
@@ -845,8 +908,9 @@ public class AwardStage : MonoBehaviour
         foreach (Entry entry in entries)
             tallest = Mathf.Max(tallest, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
         float widthScale = Mathf.Clamp01((screen.rect.width - 40f) / Mathf.Max(1f, width));
-        float cardTop = Mathf.Clamp((tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop, 0.46f);
-        float availableHeight = screen.rect.height * cardTop - 12f;
+        float bottom = entries.Exists(entry => entry.mine) ? .09f : 0f;
+        float cardTop = Mathf.Clamp(bottom+(tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop+bottom, 0.50f);
+        float availableHeight = screen.rect.height * (cardTop-bottom) - 12f;
         float scale = Mathf.Max(0.01f, Mathf.Min(widthScale, availableHeight / tallest));
         for (int i = 0; i < entries.Count; i++)
         {
@@ -951,6 +1015,25 @@ public class AwardStage : MonoBehaviour
     private void Update()
     {
         if (highlightDrone != null) return;
+        if (stageWidth != Screen.width || stageHeight != Screen.height)
+        {
+            stageWidth = Screen.width; stageHeight = Screen.height;
+            ReflowCards();
+            Canvas.ForceUpdateCanvases();
+            for (int i = 0; i < drones.Count; i++)
+            {
+                Drone d = drones[i];
+                Vector3 feet = FeetOver(cardRects[i]);
+                float wanted = drones.Count == 1 ? 1.12f : drones.Count == 3 ? (i == 0 ? 1.04f : .9f) : drones.Count >= 4 ? .9f : 1f;
+                float room = CeilingY(feet)-feet.y-HoverHeight-.1f-(d == myDrone ? JumpRoom : 0f);
+                d.scale = Mathf.Clamp(room/d.top,.42f,wanted);
+                d.home = feet + Vector3.up*(FeetToRoot*d.scale+HoverHeight);
+                float side = feet.x-transform.position.x;
+                d.yaw = 180f+Mathf.Clamp(side*14f,-35f,35f)+(Mathf.Abs(side)<.3f?20f:0f);
+                d.pedestal.position = feet + Vector3.up*.005f;
+                d.spot.position = feet + d.spotOffset;
+            }
+        }
         float time = Time.time;
         FallConfetti(Time.deltaTime, time);
         foreach (Drone drone in drones)
@@ -965,11 +1048,8 @@ public class AwardStage : MonoBehaviour
             float jump = 0f;
             if (drone == myDrone && age >= PopTime)
             {
-                // Jumping and crouching: squashes a little low down and on landing, stretches in the air
-                jump = MoveMine(Time.deltaTime);
+                jump = MoveMine(Time.unscaledDeltaTime);
                 bob *= 1f - Mathf.Clamp01(myHeight * 4f);
-                float squash = 0.2f * myCrouch + 0.18f * myLanding - Mathf.Clamp(myRise * 0.025f, -0.08f, 0.08f);
-                drone.root.localScale = drone.scale * new Vector3(pop * (1f + squash * 0.5f), pop * (1f - squash), pop * (1f + squash * 0.5f));
             }
             drone.root.position = drone.home + Vector3.up * (bob + drop + jump);
             float turn = Mathf.Sin((time + drone.phase) * 0.7f) * 8f;
@@ -987,7 +1067,7 @@ public class AwardStage : MonoBehaviour
             float awardFlourish = GameSettings.ReducedMotion ? 0f : Mathf.Sin(Mathf.Clamp01((age-PopTime)/1.15f)*Mathf.PI);
             if (drone.weapon != null && drone != myDrone)
                 drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(-18f*awardFlourish,0f,7f*awardFlourish);
-            if (drone.head != null)
+            if (drone.head != null && drone != myDrone)
                 drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*awardFlourish,0f,0f);
             if (drone.prop != null)
             {
@@ -1000,15 +1080,39 @@ public class AwardStage : MonoBehaviour
         }
     }
 
+    private void ReflowCards()
+    {
+        int count = cardRects.Count;
+        if (count == 0) return;
+        float width = count*CardWidth+(count-1)*CardGap;
+        float tallest = 0f;
+        foreach (RectTransform card in cardRects) tallest = Mathf.Max(tallest,card.sizeDelta.y);
+        float widthScale = Mathf.Clamp01((screen.rect.width-40f)/Mathf.Max(1f,width));
+        float bottom = myDrone != null ? .09f : 0f;
+        float cardTop = Mathf.Clamp(bottom+(tallest*widthScale+12f)/Mathf.Max(1f,screen.rect.height),CardTop+bottom,.50f);
+        float scale = Mathf.Max(.01f,Mathf.Min(widthScale,(screen.rect.height*(cardTop-bottom)-12f)/Mathf.Max(1f,tallest)));
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform card = cardRects[i];
+            int column = count == 3 && i < 2 ? 1-i : count == 4 ? (i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 0 : 3) : i;
+            card.anchorMin = card.anchorMax = new Vector2(.5f,cardTop);
+            card.localScale = Vector3.one*scale;
+            card.anchoredPosition = new Vector2((-width*.5f+CardWidth*.5f+column*(CardWidth+CardGap))*scale,0f);
+        }
+    }
+
     // Your own drone's jump and crouch this frame; returns how far it's moved up (down when crouched)
     private float MoveMine(float dt)
     {
-        if (GameInput.Pressed(GameInput.Jump) && myHeight <= 0f && myRise <= 0f)
+        bool jump = !GameInput.Blocked && (touchJump || GameInput.Pressed(GameInput.Jump));
+        bool crouch = !GameInput.Blocked && (touchCrouch || GameInput.Pressed(GameInput.Crouch));
+        touchJump = touchCrouch = false;
+        if (jump && myHeight <= 0f && myRise <= 0f)
         {
             myRise = JumpSpeed;
             myCrouched = false;
         }
-        if (GameInput.Pressed(GameInput.Crouch)) myCrouched = !myCrouched;
+        if (crouch && myHeight <= 0f && myRise <= 0f) myCrouched = !myCrouched;
 
         if (myHeight > 0f || myRise > 0f)
         {
@@ -1018,12 +1122,18 @@ public class AwardStage : MonoBehaviour
             {
                 myHeight = 0f;
                 myRise = 0f;
-                myLanding = 1f;
             }
         }
-        myLanding = Mathf.MoveTowards(myLanding, 0f, dt * 5f);
-        myCrouch = Mathf.MoveTowards(myCrouch, myCrouched ? 1f : 0f, dt * 7f);
-        return myHeight - CrouchDrop * myCrouch;
+        float slide = 0f;
+        Player.AdvanceStance(ref myCrouch, ref slide, myCrouched, false, dt);
+        float blend = Mathf.SmoothStep(0f,1f,myCrouch);
+        if (lowBody != null && lowHead != null)
+        {
+            Player.ApplyShellPose(myDrone.body,myDrone.head,myDrone.bodyRotation,myDrone.bodyPosition,myDrone.bodyScale,
+                myDrone.headPosition,myDrone.headScale,lowBody,lowHead.localPosition,blend,0f);
+            if (myGun != null) myGun.localPosition = myDrone.gunPosition + Vector3.down * (.25f * blend);
+        }
+        return myHeight - CrouchDrop * blend;
     }
 
     // After Update has turned the drones: your own drone's gun points where the cursor is (a point
@@ -1031,19 +1141,38 @@ public class AwardStage : MonoBehaviour
     // controller, the right stick swings it about instead. Neither: it rests pointing ahead.
     private void LateUpdate()
     {
+        for (int i = 0; i < stageBeams.Length; i++)
+        {
+            BeamFade beam = stageBeams[i];
+            if (beam != null && beam.Line.enabled && beam.SampleAge(Time.unscaledTime-beamStarted[i])) beam.Line.enabled = false;
+        }
+        if (stageControls != null)
+        {
+            bool visible = Interactive && !GameInput.Blocked;
+            stageControls.gameObject.SetActive(visible);
+            bool touch = TouchControls.UsingTouch;
+            touchStageControls.gameObject.SetActive(touch);
+            desktopStageControls.gameObject.SetActive(!touch);
+            if (!visible || !touch) ResetTouch();
+        }
         if (myGun == null || cam == null || !myGun.gameObject.activeInHierarchy) return;
         if (!myGunRestSet)
         {
             myGunRest = myGun.localRotation;
             myGunRestSet = true;
         }
+        if (GameInput.Blocked) { ResetTouch(); return; }
         Quaternion rest = myGun.parent.rotation * myGunRest;
         Quaternion target = rest;
 
         UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
         Vector2 stick = pad != null ? pad.rightStick.ReadValue() : Vector2.zero;
         UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
-        if (stick.sqrMagnitude > 0.04f)
+        if (TouchControls.UsingTouch)
+        {
+            target = rest * Quaternion.Euler(touchPitch,touchYaw,0f);
+        }
+        else if (stick.sqrMagnitude > 0.04f)
         {
             target = rest * Quaternion.Euler(-stick.y * 35f, stick.x * 45f, 0f);
         }
@@ -1054,10 +1183,127 @@ public class AwardStage : MonoBehaviour
             if (front.Raycast(ray, out float distance))
             {
                 Vector3 look = ray.GetPoint(distance) - myGun.position;
-                if (look.sqrMagnitude > 0.0001f) target = Quaternion.LookRotation(look, Vector3.up);
+                if (look.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 local = Quaternion.Inverse(rest)*look.normalized;
+                    float yaw = Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
+                    float pitch = -Mathf.Asin(Mathf.Clamp(local.y,-1f,1f))*Mathf.Rad2Deg;
+                    target = rest*Quaternion.Euler(Mathf.Clamp(pitch,-35f,35f),Mathf.Clamp(yaw,-55f,55f),0f);
+                }
             }
         }
-        myGun.rotation = Quaternion.Slerp(myGun.rotation, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+        if (!GameInput.Blocked && (TouchControls.UsingTouch ? touchFire || touchFireHeld : GameInput.Pressed(GameInput.Fire) || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
+        {
+            nextStageShot = Time.unscaledTime + Mathf.Max(.06f,myDrone.form.fireRate);
+            myDrone.satellites?.FireDisplayShot();
+            FireStageTracers();
+            myDrone.sounds?.PlayShot(myDrone.form);
+            recoil = 6f;
+        }
+        touchFire = false;
+        recoil = Mathf.MoveTowards(recoil,0f,Time.unscaledDeltaTime*36f);
+        myGun.rotation = Quaternion.Slerp(myGun.rotation, target * Quaternion.Euler(-recoil,0f,0f), 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+    }
+
+    private void FireStageTracers()
+    {
+        if (myDrone.muzzle == null) return;
+        Vector3 start = myDrone.muzzle.transform.position;
+        int pellets = Mathf.Clamp(myDrone.form.pellets,1,stageBeams.Length);
+        for (int i = 0; i < pellets; i++)
+        {
+            int slot = nextBeam++ % stageBeams.Length;
+            BeamFade beam = stageBeams[slot];
+            if (beam == null) continue;
+            float angle = i*2.39996f;
+            float spread = pellets > 1 ? .055f*Mathf.Sqrt(i/(float)pellets) : 0f;
+            Vector3 direction = (myGun.forward + myGun.right*(Mathf.Cos(angle)*spread) + myGun.up*(Mathf.Sin(angle)*spread)).normalized;
+            Weapon.StartTracer(beam,myDrone.muzzle,myDrone.form,start+direction*5f,Weapon.TracerColor(myDrone.color),start);
+            beam.enabled = false; // sampled with unscaled stage time, not the shared gameplay pool
+            beamStarted[slot] = Time.unscaledTime;
+        }
+    }
+
+    // Compact local controls; keyboard/controller retain their configured gameplay bindings.
+    private void BuildStageControls(RectTransform parent)
+    {
+        stageControls = new GameObject("Stage controls",typeof(RectTransform)).GetComponent<RectTransform>();
+        stageControls.SetParent(parent,false);
+        SetHighlightRect(stageControls,.06f,.008f,.94f,.078f);
+        desktopStageControls = new GameObject("Binding hints",typeof(RectTransform)).GetComponent<RectTransform>();
+        desktopStageControls.SetParent(stageControls,false);
+        UITheme.Stretch(desktopStageControls);
+        Text hint = UITheme.NewText("Controls",desktopStageControls,20,UITheme.MutedText,TextAnchor.MiddleCenter);
+        UITheme.Stretch(hint.rectTransform);
+        hint.text = "AIM  ·  JUMP  ·  CROUCH  ·  FIRE";
+        hint.raycastTarget = false;
+
+        touchStageControls = new GameObject("Touch pose controls",typeof(RectTransform)).GetComponent<RectTransform>();
+        touchStageControls.SetParent(stageControls,false);
+        UITheme.Stretch(touchStageControls);
+        AddControl("DRAG TO AIM",0f,.31f, null, true);
+        AddControl("JUMP",.33f,.54f,()=>touchJump=true);
+        AddControl("CROUCH",.56f,.77f,()=>touchCrouch=true);
+        AddControl("FIRE",.79f,1f,null,false,true);
+        touchStageControls.gameObject.SetActive(TouchControls.UsingTouch);
+        desktopStageControls.gameObject.SetActive(!TouchControls.UsingTouch);
+
+        void AddControl(string name,float left,float right,UnityEngine.Events.UnityAction action,bool aim=false,bool fire=false)
+        {
+            Image bg = UITheme.NewImage(name,touchStageControls,UITheme.Surface,UITheme.ControlRadius);
+            SetHighlightRect(bg.rectTransform,left,0f,right,1f);
+            Button button = bg.gameObject.AddComponent<Button>();
+            button.targetGraphic = bg;
+            UITheme.StyleButtonBackground(button,UITheme.ButtonStyle.Secondary);
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            if (action != null) button.onClick.AddListener(action);
+            if (aim || fire)
+            {
+                EventTrigger trigger = bg.gameObject.AddComponent<EventTrigger>();
+                AddTrigger(EventTriggerType.PointerDown,e =>
+                {
+                    if (aim && aimFinger == int.MinValue) aimFinger = e.pointerId;
+                    if (fire && fireFinger == int.MinValue)
+                    { fireFinger = e.pointerId; touchFireHeld = touchFire = true; }
+                });
+                AddTrigger(EventTriggerType.Drag,e =>
+                {
+                    if (aim && e.pointerId == aimFinger)
+                    {
+                        float units = 180f / Mathf.Max(1f,Screen.height);
+                        touchYaw = Mathf.Clamp(touchYaw+e.delta.x*units,-55f,55f);
+                        touchPitch = Mathf.Clamp(touchPitch-e.delta.y*units,-35f,35f);
+                    }
+                });
+                AddTrigger(EventTriggerType.PointerUp,e =>
+                {
+                    if (e.pointerId == aimFinger) aimFinger = int.MinValue;
+                    if (e.pointerId == fireFinger) { fireFinger = int.MinValue; touchFireHeld = false; }
+                });
+                void AddTrigger(EventTriggerType kind,System.Action<PointerEventData> handle)
+                {
+                    var entry = new EventTrigger.Entry { eventID = kind };
+                    entry.callback.AddListener(data => { if (data is PointerEventData pointer) handle(pointer); });
+                    trigger.triggers.Add(entry);
+                }
+            }
+            Text label = UITheme.NewText("Label",bg.transform,24,UITheme.TextColor,TextAnchor.MiddleCenter);
+            UITheme.Stretch(label.rectTransform);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 14; label.resizeTextMaxSize = 24;
+            label.text = name; label.raycastTarget = false;
+        }
+    }
+
+    private void ResetTouch()
+    {
+        aimFinger = fireFinger = int.MinValue;
+        touchFireHeld = touchFire = touchJump = touchCrouch = false;
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) ResetTouch();
     }
 
     // Overshoots a little before settling at 1
