@@ -16,7 +16,8 @@ public partial class NetworkSession
     private int partyTicket;
     private float partyDeadline;
     private bool partySceneStarted, partySceneDone;
-    private const float MetadataTimeout = 8f, SceneTimeout = 60f;
+    private const float MetadataTimeout = 8f;
+    private static float SceneTimeout => LobbyRules.ConnectionTimeout(LobbyRules.ConnectionPhase.LoadingScene);
 
     public static bool IsPartyTransitionPending(NetworkRunner source) =>
         instance != null && source != null && instance.partyRunner == source && instance.partyPhase != PartyLoadPhase.Idle;
@@ -177,10 +178,9 @@ public partial class NetworkSession
     public static void FailParty(string reason)
     {
         Debug.LogWarning(reason);
-        if (instance != null) instance.CancelPartyTransition();
-        // Do not keep a possibly divergent runner alive. Existing shutdown/migration
-        // handling returns to menu or recovers the remaining squad on a new host.
-        Leave();
-        LoadingScreen.SetStatus(reason);
+        // The same recovery owner retires the divergent peer and preserves the
+        // failure message through shutdown. Other peers can still migrate.
+        if (instance != null) instance.RecoverMenu(reason);
+        else Leave();
     }
 }
