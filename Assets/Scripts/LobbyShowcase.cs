@@ -205,7 +205,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         UITheme.SetFont(launchCaption,UITheme.FontRole.Data);
         launchCaption.raycastTarget=false;
         launchCaption.gameObject.SetActive(false);
-        SetAspect(aspect);
+        if(!sharedScene) SetAspect(aspect);
         hasStage = true;
     }
 
@@ -291,10 +291,11 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (!visible) continue;
                 string n = r.name.ToLowerInvariant();
                 if (n.Contains("flame") || n.Contains("spark") || n.Contains("glow") || n.Contains("flash")) continue;
-                Bounds world=r.bounds;
-                Vector3 center=rig.InverseTransformPoint(world.center)-slot.avatar.localPosition;
-                Vector3 e=world.extents;
-                Vector3 x=rig.InverseTransformVector(new Vector3(e.x,0,0)), y=rig.InverseTransformVector(new Vector3(0,e.y,0)), z=rig.InverseTransformVector(new Vector3(0,0,e.z));
+                Bounds mesh=r.localBounds;
+                Matrix4x4 matrix=rig.worldToLocalMatrix*r.localToWorldMatrix;
+                Vector3 center=matrix.MultiplyPoint3x4(mesh.center)-slot.avatar.localPosition;
+                Vector3 e=mesh.extents;
+                Vector3 x=matrix.MultiplyVector(new Vector3(e.x,0,0)),y=matrix.MultiplyVector(new Vector3(0,e.y,0)),z=matrix.MultiplyVector(new Vector3(0,0,e.z));
                 Vector3 ext=new Vector3(Mathf.Abs(x.x)+Mathf.Abs(y.x)+Mathf.Abs(z.x),Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y),Mathf.Abs(x.z)+Mathf.Abs(y.z)+Mathf.Abs(z.z));
                 Bounds b=new Bounds(center,ext*2f);
                 if (slot.fitValid) slot.fitBounds.Encapsulate(b);
@@ -652,6 +653,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.gunPosition = slot.gun.localPosition;
             slot.gunRotation = slot.gun.localRotation;
             GameObject model = Instantiate(displayForm.prefab, slot.gun, false);
+            if(sharedScene) {model.transform.localPosition=Vector3.zero;model.transform.localRotation=Quaternion.identity;model.transform.localScale=Vector3.one;}
             GunModel.Build(model, displayForm);
             foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
             foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;

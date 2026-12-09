@@ -57,12 +57,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         get
         {
-            if (SceneManager.GetActiveScene().buildIndex != NetworkSession.MenuScene) return false;
+            bool menu=SceneManager.GetActiveScene().buildIndex==NetworkSession.MenuScene;
             NetworkRunner source=NetworkSession.Runner;
-            if (source==null) return false;
-            // During deployment metadata loses ReadyUp before the actual scene unload.
-            if (Current!=null && Current.Owns(source)) return true;
-            return source.IsRunning && source.SessionInfo.IsValid && LobbyRules.IsDedicated(NetworkSession.LobbyFlags(source)) && LobbyRules.NeedsReadyUp(NetworkSession.LobbyFlags(source));
+            if (!menu || source==null) return false;
+            bool connected=source.IsRunning && source.SessionInfo.IsValid;
+            return LobbyRules.IsMenuParty(menu,connected,connected?NetworkSession.LobbyFlags(source):0,Current!=null && Current.Owns(source));
         }
     }
     private NetworkRunner runner;
@@ -103,7 +102,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public static void Enter(NetworkRunner source)
     {
-        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !MenuScenery.LobbyStageReady) return;
+        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !NetworkSession.MenuSceneReady(source) || !MenuScenery.LobbyStageReady) return;
         if (Current != null && Current.Owns(source)) return;
         if (Current != null)
         {

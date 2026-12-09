@@ -141,4 +141,24 @@ public class LobbyRulesTests
     [TestCase(false,true,true,false)]
     public void HostLocalActorDoesNotRequireRemoteCommit(bool real, bool localHost, bool committed, bool expected)
         => Assert.AreEqual(expected, LobbyRules.IsParticipant(real, localHost, committed));
+
+    [Test]
+    public void MainMenuAndConnectedPartyAreDistinctDespiteSharedScene()
+    {
+        int waiting=LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        int playing=LobbyRules.AfterVote(waiting);
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,false,waiting,false));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,true,LobbyRules.FriendsLobby,false));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,true,playing,false));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true,true,waiting,false));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true,true,playing,true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(false,true,waiting,true));
+    }
+
+    [TestCase(true,true,false,true)]
+    [TestCase(true,true,true,false)]
+    [TestCase(true,false,false,false)]
+    [TestCase(false,true,false,false)]
+    public void OnlyInitialOnlineMenuCanAdoptLoadedScene(bool menu,bool online,bool owns,bool expected)
+        => Assert.AreEqual(expected,LobbyRules.MayAdoptMenuScene(menu,online,owns));
 }

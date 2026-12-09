@@ -101,6 +101,8 @@ public class MenuScenery : MonoBehaviour
         orientation=Quaternion.LookRotation(forward.sqrMagnitude>.001f?forward.normalized:Vector3.forward,Vector3.up);
         authoredAngle=Quaternion.Inverse(orientation)*scenery.camRotation;
         floor=scenery.modelPosition-Vector3.up*.97f;
+        var station=FindFirstObjectByType<MenuStation>();
+        if(station!=null) floor.y=station.transform.position.y;
         modelAngle=Quaternion.Inverse(orientation)*scenery.modelRotation;
         if(scenery.heldGun!=null)
         {

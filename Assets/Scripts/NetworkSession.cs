@@ -15,6 +15,8 @@ using UnityEngine.SceneManagement;
 public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
+    private NetworkRunner menuSceneReadyRunner;
+    internal static bool MenuSceneReady(NetworkRunner source)=>instance!=null && source!=null && instance.menuSceneReadyRunner==source;
 
     private static NetworkSession instance;
     private NetworkRunner runner;
@@ -171,6 +173,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private NetworkRunner CreateRunner()
     {
+        menuSceneReadyRunner=null;
         CancelPartyTransition();
         ClearLobbyTeams();
         ClearPartyLocal();
@@ -418,7 +421,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // Only an initial connection from the non-networked menu can adopt its loaded
         // scene. A subsequent same-map rematch/migration must always load fresh objects.
         startRunner.GetComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled =
-            mode != GameMode.Single && SceneManager.GetActiveScene().buildIndex == MenuScene && LobbyRoom.Current == null;
+            LobbyRules.MayAdoptMenuScene(SceneManager.GetActiveScene().buildIndex==MenuScene,mode!=GameMode.Single,LobbyRoom.Current!=null);
         StartGameArgs args = new StartGameArgs
         {
             GameMode = mode,
@@ -521,6 +524,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         bool lobbyConnection = SceneManager.GetActiveScene().buildIndex == MenuScene &&
             ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene);
         CancelPartyTransition();
+        menuSceneReadyRunner=null;
         runner = null;
         ClearLobbyTeams();
 
@@ -608,10 +612,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     public void OnSceneLoadDone(NetworkRunner source)
     {
-        if (source != runner || leaving || migrating) return;
+        if (source != runner) return;
+        menuSceneReadyRunner=SceneManager.GetActiveScene().buildIndex==MenuScene?source:null;
         // Adoption is a one-time operation, not a license to reuse a despawned gameplay map.
         var sceneManager=source.GetComponent<NetworkSceneManagerDefault>();
         if(sceneManager!=null) sceneManager.IsSceneTakeOverEnabled=false;
+        if(leaving || migrating) return;
         ObservePartySceneDone(source);
         if (LobbyRoom.IsScene && source.IsRunning && source.SessionInfo.IsValid)
             LobbyRoom.Enter(source);
@@ -619,7 +625,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // Once a match is joined, the loading screen can say which map is loading
     public void OnSceneLoadStart(NetworkRunner runner)
     {
-        if (runner != this.runner || migrating) return;
+        if (runner != this.runner) return;
+        menuSceneReadyRunner=null;
+        if(migrating) return;
         ObservePartySceneStart(runner);
         // Team handoffs are staged for either lobby deployment or immediate rotation and
         // consumed by Manager.AddPlayer. Do not clear them before the destination spawns.
@@ -630,8 +638,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
         if (SceneManager.GetActiveScene().buildIndex != MenuScene || !LoadingScreen.Visible) return;
-        LoadingScreen.SetMatch(runner);
-        LoadingScreen.SetStatus(LobbyRules.NeedsReadyUp(LobbyFlags(runner)) ? "JOINING LOBBY" : "LOADING MAP");
+        bool waiting=LobbyRules.IsDedicated(LobbyFlags(runner))&&LobbyRules.NeedsReadyUp(LobbyFlags(runner));
+        if(!waiting) LoadingScreen.SetMatch(runner);
+        LoadingScreen.SetStatus(waiting?"JOINING LOBBY":"LOADING MAP");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
