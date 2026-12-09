@@ -11,7 +11,7 @@ public static class LobbySocialRules
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         // Preserve ordinary punctuation and unicode, strip control codes and bidi overrides.
-        var result = new StringBuilder(System.Math.Min(text.Length, MaxLength));
+        var result = new StringBuilder(global::System.Math.Min(text.Length, MaxLength));
         bool space = false;
         foreach (char c in text)
         {
