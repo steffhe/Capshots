@@ -42,7 +42,7 @@ public partial class Manager
     }
 
     // Called for deaths that passed CapDrops, after spawning the hatless ragdoll.
-    public Vector3 DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap, PlayerRef shooter, out int id)
+    public Vector3 DropCap(Vector3 position, int ownerActor, Vector3 head, Vector3 shotDirection, bool lessonCap, PlayerRef shooter, out int id, int replayDeathTick = int.MinValue)
     {
         id = 0;
         if (!HasStateAuthority) return position;
@@ -52,7 +52,7 @@ public partial class Manager
         // The time on the ground starts when the cap lands; aerial catches are allowed after CatchDelay.
         capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + CapPickup.FlightTime;
         RecordReplayPickup(id, ownerActor, GetPlayerHat(ownerActor), position, head,
-            lessonCap ? float.PositiveInfinity : CapLifetime, false, ownerActor, Runner.Tick.Raw - 1);
+            lessonCap ? float.PositiveInfinity : CapLifetime, false, ownerActor, replayDeathTick == int.MinValue ? Runner.Tick.Raw : replayDeathTick);
         RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), head);
         return position;
     }
