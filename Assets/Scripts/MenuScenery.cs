@@ -92,6 +92,77 @@ public class MenuScenery : MonoBehaviour
     private RenderTexture savedTarget;
     private MenuBattle savedBattle;
     private bool savedBattleActive, savedModelActive;
+    private Transform borrowedParent;
+    private Vector3 borrowedPosition, borrowedScale;
+    private Quaternion borrowedRotation;
+    private int borrowedSibling;
+    private bool borrowed;
+    private float menuResumeAt=-1f;
+    private Vector3 resumeCameraPosition,resumeModelPosition;
+    private Quaternion resumeCameraRotation,resumeModelRotation;
+    private bool resumeModelValid;
+    private readonly Dictionary<Transform,int> borrowedLayers = new Dictionary<Transform,int>();
+
+    // Borrow the existing dressed menu character, not a clone. The lobby owns its
+    // presentation only until paging, suspension or scene teardown returns the lease.
+    internal static bool TryBorrowLobbyDrone(LobbyShowcase owner, Transform holder,
+        out Transform body, out Transform head, out Transform gun, out DroneBody shell,
+        out DroneHands hands, out GunSatellites satellites)
+    {
+        body=head=gun=null;shell=null;hands=null;satellites=null;
+        var scenery=activeScenery;
+        if(scenery==null || scenery.stageOwner!=owner || scenery.borrowed || scenery.model==null) return false;
+        foreach(var child in scenery.model.GetComponentsInChildren<Transform>(true))
+        {
+            if(!child.CompareTag("Head") || child.parent==null || child.GetComponent<MeshFilter>()==null) continue;
+            var dressed=child.parent.GetComponent<DroneBody>();
+            if(dressed==null) continue;
+            body=child.parent;head=child;shell=dressed;break;
+        }
+        if(shell==null) return false;
+        var model=scenery.model;
+        scenery.borrowedParent=model.parent;scenery.borrowedSibling=model.GetSiblingIndex();
+        scenery.borrowedPosition=model.localPosition;scenery.borrowedRotation=model.localRotation;scenery.borrowedScale=model.localScale;
+        scenery.borrowedLayers.Clear();
+        foreach(var child in model.GetComponentsInChildren<Transform>(true)) scenery.borrowedLayers[child]=child.gameObject.layer;
+        holder.position=model.position;
+        holder.rotation=model.rotation;
+        model.SetParent(holder,true);
+        model.localPosition=Vector3.zero;model.localRotation=Quaternion.identity;
+        model.gameObject.SetActive(true);
+        scenery.borrowed=true;
+        gun=scenery.gunHolder;
+        if(gun!=null && !gun.IsChildOf(model)) gun=null;
+        if(scenery.heldForm!=null && scenery.previewModels.TryGetValue(scenery.heldForm,out PreviewModel preview))
+        { hands=preview.hands;satellites=preview.satellites; }
+        return true;
+    }
+
+    internal static void ReturnLobbyDrone(LobbyShowcase owner)
+    {
+        var scenery=activeScenery;
+        if(scenery==null || scenery.stageOwner!=owner || !scenery.borrowed) return;
+        scenery.borrowed=false;
+        var model=scenery.model;
+        if(model!=null)
+        {
+            scenery.resumeModelValid=model.gameObject.activeSelf && Vector3.Distance(model.position,scenery.modelPosition)<4f;
+            scenery.resumeModelPosition=model.position;scenery.resumeModelRotation=model.rotation;
+            model.SetParent(scenery.borrowedParent,false);
+            model.SetSiblingIndex(scenery.borrowedSibling);
+            model.localPosition=scenery.borrowedPosition;model.localRotation=scenery.borrowedRotation;model.localScale=scenery.borrowedScale;
+            RestoreBorrowedLayers(model,model.gameObject.layer,scenery.borrowedLayers);
+            model.gameObject.SetActive(false);
+        }
+        scenery.borrowedLayers.Clear();
+    }
+
+    private static void RestoreBorrowedLayers(Transform root,int inherited,Dictionary<Transform,int> layers)
+    {
+        int layer=layers.TryGetValue(root,out int previous)?previous:inherited;
+        root.gameObject.layer=layer;
+        foreach(Transform child in root) RestoreBorrowedLayers(child,layer,layers);
+    }
     private Light rimLight, fillLight;
     private float savedRimRange, savedFillRange;
     internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
@@ -110,6 +181,7 @@ public class MenuScenery : MonoBehaviour
         if (!LobbyStageReady || owner == null || scenery.stageOwner != null || scenery.menuCamera == null || scenery.model == null) return false;
         camera = scenery.menuCamera;
         scenery.stageOwner = owner;
+        scenery.menuResumeAt=-1f;scenery.resumeModelValid=false;
         scenery.savedCameraPosition = camera.transform.position;
         scenery.savedCameraRotation = camera.transform.rotation;
         scenery.savedCullingMask = camera.cullingMask;
@@ -169,10 +241,18 @@ public class MenuScenery : MonoBehaviour
     {
         var scenery = activeScenery;
         if (scenery == null || scenery.stageOwner != owner) return;
+        ReturnLobbyDrone(owner);
         scenery.stageOwner = null;
         Camera camera = scenery.menuCamera;
         if (camera != null)
         {
+            if(camera.targetTexture==null && scenery.savedTarget==null && !GameSettings.ReducedMotion)
+            {
+                scenery.resumeCameraPosition=camera.transform.position;
+                scenery.resumeCameraRotation=camera.transform.rotation;
+                scenery.menuResumeAt=Time.unscaledTime;
+            }
+            else scenery.menuResumeAt=-1f;
             camera.targetTexture = scenery.savedTarget;
             if (scenery.savedTarget == null) camera.ResetAspect();
             else camera.aspect = scenery.savedAspect;
@@ -438,6 +518,12 @@ public class MenuScenery : MonoBehaviour
             Turn(dt);
             model.rotation = Quaternion.Euler(0f, modelYaw + turnYaw, 0f) * modelRotation;
             model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f * motion);
+            if(menuResumeAt>=0f && resumeModelValid && !GameSettings.ReducedMotion)
+            {
+                float t=Mathf.SmoothStep(0,1,Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f));
+                model.position=Vector3.Lerp(resumeModelPosition,model.position,t);
+                model.rotation=Quaternion.Slerp(resumeModelRotation,model.rotation,t);
+            }
         }
     }
 
@@ -464,6 +550,14 @@ public class MenuScenery : MonoBehaviour
         }
         fitReady = true;
         cam.position = start + fitOffset;
+        if(menuResumeAt>=0f)
+        {
+            float t=GameSettings.ReducedMotion?1f:Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f);
+            float eased=Mathf.SmoothStep(0,1,t);
+            cam.position=Vector3.Lerp(resumeCameraPosition,cam.position,eased);
+            cam.rotation=Quaternion.Slerp(resumeCameraRotation,cam.rotation,eased);
+            if(t>=1f){menuResumeAt=-1f;resumeModelValid=false;}
+        }
     }
 
     private Vector3 FitCorrection(out bool fitted)

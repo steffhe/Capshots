@@ -43,6 +43,61 @@ public partial class Launcher : MonoBehaviour
     // True while a match is being started or joined, so repeated clicks don't start a second one
     private bool starting;
 
+    // Keep the actual menu scene visible while Fusion connects. A transparent input
+    // shield prevents another menu action while the request is outstanding.
+    private RectTransform partyConnection;
+    private Text partyConnectionStatus;
+    private void ShowPartyConnection(string message)
+    {
+        if (partyConnection == null)
+        {
+            Canvas canvas = tabMain.GetComponentInParent<Canvas>(true);
+            if (canvas == null) { LoadingScreen.Show(message); return; }
+            var shield = UITheme.NewImage("Party connection input shield", canvas.transform, new Color(0,0,0,.06f), 0);
+            shield.raycastTarget=true;
+            partyConnection = shield.rectTransform;
+            UITheme.Stretch(partyConnection);
+            var band = UITheme.NewImage("Connection status", partyConnection, UITheme.Panel, UITheme.PanelRadius);
+            band.rectTransform.anchorMin = new Vector2(.08f,.06f);
+            band.rectTransform.anchorMax = new Vector2(.92f,.06f);
+            band.rectTransform.pivot = new Vector2(.5f,0);
+            band.rectTransform.sizeDelta = new Vector2(0,58);
+            band.rectTransform.anchoredPosition = Vector2.zero;
+            partyConnectionStatus = UITheme.NewText("Network status", band.transform, 20, UITheme.AccentText, TextAnchor.MiddleCenter);
+            UITheme.Stretch(partyConnectionStatus.rectTransform);
+            partyConnectionStatus.raycastTarget = false;
+        }
+        partyConnection.SetAsLastSibling();
+        partyConnection.gameObject.SetActive(true);
+        partyConnectionStatus.text = message + "  /  CONNECTING…";
+        MenuNavigation.PopModal(partyConnection);
+        MenuNavigation.PushModal(partyConnection);
+    }
+
+    private void HidePartyConnection()
+    {
+        if (partyConnection == null) return;
+        MenuNavigation.PopModal(partyConnection);
+        partyConnection.gameObject.SetActive(false);
+    }
+
+    private void PartyConnectionFailed(string message)
+    {
+        HidePartyConnection();
+        LoadingScreen.Hide();
+        MenuDialog.Open("Connection unsuccessful", message, "OK", UITheme.ButtonStyle.Primary, null, null);
+    }
+
+    internal static bool PreparePartyMapLoading(NetworkRunner runner)
+    {
+        if(Instance==null || Instance.partyConnection==null || !Instance.partyConnection.gameObject.activeInHierarchy) return false;
+        Instance.HidePartyConnection();
+        LoadingScreen.Show("LOADING MAP");
+        LoadingScreen.SetMatch(runner);
+        return true;
+    }
+
+
     public MapData[] maps;
     // The same list for the map scenes (the next-map vote), which have no Launcher
     public static MapData[] Maps;
@@ -182,6 +237,7 @@ public partial class Launcher : MonoBehaviour
     {
         Launcher menu=Instance;
         if(menu==null) return;
+        menu.HidePartyConnection();
         menu.CancelInvoke();
         menu.StopAllCoroutines();
         GameSettings.HatChanged-=menu.DressMenuModel;
@@ -191,8 +247,31 @@ public partial class Launcher : MonoBehaviour
         if(canvas!=null) canvas.gameObject.SetActive(false);
     }
 
+    internal static bool CanRestoreAfterParty =>
+        Instance!=null && Instance.tabMain!=null && MenuScenery.LobbyStageReady &&
+        Instance.tabMain.GetComponentInParent<Canvas>(true)!=null;
+
+    internal static bool RestoreAfterParty()
+    {
+        var menu=Instance;
+        if(!CanRestoreAfterParty) return false;
+        var canvas=menu.tabMain.GetComponentInParent<Canvas>(true);
+        menu.starting=false;
+        menu.HidePartyConnection();
+        canvas.gameObject.SetActive(true);
+        menu.enabled=true;
+        GameSettings.HatChanged-=menu.DressMenuModel;
+        GameSettings.HatChanged+=menu.DressMenuModel;
+        GameSettings.FaceChanged-=menu.DressMenuFace;
+        GameSettings.FaceChanged+=menu.DressMenuFace;
+        menu.TabOpenMain();
+        LoadingScreen.Hide();
+        return true;
+    }
+
     private void OnDestroy()
     {
+        HidePartyConnection();
         if (Instance == this) Instance = null;
         if (MenuNavigation.Home == quickPlayButton) MenuNavigation.Home = null;
         GameSettings.HatChanged -= DressMenuModel;
@@ -310,7 +389,7 @@ public partial class Launcher : MonoBehaviour
         SaveCreateSetup();
         starting = true;
         PrepareProfile();
-        LoadingScreen.Show("CREATING LOBBY");
+        ShowPartyConnection("CREATING LOBBY");
         Dictionary<string, SessionProperty> properties = RoomProperties();
         // The room list shows the name typed in the create tab (the room code is the session's name)
         string typedTitle = TextRules.CleanName(roomnameField.text, TextRules.MaxTitleLength);
@@ -319,11 +398,12 @@ public partial class Launcher : MonoBehaviour
         // Quick play and practice start by themselves.
         properties["lobby"] = LobbyRules.FriendsLobby;
         StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
+        if(this==null)return;
         starting = false;
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't create the room: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T CREATE THE MATCH");
+            PartyConnectionFailed("COULDN'T CREATE THE MATCH");
         }
     }
 
@@ -859,13 +939,14 @@ public partial class Launcher : MonoBehaviour
         if (starting) return;
         starting = true;
         PrepareProfile();
-        LoadingScreen.Show("JOINING " + StripTags(title).ToUpperInvariant());
+        ShowPartyConnection("JOINING " + StripTags(title).ToUpperInvariant());
         StartGameResult result = await NetworkSession.Join(sessionName);
+        if(this==null)return;
         starting = false;
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't join {sessionName}: {result.ShutdownReason}");
-            LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULDN'T JOIN THE MATCH");
+            PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULDN'T JOIN THE MATCH");
         }
     }
 
@@ -882,7 +963,7 @@ public partial class Launcher : MonoBehaviour
         starting = true;
         ShowJoinCodeStatus(null);
         PrepareProfile();
-        LoadingScreen.Show("JOINING " + code);
+        ShowPartyConnection("JOINING " + code);
         // A dedicated party temporarily closes admissions during deployment/return. Keep
         // the exact code and region, do not reconnect the discovery lobby between attempts,
         // and never create a new room. Permanent failures stop immediately.
@@ -894,7 +975,7 @@ public partial class Launcher : MonoBehaviour
         if (NetworkSession.LobbyJoining)
         {
             starting = false;
-            LoadingScreen.Fail("MATCH SERVER STILL CONNECTING / TRY AGAIN");
+            PartyConnectionFailed("MATCH SERVER STILL CONNECTING / TRY AGAIN");
             return;
         }
         began = Time.realtimeSinceStartup;
@@ -909,7 +990,7 @@ public partial class Launcher : MonoBehaviour
             float delay = LobbyInviteRetry.Delay(result.ShutdownReason == ShutdownReason.GameClosed,
                 result.ShutdownReason == ShutdownReason.GameNotFound, attempt, Time.realtimeSinceStartup - began);
             if (delay <= 0) break;
-            LoadingScreen.SetStatus("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
+            ShowPartyConnection("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
             float until = Time.realtimeSinceStartup + delay;
             while (this != null && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
             if (this == null) return;
@@ -917,7 +998,7 @@ public partial class Launcher : MonoBehaviour
         starting = false;
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
-        LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
+        PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
             result.ShutdownReason == ShutdownReason.GameClosed ? "ROOM TEMPORARILY CLOSED / TRY AGAIN" :
             result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : "COULDN'T JOIN THE MATCH");
     }

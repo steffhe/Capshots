@@ -48,6 +48,40 @@ public static class LobbyPresentationRules
 
     public static float LaunchProgress(float elapsed) => Math.Max(0f,Math.Min(1f,(elapsed-.7f)/2.3f));
 
+    public static float CountdownElapsed(int countdown,int remainingMs)
+    {
+        if(countdown<0)return 0f;
+        // Older/local test snapshots may omit the remaining time; retain the integer fallback.
+        if(remainingMs<=0)return 3f-Math.Max(0,Math.Min(3,countdown));
+        return 3f-Math.Max(0,Math.Min(3000,remainingMs))/1000f;
+    }
+
+    // Actor-based order is identical on each client, independent of local slot ordering.
+    public static float LaunchStagger(int actor) => (Math.Max(0,actor)%4)*.06f;
+
+    // Slow hover rise, then strong acceleration. Finish before the authoritative
+    // three second deadline, allowing a small stagger without delaying scene loads.
+    public static float LaunchHeight(float elapsed, float stagger = 0f)
+    {
+        float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
+        if (t <= .55f) return 0f;
+        if (t <= 1.95f)
+        {
+            float lift = (t-.55f)/1.4f;
+            return .55f*lift*lift;
+        }
+        float boost = Math.Max(0f, Math.Min(1f,(t-1.95f)/.65f));
+        return .55f + 12f*boost*boost*boost;
+    }
+
+    public static float LaunchThrust(float elapsed, float stagger = 0f)
+    {
+        float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
+        if (t < 0f) return 0f;
+        if (t < 1.95f) return .15f + .5f*Math.Min(1f,t/1.95f);
+        return Math.Max(0f, Math.Min(1f, (2.75f-t)/.15f));
+    }
+
     public static float FooterActionWidth(float width, int actions, bool compact) =>
         Math.Min(compact ? 216f : 238f, Math.Max(1f, (width * .66f - 24f - (actions - 1) * 8f) / Math.Max(1, actions)));
 
