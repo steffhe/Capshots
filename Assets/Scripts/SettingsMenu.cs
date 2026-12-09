@@ -38,7 +38,9 @@ public class SettingsMenu : MenuPanel
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton, browserScaleButton, browserAdaptiveButton, browserTargetButton;
     private Button browserParticlesButton, browserPostButton, browserLimitButton, browserShadowButton, browserFxaaButton, browserCanvasButton;
-    private Text browserActualLabel;
+    private Text browserActualLabel, benchmarkSummary;
+    private readonly Image[] benchmarkBars = new Image[30];
+    private float nextPerformanceRefresh;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -175,6 +177,11 @@ public class SettingsMenu : MenuPanel
 
     private void Update()
     {
+        if (IsOpen && currentTab == 2 && Time.unscaledTime >= nextPerformanceRefresh)
+        {
+            nextPerformanceRefresh = Time.unscaledTime + 0.5f;
+            RefreshPerformance();
+        }
         if (panel == null || !panel.activeSelf) return;
         FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
@@ -568,15 +575,38 @@ public class SettingsMenu : MenuPanel
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
 
-        Section(page, "PERFORMANCE TOOLS");
+        Section(page, "PERFORMANCE LAB");
+        benchmarkSummary = UITheme.NewLabel(page, "", UITheme.MenuCaptionSize, UITheme.TextColor, TextAnchor.MiddleLeft, 110f);
+        benchmarkSummary.horizontalOverflow = HorizontalWrapMode.Wrap;
+        benchmarkSummary.verticalOverflow = VerticalWrapMode.Truncate;
+        Image graph = UITheme.NewImage("Frame time graph", page, UITheme.Surface, UITheme.ControlRadius);
+        UITheme.Size(graph, 90f);
+        for (int i = 0; i < benchmarkBars.Length; i++)
+        {
+            Image bar = UITheme.NewImage("Second " + (i + 1), graph.transform, UITheme.Accent, 0f);
+            bar.raycastTarget = false;
+            bar.rectTransform.anchorMin = new Vector2(i / 30f, 0f);
+            bar.rectTransform.anchorMax = new Vector2((i + 1) / 30f, 0f);
+            bar.rectTransform.offsetMin = new Vector2(1f, 3f);
+            bar.rectTransform.offsetMax = new Vector2(-1f, 3f);
+            benchmarkBars[i] = bar;
+        }
+        UITheme.NewLabel(page, "30s  /  worst frame per second  /  bars normalized to sample peak", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 32f);
         UITheme.NewButton(page, "START 30 SEC BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
         {
             CloseSettings();
+            if (!inMainMenu && Pause.paused && TryGetComponent(out Pause pause)) pause.TogglePause();
             FpsCounter.StartBenchmark();
+        }, UITheme.MenuLabelSize, 48f);
+        UITheme.NewButton(page, "CANCEL BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
+        {
+            FpsCounter.CancelBenchmark();
+            RefreshPerformance();
         }, UITheme.MenuLabelSize, 48f);
         UITheme.NewButton(page, "COPY PERFORMANCE REPORT", UITheme.ButtonStyle.Ghost, () =>
         {
             Browser.CopyText(FpsCounter.PerformanceReport);
+            if (savedNote != null) { savedNote.text = "REPORT COPY REQUESTED"; savedNote.color = UITheme.AccentText; savedUntil = Time.unscaledTime + 2f; }
         }, UITheme.MenuLabelSize, 48f);
 
         Section(page, "ACCESSIBILITY");
@@ -860,8 +890,35 @@ public class SettingsMenu : MenuPanel
         RefreshTouchPreview();
     }
 
+    private void RefreshPerformance()
+    {
+        if (benchmarkSummary != null)
+        {
+            string summary = FpsCounter.BenchmarkRunning ? "BENCHMARK RUNNING — resume gameplay to measure" : FpsCounter.BenchmarkSummary;
+            if (benchmarkSummary.text != summary) benchmarkSummary.text = summary;
+        }
+        float peak = 1f;
+        for (int i = 0; i < benchmarkBars.Length; i++) peak = Mathf.Max(peak, FpsCounter.GraphValue(i));
+        for (int i = 0; i < benchmarkBars.Length; i++)
+        {
+            Image bar = benchmarkBars[i];
+            if (bar == null) continue;
+            float value = FpsCounter.GraphValue(i);
+            bar.enabled = value > 0f;
+            Vector2 max = new Vector2(-1f, 3f + 82f * value / peak);
+            if (bar.rectTransform.offsetMax != max) bar.rectTransform.offsetMax = max;
+            bar.color = value > 33.33f ? UITheme.Warning : UITheme.Accent;
+        }
+        if (browserActualLabel != null)
+        {
+            string value = $"WORLD {BrowserGraphics.RenderScale:P0}  /  CANVAS {Screen.width}×{Screen.height}  /  GOAL {BrowserGraphics.EffectiveGoal} FPS";
+            if (browserActualLabel.text != value) browserActualLabel.text = value;
+        }
+    }
+
     private void RefreshLabels()
     {
+        RefreshPerformance();
         float cmPerTurn = LookRules.CentimetresPer360(Look.DegreesPerCount(GameSettings.Sensitivity), 800f);
         if (sensCaption != null) sensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
         if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";

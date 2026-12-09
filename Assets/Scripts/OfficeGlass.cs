@@ -350,13 +350,15 @@ public class OfficeGlass : MonoBehaviour
         soundCount = 0;
     }
 
-    private int ShardBudget()
+    private int ShardBudget() => GameSettings.CosmeticCount(BaseShardBudget(), 8);
+
+    private int BaseShardBudget()
     {
         // Keep the original high-quality desktop appearance, bound browser/mobile cost.
         int budget = Application.isMobilePlatform ? 100 : Application.platform == RuntimePlatform.WebGLPlayer ? 150 : MaxShards;
         if (QualitySettings.GetQualityLevel() == 0) budget = Mathf.Min(budget, 60);
         if (!instanceShards) budget = Mathf.Min(budget, 16);
-        return GameSettings.CosmeticCount(budget, 8);
+        return budget;
     }
 
     private void Shatter(OfficeMapData.Pane pane)
@@ -367,8 +369,9 @@ public class OfficeGlass : MonoBehaviour
         Vector3 across = alongX ? Vector3.right : Vector3.forward;
         Vector3 normal = alongX ? Vector3.forward : Vector3.right;
         int budget = ShardBudget();
-        float density = budget >= 250 ? 1f : budget >= 150 ? 0.8f : 0.65f;
-        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), budget >= 250 ? 6 : 4, 16);
+        int originalBudget = BaseShardBudget();
+        float density = originalBudget >= 250 ? 1f : originalBudget >= 150 ? 0.8f : 0.65f;
+        int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), originalBudget >= 250 ? 6 : 4, 16);
         count = GameSettings.CosmeticCount(count, 3);
         for (int i = 0; i < count; i++)
         {

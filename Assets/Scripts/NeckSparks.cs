@@ -16,7 +16,7 @@ public class NeckSparks : MonoBehaviour
     // Very quiet, high-pitched crackles: the kill's zap, sped up
     private const float CrackleVolume = 0.035f;
 
-    private class Spark
+    private struct Spark
     {
         public Transform transform;
         public Vector3 velocity;
@@ -24,7 +24,24 @@ public class NeckSparks : MonoBehaviour
         public float life, age;
     }
 
-    private readonly List<Spark> sparks = new List<Spark>();
+    private readonly List<Spark> sparks = new List<Spark>(24);
+    private static readonly Stack<Renderer> idle = new Stack<Renderer>(64);
+    private const int MaxIdle = 64;
+
+    private static Renderer TakeSpark()
+    {
+        Renderer renderer = null;
+        while (renderer == null && idle.Count > 0) renderer = idle.Pop();
+        return renderer != null ? renderer : KillSpark.NewSparkCube();
+    }
+
+    private static void ReturnSpark(Transform spark)
+    {
+        if (spark == null) return;
+        spark.gameObject.SetActive(false);
+        if (idle.Count < MaxIdle && spark.TryGetComponent(out Renderer renderer)) idle.Push(renderer);
+        else Destroy(spark.gameObject);
+    }
     private Vector3 outward; // in the host's space: the way the broken end faces
     private Color color;
     private float age, nextBurst;
@@ -91,7 +108,7 @@ public class NeckSparks : MonoBehaviour
             float left = s.life - s.age;
             if (left <= 0f || s.transform == null)
             {
-                if (s.transform != null) Destroy(s.transform.gameObject);
+                ReturnSpark(s.transform);
                 sparks.RemoveAt(i);
                 continue;
             }
@@ -100,6 +117,7 @@ public class NeckSparks : MonoBehaviour
             if (s.velocity.sqrMagnitude > 0.01f) s.transform.rotation = Quaternion.LookRotation(s.velocity);
             // Shrink as they burn out
             s.transform.localScale = s.scale * Mathf.Clamp01(left / 0.1f);
+            sparks[i] = s;
         }
 
         if (age >= Duration && sparks.Count == 0) Destroy(gameObject);
@@ -114,7 +132,7 @@ public class NeckSparks : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            Renderer renderer = KillSpark.NewSparkCube();
+            Renderer renderer = TakeSpark();
             GameObject spark = renderer.gameObject;
             // In the world, not on the host: they fly off on their own instead of tumbling with it
             spark.transform.position = transform.position + Random.insideUnitSphere * 0.03f;
@@ -135,6 +153,7 @@ public class NeckSparks : MonoBehaviour
             };
             spark.transform.rotation = Quaternion.LookRotation(velocity);
             spark.transform.localScale = s.scale;
+            spark.SetActive(true);
             sparks.Add(s);
         }
 
@@ -154,8 +173,7 @@ public class NeckSparks : MonoBehaviour
         if (source != null) source.Stop();
         foreach (Spark s in sparks) if (s.transform != null)
         {
-            s.transform.gameObject.SetActive(false);
-            Destroy(s.transform.gameObject);
+            ReturnSpark(s.transform);
         }
         sparks.Clear();
         gameObject.SetActive(false);
@@ -166,7 +184,7 @@ public class NeckSparks : MonoBehaviour
     {
         ReplayEffectRegistry.Unregister(this);
         // The host (the ragdoll, or its head) went: take any sparks still flying with it
-        foreach (Spark s in sparks) if (s.transform != null) Destroy(s.transform.gameObject);
+        foreach (Spark s in sparks) ReturnSpark(s.transform);
         sparks.Clear();
     }
 }

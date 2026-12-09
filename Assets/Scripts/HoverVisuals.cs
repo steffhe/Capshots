@@ -93,14 +93,15 @@ public class HoverVisuals : MonoBehaviour
     {
         litFrame = Time.frameCount;
         for (int i = 0; i < MaxLitDrones; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
+        int budget = GameSettings.CosmeticCount(MaxLitDrones);
         Camera cam = Camera.main;
         Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
         foreach (HoverVisuals visuals in all)
         {
             if (visuals == null || visuals.glowLight == null) continue;
             float distance = (visuals.glow.position - eye).sqrMagnitude;
-            if (distance >= litDistance[MaxLitDrones - 1]) continue;
-            int at = MaxLitDrones - 1;
+            if (distance >= litDistance[budget - 1]) continue;
+            int at = budget - 1;
             while (at > 0 && litDistance[at - 1] > distance)
             {
                 lit[at] = lit[at - 1];

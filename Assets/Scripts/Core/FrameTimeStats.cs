@@ -9,6 +9,13 @@ public static class FrameTimeStats
         int refresh = observed > 0 ? observed : 60;
         int goal = requested > 0 ? Math.Min(requested, refresh) : refresh;
         if (limit > 0) goal = Math.Min(goal, limit);
+        // A browser may schedule every Nth refresh for a requested limit. Allow a close lower divisor.
+        if (limit > 0 && observed > limit)
+        {
+            int divisor = (int)Math.Ceiling((double)observed / limit);
+            int cadence = observed / divisor;
+            if (cadence >= limit * 0.85f) goal = Math.Min(goal, cadence);
+        }
         return Math.Max(1, goal);
     }
 

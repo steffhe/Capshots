@@ -153,7 +153,7 @@ public class BrowserGraphics : MonoBehaviour
             ResetMeasurements();
         }
 
-        bool shouldSuspend = !adaptive || !Application.isFocused || GamePrewarmer.MapWarmupPending || Pause.paused;
+        bool shouldSuspend = !adaptive || !Application.isFocused || GamePrewarmer.MapWarmupPending || (Manager.Instance != null && Pause.paused);
         if (shouldSuspend != suspended) { suspended = shouldSuspend; ResetMeasurements(); }
         if (!suspended) Adapt();
     }

@@ -92,6 +92,13 @@ public class CapshotBurst : MonoBehaviour
 
         EnsureParts();
         int confetti = GameSettings.CosmeticCount(ConfettiCount, 12);
+        // Only thin secondary confetti at distance, never the ten stars or the flash/pop.
+        if (Browser.IsBrowser && GameSettings.BrowserParticles < 2 && reusable)
+        {
+            Camera camera = Camera.main;
+            if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 35f * 35f)
+                confetti = Mathf.Max(8, confetti / 2);
+        }
         for (int i = 0; i < pieces.Length; i++)
         {
             bool star = isStar[i];
