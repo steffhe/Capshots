@@ -30,7 +30,7 @@ public partial class Manager
     internal void RecordReplayFx(int kind, int actor, Vector3 position, Vector3 data, int tick)
     {
         if (!HasStateAuthority || InRange || IsCoop || State != GameState.Playing || !Runner.IsForward) return;
-        replayFx.RemoveAll(e => e.Header.y < tick - KillReplayClip.HighlightWindowTicks - 8);
+        replayFx.RemoveAll(e => e.Header.y < tick - KillReplayClip.HighlightWindowTicks - 40);
         replayFx.Add((new Vector3(kind, tick, actor), position, data));
         if (replayFx.Count > 1024) replayFx.RemoveRange(0, replayFx.Count - 1024);
     }
@@ -39,22 +39,24 @@ public partial class Manager
     {
         int first = tick - clip.Ticks;
         int budget = (clip.Extended ? KillReplayClip.HighlightMaxFxData : KillReplayClip.MaxFxData) / KillReplayClip.FxStride;
-        var selected = new List<(Vector3 Header, Vector3 Position, Vector3 Data, float Priority)>();
-        foreach (var e in replayFx)
+        var selected = new List<(Vector3 Header, Vector3 Position, Vector3 Data, float Priority, int Order)>();
+        for (int order = 0; order < replayFx.Count; order++)
         {
-            if (e.Header.y < first - 8 || e.Header.y > tick) continue;
+            var e = replayFx[order];
+            if (e.Header.y < first - ((int)e.Header.x == KillReplayClip.FxHeistBase ? 40 : 8) || e.Header.y > tick) continue;
             float distance = float.PositiveInfinity;
             for (int i = 0; i < clip.Samples; i++)
                 distance = Mathf.Min(distance, (e.Position - clip.Frames[i * 3]).sqrMagnitude,
                     (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude);
-            if (distance > 45f * 45f) continue;
+            if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
             // Important discrete events outrank interpolated grenade samples.
-            float priority = (int)e.Header.x == KillReplayClip.FxGrenade ? distance + 2500f : distance;
-            selected.Add((e.Header, e.Position, e.Data, priority));
+            float priority = (int)e.Header.x == KillReplayClip.FxHeistBase ? -1f :
+                (int)e.Header.x == KillReplayClip.FxGrenade ? distance + 2500f : distance;
+            selected.Add((e.Header, e.Position, e.Data, priority, order));
         }
         selected.Sort((a,b) => { int order = a.Priority.CompareTo(b.Priority); return order != 0 ? order : b.Header.y.CompareTo(a.Header.y); });
         if (selected.Count > budget) selected.RemoveRange(budget, selected.Count - budget);
-        selected.Sort((a,b) => a.Header.y.CompareTo(b.Header.y));
+        selected.Sort((a,b) => { int order = a.Header.y.CompareTo(b.Header.y); return order != 0 ? order : a.Order.CompareTo(b.Order); });
         var data = new List<Vector3>(selected.Count * KillReplayClip.FxStride);
         foreach (var e in selected)
         {
