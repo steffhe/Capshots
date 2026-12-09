@@ -14,7 +14,7 @@ Run against the same release version on all peers. CI includes offline transport
 | Host migration | Host leaves in hangar, countdown, loading, active gameplay, victory, POTG, voting and return | One recovery destination, no permanent loading overlay; stable active match follows gameplay recovery; interrupted transition prefers hangar |
 | Failure injection | Delay room metadata and scene load, disconnect a peer during transition | Pre-load deployment rollback or safe session shutdown; no divergent reopened rooms |
 | Layout | 16:9, 21:9, mobile portrait/landscape, gamepad/mouse/touch; all hats/faces; results four actions | Legible safe-area layout, no clipped controls or hats, correct focus, stage suspended under hidden tabs/dialogs |
-| Performance | WebGL low/medium and native; 4/8/16 humans; ten lobby visits and repeated page/cosmetic changes | Record frame times, memory/heap, first deployment spikes; at most four avatar builds per visit; no persistent resource growth; compare actual transport counters |
+| Performance | WebGL low/medium and native; 4/8/16 humans; ten lobby visits and repeated page/cosmetic changes | Record frame times, memory/heap, first deployment spikes; at most four active squad avatars; track remote rebuilds across pages and local model identity; no persistent resource growth; compare actual transport counters |
 | Platform sharing | Android native share, Web Share where supported, clipboard fallback | Correct invite copied/shared, no browser or Android exceptions |
 
 Do not mark a case passed until observed on the stated build. Retain failure logs and note which clients saw different states. Re-run affected cases after fixes.
