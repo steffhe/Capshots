@@ -118,7 +118,7 @@ public static class MatchAwards
             => AddBest(candidates, players, title, metric, minimum, detail, weight);
         Best("SHARPSHOOTER", t => t.capshots, 1, n => $"{n} CAPSHOTS", 66);
         Best("DRONE SLAYER", t => t.kills, 1, n => $"{n} INFECTED", 65);
-        Best("LIFELINE", t => t.revives, 1, n => $"{n} REVIVE" + (n == 1 ? "" : "S"), 87);
+        Best("LIFELINE", t => t.revives, 2, n => $"{n} REVIVES", 87);
         Best("UNTOUCHABLE", t => t.downs == 0 && t.deaths == 0 && t.kills >= UntouchableMinKills ? t.kills : 0,
             UntouchableMinKills, n => "NEVER WENT DOWN", 72);
         Best("ENGINEER", t => t.upgradeTiers, 1, n => $"{n} UPGRADE TIERS", 62);
@@ -140,7 +140,7 @@ public static class MatchAwards
             Add(t.kills,kills,25); Add(t.damage,damage,25); Add(t.revives,revives,30); Add(t.doorScrap,doors,20);
             return weight > 0 ? (int)System.Math.Round(100*sum/weight) : 0;
         }
-        Best("MOST VALUABLE DRONE", Contribution, 40, n => $"{n}% OF CATEGORY LEADERS", 90);
+        Best("MOST VALUABLE DRONE", Contribution, 40, n => $"{n}/100 CONTRIBUTION SCORE", 90);
         return Select(candidates);
     }
 
