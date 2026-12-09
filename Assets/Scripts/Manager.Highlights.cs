@@ -201,6 +201,7 @@ public partial class Manager
             replayExtras.Add(actor.ActorId);
         }
         AddNearbyReplayExtras(context, tick, target);
+        AddPriorReplayLives(context, tick);
         CaptureReplayPickups(context, tick, preferredPickup);
         if (context.ExtraCount > 0 || context.Pickups.Length > 0) clip.Context = context;
         if (team >= 0 && team <= 1) teamHighlights[team] = clip;
