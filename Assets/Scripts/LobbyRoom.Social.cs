@@ -27,6 +27,7 @@ public sealed partial class LobbyRoom
     private readonly List<SocialLine> wireChat = new List<SocialLine>(LobbySocialRules.WireChatLimit);
     private readonly List<SocialLine> localChat = new List<SocialLine>(LobbySocialRules.LocalChatLimit);
     private readonly List<SocialLine> localActivity = new List<SocialLine>(LobbySocialRules.LocalActivityLimit);
+    private readonly HashSet<int> mutedConnections = new HashSet<int>();
     private int connectionSerial, lastSeenChat, unreadChat;
     private bool chatReading;
     public int UnreadChat => unreadChat;
@@ -34,13 +35,19 @@ public sealed partial class LobbyRoom
     public void SetChatReading(bool value)
     {
         chatReading = value;
-        if (value) unreadChat = 0;
+        if (value && unreadChat != 0)
+        {
+            unreadChat = 0;
+            if (ui != null) ui.Refresh();
+        }
     }
     public bool IsMuted(Member member) => member != null && Manager.IsActorMuted(runner, member.actor);
     public void ToggleMute(Member member)
     {
         if (member == null || member.actor == LocalActor || !member.registered) return;
         Manager.ToggleActorMute(runner, member.actor);
+        if (Manager.IsActorMuted(runner, member.actor)) mutedConnections.Add(member.connection);
+        else mutedConnections.Remove(member.connection);
         if (ui != null) ui.Refresh();
     }
     private readonly Dictionary<PlayerRef, int> lobbyKeys = new Dictionary<PlayerRef, int>();
@@ -114,8 +121,12 @@ public sealed partial class LobbyRoom
         // stamp before applying a current connection's mute to historical chat.
         foreach (Member member in roster.members)
             if (LobbySocialRules.SameConnection(member.actor, member.connection, line.actor, line.connection))
-                return !Manager.IsActorMuted(runner, line.actor);
-        return true;
+            {
+                bool muted = Manager.IsActorMuted(runner, line.actor);
+                if (muted) mutedConnections.Add(member.connection);
+                return !muted;
+            }
+        return !mutedConnections.Contains(line.connection);
     }
 
     private static bool ValidSocial(SocialLine[] entries, int max, bool chat)
@@ -134,7 +145,7 @@ public sealed partial class LobbyRoom
 
     private void ResetSocialHistory()
     {
-        localChat.Clear(); localActivity.Clear();
+        localChat.Clear(); localActivity.Clear(); mutedConnections.Clear();
         lastSeenSocial = lastSeenChat = unreadChat = 0;
         seenSocial = false;
     }

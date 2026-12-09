@@ -222,6 +222,7 @@ public partial class Launcher : MonoBehaviour
     // tag by GitHub Actions) keeps players on different builds apart.
     public void Connect ()
     {
+        if (starting) return;
         NetworkSession.JoinLobby();
     }
 
@@ -868,13 +869,43 @@ public partial class Launcher : MonoBehaviour
         ShowJoinCodeStatus(null);
         PrepareProfile();
         LoadingScreen.Show("JOINING " + code);
-        StartGameResult result = await NetworkSession.JoinByCode(code);
-        starting = false;
-        if (!result.Ok)
+        // A dedicated party temporarily closes admissions during deployment/return. Keep
+        // the exact code and region, do not reconnect the discovery lobby between attempts,
+        // and never create a new room. Permanent failures stop immediately.
+        float began = Time.realtimeSinceStartup;
+        float waitLobbyUntil = began + 15f;
+        while (this != null && NetworkSession.LobbyJoining && Time.realtimeSinceStartup < waitLobbyUntil)
+            await System.Threading.Tasks.Task.Yield();
+        if (this == null) return;
+        if (NetworkSession.LobbyJoining)
         {
-            Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
-            LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : $"NO OPEN MATCH WITH CODE {code}");
+            starting = false;
+            LoadingScreen.Fail("MATCH SERVER STILL CONNECTING / TRY AGAIN");
+            return;
         }
+        began = Time.realtimeSinceStartup;
+        int attempt = 0;
+        StartGameResult result;
+        do
+        {
+            attempt++;
+            result = await NetworkSession.JoinByCode(code, false);
+            if (this == null) return;
+            if (result.Ok) { starting = false; return; }
+            float delay = LobbyInviteRetry.Delay(result.ShutdownReason == ShutdownReason.GameClosed,
+                result.ShutdownReason == ShutdownReason.GameNotFound, attempt, Time.realtimeSinceStartup - began);
+            if (delay <= 0) break;
+            LoadingScreen.SetStatus("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
+            float until = Time.realtimeSinceStartup + delay;
+            while (this != null && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
+            if (this == null) return;
+        } while (Time.realtimeSinceStartup - began < LobbyInviteRetry.Window);
+        starting = false;
+        NetworkSession.JoinLobby();
+        Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
+        LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
+            result.ShutdownReason == ShutdownReason.GameClosed ? "ROOM TEMPORARILY CLOSED / TRY AGAIN" :
+            result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : "COULDN'T JOIN THE MATCH");
     }
 
     private static string StripTags(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<.*?>", "");

@@ -23,7 +23,7 @@ public partial class Manager
     private ScrollRect resultBoardScroll;
     private Text resultBoardRange;
     private MenuDialog resultEndDialog;
-    private Button partyReturnButton, partyContinueButton;
+    private Button partyReturnButton, partyContinueButton, partyRematchButton;
 
     private Text ShowResults(string title, Color color, string kicker, string subtitle)
     {
@@ -46,7 +46,7 @@ public partial class Manager
         resultBoardScroll = null;
         resultBoardRange = null;
         CloseResultEndDialog();
-        partyReturnButton = partyContinueButton = null;
+        partyReturnButton = partyContinueButton = partyRematchButton = null;
         voteButtons.Clear();
         voteInstruction = null;
         // Build all panels at their canonical sizes before the responsive pass. Calling
@@ -141,6 +141,8 @@ public partial class Manager
                 UITheme.StyleButtonBackground(partyReturnButton, UITheme.ButtonStyle.Primary);
                 partyReturnButton.GetComponentInChildren<Text>().color = UITheme.AccentInk;
                 partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => ConfirmPartyAction(true, IsCoop));
+                if (!IsCoop)
+                    partyRematchButton = ResultsAction(footer, "REMATCH", 0f, 180f, () => ConfirmPartyAction(true, true));
                 UITheme.Row(countdown.rectTransform, 4f, 42f, 0f, .46f);
                 countdown.rectTransform.offsetMin = new Vector2(20f, countdown.rectTransform.offsetMin.y);
                 countdown.rectTransform.offsetMax = new Vector2(-20f, countdown.rectTransform.offsetMax.y);
@@ -384,7 +386,8 @@ public partial class Manager
             if (resultsRoot.Find("Next Match") is RectTransform footer)
             {
                 string[] actions = DedicatedParty && HasStateAuthority
-                    ? new[] { "RETURN TO LOBBY", IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", "END LOBBY" }
+                    ? (IsCoop ? new[] { "RETURN TO LOBBY", "PLAY AGAIN", "END LOBBY" }
+                        : new[] { "RETURN TO LOBBY", "REMATCH", "NEXT MAP NOW", "END LOBBY" })
                     : new[] { HasStateAuthority && !NetworkSession.IsPractice(Runner) ? "END LOBBY" : "LEAVE MATCH" };
                 float buttonWidth = LobbyPresentationRules.FooterActionWidth(width, actions.Length, compact);
                 float firstX = LobbyPresentationRules.FooterActionLeft(width, actions.Length, buttonWidth, 0);
@@ -718,6 +721,7 @@ public partial class Manager
     {
         if (partyReturnButton != null) partyReturnButton.interactable = PartyActionsAvailable;
         if (partyContinueButton != null) partyContinueButton.interactable = PartyActionsAvailable;
+        if (partyRematchButton != null) partyRematchButton.interactable = PartyActionsAvailable;
     }
 
     public bool LeavingEndsResultsLobby => Ending && HasStateAuthority && !NetworkSession.IsPractice(Runner);

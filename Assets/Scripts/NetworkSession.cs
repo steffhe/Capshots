@@ -288,9 +288,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     // Joins the match with this room code
-    public static Task<StartGameResult> JoinByCode(string code)
+    public static Task<StartGameResult> JoinByCode(string code, bool rejoinLobby = true)
     {
-        return Start(GameMode.Client, code, 0, null, -1);
+        return Start(GameMode.Client, code, 0, null, -1, rejoinLobby);
     }
 
     // The room code of the match being played (its session name), or null in practice or out of a match

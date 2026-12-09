@@ -186,7 +186,8 @@ public partial class Manager
     {
         if (!PartyActionsAvailable || MenuDialog.IsOpen) return;
         string title = direct ? (rematch ? "Play again?" : "Continue to next map?") : "Return to lobby?";
-        string detail = direct ? "The whole squad will start another match using the current rules." :
+        string detail = direct ? (rematch ? "The whole squad will replay this map using the current rules, regardless of the vote." :
+            "The whole squad will start the voted map using the current rules (or stay on this map if nobody votes).") :
             "Keep the same squad, room code and invitation. The voted map will be selected in the lobby.";
         MenuDialog.Open(title, detail, direct ? "CONTINUE" : "RETURN", UITheme.ButtonStyle.Primary,
             () => { if (PartyActionsAvailable) BeginPartyTransition(direct, rematch); }, "STAY");
