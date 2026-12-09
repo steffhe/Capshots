@@ -61,7 +61,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             NetworkRunner source=NetworkSession.Runner;
             if (!menu || source==null) return false;
             bool connected=source.IsRunning && source.SessionInfo.IsValid;
-            return LobbyRules.IsMenuParty(menu,connected,connected?NetworkSession.LobbyFlags(source):0,Current!=null && Current.Owns(source));
+            return LobbyRules.IsMenuParty(menu,connected,connected?NetworkSession.LobbyFlags(source):0,Current!=null && Current.Owns(source), NetworkSession.HasHostPartyReturn(source));
         }
     }
     private NetworkRunner runner;
@@ -102,8 +102,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public static void Enter(NetworkRunner source)
     {
-        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !NetworkSession.MenuSceneReady(source) || !MenuScenery.LobbyStageReady) return;
-        if (Current != null && Current.Owns(source)) return;
+        if (source == null || source != NetworkSession.Runner || (Current != null && Current.Owns(source))) return;
+        if (!IsScene || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !NetworkSession.MenuSceneReady(source) || !MenuScenery.LobbyStageReady) return;
         if (Current != null)
         {
             Current.Suspend();
