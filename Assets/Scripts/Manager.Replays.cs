@@ -37,6 +37,8 @@ public partial class Manager
         float lifetime, bool stationary, int flightActor, int tick, int carrier = -1)
     {
         if (!HasStateAuthority || InRange || IsCoop || State != GameState.Playing) return;
+        if (activeReplayPickups.TryGetValue(id, out ReplayPickupTrack current) && current.Start == tick &&
+            current.Position == position && current.Carrier == carrier && current.Hat == hat && current.From == from) return;
         FinishReplayPickup(id, tick, 0);
         replayPickupTracks.RemoveAll(p => p.End != int.MaxValue && p.End < tick - KillReplayClip.HighlightWindowTicks - 12);
         var track = new ReplayPickupTrack { Id = id, Owner = owner, Hat = hat, Position = position, From = from,
