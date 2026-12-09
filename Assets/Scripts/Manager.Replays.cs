@@ -150,7 +150,7 @@ public partial class Manager
 
     internal void RememberReplayDeath(int actor, int killer, int tick, KillReplayClip.History history, KillReplayClip.Pose pose, bool headshot, Vector3 push, bool goldenCap = false)
     {
-        replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.Actor == actor);
+        replayDeaths.RemoveAll(d => d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.History == history);
         if (killer < 0 || killer == actor) return;
         replayDeaths.Add(new ReplayDeath { Actor = actor, Killer = killer, Tick = tick, History = history, Pose = pose, Headshot = headshot, GoldenCap = goldenCap, Push = push });
     }
@@ -162,6 +162,12 @@ public partial class Manager
         replayExtras.Clear();
         replayExtras.Add(clip.Victim);
         replayExtras.Add(clip.Killer);
+        if (killerHistory != null)
+        {
+            KillReplayClip.Pose pose = killerHistory.At(tick, default);
+            clip.AddExtra(clip.Killer, killerHistory, pose, tick, -1, false, Vector3.zero,
+                IsGoldenCarrier(clip.Killer), includeShots: false);
+        }
         // Recent deaths first so shortening the clip still retains the relevant opponents.
         for (int i = replayDeaths.Count - 1; i >= 0; i--)
         {
@@ -189,6 +195,7 @@ public partial class Manager
         // Include nearby players and other recent deaths even when the highlighted actor did
         // not hit them. Distance is measured along the recorded sequence, not the live map.
         AddNearbyReplayExtras(clip, tick);
+        AddPriorReplayLives(clip, tick);
     }
 
     private void AddNearbyReplayExtras(KillReplayClip clip, int tick, Vector3? objective = null)
@@ -229,6 +236,30 @@ public partial class Manager
             if (replayExtras.Contains(item.Actor)) continue;
             if (!clip.AddExtra(item.Actor, item.History, item.Pose, tick, item.Death, item.Headshot, item.Push, item.Golden)) break;
             replayExtras.Add(item.Actor);
+        }
+    }
+
+    // Keep an earlier body as a separate track when the same actor respawned.
+    // Only add it when its lifetime does not overlap an existing track for that actor.
+    private void AddPriorReplayLives(KillReplayClip clip, int tick)
+    {
+        int first = tick - clip.Ticks;
+        for (int i = replayDeaths.Count - 1; i >= 0; i--)
+        {
+            ReplayDeath death = replayDeaths[i];
+            if (death.Tick < first || death.Tick > tick || death.History == null) continue;
+            bool represented = false, laterLife = false;
+            for (int e = 0; e < clip.ExtraCount; e++)
+            {
+                if (clip.ExtraActor(e) != death.Actor) continue;
+                if (clip.ExtraDeathTick(e) == death.Tick - first) { represented = true; break; }
+                if (clip.ExtraStart(e) > death.Tick - first) laterLife = true;
+            }
+            if (death.Actor == clip.Victim && clip.VictimStart > death.Tick - first) laterLife = true;
+            if (death.Actor == clip.Killer && clip.KillerStart > death.Tick - first) laterLife = true;
+            if (!represented && laterLife &&
+                !clip.AddExtra(death.Actor, death.History, death.Pose, tick, death.Tick, death.Headshot, death.Push, death.GoldenCap))
+                break;
         }
     }
 
