@@ -286,7 +286,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             RectTransform rect=(RectTransform)plate.transform;
             float margin=width*.5f/Mathf.Max(1,inputRect.rect.width);
             float x=Mathf.Clamp(viewport.x,region.xMin+margin,region.xMax-margin);
-            float y=Mathf.Clamp(viewport.y-.03f,immersive?.245f:.06f,immersive?.68f:.22f);
+            float y=Mathf.Clamp(viewport.y-.03f,immersive?.20f:.06f,immersive?.68f:.22f);
             rect.anchorMin=rect.anchorMax=new Vector2(x,y);
             rect.pivot=new Vector2(.5f,.5f);
             rect.anchoredPosition=Vector2.zero;
@@ -318,6 +318,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         int occupied = Mathf.Max(0, state.members.Length - first);
         int newCount = immersive ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
         count = newCount; // Fit after all visible slots have been updated.
+        int localSlot = -1;
+        if (immersive)
+            for (int i=0;i<count && first+i<state.members.Length;i++)
+                if (state.members[first+i].actor==room.LocalActor) { localSlot=i;break; }
         localVisible = false;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -325,12 +329,12 @@ public sealed class LobbyShowcase : MonoBehaviour
             bool visible = i < count;
             slot.pad.gameObject.SetActive(visible);
             nameplates[i].gameObject.SetActive(visible);
-            nameplates[i].interactable = false;
             if (!visible) { ClearAvatar(slot); continue; }
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
             bool front = member != null && member.actor == room.LocalActor && immersive && count > 1;
-            slot.home = new Vector3(LobbyShowcaseRules.SlotX(i,count,Spacing),RootHeight,front?-.72f:immersive&&count>1?.38f:0f);
+            int formation=LobbyShowcaseRules.FormationIndex(i,count,localSlot);
+            slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation,count,Spacing),RootHeight,front?-.72f:immersive&&count>1?.38f:0f);
             slot.pad.localPosition = new Vector3(slot.home.x,0,slot.home.z);
             if (member == null || !member.registered)
             {
@@ -344,6 +348,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.local = false;
                 }
                 else ClearAvatar(slot);
+                nameplates[i].interactable=false;
                 callsigns[i].text = member == null ? "OPEN BAY" : "CONNECTING";
                 callsigns[i].color = UITheme.MutedText;
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
@@ -546,6 +551,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void Update()
     {
         if (!hasStage) return;
+        if (TryInspectPointer()) { localAim=Vector2.zero; if (room!=null) room.RequestAim(0,0); return; }
         localAim = CanInteract ? ReadAim() : Vector2.zero;
         if (room != null && room.Active) room.RequestAim(localAim.x,localAim.y);
         if (!CanInteract) return;
@@ -562,6 +568,40 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (onStage && GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
         // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
+    }
+
+    private bool TryInspectPointer()
+    {
+        if (room==null || !room.Active || MenuDialog.IsOpen || LoadingScreen.Visible || room.State.countdown>=0 ||
+            !image.isActiveAndEnabled || MenuNavigation.UsingGamepad) return false;
+        Vector2 position;
+        var touch=Touchscreen.current;
+        if (TouchControls.UsingTouch && touch!=null && touch.primaryTouch.press.wasPressedThisFrame)
+            position=touch.primaryTouch.position.ReadValue();
+        else if (!TouchControls.UsingTouch && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
+            position=Mouse.current.position.ReadValue();
+        else return false;
+        var events=UnityEngine.EventSystems.EventSystem.current;
+        if (events!=null && events.IsPointerOverGameObject()) return false;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(inputRect,position,null,out Vector2 local)) return false;
+        Rect rect=inputRect.rect;
+        var uv=new Vector2((local.x-rect.xMin)/Mathf.Max(1,rect.width),(local.y-rect.yMin)/Mathf.Max(1,rect.height));
+        if (!DisplayRegion.Contains(uv)) return false;
+        int nearest=-1;float best=float.PositiveInfinity;
+        for (int i=0;i<slots.Length;i++)
+        {
+            Slot slot=slots[i];
+            if (slot.actor<0 || slot.local || !slot.fitValid || slot.avatar==null || !slot.avatar.gameObject.activeSelf) continue;
+            Vector3 center=view.WorldToViewportPoint(slot.avatar.position+slot.fitBounds.center);
+            float halfX=Mathf.Max(slot.fitBounds.extents.x,slot.fitBounds.extents.z)/(2f*frameSize*view.aspect)+.012f;
+            float halfY=(slot.fitBounds.extents.y+slot.fitBounds.extents.z*.16f)/(2f*frameSize)+.012f;
+            if (Mathf.Abs(uv.x-center.x)>halfX || Mathf.Abs(uv.y-center.y)>halfY) continue;
+            float distance=(uv-new Vector2(center.x,center.y)).sqrMagnitude;
+            if (distance<best) { best=distance;nearest=i; }
+        }
+        if (nearest<0) return false;
+        Inspect(nearest);
+        return true;
     }
 
     private Vector2 ReadAim()

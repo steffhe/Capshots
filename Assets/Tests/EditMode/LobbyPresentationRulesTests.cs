@@ -63,4 +63,17 @@ public class LobbyPresentationRulesTests
         Assert.IsFalse(LobbyShowcaseRules.ValidAim(9));
         Assert.IsFalse(LobbyShowcaseRules.ValidAim(-9));
     }
+
+    [Test]
+    public void FormationAlwaysUsesEachPadAndCentersLocalPlayer()
+    {
+        for (int count=1;count<=4;count++)
+            for (int local=0;local<count;local++)
+            {
+                var used=new System.Collections.Generic.HashSet<int>();
+                for (int i=0;i<count;i++) Assert.IsTrue(used.Add(LobbyShowcaseRules.FormationIndex(i,count,local)));
+                Assert.AreEqual((count-1)/2,LobbyShowcaseRules.FormationIndex(local,count,local));
+                foreach (int pad in used) Assert.That(pad,Is.InRange(0,count-1));
+            }
+    }
 }
