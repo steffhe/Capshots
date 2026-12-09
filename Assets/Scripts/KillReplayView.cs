@@ -6,6 +6,17 @@ using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 
 // Cosmetic drivers share the clip clock, including the slowed last second.
+// All effect instances register once for their lifetime. Inactive pool entries are ignored.
+internal static class ReplayEffectRegistry
+{
+    private static readonly HashSet<Component> effects = new HashSet<Component>();
+    internal static HashSet<Component> Effects => effects;
+    internal static void Register(Component effect) => effects.Add(effect);
+    internal static void Unregister(Component effect) => effects.Remove(effect);
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset() => effects.Clear();
+}
+
 internal sealed class ReplayGunClock
 {
     public float Time, Delta;
@@ -111,10 +122,10 @@ internal sealed class KillReplayView : MonoBehaviour
     private bool attackerReloading;
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
     // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
-    private readonly List<Component> liveEffects = new List<Component>(128);
+
     private readonly Collider[] replayCollisionBuffer = new Collider[256];
     private readonly HashSet<Scene> replayPhysicsScenes = new HashSet<Scene>();
-    private float nextEffectScan;
+
     private readonly List<Renderer> hiddenLive = new List<Renderer>();
     private readonly List<Light> hiddenLights = new List<Light>();
     private readonly List<Light> lightBuffer = new List<Light>();
@@ -260,18 +271,7 @@ internal sealed class KillReplayView : MonoBehaviour
         BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
         foreach (Player actor in Player.All)
             if (actor != null) HideLights(actor.transform);
-        // End-of-match gameplay is frozen. Avoid ten scene searches per rendered frame.
-        // Death replays still refresh every frame because live combat is continuing.
-        if (Time.unscaledTime >= nextEffectScan)
-        {
-            nextEffectScan = Time.unscaledTime + (final || contextOnly ? .25f : 0f);
-            liveEffects.Clear();
-            CacheLive<NeckSparks>(); CacheLive<ShotEffects>(); CacheLive<BeamFade>();
-            CacheLive<PlasmaGrenade>(); CacheLive<PlasmaBlast>(); CacheLive<CapPickup>();
-            CacheLive<KillSpark>(); CacheLive<CapshotBurst>(); CacheLive<WarpFlash>();
-            CacheLive<HeistBaseView>();
-        }
-        foreach (Component live in liveEffects)
+        foreach (Component live in ReplayEffectRegistry.Effects)
         {
             if (live == null || !live.gameObject.activeInHierarchy || ReplayOwned(live)) continue;
             HideLive(live);
@@ -280,12 +280,6 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private bool ReplayOwned(Component live) => live.transform.IsChildOf(transform) ||
         replayPhysicsScenes.Contains(live.gameObject.scene) || live == replayImpacts || live == projectile || live == blast;
-
-    private void CacheLive<T>() where T : Component
-    {
-        foreach (T live in FindObjectsByType<T>(FindObjectsSortMode.None))
-            if (!ReplayOwned(live)) liveEffects.Add(live);
-    }
 
     private void HideLive(Component live)
     {
@@ -1508,7 +1502,6 @@ internal sealed class KillReplayView : MonoBehaviour
         ShowLive();
         RestoreListeners();
         BoundaryField.RestoreLiveRipples();
-        liveEffects.Clear();
         foreach (DuckedSource entry in duckedSources)
         {
             if (entry.Source != null && Mathf.Approximately(entry.Source.volume, entry.AppliedVolume))
