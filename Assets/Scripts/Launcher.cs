@@ -184,6 +184,8 @@ public partial class Launcher : MonoBehaviour
         if(menu==null) return;
         menu.CancelInvoke();
         menu.StopAllCoroutines();
+        GameSettings.HatChanged-=menu.DressMenuModel;
+        GameSettings.FaceChanged-=menu.DressMenuFace;
         Canvas canvas=menu.tabMain!=null?menu.tabMain.GetComponentInParent<Canvas>():null;
         menu.enabled=false;
         if(canvas!=null) canvas.gameObject.SetActive(false);

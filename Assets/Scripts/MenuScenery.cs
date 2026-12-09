@@ -89,9 +89,11 @@ public class MenuScenery : MonoBehaviour
 
     // Keep the actual authored camera, terrain, lighting and volume. Only hand ownership
     // of camera motion and the player lineup to the lobby; no cloned station or sky.
-    internal static bool TryTakeLobbyStage(out Camera camera,out Vector3 floor,out Quaternion orientation,out Quaternion authoredAngle)
+    internal static bool TryTakeLobbyStage(out Camera camera,out Vector3 floor,out Quaternion orientation,out Quaternion authoredAngle,
+        out Quaternion modelAngle,out Vector3 weaponOffset,out Quaternion weaponAngle,out Vector3 weaponScale)
     {
         camera=null;floor=Vector3.zero;orientation=Quaternion.identity;authoredAngle=Quaternion.identity;
+        modelAngle=Quaternion.Euler(0,180,0);weaponOffset=new Vector3(-.031f,.556f,0);weaponAngle=Quaternion.identity;weaponScale=Vector3.one;
         var scenery=FindFirstObjectByType<MenuScenery>(FindObjectsInactive.Include);
         if(scenery==null || !scenery.lobbyStageReady || scenery.menuCamera==null || scenery.model==null) return false;
         camera=scenery.menuCamera;
@@ -99,6 +101,17 @@ public class MenuScenery : MonoBehaviour
         orientation=Quaternion.LookRotation(forward.sqrMagnitude>.001f?forward.normalized:Vector3.forward,Vector3.up);
         authoredAngle=Quaternion.Inverse(orientation)*scenery.camRotation;
         floor=scenery.modelPosition-Vector3.up*.97f;
+        modelAngle=Quaternion.Inverse(orientation)*scenery.modelRotation;
+        if(scenery.heldGun!=null)
+        {
+            Transform gun=scenery.heldGun.transform;
+            weaponOffset=scenery.model.InverseTransformPoint(gun.position);
+            weaponAngle=Quaternion.Inverse(scenery.model.rotation)*gun.rotation;
+            Vector3 scale=scenery.model.lossyScale;
+            Vector3 g=gun.lossyScale;
+            weaponScale=new Vector3(g.x/Mathf.Max(.001f,scale.x),g.y/Mathf.Max(.001f,scale.y),g.z/Mathf.Max(.001f,scale.z));
+        }
+        GameSettings.StartingGunChanged-=scenery.HoldStartingGun;
         scenery.enabled=false;
         scenery.model.gameObject.SetActive(false);
         var battle=FindFirstObjectByType<MenuBattle>();if(battle!=null) battle.gameObject.SetActive(false);
