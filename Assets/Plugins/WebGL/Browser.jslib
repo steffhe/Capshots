@@ -1,5 +1,37 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs.
 mergeInto(LibraryManager.library, {
+  GetBrowserRefreshEstimate: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.refreshHz | 0 : 0; },
+  GetBrowserCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.canvasPreference | 0 : 0; },
+  GetBrowserAppliedCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.appliedCanvasPreference | 0 : 0; },
+  SetBrowserCanvasPreference: function (value) {
+    if (!window.CapshotsPerformance) return;
+    window.CapshotsPerformance.canvasPreference = value;
+    try { localStorage.setItem("capshots.canvasQuality", String(value)); } catch (e) {}
+  },
+  IsBrowserVisible: function () { return document.hidden ? 0 : 1; },
+
+  // On-demand local diagnostics only; no telemetry or network requests.
+  GetBrowserDiagnosticInfo: function () {
+    var canvas = Module.canvas;
+    var info = (navigator.userAgent || "unknown") + " | DPR " + (window.devicePixelRatio || 1);
+    if (canvas) info += " | canvas " + canvas.width + "x" + canvas.height;
+    var perf = window.CapshotsPerformance;
+    if (perf) info += " | observed refresh " + (perf.refreshHz || "unknown") + " Hz | canvas mode " + perf.appliedCanvasPreference;
+    info += " | build optimization " + (window.CapshotsBuildOptimization || "unknown");
+    if (navigator.deviceMemory) info += " | approximate device RAM " + navigator.deviceMemory + " GB";
+    if (typeof HEAPU8 !== "undefined") info += " | WASM heap " + Math.round(HEAPU8.length / 1048576) + " MiB";
+    try {
+      var gl = Module.ctx;
+      var ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+      if (ext) info += " | renderer " + gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    } catch (e) {}
+    if (/SwiftShader|llvmpipe|software rasterizer/i.test(info)) info += " | software renderer suspected";
+    var size = lengthBytesUTF8(info) + 1;
+    var buffer = _malloc(size);
+    stringToUTF8(info, buffer, size);
+    return buffer;
+  },
+
   // Whether the browser has the mouse locked to the game. Unity's Cursor.lockState only reports
   // what the game last asked for, so it can't tell when the browser releases the mouse on Escape.
   IsBrowserPointerLocked: function () {

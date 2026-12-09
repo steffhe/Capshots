@@ -266,6 +266,168 @@ public static class GameSettings
         }
     }
 
+    // Browser-only video controls. Scale is a ceiling in adaptive mode and a fixed value otherwise.
+    public static readonly int[] BrowserScales = { 60, 70, 75, 80, 90, 100 };
+    public static readonly int[] BrowserTargets = { 0, 30, 60, 120 };
+    public static readonly string[] BrowserPresetNames = { "COMPETITIVE", "BALANCED", "ULTRA" };
+    private const string BrowserScaleKey = "settings.browserScale";
+    private const string BrowserAdaptiveKey = "settings.browserAdaptive";
+    private const string BrowserTargetKey = "settings.browserTarget";
+    public static int BrowserVideoRevision { get; private set; }
+
+    public static int BrowserScale
+    {
+        get
+        {
+            int value = GetInt(BrowserScaleKey, 100);
+            return System.Array.IndexOf(BrowserScales, value) >= 0 ? value : 100;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserScales, value) < 0 || value == BrowserScale) return;
+            SetInt(BrowserScaleKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static bool BrowserAdaptive
+    {
+        get => GetInt(BrowserAdaptiveKey, 1) == 1;
+        set
+        {
+            if (value == BrowserAdaptive) return;
+            SetInt(BrowserAdaptiveKey, value ? 1 : 0);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static int BrowserTarget
+    {
+        get
+        {
+            int value = GetInt(BrowserTargetKey, 0);
+            return System.Array.IndexOf(BrowserTargets, value) >= 0 ? value : 0;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserTargets, value) < 0 || value == BrowserTarget) return;
+            SetInt(BrowserTargetKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static readonly string[] BrowserParticleNames = { "REDUCED", "STANDARD", "FULL" };
+    public static readonly int[] BrowserFrameLimits = { -1, 30, 60, 120 };
+    private const string BrowserParticlesKey = "settings.browserParticles";
+    private const string BrowserPostKey = "settings.browserPost";
+    private const string BrowserLimitKey = "settings.browserLimit";
+
+    public static int BrowserParticles
+    {
+        get => Mathf.Clamp(GetInt(BrowserParticlesKey, 2), 0, 2);
+        set
+        {
+            int quality = Mathf.Clamp(value, 0, 2);
+            if (quality == BrowserParticles) return;
+            SetInt(BrowserParticlesKey, quality);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    // Only secondary, local visual effects use this. Never use it for simulation, hit detection,
+    // objective cues, projectile paths, audio or the capshot stars.
+    public static float CosmeticDensity => !Browser.IsBrowser || BrowserParticles == 2 ? 1f : BrowserParticles == 1 ? 0.75f : 0.5f;
+
+    public static int CosmeticCount(int original, int minimum = 1)
+    {
+        return BrowserPerformanceRules.ParticleCount(original, minimum, CosmeticDensity);
+    }
+
+    public static readonly string[] BrowserShadowNames = { "LOW", "MEDIUM", "HIGH" };
+    public static readonly string[] BrowserPostNames = { "OFF", "REDUCED", "FULL" };
+    public static readonly string[] BrowserCanvasNames = { "DEFAULT", "1080P BUDGET", "1440P BUDGET" };
+    public static int BrowserShadows
+    {
+        get => Mathf.Clamp(GetInt("settings.browserShadows", -1) < 0 ? Quality : GetInt("settings.browserShadows", -1), 0, 2);
+        set => SetBrowserChoice("settings.browserShadows", Mathf.Clamp(value, 0, 2));
+    }
+
+    public static int BrowserPostMode
+    {
+        get => Mathf.Clamp(GetInt("settings.browserPostMode", GetInt(BrowserPostKey, 1) == 1 ? 2 : 0), 0, 2);
+        set => SetBrowserChoice("settings.browserPostMode", Mathf.Clamp(value, 0, 2));
+    }
+
+    public static bool BrowserFxaa
+    {
+        get => GetInt("settings.browserFxaa", 1) == 1;
+        set => SetBrowserChoice("settings.browserFxaa", value ? 1 : 0);
+    }
+
+    public static int BrowserCanvasMode
+    {
+        get => Mathf.Clamp(Browser.CanvasPreference, 0, 2);
+        set => Browser.SetCanvasPreference(Mathf.Clamp(value, 0, 2));
+    }
+
+    private static void SetBrowserChoice(string key, int value)
+    {
+        if (GetInt(key, -1) == value) return;
+        SetInt(key, value);
+        BrowserVideoRevision++;
+        PlayerPrefs.Save();
+    }
+
+    public static bool BrowserPostProcessing
+    {
+        get => BrowserPostMode != 0;
+        set => BrowserPostMode = value ? 2 : 0;
+    }
+
+    public static int BrowserFrameLimit
+    {
+        get
+        {
+            int value = GetInt(BrowserLimitKey, -1);
+            return System.Array.IndexOf(BrowserFrameLimits, value) >= 0 ? value : -1;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserFrameLimits, value) < 0 || value == BrowserFrameLimit) return;
+            SetInt(BrowserLimitKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static void ApplyBrowserPreset(int preset)
+    {
+        if (preset < 0 || preset >= BrowserPresetNames.Length) return;
+        Quality = preset;
+        BrowserScale = preset == 0 ? 75 : preset == 1 ? 90 : 100;
+        BrowserAdaptive = true;
+        BrowserParticles = preset;
+        BrowserShadows = preset;
+        BrowserPostMode = preset;
+        BrowserFxaa = true;
+        // A preset must not override a player's chosen power/refresh cap.
+        BrowserTarget = 0;
+    }
+
+    public static int MatchingBrowserPreset
+    {
+        get
+        {
+            int q = Quality;
+            return BrowserPerformanceRules.MatchingPreset(q, BrowserScale, BrowserAdaptive, BrowserParticles,
+                BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget);
+        }
+    }
+
     // Colours that people with red-green colour blindness can tell apart: blue against orange teams,
     // and player colours from the Okabe-Ito palette (Manager.TeamColors, PlayerCap.ColorFor)
     private const string ColourblindKey = "settings.colourblind";
@@ -612,6 +774,18 @@ public static class GameSettings
     {
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
         if (HasVSync) VSync = true;
+        if (Browser.IsBrowser)
+        {
+            BrowserScale = 100;
+            BrowserAdaptive = true;
+            BrowserTarget = 0;
+            BrowserParticles = 2;
+            SetBrowserChoice("settings.browserShadows", -1);
+            BrowserPostMode = 2;
+            BrowserFxaa = true;
+            BrowserCanvasMode = 0;
+            BrowserFrameLimit = -1;
+        }
         Colourblind = false;
         ShowFps = false;
         if (HasFrameRate) FrameRate = DefaultFrameRate;

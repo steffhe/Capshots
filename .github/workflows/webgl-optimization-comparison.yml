@@ -1,0 +1,66 @@
+name: WebGL optimization comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webgl-optimization-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: WebGL (${{ matrix.optimization }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        optimization: [RuntimeSpeed, RuntimeSpeedLTO]
+    env:
+      OPTIMIZATION: ${{ matrix.optimization }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Start build timer
+        run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Build with Unity
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          buildName: Capshots
+          versioning: Custom
+          version: 0.0.0-dev.${{ github.run_id }}
+          customParameters: -webglCodeOptimization ${{ matrix.optimization }}
+      - name: Validate browser build and summarize
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=build/WebGL/Capshots
+          test -s "$dir/index.html"
+          test -d "$dir/Build"
+          test -n "$(find "$dir/Build" -type f -print -quit)"
+          elapsed=$(( $(date +%s) - BUILD_START ))
+          bytes=$(find "$dir" -type f -printf '%s\n' | awk '{ total += $1 } END { printf "%.0f", total }')
+          {
+            echo "## $OPTIMIZATION"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Build and validation: $elapsed seconds"
+            echo "- Game files: $bytes bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Commit: %s\nOptimization: %s\nBuild seconds: %s\nGame file bytes: %s\n' "$GITHUB_SHA" "$OPTIMIZATION" "$elapsed" "$bytes" > "$dir/optimization-report.txt"
+      - name: Upload comparison artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: Capshots-WebGL-${{ matrix.optimization }}-${{ github.sha }}
+          path: build/WebGL/Capshots/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

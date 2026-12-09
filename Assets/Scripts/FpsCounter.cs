@@ -18,6 +18,153 @@ public class FpsCounter : MonoBehaviour
     private readonly float[] recentFrames = new float[300];
     private readonly float[] sortedFrames = new float[300];
     private int sampleCount, nextSample;
+    private double benchmarkStart, benchmarkDeadline, benchmarkPrevious;
+    private bool benchmarking, sampling, warmupAtRequest;
+    private float[] benchmarkFrames;
+    private int benchmarkCount, benchmarkTotal, benchmarkSpikes, benchmarkWarmFrames;
+    private double benchmarkMs;
+    private float benchmarkWorst, minScale, maxScale;
+    private int benchmarkWidth, benchmarkHeight, benchmarkQuality, benchmarkRevision, benchmarkPlayers;
+    private ulong benchmarkScene;
+    private Manager benchmarkManager;
+    private string benchmarkContext, benchmarkSceneName;
+    private static string lastReport, lastSummary, lastCancellation;
+    private static string previousScene;
+    private static float previousAverage, previousLow;
+    private static readonly float[] lastGraph = new float[30];
+    private readonly float[] workingGraph = new float[30];
+    private float resultUntil;
+    public static string PerformanceReport => lastReport ?? Diagnostics();
+    public static string BenchmarkSummary => lastCancellation != null
+        ? lastCancellation + (lastSummary != null ? "\nGraph/report: previous completed sample." : "")
+        : lastSummary ?? "No completed sample. Start a benchmark in gameplay or the menu.";
+    public static bool BenchmarkRunning => instance != null && instance.benchmarking;
+    public static float GraphValue(int index) => index >= 0 && index < lastGraph.Length ? lastGraph[index] : 0f;
+
+    public static void StartBenchmark()
+    {
+        if (instance != null) instance.BeginBenchmark();
+    }
+
+    public static void CancelBenchmark()
+    {
+        if (BenchmarkRunning) instance.FinishBenchmark("Benchmark cancelled by player.", false);
+    }
+
+    private static string Diagnostics()
+    {
+        return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
+            $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | CPU: {SystemInfo.processorCount} logical cores\n" +
+            $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
+            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {GameSettings.BrowserTarget}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {GameSettings.BrowserFrameLimit}\n" : "");
+    }
+
+    private void BeginBenchmark()
+    {
+        if (benchmarkFrames == null) benchmarkFrames = new float[16384];
+        resultUntil = 0f;
+        lastCancellation = null;
+        double now = Time.realtimeSinceStartupAsDouble;
+        benchmarkStart = now + 5d;
+        benchmarkDeadline = now + 30d;
+        benchmarkPrevious = 0d;
+        benchmarkCount = benchmarkTotal = benchmarkSpikes = benchmarkWarmFrames = 0;
+        benchmarkMs = benchmarkWorst = 0f;
+        minScale = 1f;
+        maxScale = 0f;
+        System.Array.Clear(workingGraph, 0, workingGraph.Length);
+        benchmarkScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle.GetRawData();
+        benchmarkSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        benchmarkWidth = Screen.width;
+        benchmarkHeight = Screen.height;
+        benchmarkQuality = QualitySettings.GetQualityLevel();
+        benchmarkRevision = GameSettings.BrowserVideoRevision;
+        benchmarkManager = Manager.Instance;
+        benchmarkPlayers = benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0;
+        warmupAtRequest = GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready;
+        benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName;
+        benchmarking = true;
+        sampling = false;
+        Refresh();
+    }
+
+    private void FinishBenchmark(string report, bool completed)
+    {
+        benchmarking = sampling = false;
+        if (completed) { lastReport = report; lastCancellation = null; }
+        else lastCancellation = report;
+        Debug.Log(report);
+        resultUntil = Time.realtimeSinceStartup + 8f;
+        canvas.enabled = true;
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused && benchmarking) FinishBenchmark("Benchmark cancelled: focus lost.", false);
+    }
+
+    private void SampleBenchmark()
+    {
+        if (!benchmarking) return;
+        double now = Time.realtimeSinceStartupAsDouble;
+        if (!Application.isFocused || !Browser.IsVisible || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle.GetRawData() != benchmarkScene ||
+            Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || QualitySettings.GetQualityLevel() != benchmarkQuality ||
+            GameSettings.BrowserVideoRevision != benchmarkRevision || Manager.Instance != benchmarkManager)
+        {
+            FinishBenchmark("Benchmark cancelled: focus, scene, resolution or graphics settings changed.", false);
+            return;
+        }
+        bool paused = benchmarkManager != null && Pause.paused;
+        bool waiting = paused || GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready ||
+            (benchmarkManager != null && !benchmarkManager.InRange && !benchmarkManager.CountsForSummary);
+        if (!sampling)
+        {
+            if (now >= benchmarkDeadline) { FinishBenchmark("Benchmark cancelled: gameplay or warmup was not ready.", false); return; }
+            if (waiting) { benchmarkStart = now + 5d; return; }
+            if (now < benchmarkStart) return;
+            sampling = true;
+            benchmarkStart = benchmarkPrevious = now;
+            benchmarkPlayers = benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0;
+            benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
+                (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : " | menu");
+            return;
+        }
+        if (paused || (benchmarkManager != null && !benchmarkManager.InRange && !benchmarkManager.CountsForSummary))
+        {
+            FinishBenchmark("Benchmark cancelled: gameplay paused or match ended.", false);
+            return;
+        }
+        // Include the complete last interval even when a hitch crosses the 30-second boundary.
+        float ms = (float)((now - benchmarkPrevious) * 1000d);
+        benchmarkPrevious = now;
+        if (ms > 0f && float.IsFinite(ms))
+        {
+            benchmarkTotal++;
+            benchmarkMs += ms;
+            benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
+            if (ms > 33.33f) benchmarkSpikes++;
+            if (benchmarkCount < benchmarkFrames.Length) benchmarkFrames[benchmarkCount++] = ms;
+            int bin = Mathf.Clamp((int)(now - benchmarkStart), 0, workingGraph.Length - 1);
+            workingGraph[bin] = Mathf.Max(workingGraph[bin], ms);
+            minScale = Mathf.Min(minScale, BrowserGraphics.RenderScale);
+            maxScale = Mathf.Max(maxScale, BrowserGraphics.RenderScale);
+            if (GamePrewarmer.MapWarmupPending) benchmarkWarmFrames++;
+        }
+        if (now - benchmarkStart < 30d) return;
+        if (benchmarkCount == 0) { FinishBenchmark("Benchmark cancelled: no valid frame samples.", false); return; }
+        FrameTimeStats.Summarize(benchmarkFrames, benchmarkCount, out float low, out float p99, out float lowPointOne);
+        float average = (float)(1000d * benchmarkTotal / benchmarkMs);
+        string compare = previousScene == benchmarkSceneName && previousAverage > 0f
+            ? $"\nPrevious same scene: {previousAverage:0.0} avg / {previousLow:0.0} 1% low; change {(average / previousAverage - 1f):+0%;-0%;0%} (workload/settings may differ)." : "";
+        lastSummary = $"{average:0.0} AVG FPS   |   {low:0.0} 1% LOW   |   {lowPointOne:0.0} 0.1% LOW\nP99 {p99:0.0} ms   |   MAX {benchmarkWorst:0.0} ms   |   >33 ms: {benchmarkSpikes}\nWORLD {minScale:P0}–{maxScale:P0}" + compare;
+        System.Array.Copy(workingGraph, lastGraph, workingGraph.Length);
+        previousScene = benchmarkSceneName;
+        previousAverage = average;
+        previousLow = low;
+        FinishBenchmark(benchmarkContext + $"\nBenchmark {now - benchmarkStart:0.00}s | {benchmarkTotal} frames\n" + lastSummary +
+            $"\nWarmup pending at request: {warmupAtRequest} | warmup frames during sample: {benchmarkWarmFrames} | end participants: {(benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0)}" +
+            (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""), true);
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -56,7 +203,7 @@ public class FpsCounter : MonoBehaviour
         // Bottom centre: the one edge nothing else uses, in a match (the kill feed is top right) or the menu
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
         rect.anchoredPosition = new Vector2(0f, 4f);
-        rect.sizeDelta = new Vector2(400f, 20f);
+        rect.sizeDelta = new Vector2(600f, 44f);
 
         canvas.enabled = GameSettings.ShowFps;
         GameSettings.ShowFpsChanged += Refresh;
@@ -69,7 +216,7 @@ public class FpsCounter : MonoBehaviour
 
     private void Refresh()
     {
-        canvas.enabled = GameSettings.ShowFps;
+        canvas.enabled = GameSettings.ShowFps || benchmarking || Time.realtimeSinceStartup < resultUntil;
         frames = 0;
         elapsed = slowest = 0f;
         sampleCount = nextSample = 0;
@@ -77,18 +224,25 @@ public class FpsCounter : MonoBehaviour
 
     private void Update()
     {
-        if (!canvas.enabled) return;
+        if (!GameSettings.ShowFps && !benchmarking && Time.realtimeSinceStartup >= resultUntil)
+        {
+            if (canvas.enabled) canvas.enabled = false;
+            return;
+        }
+        if (!canvas.enabled) canvas.enabled = true;
 
         // The font comes from the first menu that loads, after this was made
         if (UITheme.Font != null && text.font != UITheme.Font) text.font = UITheme.Font;
 
         float dt = Time.unscaledDeltaTime;
+        SampleBenchmark();
         if (dt > 0f && float.IsFinite(dt))
         {
             recentFrames[nextSample] = dt * 1000f;
             nextSample = (nextSample + 1) % recentFrames.Length;
             sampleCount = Mathf.Min(sampleCount + 1, recentFrames.Length);
         }
+        if (dt <= 0f || !float.IsFinite(dt)) return;
         frames++;
         elapsed += dt;
         if (dt > slowest) slowest = dt;
@@ -108,7 +262,14 @@ public class FpsCounter : MonoBehaviour
         if (!GamePrewarmer.Ready) text.text += "   <color=#FFFFFF99>WARMING</color>";
 #endif
         // The browser lowers the resolution when frames are slow (BrowserGraphics)
-        if (BrowserGraphics.RenderScale < 0.999f) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
+        if (Browser.IsBrowser) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
+        if (benchmarking)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            text.text += !sampling ? $"\nBENCHMARK IN {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkStart - now)))}s (RESUME / WARMUP)" : $"\nBENCHMARK {Mathf.Max(0, Mathf.CeilToInt((float)(30d - (now - benchmarkStart))))}s";
+        }
+        else if (Time.realtimeSinceStartup < resultUntil)
+            text.text += lastCancellation != null ? "\nBENCHMARK CANCELLED" : "\nBENCHMARK COMPLETE — RESULTS IN SETTINGS";
         frames = 0;
         elapsed = slowest = 0f;
     }

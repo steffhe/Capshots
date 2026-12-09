@@ -9,6 +9,17 @@ public static class Browser
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] private static extern int IsBrowserPointerLocked();
+    [DllImport("__Internal")] private static extern string GetBrowserDiagnosticInfo();
+    [DllImport("__Internal")] private static extern int GetBrowserRefreshEstimate();
+    [DllImport("__Internal")] private static extern int GetBrowserCanvasPreference();
+    [DllImport("__Internal")] private static extern int GetBrowserAppliedCanvasPreference();
+    [DllImport("__Internal")] private static extern void SetBrowserCanvasPreference(int value);
+    [DllImport("__Internal")] private static extern int IsBrowserVisible();
+    public static int RefreshEstimate => GetBrowserRefreshEstimate();
+    public static int CanvasPreference => GetBrowserCanvasPreference();
+    public static int AppliedCanvasPreference => GetBrowserAppliedCanvasPreference();
+    public static void SetCanvasPreference(int value) => SetBrowserCanvasPreference(value);
+    public static bool IsVisible => IsBrowserVisible() != 0;
     [DllImport("__Internal")] private static extern void SetBrowserLeaveWarning(int enabled);
     [DllImport("__Internal")] private static extern int IsBrowserTouchDevice();
     [DllImport("__Internal")] private static extern int GetBrowserPointerType();
@@ -32,6 +43,7 @@ public static class Browser
     private static int touchDevice = -1;
 
     public const bool IsBrowser = true;
+    public static string DiagnosticInfo => GetBrowserDiagnosticInfo();
     public static bool IsPointerLocked => IsBrowserPointerLocked() != 0;
     public static void SetLeaveWarning(bool enabled) => SetBrowserLeaveWarning(enabled ? 1 : 0);
 
@@ -52,6 +64,12 @@ public static class Browser
     private static void StartPointerTracking() => GetBrowserPointerType();
 #else
     public const bool IsBrowser = false;
+    public static string DiagnosticInfo => "";
+    public static int RefreshEstimate => 0;
+    public static int CanvasPreference => 0;
+    public static int AppliedCanvasPreference => 0;
+    public static void SetCanvasPreference(int value) { }
+    public static bool IsVisible => true;
     public static bool IsPointerLocked => Cursor.lockState == CursorLockMode.Locked;
     public static void SetLeaveWarning(bool enabled) { }
     public static bool IsTouchDevice => false;

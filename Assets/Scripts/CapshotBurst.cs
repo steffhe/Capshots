@@ -91,10 +91,20 @@ public class CapshotBurst : MonoBehaviour
         float starOffset = Random.Range(0f, 2f * Mathf.PI);
 
         EnsureParts();
+        int confetti = GameSettings.CosmeticCount(ConfettiCount, 12);
+        // Only thin secondary confetti at distance, never the ten stars or the flash/pop.
+        if (Browser.IsBrowser && GameSettings.BrowserParticles < 2 && reusable)
+        {
+            Camera camera = Camera.main;
+            if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 35f * 35f)
+                confetti = Mathf.Max(8, confetti / 2);
+        }
         for (int i = 0; i < pieces.Length; i++)
         {
             bool star = isStar[i];
             Transform piece = pieces[i];
+            // Keep every star, flash, pop and the flying cap; only thin out background confetti.
+            if (!star && i >= confetti) { piece.gameObject.SetActive(false); continue; }
             piece.gameObject.SetActive(true);
             piece.localPosition = Random.insideUnitSphere * 0.1f;
             Renderer renderer = renderers[i];

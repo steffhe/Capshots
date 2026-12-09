@@ -149,11 +149,12 @@ public class WarpFlash : MonoBehaviour
     private void UpdateScanRings(float t)
     {
         bool still = GameSettings.ReducedMotion;
+        int visibleRings = GameSettings.CosmeticCount(scanRings.Length);
         for (int i = 0; i < scanRings.Length; i++)
         {
             LineRenderer ring = scanRings[i];
             float progress = Mathf.Clamp01((t - i * 0.09f) / 0.78f);
-            bool show = !still && t >= i * 0.09f && progress < 1f;
+            bool show = !still && i < visibleRings && t >= i * 0.09f && progress < 1f;
             ring.enabled = show;
             if (!show) continue;
             float travel = arriving ? progress : 1f - progress;
