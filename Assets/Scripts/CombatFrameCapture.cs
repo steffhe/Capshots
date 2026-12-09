@@ -38,6 +38,7 @@ public sealed class CombatFrameCapture : MonoBehaviour
     private int frameCount;
     private int spikes33, spikes50;
     private bool automatic;
+    private int peakPickups, grenadeHitsAtStart, grenadeMissesAtStart, warmingFrames;
 
     public static void Shot() { if (instance != null && instance.capturing) instance.eventsByFrame[Time.frameCount & 1].Shots++; }
     public static void Burst() { if (instance != null && instance.capturing) instance.eventsByFrame[Time.frameCount & 1].Bursts++; }
@@ -62,7 +63,9 @@ public sealed class CombatFrameCapture : MonoBehaviour
             }
             capturedManager = manager;
             map = manager.gameObject.scene.name;
-            frameCount = spikes33 = spikes50 = 0;
+            frameCount = spikes33 = spikes50 = peakPickups = warmingFrames = 0;
+            grenadeHitsAtStart = PlasmaGrenade.PoolHits;
+            grenadeMissesAtStart = PlasmaGrenade.PoolMisses;
             System.Array.Clear(groups, 0, groups.Length);
             System.Array.Clear(eventsByFrame, 0, eventsByFrame.Length);
             allocations = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame");
@@ -81,6 +84,8 @@ public sealed class CombatFrameCapture : MonoBehaviour
         float ms = Time.unscaledDeltaTime * 1000f;
         groups[group].Add(ms, allocations.Valid ? allocations.LastValue : 0L);
         if (ms > 0f && float.IsFinite(ms) && frameCount < frameTimes.Length) frameTimes[frameCount++] = ms;
+        peakPickups = Mathf.Max(peakPickups,CapPickup.ActiveCount);
+        if (GamePrewarmer.MapWarmupPending) warmingFrames++;
         if (ms > 33.33f) spikes33++;
         if (ms > 50f) spikes50++;
         if (Time.realtimeSinceStartup - started < 30f && capturedManager != null && Manager.Instance == capturedManager) return;
@@ -92,6 +97,8 @@ public sealed class CombatFrameCapture : MonoBehaviour
             FrameTimeStats.Summarize(frameTimes, frameCount, out float lowFps, out float p99);
             result.AppendFormat(" / 1% low {0:F1} FPS / p99 {1:F2} ms", lowFps, p99);
         }
+        result.AppendFormat("\nWarmup: shared {0:F2}s / map {1:F2}s / {2} steps / {3} overlapping frames / {4} skipped steps", GamePrewarmer.SharedWarmupSeconds,GamePrewarmer.MapWarmupSeconds,GamePrewarmer.MapWarmupSteps,warmingFrames,GamePrewarmer.WarmupFailures);
+        result.AppendFormat("\nEffects: peak pickups {0} / grenade pool hits {1} / misses {2}",peakPickups,PlasmaGrenade.PoolHits-grenadeHitsAtStart,PlasmaGrenade.PoolMisses-grenadeMissesAtStart);
         for (int i = 0; i < groups.Length; i++)
         {
             Samples s = groups[i];
