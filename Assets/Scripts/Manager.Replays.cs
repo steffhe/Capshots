@@ -3,7 +3,7 @@ using Fusion;
 using UnityEngine;
 
 // The host sends death replays only to the victim and publishes the last playable kill at match end.
-// It also adds the other drones the killer hit or had just killed to each clip (AddReplayExtras).
+// It also adds participants involved in or near the recorded action (AddReplayExtras).
 public partial class Manager
 {
     // Host only: drones killed in the last replay window, for a later kill's replay. Cosmetic, so
@@ -58,6 +58,51 @@ public partial class Manager
                 if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, death, p.IsDead && p.ReplayDeathHeadshot, p.IsDead ? p.ReplayDeathPush : Vector3.zero, IsGoldenCarrier(p.ActorId))) return;
                 replayExtras.Add(p.ActorId);
             }
+        }
+
+        // Include nearby players and other recent deaths even when the highlighted actor did
+        // not hit them. Distance is measured along the recorded sequence, not the live map.
+        AddNearbyReplayExtras(clip, tick);
+    }
+
+    private void AddNearbyReplayExtras(KillReplayClip clip, int tick, Vector3? objective = null)
+    {
+        var nearby = new List<(int Actor, KillReplayClip.History History, KillReplayClip.Pose Pose,
+            int Death, bool Headshot, Vector3 Push, bool Golden, float Distance)>();
+        float Distance(KillReplayClip.History history, KillReplayClip.Pose pose, int death)
+        {
+            float distance = float.PositiveInfinity;
+            for (int i = 0; i < clip.Samples; i++)
+            {
+                int at = tick - clip.Ticks + i * KillReplayClip.SampleTicks;
+                if (at < history.FirstTick(tick) || (death >= 0 && at > death)) continue;
+                Vector3 position = history.At(at, pose).Position;
+                distance = Mathf.Min(distance, (position - clip.Frames[i * 3]).sqrMagnitude,
+                    (position - clip.Frames[i * 3 + 1]).sqrMagnitude);
+                if (objective.HasValue) distance = Mathf.Min(distance, (position - objective.Value).sqrMagnitude);
+            }
+            return distance;
+        }
+        foreach (ReplayDeath d in replayDeaths)
+        {
+            if (d.Tick < tick - clip.Ticks || d.Tick > tick || replayExtras.Contains(d.Actor) || d.History == null) continue;
+            float distance = Distance(d.History, d.Pose, d.Tick);
+            if (distance <= 30f * 30f) nearby.Add((d.Actor, d.History, d.Pose, d.Tick, d.Headshot, d.Push, d.GoldenCap, distance));
+        }
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p.Object == null || !p.Object.IsValid || replayExtras.Contains(p.ActorId)) continue;
+            int death = p.IsDead ? p.ReplayDeathTick : -1;
+            float distance = Distance(p.ReplayHistory, p.ReplayPose, death);
+            if (distance <= 30f * 30f) nearby.Add((p.ActorId, p.ReplayHistory, p.ReplayPose, death,
+                p.IsDead && p.ReplayDeathHeadshot, p.IsDead ? p.ReplayDeathPush : Vector3.zero, IsGoldenCarrier(p.ActorId), distance));
+        }
+        nearby.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        foreach (var item in nearby)
+        {
+            if (replayExtras.Contains(item.Actor)) continue;
+            if (!clip.AddExtra(item.Actor, item.History, item.Pose, tick, item.Death, item.Headshot, item.Push, item.Golden)) break;
+            replayExtras.Add(item.Actor);
         }
     }
 
