@@ -518,7 +518,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Inspect(int index)
     {
-        if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0) return;
+        if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0 || stageReleased) return;
         int actor=slots[index].actor;
         if (actor < 0 && NetworkSession.RoomCode != null) { RoomInviteDialog.Open(NetworkSession.RoomCode); return; }
         foreach (LobbyRoom.Member member in room.State.members)
@@ -543,7 +543,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool samePage = previousFirst == first;
         previousFirst = first;
         int occupied = Mathf.Max(0, state.members.Length - first);
-        int newCount = immersive && occupied <= 1 ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
+        int newCount = LobbyPresentationRules.HangarPads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied, immersive);
         count = newCount; // Fit after all visible slots have been updated.
         int localSlot = -1;
         if (immersive)
