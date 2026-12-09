@@ -479,8 +479,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         var room=LobbyRoom.Current;
         var source=session!=null?session.runner:null;
         var sceneManager=source!=null?source.GetComponent<NetworkSceneManagerDefault>():null;
+        if(session!=null && session.leaving)return;
         if(session==null || source==null || room==null || !room.Owns(source) || !room.Active ||
-            session.leaving || session.migrating || IsPartyTransitionPending(source) ||
+            session.migrating || room.State.countdown>=0 || room.State.deploying || IsPartyTransitionPending(source) ||
             SceneManager.GetActiveScene().buildIndex!=MenuScene || sceneManager==null ||
             sceneManager.MainRunnerScene!=SceneManager.GetActiveScene() || !Launcher.CanRestoreAfterParty)
         {Leave();return;}
