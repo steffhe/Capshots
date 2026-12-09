@@ -25,6 +25,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public LineRenderer shockwave;
         public TrailRenderer launchTrail;
         public Renderer exhaustInk;
+        public ParticleSystem launchMotes;
+        public bool launchLit;
         public bool borrowed, homeReady;
         public Vector3 displayHome;
         public bool previousDemoShots;
@@ -75,6 +77,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private float normalAspect;
     private int launchCount=-1;
     private bool launchSoundPlayed;
+    private AudioSource engineAudio;
+    private Transform distantCraft;
     private Transform dish;
     private Quaternion dishRest;
     private float lastDrift;
@@ -209,12 +213,28 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.exhaust=Part(PrimitiveType.Sphere,"Launch exhaust",rig,Vector3.zero,Vector3.one,accent,true);
             slot.exhaustCore=Part(PrimitiveType.Sphere,"Launch core",rig,Vector3.zero,Vector3.one,Color.white,true);
             slot.exhaustInk=slot.exhaust.GetComponent<Renderer>();
-            slot.launchTrail=slot.exhaustCore.gameObject.AddComponent<TrailRenderer>();
+            var trailObject=new GameObject("Exhaust trail",typeof(TrailRenderer));
+            trailObject.layer=Layer;trailObject.transform.SetParent(slot.exhaustCore,false);
+            slot.launchTrail=trailObject.GetComponent<TrailRenderer>();
             slot.launchTrail.sharedMaterial=DroneBody.GlowMaterial;
             slot.launchTrail.time=.22f;slot.launchTrail.minVertexDistance=.08f;
             slot.launchTrail.startWidth=.28f;slot.launchTrail.endWidth=0f;
             slot.launchTrail.shadowCastingMode=ShadowCastingMode.Off;slot.launchTrail.receiveShadows=false;
             slot.launchTrail.emitting=false;
+            var moteObject=new GameObject("Launch energy motes",typeof(ParticleSystem));
+            moteObject.layer=Layer;moteObject.transform.SetParent(rig,false);
+            moteObject.transform.localRotation=Quaternion.Euler(90f,0f,0f);
+            slot.launchMotes=moteObject.GetComponent<ParticleSystem>();
+            slot.launchMotes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main=slot.launchMotes.main;
+            main.playOnAwake=false;main.loop=true;main.maxParticles=24;
+            main.simulationSpace=ParticleSystemSimulationSpace.World;
+            main.startLifetime=.24f;main.startSpeed=2.8f;main.startSize=.035f;
+            var shape=slot.launchMotes.shape;shape.shapeType=ParticleSystemShapeType.Cone;shape.angle=14f;shape.radius=.09f;
+            var emission=slot.launchMotes.emission;emission.rateOverTime=42f;
+            var particleRenderer=moteObject.GetComponent<ParticleSystemRenderer>();
+            if(particleRenderer!=null)
+            {particleRenderer.sharedMaterial=DroneBody.GlowMaterial;particleRenderer.shadowCastingMode=ShadowCastingMode.Off;particleRenderer.receiveShadows=false;}
             var wave=new GameObject("Launch shockwave",typeof(LineRenderer));
             wave.layer=Layer;wave.transform.SetParent(slot.pad,false);
             slot.shockwave=wave.GetComponent<LineRenderer>();
@@ -249,6 +269,17 @@ public sealed class LobbyShowcase : MonoBehaviour
             tag.resizeTextMaxSize = 18;
             plate.gameObject.SetActive(false);
             callsigns[i] = tag;
+        }
+        engineAudio=GameSfx.NewLoop(rig.gameObject,GameSfx.ReactorStartup,10f);
+        engineAudio.spatialBlend=0f;engineAudio.loop=false;engineAudio.volume=.035f;
+        if(sharedScene)
+        {
+            distantCraft=new GameObject("Distant station shuttle").transform;
+            distantCraft.SetParent(rig,false);
+            Part(PrimitiveType.Capsule,"Shuttle hull",distantCraft,Vector3.zero,new Vector3(.24f,.7f,.25f),new Color(.57f,.65f,.71f));
+            Part(PrimitiveType.Cube,"Shuttle wings",distantCraft,Vector3.zero,new Vector3(.9f,.05f,.27f),new Color(.26f,.34f,.40f));
+            Part(PrimitiveType.Cube,"Shuttle engine",distantCraft,new Vector3(0,-.55f,0),new Vector3(.10f,.30f,.10f),accent,true);
+            distantCraft.gameObject.SetActive(false);
         }
         launchCaption=UITheme.NewText("Launch sequence",inputRect,26,UITheme.AccentText,TextAnchor.MiddleCenter);
         UITheme.SetFont(launchCaption,UITheme.FontRole.Data);
@@ -317,7 +348,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     // Fit the cached conservative renderer bounds in camera-plane coordinates, not fixed
     // pad spacing. Leave a dedicated lower band for controls and nameplates. Refit only on
     // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
-    private Rect DisplayRegion => previewing && !dockedPreview ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.025f,count==1?.20f:.24f,compositionRight-.025f,.95f)
+    private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Max(.44f,compositionRight-composition+.025f),.14f,compositionRight-.025f,.94f)
+        : previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.025f,count==1?.20f:.24f,compositionRight-.025f,.95f)
         : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
 
     private void Measure(Slot slot)
@@ -625,6 +657,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         else if(deploymentAt>=0f)
         {
             deploymentAt=-1;launchSoundPlayed=false;
+            if(engineAudio!=null)engineAudio.Stop();
             foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
             visualDirty=true;
         }
@@ -989,10 +1022,26 @@ public sealed class LobbyShowcase : MonoBehaviour
             SetAspect(previewing?normalAspect:aspect);visualDirty=true;
         }
         float launchAge=deploymentAt>=0?now-deploymentAt:-1f;
+        if(launchAge>=0f && launchAge<1.95f && engineAudio!=null && !engineAudio.isPlaying && !launchSoundPlayed)
+        {
+            engineAudio.time=Mathf.Min(launchAge,Mathf.Max(0,engineAudio.clip.length-.05f));
+            engineAudio.Play();
+        }
         if(launchAge>=1.95f && !launchSoundPlayed)
         {
             launchSoundPlayed=true;
-            GameSfx.Play2D(GameSfx.Go,.07f,.82f);
+            if(engineAudio!=null)engineAudio.PlayOneShot(GameSfx.Go,.9f);
+        }
+        if(distantCraft!=null)
+        {
+            float flight=Mathf.Repeat(now-stageStarted,38f);
+            bool fly=!reduced && !previewing && GameSettings.Quality>0 && flight<18f;
+            if(distantCraft.gameObject.activeSelf!=fly)distantCraft.gameObject.SetActive(fly);
+            if(fly)
+            {
+                distantCraft.localPosition=new Vector3(Mathf.Lerp(-17f,17f,flight/18f),6.4f,29f);
+                distantCraft.localRotation=Quaternion.Euler(0,0,-86f);
+            }
         }
         bool moving = (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
         foreach(Slot slot in slots)
@@ -1105,6 +1154,26 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if(trail) {slot.launchTrail.startColor=Color.Lerp(slot.color,Color.white,.3f);slot.launchTrail.endColor=new Color(slot.color.r,slot.color.g,slot.color.b,0);}
             }
         }
+        if(slot.launchMotes!=null)
+        {
+            bool motes=active && GameSettings.Quality>0;
+            if(motes)
+            {
+                slot.launchMotes.transform.localPosition=slot.avatar.localPosition-Vector3.up*.85f;
+                var main=slot.launchMotes.main;main.startColor=Color.Lerp(slot.color,Color.white,.4f);
+                if(!slot.launchMotes.isPlaying)slot.launchMotes.Play();
+            }
+            else if(slot.launchMotes.isPlaying)slot.launchMotes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+        if(active)
+        {
+            Paint(slot.ringInk,Color.Lerp(slot.lastRingColor,Color.white,thrust*.75f),true);
+            slot.launchLit=true;
+        }
+        else if(slot.launchLit)
+        {
+            Paint(slot.ringInk,slot.lastRingColor,true);slot.launchLit=false;
+        }
         bool ring=age>=1.95f && age<=2.65f && active;
         if(slot.shockwave!=null)
         {
@@ -1189,6 +1258,8 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void OnDisable()
     {
+        if(engineAudio!=null)engineAudio.Stop();
+        foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,
         // not when deferred destruction might race a newly-created lobby.
         if (sharedScene)
