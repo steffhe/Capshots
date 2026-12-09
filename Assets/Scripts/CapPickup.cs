@@ -11,6 +11,8 @@ using UnityEngine;
 // air too, by flying into it, a moment after it leaves the head.
 public class CapPickup : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     public const float PickupRadius = 1.4f;
     // The cap's resting point (BasePosition, what the host measures pickups from) is this far above
     // the floor (Player.GroundPosition, Manager.CapLanding); the floor marks sit that far below it
