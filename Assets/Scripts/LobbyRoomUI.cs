@@ -407,7 +407,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void ToggleInlineChat()
     {
         if(!room.Active || !room.LocalRegistered || room.State.countdown>=0 || MenuDialog.IsOpen) return;
-        if(portrait || compactLayout) {LobbySocialDialog.OpenChat(room);return;}
+        if(portrait || compactLayout) {LobbySocialDialog.OpenChat(room, compactLayout);return;}
         SetInlineChat(!chatExpanded);
     }
 
