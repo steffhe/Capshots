@@ -17,7 +17,8 @@ public static class LobbyPresentationRules
     // Physical/CSS display units per layout unit, including CanvasScaler and panel fit.
     public static float TouchHeight(float displayScale, float fit) =>
         Math.Max(48f, Math.Min(60f, 44f / Math.Max(.01f, displayScale * fit)));
-    public static float FooterHeight(float designHeight, bool compact) => designHeight - (compact ? 380f : 452f);
+    public static float FooterHeight(float designHeight, bool compact) =>
+        designHeight - (compact ? 118f + CompactMatchHeight(designHeight) : 452f);
     public static float CompactMatchHeight(float designHeight) => Math.Min(262f, Math.Max(230f, designHeight - 418f));
     public static float HostStatusY(float footerHeight) => footerHeight - 146f;
 
