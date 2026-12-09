@@ -766,7 +766,7 @@ public class AwardStage : MonoBehaviour
         {
             if (drone.shownAt < 0f) continue;
             float age = time - drone.shownAt;
-            float pop = age < PopTime ? BackOut(age / PopTime) : 1f;
+            float pop = !GameSettings.ReducedMotion && age < PopTime ? BackOut(age / PopTime) : 1f;
             drone.root.localScale = Vector3.one * (drone.scale * Mathf.Max(0.001f, pop));
             float bob = Mathf.Sin((time + drone.phase) * 2.1f) * 0.05f;
             // Drops in from a little above
@@ -797,7 +797,7 @@ public class AwardStage : MonoBehaviour
             if (drone.weapon != null && drone != myDrone)
                 drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(-18f*awardFlourish,0f,7f*awardFlourish);
             if (drone.head != null)
-                drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*flourish,0f,0f);
+                drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*awardFlourish,0f,0f);
             if (drone.prop != null)
             {
                 drone.prop.localPosition = new Vector3(.62f,.40f+.24f*awardFlourish,-.15f);
