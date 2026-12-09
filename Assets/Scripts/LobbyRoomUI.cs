@@ -390,7 +390,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         Box(chatHeading.rectTransform, 18, 10, width - 172, 42);
         Box(chatClose.GetComponent<RectTransform>(), width - 144, 10, 126, 44);
-        float lineHeight = Mathf.Max(24, (height - 166) / chatLines.Length);
+        float lineHeight = Mathf.Max(18, (height - 170) / chatLines.Length);
         for (int i = 0; i < chatLines.Length; i++)
             Box(chatLines[i].rectTransform, 18, 57 + i * lineHeight, width - 36, lineHeight - 2);
         Box(chatField, 18, height - 104, width - 156, 48);
@@ -504,7 +504,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (!portrait) columnWidth = Mathf.Min(columnWidth, w * .48f);
         LayoutHeader(portrait ? w : columnWidth);
         tabs.gameObject.SetActive(portrait);
-        Box(tabs, 0, 108, w, 52);
+        Box(tabs, 0, 112, w, 48);
         Box(squadTab.GetComponent<RectTransform>(), 0, 0, (w - 8) / 2, 52);
         Box(matchTab.GetComponent<RectTransform>(), (w + 8) / 2, 0, (w - 8) / 2, 52);
         rosterPanel.gameObject.SetActive(!portrait || !matchPage);
@@ -639,9 +639,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void LayoutHeader(float width)
     {
-        float titleY = portrait ? 32 : 38;
-        float infoY = portrait ? 70 : 86;
-        Box(header, 0, 0, width, portrait ? 104 : 128);
+        float titleY = portrait ? 36 : 38;
+        float infoY = portrait ? 74 : 86;
+        Box(header, 0, 0, width, portrait ? 108 : 128);
         Box(subtitle.rectTransform, 128, 0, width - 132, 38);
         Box(leaveButton.GetComponent<RectTransform>(), 0, 0, 120, 40);
         Box(title.rectTransform, 4, titleY, width - 8, portrait ? 38 : 48);
@@ -879,6 +879,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         playersButton.gameObject.SetActive(count > 1);
         playersButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
         if (!portrait) Box(chatButton.GetComponent<RectTransform>(), 18, 66, count > 1 ? (footer.rect.width - 44) * .5f : footer.rect.width - 36, 46);
+        else Box(chatButton.GetComponent<RectTransform>(), footer.rect.width - (count > 1 ? 280 : 144), 10, 126, 48);
         string policy = state.unlisted ? "PRIVATE" : "PUBLIC";
         visibilityText.text = policy + "  /  EDIT";
         guestVisibility.text = policy;
