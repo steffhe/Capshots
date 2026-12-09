@@ -112,6 +112,7 @@ internal sealed class KillReplayView : MonoBehaviour
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
     // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
     private readonly List<Component> liveEffects = new List<Component>(128);
+    private readonly Collider[] replayCollisionBuffer = new Collider[256];
     private readonly HashSet<Scene> replayPhysicsScenes = new HashSet<Scene>();
     private float nextEffectScan;
     private readonly List<Renderer> hiddenLive = new List<Renderer>();
@@ -427,8 +428,6 @@ internal sealed class KillReplayView : MonoBehaviour
         public Color CapColor;
         public bool Gone, Teams, PrimaryAttacker;
         public TrailRenderer[] Trails;
-        public Vector3 PreviousPosition;
-        public bool HasPosition;
         public int Hat, NextShot;
         public PlayerCap WornHat;
         public float Stance, Slide;
@@ -546,24 +545,39 @@ internal sealed class KillReplayView : MonoBehaviour
             }
             RecoverKick(extra.Gun, elapsed);
             if (!extra.PrimaryAttacker) PlayExtraShots(extra, e, tick, elapsed);
-            SampleMovementTrail(extra, position, sliding);
+            SampleMovementTrail(extra, e, tickTime, sliding);
             extra.Gun.Flash.Sample(elapsed, extra.Gun.Model, extra.Gun.Muzzle);
         }
     }
 
-    private void SampleMovementTrail(ExtraDrone extra, Vector3 position, bool sliding)
+    private void SampleMovementTrail(ExtraDrone extra, int e, float tick, bool sliding)
     {
-        float dt = Mathf.Max(.001f, attacker.Clock.Delta);
-        float speed = extra.HasPosition ? Vector3.Distance(extra.PreviousPosition, position) / dt : 0f;
-        bool snap = !extra.HasPosition || (position - extra.PreviousPosition).sqrMagnitude > 9f;
-        extra.HasPosition = true;
-        extra.PreviousPosition = position;
-        foreach (TrailRenderer trail in extra.Trails)
+        Vector3 PositionAt(float at, out float yaw)
         {
+            float frame = Mathf.Clamp(at / KillReplayClip.SampleTicks, 0f, clip.Samples-1);
+            int first = Mathf.Min(Mathf.FloorToInt(frame), clip.Samples-2);
+            float blend = frame-first;
+            yaw = Mathf.LerpAngle(clip.ExtraYaw(e,first),clip.ExtraYaw(e,first+1),blend);
+            return Vector3.Lerp(clip.ExtraPosition(e,first),clip.ExtraPosition(e,first+1),blend);
+        }
+        float begin = Mathf.Max(clip.ExtraStart(e), tick - (sliding ? 7.2f : 6f));
+        Vector3 from = PositionAt(begin, out _), to = PositionAt(tick, out _);
+        bool show = !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin &&
+            (to-from).sqrMagnitude < 9f && (sliding || (to-from).magnitude * 40f / (tick-begin) > 7f);
+        for (int side = 0; side < extra.Trails.Length; side++)
+        {
+            TrailRenderer trail = extra.Trails[side];
+            trail.emitting = false;
+            trail.Clear();
+            if (!show) continue;
             trail.widthMultiplier = sliding ? .15f : .12f;
             trail.time = sliding ? .18f : .15f;
-            trail.emitting = !extra.PrimaryAttacker && !snap && HudFeedback.DecorativeMotion && (sliding || speed > 7f);
-            if (snap || !HudFeedback.DecorativeMotion) trail.Clear();
+            for (int i = 0; i <= 6; i++)
+            {
+                float at = Mathf.Lerp(begin,tick,i/6f);
+                Vector3 pos = PositionAt(at,out float yaw);
+                trail.AddPosition(pos + Quaternion.Euler(0f,yaw,0f) * new Vector3(side == 0 ? -.17f : .17f,-.59f,-.25f));
+            }
         }
     }
 
@@ -597,8 +611,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (prefab == null || prefab.GetComponent<DeadPlayer>() == null) return;
         extra.Scene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
         replayPhysicsScenes.Add(extra.Scene);
-        foreach (Collider surface in Physics.OverlapSphere(position, 12f, Player.WorldMask, QueryTriggerInteraction.Ignore))
-            CopySurface(surface, extra.Scene);
+        CopyNearbySurfaces(position, extra.Scene, 9f);
         GameObject dead = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
         SceneManager.MoveGameObjectToScene(dead, extra.Scene);
         extra.Ragdoll = dead.GetComponent<DeadPlayer>();
@@ -1771,8 +1784,7 @@ internal sealed class KillReplayView : MonoBehaviour
             new CreateSceneParameters(LocalPhysicsMode.Physics3D));
         replayPhysicsScenes.Add(deathScene);
         deathPhysics = deathScene.GetPhysicsScene();
-        foreach (Collider surface in Physics.OverlapSphere(position, 12f, Player.WorldMask, QueryTriggerInteraction.Ignore))
-            CopySurface(surface, deathScene);
+        CopyNearbySurfaces(position, deathScene, 12f);
 
         GameObject body = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
         SceneManager.MoveGameObjectToScene(body, deathScene);
@@ -1803,6 +1815,18 @@ internal sealed class KillReplayView : MonoBehaviour
     }
 
     // The replay ragdoll can bounce off nearby scenery without touching the live players or props.
+    private void CopyNearbySurfaces(Vector3 position, Scene scene, float radius)
+    {
+        int count = Physics.OverlapSphereNonAlloc(position, radius, replayCollisionBuffer,
+            Player.WorldMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            Collider surface = replayCollisionBuffer[i];
+            if (surface != null) CopySurface(surface, scene);
+            replayCollisionBuffer[i] = null;
+        }
+    }
+
     private void CopySurface(Collider source, Scene scene)
     {
         if (source.attachedRigidbody != null) return;
