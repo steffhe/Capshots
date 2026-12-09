@@ -8,6 +8,7 @@ using UnityEngine;
 // the start of a match, and extra lights are costly in the browser's forward renderer).
 public class WarpFlash : MonoBehaviour
 {
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private const float Duration = 0.75f, Height = 3.2f, Radius = 0.35f;
 
     private BeaconPillar pillar;
@@ -174,5 +175,5 @@ public class WarpFlash : MonoBehaviour
         if (ownsLight) { lights = Mathf.Max(0, lights - 1); ownsLight = false; }
     }
 
-    private void OnDestroy() => OnDisable();
+    private void OnDestroy() { ReplayEffectRegistry.Unregister(this); OnDisable(); }
 }
