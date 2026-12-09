@@ -84,6 +84,47 @@ public class CapPickup : MonoBehaviour
     private Vector3 tumbleAxis = Vector3.right;
     private float glowIntensity;
     private TrailRenderer flightTrail;
+    private bool? lastVisible;
+    private static readonly System.Collections.Generic.List<CapPickup> active = new();
+    private static readonly CapPickup[] lit = new CapPickup[4];
+    private static readonly float[] lightDistance = new float[4];
+    private static int lightFrame = -1;
+    private static Camera frameCamera;
+    private static int cameraFrame = -1;
+    internal static int ActiveCount => active.Count;
+
+    private void OnEnable() { if (!active.Contains(this)) active.Add(this); }
+    private void OnDisable() { active.Remove(this); lightFrame = -1; }
+
+    private static Camera VisualCamera()
+    {
+        if (cameraFrame != Time.frameCount) { cameraFrame = Time.frameCount; frameCamera = Camera.main; }
+        return frameCamera;
+    }
+
+    private bool HasLightBudget()
+    {
+        int limit = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 2 : 4;
+        if (lightFrame != Time.frameCount)
+        {
+            lightFrame = Time.frameCount;
+            Camera camera = VisualCamera();
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            for (int i = 0; i < lit.Length; i++) { lit[i] = null; lightDistance[i] = float.PositiveInfinity; }
+            foreach (CapPickup cap in active)
+            {
+                if (cap == null || cap.glow == null || cap.flying && cap.collectedAt < 0f) continue;
+                float distance = (cap.transform.position-eye).sqrMagnitude;
+                if (distance >= lightDistance[limit-1]) continue;
+                int at = limit-1;
+                while (at > 0 && lightDistance[at-1] > distance)
+                { lit[at] = lit[at-1]; lightDistance[at] = lightDistance[at-1]; at--; }
+                lit[at] = cap; lightDistance[at] = distance;
+            }
+        }
+        for (int i = 0; i < limit; i++) if (lit[i] == this) return true;
+        return false;
+    }
 
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
@@ -340,7 +381,7 @@ public class CapPickup : MonoBehaviour
             pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
             pivot.localScale = Vector3.one * (0.7f * (1f - t));
             pivot.Rotate(0f, 720f * Time.deltaTime, 0f, Space.World);
-            if (glow != null) glow.intensity = 3f * (1f - t);
+            if (glow != null) { glow.enabled = HasLightBudget(); glow.intensity = 3f * (1f - t); }
             return;
         }
 
@@ -403,8 +444,12 @@ public class CapPickup : MonoBehaviour
             if (second != tickedSecond) { tickedSecond = second; GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
         }
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
-        foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
-        if (glow != null) glow.enabled = visible;
+        if (lastVisible != visible)
+        {
+            lastVisible = visible;
+            foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
+        }
+        if (glow != null) glow.enabled = visible && HasLightBudget();
     }
 
     private static Mesh PadTickMesh()
@@ -469,7 +514,7 @@ public class CapPickup : MonoBehaviour
 
     internal static void TwinkleSparkles(SpriteRenderer[] stars, float scale, float time)
     {
-        Camera cam = Camera.main;
+        Camera cam = VisualCamera();
         bool motion = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion;
         for (int i = 0; i < stars.Length; i++)
         {
