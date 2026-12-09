@@ -311,8 +311,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         customizeButton.interactable = room.CanEditPersonal;
         teamButton.gameObject.SetActive(teams);
         teamButton.interactable = room.CanEditPersonal && teams;
+        float controlsWidth = (portrait ? 660 : 808) - 32;
+        Box(customizeButton.GetComponent<RectTransform>(), 16, 350, teams ? (controlsWidth - 8) / 2 : controlsWidth, 38);
         int preference = room.LocalTeamPreference;
-        teamButtonText.text = "TEAM: " + (preference < 0 ? "AUTO" : Manager.TeamNames[preference]);
+        teamButtonText.text = "TEAM: " + (preference < 0 || preference > 1 ? "AUTO" : Manager.TeamNames[preference]);
         int registered = 0, ready = 0;
         int count = state.members.Length;
         if (!choseInitialPage)
@@ -380,7 +382,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
             ready == count ? "EVERYONE IS READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
-        status.color = count > 0 && ready == count ? UITheme.Success : UITheme.TextColor;
+        if (!state.deploying && !state.settingsPending && state.countdown < 0 && !string.IsNullOrEmpty(state.settingsNotice))
+            status.text = state.settingsNotice;
+        status.color = count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success : UITheme.TextColor;
         progressFill.rectTransform.anchorMax = new Vector2(count > 0 ? (float)ready / count : 0, 1);
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
         bool localRegistered = false;

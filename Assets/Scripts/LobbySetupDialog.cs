@@ -133,7 +133,11 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (length != null) length.text = draft.endless ? "ENDLESS" : WaveRules.FinalWaveFor(draft.MapName) + " WAVES";
         bots.text = draft.bots == 0 ? "OFF" : draft.bots.ToString();
         note.text = draft.coop ? "OUTBREAK / " + room.Capacity + " SURVIVOR SLOTS" : room.Capacity + " PLAYER SLOTS / BOTS MAKE WAY FOR HUMANS";
-        if (edit) dialog.Confirm.interactable = room.CanManage;
+        if (edit)
+        {
+            var check = draft.Copy();
+            dialog.Confirm.interactable = room.CanManage && check.Validate(room.Capacity);
+        }
     }
 
     private float nextRefresh;

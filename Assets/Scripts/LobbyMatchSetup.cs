@@ -89,8 +89,15 @@ public sealed class LobbyMatchSetup
         (coop ? difficulty == other.difficulty && endless == other.endless :
             skill == other.skill && timed == other.timed && (timed || FixedTarget == 0 ? limit == other.limit : true));
 
-    public bool Matches(IReadOnlyDictionary<string, SessionProperty> properties) =>
-        properties != null && Same(Read(properties));
+    public bool Matches(IReadOnlyDictionary<string, SessionProperty> properties)
+    {
+        if (properties == null || !Same(Read(properties))) return false;
+        // A previous timed limit must not remain active after a switch to a score limit,
+        // or the reverse. Manager accepts both keys if they are nonzero.
+        if (!coop && timed && Get(properties, "killcount", 0) != 0) return false;
+        if (!coop && !timed && Get(properties, "matchlength", 0) != 0) return false;
+        return true;
+    }
 
     public void Write(Dictionary<string, SessionProperty> properties)
     {
