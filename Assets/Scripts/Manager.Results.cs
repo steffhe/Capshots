@@ -13,7 +13,7 @@ public partial class Manager
     private Coroutine rewardReveal;
     private GameObject levelUpStar;
     private System.Action finishRewards;
-    private RectTransform resultVotePage, resultReportPage, resultPerformancePage;
+    private RectTransform resultVotePage, resultReportPage;
     private Button resultVoteTab, resultReportTab;
     private bool resultShowingVote;
     private bool? compactResultLayout;
@@ -34,6 +34,10 @@ public partial class Manager
 
         resultsRoot = NewLayer("Results", new Vector2(0.5f, 0.5f), new Vector2(1440f, 864f), dim.transform);
         compactResultLayout = null;
+        resultVotePage = resultReportPage = null;
+        resultVoteTab = resultReportTab = null;
+        resultBoardViewport = resultBoardContent = null;
+        resultBoardUp = resultBoardDown = null;
         ResizeResults();
         Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Surface, UITheme.PanelRadius);
         UITheme.Stretch(frame.rectTransform);
@@ -41,11 +45,12 @@ public partial class Manager
         frame.rectTransform.offsetMax = new Vector2(16f, 16f);
         frame.transform.SetAsFirstSibling();
 
-        RectTransform header = ResultsPanel("Outcome", 0f, 0f, 1440f, 150f);
-        ResultText(header, "Context", IsCoop ? $"OUTBREAK DEBRIEF  ·  {CurrentMapName()}  ·  {OutbreakDifficulty.ToString().ToUpperInvariant()}" : $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, 14f, 32f, TextAnchor.MiddleCenter);
+        bool voting = !IsCoop && VotingAvailable;
+        RectTransform header = ResultsPanel("Outcome", 0f, 0f, 1440f, voting ? 120f : 150f);
+        ResultText(header, "Context", IsCoop ? $"OUTBREAK DEBRIEF  ·  {CurrentMapName()}  ·  {OutbreakDifficulty.ToString().ToUpperInvariant()}" : $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, voting ? 6f : 14f, voting ? 24f : 32f, TextAnchor.MiddleCenter);
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         string winner = ResultWinner(sorted);
-        Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.Capshot : color, 44f, 60f,
+        Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.TextColor : color, voting ? 30f : 44f, voting ? 52f : 60f,
             TextAnchor.MiddleCenter, IsTeamMode ? 0.3f : 0f, IsTeamMode ? 0.7f : 1f);
         UITheme.SetFont(outcome, UITheme.FontRole.Display);
         if (IsTeamMode)
@@ -54,14 +59,19 @@ public partial class Manager
             {
                 float left = team == 0 ? 0.12f : 0.7f;
                 Text score = ResultText(header, TeamNames[team] + " Score", TeamKills(team).ToString(), 42, TeamColors[team],
-                    44f, 54f, TextAnchor.MiddleCenter, left, left + 0.18f);
+                    voting ? 30f : 44f, voting ? 48f : 54f, TextAnchor.MiddleCenter, left, left + 0.18f);
                 UITheme.SetFont(score, UITheme.FontRole.Data);
                 ResultText(header, TeamNames[team] + " Label", TeamNames[team], 16, TeamColors[team],
-                    99f, 24f, TextAnchor.MiddleCenter, left, left + 0.18f);
+                    voting ? 82f : 99f, 24f, TextAnchor.MiddleCenter, left, left + 0.18f);
             }
         }
         string localOutcome = IsTeamMode ? title : subtitle;
-        ResultText(header, "Local Outcome", localOutcome, 24, UITheme.TextColor, 106f, 32f, TextAnchor.MiddleCenter);
+        ResultText(header, "Local Outcome", localOutcome, 22, color, voting ? 84f : 106f, voting ? 28f : 32f, TextAnchor.MiddleCenter);
+        if (voting)
+        {
+            Image rail = UITheme.NewImage("Outcome Accent", header, color, 2f);
+            UITheme.Place(rail.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(4f,80f));
+        }
         CanvasGroup outcomeReveal = outcome.gameObject.AddComponent<CanvasGroup>();
         outcomeReveal.alpha = 0f;
         StartCoroutine(RevealOutcome(outcomeReveal));
@@ -72,7 +82,7 @@ public partial class Manager
         if (local != null)
             foreach (PlayerInfo player in sorted)
                 if (player.kills > local.kills) place++;
-        RectTransform performance = ResultsPanel("Personal Performance", 0f, 166f, 1440f, 142f);
+        RectTransform performance = ResultsPanel("Personal Performance", 0f, voting ? 200f : 166f, 1440f, voting ? 112f : 142f);
         if (IsCoop) BuildCoopDebrief(performance, sorted, local, me);
         else
         {
@@ -82,27 +92,26 @@ public partial class Manager
             AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
             AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
             AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");
-            ResultText(performance, "Tracked Statistics", SummaryText(), 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
+            string summary = SummaryText();
+            ResultText(performance, "Tracked Statistics", string.IsNullOrEmpty(summary) ? "YOUR MATCH PERFORMANCE" : summary, 18, UITheme.MutedText, 80f, 28f, TextAnchor.MiddleCenter);
 
-            bool voting = VotingAvailable;
             if (voting)
             {
-                RectTransform tabs = ResultsPanel("Result navigation",0f,166f,1440f,48f);
-                performance.anchoredPosition = new Vector2(0f,-224f);
-                resultPerformancePage = performance;
-                resultVoteTab = ResultTab(tabs,"NEXT MAP",0f,.5f,()=>ShowResultPage(true));
-                resultReportTab = ResultTab(tabs,"MATCH SCOREBOARD",.5f,1f,()=>ShowResultPage(false));
-                resultVotePage = ResultsPanel("Map Voting",0f,224f,1440f,430f);
-                resultReportPage = ResultsPanel("Scoreboard",0f,382f,1440f,272f);
-                BuildResultsBoard(resultReportPage,sorted,me);
+                RectTransform tabs = ResultsPanel("Result navigation", 0f, 132f, 1440f, 56f);
+                resultVoteTab = ResultTab(tabs, "01  NEXT MAP", 0f, .5f, () => ShowResultPage(true));
+                resultReportTab = ResultTab(tabs, "02  MATCH SCOREBOARD", .5f, 1f, () => ShowResultPage(false));
+                // Both pages occupy exactly the same space. Personal performance stays visible.
+                resultVotePage = ResultsPanel("Map Voting", 0f, 324f, 1440f, 350f);
+                resultReportPage = ResultsPanel("Scoreboard", 0f, 324f, 1440f, 350f);
+                BuildResultsBoard(resultReportPage, sorted, me);
                 BuildVotePanel(resultVotePage);
                 ShowResultPage(true);
             }
             else BuildResultsBoard(ResultsPanel("Scoreboard",0f,324f,1440f,330f),sorted,me);
         }
 
-        BuildXpPanel(ResultsPanel("XP", 0f, 670f, 800f, 114f), ResultsPanel("Rewards", 816f, 670f, 624f, 114f));
-        RectTransform footer = ResultsPanel("Next Match", 0f, 800f, 1440f, 64f);
+        BuildXpPanel(ResultsPanel("XP", 0f, voting ? 686f : 670f, 800f, 114f), ResultsPanel("Rewards", 816f, voting ? 686f : 670f, 624f, 114f));
+        RectTransform footer = ResultsPanel("Next Match", 0f, voting ? 812f : 800f, 1440f, 64f);
         Text countdown = ResultText(footer, "Countdown", "", 28, UITheme.TextColor, 4f, 42f, right:.49f);
         UITheme.SetFont(countdown, UITheme.FontRole.Data);
         Image track = UITheme.NewImage("Countdown Track", footer, UITheme.Track, 3f);
@@ -114,12 +123,12 @@ public partial class Manager
             Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, () => ConfirmEndLobby(footer));
             UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
             end.GetComponentInChildren<Text>().color = UITheme.DangerText;
-            MenuNavigation.Focus(end);
+            MenuNavigation.Focus(voting ? resultVoteTab : end);
         }
         else
         {
             Button leave = ResultsAction(footer, "LEAVE MATCH", 1180f, 236f, NetworkSession.Leave);
-            MenuNavigation.Focus(leave);
+            MenuNavigation.Focus(voting ? resultVoteTab : leave);
         }
         ResizeResults();
         CloseVoteControls();
@@ -284,28 +293,25 @@ public partial class Manager
 
     private Button ResultTab(RectTransform parent,string label,float left,float right,UnityEngine.Events.UnityAction action)
     {
-        Image plate = UITheme.NewImage(label,parent,UITheme.Surface,UITheme.ControlRadius);
-        UITheme.Row(plate.rectTransform,4f,40f,left,right);
-        plate.rectTransform.offsetMin += new Vector2(4f,0f);
-        plate.rectTransform.offsetMax -= new Vector2(4f,0f);
-        Button button = plate.gameObject.AddComponent<Button>();
-        button.targetGraphic = plate;
-        UITheme.StyleButtonBackground(button,UITheme.ButtonStyle.Secondary);
-        Text text = UITheme.NewText("Label",plate.transform,22,UITheme.TextColor,TextAnchor.MiddleCenter);
-        UITheme.Stretch(text.rectTransform);
-        text.text = label; text.raycastTarget = false;
-        button.onClick.AddListener(action);
+        // NewImage intentionally disables raycasts. Use the shared real button, not a
+        // decorative image, so pointer, touch and controller can all switch pages.
+        Button button = UITheme.NewButton(parent, label, UITheme.ButtonStyle.Secondary, action, UITheme.MenuHeadingSize, 48f);
+        RectTransform rect = (RectTransform)button.transform;
+        UITheme.Row(rect, 4f, 48f, left, right);
+        rect.offsetMin += new Vector2(4f, 0f);
+        rect.offsetMax -= new Vector2(4f, 0f);
+        button.targetGraphic.raycastTarget = true;
         return button;
     }
 
     private void ShowResultPage(bool vote)
     {
+        if (resultVotePage == null || resultReportPage == null) return;
         resultShowingVote = vote;
         resultVotePage.gameObject.SetActive(vote);
         resultReportPage.gameObject.SetActive(!vote);
-        resultPerformancePage.gameObject.SetActive(!vote);
-        UITheme.SetSelected(resultVoteTab,vote);
-        UITheme.SetSelected(resultReportTab,!vote);
+        UITheme.StyleButton(resultVoteTab, vote ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
+        UITheme.StyleButton(resultReportTab, vote ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
         if (vote) RefreshVotes();
         if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(vote ? resultVoteTab : resultReportTab);
     }
@@ -315,19 +321,26 @@ public partial class Manager
         Rect view = ((RectTransform)resultsRoot.parent).rect;
         bool compact = resultVotePage != null && view.width < view.height * 1.15f;
         float width = compact ? 960f : 1440f;
-        float height = compact ? 1160f : 864f;
+        float height = resultVotePage == null ? 864f : compact ? 1210f : 876f;
         if (resultVotePage != null && compactResultLayout != compact)
         {
             compactResultLayout = compact;
             resultsRoot.sizeDelta = new Vector2(width,height);
-            MovePanel("Outcome",0f,0f,width,150f);
-            MovePanel("Result navigation",0f,166f,width,48f);
-            MovePanel("Personal Performance",0f,224f,width,142f);
-            MovePanel("Map Voting",0f,224f,width,compact ? 600f : 430f);
-            MovePanel("Scoreboard",0f,382f,width,compact ? 442f : 272f);
-            MovePanel("XP",0f,compact ? 840f : 670f,compact ? width : 800f,114f);
-            MovePanel("Rewards",compact ? 0f : 816f,compact ? 970f : 670f,compact ? width : 624f,114f);
-            MovePanel("Next Match",0f,compact ? 1096f : 800f,width,64f);
+            MovePanel("Outcome", 0f, 0f, width, 120f);
+            MovePanel("Result navigation", 0f, 132f, width, 56f);
+            MovePanel("Personal Performance", 0f, 200f, width, 112f);
+            MovePanel("Map Voting", 0f, 324f, width, compact ? 558f : 350f);
+            MovePanel("Scoreboard", 0f, 324f, width, compact ? 558f : 350f);
+            MovePanel("XP", 0f, compact ? 894f : 686f, compact ? width : 800f, 114f);
+            MovePanel("Rewards", compact ? 0f : 816f, compact ? 1020f : 686f, compact ? width : 624f, 114f);
+            MovePanel("Next Match", 0f, compact ? 1146f : 812f, width, 64f);
+            resultVoteTab.transform.parent.SetAsLastSibling(); // navigation stays above the page siblings
+            if (resultsRoot.Find("Rewards") is RectTransform rewards)
+            {
+                float rewardWidth = compact ? width : 624f;
+                MoveAction(rewards.Find("EQUIP"), rewardWidth - 229f);
+                MoveAction(rewards.Find("NEXT"), rewardWidth - 117f);
+            }
             // Keep the footer fully inside its frame, including the host confirmation.
             RectTransform footer = resultsRoot.Find("Next Match") as RectTransform;
             if (footer != null)
@@ -352,7 +365,7 @@ public partial class Manager
             LayoutVoteCards(compact);
             if (resultBoardViewport != null)
             {
-                float viewportHeight = (compact ? 442f : 272f)-98f;
+                float viewportHeight = (compact ? 558f : 350f) - 98f;
                 float y = resultBoardContent.anchoredPosition.y;
                 UITheme.Row(resultBoardViewport,82f,viewportHeight);
                 UITheme.Row(resultBoardContent,0f,Mathf.Max(viewportHeight,resultBoardRows*ScoreboardRowHeight));
@@ -406,13 +419,13 @@ public partial class Manager
     private static void AddResultMetric(RectTransform parent, int index, string label, string value, Color? valueColor = null)
     {
         float left = index * 0.25f;
-        ResultText(parent, label, label, 18, UITheme.MutedText, 12f, 25f, TextAnchor.MiddleCenter, left, left + 0.25f);
-        UITheme.SetFont(ResultText(parent, label + " Value", value, 41, valueColor ?? (index == 3 ? UITheme.Capshot : UITheme.TextColor),
-            40f, 55f, TextAnchor.MiddleCenter, left, left + 0.25f), UITheme.FontRole.Data);
+        ResultText(parent, label, label, 16, UITheme.MutedText, 6f, 23f, TextAnchor.MiddleCenter, left, left + 0.25f);
+        UITheme.SetFont(ResultText(parent, label + " Value", value, 36, valueColor ?? (index == 3 ? UITheme.Capshot : UITheme.TextColor),
+            28f, 48f, TextAnchor.MiddleCenter, left, left + 0.25f), UITheme.FontRole.Data);
         if (index > 0)
         {
             Image divider = UITheme.NewImage("Metric Divider", parent, UITheme.Hairline, 0f);
-            UITheme.Place(divider.rectTransform, new Vector2(left, 1f), new Vector2(0f, -16f), new Vector2(1f, 72f));
+            UITheme.Place(divider.rectTransform, new Vector2(left, 1f), new Vector2(0f, -12f), new Vector2(1f, 60f));
         }
     }
 
@@ -507,7 +520,7 @@ public partial class Manager
             levelUpStar = star.gameObject;
             levelUpStar.SetActive(false);
         }
-        Text progress = ResultText(panel, "Remaining XP", "", 20, UITheme.MutedText, 56f, 24f, TextAnchor.MiddleRight, 0.4f, 1f);
+        Text progress = ResultText(panel, "Remaining XP", "", 18, UITheme.MutedText, 68f, 42f, TextAnchor.MiddleRight, 0.36f, 1f);
         Image track = UITheme.NewImage("XP Track", panel, UITheme.Track, 4f);
         UITheme.Row(track.rectTransform, 49f, 8f, 0.025f, 0.975f);
         RectTransform fill = UITheme.NewImage("XP Fill", track.transform, UITheme.AccentText, 4f).rectTransform;
@@ -517,7 +530,7 @@ public partial class Manager
         {
             if (rewardRoutine != null) StopCoroutine(rewardRoutine);
             finishRewards?.Invoke();
-        }, 87f);
+        }, 68f);
         int finalLevel = Launcher.myProfile.level;
         var unlocks = new List<(bool Hat, int Id, int Level)>();
         foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))
@@ -527,7 +540,7 @@ public partial class Manager
                 unlocks.Add((false, face, Faces.UnlockLevel(face)));
         unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
-        Text rewardName = ResultText(rewards, "Reward", "", 22, UITheme.TextColor, 47f, 32f, left: 0.20f, right: 0.67f);
+        Text rewardName = ResultText(rewards, "Reward", "", 22, UITheme.TextColor, 52f, 48f, left: 0.20f, right: 0.63f);
         RawImage image = new GameObject("Cosmetic Preview", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         image.transform.SetParent(rewards, false);
         UITheme.Place(image.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -36f), new Vector2(112f, 70f));
@@ -536,7 +549,7 @@ public partial class Manager
 
         int rewardIndex = 0, total = unlocks.Count;
         Button equip = null;
-        Button next = ResultsAction(rewards, "NEXT", 507f, 101f, null, 72f);
+        Button next = ResultsAction(rewards, "NEXT", 507f, 101f, null, 64f);
         next.onClick.AddListener(() =>
         {
             rewardIndex = (rewardIndex + 1) % total;
@@ -551,7 +564,7 @@ public partial class Manager
             if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
             else GameSettings.Face = unlocked.Id;
             UpdateEquipButton();
-        }, 72f);
+        }, 64f);
         UITheme.StyleButtonBackground(equip, UITheme.ButtonStyle.Primary);
         equip.GetComponentInChildren<Text>().color = UITheme.AccentInk;
         equip.gameObject.SetActive(false);
@@ -614,6 +627,7 @@ public partial class Manager
         Text caption = ResultText(face.transform, "Label", label, 19, UITheme.TextColor, 0f, 42f, TextAnchor.MiddleCenter);
         caption.rectTransform.offsetMin = new Vector2(4f, caption.rectTransform.offsetMin.y);
         caption.rectTransform.offsetMax = new Vector2(-4f, caption.rectTransform.offsetMax.y);
+        button.gameObject.AddComponent<MenuSoundHook>();
         if (action != null) button.onClick.AddListener(action);
         return button;
     }

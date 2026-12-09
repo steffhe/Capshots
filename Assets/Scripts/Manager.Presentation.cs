@@ -555,8 +555,10 @@ public partial class Manager
             bool acceptingVotes = VoteIsOpen;
             if (acceptingVotes != votesOpen)
             {
-                foreach (VoteButton vote in voteButtons) vote.button.interactable = acceptingVotes;
-                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
+                SetVoteControls(acceptingVotes, !acceptingVotes && ResultsDeadline.ExpiredOrNotRunning(Runner));
+                // Do not steal focus from the scoreboard or rewards when the vote opens.
+                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0 && MenuNavigation.Current == null)
+                    MenuNavigation.Focus(resultVoteTab);
                 votesOpen = acceptingVotes;
             }
             remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;

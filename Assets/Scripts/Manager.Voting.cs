@@ -41,11 +41,13 @@ public partial class Manager
     // This player's vote, and the buttons showing the choices
     private int myVote = -1;
     private readonly List<VoteButton> voteButtons = new List<VoteButton>();
+    private Text voteInstruction;
+    private bool voteAccepting;
 
     private class VoteButton
     {
         public Button button;
-        public Text count;
+        public Text count, state;
         public GameObject selected;
         public RectTransform fill, art, track, name, status;
         public int option;
@@ -182,8 +184,9 @@ public partial class Manager
     {
         voteButtons.Clear();
         myVote = -1;
-        ResultText(panel, "Heading", "CHOOSE THE NEXT BATTLEFIELD", 24, UITheme.AccentText, 4f, 32f);
-        ResultText(panel, "Hint", "SELECT A MAP  ·  YOU CAN CHANGE YOUR VOTE", 18, UITheme.MutedText, 4f, 32f, TextAnchor.MiddleRight, .48f, 1f);
+        UITheme.SetFont(ResultText(panel, "Heading", "CHOOSE THE NEXT MAP", 28, UITheme.TextColor, 6f, 44f, right: .51f), UITheme.FontRole.Display);
+        voteInstruction = ResultText(panel, "Hint", "VOTING OPENS SHORTLY", 18, UITheme.MutedText, 6f, 44f, TextAnchor.MiddleRight, .51f, 1f);
+        voteAccepting = false;
 
         MapData[] maps = Launcher.Maps;
         int currentMap = CurrentMapIndex();
@@ -198,10 +201,11 @@ public partial class Manager
             background.raycastTarget = true;
             float slot = .976f/Mathf.Max(1,options);
             float left = .012f + voteButtons.Count*slot;
-            UITheme.Row(background.rectTransform,44f,372f,left,left+slot-.012f);
+            UITheme.Row(background.rectTransform, 58f, 278f, left, left + slot - .012f);
             Button button = background.gameObject.AddComponent<Button>();
             button.targetGraphic = background;
             UITheme.StyleButtonBackground(button, UITheme.ButtonStyle.Secondary);
+            button.gameObject.AddComponent<MenuSoundHook>();
             int index = option;
             button.onClick.AddListener(() => Vote(index));
 
@@ -214,7 +218,7 @@ public partial class Manager
                 art.sprite = thumbnail;
                 art.type = Image.Type.Simple;
                 art.preserveAspect = true;
-                UITheme.Row(art.rectTransform,10f,250f,.025f,.975f);
+                UITheme.Row(art.rectTransform, 8f, 146f, .025f, .975f);
                 art.raycastTarget = false;
                 artRect = art.rectTransform;
             }
@@ -223,16 +227,19 @@ public partial class Manager
                 Image placeholder = UITheme.NewImage("Map Thumbnail",background.transform,UITheme.Panel,UITheme.ControlRadius);
                 placeholder.raycastTarget = false;
                 artRect = placeholder.rectTransform;
-                UITheme.Row(artRect,10f,250f,.025f,.975f);
+                UITheme.Row(artRect, 8f, 146f, .025f, .975f);
                 Text missing = UITheme.NewText("Preview unavailable",artRect,20,UITheme.MutedText,TextAnchor.MiddleCenter);
                 UITheme.Stretch(missing.rectTransform); missing.text = "MAP PREVIEW UNAVAILABLE"; missing.raycastTarget = false;
             }
             string name = TextRules.Escape(data.name);
-            Text mapName = ResultText(background.transform,"Map Name",name,34,UITheme.TextColor,264f,42f,right:.78f);
-            Text mapStatus = ResultText(background.transform,"Status",map == currentMap ? "PLAY AGAIN" : "NEW MAP",18,UITheme.MutedText,264f,42f,TextAnchor.MiddleRight,.58f,1f);
-            Text count = ResultText(background.transform,"Votes","",23,UITheme.AccentText,311f,32f);
-            Image track = UITheme.NewImage("Vote Track",background.transform,UITheme.Track,3f);
-            UITheme.Row(track.rectTransform,351f,8f,.05f,.95f);
+            Text mapName = ResultText(background.transform, "Map Name", name, 30, UITheme.TextColor, 158f, 42f);
+            UITheme.SetFont(mapName, UITheme.FontRole.Display);
+            Text mapStatus = ResultText(background.transform, "Status", map == currentMap ? "PLAY AGAIN" : "NEW MAP", 15, UITheme.MutedText, 200f, 24f);
+            Text state = ResultText(background.transform, "Vote State", "", 15, UITheme.AccentText, 200f, 24f, TextAnchor.MiddleRight, .42f, 1f);
+            Text count = ResultText(background.transform, "Votes", "", 24, UITheme.TextColor, 226f, 32f);
+            UITheme.SetFont(count, UITheme.FontRole.Data);
+            Image track = UITheme.NewImage("Vote Track", background.transform, UITheme.Track, 3f);
+            UITheme.Row(track.rectTransform, 262f, 8f, .05f, .95f);
             RectTransform fill = UITheme.NewImage("Vote Share",track.transform,UITheme.AccentText,3f).rectTransform;
             UITheme.Stretch(fill);
             fill.anchorMax = new Vector2(0f,1f);
@@ -242,7 +249,7 @@ public partial class Manager
             UITheme.Stretch(check.rectTransform);
             check.text = "✓";
             selected.gameObject.SetActive(false);
-            voteButtons.Add(new VoteButton { button = button, count = count, selected = selected.gameObject, option = option, fill = fill, art = artRect, track = track.rectTransform, name = mapName.rectTransform, status = mapStatus.rectTransform });
+            voteButtons.Add(new VoteButton { button = button, count = count, state = state, selected = selected.gameObject, option = option, fill = fill, art = artRect, track = track.rectTransform, name = mapName.rectTransform, status = mapStatus.rectTransform });
         }
         RefreshVotes();
     }
@@ -257,24 +264,26 @@ public partial class Manager
             float slot = .976f/Mathf.Max(1,n);
             if (compact)
             {
-                UITheme.Row(card,44f+i*181f,172f,.012f,.988f);
-                UITheme.Row(vote.art,7f,158f,.015f,.345f);
-                RowText(vote.name,14f,48f,.36f,.99f);
-                RowText(vote.status,64f,32f,.36f,.99f);
-                RowText(vote.count.rectTransform,101f,34f,.36f,.99f);
-                UITheme.Row(vote.track,147f,8f,.38f,.96f);
+                UITheme.Row(card, 58f + i * 166f, 158f, .012f, .988f);
+                UITheme.Row(vote.art, 7f, 144f, .015f, .345f);
+                RowText(vote.name, 8f, 44f, .36f, .99f);
+                RowText(vote.status, 53f, 27f, .36f, .66f);
+                RowText(vote.state.rectTransform, 53f, 27f, .66f, .99f);
+                RowText(vote.count.rectTransform, 85f, 38f, .36f, .99f);
+                UITheme.Row(vote.track, 135f, 8f, .38f, .96f);
             }
             else
             {
                 float left = .012f+i*slot;
-                UITheme.Row(card,44f,372f,left,left+slot-.012f);
-                UITheme.Row(vote.art,10f,250f,.025f,.975f);
-                RowText(vote.name,264f,42f,0f,.78f);
-                RowText(vote.status,264f,42f,.58f,1f);
-                RowText(vote.count.rectTransform,311f,32f,0f,1f);
-                UITheme.Row(vote.track,351f,8f,.05f,.95f);
+                UITheme.Row(card, 58f, 278f, left, left + slot - .012f);
+                UITheme.Row(vote.art, 8f, 146f, .025f, .975f);
+                RowText(vote.name, 158f, 42f, 0f, 1f);
+                RowText(vote.status, 200f, 24f, 0f, .48f);
+                RowText(vote.state.rectTransform, 200f, 24f, .48f, 1f);
+                RowText(vote.count.rectTransform, 226f, 32f, 0f, 1f);
+                UITheme.Row(vote.track, 262f, 8f, .05f, .95f);
             }
-            vote.status.GetComponent<Text>().alignment = compact ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+            vote.status.GetComponent<Text>().alignment = TextAnchor.MiddleLeft;
         }
 
         void RowText(RectTransform rect,float top,float height,float left,float right)
@@ -293,10 +302,19 @@ public partial class Manager
         RefreshVotes();
     }
 
-    private void CloseVoteControls()
+    private void SetVoteControls(bool accepting, bool closed = false)
     {
-        foreach (VoteButton vote in voteButtons) vote.button.interactable = false;
+        voteAccepting = accepting;
+        foreach (VoteButton vote in voteButtons) vote.button.interactable = accepting;
+        if (closed && voteInstruction != null)
+        {
+            voteInstruction.text = "VOTING CLOSED";
+            voteInstruction.color = UITheme.MutedText;
+        }
+        else RefreshVotes();
     }
+
+    private void CloseVoteControls() => SetVoteControls(false, ResultsDeadline.ExpiredOrNotRunning(Runner) || closingResults);
 
     private void RefreshVotes()
     {
@@ -310,13 +328,27 @@ public partial class Manager
             if (count == highest) leaders++;
         }
 
+        if (voteInstruction != null)
+        {
+            voteInstruction.text = voteAccepting
+                ? (myVote >= 0 ? $"VOTE CAST  ·  {total} TOTAL  ·  CHANGE ANY TIME" : $"SELECT A MAP  ·  {total} VOTES CAST")
+                : ResultsDeadline.ExpiredOrNotRunning(Runner) || closingResults ? "VOTING CLOSED" : "VOTING OPENS SHORTLY";
+            voteInstruction.color = voteAccepting && myVote >= 0 ? UITheme.Success : UITheme.MutedText;
+        }
         foreach (VoteButton vote in voteButtons)
         {
             int count = VoteCounts[vote.option];
             bool selected = vote.option == myVote;
-            string leading = count > 0 && count == highest ? (leaders == 1 ? "  ·  LEADING" : "  ·  TIED LEAD") : "";
-            vote.count.text = (count == 1 ? "1 VOTE" : $"{count} VOTES") + leading + (selected ? "  ·  YOUR VOTE" : "");
-            if (vote.fill != null) vote.fill.anchorMax = new Vector2(total > 0 ? count/(float)total : 0f,1f);
+            bool leading = count > 0 && count == highest;
+            vote.state.text = selected ? "YOUR VOTE" : leading ? (leaders == 1 ? "LEADING" : "TIED LEAD") : "";
+            vote.state.color = selected ? UITheme.AccentText : UITheme.Success;
+            int share = total > 0 ? Mathf.RoundToInt(100f * count / total) : 0;
+            vote.count.text = (count == 1 ? "1 VOTE" : $"{count} VOTES") + $"  ·  {share}%";
+            if (vote.fill != null)
+            {
+                vote.fill.anchorMax = new Vector2(total > 0 ? count / (float)total : 0f, 1f);
+                vote.fill.GetComponent<Image>().color = selected ? UITheme.AccentText : leading ? UITheme.Success : UITheme.MutedText;
+            }
             ColorBlock colors = vote.button.colors;
             colors.normalColor = colors.selectedColor = selected ? UITheme.SurfaceHover : UITheme.Surface;
             vote.button.colors = colors;
