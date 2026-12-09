@@ -12,6 +12,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     private MenuDialog dialog;
     private static bool lastHatsTab=true;
     private bool hatsTab = true;
+    private bool docked;
     private LobbyShowcase showcase;
     private int page, selected;
     private int[] hats, faces;
@@ -36,7 +37,11 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     {
         room = source; dialog = modal;
         showcase=room.GetComponent<LobbyShowcase>();
-        if(showcase!=null)
+        if(showcase!=null && showcase.CanDockCosmetics)
+        {
+            docked=true;modal.DockLeftForPreview();showcase.BeginCosmeticPreview(null,true);
+        }
+        else if(showcase!=null)
         {
             var frame=UITheme.NewRect("Live cosmetic preview",modal.Content);
             UITheme.Size(frame,220f);
@@ -183,7 +188,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
 
     private void Update()
     {
-        if (room == null || !room.CanEditPersonal)
+        if (room == null || !room.CanEditPersonal || (docked && (Screen.width<Screen.height*1.3f || showcase==null)))
             if (dialog != null) dialog.Close();
     }
 }
