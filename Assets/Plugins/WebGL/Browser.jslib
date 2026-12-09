@@ -9,6 +9,7 @@ mergeInto(LibraryManager.library, {
     try { localStorage.setItem("capshots.canvasQuality", String(value)); } catch (e) {}
   },
   IsBrowserVisible: function () { return document.hidden ? 0 : 1; },
+  GetBrowserWasmHeapMiB: function () { return typeof HEAPU8 !== "undefined" ? Math.round(HEAPU8.length / 1048576) : 0; },
 
   // On-demand local diagnostics only; no telemetry or network requests.
   GetBrowserDiagnosticInfo: function () {
@@ -18,6 +19,7 @@ mergeInto(LibraryManager.library, {
     var perf = window.CapshotsPerformance;
     if (perf) info += " | observed refresh " + (perf.refreshHz || "unknown") + " Hz | canvas mode " + perf.appliedCanvasPreference;
     info += " | build optimization " + (window.CapshotsBuildOptimization || "unknown");
+    if (navigator.hardwareConcurrency) info += " | browser logical processors " + navigator.hardwareConcurrency;
     if (navigator.deviceMemory) info += " | approximate device RAM " + navigator.deviceMemory + " GB";
     if (typeof HEAPU8 !== "undefined") info += " | WASM heap " + Math.round(HEAPU8.length / 1048576) + " MiB";
     try {
