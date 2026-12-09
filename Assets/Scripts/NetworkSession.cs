@@ -663,10 +663,10 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             LoadingScreen.SetMatch(runner);
             return;
         }
-        if (SceneManager.GetActiveScene().buildIndex != MenuScene || !LoadingScreen.Visible) return;
-        bool waiting=LobbyRules.IsDedicated(LobbyFlags(runner))&&LobbyRules.NeedsReadyUp(LobbyFlags(runner));
-        if(!waiting) LoadingScreen.SetMatch(runner);
-        LoadingScreen.SetStatus(waiting?"JOINING LOBBY":"LOADING MAP");
+        if (SceneManager.GetActiveScene().buildIndex != MenuScene) return;
+        bool waiting=ExpectsMenuParty(runner) || (LobbyRules.IsDedicated(LobbyFlags(runner))&&LobbyRules.NeedsReadyUp(LobbyFlags(runner)));
+        if (!waiting) Launcher.PreparePartyMapLoading(runner);
+        else if (LoadingScreen.Visible) LoadingScreen.SetStatus("JOINING LOBBY");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
