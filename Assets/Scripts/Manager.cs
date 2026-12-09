@@ -682,6 +682,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (Heartbeat.ExpiredOrNotRunning(Runner))
         {
             Heartbeat = TickTimer.CreateFromSeconds(Runner, 1f);
+            FlushAwardShots();
             if (!InRange) TimerStep();
             UpdatePings();
             CheckIdle();
@@ -743,6 +744,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     lastKillers.Clear();
                     firstBloodTaken = false;
                     assistDamage.Clear();
+                    pendingAwardShots.Clear();
                     departedPlayers.Clear();
                     RPC_DepartedGone(0);
                     ResetDomination();
