@@ -271,7 +271,9 @@ public class CapPickup : MonoBehaviour
     {
         elapsed = Mathf.Max(0f, elapsed);
         float origin = replayStationary ? landsAt : launchedAt;
+        if (beam != null) beam.enabled = false;
         SampleVisual(origin + elapsed, audio, true);
+        if (beam != null) beam.Sample(elapsed);
     }
 
     internal void ReplayCollect(float elapsed, bool denied, bool audio)
