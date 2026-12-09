@@ -78,13 +78,13 @@ public class RoomInviteDialog : MonoBehaviour
             bool unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(NetworkSession.Runner));
             Text policy = UITheme.NewLabel(dialog.Content, PolicyText(unlisted), 16, UITheme.MutedText, TextAnchor.MiddleCenter, 36f);
             Button toggle = null;
-            toggle = UITheme.NewButton(dialog.Content, unlisted ? "MAKE PUBLIC" : "MAKE UNLISTED", UITheme.ButtonStyle.Secondary, () =>
+            toggle = UITheme.NewButton(dialog.Content, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE", UITheme.ButtonStyle.Secondary, () =>
             {
                 bool next = !unlisted;
                 if (!NetworkSession.SetLobbyUnlisted(next)) return;
                 unlisted = next;
                 policy.text = PolicyText(unlisted);
-                SetLabel(toggle, unlisted ? "MAKE PUBLIC" : "MAKE UNLISTED");
+                SetLabel(toggle, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE");
             }, 18, 48f);
         }
     }
@@ -118,7 +118,7 @@ public class RoomInviteDialog : MonoBehaviour
     }
 
     private static string PolicyText(bool unlisted) => unlisted
-        ? "UNLISTED  /  ANYONE WITH THE CODE OR LINK CAN JOIN"
+        ? "PRIVATE  /  ANYONE WITH THE CODE OR LINK CAN JOIN"
         : "PUBLIC  /  VISIBLE IN THE ROOM BROWSER AND QUICK PLAY";
 
     private static void SetLabel(Button button, string value)
