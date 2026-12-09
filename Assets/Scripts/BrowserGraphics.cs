@@ -33,14 +33,22 @@ public class BrowserGraphics : MonoBehaviour
     private float ceiling = 1f;
     private float budget = 1f / 60f;
     private bool adaptive = true;
+    private int width, height, refreshHz, limitApplied = -2, shadowApplied = -1;
+    private float nextRefreshPoll;
+    private bool suspended, overridesHooked;
+    private Volume reducedBloom;
+    private VolumeProfile reducedBloomProfile;
+    public static int EffectiveGoal { get; private set; } = 60;
+    public static int RefreshEstimate => instance != null ? instance.refreshHz : 0;
     // Restore authored camera settings after each render context: newly created viewmodel,
     // death and replay cameras copy these values, so never leave a disabled value on the source.
     private readonly List<UniversalAdditionalCameraData> suppressedPost = new List<UniversalAdditionalCameraData>(8);
+    private readonly List<(UniversalAdditionalCameraData data, AntialiasingMode mode)> suppressedAA = new List<(UniversalAdditionalCameraData, AntialiasingMode)>(8);
     private int renderDepth;
     private float elapsed;
     private int frames;
     private bool skipWindow;
-    private int goodWindows;
+    private int goodWindows, slowWindows;
 
     // After lowering the resolution: whether the next measurement should show it helped
     private bool checkDrop;
@@ -65,8 +73,7 @@ public class BrowserGraphics : MonoBehaviour
         SceneManager.sceneLoaded += OnSceneLoaded;
         Application.focusChanged += OnFocusChanged;
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
-        RenderPipelineManager.beginContextRendering += OnBeginContext;
-        RenderPipelineManager.endContextRendering += OnEndContext;
+
     }
 
     private void OnDisable()
@@ -74,54 +81,135 @@ public class BrowserGraphics : MonoBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
         Application.focusChanged -= OnFocusChanged;
         RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
-        RenderPipelineManager.beginContextRendering -= OnBeginContext;
-        RenderPipelineManager.endContextRendering -= OnEndContext;
-        RestorePost();
-        renderDepth = 0;
+        SetOverrideHooks(false);
+        if (reducedBloom != null) reducedBloom.enabled = false;
     }
 
     private void Update()
     {
-        int quality = QualitySettings.GetQualityLevel();
-        if (QualitySettings.renderPipeline is UniversalRenderPipelineAsset asset && (asset != lightened || quality != lastQuality))
+        float now = Time.unscaledTime;
+        bool viewportChanged = width != Screen.width || height != Screen.height;
+        if (viewportChanged)
         {
-            Lighten(asset);
-            lightened = asset;
-            lastQuality = quality;
-            settingsRevision = -1;
-        }
-        if (settingsRevision != GameSettings.BrowserVideoRevision)
-        {
-            settingsRevision = GameSettings.BrowserVideoRevision;
-            ceiling = GameSettings.BrowserScale * 0.01f;
-            int limit = GameSettings.BrowserFrameLimit;
-            // Unity Web's native (-1) uses browser pacing; explicit limits are best effort.
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = limit;
-            budget = 1f / (limit > 0 ? Mathf.Min(limit, GameSettings.BrowserTarget) : GameSettings.BrowserTarget);
-            adaptive = GameSettings.BrowserAdaptive;
+            width = Screen.width;
+            height = Screen.height;
             ResetMeasurements();
-            SetScale(ceiling);
         }
-        if (adaptive && Application.isFocused && !GamePrewarmer.MapWarmupPending) Adapt();
-        else { elapsed = 0f; frames = 0; checkDrop = false; goodWindows = 0; }
+        if (now >= nextRefreshPoll)
+        {
+            nextRefreshPoll = now + 2f;
+            refreshHz = Browser.RefreshEstimate;
+        }
+
+        int quality = QualitySettings.GetQualityLevel();
+        bool pipelineChanged = QualitySettings.renderPipeline is UniversalRenderPipelineAsset current && (current != lightened || quality != lastQuality);
+        if (pipelineChanged)
+        {
+            lightened = (UniversalRenderPipelineAsset)QualitySettings.renderPipeline;
+            lastQuality = quality;
+            shadowApplied = -1;
+            limitApplied = -2;
+        }
+
+        if (settingsRevision != GameSettings.BrowserVideoRevision || pipelineChanged)
+        {
+            bool first = settingsRevision < 0;
+            settingsRevision = GameSettings.BrowserVideoRevision;
+            float oldCeiling = ceiling;
+            bool oldAdaptive = adaptive;
+            ceiling = GameSettings.BrowserScale * 0.01f;
+            adaptive = GameSettings.BrowserAdaptive;
+            if (first || !adaptive || !oldAdaptive || ceiling < RenderScale)
+                SetScale(ceiling);
+            else if (pipelineChanged && lightened != null)
+                lightened.renderScale = RenderScale;
+            if (first || oldCeiling != ceiling || oldAdaptive != adaptive || pipelineChanged) ResetMeasurements();
+
+            int shadow = GameSettings.BrowserShadows;
+            if (lightened != null && shadow != shadowApplied)
+            {
+                Lighten(lightened, shadow);
+                shadowApplied = shadow;
+                ResetMeasurements();
+            }
+            int limit = GameSettings.BrowserFrameLimit;
+            if (limit != limitApplied)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = limit;
+                limitApplied = limit;
+                ResetMeasurements();
+            }
+            SetReducedBloom(GameSettings.BrowserPostMode == 1);
+            SetOverrideHooks(!GameSettings.BrowserPostProcessing || !GameSettings.BrowserFxaa);
+            // A changed effect budget may make the GPU faster. Re-probe without losing the learned scale.
+            ResetMeasurements();
+        }
+        int goal = FrameTimeStats.EffectiveRefreshGoal(GameSettings.BrowserTarget, refreshHz, GameSettings.BrowserFrameLimit);
+        if (goal != EffectiveGoal)
+        {
+            EffectiveGoal = goal;
+            budget = 1f / goal;
+            ResetMeasurements();
+        }
+
+        bool shouldSuspend = !adaptive || !Application.isFocused || GamePrewarmer.MapWarmupPending || Pause.paused;
+        if (shouldSuspend != suspended) { suspended = shouldSuspend; ResetMeasurements(); }
+        if (!suspended) Adapt();
     }
 
     #region Lighter settings
 
-    private static void Lighten(UniversalRenderPipelineAsset asset)
+    private static void Lighten(UniversalRenderPipelineAsset asset, int quality)
     {
-        int quality = QualitySettings.GetQualityLevel();
-        asset.shadowDistance = Mathf.Min(asset.shadowDistance, quality == 0 ? 20f : quality == 1 ? 30f : 40f);
-        asset.shadowCascadeCount = quality >= 2 ? Mathf.Min(asset.shadowCascadeCount, 2) : 1;
-        asset.mainLightShadowmapResolution = Mathf.Min(asset.mainLightShadowmapResolution, quality == 0 ? 512 : quality == 1 ? 1024 : 2048);
+        asset.shadowDistance = quality == 0 ? 20f : quality == 1 ? 30f : 40f;
+        asset.shadowCascadeCount = quality >= 2 ? 2 : 1;
+        asset.mainLightShadowmapResolution = quality == 0 ? 512 : quality == 1 ? 1024 : 2048;
+    }
+
+    private void SetReducedBloom(bool enabled)
+    {
+        if (enabled && reducedBloom == null)
+        {
+            reducedBloom = gameObject.AddComponent<Volume>();
+            reducedBloom.isGlobal = true;
+            reducedBloom.priority = 100000f;
+            reducedBloomProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var bloom = reducedBloomProfile.Add<Bloom>(false);
+            bloom.intensity.Override(0f);
+            reducedBloom.sharedProfile = reducedBloomProfile;
+        }
+        if (reducedBloom != null) reducedBloom.enabled = enabled;
+    }
+
+    private void OnDestroy()
+    {
+        if (reducedBloomProfile != null) Destroy(reducedBloomProfile);
+        if (instance == this) instance = null;
+    }
+
+    private void SetOverrideHooks(bool enabled)
+    {
+        if (overridesHooked == enabled) return;
+        overridesHooked = enabled;
+        if (enabled)
+        {
+            RenderPipelineManager.beginContextRendering += OnBeginContext;
+            RenderPipelineManager.endContextRendering += OnEndContext;
+        }
+        else
+        {
+            RenderPipelineManager.beginContextRendering -= OnBeginContext;
+            RenderPipelineManager.endContextRendering -= OnEndContext;
+            RestorePost();
+            renderDepth = 0;
+        }
     }
 
     // Soft shadows are set on each light: make the scene's hard
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         ResetMeasurements();
-        SetScale(ceiling);
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             foreach (Light light in root.GetComponentsInChildren<Light>(true))
@@ -135,7 +223,6 @@ public class BrowserGraphics : MonoBehaviour
     private void OnBeginContext(ScriptableRenderContext context, List<Camera> cameras)
     {
         renderDepth++;
-        if (GameSettings.BrowserPostProcessing) return;
         for (int i = 0; i < cameras.Count; i++)
         {
             Camera camera = cameras[i];
@@ -151,9 +238,16 @@ public class BrowserGraphics : MonoBehaviour
 
     private void SuppressPost(UniversalAdditionalCameraData data)
     {
-        if (!data.renderPostProcessing) return;
-        suppressedPost.Add(data);
-        data.renderPostProcessing = false;
+        if (!GameSettings.BrowserPostProcessing && data.renderPostProcessing)
+        {
+            suppressedPost.Add(data);
+            data.renderPostProcessing = false;
+        }
+        if (!GameSettings.BrowserFxaa && data.antialiasing != AntialiasingMode.None)
+        {
+            suppressedAA.Add((data, data.antialiasing));
+            data.antialiasing = AntialiasingMode.None;
+        }
     }
 
     private void OnEndContext(ScriptableRenderContext context, List<Camera> cameras)
@@ -167,13 +261,16 @@ public class BrowserGraphics : MonoBehaviour
         foreach (var data in suppressedPost)
             if (data != null) data.renderPostProcessing = true;
         suppressedPost.Clear();
+        foreach (var entry in suppressedAA)
+            if (entry.data != null) entry.data.antialiasing = entry.mode;
+        suppressedAA.Clear();
     }
 
     // FXAA costs much less than SMAA. Done as each camera draws, so cameras made later count too
     // (the gun's camera, the death camera, the awards stage).
     private static void OnBeginCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (camera.TryGetComponent(out UniversalAdditionalCameraData data) && data.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing)
+        if (GameSettings.BrowserFxaa && camera.TryGetComponent(out UniversalAdditionalCameraData data) && data.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing)
         {
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
         }
@@ -188,7 +285,7 @@ public class BrowserGraphics : MonoBehaviour
     private void ResetMeasurements()
     {
         elapsed = 0f;
-        frames = goodWindows = 0;
+        frames = goodWindows = slowWindows = 0;
         checkDrop = false;
         skipWindow = true;
         noDropUntil = noRaiseUntil = 0f;
@@ -230,6 +327,8 @@ public class BrowserGraphics : MonoBehaviour
         if (frame > budget * 1.15f)
         {
             goodWindows = 0;
+            if (++slowWindows < 2) return;
+            slowWindows = 0;
             if (RenderScale <= MinScale + 0.001f || now < noDropUntil) return;
             // A raise that didn't hold: wait longer before the next one
             if (now - lastRaise < Window * 4f)
@@ -244,13 +343,14 @@ public class BrowserGraphics : MonoBehaviour
         }
         else if (frame < budget * 1.06f)
         {
+            slowWindows = 0;
             if (RenderScale >= ceiling - 0.001f || now < noRaiseUntil) return;
             if (++goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
             SetScale(RenderScale + Step);
         }
-        else goodWindows = 0;
+        else goodWindows = slowWindows = 0;
     }
 
     private void SetScale(float scale)

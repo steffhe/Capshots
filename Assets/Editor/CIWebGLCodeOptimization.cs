@@ -23,6 +23,7 @@ using UnityEngine;
 public class CIWebGLCodeOptimization : IPostprocessBuildWithReport
 {
     private const string Argument = "-webglCodeOptimization";
+    [Serializable] private class OptimizationStamp { public string mode; }
 
     public int callbackOrder => 0;
 
@@ -31,6 +32,10 @@ public class CIWebGLCodeOptimization : IPostprocessBuildWithReport
         if (report.summary.platform != BuildTarget.WebGL) return;
         PropertyInfo property = FindProperty();
         bool passed = Array.IndexOf(Environment.GetCommandLineArgs(), Argument) >= 0;
+        string mode = property?.GetValue(null)?.ToString() ?? "Unknown";
+        // The browser report identifies the actual optimization, including manual A/B artifacts.
+        System.IO.File.WriteAllText(System.IO.Path.Combine(report.summary.outputPath, "capshots-build.js"),
+            "window.CapshotsBuildOptimization = " + JsonUtility.ToJson(new OptimizationStamp { mode = mode }) + ".mode;");
         Debug.Log("CIWebGLCodeOptimization: WebGL build used Code Optimization " +
             (property != null
                 ? property.GetValue(null) + " (options: " + string.Join(", ", Enum.GetNames(property.PropertyType)) + ")"

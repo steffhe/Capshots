@@ -4,9 +4,20 @@ using System;
 // scratch buffer in place so there are no per-frame allocations.
 public static class FrameTimeStats
 {
-    public static void Summarize(float[] samples, int count, out float lowFps, out float p99)
+    public static int EffectiveRefreshGoal(int requested, int observed, int limit)
     {
-        lowFps = p99 = 0f;
+        int refresh = observed > 0 ? observed : 60;
+        int goal = requested > 0 ? Math.Min(requested, refresh) : refresh;
+        if (limit > 0) goal = Math.Min(goal, limit);
+        return Math.Max(1, goal);
+    }
+
+    public static void Summarize(float[] samples, int count, out float lowFps, out float p99)
+        => Summarize(samples, count, out lowFps, out p99, out _);
+
+    public static void Summarize(float[] samples, int count, out float lowFps, out float p99, out float lowPointOne)
+    {
+        lowFps = p99 = lowPointOne = 0f;
         if (samples == null || count <= 0) return;
         count = Math.Min(count, samples.Length);
         int valid = 0;
@@ -22,5 +33,9 @@ public static class FrameTimeStats
         for (int i = valid - tail; i < valid; i++) sum += samples[i];
         lowFps = (float)(1000d / (sum / tail));
         p99 = samples[Math.Max(0, (int)Math.Ceiling(valid * 0.99d) - 1)];
+        int tailPointOne = Math.Max(1, (int)Math.Ceiling(valid * 0.001d));
+        double sumPointOne = 0d;
+        for (int i = valid - tailPointOne; i < valid; i++) sumPointOne += samples[i];
+        lowPointOne = (float)(1000d / (sumPointOne / tailPointOne));
     }
 }

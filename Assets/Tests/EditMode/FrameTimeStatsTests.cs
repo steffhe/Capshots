@@ -2,6 +2,26 @@ using NUnit.Framework;
 
 public class FrameTimeStatsTests
 {
+    [TestCase(120, 60, -1, 60)]
+    [TestCase(0, 144, -1, 144)]
+    [TestCase(0, 144, 60, 60)]
+    [TestCase(120, 0, -1, 60)]
+    [TestCase(30, 144, -1, 30)]
+    public void EffectiveGoalRespectsObservedCadenceAndLimit(int requested, int observed, int limit, int expected)
+    {
+        Assert.AreEqual(expected, FrameTimeStats.EffectiveRefreshGoal(requested, observed, limit));
+    }
+
+    [Test]
+    public void PointOneLowUsesSlowestPointOnePercent()
+    {
+        float[] samples = new float[1000];
+        for (int i = 0; i < samples.Length; i++) samples[i] = 10f;
+        samples[0] = 100f;
+        FrameTimeStats.Summarize(samples, samples.Length, out _, out _, out float low);
+        Assert.AreEqual(10f, low, 0.001f);
+    }
+
     [Test]
     public void EmptyCaptureReturnsZero()
     {

@@ -58,6 +58,7 @@
     </div>
     <div id="message"></div>
     <div id="rotate">Turn your device sideways to play.</div>
+    <script src="capshots-build.js"></script>
     <script>
       var canvas = document.getElementById("unity-canvas");
       var loading = document.getElementById("loading");
@@ -118,6 +119,46 @@
       // Right mouse button aims, so don't open the browser's menu
       canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
+      // Sample browser presentation cadence before Unity starts, and again after focus/resize.
+      // This is an observed rate, not a hardware query. No persistent per-frame browser polling.
+      var canvasPreference = 0;
+      try { canvasPreference = Number(localStorage.getItem("capshots.canvasQuality")) || 0; } catch (e) {}
+      if (canvasPreference !== 1 && canvasPreference !== 2) canvasPreference = 0;
+      var perf = window.CapshotsPerformance = {
+        refreshHz: 0, canvasPreference: canvasPreference, appliedCanvasPreference: canvasPreference
+      };
+      var sampleGeneration = 0;
+      function sampleRefresh() {
+        if (document.hidden) return;
+        var generation = ++sampleGeneration, previous = 0, samples = [], attempts = 0;
+        function tick(now) {
+          if (generation !== sampleGeneration || document.hidden) return;
+          if (previous && now > previous && now - previous >= 3 && now - previous <= 40) samples.push(now - previous);
+          previous = now;
+          if (++attempts < 90 && samples.length < 60) { requestAnimationFrame(tick); return; }
+          if (samples.length < 12) return;
+          samples.sort(function(a,b) { return a-b; });
+          var hz = 1000 / samples[Math.floor(samples.length * 0.15)];
+          var rates = [30, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360];
+          perf.refreshHz = rates.reduce(function(a,b) { return Math.abs(b-hz) < Math.abs(a-hz) ? b : a; });
+        }
+        requestAnimationFrame(tick);
+      }
+      sampleRefresh();
+      var resizeTimer;
+      window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(sampleRefresh, 500); });
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) sampleRefresh(); });
+      canvas.addEventListener("webglcontextlost", function () {
+        showMessage("Graphics context lost. If the game does not recover, reload the page.", "error");
+      });
+      canvas.addEventListener("webglcontextrestored", function () { showMessage("Graphics context restored. Reload if the game is unresponsive.", "warning"); });
+
+      var ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+      if (canvasPreference) {
+        var pixels = canvasPreference === 1 ? 1920 * 1080 : 2560 * 1440;
+        ratio = Math.min(ratio, Math.sqrt(pixels / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
+      }
+
       var buildUrl = "Build";
       // The build's files keep the same names from release to release, and GitHub Pages lets
       // browsers keep them for 10 minutes. A browser that kept some files from the last release
@@ -145,7 +186,7 @@
         showBanner: showMessage,
         // High-DPI screens (most laptops) would otherwise render 2-4x the pixels of the window.
         // 1.5 keeps the picture sharp while keeping the frame rate up.
-        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        devicePixelRatio: ratio,
       };
 
       var script = document.createElement("script");
