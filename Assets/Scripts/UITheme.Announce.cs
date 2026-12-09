@@ -72,6 +72,33 @@ public static partial class UITheme
         new[] { new Vector2(-.42f,.02f), new Vector2(0,.40f), new Vector2(.42f,.02f), new Vector2(.42f,.24f), new Vector2(0,.46f), new Vector2(-.42f,.24f) }));
 
     private static readonly Sprite[] workshopIcons = new Sprite[15], stationIcons = new Sprite[7];
+    private static readonly Sprite[] awardIcons = new Sprite[6];
+    internal static Sprite AwardSymbol(int kind)
+    {
+        if (kind < 0 || kind >= awardIcons.Length) return Sparkle;
+        if (awardIcons[kind] != null) return awardIcons[kind];
+        Vector2[] diamond = { new Vector2(0,.43f),new Vector2(.38f,0),new Vector2(0,-.43f),new Vector2(-.38f,0) };
+        Vector2[] bolt = { new Vector2(-.10f,.43f),new Vector2(.28f,.43f),new Vector2(.08f,.05f),
+            new Vector2(.36f,.05f),new Vector2(-.20f,-.43f),new Vector2(-.02f,-.06f),new Vector2(-.32f,-.06f) };
+        Vector2[][] shapes;
+        switch (kind)
+        {
+            case 0: shapes = new[] { Arc(Vector2.zero,.25f,.32f,0f,360f,32),
+                Box(-.045f,.20f,.045f,.46f),Box(-.045f,-.46f,.045f,-.20f),
+                Box(-.46f,-.045f,-.20f,.045f),Box(.20f,-.045f,.46f,.045f) }; break;
+            case 1: shapes = new[] { Arc(Vector2.zero,.18f,.35f,0f,360f,32),
+                Box(-.10f,.30f,.13f,.43f),Box(.10f,.35f,.30f,.43f), diamond }; break;
+            case 2: shapes = new[] { Box(-.10f,-.38f,.10f,.38f),Box(-.38f,-.10f,.38f,.10f) }; break;
+            case 3: shapes = new[] { bolt }; break;
+            case 4: shapes = new[] { new[] {new Vector2(-.43f,.26f),new Vector2(-.20f,.05f),
+                new Vector2(0,.39f),new Vector2(.20f,.05f),new Vector2(.43f,.26f),
+                new Vector2(.30f,-.28f),new Vector2(-.30f,-.28f)},Box(-.30f,-.40f,.30f,-.32f) }; break;
+            default: shapes = new[] { Box(-.42f,-.32f,.42f,-.19f),Box(-.32f,-.13f,-.14f,.28f),
+                Box(-.09f,-.13f,.09f,.42f),Box(.14f,-.13f,.32f,.15f) }; break;
+        }
+        return awardIcons[kind] = RasterShapes("Award Symbol " + kind,96,shapes);
+    }
+
     public static Sprite EquipmentIcon(int kind, bool station)
     {
         Sprite[] cache = station ? stationIcons : workshopIcons;
