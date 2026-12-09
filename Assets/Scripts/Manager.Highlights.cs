@@ -60,6 +60,7 @@ public partial class Manager
         teamHighlights[0] = teamHighlights[1] = null;
         highlightCandidates.Clear();
         replayDeaths.Clear();
+        ResetReplayPickups();
         foreach (Player p in Player.All)
             if (p != null && p.Object != null && p.Object.IsValid) p.ReplayHistory.Clear();
         localBestPlay = lastKillReplay = null;
@@ -122,7 +123,7 @@ public partial class Manager
         }
     }
 
-    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team, int score = 0, int earliestTick = int.MinValue)
+    private void RememberObjectiveHighlight(HighlightKind kind, Player actor, Vector3 target, int team, int score = 0, int earliestTick = int.MinValue, int preferredPickup = int.MinValue)
     {
         if (!HasStateAuthority || State != GameState.Playing || InRange || IsCoop) return;
         if (kind == HighlightKind.CapCollection) lastScoringSnatchActor = -1;
@@ -167,7 +168,8 @@ public partial class Manager
             replayExtras.Add(actor.ActorId);
         }
         AddNearbyReplayExtras(context, tick, target);
-        if (context.ExtraCount > 0) clip.Context = context;
+        CaptureReplayPickups(context, tick, preferredPickup);
+        if (context.ExtraCount > 0 || context.Pickups.Length > 0) clip.Context = context;
         if (team >= 0 && team <= 1) teamHighlights[team] = clip;
         if (clip.Actor >= 0) playerHighlights[clip.Actor] = clip;
         if (score > 0 && clip.Actor >= 0)
@@ -257,17 +259,17 @@ public partial class Manager
     {
         if (best) bestObjectiveContext = context;
         else finalObjectiveContext = context;
-        RPC_ObjectiveReplayContext(best, context.Extended, context.Frames);
+        RPC_ObjectiveReplayContext(best, context.Extended, context.Frames, context.Pickups);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.ReliableLargeData, TickAligned = false)]
-    private void RPC_ObjectiveReplayContext(NetworkBool best, NetworkBool extended, Vector3[] frames)
+    private void RPC_ObjectiveReplayContext(NetworkBool best, NetworkBool extended, Vector3[] frames, Vector3[] pickups)
     {
         int length = extended ? KillReplayClip.HighlightDataLength : KillReplayClip.DataLength;
         int max = extended ? KillReplayClip.HighlightMaxFrameData : KillReplayClip.MaxFrameData;
-        if (frames == null || frames.Length < length || frames.Length > max || (frames.Length - length) % 3 != 0) return;
-        var context = new KillReplayClip { Extended = extended, Frames = frames, Shots = System.Array.Empty<Vector4>() };
-        if (context.ExtraCount == 0 || context.TriggerEnd < length) return;
+        if (frames == null || frames.Length < length || frames.Length > max || (frames.Length - length) % 3 != 0 || !KillReplayClip.ValidPickupData(pickups, extended)) return;
+        var context = new KillReplayClip { Extended = extended, Frames = frames, Shots = System.Array.Empty<Vector4>(), Pickups = pickups };
+        if ((context.ExtraCount == 0 && pickups.Length == 0) || context.TriggerEnd < length) return;
         if (best) bestObjectiveContext = context;
         else finalObjectiveContext = context;
     }
