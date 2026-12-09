@@ -334,12 +334,12 @@ public partial class Manager
             {
                 if (footer.Find("Countdown") is RectTransform label)
                 {
-                    UITheme.Row(label,4f,42f,0f,compact?.36f:.49f);
+                    UITheme.Row(label,4f,42f,0f,compact ? .36f : .49f);
                     label.offsetMin += new Vector2(20f,0f);
                     label.offsetMax -= new Vector2(20f,0f);
                 }
                 if (footer.Find("Countdown Track") is RectTransform track)
-                    UITheme.Row(track,50f,6f,.018f,compact?.36f:.49f);
+                    UITheme.Row(track,50f,6f,.018f,compact ? .36f : .49f);
                 MoveAction(footer.Find("END LOBBY"),width-260f);
                 MoveAction(footer.Find("LEAVE MATCH"),width-260f);
                 Transform confirm = footer.Find("Confirm End Lobby");
