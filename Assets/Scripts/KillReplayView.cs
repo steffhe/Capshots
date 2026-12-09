@@ -104,6 +104,9 @@ internal sealed class KillReplayView : MonoBehaviour
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
     private AudioListener liveListener, ownListener;
+    private bool createdReplayListener, originalListenerEnabled;
+    private readonly List<AudioListener> suspendedListeners = new List<AudioListener>();
+    private float nextListenerScan;
     private AudioSource blastSound, hitSound;
     private bool attackerReloading;
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
@@ -246,6 +249,7 @@ internal sealed class KillReplayView : MonoBehaviour
         DrawPickups(elapsed);
         DrawFx(elapsed);
         PlayShots(elapsed, 0f);
+        EnsureListener();
         UpdateReplayAudio();
     }
 
@@ -1400,20 +1404,40 @@ internal sealed class KillReplayView : MonoBehaviour
     // camera listening (the map camera stays off when the match ended), so the replay camera listens then
     private void EnsureListener()
     {
-        if (liveListener != null && liveListener.isActiveAndEnabled && liveListener != ownListener)
+        if (replayCamera == null) return;
+        if (ownListener == null)
         {
-            if (ownListener != null) ownListener.enabled = false;
-            return;
+            ownListener = replayCamera.GetComponent<AudioListener>();
+            createdReplayListener = ownListener == null;
+            if (createdReplayListener) ownListener = replayCamera.gameObject.AddComponent<AudioListener>();
+            originalListenerEnabled = !createdReplayListener && ownListener.enabled;
+            nextListenerScan = 0f;
         }
-        foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+        if (Time.unscaledTime >= nextListenerScan)
         {
-            if (listener == ownListener || !listener.isActiveAndEnabled) continue;
-            liveListener = listener;
-            if (ownListener != null) ownListener.enabled = false;
-            return;
+            nextListenerScan = Time.unscaledTime + .25f;
+            foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+            {
+                if (listener == ownListener || !listener.isActiveAndEnabled) continue;
+                if (!suspendedListeners.Contains(listener)) suspendedListeners.Add(listener);
+                listener.enabled = false;
+            }
         }
-        if (ownListener == null) ownListener = replayCamera.gameObject.AddComponent<AudioListener>();
         ownListener.enabled = true;
+        liveListener = ownListener;
+    }
+
+    private void RestoreListeners()
+    {
+        if (ownListener != null)
+        {
+            ownListener.enabled = originalListenerEnabled;
+            if (createdReplayListener) Destroy(ownListener);
+        }
+        ownListener = liveListener = null;
+        foreach (AudioListener listener in suspendedListeners)
+            if (listener != null) listener.enabled = true;
+        suspendedListeners.Clear();
     }
 
     private void PositionReturnFire()
@@ -1441,13 +1465,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 if (!knownSources.Add(source)) continue;
                 if (returnFire != null && source.transform == returnFire.transform) continue;
                 if (extras.Exists(e => e.Sounds != null && source.transform == e.Sounds.transform)) continue;
-                if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene ||
-                    replayPhysicsScenes.Contains(source.gameObject.scene))
-                {
-                    // The live listener may still be following the local player or the map camera.
-                    source.spatialBlend = 0f;
+                if (source.transform.IsChildOf(transform) || replayPhysicsScenes.Contains(source.gameObject.scene))
                     continue;
-                }
 
                 duckedSources.Add(new DuckedSource
                 {
@@ -1474,6 +1493,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private void OnDisable()
     {
         ShowLive();
+        RestoreListeners();
         BoundaryField.RestoreLiveRipples();
         liveEffects.Clear();
         foreach (DuckedSource entry in duckedSources)
