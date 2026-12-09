@@ -108,6 +108,9 @@ internal sealed class KillReplayView : MonoBehaviour
     private bool attackerReloading;
     // Live effects (shots, grenades, caps, sparks) made after the kill hidden from the replay camera
     // while it draws, so only the replay's own copies show (BeginCamera, EndCamera)
+    private readonly List<Component> liveEffects = new List<Component>(128);
+    private readonly HashSet<Scene> replayPhysicsScenes = new HashSet<Scene>();
+    private float nextEffectScan;
     private readonly List<Renderer> hiddenLive = new List<Renderer>();
     private readonly List<Light> hiddenLights = new List<Light>();
     private readonly List<Light> lightBuffer = new List<Light>();
@@ -252,34 +255,43 @@ internal sealed class KillReplayView : MonoBehaviour
         BoundaryField.DrawReplayRipples(fieldHits, shaderHits, previousDrawTime);
         foreach (Player actor in Player.All)
             if (actor != null) HideLights(actor.transform);
-        HideLive<NeckSparks>();
-        HideLive<ShotEffects>();
-        HideLive<BeamFade>();
-        HideLive<PlasmaGrenade>();
-        HideLive<PlasmaBlast>();
-        HideLive<CapPickup>();
-        HideLive<KillSpark>();
-        HideLive<CapshotBurst>();
-        HideLive<WarpFlash>();
-        HideLive<HeistBaseView>();
+        // End-of-match gameplay is frozen. Avoid ten scene searches per rendered frame.
+        // Death replays still refresh every frame because live combat is continuing.
+        if (Time.unscaledTime >= nextEffectScan)
+        {
+            nextEffectScan = Time.unscaledTime + (final || contextOnly ? .25f : 0f);
+            liveEffects.Clear();
+            CacheLive<NeckSparks>(); CacheLive<ShotEffects>(); CacheLive<BeamFade>();
+            CacheLive<PlasmaGrenade>(); CacheLive<PlasmaBlast>(); CacheLive<CapPickup>();
+            CacheLive<KillSpark>(); CacheLive<CapshotBurst>(); CacheLive<WarpFlash>();
+            CacheLive<HeistBaseView>();
+        }
+        foreach (Component live in liveEffects)
+        {
+            if (live == null || !live.gameObject.activeInHierarchy || ReplayOwned(live)) continue;
+            HideLive(live);
+        }
     }
 
-    private void HideLive<T>() where T : Component
+    private bool ReplayOwned(Component live) => live.transform.IsChildOf(transform) ||
+        replayPhysicsScenes.Contains(live.gameObject.scene) || live == replayImpacts || live == projectile || live == blast;
+
+    private void CacheLive<T>() where T : Component
     {
         foreach (T live in FindObjectsByType<T>(FindObjectsSortMode.None))
+            if (!ReplayOwned(live)) liveEffects.Add(live);
+    }
+
+    private void HideLive(Component live)
+    {
+        Transform t = live.transform;
+        HideLights(t);
+        t.GetComponentsInChildren(false, rendererBuffer);
+        foreach (Renderer r in rendererBuffer)
         {
-            Transform t = live.transform;
-            if (t.IsChildOf(transform) || live.gameObject.scene == deathScene || extras.Exists(e => e.Scene.IsValid() && e.Scene == live.gameObject.scene)) continue;
-            Component own = live;
-            if (own == replayImpacts || own == projectile || own == blast) continue;
-            HideLights(t);
-            t.GetComponentsInChildren(false, rendererBuffer);
-            foreach (Renderer r in rendererBuffer)
-            {
-                if (r.forceRenderingOff) continue;
-                r.forceRenderingOff = true;
-                hiddenLive.Add(r);
-            }
+            if (r.forceRenderingOff) continue;
+            r.forceRenderingOff = true;
+            hiddenLive.Add(r);
         }
         rendererBuffer.Clear();
     }
@@ -580,6 +592,7 @@ internal sealed class KillReplayView : MonoBehaviour
         GameObject prefab = Resources.Load<GameObject>("Dead Player");
         if (prefab == null || prefab.GetComponent<DeadPlayer>() == null) return;
         extra.Scene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+        replayPhysicsScenes.Add(extra.Scene);
         foreach (Collider surface in Physics.OverlapSphere(position, 12f, Player.WorldMask, QueryTriggerInteraction.Ignore))
             CopySurface(surface, extra.Scene);
         GameObject dead = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
@@ -602,7 +615,8 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         const float step = 0.02f;
         PhysicsScene physics = extra.Scene.GetPhysicsScene();
-        while (extra.Simulated + step <= age)
+        int steps = 0;
+        while (extra.Simulated + step <= age && steps++ < 8)
         {
             extra.Ragdoll.StepReplayPhysics(extra.Simulated);
             physics.Simulate(step);
@@ -614,6 +628,7 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         if (!extra.Scene.IsValid() || !extra.Scene.isLoaded) return;
         foreach (GameObject root in extra.Scene.GetRootGameObjects()) root.SetActive(false);
+        replayPhysicsScenes.Remove(extra.Scene);
         SceneManager.UnloadSceneAsync(extra.Scene);
         extra.Scene = default;
         extra.Ragdoll = null;
@@ -1385,9 +1400,15 @@ internal sealed class KillReplayView : MonoBehaviour
     // camera listening (the map camera stays off when the match ended), so the replay camera listens then
     private void EnsureListener()
     {
+        if (liveListener != null && liveListener.isActiveAndEnabled && liveListener != ownListener)
+        {
+            if (ownListener != null) ownListener.enabled = false;
+            return;
+        }
         foreach (AudioListener listener in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
         {
             if (listener == ownListener || !listener.isActiveAndEnabled) continue;
+            liveListener = listener;
             if (ownListener != null) ownListener.enabled = false;
             return;
         }
@@ -1421,7 +1442,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 if (returnFire != null && source.transform == returnFire.transform) continue;
                 if (extras.Exists(e => e.Sounds != null && source.transform == e.Sounds.transform)) continue;
                 if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene ||
-                    extras.Exists(e => e.Scene.IsValid() && e.Scene == source.gameObject.scene))
+                    replayPhysicsScenes.Contains(source.gameObject.scene))
                 {
                     // The live listener may still be following the local player or the map camera.
                     source.spatialBlend = 0f;
@@ -1453,6 +1474,8 @@ internal sealed class KillReplayView : MonoBehaviour
     private void OnDisable()
     {
         ShowLive();
+        BoundaryField.RestoreLiveRipples();
+        liveEffects.Clear();
         foreach (DuckedSource entry in duckedSources)
         {
             if (entry.Source != null && Mathf.Approximately(entry.Source.volume, entry.AppliedVolume))
@@ -1640,7 +1663,8 @@ internal sealed class KillReplayView : MonoBehaviour
             // Step in replay time only. The live physics world keeps its own clock.
             const float step = 0.01f;
             if (replayCap != null && !replayCapTracked) replayCap.ReplayFlight(deathTime);
-            while (deathSimulated + step <= deathTime)
+            int steps = 0;
+            while (deathSimulated + step <= deathTime && steps++ < 16)
             {
                 ragdoll.StepReplayPhysics(deathSimulated);
                 deathPhysics.Simulate(step);
@@ -1725,6 +1749,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         deathScene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene,
             new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+        replayPhysicsScenes.Add(deathScene);
         deathPhysics = deathScene.GetPhysicsScene();
         foreach (Collider surface in Physics.OverlapSphere(position, 12f, Player.WorldMask, QueryTriggerInteraction.Ignore))
             CopySurface(surface, deathScene);
@@ -1809,6 +1834,7 @@ internal sealed class KillReplayView : MonoBehaviour
         foreach (ExtraDrone extra in extras) ReleaseExtraDeath(extra);
         if (!deathScene.IsValid() || !deathScene.isLoaded) return;
         foreach (GameObject root in deathScene.GetRootGameObjects()) root.SetActive(false);
+        replayPhysicsScenes.Remove(deathScene);
         SceneManager.UnloadSceneAsync(deathScene);
         deathScene = default;
     }
@@ -1817,6 +1843,8 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         ReleaseDeathScene();
         if (overlay != null) overlay.gameObject.SetActive(false);
+        if (!contextOnly && replayCamera != null) replayCamera.enabled = false;
+        if (gunCamera != null) gunCamera.enabled = false;
         gameObject.SetActive(false);
         Destroy(gameObject);
     }
