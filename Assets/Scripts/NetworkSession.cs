@@ -18,7 +18,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner menuSceneReadyRunner;
     private NetworkRunner expectedMenuPartyRunner, lobbyEntryRunner;
     private float lobbyEntrySince;
-    private bool leavingMenuParty;
+    private bool recoveringMenu;
+    private int menuRequestGeneration, discoveryAttempt;
+    private readonly System.Threading.SemaphoreSlim runnerGate = new System.Threading.SemaphoreSlim(1, 1);
     private const float LobbyEntryTimeout = 65f;
     internal static bool HasHostPartyReturn(NetworkRunner source) => source != null && source.IsServer && source == returnRunner && returnSetup != null;
     internal static bool ExpectsMenuParty(NetworkRunner source) => instance != null && source != null && instance.expectedMenuPartyRunner == source;
@@ -177,60 +179,89 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return settings;
     }
 
-    private NetworkRunner CreateRunner()
+    private void CheckMenuRequest(int generation)
     {
-        leavingMenuParty = false;
-        lobbyJoining = false;
-        menuSceneReadyRunner=null;
-        expectedMenuPartyRunner = lobbyEntryRunner = null;
-        CancelPartyTransition();
-        ClearLobbyTeams();
-        ClearPartyLocal();
-        Manager.ResetLobbyRemoved();
-        Manager.ResetActorMutes();
-        // Only one runner at a time. Shutting down also destroys its GameObject.
-        NetworkRunner previous = runner;
-        runner = null; // Ignore shutdown callbacks from a runner we intentionally replace.
-        if (previous != null) previous.Shutdown();
-
-        GameObject go = new GameObject("Network Runner");
-        DontDestroyOnLoad(go);
-        runner = go.AddComponent<NetworkRunner>();
-        runner.ProvideInput = true;
-        // A new runner must load fresh scene objects, even if the previous match used the same map.
-        // Fusion can otherwise take over the old scene after shutdown, where the networked Manager
-        // has already been despawned. This also applies when resuming a host migration.
-        go.AddComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled = false;
-        runner.AddCallbacks(this);
-        leaving = false;
-        return runner;
+        if (generation != menuRequestGeneration || recoveringMenu)
+            throw new OperationCanceledException("Menu connection cancelled.");
     }
 
-    // Joins the lobby so the menu can list open sessions. Called by the main menu.
+    // All intentional runner replacement and menu recovery share this gate. Detach
+    // callbacks before shutdown, but never start a second runner until it completes.
+    private async Task RetireRunner()
+    {
+        NetworkRunner previous = runner;
+        runner = null;
+        if (previous == null) return;
+        try { await previous.Shutdown(); }
+        catch
+        {
+            if (previous != null) runner = previous;
+            throw;
+        }
+    }
+
+    private async Task<NetworkRunner> CreateRunner(int generation)
+    {
+        await runnerGate.WaitAsync();
+        try
+        {
+            CheckMenuRequest(generation);
+            await RetireRunner();
+            CheckMenuRequest(generation);
+            menuSceneReadyRunner = null;
+            expectedMenuPartyRunner = lobbyEntryRunner = null;
+            CancelPartyTransition();
+            ClearLobbyTeams();
+            ClearPartyLocal();
+            Manager.ResetLobbyRemoved();
+            Manager.ResetActorMutes();
+            GameObject go = new GameObject("Network Runner");
+            DontDestroyOnLoad(go);
+            runner = go.AddComponent<NetworkRunner>();
+            runner.ProvideInput = true;
+            go.AddComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled = false;
+            runner.AddCallbacks(this);
+            leaving = false;
+            return runner;
+        }
+        finally { runnerGate.Release(); }
+    }
+
+    // Joins discovery independently of a manual create/join. Stale completions may
+    // never change the region, room list, or retry state of a newer connection.
     public static async void JoinLobby()
     {
         NetworkSession session = Instance;
-        // Already in the lobby, joining it, or in a match
-        if (session.runner != null && !session.leaving) return;
-
-        NetworkRunner lobbyRunner = session.CreateRunner();
+        if (session.recoveringMenu || session.lobbyJoining || session.runner != null && !session.leaving) return;
+        int generation = session.menuRequestGeneration;
+        int attempt = ++session.discoveryAttempt;
         session.lobbyJoining = true;
-        StartGameResult result;
+        NetworkRunner lobbyRunner = null;
         try
         {
-            result = await lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+            lobbyRunner = await session.CreateRunner(generation);
+            if (attempt != session.discoveryAttempt) return;
+            StartGameResult result = await lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+            if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt) return;
+            if (result.Ok && session.runner == lobbyRunner && lobbyRunner.LobbyInfo.IsValid)
+                RememberRegion(lobbyRunner.LobbyInfo.Region);
+            else if (!result.Ok)
+            {
+                Debug.LogWarning($"Couldn't join the session lobby: {result.ShutdownReason} {result.ErrorMessage}");
+                if (session.runner == lobbyRunner) session.runner = null;
+                LobbyFailed?.Invoke();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            Debug.LogException(error);
+            if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt)
+                LobbyFailed?.Invoke();
         }
         finally
         {
-            if (session.runner == lobbyRunner) session.lobbyJoining = false;
-        }
-        if (session.runner != lobbyRunner && (session.runner != null || result.Ok)) return;
-        if (result.Ok && lobbyRunner.LobbyInfo.IsValid) RememberRegion(lobbyRunner.LobbyInfo.Region);
-        if (!result.Ok)
-        {
-            Debug.LogWarning($"Couldn't join the session lobby: {result.ShutdownReason} {result.ErrorMessage}");
-            if (session.runner == lobbyRunner) session.runner = null;
-            LobbyFailed?.Invoke();
+            if (attempt == session.discoveryAttempt) session.lobbyJoining = false;
         }
     }
 
@@ -421,18 +452,31 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private static async Task<StartGameResult> Start(GameMode mode, string sessionName, int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex, bool rejoinLobby = true)
     {
         // Finish local shared assets before connecting, not while an authoritative match is running.
-        await GamePrewarmer.BeforeMatch();
         NetworkSession session = Instance;
+        int generation = session.menuRequestGeneration;
+        await GamePrewarmer.BeforeMatch();
+        session.CheckMenuRequest(generation);
         // A new menu starts discovery immediately. Do not start on a runner still joining discovery.
         float discoveryDeadline = Time.realtimeSinceStartup + 15f;
         while (mode != GameMode.Single && session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline)
+        {
+            session.CheckMenuRequest(generation);
             await Task.Yield();
+        }
+        session.CheckMenuRequest(generation);
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.
         if (mode != GameMode.Single) practiceProperties = null;
-        NetworkRunner startRunner = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && !session.runner.SessionInfo.IsValid
-            ? session.runner
-            : session.CreateRunner();
+        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
+        NetworkRunner startRunner;
+        if (reuseDiscovery) startRunner = session.runner;
+        else
+        {
+            ++session.discoveryAttempt;
+            session.lobbyJoining = false;
+            startRunner = await session.CreateRunner(generation);
+        }
+        session.CheckMenuRequest(generation);
 
         // Only an initial connection from the non-networked menu can adopt its loaded
         // scene. A subsequent same-map rematch/migration must always load fresh objects.
@@ -462,7 +506,20 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         if (mode == GameMode.Host && sceneIndex == MenuScene) session.expectedMenuPartyRunner = startRunner;
-        StartGameResult result = await startRunner.StartGame(args);
+        Task<StartGameResult> pending = startRunner.StartGame(args);
+        float connectDeadline = Time.realtimeSinceStartup + 45f;
+        while (!pending.IsCompleted)
+        {
+            session.CheckMenuRequest(generation);
+            if (mode != GameMode.Single && Time.realtimeSinceStartup >= connectDeadline)
+            {
+                CancelPendingMenuConnection("CONNECTION TIMED OUT");
+                throw new OperationCanceledException("Session start timed out.");
+            }
+            await Task.Yield();
+        }
+        StartGameResult result = await pending;
+        session.CheckMenuRequest(generation);
         if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid)
         {
             RememberRegion(startRunner.SessionInfo.Region);
@@ -472,20 +529,72 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             Debug.LogWarning($"Couldn't start the session: {result.ShutdownReason} {result.ErrorMessage}");
             // A failed start shuts the runner down, so get the room list back
-            if (session.runner == startRunner) session.runner = null;
+            if (session.runner == startRunner)
+            {
+                await session.runnerGate.WaitAsync();
+                try { if (session.runner == startRunner) await session.RetireRunner(); }
+                finally { session.runnerGate.Release(); }
+            }
+            session.CheckMenuRequest(generation);
             if (rejoinLobby && SceneManager.GetActiveScene().buildIndex == MenuScene) JoinLobby();
         }
         return result;
     }
 
-    // Entry may adopt the menu scene, but an exiting Fusion session must not lend
-    // its scene to the next runner. Rebuild Home on explicit departure.
+    // Entry may adopt the menu scene. Explicit exit and cancellation instead
+    // release the presentation, await the runner, then initialize a fresh Home.
     public static void LeaveLobby()
     {
         var session = instance;
-        if (session != null && session.leaving) return;
-        if (session != null) session.leavingMenuParty = true;
-        Leave();
+        if (session == null || session.migrating) { Leave(); return; }
+        session.RecoverMenu("RETURNING TO MENU");
+    }
+
+    internal static void CancelPendingMenuConnection(string reason)
+    {
+        Instance.RecoverMenu(reason);
+    }
+
+    private async void RecoverMenu(string reason)
+    {
+        if (recoveringMenu || leaving) return;
+        recoveringMenu = true;
+        leaving = true;
+        ++menuRequestGeneration;
+        ++discoveryAttempt;
+        lobbyJoining = false;
+        ClearRejoin();
+        LoadingScreen.Show(reason);
+        CancelPartyTransition();
+        await runnerGate.WaitAsync();
+        try
+        {
+            if (LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
+            {
+                try { LobbyRoom.Current.Suspend(); }
+                catch (Exception error) { Debug.LogException(error); }
+            }
+            await RetireRunner();
+            menuSceneReadyRunner = null;
+            expectedMenuPartyRunner = lobbyEntryRunner = null;
+            ClearLobbyTeams();
+            ClearPartyLocal();
+            Manager.ResetActorMutes();
+            Manager.ClearHostMigration();
+            currentRoom = null;
+        }
+        catch (Exception error)
+        {
+            Debug.LogException(error);
+            // Never create another peer if the old one could not be retired.
+            LoadingScreen.SetStatus("NETWORK SHUTDOWN FAILED / RESTART GAME");
+            return;
+        }
+        finally { runnerGate.Release(); }
+        await Task.Yield();
+        leaving = false;
+        recoveringMenu = false;
+        SceneManager.LoadScene(MenuScene);
     }
 
     // Leaves the match and goes back to the main menu
@@ -518,8 +627,6 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private System.Collections.IEnumerator ShutdownAfter(float seconds)
     {
         if (seconds > 0f) yield return new WaitForSecondsRealtime(seconds);
-        if (leavingMenuParty && LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
-            LobbyRoom.Current.Suspend();
         if (runner != null) runner.Shutdown();
     }
 
@@ -546,7 +653,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
         { expectedMenuPartyRunner = lobbyEntryRunner = null; return; }
         if (LobbyRules.LobbyEntryExpired(waiting, false, lobbyEntrySince, Time.realtimeSinceStartup, LobbyEntryTimeout))
-            FailParty("LOBBY PRESENTATION COULD NOT INITIALIZE");
+            RecoverMenu("LOBBY PRESENTATION COULD NOT INITIALIZE");
     }
 
     #region INetworkRunnerCallbacks
@@ -567,10 +674,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner) return;
-        bool explicitPartyExit = leavingMenuParty;
-        leavingMenuParty = false;
         lobbyJoining = false;
-        bool lobbyConnection = explicitPartyExit || SceneManager.GetActiveScene().buildIndex == MenuScene &&
+        bool lobbyConnection = SceneManager.GetActiveScene().buildIndex == MenuScene &&
             ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene || (ExpectsMenuParty(shutdownRunner) && menuSceneReadyRunner == shutdownRunner) || lobbyEntryRunner == shutdownRunner);
         CancelPartyTransition();
         menuSceneReadyRunner=null;
@@ -761,7 +866,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
-        NetworkRunner newRunner = CreateRunner();
+        NetworkRunner newRunner = await CreateRunner(menuRequestGeneration);
         RememberLobbyPreference(newRunner, previousPreference);
         // A fresh runner cannot receive old-runner messages. Only the elected host carries
         // a local return intent; peers accept the new host's metadata/snapshot epoch.
