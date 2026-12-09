@@ -761,7 +761,7 @@ public partial class Launcher : MonoBehaviour
         int shown = 0;
         foreach (SessionInfo a in roomList)
         {
-            if (!a.IsVisible) continue;
+            if (!a.IsVisible || !a.IsOpen || a.PlayerCount >= a.MaxPlayers) continue;
             bool coop = a.Properties != null && a.Properties.TryGetValue("mode", out SessionProperty listedMode)
                 && (int)listedMode == (int)MatchMode.Outbreak;
             if (coop != browsingCoop) continue;
@@ -772,7 +772,7 @@ public partial class Launcher : MonoBehaviour
             if (listedMap != null)
             {
                 roomMap = listedMap;
-                if (a.Properties.TryGetValue("mode", out mode)) roomMap += "  ·  " + modeShortNames[(int)mode % modeShortNames.Length];
+                if (a.Properties.TryGetValue("mode", out mode) && (int)mode >= 0 && (int)mode < modeShortNames.Length) roomMap += "  ·  " + modeShortNames[(int)mode];
                 string goal = MatchGoal(a);
                 if (goal != null) roomMap += "  ·  " + goal;
             }
@@ -785,7 +785,12 @@ public partial class Launcher : MonoBehaviour
             if (RoomCodes.IsValid(a.Name) && title != a.Name) title += $"  <color={UITheme.Hex(UITheme.MutedText)}>{a.Name}</color>";
             string sessionName = a.Name;
             string rowTitle = title;
-            CreateRoomRow(title, a.PlayerCount + " / " + a.MaxPlayers, roomMap, () => JoinSession(sessionName, rowTitle));
+            int flags = a.Properties != null && a.Properties.TryGetValue("lobby", out SessionProperty lobby) ? (int)lobby : 0;
+            string state = LobbyRules.NeedsReadyUp(flags) ? "LOBBY" : "IN MATCH";
+            int bots = a.Properties != null && a.Properties.TryGetValue("bots", out SessionProperty fill) ? Mathf.Max(0, (int)fill) : 0;
+            string population = a.PlayerCount + " / " + a.MaxPlayers;
+            roomMap = state + "  ·  " + roomMap + (bots > 0 ? "  ·  BOT FILL " + bots : "");
+            CreateRoomRow(title, population, roomMap, () => JoinSession(sessionName, rowTitle));
             shown++;
         }
         ShowRoomsEmptyState(shown == 0);

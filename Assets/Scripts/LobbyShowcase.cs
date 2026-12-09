@@ -27,7 +27,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public bool ready, crouched, local;
-        public float arrived, jumpAt = -100, shotAt = -100, crouch;
+        public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
         public Color color;
@@ -96,7 +96,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         Part(PrimitiveType.Cube, "Upper light rail", rig, new Vector3(0, 3.25f, 2.65f), new Vector3(17, .045f, .045f), new Color(.18f, .55f, .8f), true);
         Part(PrimitiveType.Cube, "Deck light rail", rig, new Vector3(0, .06f, 2.2f), new Vector3(17, .025f, .05f), new Color(.15f, .35f, .5f), true);
         for (int i = -4; i <= 4; i++)
+        {
             Part(PrimitiveType.Cube, "Bulkhead rib", rig, new Vector3(i * 2.1f, 1.65f, 2.62f), new Vector3(.10f, 3.2f, .12f), new Color(.13f, .19f, .26f));
+            Part(PrimitiveType.Cube, "Navigation light", rig, new Vector3(i * 2.1f, 2.78f, 2.52f), new Vector3(.08f, .21f, .06f), new Color(.26f, .64f, .82f), true);
+        }
+        Part(PrimitiveType.Cube, "Lower bulkhead trim", rig, new Vector3(0, .64f, 2.51f), new Vector3(17, .12f, .09f), new Color(.18f, .25f, .32f));
 
         for (int i = 0; i < slots.Length; i++)
         {
@@ -202,6 +206,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 slot.poseRevision = member.poseRevision;
                 if (member.poseAction == LobbyShowcaseRules.Jump) slot.jumpAt = Time.unscaledTime;
+                if (member.poseAction == LobbyShowcaseRules.Cheer) { slot.cheerAt = Time.unscaledTime; slot.shell.Celebrate(1.2f); }
                 if (member.poseAction == LobbyShowcaseRules.Fire)
                 {
                     slot.shotAt = Time.unscaledTime;
@@ -230,7 +235,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
         slot.poseRevision = member.poseRevision; // don't replay old actions when changing pages
-        slot.jumpAt = slot.shotAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);
         slot.avatar.localPosition = slot.home;
@@ -340,7 +345,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
             float launch = deploymentAt >= 0 && !reduced ? Mathf.Clamp01((now - deploymentAt) / 3f) * .22f : 0;
             slot.avatar.localPosition = slot.home + Vector3.up * (jump + bob - .13f * blend + launch - (1 - arrive) * .5f);
-            slot.avatar.localRotation = Quaternion.Euler(0, 180 + Mathf.Clamp(slot.home.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f), 0);
+            float cheerAge = (now - slot.cheerAt) / 1.1f;
+            float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
+            slot.avatar.localRotation = Quaternion.Euler(0, 180 + Mathf.Clamp(slot.home.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f), cheer);
 
             if (lowBody != null && lowHead != null && Mathf.Abs(slot.appliedStance - blend) > .001f)
             {

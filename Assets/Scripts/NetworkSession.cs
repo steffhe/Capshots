@@ -523,7 +523,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // (not after being removed for being away or by the host: Manager.Idle.cs, Manager.Moderation.cs)
         bool lobbyConnection = LobbyRoom.IsScene && Manager.Instance == null;
         if (!leaving && currentRoom != null && Manager.IsConnectionLoss(reason) &&
-            (lobbyConnection || (Manager.Instance != null && !Manager.Instance.MatchOver && !Manager.KickedForIdle && !Manager.RemovedByHost)))
+            ((lobbyConnection && !Manager.RemovedByHost) || (Manager.Instance != null && !Manager.Instance.MatchOver && !Manager.KickedForIdle && !Manager.RemovedByHost)))
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;

@@ -34,7 +34,7 @@ public partial class Manager
         }
     }
 
-    private static int PlayerKey
+    internal static int PlayerKey
     {
         get
         {

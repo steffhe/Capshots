@@ -3,10 +3,10 @@
 public static class LobbyShowcaseRules
 {
     public const int PageSize = 4;
-    public const int Jump = 1, Crouch = 2, Fire = 3;
+    public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f;
 
-    public static bool ValidAction(int action) => action >= Jump && action <= Fire;
+    public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
 
     public static bool NextCrouch(bool crouched, int action) =>
         action == Jump ? false : action == Crouch ? !crouched : crouched;

@@ -22,6 +22,39 @@ public partial class Manager
     public static bool RemovedByHost { get; private set; }
 
     public static bool IsMuted(string username) => !string.IsNullOrEmpty(username) && mutedNames.Contains(username);
+    public static void ToggleLobbyMute(string username)
+    {
+        if (string.IsNullOrEmpty(username)) return;
+        if (!mutedNames.Remove(username)) mutedNames.Add(username);
+    }
+    internal static bool LobbyKeyRemoved(NetworkRunner runner, int key) =>
+        key > 0 && RemovedKeys(runner).Contains(KeyHash(key));
+    internal static bool BanLobbyKey(NetworkRunner runner, int key)
+    {
+        if (runner == null || !runner.IsServer || key <= 0) return false;
+        var keys = RemovedKeys(runner);
+        int hash = KeyHash(key);
+        if (keys.Contains(hash)) return true;
+        if (keys.Count >= LobbySocialRules.MaxRemovedHashes) return false;
+        keys.Add(hash);
+        return true;
+    }
+    internal static int[] LobbyRemovedHashes(NetworkRunner runner)
+    {
+        var keys = RemovedKeys(runner);
+        var hashes = new int[Math.Min(keys.Count, LobbySocialRules.MaxRemovedHashes)];
+        int i = 0;
+        foreach (int hash in keys) { if (i == hashes.Length) break; hashes[i++] = hash; }
+        return hashes;
+    }
+    internal static void MergeLobbyRemovedHashes(NetworkRunner runner, int[] hashes)
+    {
+        var keys = RemovedKeys(runner);
+        if (hashes == null) return;
+        foreach (int hash in hashes)
+            if (hash > 0 && keys.Count < LobbySocialRules.MaxRemovedHashes) keys.Add(hash);
+    }
+    internal static void MarkLobbyRemoved() { RemovedByHost = true; }
 
     // Online only, with at least one other person in the room
     public bool CanOpenPlayers

@@ -12,7 +12,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private RectTransform rowsRoot, inviteQrFrame, mapArt, stageFrame;
     private LobbyShowcase stage;
     private Text pageLabel, stageHint;
-    private Button prevPage, nextPage, jumpButton, crouchButton, fireButton;
+    private Button prevPage, nextPage, jumpButton, crouchButton, fireButton, cheerButton, chatButton, playersButton;
+    private Text socialPreview;
     private int page;
     private bool choseInitialPage;
     private Image mapImage, progressFill;
@@ -87,6 +88,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Jump), 18, 40);
         crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Crouch), 18, 40);
         fireButton = UITheme.NewButton(rosterPanel, "FIRE", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Fire), 18, 40);
+        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Cheer), 18, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
@@ -144,9 +146,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
         leaveButton = UITheme.NewButton(footer, "LEAVE", UITheme.ButtonStyle.Secondary, () =>
         {
             if (!MenuDialog.IsOpen)
-                MenuDialog.Open("Leave lobby?", "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.Leave, "STAY");
+                MenuDialog.Open(room.IsHost ? "Leave as host?" : "Leave lobby?", room.IsHost ? "The remaining squad will attempt to migrate to a new host." : "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.Leave, "STAY");
         }, 20, 58);
 
+        socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", 18, UITheme.MutedText, UITheme.FontRole.Body);
+        chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, () => LobbySocialDialog.OpenChat(room), 18, 40);
+        playersButton = UITheme.NewButton(footer, "PLAYERS", UITheme.ButtonStyle.Secondary, () => LobbySocialDialog.OpenPlayers(room), 18, 40);
         FillMap();
         Layout(true);
         Refresh();
@@ -215,7 +220,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         lastHeight = safe.rect.height;
         portrait = lastWidth < lastHeight * .95f;
         float w = portrait ? 660 : 1240;
-        float h = portrait ? 1150 : 800;
+        float h = portrait ? 1210 : 850;
         shell.sizeDelta = new Vector2(w, h);
         float fit = Mathf.Max(.01f, MenuRules.FitScale(w, h, Mathf.Max(1, lastWidth - 28), Mathf.Max(1, lastHeight - 28)));
         shell.localScale = new Vector3(fit, fit, 1);
@@ -227,7 +232,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         {
             Box(rosterPanel, 0, 98, w, 518);
             Box(invitePanel, 0, 628, w, 330);
-            Box(footer, 0, 970, w, 170);
+            Box(footer, 0, 970, w, 226);
             Box(mapArt, 18, 18, 250, 130);
             Box(mapLabel.rectTransform, 18, 151, 300, 40);
             Box(settingsLabel.rectTransform, 18, 192, 300, 64);
@@ -243,7 +248,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         {
             Box(rosterPanel, 0, 98, 808, 530);
             Box(invitePanel, 824, 98, 416, 530);
-            Box(footer, 0, 642, w, 150);
+            Box(footer, 0, 642, w, 198);
             Box(mapArt, 18, 14, 380, 142);
             Box(mapLabel.rectTransform, 18, 160, 380, 36);
             Box(settingsLabel.rectTransform, 18, 198, 380, 38);
@@ -260,6 +265,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(readyButton.GetComponent<RectTransform>(), 18, 70, buttonW, 62);
         Box(startButton.GetComponent<RectTransform>(), 28 + buttonW, 70, buttonW, 62);
         Box(leaveButton.GetComponent<RectTransform>(), room.IsHost ? 38 + buttonW * 2 : 28 + buttonW, 70, buttonW, 62);
+        float socialW = portrait ? 126 : 158;
+        Box(socialPreview.rectTransform, 18, 144, w - 56 - socialW * 2, 42);
+        Box(chatButton.GetComponent<RectTransform>(), w - 28 - 2 * socialW, 144, socialW, 42);
+        Box(playersButton.GetComponent<RectTransform>(), w - 18 - socialW, 144, socialW, 42);
         float rowW = ((portrait ? w - 32 : 776) - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
         {
@@ -282,10 +291,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
         Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
-        float third = (width - 12) / 3;
-        Box(jumpButton.GetComponent<RectTransform>(), 16, 306, third, 38);
-        Box(crouchButton.GetComponent<RectTransform>(), 22 + third, 306, third, 38);
-        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * third, 306, third, 38);
+        float quarter = (width - 18) / 4;
+        Box(jumpButton.GetComponent<RectTransform>(), 16, 306, quarter, 38);
+        Box(crouchButton.GetComponent<RectTransform>(), 22 + quarter, 306, quarter, 38);
+        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * quarter, 306, quarter, 38);
+        Box(cheerButton.GetComponent<RectTransform>(), 34 + 3 * quarter, 306, quarter, 38);
         float half = (width - 8) / 2;
         Box(customizeButton.GetComponent<RectTransform>(), 16, 350, half, 38);
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, 350, half, 38);
@@ -345,7 +355,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             }
         }
         bool canPlay = room.Active && room.LocalRegistered && localVisible && state.countdown < 0 && !state.deploying;
-        jumpButton.interactable = crouchButton.interactable = fireButton.interactable = canPlay;
+        jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
         var crouchText = crouchButton.GetComponentInChildren<Text>();
         if (crouchText != null) crouchText.text = localCrouched ? "STAND UP" : "CROUCH";
         stageHint.text = localVisible ? "YOUR DRONE / AIM WITH MOUSE OR RIGHT STICK" : "VIEWING SQUAD / SWITCH PAGE TO PLAY";
@@ -378,6 +388,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
         }
         population.text = count + " / " + room.Capacity + " PLAYERS";
+        socialPreview.text = room.LatestSocial();
+        chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;
+        playersButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
         privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :

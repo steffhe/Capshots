@@ -9,11 +9,11 @@ using UnityEngine.SceneManagement;
 // Standalone social room. The Fusion runner stays alive when the host deploys the squad.
 // Reliable messages carry only lobby data; the host derives every actor from the connection.
 // No gameplay NetworkBehaviour, physics, AI, match statistics or progression are created here.
-public sealed class LobbyRoom : MonoBehaviour
+public sealed partial class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
-    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5;
-    private const int MaxRequestBytes = 512, MaxSnapshotBytes = 8192, MaxMembers = 16;
+    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7;
+    private const int MaxRequestBytes = 512, MaxSnapshotBytes = 16384, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
 
     [Serializable]
@@ -40,6 +40,8 @@ public sealed class LobbyRoom : MonoBehaviour
         public int settingsRevision;
         public bool settingsPending;
         public string settingsNotice;
+        public SocialLine[] social = Array.Empty<SocialLine>();
+        public int[] removedHashes = Array.Empty<int>();
     }
 
     public static LobbyRoom Current { get; private set; }
@@ -154,15 +156,17 @@ public sealed class LobbyRoom : MonoBehaviour
     {
         if (!runner.LocalPlayer.IsRealPlayer) return;
         Member profile = LocalProfile();
+        var registration = new Registration { profile = profile, key = Manager.PlayerKey };
         profileDirty = false;
-        if (IsHost) ApplyRegistration(runner.LocalPlayer, profile);
-        else SendToHost(Register, Encoding.UTF8.GetBytes(JsonUtility.ToJson(profile)));
+        if (IsHost) RegisterMember(runner.LocalPlayer, registration);
+        else SendToHost(Register, Encoding.UTF8.GetBytes(JsonUtility.ToJson(registration)));
     }
 
     private void Update()
     {
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
+        if (IsHost) ProcessRemovals(now);
         if (!MenuDialog.IsOpen && !OptionPicker.Showing && GameInput.Pressed(GameInput.Ready)) ToggleReady();
         if (profileDirty && now >= nextRegister)
         {
@@ -244,7 +248,12 @@ public sealed class LobbyRoom : MonoBehaviour
         bool changed = removed.Count > 0;
         foreach (PlayerRef p in removed)
         {
+            if (members.TryGetValue(p, out Member departed) && departed.registered && !pendingRemovals.ContainsKey(p))
+                AddSocial(departed.actor, departed.name, "LEFT THE SQUAD", LobbySocialRules.Departure);
             members.Remove(p);
+            lobbyKeys.Remove(p);
+            chatAllowance.Remove(p);
+            pendingRemovals.Remove(p);
             lastRequests.Remove(p);
             nextPose.Remove(p);
             nextTeam.Remove(p);
@@ -279,6 +288,7 @@ public sealed class LobbyRoom : MonoBehaviour
             members.Add(player, member);
             CancelCountdown();
         }
+        bool joining = !member.registered;
         if (!member.registered && LobbySetupRules.ValidTeam(request.teamPreference))
             member.teamPreference = request.teamPreference;
         string name = TextRules.CleanName(request.name);
@@ -289,6 +299,7 @@ public sealed class LobbyRoom : MonoBehaviour
         member.hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
         member.face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
         member.registered = true;
+        if (joining) AddSocial(member.actor, member.name, "JOINED THE SQUAD", LobbySocialRules.Arrival);
         dirty = true;
     }
 
@@ -361,13 +372,14 @@ public sealed class LobbyRoom : MonoBehaviour
         if (revision != settingsRevision || SettingsPending || !IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
         if (member.ready == value) return;
         member.ready = value;
+        AddSocial(member.actor, member.name, value ? "IS READY" : "IS NOT READY", value ? LobbySocialRules.ReadyOn : LobbySocialRules.ReadyOff);
         if (!value && !forced) CancelCountdown();
         dirty = true;
     }
 
     public bool CanDeploy(bool allowUnready)
     {
-        if (!IsHost || deploying || SettingsPending || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
+        if (!IsHost || deploying || pendingRemovals.Count > 0 || SettingsPending || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
         int people = 0, registered = 0, ready = 0;
         // Count authoritative active connections, not the cached display roster.
         foreach (PlayerRef player in runner.ActivePlayers)
@@ -427,6 +439,7 @@ public sealed class LobbyRoom : MonoBehaviour
         settingsRevision++;
         settingsDeadline = Time.realtimeSinceStartup + 8f;
         settingsNotice = "";
+        AddSocial(-1, "HOST", "UPDATED MATCH RULES", LobbySocialRules.System);
         foreach (Member member in members.Values)
         {
             member.ready = false;
@@ -556,6 +569,7 @@ public sealed class LobbyRoom : MonoBehaviour
             revision = ++revision, countdown = Countdown, deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
             settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending, settingsNotice = settingsNotice,
+            social = social.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
@@ -564,6 +578,7 @@ public sealed class LobbyRoom : MonoBehaviour
         dirty = false;
         byte[] data = Encoding.UTF8.GetBytes(JsonUtility.ToJson(roster));
         RememberLocalPreference();
+        ObserveSocial();
         var key = ReliableKey.FromInts(Channel, Snapshot, ++sequence, generation);
         foreach (PlayerRef p in members.Keys)
             if (p != runner.LocalPlayer && runner.IsPlayerCommitted(p))
@@ -597,14 +612,14 @@ public sealed class LobbyRoom : MonoBehaviour
             if (IsHost)
             {
                 if (!player.IsRealPlayer || player == runner.LocalPlayer || !runner.IsPlayerCommitted(player) || data.Length > MaxRequestBytes) return;
-                if (kind != Register && kind != Ready && kind != Pose && kind != Team) return;
+                if (pendingRemovals.ContainsKey(player) || (kind != Register && kind != Ready && kind != Pose && kind != Team && kind != Chat)) return;
                 if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
                 if (kind == Register)
                 {
-                    Member profile = JsonUtility.FromJson<Member>(Encoding.UTF8.GetString(data.ToArray()));
-                    if (profile == null) return;
+                    Registration registration = JsonUtility.FromJson<Registration>(Encoding.UTF8.GetString(data.ToArray()));
+                    if (registration == null || registration.profile == null || registration.key <= 0) return;
                     lastRequests[player] = serial;
-                    ApplyRegistration(player, profile);
+                    RegisterMember(player, registration);
                 }
                 else if ((kind == Ready || kind == Team) && data.Length == 5 &&
                     data[0] <= (kind == Ready ? 1 : 2))
@@ -614,6 +629,11 @@ public sealed class LobbyRoom : MonoBehaviour
                     if (kind == Ready) ApplyReady(player, data[0] == 1, rev);
                     else ApplyTeam(player, data[0] - 1, rev);
                 }
+                else if (kind == Chat)
+                {
+                    lastRequests[player] = serial;
+                    ApplyChat(player, Encoding.UTF8.GetString(data.ToArray()));
+                }
                 else if (kind == Pose && data.Length == 1 && LobbyShowcaseRules.ValidAction(data[0]))
                 {
                     lastRequests[player] = serial;
@@ -622,11 +642,21 @@ public sealed class LobbyRoom : MonoBehaviour
                 return;
             }
             // In Fusion Host mode client reliable data arrives from the server, not other clients.
+            if (kind == Removed && data.Length == 1)
+            {
+                Manager.MarkLobbyRemoved();
+                NetworkSession.Leave();
+                return;
+            }
             if (kind != Snapshot || data.Length > MaxSnapshotBytes) return;
             Roster next = JsonUtility.FromJson<Roster>(Encoding.UTF8.GetString(data.ToArray()));
             if (next == null || next.members == null || next.members.Length > MaxMembers || next.revision <= roster.revision) return;
             foreach (Member member in next.members) if (member == null) return;
+            if (next.social == null || next.social.Length > LobbySocialRules.HistoryLimit || next.removedHashes == null || next.removedHashes.Length > LobbySocialRules.MaxRemovedHashes) return;
+            foreach (SocialLine line in next.social) if (line == null || !LobbySocialRules.ValidKind(line.kind) || line.name == null || line.message == null || line.message.Length > LobbySocialRules.MaxLength) return;
+            Manager.MergeLobbyRemovedHashes(runner, next.removedHashes);
             roster = next;
+            ObserveSocial();
             RememberLocalPreference();
             if (ui != null) ui.Refresh();
         }
