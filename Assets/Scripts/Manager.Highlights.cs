@@ -320,19 +320,22 @@ public partial class Manager
         GameObject root = new GameObject("Objective highlight");
         root.transform.SetParent(transform, false);
         KillReplayClip context = best ? bestObjectiveContext : finalObjectiveContext;
+        if (context != null) context.Killer = actor;
         KillReplayView contextView = context != null && context.Samples == count
             ? KillReplayView.CreateContext(root.transform, camera, context, playerPrefab) : null;
         Transform drone = contextView == null && actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
             team >= 0 && team <= 1 ? TeamColors[team] : PlayerCap.ColorFor(actor), team >= 0,
             kind == HighlightKind.GoldenHold ? Hats.GoldenCap : hat, face, out _, out _) : null;
         Transform cap = null;
-        if (kind == HighlightKind.CapCollection || kind == HighlightKind.HeistCapture)
+        // Only a carried Heist cap is needed as a fallback. Ground pickups use their recorded
+        // incarnation and actual CapPickup renderer, never an invented generic hat at the score point.
+        if ((contextView == null || context.Pickups.Length == 0) && kind == HighlightKind.HeistCapture)
         {
             var anchor = new GameObject("Objective cap").transform;
             anchor.SetParent(root.transform, false);
-            anchor.localScale = Vector3.one * 0.8f;
-            PlayerCap.Attach(anchor, kind == HighlightKind.HeistCapture && team >= 0 ? TeamColors[1-team] : UITheme.Capshot, false, Hats.Cap);
-            cap = anchor;
+            anchor.localScale = Vector3.one;
+            PlayerCap carried = PlayerCap.Attach(anchor, team >= 0 ? TeamColors[1-team] : UITheme.Capshot, false, Hats.Cap);
+            cap = carried.transform;
         }
         RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
             title: best ? BestPlayLabel(FinalBestPlayReason) : ObjectiveHighlightTitle(kind), tint: color, lower: true);
@@ -356,8 +359,8 @@ public partial class Manager
                     frame * KillReplayClip.SampleTicks / 40f + Mathf.Max(0f, elapsed - (best ? BestPlaySeconds - 1f : duration * 0.78f)));
                 if (cap != null)
                 {
-                    cap.position = kind == HighlightKind.HeistCapture && playFraction < 1f ? at + Vector3.up * 1.8f : target + Vector3.up * 0.25f;
-                    cap.gameObject.SetActive(kind != HighlightKind.CapCollection || playFraction < 1f);
+                    cap.SetPositionAndRotation(at + Vector3.up * 2f, Quaternion.Euler(0f, yaw, 0f));
+                    cap.gameObject.SetActive(playFraction < 1f);
                 }
                 cameraYaw = Mathf.LerpAngle(cameraYaw, yaw, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
                 float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.60f, 1f, progress));
