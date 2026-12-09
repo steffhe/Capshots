@@ -23,6 +23,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Transform pad, ring, avatar, body, head, gun;
         public Transform exhaust, exhaustCore;
         public LineRenderer shockwave;
+        public TrailRenderer launchTrail;
+        public Renderer exhaustInk;
         public bool borrowed, homeReady;
         public Vector3 displayHome;
         public bool previousDemoShots;
@@ -68,7 +70,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Vector2 localAim;
     private RawImage previewOutput;
     private int previewHat=-1, previewFace=-1;
-    private bool previewing;
+    private bool previewing, dockedPreview;
+    public bool CanDockCosmetics=>sharedScene && immersive && Screen.width>=Screen.height*1.3f && localVisible;
     private float normalAspect;
     private int launchCount=-1;
     private bool launchSoundPlayed;
@@ -205,6 +208,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             // ground ring per visible bay. No new cameras, lights or per-frame objects.
             slot.exhaust=Part(PrimitiveType.Sphere,"Launch exhaust",rig,Vector3.zero,Vector3.one,accent,true);
             slot.exhaustCore=Part(PrimitiveType.Sphere,"Launch core",rig,Vector3.zero,Vector3.one,Color.white,true);
+            slot.exhaustInk=slot.exhaust.GetComponent<Renderer>();
+            slot.launchTrail=slot.exhaustCore.gameObject.AddComponent<TrailRenderer>();
+            slot.launchTrail.sharedMaterial=DroneBody.GlowMaterial;
+            slot.launchTrail.time=.22f;slot.launchTrail.minVertexDistance=.08f;
+            slot.launchTrail.startWidth=.28f;slot.launchTrail.endWidth=0f;
+            slot.launchTrail.shadowCastingMode=ShadowCastingMode.Off;slot.launchTrail.receiveShadows=false;
+            slot.launchTrail.emitting=false;
             var wave=new GameObject("Launch shockwave",typeof(LineRenderer));
             wave.layer=Layer;wave.transform.SetParent(slot.pad,false);
             slot.shockwave=wave.GetComponent<LineRenderer>();
@@ -222,6 +232,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             int slotIndex = i;
             Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(slotIndex), 18, 44);
             nameplates[i] = plate;
+            plate.gameObject.AddComponent<CanvasGroup>();
             slot.plateAccent = UITheme.NewImage("Callsign status", plate.transform, UITheme.Border, 2);
             slot.plateAccent.raycastTarget = false;
             var stripe = slot.plateAccent.rectTransform;
@@ -260,10 +271,10 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     public void SetAspect(float value)
     {
-        if (previewing) { normalAspect=Mathf.Clamp(value,1.1f,4f); value=2.9f; }
+        if (previewing) { normalAspect=Mathf.Clamp(value,1.1f,4f); if(!dockedPreview)value=2.9f; }
         value = Mathf.Clamp(value, 1.1f, 4f);
         if (view == null) return;
-        bool wantDirect=sharedScene && immersive && !previewing;
+        bool wantDirect=sharedScene && immersive && (!previewing || dockedPreview);
         if (sharedScene)
             MenuScenery.ApplyLobbyCameraQuality(this, (Browser.IsBrowser || Application.isMobilePlatform) && GameSettings.Quality <= 0);
         if(wantDirect)
@@ -306,7 +317,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     // Fit the cached conservative renderer bounds in camera-plane coordinates, not fixed
     // pad spacing. Leave a dedicated lower band for controls and nameplates. Refit only on
     // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
-    private Rect DisplayRegion => previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.025f,count==1?.20f:.24f,compositionRight-.025f,.95f)
+    private Rect DisplayRegion => previewing && !dockedPreview ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.025f,count==1?.20f:.24f,compositionRight-.025f,.95f)
         : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
 
     private void Measure(Slot slot)
@@ -434,6 +445,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             Button plate=nameplates[i];
             if (!plate.gameObject.activeSelf) continue;
+            var group=plate.GetComponent<CanvasGroup>();
+            if(group!=null) {group.alpha=previewing?0f:1f;group.blocksRaycasts=!previewing;}
             Vector3 viewport=view.WorldToViewportPoint(slots[i].pad.position+rig.TransformVector(new Vector3(0,.14f,-.85f)));
             float width=Mathf.Max(40,Mathf.Min(inputRect.rect.width*region.width/Mathf.Max(1,count)-8f,immersive?230f:170f));
             RectTransform rect=(RectTransform)plate.transform;
@@ -486,6 +499,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (immersive)
             for (int i=0;i<count && first+i<state.members.Length;i++)
                 if (state.members[first+i].actor==room.LocalActor) { localSlot=i;break; }
+        // Release any previous physical slot first; otherwise moving the local player
+        // to an earlier index could build a clone while the original is still leased.
+        for(int i=0;i<slots.Length;i++)
+            if(slots[i].borrowed && (i>=count || first+i>=state.members.Length || state.members[first+i].actor!=room.LocalActor))
+                ClearAvatar(slots[i]);
         localVisible = false;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -616,13 +634,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
-    public void BeginCosmeticPreview(RawImage output)
+    public void BeginCosmeticPreview(RawImage output, bool docked=false)
     {
-        if(previewing || output==null) return;
-        previewing=true;previewOutput=output;normalAspect=aspect;
+        if(previewing || (output==null && !docked)) return;
+        previewing=true;dockedPreview=docked;previewOutput=output;normalAspect=aspect;
         // Only the local drone is visible in the close-up. Existing avatars are retained.
         previewHat=GameSettings.Hat;previewFace=GameSettings.Face;
-        framed=false;SetAspect(normalAspect);Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
+        if(!dockedPreview)framed=false;
+        SetAspect(normalAspect);Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
     }
 
     public void PreviewCosmetic(bool hat,int id)
@@ -636,7 +655,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(!previewing) return;
         if(previewOutput!=null) previewOutput.texture=null;
-        previewOutput=null;previewing=false;previewHat=previewFace=-1;framed=false;
+        bool wasDocked=dockedPreview;
+        previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=-1;if(!wasDocked)framed=false;
         foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
         {slot.avatar.gameObject.SetActive(true);slot.fitValid=false;}
         SetAspect(normalAspect);
@@ -947,7 +967,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         // Keep the same camera/texture and pooled avatars; just suppress nonlocal models in
         // the close-up. They are reactivated and remeasured when the dialog closes.
-        if(previewing) foreach(Slot slot in slots)
+        if(previewing && !dockedPreview) foreach(Slot slot in slots)
             if(slot.avatar!=null && !slot.local && slot.avatar.gameObject.activeSelf) slot.avatar.gameObject.SetActive(false);
         bool reduced = GameSettings.ReducedMotion;
         if(reduced!=reducedLast) {reducedLast=reduced;Frame();visualDirty=true;}
@@ -997,6 +1017,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.actor < 0 || slot.avatar == null || !slot.avatar.gameObject.activeSelf || !slot.pad.gameObject.activeSelf) continue;
             if (slot.departingAt >= 0)
             {
+                SetLaunchEffects(slot,0f,0f);
                 float leave = Mathf.Clamp01((now - slot.departingAt) / DepartureDuration);
                 if (leave >= 1 || reduced) { ClearAvatar(slot); if(i>=count) slot.pad.gameObject.SetActive(false); continue; }
                 float lift = leave*leave;
@@ -1051,6 +1072,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(slot==null || slot.exhaust==null) return;
         bool active=thrust>.01f && slot.avatar!=null && slot.avatar.gameObject.activeSelf;
+        if(!active && slot.launchTrail!=null && slot.launchTrail.emitting) {slot.launchTrail.emitting=false;slot.launchTrail.Clear();}
         if(slot.exhaust.gameObject.activeSelf!=active)slot.exhaust.gameObject.SetActive(active);
         if(slot.exhaustCore.gameObject.activeSelf!=active)slot.exhaustCore.gameObject.SetActive(active);
         if(active)
@@ -1061,7 +1083,16 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.exhaust.localScale=new Vector3(.24f+thrust*.14f,length,.24f+thrust*.14f);
             slot.exhaustCore.localPosition=nozzle-Vector3.up*length*.24f;
             slot.exhaustCore.localScale=new Vector3(.12f,length*.58f,.12f);
-            Paint(slot.exhaust.GetComponent<Renderer>(),Color.Lerp(slot.color,Color.white,.28f)*1.7f,true);
+            Paint(slot.exhaustInk,Color.Lerp(slot.color,Color.white,.28f)*1.7f,true);
+        }
+        if(slot.launchTrail!=null)
+        {
+            bool trail=active && age>=1.95f && GameSettings.Quality>0;
+            if(slot.launchTrail.emitting!=trail)
+            {
+                slot.launchTrail.Clear();slot.launchTrail.emitting=trail;
+                if(trail) {slot.launchTrail.startColor=Color.Lerp(slot.color,Color.white,.3f);slot.launchTrail.endColor=new Color(slot.color.r,slot.color.g,slot.color.b,0);}
+            }
         }
         bool ring=age>=1.95f && age<=2.65f && active;
         if(slot.shockwave!=null)
