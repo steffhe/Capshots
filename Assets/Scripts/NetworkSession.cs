@@ -27,7 +27,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     internal static bool MenuSceneReady(NetworkRunner source)=>instance!=null && source!=null && instance.menuSceneReadyRunner==source;
 
     private static NetworkSession instance;
-    private NetworkRunner runner;
+    private NetworkRunner runner, startingRunner;
     private static NetworkRunner lobbyTeamRunner;
     private static Dictionary<int, byte> lobbyTeams;
     private static NetworkRunner preferenceRunner;
@@ -191,6 +191,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         NetworkRunner previous = runner;
         runner = null;
+        if (startingRunner == previous) startingRunner = null;
         if (previous == null) return;
         try { await previous.Shutdown(); }
         catch
@@ -227,6 +228,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         finally { runnerGate.Release(); }
     }
 
+    private static async void ObserveAbandonedConnection(Task<StartGameResult> pending)
+    {
+        try { await pending; }
+        catch (Exception error) { Debug.LogWarning("Retired connection completed with: " + error.Message); }
+    }
+
     // Joins discovery independently of a manual create/join. Stale completions may
     // never change the region, room list, or retry state of a newer connection.
     public static async void JoinLobby()
@@ -241,15 +248,35 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             lobbyRunner = await session.CreateRunner(generation);
             if (attempt != session.discoveryAttempt) return;
-            StartGameResult result = await lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+            Task<StartGameResult> pending = lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
+            float deadline = Time.realtimeSinceStartup + 20f;
+            while (!pending.IsCompleted && generation == session.menuRequestGeneration && attempt == session.discoveryAttempt && Time.realtimeSinceStartup < deadline)
+                await Task.Yield();
+            if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt)
+            {
+                ObserveAbandonedConnection(pending);
+                return;
+            }
+            if (!pending.IsCompleted)
+            {
+                ObserveAbandonedConnection(pending);
+                await session.runnerGate.WaitAsync();
+                try { if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt && session.runner == lobbyRunner) await session.RetireRunner(); }
+                finally { session.runnerGate.Release(); }
+                if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt) LobbyFailed?.Invoke();
+                return;
+            }
+            StartGameResult result = await pending;
             if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt) return;
             if (result.Ok && session.runner == lobbyRunner && lobbyRunner.LobbyInfo.IsValid)
                 RememberRegion(lobbyRunner.LobbyInfo.Region);
             else if (!result.Ok)
             {
                 Debug.LogWarning($"Couldn't join the session lobby: {result.ShutdownReason} {result.ErrorMessage}");
-                if (session.runner == lobbyRunner) session.runner = null;
-                LobbyFailed?.Invoke();
+                await session.runnerGate.WaitAsync();
+                try { if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt && session.runner == lobbyRunner) await session.RetireRunner(); }
+                finally { session.runnerGate.Release(); }
+                if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt) LobbyFailed?.Invoke();
             }
         }
         catch (OperationCanceledException) { }
@@ -506,20 +533,35 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         if (mode == GameMode.Host && sceneIndex == MenuScene) session.expectedMenuPartyRunner = startRunner;
-        Task<StartGameResult> pending = startRunner.StartGame(args);
-        float connectDeadline = Time.realtimeSinceStartup + 45f;
-        while (!pending.IsCompleted)
+        session.startingRunner = startRunner;
+        Task<StartGameResult> pending = null;
+        StartGameResult result;
+        try
         {
-            session.CheckMenuRequest(generation);
-            if (mode != GameMode.Single && Time.realtimeSinceStartup >= connectDeadline)
+            pending = startRunner.StartGame(args);
+            float connectDeadline = Time.realtimeSinceStartup + 45f;
+            while (!pending.IsCompleted)
             {
-                CancelPendingMenuConnection("CONNECTION TIMED OUT");
-                throw new OperationCanceledException("Session start timed out.");
+                session.CheckMenuRequest(generation);
+                if (mode != GameMode.Single && Time.realtimeSinceStartup >= connectDeadline)
+                {
+                    CancelPendingMenuConnection("CONNECTION TIMED OUT");
+                    throw new OperationCanceledException("Session start timed out.");
+                }
+                await Task.Yield();
             }
-            await Task.Yield();
+            result = await pending;
+            session.CheckMenuRequest(generation);
         }
-        StartGameResult result = await pending;
-        session.CheckMenuRequest(generation);
+        catch (OperationCanceledException)
+        {
+            if (pending != null && !pending.IsCompleted) ObserveAbandonedConnection(pending);
+            throw;
+        }
+        finally
+        {
+            if (session.startingRunner == startRunner) session.startingRunner = null;
+        }
         if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid)
         {
             RememberRegion(startRunner.SessionInfo.Region);
@@ -528,6 +570,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't start the session: {result.ShutdownReason} {result.ErrorMessage}");
+            if (session.menuSceneReadyRunner == startRunner || (LobbyRoom.Current != null && LobbyRoom.Current.Owns(startRunner)))
+            {
+                session.RecoverMenu("CONNECTION FAILED / RETURNING TO MENU");
+                throw new OperationCanceledException("Failed after adopting menu scene.");
+            }
             // A failed start shuts the runner down, so get the room list back
             if (session.runner == startRunner)
             {
@@ -674,6 +721,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner) return;
+        // JoinSessionLobby/StartGame own their initial failure cleanup until the task
+        // has settled. A callback is not a completed shutdown barrier.
+        if (!leaving && (lobbyJoining || (startingRunner == shutdownRunner &&
+            SceneManager.GetActiveScene().buildIndex == MenuScene &&
+            (LobbyRoom.Current == null || !LobbyRoom.Current.Owns(shutdownRunner))))) return;
         lobbyJoining = false;
         bool lobbyConnection = SceneManager.GetActiveScene().buildIndex == MenuScene &&
             ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene || (ExpectsMenuParty(shutdownRunner) && menuSceneReadyRunner == shutdownRunner) || lobbyEntryRunner == shutdownRunner);
