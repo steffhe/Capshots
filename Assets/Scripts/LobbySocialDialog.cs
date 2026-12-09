@@ -116,7 +116,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         activity = showActivity;
         page = 0;
-        room.SetChatReading(!activity);
+        room.SetChatReading(!activity && page == 0);
         UITheme.StyleButton(messagesTab, activity ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, 20);
         UITheme.StyleButton(activityTab, activity ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 20);
         RefreshChat();
@@ -130,6 +130,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
             if (room.VisibleSocial(line)) visible.Add(line);
         int pages = Mathf.Max(1, (visible.Count + PageSize - 1) / PageSize);
         page = Mathf.Clamp(page, 0, pages - 1);
+        room.SetChatReading(!activity && page == 0);
         int end = Mathf.Max(0, visible.Count - page * PageSize);
         int begin = Mathf.Max(0, end - PageSize);
         int index = 0;

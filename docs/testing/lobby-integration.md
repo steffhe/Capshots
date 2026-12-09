@@ -1,0 +1,20 @@
+# Lobby integration acceptance matrix
+
+Run against the same release version on all peers. CI includes offline transport and pure-rule tests; it does **not** establish Photon cloud behavior or visual quality. Record build, platform, graphics setting, host region, client count, result and logs for each run.
+
+| Case | Procedure | Pass condition |
+| --- | --- | --- |
+| Invite and discovery | Create unlisted room, open QR/projector, scan from Android and iOS, copy region-aware link, enter code manually; switch public/unlisted | Same room code/region, no accidental room creation, unlisted absent in discovery |
+| Join while moving | Open invite during deployment, rematch and return; repeat with full/missing room | Bounded retries only for closed/missing; full room fails immediately; no duplicate runners |
+| Squad setup | Join 1, 2, 4, 8, 16 humans where supported; change map/mode/bots; choose teams; change cosmetic | All peers agree on rules/roster, readiness resets as designed, actual teams match deployment, no unregistered connection blocks indefinitely |
+| Social | Same-name players chat; mute one, send 50 messages, toggle ready repeatedly, page older chat; leave/rejoin with recycled actor | Independent bounded histories, no duplicate entries, mute only selected connection, stale confirmation rejected |
+| Moderation | Remove player in hangar and match; attempt rejoin from same install; migrate host | Removal survives normal scene rotation and replicated hash survives migration; unrelated same-name players unaffected |
+| PvP loop | Finish 10 matches, including Rematch, Next Map Now, default return and explicit End Lobby | Same session/code until explicit close; rematch ignores vote; selected next map matches vote; XP awarded once; readiness fresh on return |
+| Outbreak loop | Start four survivors, finish/lose run, retry and change operation | Correct next map/mode, fresh run state, records retained, no first-wave stalls |
+| Host migration | Host leaves in hangar, countdown, loading, active gameplay, victory, POTG, voting and return | One recovery destination, no permanent loading overlay; stable active match follows gameplay recovery; interrupted transition prefers hangar |
+| Failure injection | Delay room metadata and scene load, disconnect a peer during transition | Pre-load deployment rollback or safe session shutdown; no divergent reopened rooms |
+| Layout | 16:9, 21:9, mobile portrait/landscape, gamepad/mouse/touch; all hats/faces; results four actions | Legible safe-area layout, no clipped controls or hats, correct focus, stage suspended under hidden tabs/dialogs |
+| Performance | WebGL low/medium and native; 4/8/16 humans; ten lobby visits and repeated page/cosmetic changes | Record frame times, memory/heap, first deployment spikes; at most four avatar builds per visit; no persistent resource growth; compare actual transport counters |
+| Platform sharing | Android native share, Web Share where supported, clipboard fallback | Correct invite copied/shared, no browser or Android exceptions |
+
+Do not mark a case passed until observed on the stated build. Retain failure logs and note which clients saw different states. Re-run affected cases after fixes.

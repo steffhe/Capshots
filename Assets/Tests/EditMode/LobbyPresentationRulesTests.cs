@@ -10,6 +10,8 @@ public class LobbyPresentationRulesTests
     public void OccupiedSquadRetainsOneInvitationBay(int capacity, int occupied, int expected)
         => Assert.AreEqual(expected, LobbyPresentationRules.VisiblePads(capacity, occupied));
 
+    [TestCase(960f, 4, true)]
+    [TestCase(1440f, 4, false)]
     [TestCase(960f, 3, true)]
     [TestCase(1440f, 3, false)]
     [TestCase(960f, 1, true)]

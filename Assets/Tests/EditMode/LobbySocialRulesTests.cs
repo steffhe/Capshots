@@ -20,4 +20,27 @@ public class LobbySocialRulesTests
         Assert.IsTrue(LobbyShowcaseRules.ValidAction(LobbyShowcaseRules.Cheer));
         Assert.IsTrue(LobbyShowcaseRules.NextCrouch(true, LobbyShowcaseRules.Cheer));
     }
+
+    [Test]
+    public void PlayerIdentityDoesNotDependOnNameOrRecycledActor()
+    {
+        Assert.IsTrue(LobbySocialRules.SameConnection(7, 19, 7, 19));
+        Assert.IsFalse(LobbySocialRules.SameConnection(7, 20, 7, 19));
+        Assert.IsFalse(LobbySocialRules.SameConnection(8, 19, 7, 19));
+        Assert.IsFalse(LobbySocialRules.SameConnection(7, 0, 7, 0));
+    }
+
+    [Test]
+    public void ChatAndActivityHaveIndependentBoundedBudgets()
+    {
+        Assert.IsTrue(LobbySocialRules.IsChat(LobbySocialRules.Message));
+        Assert.IsFalse(LobbySocialRules.IsChat(LobbySocialRules.ReadyOn));
+        Assert.IsFalse(LobbySocialRules.IsChat(LobbySocialRules.Arrival));
+        Assert.Greater(LobbySocialRules.LocalChatLimit, LobbySocialRules.WireChatLimit);
+        Assert.Greater(LobbySocialRules.LocalActivityLimit, LobbySocialRules.HistoryLimit);
+        Assert.IsTrue(LobbySocialRules.NewEntry(4, 5));
+        Assert.IsFalse(LobbySocialRules.NewEntry(4, 4));
+        Assert.IsFalse(LobbySocialRules.NewEntry(4, 3));
+        Assert.IsFalse(LobbySocialRules.NewEntry(0, 0));
+    }
 }
