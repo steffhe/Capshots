@@ -880,6 +880,8 @@ public class Weapon : NetworkBehaviour
         {
             if (h.target == null || h.target.IsDead) continue;
             bool wasProtected = h.target.IsProtected;
+            if (wasProtected && recordReplay)
+                Manager.Instance.RecordReplayFx(KillReplayClip.FxShield, player.ActorId, h.point, h.direction, Runner.Tick.Raw);
             // A cap shot when the head took at least half of this shot's damage (see ShotRules.IsCapshot)
             bool capshot = ShotRules.IsCapshot(h.headDamage, h.damage);
             Vector3 offset = h.point - h.target.CombatTransform.position;
