@@ -705,17 +705,9 @@ public class AwardStage : MonoBehaviour
             drone.prop.localPosition = new Vector3(.60f,.45f,-.12f);
             drone.prop.localScale = Vector3.one * .65f;
         }
-        else if (entry.titles.Contains("CAPSHOT KING") || entry.titles.Contains("CAP THIEF") ||
-            entry.titles.Contains("CAP COLLECTOR") || entry.titles.Contains("CAP GUARDIAN") ||
-            entry.titles.Contains("CAP RESCUER") || entry.titles.Contains("MASTERMIND"))
-        {
-            Transform holder = new GameObject("Award cap flourish").transform;
-            holder.SetParent(drone.root,false);
-            holder.localPosition = new Vector3(.62f,.40f,-.15f);
-            holder.localScale = Vector3.one * .5f;
-            PlayerCap.Attach(holder,entry.color,false,entry.hat);
-            drone.prop = holder;
-        }
+        // Cap-related awards already have their own card icons and the drone's equipped hat.
+        // Do not attach a second wearable hat as a floating prop.
+
     }
 
     private static Color AwardTint(string title)
