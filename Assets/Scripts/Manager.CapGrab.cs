@@ -102,7 +102,7 @@ public partial class Manager
         if (caps.ContainsKey(id)) return;
         // Yours (or, in teams, a teammate's): one to get back before the other side does
         bool ours = ownerActor == LocalActor || SameTeam(ownerActor, LocalActor);
-        CapPickup cap = CapPickup.Create(id, position, ownerActor, hat, PlayerCap.ColorFor(ownerActor), InRange ? float.PositiveInfinity : CapLifetime, ours, from);
+        CapPickup cap = CapPickup.Acquire(id, position, ownerActor, hat, PlayerCap.ColorFor(ownerActor), InRange ? float.PositiveInfinity : CapLifetime, ours, from, allowPool: ownerActor != LocalActor);
         caps[id] = cap;
         // Your own cap shot off: the death camera watches the cap fly instead of the head
         if (ownerActor == LocalActor) DeathCam.Follow(cap.Pivot);
@@ -286,13 +286,18 @@ public partial class Manager
     private void RPC_ClearWarmupCaps()
     {
         foreach (CapPickup cap in caps.Values)
-            if (cap != null) Destroy(cap.gameObject);
+            if (cap != null) cap.Release();
         caps.Clear();
+    }
+
+    internal void ForgetCapVisual(int id, CapPickup cap)
+    {
+        if (caps.TryGetValue(id,out CapPickup current) && current == cap) caps.Remove(id);
     }
 
     private void RemoveCap(int id)
     {
-        if (caps.TryGetValue(id, out CapPickup cap) && cap != null) Destroy(cap.gameObject);
+        if (caps.TryGetValue(id, out CapPickup cap) && cap != null) cap.Release();
         caps.Remove(id);
     }
 
