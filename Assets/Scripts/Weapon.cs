@@ -912,7 +912,11 @@ public class Weapon : NetworkBehaviour
             else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, targetMaxHealth), false);
         }
         pelletHits.Clear();
-        if (trackBalance) balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance);
+        if (trackBalance)
+        {
+            balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance);
+            balanceManager.RecordAwardShot(player.Owner, Equipped, balanceContacts > 0, balanceKills > 0);
+        }
 
         // The shooter's own view: recoil, shake and punch
         if (Runner.IsForward && HasInputAuthority && look != null) KickView(gun);

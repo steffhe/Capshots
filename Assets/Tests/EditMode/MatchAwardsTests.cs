@@ -25,9 +25,15 @@ public class MatchAwardsTests
         support.upgradeTiers = 8;
         var chosen = MatchAwards.ChooseCoop(new List<MatchAwards.Tally> { fighter, support });
         Assert.AreEqual(1, Find(chosen, "SHARPSHOOTER").actor);
-        Assert.AreEqual(2, Find(chosen, "FIELD MEDIC").actor);
+        Assert.AreEqual(2, Find(chosen, "LIFELINE").actor);
         Assert.AreEqual(2, Find(chosen, "ENGINEER").actor);
-        Assert.AreEqual(2, Find(chosen, "UNTOUCHABLE").actor);
+        Assert.LessOrEqual(chosen.FindAll(a => a.actor == 2).Count, MatchAwards.MaxAwardsPerPlayer);
+        // Isolate survival from competing categories to check eligibility even when the
+        // strongest support player has more qualifying awards than can fit on their card.
+        support.revives = 0;
+        support.upgradeTiers = 0;
+        var survival = MatchAwards.ChooseCoop(new List<MatchAwards.Tally> { fighter, support });
+        Assert.AreEqual(2, Find(survival, "UNTOUCHABLE").actor);
     }
 
     [Test]
@@ -50,7 +56,7 @@ public class MatchAwardsTests
 
         Assert.AreEqual(2, Find(awards, "CAPSHOT KING").actor);
         Assert.AreEqual(1, Find(awards, "ON A ROLL").actor);
-        Assert.AreEqual(2, Find(awards, "STICKY FINGERS").actor);
+        Assert.AreEqual(2, Find(awards, "DEMOLITION EXPERT").actor);
         // Zero deaths and enough kills to qualify.
         Assert.AreEqual(3, Find(awards, "UNTOUCHABLE").actor);
         Assert.LessOrEqual(awards.Count, MatchAwards.MaxAwards);
@@ -126,6 +132,49 @@ public class MatchAwardsTests
         Assert.AreEqual(3, groups[1][0].actor);
         Assert.AreEqual(9, groups[2][0].actor);
         Assert.IsEmpty(MatchAwards.GroupByPlayer(null));
+    }
+
+    [Test]
+    public void ObjectiveAwardsRespectModeAndCardBudgets()
+    {
+        var a = T(1, 8, 2, capshots: 5, grenades: 3, streak: 5);
+        a.score = 20; a.denies = 4; a.captures = 3; a.zoneSeconds = 50; a.assists = 5;
+        var b = T(2, 4, 2); b.denies = 6; b.assists = 6;
+        var players = new List<MatchAwards.Tally> { a, b };
+        var chosen = MatchAwards.Choose(players, MatchAwards.Mode.TeamCapGrab);
+        Assert.AreEqual(1, Find(chosen, "CAP COLLECTOR").actor);
+        Assert.AreEqual(2, Find(chosen, "CAP GUARDIAN").actor);
+        Assert.AreEqual(2, Find(chosen, "WINGMAN").actor);
+        Assert.IsFalse(chosen.Exists(x => x.title == "CONQUEROR"));
+        foreach (var group in MatchAwards.GroupByPlayer(chosen))
+            Assert.LessOrEqual(group.Count, MatchAwards.MaxAwardsPerPlayer);
+        Assert.LessOrEqual(MatchAwards.GroupByPlayer(chosen).Count, MatchAwards.MaxShowcasedPlayers);
+    }
+
+    [Test]
+    public void AccuracyRequiresSampleSizeAndArsenalRequiresFourForms()
+    {
+        var a = T(1, 4, 2); a.shots = 29; a.hits = 29; a.weaponMask = 7;
+        var b = T(2, 4, 2); b.shots = 50; b.hits = 35; b.weaponMask = 15;
+        var chosen = MatchAwards.Choose(new List<MatchAwards.Tally> { a,b });
+        Assert.AreEqual(2, Find(chosen, "DEADEYE").actor);
+        Assert.AreEqual("70% SHOT ACCURACY", Find(chosen, "DEADEYE").detail);
+        Assert.AreEqual(2, Find(chosen, "ARSENAL MASTER").actor);
+    }
+
+    [Test]
+    public void GoldenAndHeistAwardsRewardActualObjectives()
+    {
+        var a = T(1, 3, 1); a.score = 20; a.longestHold = 11; a.returns = 2;
+        var b = T(2, 3, 1); b.score = 15; b.longestHold = 14; b.carrierStops = 4;
+        var players = new List<MatchAwards.Tally> { a,b };
+        var golden = MatchAwards.Choose(players, MatchAwards.Mode.GoldenCap);
+        Assert.AreEqual(1, Find(golden, "CROWN KEEPER").actor);
+        Assert.AreEqual(2, Find(golden, "ROYAL REIGN").actor);
+        var heist = MatchAwards.Choose(players, MatchAwards.Mode.CapHeist);
+        Assert.AreEqual(1, Find(heist, "CAP RESCUER").actor);
+        Assert.AreEqual(2, Find(heist, "LAST LINE").actor);
+        Assert.IsFalse(heist.Exists(x => x.title == "CROWN KEEPER"));
     }
 
     [Test]

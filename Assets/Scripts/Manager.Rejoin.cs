@@ -59,6 +59,7 @@ public partial class Manager
     // Host only, as a player leaves
     private void RememberDeparted(PlayerRef player)
     {
+        FlushAwardShots(player);
         if (!playerKeys.TryGetValue(player, out int key)) return;
         playerKeys.Remove(player);
         if (State == GameState.Playing && Stats.TryGet(player, out PlayerStats stats))
@@ -124,6 +125,7 @@ public partial class Manager
         stats.ScrapEarned = old.ScrapEarned;
         stats.Mods = old.Mods;
         stats.DamageDealt = old.DamageDealt; stats.ScrapSpent = old.ScrapSpent; stats.DoorScrap = old.DoorScrap;
+        stats.AwardTelemetry = old.AwardTelemetry;
         if (IsTeamMode) stats.Team = old.Team;
         RPC_Rejoined(stats.Username.ToString());
     }

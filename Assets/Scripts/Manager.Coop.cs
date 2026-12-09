@@ -701,7 +701,6 @@ public partial class Manager
         if (!Stats.ContainsKey(attacker)) return;
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
-        CountForAwards(attacker, PlayerRef.None, weapon, capshot, 0, 0, false, false);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
         int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, weapon == OverchargeWeaponName, out int chain);
         RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));

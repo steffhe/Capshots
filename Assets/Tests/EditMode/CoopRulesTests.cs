@@ -246,9 +246,11 @@ public class CoopRulesTests
         var awards = MatchAwards.ChooseCoop(players);
         Assert.AreEqual("A", awards.Single(a => a.title == "SHARPSHOOTER").name);
         Assert.AreEqual("A", awards.Single(a => a.title == "DRONE SLAYER").name);
-        Assert.AreEqual("B", awards.Single(a => a.title == "FIELD MEDIC").name);
+        Assert.AreEqual("B", awards.Single(a => a.title == "LIFELINE").name);
         Assert.AreEqual("B", awards.Single(a => a.title == "UNTOUCHABLE").name);
-        Assert.AreEqual("A", awards.Single(a => a.title == "MOST VALUABLE DRONE").name);
+        // Four revives and ten kills outrank raw scrap income under the normalized contribution formula.
+        Assert.AreEqual("B", awards.Single(a => a.title == "MOST VALUABLE DRONE").name);
+        Assert.AreEqual("70/100 CONTRIBUTION SCORE", awards.Single(a => a.title == "MOST VALUABLE DRONE").detail);
         Assert.IsEmpty(MatchAwards.ChooseCoop(new[] { players[0] }));
     }
 
