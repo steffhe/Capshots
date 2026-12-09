@@ -149,6 +149,12 @@ public class MenuScenery : MonoBehaviour
             scenery.resumeModelValid=model.gameObject.activeSelf && Vector3.Distance(model.position,scenery.modelPosition)<4f;
             scenery.resumeModelPosition=model.position;scenery.resumeModelRotation=model.rotation;
             model.SetParent(scenery.borrowedParent,false);
+            if (model.parent != scenery.borrowedParent)
+            {
+                // Keep the lease marked broken; the shutdown path will reload the menu.
+                scenery.borrowed = true;
+                return;
+            }
             model.SetSiblingIndex(scenery.borrowedSibling);
             model.localPosition=scenery.borrowedPosition;model.localRotation=scenery.borrowedRotation;model.localScale=scenery.borrowedScale;
             RestoreBorrowedLayers(model,model.gameObject.layer,scenery.borrowedLayers);
@@ -166,7 +172,13 @@ public class MenuScenery : MonoBehaviour
     private Light rimLight, fillLight;
     private float savedRimRange, savedFillRange;
     internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
+        activeScenery.model != null && activeScenery.menuCamera != null &&
         activeScenery.gameObject.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+
+    // A warm return is safe only after the menu owns a live model and camera again.
+    internal static bool MenuStageRestored => LobbyStageReady && activeScenery.stageOwner == null &&
+        !activeScenery.borrowed && activeScenery.enabled && activeScenery.model.gameObject.activeInHierarchy &&
+        activeScenery.model.parent == activeScenery.borrowedParent && activeScenery.menuCamera.enabled;
 
     private void Awake() => activeScenery = this;
 
