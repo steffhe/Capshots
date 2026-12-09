@@ -51,4 +51,10 @@ The dedicated lobby now uses Menu.unity (build index 0). The old empty Match Lob
 - Start, cancel at each countdown step, then start again on the host and guests (including delayed reliable snapshots). Verify slow lift, accelerating off-screen boost, colour-matched exhaust, trails/energy motes, ring, audio stop/reset, and fixed host scene deadline. Reduced motion must not launch or spawn effects. Low quality should suppress trails/motes/ship; measure WebGL frame time, allocations and latency against the previous version.
 - Compare repeated solo/squad entry and exit, and live match load/prewarm timing. No speculative additive map loads: the existing prewarmer and authoritative Fusion transition remain the only map-loading mechanisms.
 
+### Visibility and host-exit regression
+
+- Create a private lobby, verify it is absent from a second peer's discovery list but joinable by code/QR. Create a public lobby, verify discovery and quick-play eligibility from the first advertised snapshot. Change visibility in the hangar as host; guests see the replicated label but cannot change it. Verify persistence of the Create Lobby choice and Reset Defaults restoring private.
+- As solo host and host with a guest, leave the hangar and immediately create another lobby. Repeat ten times, including after editing cosmetics, opening inline comms, and switching portrait/landscape. Verify the original local menu drone is returned to its parent before the lobby hierarchy is disabled; the new lobby must use the authored lunar stage, not the fallback studio. Check that the old lobby root and camera lease are gone, that the menu's controls remain responsive, and that guest migration or disconnect still behaves normally.
+- If the original menu model or camera cannot be restored, verify the normal fresh-menu recovery path rather than continuing with a broken warm stage. Confirm the launch and cancellation sequence remain unchanged.
+
 These are acceptance checks, not observed live results. Do not mark them passed without the corresponding Unity/Photon build and device measurements.
