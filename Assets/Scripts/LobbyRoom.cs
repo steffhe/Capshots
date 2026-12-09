@@ -61,7 +61,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, float> registrationSince = new Dictionary<PlayerRef, float>();
     private readonly Dictionary<PlayerRef, float> nextRegistration = new Dictionary<PlayerRef, float>();
     private readonly List<PlayerRef> registrationScratch = new List<PlayerRef>();
-    private float clientRegistrationUntil;
+    private float clientRegistrationUntil, nextHostRegistrationLog;
     private const float RegistrationTimeout = 45f, RegistrationInterval = .75f;
     private bool profileDirty;
     private bool wasSettingsPending;
@@ -167,8 +167,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     // Fusion's host-local player is authoritative in this process. It can become available
     // after scene initialization, and must not depend on a remote connection commit callback.
-    private bool IsLobbyPlayer(PlayerRef player) => player.IsRealPlayer &&
-        ((IsHost && player == runner.LocalPlayer) || runner.IsPlayerCommitted(player));
+    private bool IsLobbyPlayer(PlayerRef player) => LobbyRules.IsParticipant(player.IsRealPlayer,
+        IsHost && player == runner.LocalPlayer, player.IsRealPlayer && runner.IsPlayerCommitted(player));
 
     private void RegisterLocal()
     {
@@ -234,6 +234,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 if (settingsNotice.Length > 0 && now >= noticeUntil) { settingsNotice = ""; dirty = true; }
                 if (runner.LocalPlayer.IsRealPlayer && (!members.TryGetValue(runner.LocalPlayer, out Member local) || !local.registered))
                     RegisterLocal();
+                if (!LocalRegistered && now >= nextHostRegistrationLog)
+                {
+                    nextHostRegistrationLog = now + 5f;
+                    Debug.Log($"Lobby host registration waiting: local={runner.LocalPlayer}, real={runner.LocalPlayer.IsRealPlayer}, members={members.Count}, revision={revision}");
+                }
                 if (roster.unlisted != LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner))) dirty = true;
             }
             if (countdownUntil >= 0f)
@@ -366,7 +371,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         member.hat = hat;
         member.face = face;
         member.registered = true;
-        if (joining) AddSocial(member.actor, member.name, "JOINED THE SQUAD", LobbySocialRules.Arrival);
+        if (joining)
+        {
+            if (member.host) Debug.Log($"Lobby registered host actor {member.actor}");
+            AddSocial(member.actor, member.name, "JOINED THE SQUAD", LobbySocialRules.Arrival);
+        }
         dirty = true;
     }
 

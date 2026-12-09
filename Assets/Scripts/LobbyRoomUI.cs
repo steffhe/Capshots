@@ -10,7 +10,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private LobbyRoom room;
     private RectTransform safe, shell, header, rosterPanel, invitePanel, footer;
     private RectTransform rowsRoot, inviteQrFrame, mapArt, stageFrame, tabs, rosterPlate;
-    private Image rosterSurface;
     private RectTransform progressTrack;
     private float stageControlsWidth, stageControlsY;
     private Button squadTab, matchTab, copyCode, copyLink;
@@ -80,7 +79,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
         rosterPlate = Panel("Squad panel", rosterPanel);
-        rosterSurface = rosterPlate.GetComponent<Image>();
         UITheme.Stretch(rosterPlate);
         rosterHeadingText = Label(rosterPanel, "SQUAD HANGAR", 27, UITheme.TextColor, UITheme.FontRole.Display);
         Top(rosterHeadingText.rectTransform, 18, 16, 150, 38);
@@ -277,7 +275,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         {
             stageFrame.SetParent(rosterPanel, false);
             stageFrame.SetSiblingIndex(1);
-            stage.SetComposition(1f, rosterPanel, false);
+            stage.SetComposition(1f, stageFrame, false);
             Box(rosterPanel, 0, 156, w, 632);
             Box(invitePanel, 0, 156, w, 632);
             Box(footer, 0, 800, w, 206);
@@ -474,6 +472,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
         var crouchText = crouchButton.GetComponentInChildren<Text>();
         if (crouchText != null) crouchText.text = localCrouched ? "STAND UP" : "CROUCH";
+        stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         stageHint.text = localVisible ? "YOUR DRONE / AIM WITH MOUSE OR RIGHT STICK" : count == 0 ? "CONNECTING TO SQUAD" : "VIEWING SQUAD / SWITCH PAGE TO PLAY";
         for (int i = 0; i < rows.Length; i++)
         {
@@ -528,6 +527,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             readyStyled = true;
         }
         startButton.gameObject.SetActive(room.IsHost);
+        if (!portrait && !room.IsHost) Box(readyButton.GetComponent<RectTransform>(), 18, 84, 460, 72);
         startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
         startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY SQUAD";
         inviteButton.interactable = copyCode.interactable = copyLink.interactable = room.Active && !state.deploying && NetworkSession.RoomCode != null;

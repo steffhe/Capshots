@@ -160,6 +160,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             tag.resizeTextForBestFit = true;
             tag.resizeTextMinSize = 10;
             tag.resizeTextMaxSize = 21;
+            tag.fontSize = 18;
             tag.gameObject.SetActive(false);
             callsigns[i] = tag;
         }
@@ -207,7 +208,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (view == null) return;
         desiredSize = LobbyPresentationRules.StageSize(count, view.aspect * composition, Spacing);
         if (immersive) desiredSize = Mathf.Max(1.85f, (Mathf.Max(0, count - 1) * Spacing + 2.7f) / (2f * Mathf.Max(.7f, view.aspect * composition)));
-        if (!framed)
+        if (!framed || frameSize < desiredSize)
         {
             frameSize = desiredSize;
             framed = true;
@@ -220,7 +221,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         view.orthographicSize = frameSize;
         cameraShift = immersive ? -(1f - composition) * frameSize * view.aspect : 0f;
         view.transform.position = Studio + new Vector3(cameraShift, 2.36f, -9f);
-        view.transform.LookAt(Studio + new Vector3(cameraShift, immersive ? 1.1f : 1.45f, 0));
+        view.transform.LookAt(Studio + new Vector3(cameraShift, immersive ? .77f : 1.45f, 0));
     }
 
     private void PositionCallsigns()
@@ -231,7 +232,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Text tag = callsigns[i];
             if (!tag.gameObject.activeSelf) continue;
             Vector3 viewport = view.WorldToViewportPoint(slots[i].pad.position + new Vector3(0, .14f, -.85f));
-            float w = Mathf.Min(inputRect.rect.width / Mathf.Max(1, count) - 8f, 190f);
+            float w = Mathf.Min(inputRect.rect.width * composition / Mathf.Max(1, count) - 8f, immersive ? 220f : 190f);
             RectTransform rect = tag.rectTransform;
             float margin = w * .5f / Mathf.Max(1f, inputRect.rect.width);
             rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp(viewport.x, margin, 1f - margin), Mathf.Clamp(viewport.y - (immersive ? .025f : .055f), .045f, immersive ? .8f : .18f));
@@ -481,7 +482,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
             if (GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
             var mouse = Mouse.current;
-            if (mouse != null && RectTransformUtility.RectangleContainsScreenPoint(aimRect, mouse.position.ReadValue()) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject() &&
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (mouse != null && RectTransformUtility.RectangleContainsScreenPoint(aimRect, mouse.position.ReadValue()) &&
+                (!immersive || events == null || !events.IsPointerOverGameObject()) &&
                 GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
         else if (MenuNavigation.UsingGamepad && GameInput.Pressed(GameInput.Fire))
