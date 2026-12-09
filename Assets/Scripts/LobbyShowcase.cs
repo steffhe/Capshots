@@ -32,6 +32,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public bool previousDemoShots;
         public Renderer padInk, ringInk;
         public Image plateAccent;
+        public RectTransform hostCrown;
         public DroneBody shell;
         public PlayerCap cap;
         public DroneHands hands;
@@ -268,6 +269,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             tag.resizeTextForBestFit = true;
             tag.resizeTextMinSize = 11;
             tag.resizeTextMaxSize = 18;
+            UITheme.AddCardIcon(plate, "crown", UITheme.Reward, true);
+            slot.hostCrown = plate.transform.Find("Pictogram") as RectTransform;
+            if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(false);
             plate.gameObject.SetActive(false);
             callsigns[i] = tag;
         }
@@ -282,7 +286,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Part(PrimitiveType.Cube,"Shuttle engine",distantCraft,new Vector3(0,-.55f,0),new Vector3(.10f,.30f,.10f),accent,true);
             distantCraft.gameObject.SetActive(false);
         }
-        launchCaption=UITheme.NewText("Launch sequence",inputRect,26,UITheme.AccentText,TextAnchor.MiddleCenter);
+        launchCaption=UITheme.NewText("Launch sequence",inputRect,32,UITheme.AccentText,TextAnchor.MiddleCenter);
         UITheme.SetFont(launchCaption,UITheme.FontRole.Data);
         launchCaption.raycastTarget=false;
         launchCaption.gameObject.SetActive(false);
@@ -411,8 +415,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         float minDepth=float.PositiveInfinity, maxDepth=float.NegativeInfinity;
         foreach (Slot slot in slots)
         {
-            if (slot == null || slot.actor < 0 || !slot.fitValid || !slot.pad.gameObject.activeSelf || slot.departingAt >= 0 || (previewing && !slot.local)) continue;
-            Bounds b=slot.fitBounds;
+            if (slot == null || !slot.pad.gameObject.activeSelf || slot.departingAt >= 0 || (previewing && !slot.local)) continue;
+            bool emptyBay = slot.actor < 0;
+            if (!emptyBay && !slot.fitValid) continue;
+            Bounds b = emptyBay ? new Bounds(new Vector3(0, -RootHeight + .12f, 0), new Vector3(1.6f, .24f, 1.5f)) : slot.fitBounds;
             Vector3 center=slot.home+b.center;
             // Enclose body/hat/weapon rotation and the full explicit jump/departure motion.
             float x=Mathf.Max(b.extents.x,b.extents.z)+.16f;
@@ -479,7 +485,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             Button plate=nameplates[i];
             if (!plate.gameObject.activeSelf) continue;
             var group=plate.GetComponent<CanvasGroup>();
-            if(group!=null) {group.alpha=previewing?0f:1f;group.blocksRaycasts=!previewing;}
+            if (group != null)
+            {
+                float alpha = previewing ? 0f : deploymentAt >= 0f ? Mathf.Clamp01(1f - (Time.unscaledTime - deploymentAt) * 4f) : 1f;
+                if (GameSettings.ReducedMotion && deploymentAt >= 0f) alpha = 0f;
+                group.alpha = alpha;
+                group.blocksRaycasts = group.interactable = !previewing && deploymentAt < 0f;
+            }
             Vector3 viewport=view.WorldToViewportPoint(slots[i].pad.position+rig.TransformVector(new Vector3(0,.14f,-.85f)));
             float width=Mathf.Max(40,Mathf.Min(inputRect.rect.width*region.width/Mathf.Max(1,count)-8f,immersive?230f:170f));
             RectTransform rect=(RectTransform)plate.transform;
@@ -500,7 +512,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             var r=launchCaption.rectTransform;
             r.anchorMin=r.anchorMax=new Vector2(region.center.x,.94f);r.pivot=new Vector2(.5f,.5f);
-            r.anchoredPosition=Vector2.zero;r.sizeDelta=new Vector2(inputRect.rect.width*region.width,36f);
+            r.anchoredPosition=Vector2.zero;r.sizeDelta=new Vector2(inputRect.rect.width*region.width,48f);
         }
     }
 
@@ -508,6 +520,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0) return;
         int actor=slots[index].actor;
+        if (actor < 0 && NetworkSession.RoomCode != null) { RoomInviteDialog.Open(NetworkSession.RoomCode); return; }
         foreach (LobbyRoom.Member member in room.State.members)
         {
             if (member.actor != actor || !member.registered) continue;
@@ -515,7 +528,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             UITheme.NewLabel(modal.Content,"HAT / "+Hats.Name(member.hat),20,UITheme.TextColor,TextAnchor.MiddleCenter,36f);
             UITheme.NewLabel(modal.Content,"FACE / "+Faces.Name(member.face),20,UITheme.TextColor,TextAnchor.MiddleCenter,36f);
             if (member.actor != room.LocalActor)
+            {
                 UITheme.NewButton(modal.Content,room.IsMuted(member)?"UNMUTE CHAT":"MUTE CHAT",UITheme.ButtonStyle.Secondary,()=>{room.ToggleMute(member);modal.Close();},18,44f);
+                if (room.CanManage)
+                    UITheme.NewButton(modal.Content, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 18, 44f);
+            }
             break;
         }
     }
@@ -526,7 +543,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool samePage = previousFirst == first;
         previousFirst = first;
         int occupied = Mathf.Max(0, state.members.Length - first);
-        int newCount = immersive ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
+        int newCount = immersive && occupied <= 1 ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
         count = newCount; // Fit after all visible slots have been updated.
         int localSlot = -1;
         if (immersive)
@@ -564,6 +581,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation,count,Spacing),RootHeight,immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f);
             if(!slot.homeReady) {slot.displayHome=slot.home;slot.homeReady=true;}
             slot.pad.localPosition = new Vector3(slot.displayHome.x,0,slot.displayHome.z);
+            slot.pad.localScale = member == null ? Vector3.one * .85f : Vector3.one;
             if (member == null || !member.registered)
             {
                 // Animate a vacant pad only when the old actor actually left this roster,
@@ -576,8 +594,10 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.local = false;
                 }
                 else ClearAvatar(slot);
-                nameplates[i].interactable=false;
-                callsigns[i].text = member == null ? "OPEN BAY" : "CONNECTING";
+                nameplates[i].interactable = member == null && state.countdown < 0 && !state.deploying;
+                if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(false);
+                callsigns[i].rectTransform.offsetMin = new Vector2(6, callsigns[i].rectTransform.offsetMin.y);
+                callsigns[i].text = member == null ? "OPEN BAY\nINVITE" : "CONNECTING";
                 callsigns[i].color = UITheme.MutedText;
                 slot.plateAccent.color = UITheme.Border;
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
@@ -586,7 +606,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.departingAt >= 0) ClearAvatar(slot);
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
-            nameplates[i].interactable = true;
+            nameplates[i].interactable = state.countdown < 0 && !state.deploying;
+            if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(member.host);
+            callsigns[i].rectTransform.offsetMin = new Vector2(member.host ? 28 : 6, callsigns[i].rectTransform.offsetMin.y);
             callsigns[i].text = (local ? "YOU" : TextRules.Truncate(member.name,18)) + (member.host ? " / HOST" : "") + "\nLV " + member.level + "  /  " + (member.ready ? "READY" : "WAITING");
             callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
             slot.plateAccent.color = member.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border;
@@ -633,13 +655,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (Mathf.Abs(slot.avatar.localScale.x-scale)>.001f) { slot.avatar.localScale=Vector3.one*scale; remeasure=true; }
             slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
             if (remeasure || !slot.fitValid) Measure(slot);
-            UpdatePad(slot, slot.color * .8f, slot.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border);
+            UpdatePad(slot, (slot.ready ? UITheme.Success : UITheme.Accent) * .75f, slot.ready ? UITheme.Success : UITheme.Accent);
         }
         SyncLaunchClock(state);
         if (launchCaption!=null)
         {
             launchCaption.gameObject.SetActive(launchCount>=0);
-            launchCaption.text=launchCount>=3?"03 / ENGINE IGNITION":launchCount==2?"02 / LIFT-OFF":"01 / FULL THRUST";
+            launchCaption.text=launchCount>=3?"03  /  ENGINE IGNITION":launchCount==2?"02  /  LIFT-OFF":"01  /  FULL THRUST";
         }
         Frame();
         if (gateLight != null) Paint(gateLight, state.countdown >= 0 ? UITheme.Success : outbreak ? UITheme.Warning : UITheme.Accent, true);
@@ -702,6 +724,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(!previewing) return;
         if(previewOutput!=null) previewOutput.texture=null;
+        if (stageReleased) { previewOutput = null; previewing = dockedPreview = false; return; }
         bool wasDocked=dockedPreview;
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=-1;if(!wasDocked)framed=false;
         foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
