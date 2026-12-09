@@ -119,7 +119,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         entrance=shell.gameObject.AddComponent<CanvasGroup>();entranceAt=Time.unscaledTime;entrance.alpha=GameSettings.ReducedMotion?1f:0f;
 
         header = UITheme.NewRect("Heading", shell);
-        title = Label(header, "LOBBY", 42, UITheme.TextColor, UITheme.FontRole.Display);
+        title = Label(header, "LOBBY", 34, UITheme.TextColor, UITheme.FontRole.Display);
         subtitle = Label(header, "CAPSHOTS  /  MULTIPLAYER", 17, UITheme.AccentText, UITheme.FontRole.Data);
         population = Label(header, "CONNECTING", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleRight);
 
@@ -173,7 +173,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         qrImage=new GameObject("Scan to join",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
         qrImage.transform.SetParent(inviteQrFrame,false);UITheme.Stretch(qrImage.rectTransform);qrImage.raycastTarget=false;
         scanHint.text="SCAN TO JOIN";
-        inviteButton=UITheme.NewButton(invitePanel,"QR / INVITE",UITheme.ButtonStyle.Secondary,()=>{
+        inviteButton=UITheme.NewButton(invitePanel,"QR",UITheme.ButtonStyle.Secondary,()=>{
             if(room.Active && !room.State.deploying) {EnsureQr();RoomInviteDialog.Open(NetworkSession.RoomCode,qr);}
         },20,54);
 
@@ -223,11 +223,19 @@ public sealed class LobbyRoomUI : MonoBehaviour
         socialPreview.supportRichText=false;
         chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, ToggleInlineChat, 18, 40);
         playersButton = UITheme.NewButton(footer, "PLAYERS", UITheme.ButtonStyle.Secondary, () => LobbySocialDialog.OpenPlayers(room), 18, 40);
+        UITheme.AddCardIcon(copyCode, "copy", UITheme.AccentText, true);
+        UITheme.AddCardIcon(copyLink, "copy", UITheme.AccentText, true);
+        UITheme.AddCardIcon(inviteButton, "qr", UITheme.AccentText, true);
+        UITheme.AddCardIcon(shareButton, "share", UITheme.AccentText, true);
+        UITheme.AddCardIcon(jumpButton, "jump", UITheme.AccentText, true);
+        UITheme.AddCardIcon(crouchButton, "crouch", UITheme.AccentText, true);
+        UITheme.AddCardIcon(fireButton, "fire", UITheme.AccentText, true);
+        UITheme.AddCardIcon(cheerButton, "cheer", UITheme.AccentText, true);
         BuildInlineChat();
         var secondary = new System.Collections.Generic.List<CanvasGroup>();
         foreach (Component control in new Component[] { header, invitePanel, tabs, rosterHeadingText, prevPage,
             nextPage, pageLabel, stageHint, jumpButton, crouchButton, fireButton, cheerButton, rowsRoot,
-            customizeButton, teamButton, chatButton, playersButton, socialPreview, readyButton, inlineChat })
+            customizeButton, teamButton, chatButton, playersButton, socialPreview, inlineChat })
             secondary.Add(control.gameObject.AddComponent<CanvasGroup>());
         secondaryGroups = secondary.ToArray();
         FillMap();
@@ -322,7 +330,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (pageBeforeCustomize < 0) return;
         page = pageBeforeCustomize;
         pageBeforeCustomize = -1;
-        if (room != null && room.Active) Refresh();
+        if (room != null && room.Active && !launching) Refresh();
     }
 
     private void BuildInlineChat()
@@ -566,12 +574,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void LayoutHeader(float width)
     {
         Box(header, 0, 0, width, 104);
-        Box(subtitle.rectTransform, 4, 0, width - 166, 24);
-        Box(leaveButton.GetComponent<RectTransform>(), width - 150, 0, 146, 42);
-        Box(title.rectTransform, 4, 26, width - 160, 42);
-        Box(visibilityButton.GetComponent<RectTransform>(), 4, 72, 172, 30);
-        Box(guestVisibility.rectTransform, 4, 72, 172, 30);
-        Box(population.rectTransform, 188, 72, width - 192, 30);
+        Box(subtitle.rectTransform, 120, 0, width - 124, 36);
+        Box(leaveButton.GetComponent<RectTransform>(), 0, 0, 110, 36);
+        Box(title.rectTransform, 4, 36, width - 8, 32);
+        Box(visibilityButton.GetComponent<RectTransform>(), 4, 68, 172, 36);
+        Box(guestVisibility.rectTransform, 4, 68, 172, 36);
+        Box(population.rectTransform, 188, 68, width - 192, 36);
         population.alignment = TextAnchor.MiddleLeft;
     }
 
@@ -594,9 +602,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Mathf.MoveTowards(secondaryGroups[0].alpha, launching ? 0f : 1f, Time.unscaledDeltaTime * 5f);
         foreach (CanvasGroup group in secondaryGroups)
         {
-            group.alpha = alpha;
-            group.interactable = !launching;
-            group.blocksRaycasts = !launching;
+            if (group.alpha != alpha) group.alpha = alpha;
+            if (group.interactable == launching) group.interactable = !launching;
+            if (group.blocksRaycasts == launching) group.blocksRaycasts = !launching;
         }
     }
 
@@ -607,6 +615,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (value)
         {
             pageBeforeLaunch = matchPage;
+            OptionPicker.Close();
+            MenuDialog.CloseForLobbyTransition();
             if (matchPage) SelectPage(false, false);
         }
         else if (pageBeforeLaunch) SelectPage(true, false);
@@ -802,8 +812,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
         bool localRegistered = false;
         foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
-        readyButton.interactable = room.Active && localRegistered && !launching && !state.settingsPending;
-        readyLabel.text = room.LocalReady ? "READY  /  UNREADY" : "READY UP";
+        bool guestCanUnready = launching && !room.IsHost && !state.forced && room.LocalReady && !state.deploying;
+        readyButton.gameObject.SetActive(!launching || guestCanUnready);
+        readyButton.interactable = room.Active && localRegistered && (!launching || guestCanUnready) && !state.settingsPending;
+        readyLabel.text = guestCanUnready ? "UNREADY / CANCEL" : room.LocalReady ? "UNREADY" : "READY UP";
         if (!readyStyled || readyStyledHost != room.IsHost)
         {
             UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
@@ -815,7 +827,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         LayoutPrimaryActions();
         startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
         startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY SQUAD";
-        MenuNavigation.Home = room.IsHost ? startButton : readyButton;
+        MenuNavigation.Home = room.IsHost ? startButton : readyButton.gameObject.activeSelf ? readyButton : null;
         if (launching && room.IsHost && startButton.interactable && MenuNavigation.UsingGamepad) MenuNavigation.Focus(startButton);
         inviteButton.interactable = copyCode.interactable = copyLink.interactable = shareButton.interactable = room.Active && !launching && NetworkSession.RoomCode != null;
     }
