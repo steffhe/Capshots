@@ -38,6 +38,8 @@ public partial class Manager
         resultVoteTab = resultReportTab = null;
         resultBoardViewport = resultBoardContent = null;
         resultBoardUp = resultBoardDown = null;
+        voteButtons.Clear();
+        voteInstruction = null;
         ResizeResults();
         Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Surface, UITheme.PanelRadius);
         UITheme.Stretch(frame.rectTransform);
@@ -66,7 +68,7 @@ public partial class Manager
             }
         }
         string localOutcome = IsTeamMode ? title : subtitle;
-        ResultText(header, "Local Outcome", localOutcome, 22, color, voting ? 84f : 106f, voting ? 28f : 32f, TextAnchor.MiddleCenter);
+        ResultText(header, "Local Outcome", localOutcome, 22, color, voting ? 84f : 106f, voting ? 28f : 32f, TextAnchor.MiddleCenter, IsTeamMode ? .30f : 0f, IsTeamMode ? .70f : 1f);
         if (voting)
         {
             Image rail = UITheme.NewImage("Outcome Accent", header, color, 2f);
@@ -530,7 +532,7 @@ public partial class Manager
         {
             if (rewardRoutine != null) StopCoroutine(rewardRoutine);
             finishRewards?.Invoke();
-        }, 68f);
+        }, 87f);
         int finalLevel = Launcher.myProfile.level;
         var unlocks = new List<(bool Hat, int Id, int Level)>();
         foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))

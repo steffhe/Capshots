@@ -267,8 +267,8 @@ public partial class Manager
                 UITheme.Row(card, 58f + i * 166f, 158f, .012f, .988f);
                 UITheme.Row(vote.art, 7f, 144f, .015f, .345f);
                 RowText(vote.name, 8f, 44f, .36f, .99f);
-                RowText(vote.status, 53f, 27f, .36f, .66f);
-                RowText(vote.state.rectTransform, 53f, 27f, .66f, .99f);
+                RowText(vote.status, 53f, 27f, .36f, .57f);
+                RowText(vote.state.rectTransform, 53f, 27f, .57f, .99f);
                 RowText(vote.count.rectTransform, 85f, 38f, .36f, .99f);
                 UITheme.Row(vote.track, 135f, 8f, .38f, .96f);
             }
@@ -278,8 +278,8 @@ public partial class Manager
                 UITheme.Row(card, 58f, 278f, left, left + slot - .012f);
                 UITheme.Row(vote.art, 8f, 146f, .025f, .975f);
                 RowText(vote.name, 158f, 42f, 0f, 1f);
-                RowText(vote.status, 200f, 24f, 0f, .48f);
-                RowText(vote.state.rectTransform, 200f, 24f, .48f, 1f);
+                RowText(vote.status, 200f, 24f, 0f, .36f);
+                RowText(vote.state.rectTransform, 200f, 24f, .36f, 1f);
                 RowText(vote.count.rectTransform, 226f, 32f, 0f, 1f);
                 UITheme.Row(vote.track, 262f, 8f, .05f, .95f);
             }
@@ -314,7 +314,7 @@ public partial class Manager
         else RefreshVotes();
     }
 
-    private void CloseVoteControls() => SetVoteControls(false, ResultsDeadline.ExpiredOrNotRunning(Runner) || closingResults);
+    private void CloseVoteControls() => SetVoteControls(false, closingResults || (Object != null && Object.IsValid && ResultsDeadline.ExpiredOrNotRunning(Runner)));
 
     private void RefreshVotes()
     {
@@ -340,7 +340,8 @@ public partial class Manager
             int count = VoteCounts[vote.option];
             bool selected = vote.option == myVote;
             bool leading = count > 0 && count == highest;
-            vote.state.text = selected ? "YOUR VOTE" : leading ? (leaders == 1 ? "LEADING" : "TIED LEAD") : "";
+            string lead = leading ? (leaders == 1 ? "LEADING" : "TIED LEAD") : "";
+            vote.state.text = selected ? (leading ? "YOUR VOTE · " + lead : "YOUR VOTE") : lead;
             vote.state.color = selected ? UITheme.AccentText : UITheme.Success;
             int share = total > 0 ? Mathf.RoundToInt(100f * count / total) : 0;
             vote.count.text = (count == 1 ? "1 VOTE" : $"{count} VOTES") + $"  ·  {share}%";

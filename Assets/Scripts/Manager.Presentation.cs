@@ -543,6 +543,7 @@ public partial class Manager
             else MatchMusic.PlayMenu();
         }
         black.transform.SetAsLastSibling();
+        black.raycastTarget = false; // fading overlay must not swallow result navigation
         yield return FadeImage(black, 1f, 0f, ResultsFadeIn);
         Destroy(black.gameObject);
 
