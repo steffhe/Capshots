@@ -21,6 +21,14 @@ public class LobbyRulesTests
         }
     }
 
+    [TestCase(-1,0f)]
+    [TestCase(0,0f)]
+    [TestCase(1,.06f)]
+    [TestCase(3,.18f)]
+    [TestCase(17,.06f)]
+    public void LaunchStaggerIsBoundedAndActorBased(int actor,float stagger)
+        => Assert.AreEqual(stagger,LobbyPresentationRules.LaunchStagger(actor),.0001f);
+
     [TestCase(-1,0,0f)]
     [TestCase(3,3000,0f)]
     [TestCase(2,1650,1.35f)]
