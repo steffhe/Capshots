@@ -203,7 +203,7 @@ public partial class Player
             Vector3 ground = GroundPosition();
             bool goldenVictim = manager.IsGoldenCarrier(ActorId);
             int hatAtDeath = WornHat();
-            manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground, transform.position, death.headshot);
+            manager.ObjectiveCarrierKilled(Owner, death.attacker, death.weaponName, ground, transform.position, death.headshot, DeathTick);
             // In Cap Grab the cap leaves the body: knocked flying on a cap shot, gone otherwise
             bool lessonCap = manager.NeedsTutorialPickup && IsBot && death.headshot && death.attacker == Runner.LocalPlayer;
             bool capDrops = manager.CapDrops(ground, death.headshot, lessonCap);
@@ -215,7 +215,7 @@ public partial class Player
             int droppedCap = 0;
             if (capDrops)
             {
-                Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap);
+                Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap, DeathTick);
                 death.replay?.SetCapLanding(landing);
             }
             if (goldenVictim && manager.TryGoldenReplayDrop(out Vector3 goldenLanding)) death.replay?.SetCapLanding(goldenLanding);
