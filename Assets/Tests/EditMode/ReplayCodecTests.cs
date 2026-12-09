@@ -90,8 +90,8 @@ public class ReplayCodecTests
         Call(extraHistory, "Record", 920, Pose(2, 3));
         Shot(extraHistory, 890, 2, 2, false);
         Call(extraHistory, "RecordTrigger", 890, Vector3.one, Vector3.right, 2f, 5f, false);
-        Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true));
-        Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false));
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 7, extraHistory, Pose(2, 3), 1000, 920, true, Vector3.up, true, true));
+        Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false, true));
         Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
 
         int collected = Constant("PickupCollected"), stationary = Constant("PickupStationary");
