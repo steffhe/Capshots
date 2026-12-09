@@ -58,3 +58,11 @@ The dedicated lobby now uses Menu.unity (build index 0). The old empty Match Lob
 - If the original menu model or camera cannot be restored, verify the normal fresh-menu recovery path rather than continuing with a broken warm stage. Confirm the launch and cancellation sequence remain unchanged.
 
 These are acceptance checks, not observed live results. Do not mark them passed without the corresponding Unity/Photon build and device measurements.
+
+
+### Lobby UX and deployment review
+
+- Verify wide desktop, short landscape, Android landscape, and narrow/portrait tabs. Back, visibility, player count, match summary, copy/QR/share, and the pinned host Deploy or guest Ready action must be legible and accessible with mouse, touch and gamepad. Check solo, two, three, four and multi-page squads; the solo hero remains prominent, additional occupied bays get a bounded invitation bay where capacity allows, and ready pads are green.
+- Open the invite, customization, moderation, setup and chat surfaces as a guest when a host starts a match. The local dialog and secondary controls must clear without invoking actions; a portrait guest on Match/Invite must see the launch. Cancel during ignition/lift/thrust and verify controls, focus and the previously selected tab return; guests may unready to cancel non-forced deployments. Verify reduced-motion behavior and host migration updates role-specific controls.
+- Test copy, native/web share with clipboard fallback, open-bay invite, nameplate mute and host remove (including a player leaving/rejoining while a confirmation is open), persistent visibility and rules-change notification. Close customization after moving to the local drone page and verify the previous page is restored without changing camera ownership after suspension.
+- Measure real touch target sizes and verify text, icons, nameplates and safe-area edges on the release build. These are manual acceptance cases, not completed live tests.
