@@ -274,6 +274,28 @@ public class CapPickup : MonoBehaviour
         if (beam != null) beam.enabled = false;
         SampleVisual(origin + elapsed, audio, true);
         if (beam != null) beam.Sample(elapsed);
+        SampleReplayRibbon(elapsed);
+    }
+
+    private void SampleReplayRibbon(float elapsed)
+    {
+        if (flightTrail == null) return;
+        flightTrail.emitting = false;
+        flightTrail.Clear();
+        if (!HudFeedback.DecorativeMotion) return;
+        float end = Mathf.Min(elapsed, FlightTime);
+        if (replayCollectAge >= 0f) end = Mathf.Min(end, replayCollectAge);
+        float start = Mathf.Max(0f, elapsed - flightTrail.time);
+        if (end <= start) return;
+        // Rebuild only the short visible tail from the same flight curve. The Unity trail's
+        // automatic wall-clock aging would otherwise change its length during slow motion.
+        Vector3 rest = transform.position + Vector3.up * FloatHeight;
+        int steps = Mathf.Clamp(Mathf.CeilToInt((end - start) * 60f), 1, 16);
+        for (int i = 0; i <= steps; i++)
+        {
+            float age = Mathf.Lerp(start, end, i / (float)steps);
+            flightTrail.AddPosition(CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, age / FlightTime));
+        }
     }
 
     internal void ReplayCollect(float elapsed, bool denied, bool audio)
