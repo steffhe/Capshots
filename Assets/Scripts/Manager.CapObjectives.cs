@@ -261,6 +261,7 @@ public partial class Manager
         ObjectivePositions.Set(i, ObjectiveHomes[i]);
         ObjectiveReturnTicks.Set(i, 0);
         objectiveCarryStart[i] = 0;
+        RecordReplayHeistBases(true);
         if (IsGoldenCap)
         {
             goldenPointTimer = TickTimer.None;
@@ -278,6 +279,7 @@ public partial class Manager
         ObjectivePositions.Set(i, player.transform.position);
         ObjectiveReturnTicks.Set(i, 0);
         objectiveCarryStart[i] = Runner.Tick.Raw;
+        RecordReplayHeistBases(true);
         if (IsGoldenCap)
         {
             goldenPointTimer = TickTimer.CreateFromSeconds(Runner, 1f);
@@ -324,6 +326,7 @@ public partial class Manager
             goldenPointTimer = TickTimer.None;
             objectiveCarryStart[i] = 0;
             goldenHeldThisPossession = 0;
+            RecordReplayHeistBases(true);
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
             RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
@@ -353,9 +356,9 @@ public partial class Manager
             !Physics.Linecast(p.transform.position, at, Player.WorldMask, QueryTriggerInteraction.Ignore);
     }
 
-    private void RecordReplayHeistBases()
+    private void RecordReplayHeistBases(bool force = false)
     {
-        if (!IsCapHeist || !CapObjectivesReady || State != GameState.Playing || Runner.Tick.Raw % 8 != 0) return;
+        if (!IsCapHeist || !CapObjectivesReady || State != GameState.Playing || (!force && Runner.Tick.Raw % 40 != 0)) return;
         for (int i = 0; i < 2; i++)
             RecordReplayFx(KillReplayClip.FxHeistBase, i, ObjectiveHomes[i] - Vector3.up * .4f,
                 new Vector3(ObjectiveHome(i) ? 1f : 0f, HeistScores[i], 0f), Runner.Tick.Raw);
@@ -429,11 +432,12 @@ public partial class Manager
                         // Capture the returned enemy pickup on the scoring tick, before the highlight is frozen.
                         RecordReplayPickup(-100 - i, -1, Hats.Cap, ObjectiveHomes[i], ObjectiveHomes[i],
                             float.PositiveInfinity, true, -1, Runner.Tick.Raw);
-                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, objectiveCarryStart[i]);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
-                        RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
+                        int carryStart = objectiveCarryStart[i];
                         ReturnObjective(i);
+                        RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, carryStart);
+                        RPC_HeistCapture(team, carrier.ActorId, HeistScores[0], HeistScores[1]);
                         ScoreCheck();
                     }
                 }
