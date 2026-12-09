@@ -448,6 +448,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         population.text = count + " / " + room.Capacity + " PLAYERS";
         socialPreview.text = room.LatestSocial();
+        chatButton.GetComponentInChildren<Text>().text = room.UnreadChat > 0 ? "CHAT (" + room.UnreadChat + ")" : "CHAT";
         chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;
         playersButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
         privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";

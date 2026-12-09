@@ -19,11 +19,30 @@ public sealed partial class LobbyRoom
     [Serializable]
     public sealed class SocialLine
     {
-        public int id, actor, kind;
+        public int id, actor, connection, kind;
         public string name, message;
     }
 
     private readonly List<SocialLine> social = new List<SocialLine>(LobbySocialRules.HistoryLimit);
+    private readonly List<SocialLine> wireChat = new List<SocialLine>(LobbySocialRules.WireChatLimit);
+    private readonly List<SocialLine> localChat = new List<SocialLine>(LobbySocialRules.LocalChatLimit);
+    private readonly List<SocialLine> localActivity = new List<SocialLine>(LobbySocialRules.LocalActivityLimit);
+    private int connectionSerial, lastSeenChat, unreadChat;
+    private bool chatReading;
+    public int UnreadChat => unreadChat;
+    public IReadOnlyList<SocialLine> History(bool messages) => messages ? localChat : localActivity;
+    public void SetChatReading(bool value)
+    {
+        chatReading = value;
+        if (value) unreadChat = 0;
+    }
+    public bool IsMuted(Member member) => member != null && Manager.IsActorMuted(runner, member.actor);
+    public void ToggleMute(Member member)
+    {
+        if (member == null || member.actor == LocalActor || !member.registered) return;
+        Manager.ToggleActorMute(runner, member.actor);
+        if (ui != null) ui.Refresh();
+    }
     private readonly Dictionary<PlayerRef, int> lobbyKeys = new Dictionary<PlayerRef, int>();
     private readonly Dictionary<PlayerRef, Vector2> chatAllowance = new Dictionary<PlayerRef, Vector2>();
     private readonly Dictionary<PlayerRef, float> pendingRemovals = new Dictionary<PlayerRef, float>();
@@ -78,21 +97,58 @@ public sealed partial class LobbyRoom
     private void AddSocial(int actor, string name, string message, int kind)
     {
         if (!IsHost) return;
-        if (social.Count >= LobbySocialRules.HistoryLimit) social.RemoveAt(0);
-        social.Add(new SocialLine { id = ++socialId, actor = actor, name = name, message = message, kind = kind });
+        int connection = 0;
+        foreach (Member member in members.Values) if (member.actor == actor) { connection = member.connection; break; }
+        var target = LobbySocialRules.IsChat(kind) ? wireChat : social;
+        int limit = LobbySocialRules.IsChat(kind) ? LobbySocialRules.WireChatLimit : LobbySocialRules.HistoryLimit;
+        if (target.Count >= limit) target.RemoveAt(0);
+        target.Add(new SocialLine { id = ++socialId, actor = actor, connection = connection, name = name, message = message, kind = kind });
         dirty = true;
     }
 
-    public bool VisibleSocial(SocialLine line) => line != null &&
-        (line.kind != LobbySocialRules.Message || line.actor == LocalActor || !Manager.IsMuted(line.name));
+    public bool VisibleSocial(SocialLine line)
+    {
+        if (line == null) return false;
+        if (!LobbySocialRules.IsChat(line.kind) || line.actor == LocalActor) return true;
+        // The actor number may be recycled after leaving. Match the host-issued connection
+        // stamp before applying a current connection's mute to historical chat.
+        foreach (Member member in roster.members)
+            if (LobbySocialRules.SameConnection(member.actor, member.connection, line.actor, line.connection))
+                return !Manager.IsActorMuted(runner, line.actor);
+        return true;
+    }
+
+    private static bool ValidSocial(SocialLine[] entries, int max, bool chat)
+    {
+        if (entries == null || entries.Length > max) return false;
+        int last = 0;
+        foreach (SocialLine line in entries)
+        {
+            if (line == null || !LobbySocialRules.NewEntry(last, line.id) || !LobbySocialRules.ValidKind(line.kind) ||
+                LobbySocialRules.IsChat(line.kind) != chat || line.name == null || line.message == null ||
+                line.message.Length > LobbySocialRules.MaxLength || (chat && line.connection <= 0)) return false;
+            last = line.id;
+        }
+        return true;
+    }
+
+    private void ResetSocialHistory()
+    {
+        localChat.Clear(); localActivity.Clear();
+        lastSeenSocial = lastSeenChat = unreadChat = 0;
+        seenSocial = false;
+    }
 
     public string LatestSocial()
     {
-        if (roster.social != null)
-            for (int i = roster.social.Length - 1; i >= 0; i--)
-                if (VisibleSocial(roster.social[i]))
-                    return TextRules.Truncate(FormatSocial(roster.social[i]), 95);
-        return "SQUAD COMMS / SAY HELLO";
+        SocialLine newest = localActivity.Count > 0 ? localActivity[localActivity.Count - 1] : null;
+        for (int i = localChat.Count - 1; i >= 0; i--)
+        {
+            if (!VisibleSocial(localChat[i])) continue;
+            if (newest == null || localChat[i].id > newest.id) newest = localChat[i];
+            break;
+        }
+        return newest == null ? "SQUAD COMMS / SAY HELLO" : TextRules.Truncate(FormatSocial(newest), 95);
     }
 
     public static string FormatSocial(SocialLine line) => line.name + (line.kind == LobbySocialRules.Message ? ": " : "  /  ") + line.message;
@@ -103,8 +159,24 @@ public sealed partial class LobbyRoom
         SocialLine newest = null;
         foreach (SocialLine line in roster.social)
         {
-            if (line.id > lastSeenSocial && VisibleSocial(line)) newest = line;
-            lastSeenSocial = Mathf.Max(lastSeenSocial, line.id);
+            if (!LobbySocialRules.NewEntry(lastSeenSocial, line.id)) continue;
+            lastSeenSocial = line.id;
+            if (localActivity.Count >= LobbySocialRules.LocalActivityLimit) localActivity.RemoveAt(0);
+            localActivity.Add(line);
+            newest = line;
+        }
+        foreach (SocialLine line in roster.chat)
+        {
+            if (!LobbySocialRules.NewEntry(lastSeenChat, line.id)) continue;
+            lastSeenChat = line.id;
+            if (localChat.Count >= LobbySocialRules.LocalChatLimit) localChat.RemoveAt(0);
+            localChat.Add(line);
+            if (VisibleSocial(line) && line.actor != LocalActor)
+            {
+                if (seenSocial && !chatReading) unreadChat = Mathf.Min(99, unreadChat + 1);
+                // Chat cue takes precedence over routine readiness events.
+                newest = line;
+            }
         }
         float now = Time.unscaledTime;
         if (seenSocial && now >= nextCue)
@@ -127,12 +199,12 @@ public sealed partial class LobbyRoom
         seenSocial = true;
     }
 
-    public bool RemoveMember(int actor, string expectedName)
+    public bool RemoveMember(int actor, int connection)
     {
         if (!CanManage || actor == LocalActor) return false;
         foreach (var pair in members)
         {
-            if (pair.Value.actor != actor || pair.Value.name != expectedName || !runner.IsPlayerValid(pair.Key) ||
+            if (!LobbySocialRules.SameConnection(pair.Value.actor, pair.Value.connection, actor, connection) || !runner.IsPlayerValid(pair.Key) ||
                 pendingRemovals.ContainsKey(pair.Key)) continue;
             // A connecting player can be disconnected without a ban; no install key yet.
             if (pair.Value.registered && (!lobbyKeys.TryGetValue(pair.Key, out int key) || !Manager.BanLobbyKey(runner, key))) return false;

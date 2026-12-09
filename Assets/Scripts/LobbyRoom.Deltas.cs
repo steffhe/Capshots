@@ -15,7 +15,7 @@ public sealed partial class LobbyRoom
     {
         public int baselineRevision;
         public int[] indexes;
-        public bool setupChanged, socialChanged, removalsChanged;
+        public bool setupChanged, socialChanged, chatChanged, removalsChanged;
         public Roster state;
     }
 
@@ -28,7 +28,7 @@ public sealed partial class LobbyRoom
     private readonly List<Member> changedMembers = new List<Member>(MaxMembers);
 
     private static bool SameMember(Member a, Member b) =>
-        a.actor == b.actor && a.name == b.name && a.level == b.level && a.hat == b.hat &&
+        a.actor == b.actor && a.connection == b.connection && a.name == b.name && a.level == b.level && a.hat == b.hat &&
         a.face == b.face && a.registered == b.registered && a.ready == b.ready &&
         a.host == b.host && a.poseRevision == b.poseRevision && a.poseAction == b.poseAction &&
         a.crouched == b.crouched && a.teamPreference == b.teamPreference && a.team == b.team;
@@ -37,7 +37,7 @@ public sealed partial class LobbyRoom
     {
         if (a == null || a.members.Length != b.members.Length) return false;
         for (int i = 0; i < a.members.Length; i++)
-            if (a.members[i].actor != b.members[i].actor || a.members[i].registered != b.members[i].registered) return false;
+            if (a.members[i].actor != b.members[i].actor || a.members[i].connection != b.members[i].connection || a.members[i].registered != b.members[i].registered) return false;
         return true;
     }
 
@@ -78,12 +78,14 @@ public sealed partial class LobbyRoom
                 indexes = changedIndexes.ToArray(),
                 setupChanged = roster.settings == null ? baseline.settings != null : !roster.settings.Same(baseline.settings),
                 socialChanged = !SameSocial(baseline.social, roster.social),
+                chatChanged = !SameSocial(baseline.chat, roster.chat),
                 removalsChanged = !SameRemovals(baseline.removedHashes, roster.removedHashes),
                 state = roster.CopyHeader()
             };
             patch.state.members = changedMembers.ToArray();
             if (!patch.setupChanged) patch.state.settings = null;
             if (!patch.socialChanged) patch.state.social = Array.Empty<SocialLine>();
+            if (!patch.chatChanged) patch.state.chat = Array.Empty<SocialLine>();
             if (!patch.removalsChanged) patch.state.removedHashes = Array.Empty<int>();
             bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(patch));
             // Dense updates are cheaper as full state, and establish a fresh baseline.
@@ -126,12 +128,13 @@ public sealed partial class LobbyRoom
             int index = patch.indexes[i];
             Member member = next.members[i];
             if (member == null || member.actor != entries[index].actor ||
-                member.registered != entries[index].registered) return null;
+                member.connection != entries[index].connection || member.registered != entries[index].registered) return null;
             entries[index] = member;
         }
         next.members = entries;
         if (!patch.setupChanged) next.settings = baseline.settings;
         if (!patch.socialChanged) next.social = baseline.social;
+        if (!patch.chatChanged) next.chat = baseline.chat;
         if (!patch.removalsChanged) next.removedHashes = baseline.removedHashes;
         return next;
     }

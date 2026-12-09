@@ -19,7 +19,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     [Serializable]
     public sealed class Member
     {
-        public int actor;
+        public int actor, connection;
         public string name;
         public int level, hat, face;
         public bool registered, ready, host;
@@ -41,6 +41,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public bool settingsPending;
         public string settingsNotice;
         public SocialLine[] social = Array.Empty<SocialLine>();
+        public SocialLine[] chat = Array.Empty<SocialLine>();
         public int[] removedHashes = Array.Empty<int>();
         public Roster CopyHeader() => (Roster)MemberwiseClone();
     }
@@ -286,7 +287,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         foreach (PlayerRef p in runner.ActivePlayers)
         {
             if (!p.IsRealPlayer || !runner.IsPlayerCommitted(p) || members.ContainsKey(p) || members.Count >= MaxMembers) continue;
-            members.Add(p, new Member { actor = p.PlayerId, name = "CONNECTING", host = p == runner.LocalPlayer });
+            members.Add(p, new Member { actor = p.PlayerId, connection = ++connectionSerial, name = "CONNECTING", host = p == runner.LocalPlayer });
             changed = true;
         }
         if (changed)
@@ -332,7 +333,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (!members.TryGetValue(player, out Member member))
         {
             if (members.Count >= MaxMembers) return;
-            member = new Member { actor = player.PlayerId, host = player == runner.LocalPlayer };
+            member = new Member { actor = player.PlayerId, connection = ++connectionSerial, host = player == runner.LocalPlayer };
             members.Add(player, member);
             CancelCountdown();
         }
@@ -626,7 +627,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             revision = ++revision, countdown = Countdown, deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
             settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending || NetworkSession.IsPartyTransitionPending(runner), settingsNotice = settingsNotice,
-            social = social.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
+            social = social.ToArray(), chat = wireChat.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
@@ -660,8 +661,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             roster = new Roster();
             baseline = null;
             clientRegistrationUntil = Time.realtimeSinceStartup + RegistrationTimeout + 15f;
-            lastSeenSocial = 0;
-            seenSocial = false;
+            ResetSocialHistory();
             nextRegister = 0f;
         }
         if (reserved != generation) return;
@@ -713,9 +713,9 @@ public sealed partial class LobbyRoom : MonoBehaviour
             string json = Encoding.UTF8.GetString(data.ToArray());
             Roster next = kind == Snapshot ? JsonUtility.FromJson<Roster>(json) : ExpandDelta(JsonUtility.FromJson<RosterDelta>(json));
             if (next == null || next.members == null || next.members.Length > MaxMembers || next.revision <= roster.revision) return;
-            foreach (Member member in next.members) if (member == null) return;
-            if (next.social == null || next.social.Length > LobbySocialRules.HistoryLimit || next.removedHashes == null || next.removedHashes.Length > LobbySocialRules.MaxRemovedHashes) return;
-            foreach (SocialLine line in next.social) if (line == null || !LobbySocialRules.ValidKind(line.kind) || line.name == null || line.message == null || line.message.Length > LobbySocialRules.MaxLength) return;
+            foreach (Member member in next.members) if (member == null || member.connection <= 0) return;
+            if (!ValidSocial(next.social, LobbySocialRules.HistoryLimit, false) || !ValidSocial(next.chat, LobbySocialRules.WireChatLimit, true) ||
+                next.removedHashes == null || next.removedHashes.Length > LobbySocialRules.MaxRemovedHashes) return;
             Manager.MergeLobbyRemovedHashes(runner, next.removedHashes);
             if (kind == Snapshot) baseline = next;
             receivedPayloadBytes += data.Length;

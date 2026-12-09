@@ -4,7 +4,11 @@ using System.Text;
 public static class LobbySocialRules
 {
     public const int Message = 0, Arrival = 1, Departure = 2, ReadyOn = 3, ReadyOff = 4, System = 5;
-    public const int MaxLength = 120, HistoryLimit = 8, MaxRemovedHashes = 128;
+    public const int MaxLength = 120, HistoryLimit = 8, WireChatLimit = 12, LocalChatLimit = 48, LocalActivityLimit = 24, MaxRemovedHashes = 128;
+    public static bool IsChat(int kind) => kind == Message;
+    public static bool NewEntry(int lastId, int incoming) => incoming > 0 && incoming > lastId;
+    public static bool SameConnection(int actor, int stamp, int expectedActor, int expectedStamp) =>
+        actor == expectedActor && stamp > 0 && stamp == expectedStamp;
     public static bool ValidKind(int kind) => kind >= Message && kind <= System;
 
     public static string Clean(string text)

@@ -175,6 +175,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearLobbyTeams();
         ClearPartyLocal();
         Manager.ResetLobbyRemoved();
+        Manager.ResetActorMutes();
         // Only one runner at a time. Shutting down also destroys its GameObject.
         if (runner != null) runner.Shutdown();
 
@@ -520,6 +521,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // The host left and this player is moving to the new host: the match carries on
         if (reason == ShutdownReason.HostMigration) return;
         ClearPartyLocal();
+        Manager.ResetActorMutes();
 
         // Shutting down only the lobby runner (to start a match) needs nothing else
         if (SceneManager.GetActiveScene().buildIndex == MenuScene) return;
@@ -583,6 +585,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     }
     public void OnPlayerLeft(NetworkRunner source, PlayerRef player)
     {
+        Manager.ForgetActorMute(source, player.PlayerId);
         if (source == lobbyTeamRunner && lobbyTeams != null) lobbyTeams.Remove(player.PlayerId);
         if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
             LobbyRoom.Current.MembershipChanged();
