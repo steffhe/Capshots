@@ -166,7 +166,7 @@ public class PlasmaGrenade : MonoBehaviour
         for (int i = 0; i < TailLength; i++)
         {
             float scale = d * Mathf.Lerp(0.6f, 0.15f, i / (float)(TailLength - 1));
-            tail[i] = Part("Tail", PrimitiveType.Sphere, DroneBody.GlowMaterial, Vector3.zero, Vector3.one * scale, null);
+            tail[i] = Part("Tail", PrimitiveType.Sphere, DroneBody.GlowMaterial, Vector3.zero, Vector3.one * scale, transform);
             tail[i].position = position;
             tailRenderers[i] = tail[i].GetComponent<Renderer>();
             float fade = 1f - i / (float)TailLength;
