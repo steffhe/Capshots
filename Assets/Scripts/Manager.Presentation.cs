@@ -543,6 +543,7 @@ public partial class Manager
             else MatchMusic.PlayMenu();
         }
         black.transform.SetAsLastSibling();
+        black.raycastTarget = false; // fading overlay must not swallow result navigation
         yield return FadeImage(black, 1f, 0f, ResultsFadeIn);
         Destroy(black.gameObject);
 
@@ -550,13 +551,15 @@ public partial class Manager
         bool votesOpen = false;
         while (Object != null && Object.IsValid)
         {
-            if (closingResults) yield break;
+            if (closingResults) { CloseResultEndDialog(); yield break; }
             ResizeResults();
             bool acceptingVotes = VoteIsOpen;
             if (acceptingVotes != votesOpen)
             {
-                foreach (VoteButton vote in voteButtons) vote.button.interactable = acceptingVotes;
-                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
+                SetVoteControls(acceptingVotes, !acceptingVotes && ResultsDeadline.ExpiredOrNotRunning(Runner));
+                // Do not steal focus from the scoreboard or rewards when the vote opens.
+                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0 && MenuNavigation.Current == null)
+                    MenuNavigation.Focus(resultVoteTab);
                 votesOpen = acceptingVotes;
             }
             remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;
@@ -570,6 +573,7 @@ public partial class Manager
             if (remaining <= 0f) break;
             yield return null;
         }
+        CloseResultEndDialog();
         if (Object == null || !Object.IsValid) yield break;
         CloseVoteControls();
 
