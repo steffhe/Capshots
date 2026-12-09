@@ -10,7 +10,9 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     private const int PageSize = 6;
     private LobbyRoom room;
     private MenuDialog dialog;
+    private static bool lastHatsTab=true;
     private bool hatsTab = true;
+    private LobbyShowcase showcase;
     private int page, selected;
     private int[] hats, faces;
     private Button hatsButton, facesButton, prev, next, equip;
@@ -33,6 +35,16 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     private void Build(LobbyRoom source, MenuDialog modal)
     {
         room = source; dialog = modal;
+        showcase=room.GetComponent<LobbyShowcase>();
+        if(showcase!=null)
+        {
+            var frame=UITheme.NewRect("Live cosmetic preview",modal.Content);
+            UITheme.Size(frame,220f);
+            var raw=new GameObject("Live drone",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+            raw.transform.SetParent(frame,false);UITheme.Stretch(raw.rectTransform);raw.raycastTarget=false;
+            // The same existing camera and target texture are redirected to this inline view.
+            showcase.BeginCosmeticPreview(raw);
+        }
         hats = Hats.DisplayOrder(); faces = Faces.DisplayOrder();
         var tabs = UITheme.NewRect("Cosmetic tabs", modal.Content);
         UITheme.Columns(tabs.gameObject, UITheme.Space2); UITheme.Size(tabs, 44f);
@@ -67,7 +79,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         detail.horizontalOverflow = HorizontalWrapMode.Wrap;
         equip = UITheme.NewButton(modal.Content, "EQUIP", UITheme.ButtonStyle.Primary, Equip, 22, 48);
         equipLabel = equip.GetComponentInChildren<Text>();
-        SelectTab(true);
+        SelectTab(lastHatsTab);
     }
 
     private static void Place(RectTransform rect, float x0, float y0, float x1, float y1)
@@ -78,7 +90,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
 
     private void SelectTab(bool hat)
     {
-        hatsTab = hat;
+        hatsTab = lastHatsTab = hat;
         selected = Mathf.Max(0, Array.IndexOf(Catalog, hat ? GameSettings.Hat : GameSettings.Face));
         page = selected / PageSize;
         UITheme.StyleButton(hatsButton, hat ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 21);
@@ -146,6 +158,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         }
         if (selected >= catalog.Length) { equip.interactable = false; detail.text = ""; return; }
         int chosen = catalog[selected];
+        if(showcase!=null) showcase.PreviewCosmetic(hatsTab,chosen);
         bool available = Unlocked(chosen), equipped = Equipped(chosen);
         detail.text = NameOf(chosen).ToUpperInvariant() + "\n" + (equipped ? "CURRENTLY EQUIPPED" : available ? "AVAILABLE TO EQUIP" : Requirement(chosen));
         equip.interactable = room.CanEditPersonal && available && !equipped;
@@ -165,6 +178,8 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         }
         icons = null;
     }
+
+    private void OnDestroy() { if(showcase!=null) showcase.EndCosmeticPreview(); }
 
     private void Update()
     {

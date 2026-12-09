@@ -18,3 +18,15 @@ Run against the same release version on all peers. CI includes offline transport
 | Platform sharing | Android native share, Web Share where supported, clipboard fallback | Correct invite copied/shared, no browser or Android exceptions |
 
 Do not mark a case passed until observed on the stated build. Retain failure logs and note which clients saw different states. Re-run affected cases after fixes.
+
+## Host-only lobby regression
+
+Immediately after creating a lobby, before a guest connects, verify the host is counted (1 / capacity), the host's equipped drone is rendered, and Ready and Deploy work. Repeat with a delayed local actor assignment and after returning from a match. The host-local actor is registered independently of the remote committed-player filter; guests still require committed connections. If the host is missing, capture the `Lobby host registration waiting` and `Lobby registered host actor` browser console lines. For landscape, verify the full-bleed squad scene and left-side controls at 16:9 and ultrawide; for portrait, verify tabs, hidden-stage suspension and rotation back to landscape. Test solo camera composition and four occupied pads; ensure names/controls do not overlap.
+
+## Immersive squad scene refinement
+
+Verify the shared lunar sky/habitat in landscape and portrait, one player and four visible players, every tall hat, changing roster pages and teams. Bounds fit should leave the menu and action controls clear; clickable nameplates should show the correct cosmetics and level. Verify a newly registered host begins ready, can toggle it off, and rule/team changes still reset readiness. With two clients, aim at opposite corners and stop; remote guns should ease toward the bounded aim and settle, while menu clicks, controller triggers on the menu, and text input do not fire. Inspect a player, let them leave, and verify mute does not target a new connection. Verify unread chat highlight and invite QR/projector access. No extra gameplay scene, bots, or global sky changes should occur.
+
+## Final hangar polish regression
+
+Preview locked and unlocked hats/faces in the live cosmetic panel without equipping; verify other peers retain the actual equipped cosmetics. Equip an unlocked item, close the modal, and check restoration of normal composition. Change a tall hat while crouched, stand/jump/cheer, inspect a drone with mouse and touch, rotate the screen, and test nameplates with four players. Verify the three-stage countdown and its cancellation without any extra scene-transition delay. Send aim-only updates from multiple peers while observing that structural UI updates are skipped. Check reduced-motion idle render counters, low-quality Earth shading, lazy QR allocation and navigation focus cleanup; re-enter the same room after a match and confirm the chosen page/category is restored. These checks require a live build; offline rules/tests cannot establish visual quality or FPS.

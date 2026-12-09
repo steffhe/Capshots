@@ -45,6 +45,10 @@ public sealed partial class LobbyRoom
     public void ToggleMute(Member member)
     {
         if (member == null || member.actor == LocalActor || !member.registered) return;
+        bool current=false;
+        foreach (Member entry in roster.members)
+            if (entry.registered && LobbySocialRules.SameConnection(entry.actor,entry.connection,member.actor,member.connection)) { current=true; break; }
+        if (!current) return;
         Manager.ToggleActorMute(runner, member.actor);
         if (Manager.IsActorMuted(runner, member.actor)) mutedConnections.Add(member.connection);
         else mutedConnections.Remove(member.connection);
@@ -61,7 +65,7 @@ public sealed partial class LobbyRoom
     private void RegisterMember(PlayerRef player, Registration registration)
     {
         if (!IsHost || registration == null || registration.profile == null || registration.key <= 0 ||
-            !runner.IsPlayerCommitted(player) || pendingRemovals.ContainsKey(player)) return;
+            !IsLobbyPlayer(player) || pendingRemovals.ContainsKey(player)) return;
         // A registered connection cannot swap its installation key.
         if (lobbyKeys.TryGetValue(player, out int old) && old != registration.key) return;
         if (player != runner.LocalPlayer && Manager.LobbyKeyRemoved(runner, registration.key))
@@ -90,7 +94,7 @@ public sealed partial class LobbyRoom
 
     private void ApplyChat(PlayerRef player, string text)
     {
-        if (!IsHost || deploying || countdownUntil >= 0 || !runner.IsPlayerCommitted(player) ||
+        if (!IsHost || deploying || countdownUntil >= 0 || !IsLobbyPlayer(player) ||
             !members.TryGetValue(player, out Member member) || !member.registered || pendingRemovals.ContainsKey(player)) return;
         text = LobbySocialRules.Clean(text);
         if (text.Length == 0) return;

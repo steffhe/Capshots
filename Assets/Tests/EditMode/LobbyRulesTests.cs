@@ -133,4 +133,12 @@ public class LobbyRulesTests
         Assert.IsTrue(LobbyRules.RegistrationExpired(100f, 145f, 45f));
         Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 99f, 45f));
     }
+
+    [TestCase(true,true,false,true)]
+    [TestCase(true,true,true,true)]
+    [TestCase(true,false,false,false)]
+    [TestCase(true,false,true,true)]
+    [TestCase(false,true,true,false)]
+    public void HostLocalActorDoesNotRequireRemoteCommit(bool real, bool localHost, bool committed, bool expected)
+        => Assert.AreEqual(expected, LobbyRules.IsParticipant(real, localHost, committed));
 }
