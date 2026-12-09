@@ -62,7 +62,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host&&crouched==m.crouched;
     }
     private Image mapImage, progressFill;
-    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel, scanHint;
+    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
     private Button readyButton, startButton, inviteButton, leaveButton, setupButton, customizeButton, teamButton;
     private Text setupButtonText, teamButtonText;
     private Button visibilityButton;
@@ -152,8 +152,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
         mapLabel = Label(invitePanel, "", 28, UITheme.TextColor, UITheme.FontRole.Display);
         settingsLabel = Label(invitePanel, "", 17, UITheme.MutedText, UITheme.FontRole.Body);
         codeLabel = Label(invitePanel, NetworkSession.RoomCode ?? "----", 38, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
-        privacy = Label(invitePanel, "", 16, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
-        privacy.gameObject.SetActive(false);
         visibilityButton = UITheme.NewButton(invitePanel, "PRIVATE", UITheme.ButtonStyle.Secondary, () =>
         {
             if (!room.CanManage || MenuDialog.IsOpen) return;
