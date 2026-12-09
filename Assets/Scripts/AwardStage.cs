@@ -57,6 +57,10 @@ public class AwardStage : MonoBehaviour
         public float top = DroneTop;
         public float shownAt = -1f;
         public bool winner;
+        public string award;
+        public Transform weapon, head, prop;
+        public PlasmaGrenade grenade;
+        public Quaternion headRest, weaponRest;
     }
 
     private readonly List<Drone> drones = new List<Drone>();
@@ -336,9 +340,9 @@ public class AwardStage : MonoBehaviour
         if (forms == null || forms.Length == 0) return null;
         string wanted = title switch
         {
-            "CAPSHOT KING" => "Sniper Rifle",
+            "CAPSHOT KING" or "DEADEYE" or "LONGSHOT" or "SHARPSHOOTER" => "Sniper Rifle",
             "UNTOUCHABLE" => "Shotgun",
-            "STICKY FINGERS" => "Pistol",
+            "STICKY FINGERS" or "DEMOLITION EXPERT" or "CAP THIEF" => "Pistol",
             "PUNCHING BAG" => "Pistol",
             _ => "Machine Gun",
         };
@@ -396,7 +400,7 @@ public class AwardStage : MonoBehaviour
 
     private Drone BuildDrone(Entry entry, int index)
     {
-        Drone drone = new Drone { phase = index * 1.7f, winner = entry.won };
+        Drone drone = new Drone { phase = index * 1.7f, winner = entry.won, award = entry.titles.Count > 0 ? entry.titles[0] : "" };
         if (entry.mine) myDrone = drone;
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
@@ -415,6 +419,8 @@ public class AwardStage : MonoBehaviour
         else if (dressed != null && entry.won) dressed.Triumph(float.PositiveInfinity);
         else if (dressed != null) dressed.Celebrate(float.PositiveInfinity);
         PlayerCap.Attach(head, entry.color, false, entry.hat);
+        drone.head = head;
+        drone.headRest = head.localRotation;
 
         Gun form = entry.weapon;
         if (form == null || form.prefab == null)
@@ -426,6 +432,8 @@ public class AwardStage : MonoBehaviour
             if (entry.mine) myGun = holder;
             holder.SetParent(drone.root, false);
             holder.localPosition = new Vector3(-0.031f, RootToGun, 0f);
+            drone.weapon = holder;
+            drone.weaponRest = holder.localRotation;
             GameObject gun = Instantiate(form.prefab, holder, false);
             gun.name = form.prefab.name;
             GunModel.Build(gun, form);
@@ -433,12 +441,71 @@ public class AwardStage : MonoBehaviour
             foreach (Collider c in gun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
             DroneHands.AttachToDisplay(drone.root, gun, entry.color);
-            GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
+            GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
+            if (satellites != null) satellites.demoShots = false;
         }
 
+        BuildAwardProp(drone, entry);
         drone.top = MeasureTop(drone.root);
         drone.root.gameObject.SetActive(false);
         return drone;
+    }
+
+    private void BuildAwardProp(Drone drone, Entry entry)
+    {
+        // A single small display prop per drone. These are stage-only, never live pickups.
+        if (entry.titles.Contains("DEMOLITION EXPERT") || entry.titles.Contains("STICKY FINGERS"))
+        {
+            drone.grenade = PlasmaGrenade.CreateReplay(drone.root.position, Color.Lerp(entry.color,Color.white,.25f));
+            drone.prop = drone.grenade.transform;
+            drone.prop.SetParent(drone.root,false);
+            drone.prop.localPosition = new Vector3(.60f,.45f,-.12f);
+            drone.prop.localScale = Vector3.one * .65f;
+        }
+        else if (entry.titles.Contains("CAPSHOT KING") || entry.titles.Contains("CAP THIEF") ||
+            entry.titles.Contains("CAP COLLECTOR") || entry.titles.Contains("CAP GUARDIAN") ||
+            entry.titles.Contains("CAP RESCUER") || entry.titles.Contains("MASTERMIND"))
+        {
+            Transform holder = new GameObject("Award cap flourish").transform;
+            holder.SetParent(drone.root,false);
+            holder.localPosition = new Vector3(.62f,.40f,-.15f);
+            holder.localScale = Vector3.one * .5f;
+            PlayerCap.Attach(holder,entry.color,false,entry.hat);
+            drone.prop = holder;
+        }
+    }
+
+    private static Color AwardTint(string title)
+    {
+        switch (title)
+        {
+            case "CAPSHOT KING": case "SHARPSHOOTER": case "ROYAL REIGN": case "CROWN KEEPER":
+            case "MOST VALUABLE DRONE": case "UNTOUCHABLE": case "COMEBACK KID": return UITheme.Reward;
+            case "WINGMAN": case "LIFELINE": case "CAP GUARDIAN": case "CAP RESCUER": case "PATHFINDER":
+            case "ENGINEER": case "LAST LINE": return UITheme.Success;
+            case "DEMOLITION EXPERT": case "STICKY FINGERS": case "CHAIN REACTION": case "HEAVY HITTER":
+            case "SHUTDOWN": case "CLOSE QUARTERS": return UITheme.Opponent;
+            case "PUNCHING BAG": return UITheme.MutedText;
+            default: return UITheme.AccentText;
+        }
+    }
+
+    private static Sprite AwardIcon(string title)
+    {
+        switch (title)
+        {
+            case "CAPSHOT KING": case "SHARPSHOOTER": return UITheme.SparkleTrio != null ? UITheme.SparkleTrio : UITheme.Sparkle;
+            case "CAP COLLECTOR": case "CAP GUARDIAN": case "ROYAL REIGN": case "CROWN KEEPER":
+            case "CAP RESCUER": return UITheme.ObjectiveCapIcon;
+            case "CAP THIEF": return UITheme.SnatchIcon;
+            case "CLOSE QUARTERS": return UITheme.ShoveIcon;
+            case "MASTERMIND": case "CONQUEROR": case "ZONE WARDEN": case "PATHFINDER": return UITheme.ObjectiveBaseIcon;
+            case "WINGMAN": case "LIFELINE": case "LAST LINE": case "UNTOUCHABLE": return UITheme.ShieldIcon;
+            case "ENGINEER": case "BIG SPENDER": return UITheme.UpgradeIcon;
+            case "DEADEYE": case "LONGSHOT": return UITheme.Ring;
+            case "DEMOLITION EXPERT": case "STICKY FINGERS": return UITheme.EquipmentIcon(0,false);
+            default: return UITheme.Sparkle;
+        }
     }
 
     private static Transform Primitive(PrimitiveType type, string name, Transform parent)
@@ -626,8 +693,7 @@ public class AwardStage : MonoBehaviour
             {
                 float top = CardNameHeight + a * CardAwardHeight;
                 string label = entry.titles[a];
-                Color tint = label == "PUNCHING BAG" ? UITheme.MutedText
-                    : label == "CAPSHOT KING" || label == "UNTOUCHABLE" ? UITheme.Capshot : UITheme.AccentText;
+                Color tint = AwardTint(label);
                 Image row = UITheme.NewImage("Award Row", rect, UITheme.Surface, UITheme.ControlRadius);
                 UITheme.Place(row.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -top),
                     new Vector2(CardWidth - 16f, CardAwardHeight - 5f));
@@ -642,10 +708,15 @@ public class AwardStage : MonoBehaviour
                 awardTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
                 awardTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 awardTitle.text = label;
-                Sprite icon = UITheme.Sparkle;
+                Image accentMark = UITheme.NewImage("Category Stripe", row.transform, tint, 1f);
+                UITheme.Place(accentMark.rectTransform, new Vector2(0f,.5f), new Vector2(0f,0f), new Vector2(3f,CardAwardHeight-13f));
+                Sprite icon = AwardIcon(label);
                 if (icon != null)
                 {
                     Image star = UITheme.NewImage("Award Icon", row.transform, tint, 0f);
+                    Image iconPlate = UITheme.NewImage("Icon Plate", row.transform, new Color(tint.r,tint.g,tint.b,.12f), 7f);
+                    UITheme.Place(iconPlate.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(34f,34f));
+                    star.transform.SetAsLastSibling();
                     star.sprite = icon;
                     star.preserveAspect = true;
                     UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(24f, 24f));
@@ -717,6 +788,19 @@ public class AwardStage : MonoBehaviour
                 float side = Mathf.Sin(drone.phase + 0.7f) >= 0f ? 1f : -1f;
                 turn += side * 22f * flourish;
                 bank -= side * 12f * flourish;
+            }
+            if (GameSettings.ReducedMotion) { bob = drop = turn = bank = 0f; drone.root.position = drone.home + Vector3.up * jump; }
+            float awardFlourish = GameSettings.ReducedMotion ? 0f : Mathf.Sin(Mathf.Clamp01((age-PopTime)/1.15f)*Mathf.PI);
+            if (drone.weapon != null && drone != myDrone)
+                drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(-18f*awardFlourish,0f,7f*awardFlourish);
+            if (drone.head != null)
+                drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*flourish,0f,0f);
+            if (drone.prop != null)
+            {
+                drone.prop.localPosition = new Vector3(.62f,.40f+.24f*awardFlourish,-.15f);
+                drone.prop.localRotation = Quaternion.Euler(0f,GameSettings.ReducedMotion ? 20f : age*65f,10f*awardFlourish);
+                if (drone.grenade != null)
+                    drone.grenade.SampleReplay(drone.prop.position,Vector3.zero,3f,0f,-1f,1f);
             }
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
         }
