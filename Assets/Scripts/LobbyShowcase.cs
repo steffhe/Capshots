@@ -50,6 +50,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool immersive;
     private Vector2 desiredCenter, frameCenter;
     private readonly List<Renderer> fitRenderers = new List<Renderer>(48);
+    private readonly List<UnityEngine.EventSystems.RaycastResult> pointerHits=new List<UnityEngine.EventSystems.RaycastResult>(16);
+    private UnityEngine.EventSystems.PointerEventData pointerEvent;
+    private UnityEngine.EventSystems.EventSystem pointerSystem;
     private Material lunarSky;
     private Vector2 localAim;
     private RawImage previewOutput;
@@ -204,7 +207,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         value = Mathf.Clamp(value, 1.1f, 4f);
         if (view == null) return;
         int budget = immersive ? (Browser.IsBrowser ? (GameSettings.Quality <= 0 ? 720 : 1080) : (GameSettings.Quality <= 0 ? 960 : 1440)) : LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
-        if (target != null && textureBudget == budget && Mathf.Abs(value - aspect) < .025f) return;
+        if (target != null && textureBudget == budget && Mathf.Abs(value - aspect) < .025f)
+        {if(previewOutput!=null) previewOutput.texture=target;return;}
         textureBudget = budget;
         aspect = value;
         // Fixed small render budget, independent of screen resolution or WebGL render scale.
@@ -298,8 +302,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         desiredSize=LobbyPresentationRules.FitSize(maxX-minX,maxY-minY,view.aspect,region.width,region.height);
         desiredCenter=new Vector2((minX+maxX)*.5f,(minY+maxY)*.5f);
         if (launchCount>=0 && !GameSettings.ReducedMotion && !previewing) desiredSize*=1.10f;
-        if (!framed || frameSize < desiredSize)
-        { frameSize=desiredSize; frameCenter=desiredCenter; framed=true; }
+        if (!framed) { frameSize=desiredSize;frameCenter=desiredCenter;framed=true; }
+        else if(frameSize<desiredSize || Mathf.Abs(frameCenter.x-desiredCenter.x)>.6f || Mathf.Abs(frameCenter.y-desiredCenter.y)>.6f)
+        { // Widen enough to cover the new bounds before easing toward the new center.
+            float extra=Mathf.Max(Mathf.Abs(frameCenter.x-desiredCenter.x)/Mathf.Max(.1f,view.aspect*region.width),Mathf.Abs(frameCenter.y-desiredCenter.y)/Mathf.Max(.1f,region.height));
+            frameSize=Mathf.Max(frameSize,desiredSize+extra);
+        }
         ApplyFrame();
     }
 
@@ -665,12 +673,25 @@ public sealed class LobbyShowcase : MonoBehaviour
             var mouse=Mouse.current;
             var events=UnityEngine.EventSystems.EventSystem.current;
             bool onStage=mouse!=null && RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue()) &&
-                (events==null || !events.IsPointerOverGameObject());
+                (events==null || (!events.IsPointerOverGameObject() && (!GameInput.Pressed(GameInput.Fire) || !PointerHitsUi(mouse.position.ReadValue()))));
             if (onStage && GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
             if (onStage && GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
             if (onStage && GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
         // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
+    }
+
+    // Raycast at the actual mouse/touch position. InputSystem's cached generic pointer can
+    // refer to the mouse or previous frame when a finger first touches the screen.
+    private bool PointerHitsUi(Vector2 position)
+    {
+        var events=UnityEngine.EventSystems.EventSystem.current;
+        if(events==null) return false;
+        if(pointerEvent==null||pointerSystem!=events) {pointerSystem=events;pointerEvent=new UnityEngine.EventSystems.PointerEventData(events);}
+        pointerEvent.Reset();pointerEvent.position=position;
+        pointerHits.Clear();events.RaycastAll(pointerEvent,pointerHits);
+        foreach(var hit in pointerHits) if(hit.module is GraphicRaycaster) return true;
+        return false;
     }
 
     private bool TryInspectPointer()
@@ -684,8 +705,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         else if (!TouchControls.UsingTouch && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
             position=Mouse.current.position.ReadValue();
         else return false;
-        var events=UnityEngine.EventSystems.EventSystem.current;
-        if (events!=null && events.IsPointerOverGameObject()) return false;
+        if (PointerHitsUi(position)) return false;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(inputRect,position,null,out Vector2 local)) return false;
         Rect rect=inputRect.rect;
         var uv=new Vector2((local.x-rect.xMin)/Mathf.Max(1,rect.width),(local.y-rect.yMin)/Mathf.Max(1,rect.height));
@@ -743,14 +763,21 @@ public sealed class LobbyShowcase : MonoBehaviour
             wasObscured = false;
         }
         bool reduced = GameSettings.ReducedMotion;
-        if (reduced!=reducedLast || qualityLast!=GameSettings.Quality) { reducedLast=reduced;qualityLast=GameSettings.Quality;visualDirty=true; }
-        bool moving = (!reduced && (localVisible || count>0)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
+        if(reduced!=reducedLast) {reducedLast=reduced;Frame();visualDirty=true;}
+        if(qualityLast!=GameSettings.Quality)
+        {
+            qualityLast=GameSettings.Quality;
+            if(lunarSky!=null) lunarSky.SetFloat("_LobbyLite",Browser.IsBrowser&&qualityLast<=0?1f:0f);
+            SetAspect(previewing?normalAspect:aspect);visualDirty=true;
+        }
+        bool moving = (!reduced && localVisible) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
         foreach(Slot slot in slots)
         {
             if(slot.actor<0) continue;
-            Vector2 aim=slot.local?localAim:slot.aim;
+            if(!reduced) moving=true;
+            Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
             Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
-            if(now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
+            if(now-slot.arrived<.5f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
                Mathf.Abs(slot.crouch-(slot.crouched?1:0))>.001f || (slot.gun!=null && Quaternion.Angle(slot.gun.localRotation,wanted)>.4f)) moving=true;
         }
         if(!moving && !visualDirty) {view.enabled=false;skippedFrames++;return;}

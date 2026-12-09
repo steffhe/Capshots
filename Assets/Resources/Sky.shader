@@ -13,6 +13,7 @@ Shader "Capshots/Sky"
         _SunSize ("Sun radius (radians)", Float) = 0.03
         _SunGlow ("Sun glow", Float) = 0.35
         _Stars ("Stars", Range(0, 1)) = 0
+        _LobbyLite ("Low cost preview planet", Float) = 0
         _PlanetDirection ("Toward the planet", Vector) = (0.4, 0.35, 0.85, 0)
         _PlanetSize ("Planet radius (radians, 0 for none)", Float) = 0
         _PlanetOcean ("Planet ocean", Color) = (0.25, 0.45, 0.72, 1)
@@ -36,6 +37,7 @@ Shader "Capshots/Sky"
             half4 _TopColor, _HorizonColor, _GroundColor, _SunColor;
             float4 _SunDirection, _PlanetDirection;
             float _SunSize, _SunGlow, _Stars, _PlanetSize;
+            float _LobbyLite;
             half4 _PlanetOcean, _PlanetLand, _PlanetAtmosphere;
             CBUFFER_END
 
@@ -135,6 +137,16 @@ Shader "Capshots/Sky"
                             // A soft day/night line with a faint night side
                             float sunUp = dot(normal, sun);
                             float light = smoothstep(-0.12, 0.45, sunUp) * 1.05 + 0.03;
+                            // The low-quality lobby keeps Earth and its terminator, but avoids the
+                            // full multi-octave procedural continent/cloud evaluation per pixel.
+                            if (_LobbyLite > 0.5)
+                            {
+                                float landLite = smoothstep(0.48, 0.60, Noise(normal * 5.0 + 4.0));
+                                float3 surfaceLite = lerp(_PlanetOcean.rgb, _PlanetLand.rgb, landLite);
+                                colour = surfaceLite * light + _PlanetAtmosphere.rgb * pow(r, 6.0) * light * 0.6;
+                            }
+                            else
+                            {
                             // Continents: fractal noise, warped so coasts wind instead of blotting
                             float3 warp = float3(Noise(normal * 2.1 + 1.3), Noise(normal * 2.1 + 7.1), Noise(normal * 2.1 + 13.7)) - 0.5;
                             float height = Fbm(normal * 2.3 + warp * 0.9 + 4.0);
@@ -158,6 +170,7 @@ Shader "Capshots/Sky"
                             float glint = pow(saturate(dot(normal, halfway)), 70.0) * (1.0 - land) * (1.0 - cloud) * saturate(sunUp * 4.0);
                             float rim = pow(r, 6.0);
                             colour = surface * light + glint * 0.7 + _PlanetAtmosphere.rgb * rim * light * 0.6;
+                            }
                             hidden = 1.0;
                         }
                         else

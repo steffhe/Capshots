@@ -702,7 +702,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         SendRoster(now);
         // An ordinary delta must not postpone the next full reconciliation heartbeat.
         nextHeartbeat = Mathf.Max(now + .2f, nextFull);
-        if (ui != null) ui.Refresh();
+        if (ui != null) ui.RefreshNetwork();
     }
 
     private void SendToHost(int kind, byte[] data)
@@ -801,7 +801,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             else NetworkSession.CancelPartyExpectation(runner);
             ObserveSocial();
             RememberLocalPreference();
-            if (ui != null) ui.Refresh();
+            if (ui != null) ui.RefreshNetwork();
         }
         catch (ArgumentException)
         {
