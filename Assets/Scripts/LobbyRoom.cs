@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 // No gameplay NetworkBehaviour, physics, AI, match statistics or progression are created here.
 public sealed partial class LobbyRoom : MonoBehaviour
 {
-    public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
+    public const string ScenePath = "Assets/Scenes/Menu.unity";
+    // Keep the old scene in Build Settings; no scene indices are renumbered.
     private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7, Delta = 8, Aim = 9;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 16384, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
@@ -52,7 +53,17 @@ public sealed partial class LobbyRoom : MonoBehaviour
     }
 
     public static LobbyRoom Current { get; private set; }
-    public static bool IsScene => SceneManager.GetActiveScene().path == ScenePath;
+    public static bool IsScene
+    {
+        get
+        {
+            bool menu=SceneManager.GetActiveScene().buildIndex==NetworkSession.MenuScene;
+            NetworkRunner source=NetworkSession.Runner;
+            if (!menu || source==null) return false;
+            bool connected=source.IsRunning && source.SessionInfo.IsValid;
+            return LobbyRules.IsMenuParty(menu,connected,connected?NetworkSession.LobbyFlags(source):0,Current!=null && Current.Owns(source), NetworkSession.HasHostPartyReturn(source));
+        }
+    }
     private NetworkRunner runner;
     private LobbyRoomUI ui;
     private readonly Dictionary<PlayerRef, Member> members = new Dictionary<PlayerRef, Member>();
@@ -91,8 +102,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public static void Enter(NetworkRunner source)
     {
-        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid) return;
-        if (Current != null && Current.Owns(source)) return;
+        if (source == null || source != NetworkSession.Runner || (Current != null && Current.Owns(source))) return;
+        if (!IsScene || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !NetworkSession.MenuSceneReady(source) || !MenuScenery.LobbyStageReady) return;
         if (Current != null)
         {
             Current.Suspend();
@@ -100,7 +111,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
         }
         var go = new GameObject("Standalone Match Lobby");
         Current = go.AddComponent<LobbyRoom>();
-        Current.Initialize(source);
+        try { Current.Initialize(source); }
+        catch (System.Exception error)
+        {
+            // A partial UI or scenery handoff must not become a permanently owned lobby.
+            Debug.LogException(error);
+            Current.Suspend();
+            Destroy(go);
+            NetworkSession.FailParty("LOBBY PRESENTATION COULD NOT INITIALIZE");
+        }
     }
 
     private void Initialize(NetworkRunner source)
@@ -147,6 +166,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             RegisterLocal();
             Publish(); // Never wait for a remote peer to display the local host.
         }
+        Launcher.HideForParty();
         ui = gameObject.AddComponent<LobbyRoomUI>();
         ui.Build(this);
         MenuAudio.Create();

@@ -8,7 +8,8 @@ using UnityEngine.UI;
 public sealed class LobbyRoomUI : MonoBehaviour
 {
     private LobbyRoom room;
-    private RectTransform safe, shell, header, rosterPanel, invitePanel, footer;
+    private RectTransform safe, shell, header, rosterPanel, invitePanel, footer, canvasRoot;
+    private Image backdrop;
     private RectTransform rowsRoot, inviteQrFrame, mapArt, stageFrame, tabs, rosterPlate;
     private RectTransform progressTrack;
     private float stageControlsWidth, stageControlsY;
@@ -50,6 +51,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Texture2D qr;
     private bool portrait;
     private float lastWidth, lastHeight;
+    private Rect lastSafeArea;
+    private int lastScreenWidth, lastScreenHeight;
     private readonly Row[] rows = new Row[16];
 
     private sealed class Row
@@ -65,14 +68,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         room = source;
         if(pageRunner!=NetworkSession.Runner) {pageRunner=NetworkSession.Runner;savedPage=-1;}
         if(savedPage>=0) {page=savedPage;choseInitialPage=true;}
-        // A camera clears the frame behind the overlay without loading a gameplay scene or geometry.
-        var cameraGo = new GameObject("Lobby Camera", typeof(Camera));
-        cameraGo.transform.SetParent(transform, false);
-        var camera = cameraGo.GetComponent<Camera>();
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(.025f, .045f, .075f);
-        camera.cullingMask = 0;
-        camera.tag = "MainCamera";
+        // The existing main-menu camera now renders the squad directly.
         if (EventSystem.current == null)
         {
             var events = new GameObject("Lobby EventSystem", typeof(EventSystem));
@@ -80,6 +76,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         var root = new GameObject("Lobby Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         root.transform.SetParent(transform, false);
+        canvasRoot=(RectTransform)root.transform;
         var canvas = root.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         var scaler = root.GetComponent<CanvasScaler>();
@@ -88,7 +85,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         scaler.matchWidthOrHeight = 1f;
         UITheme.ScaleForPhone(scaler);
 
-        Image backdrop = UITheme.NewImage("Backdrop", root.transform, new Color(.035f, .060f, .095f, 1f), 0);
+        backdrop = UITheme.NewImage("Backdrop", root.transform, new Color(.035f, .060f, .095f, 1f), 0);
         UITheme.Stretch(backdrop.rectTransform);
         backdrop.raycastTarget = false;
         safe = UITheme.NewSafeArea(root.transform);
@@ -280,11 +277,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
             copyLink.GetComponentInChildren<Text>().text = "COPY LINK";
         }
         if(portrait && matchPage && !MenuDialog.IsOpen) EnsureQr();
-        if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1) Layout(false);
+        if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1 ||
+            lastSafeArea != Screen.safeArea || lastScreenWidth != Screen.width || lastScreenHeight != Screen.height) Layout(false);
     }
 
     private void Layout(bool first)
     {
+        lastSafeArea = Screen.safeArea;
+        lastScreenWidth = Screen.width; lastScreenHeight = Screen.height;
         lastWidth = safe.rect.width;
         lastHeight = safe.rect.height;
         portrait = lastWidth < lastHeight * .95f;
@@ -304,6 +304,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         rosterPanel.gameObject.SetActive(!portrait || !matchPage);
         invitePanel.gameObject.SetActive(!portrait || matchPage);
         rosterPlate.gameObject.SetActive(portrait);
+        backdrop.enabled=portrait || !stage.SharedScene;
         rowsRoot.gameObject.SetActive(portrait);
         inviteQrFrame.gameObject.SetActive(portrait);
         scanHint.gameObject.SetActive(portrait);
@@ -337,8 +338,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             // A full-bleed scene sits behind the interface, exactly like the main menu.
             // The left column stays a predictable width; extra screen area belongs to the squad.
             const float left = 496f;
-            stageFrame.SetParent(safe, false);
-            stageFrame.SetAsFirstSibling();
+            stageFrame.SetParent(canvasRoot, false);
+            stageFrame.SetSiblingIndex(1);
             UITheme.Stretch(stageFrame);
             stageFrame.gameObject.SetActive(true);
             Box(header, 0, 0, left, 90);
@@ -372,9 +373,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), h - 70, quarter, 48);
             stageControlsWidth = controls;
             stageControlsY = 65;
-            float leftEdge = (lastWidth - w*fit)*.5f+(left+24)*fit;
-            stage.SetComposition(Mathf.Clamp01(1f-leftEdge/Mathf.Max(1,lastWidth)),rosterPanel,true);
-            stage.SetAspect(lastWidth / Mathf.Max(1, lastHeight));
+            // Match the stage to the real safe-area roster, including ultrawide margins.
+            Canvas.ForceUpdateCanvases();
+            Rect screenBounds = Launcher.ScreenBounds(rosterPanel);
+            float screenWidth = Mathf.Max(1, Screen.width);
+            float leftEdge = Mathf.Clamp01(screenBounds.xMin/screenWidth);
+            float rightEdge = Mathf.Clamp01(screenBounds.xMax/screenWidth);
+            stage.SetComposition(Mathf.Max(.15f,rightEdge-leftEdge),rosterPanel,true,rightEdge);
+            stage.SetAspect(Screen.width / Mathf.Max(1f,Screen.height));
         }
         float footerW = portrait ? w : 496f;
         Top(status.rectTransform, 18, 12, 18, 34);

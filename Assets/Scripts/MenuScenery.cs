@@ -81,6 +81,119 @@ public class MenuScenery : MonoBehaviour
 
     private float fadeIn;
     private Volume volume;
+    private bool lobbyStageReady;
+    private static MenuScenery activeScenery;
+    private LobbyShowcase stageOwner;
+    private Vector3 savedCameraPosition;
+    private Quaternion savedCameraRotation;
+    private int savedCullingMask;
+    private float savedAspect, savedOrthoSize;
+    private bool savedCameraEnabled, savedPostProcessing, savedShadows;
+    private RenderTexture savedTarget;
+    private MenuBattle savedBattle;
+    private bool savedBattleActive, savedModelActive;
+    private Light rimLight, fillLight;
+    private float savedRimRange, savedFillRange;
+    internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
+        activeScenery.gameObject.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+
+    private void Awake() => activeScenery = this;
+
+    // Keep the actual authored camera, terrain, lighting and volume. Only hand ownership
+    // of camera motion and the player lineup to the lobby; no cloned station or sky.
+    internal static bool TryTakeLobbyStage(LobbyShowcase owner, out Camera camera,out Vector3 floor,out Quaternion orientation,out Quaternion authoredAngle,
+        out Quaternion modelAngle,out Vector3 weaponOffset,out Quaternion weaponAngle,out Vector3 weaponScale)
+    {
+        camera=null;floor=Vector3.zero;orientation=Quaternion.identity;authoredAngle=Quaternion.identity;
+        modelAngle=Quaternion.Euler(0,180,0);weaponOffset=new Vector3(-.031f,.556f,0);weaponAngle=Quaternion.identity;weaponScale=Vector3.one;
+        var scenery = activeScenery;
+        if (!LobbyStageReady || owner == null || scenery.stageOwner != null || scenery.menuCamera == null || scenery.model == null) return false;
+        camera = scenery.menuCamera;
+        scenery.stageOwner = owner;
+        scenery.savedCameraPosition = camera.transform.position;
+        scenery.savedCameraRotation = camera.transform.rotation;
+        scenery.savedCullingMask = camera.cullingMask;
+        scenery.savedAspect = camera.aspect;
+        scenery.savedOrthoSize = camera.orthographicSize;
+        scenery.savedCameraEnabled = camera.enabled;
+        scenery.savedTarget = camera.targetTexture;
+        var data = camera.GetUniversalAdditionalCameraData();
+        scenery.savedPostProcessing = data.renderPostProcessing;
+        scenery.savedShadows = data.renderShadows;
+        scenery.savedModelActive = scenery.model.gameObject.activeSelf;
+        Vector3 forward=scenery.camRotation*Vector3.forward;forward.y=0;
+        orientation=Quaternion.LookRotation(forward.sqrMagnitude>.001f?forward.normalized:Vector3.forward,Vector3.up);
+        authoredAngle=Quaternion.Inverse(orientation)*scenery.camRotation;
+        floor=scenery.modelPosition-Vector3.up*.97f;
+        var station=FindFirstObjectByType<MenuStation>();
+        if(station!=null) floor.y=station.transform.position.y;
+        modelAngle=Quaternion.Inverse(orientation)*scenery.modelRotation;
+        if(scenery.heldGun!=null)
+        {
+            Transform gun=scenery.heldGun.transform;
+            weaponOffset=scenery.model.InverseTransformPoint(gun.position);
+            weaponAngle=Quaternion.Inverse(scenery.model.rotation)*gun.rotation;
+            Vector3 scale=scenery.model.lossyScale;
+            Vector3 g=gun.lossyScale;
+            weaponScale=new Vector3(g.x/Mathf.Max(.001f,scale.x),g.y/Mathf.Max(.001f,scale.y),g.z/Mathf.Max(.001f,scale.z));
+        }
+        GameSettings.StartingGunChanged-=scenery.HoldStartingGun;
+        scenery.enabled=false;
+        scenery.model.gameObject.SetActive(false);
+        scenery.savedBattle = FindFirstObjectByType<MenuBattle>();
+        if (scenery.savedBattle != null)
+        {
+            scenery.savedBattleActive = scenery.savedBattle.gameObject.activeSelf;
+            scenery.savedBattle.gameObject.SetActive(false);
+        }
+        // The authored point lights originally covered a single hero. Widen their falloff
+        // for the outer bays without adding shadow-casting lights or another render pass.
+        if (scenery.rimLight != null)
+        { scenery.savedRimRange = scenery.rimLight.range; scenery.rimLight.range = 10f; }
+        if (scenery.fillLight != null)
+        { scenery.savedFillRange = scenery.fillLight.range; scenery.fillLight.range = 10f; }
+        Turnable=false;CosmeticTabSelected=false;InspectionPart=0;
+        return true;
+    }
+
+    internal static void ApplyLobbyCameraQuality(LobbyShowcase owner, bool economical)
+    {
+        var scenery = activeScenery;
+        if (scenery == null || scenery.stageOwner != owner || scenery.menuCamera == null) return;
+        var data = scenery.menuCamera.GetUniversalAdditionalCameraData();
+        data.renderPostProcessing = scenery.savedPostProcessing && !economical;
+        data.renderShadows = scenery.savedShadows && !economical;
+    }
+
+    internal static void ReleaseLobbyStage(LobbyShowcase owner)
+    {
+        var scenery = activeScenery;
+        if (scenery == null || scenery.stageOwner != owner) return;
+        scenery.stageOwner = null;
+        Camera camera = scenery.menuCamera;
+        if (camera != null)
+        {
+            camera.targetTexture = scenery.savedTarget;
+            if (scenery.savedTarget == null) camera.ResetAspect();
+            else camera.aspect = scenery.savedAspect;
+            camera.cullingMask = scenery.savedCullingMask;
+            camera.orthographicSize = scenery.savedOrthoSize;
+            camera.transform.SetPositionAndRotation(scenery.savedCameraPosition, scenery.savedCameraRotation);
+            camera.enabled = scenery.savedCameraEnabled;
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = scenery.savedPostProcessing;
+            data.renderShadows = scenery.savedShadows;
+        }
+        if (scenery.rimLight != null) scenery.rimLight.range = scenery.savedRimRange;
+        if (scenery.fillLight != null) scenery.fillLight.range = scenery.savedFillRange;
+        if (scenery.model != null) scenery.model.gameObject.SetActive(scenery.savedModelActive);
+        if (scenery.savedBattle != null) scenery.savedBattle.gameObject.SetActive(scenery.savedBattleActive);
+        scenery.savedBattle = null;
+        scenery.savedTarget = null;
+        scenery.enabled = true;
+        GameSettings.StartingGunChanged -= scenery.HoldStartingGun;
+        GameSettings.StartingGunChanged += scenery.HoldStartingGun;
+    }
 
     public static void Create()
     {
@@ -133,6 +246,7 @@ public class MenuScenery : MonoBehaviour
 
         // A few bots fighting in the background, behind the model
         MenuBattle.Create(main, model);
+        lobbyStageReady=true;
     }
 
     // The menu scene's model holds a pistol placed in the scene. Swap it for the starting gun (the
@@ -236,7 +350,7 @@ public class MenuScenery : MonoBehaviour
         Vector3 back = -toCamera.normalized;
         Vector3 side = Vector3.Cross(Vector3.up, back);
 
-        Light rim = new GameObject("Rim Light").AddComponent<Light>();
+        Light rim = rimLight = new GameObject("Rim Light").AddComponent<Light>();
         rim.transform.SetParent(transform, false);
         rim.type = LightType.Point;
         rim.color = new Color(0.62f, 0.78f, 1f);
@@ -246,7 +360,7 @@ public class MenuScenery : MonoBehaviour
         rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
 
         // A cool fill from the camera side, so the front isn't flat
-        Light fill = new GameObject("Fill Light").AddComponent<Light>();
+        Light fill = fillLight = new GameObject("Fill Light").AddComponent<Light>();
         fill.transform.SetParent(transform, false);
         fill.type = LightType.Point;
         fill.color = new Color(0.55f, 0.75f, 1f);
@@ -589,6 +703,7 @@ public class MenuScenery : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (activeScenery == this) activeScenery = null;
         Turnable = false;
         CosmeticTabSelected = false;
         InspectionPart = 0;

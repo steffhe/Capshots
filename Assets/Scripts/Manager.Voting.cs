@@ -212,7 +212,7 @@ public partial class Manager
             setup = LobbyMatchSetup.Read(current);
         int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
         int target = direct ? setup.SceneIndex : lobbyScene;
-        if (target <= NetworkSession.MenuScene || target >= SceneManager.sceneCountInBuildSettings)
+        if (target < NetworkSession.MenuScene || (direct && target == NetworkSession.MenuScene) || target >= SceneManager.sceneCountInBuildSettings)
         {
             Debug.LogError("Party transition target unavailable.");
             NetworkSession.Leave();

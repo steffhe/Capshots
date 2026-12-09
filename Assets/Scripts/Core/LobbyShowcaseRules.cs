@@ -17,6 +17,13 @@ public static class LobbyShowcaseRules
         int order = slot < localSlot ? slot : slot - 1;
         return order >= center ? order + 1 : order;
     }
+    public static float FormationDepth(int formation, int count, bool local)
+    {
+        if (count <= 1) return 0f;
+        if (local) return -.68f;
+        // Stagger the outer bays behind the hero, leaving clear silhouettes.
+        return count >= 3 && (formation == 0 || formation == count-1) ? .80f : .30f;
+    }
     public static float FormationScale(bool local, int occupied) => local && occupied > 1 ? 1.16f : occupied > 1 ? .94f : 1f;
 
     public static bool ValidAction(int action) => action >= Jump && action <= Cheer;

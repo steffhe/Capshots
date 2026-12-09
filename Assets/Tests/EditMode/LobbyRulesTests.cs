@@ -134,6 +134,36 @@ public class LobbyRulesTests
         Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 99f, 45f));
     }
 
+    [Test]
+    public void PerspectiveAllowanceAccountsForCloserDronesAndOffCenterStage()
+    {
+        float centered = LobbyPresentationRules.PerspectiveDepthAllowance(-1f, 1f, .5f, .5f, .6f, .6f);
+        float offset = LobbyPresentationRules.PerspectiveDepthAllowance(-1f, 1f, .75f, .5f, .45f, .6f);
+        Assert.GreaterOrEqual(centered, 1.2f);
+        Assert.Greater(offset, centered);
+        Assert.AreEqual(0f, LobbyPresentationRules.PerspectiveCenterOffset(5f,-1f,1f,.5f,.6f,.5f), .001f);
+        Assert.Greater(LobbyPresentationRules.PerspectiveCenterOffset(5f,-1f,1f,.75f,.45f,.5f),0f);
+        Assert.AreEqual(0f, LobbyShowcaseRules.FormationDepth(0, 1, true));
+        Assert.Less(LobbyShowcaseRules.FormationDepth(1, 4, true), LobbyShowcaseRules.FormationDepth(0, 4, false));
+        Assert.Greater(LobbyShowcaseRules.FormationDepth(3, 4, false), LobbyShowcaseRules.FormationDepth(2, 4, false));
+    }
+
+    [Test]
+    public void HostReturnIntentAllowsRecoveryBeforeReadyFlagSettles()
+    {
+        int playing = LobbyRules.AfterVote(LobbyRules.EnterDedicated(0));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true, true, playing, false, true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true, false, playing, false, true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(false, true, playing, false, true));
+    }
+
+    [TestCase(true, false, 65f, true)]
+    [TestCase(true, false, 64f, false)]
+    [TestCase(true, true, 65f, false)]
+    [TestCase(false, false, 65f, false)]
+    public void LobbyEntryDeadlineOnlyAppliesToWaitingUninitializedParty(bool waiting, bool owns, float elapsed, bool expected)
+        => Assert.AreEqual(expected, LobbyRules.LobbyEntryExpired(waiting, owns, 10f, 10f + elapsed, 65f));
+
     [TestCase(true,true,false,true)]
     [TestCase(true,true,true,true)]
     [TestCase(true,false,false,false)]
@@ -141,4 +171,24 @@ public class LobbyRulesTests
     [TestCase(false,true,true,false)]
     public void HostLocalActorDoesNotRequireRemoteCommit(bool real, bool localHost, bool committed, bool expected)
         => Assert.AreEqual(expected, LobbyRules.IsParticipant(real, localHost, committed));
+
+    [Test]
+    public void MainMenuAndConnectedPartyAreDistinctDespiteSharedScene()
+    {
+        int waiting=LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        int playing=LobbyRules.AfterVote(waiting);
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,false,waiting,false));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,true,LobbyRules.FriendsLobby,false));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true,true,playing,false));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true,true,waiting,false));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true,true,playing,true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(false,true,waiting,true));
+    }
+
+    [TestCase(true,true,false,true)]
+    [TestCase(true,true,true,false)]
+    [TestCase(true,false,false,false)]
+    [TestCase(false,true,false,false)]
+    public void OnlyInitialOnlineMenuCanAdoptLoadedScene(bool menu,bool online,bool owns,bool expected)
+        => Assert.AreEqual(expected,LobbyRules.MayAdoptMenuScene(menu,online,owns));
 }
