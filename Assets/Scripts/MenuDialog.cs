@@ -31,6 +31,17 @@ public class MenuDialog : MonoBehaviour
     private Selectable returnTo;
     private MenuDialog below;
     private bool closed;
+    private bool dockLeft;
+    private Image dimmer;
+
+    // Keep the modal input/navigation scope, but expose the live world on the right.
+    internal void DockLeftForPreview()
+    {
+        dockLeft=true;
+        if(dimmer!=null) dimmer.color=new Color(0,0,0,.10f);
+        Panel.anchorMin=Panel.anchorMax=Panel.pivot=new Vector2(0,.5f);
+        Panel.anchoredPosition=new Vector2(16,0);
+    }
 
     // Opens a dialog. confirm / cancel labels of null leave that button out; with no cancel button
     // Esc / B does nothing (cancellable decides). Both buttons close it before calling back.
@@ -56,6 +67,7 @@ public class MenuDialog : MonoBehaviour
         // Swallows every click outside the panel
         Image blocker = UITheme.NewImage("Blocker", root.transform, UITheme.Dim, 0f);
         blocker.raycastTarget = true;
+        dialog.dimmer=blocker;
         UITheme.Stretch(blocker.rectTransform);
 
         RectTransform safe = UITheme.NewSafeArea(root.transform);
@@ -126,6 +138,7 @@ public class MenuDialog : MonoBehaviour
         if (Panel == null || !(Panel.parent is RectTransform safe)) return;
         float fit = Mathf.Max(0.01f, MenuRules.FitScale(Panel.rect.width, Panel.rect.height,
             Mathf.Max(1f, safe.rect.width - 24f), Mathf.Max(1f, safe.rect.height - 24f)));
+        if(dockLeft) fit=Mathf.Min(fit, Mathf.Max(.01f,(safe.rect.width*.42f-24f)/Mathf.Max(1f,Panel.rect.width)));
         Panel.localScale = new Vector3(fit, fit, 1f);
     }
 
