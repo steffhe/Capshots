@@ -1,5 +1,6 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs.
 mergeInto(LibraryManager.library, {
+  ReloadCapshotsPage: function () { window.location.reload(); },
   GetBrowserRefreshEstimate: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.refreshHz | 0 : 0; },
   GetBrowserCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.canvasPreference | 0 : 0; },
   GetBrowserAppliedCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.appliedCanvasPreference | 0 : 0; },
