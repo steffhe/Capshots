@@ -94,7 +94,19 @@ public class ReplayCodecTests
         Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false));
         Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
 
+        int collected = Constant("PickupCollected"), stationary = Constant("PickupStationary");
+        int stillPresent = Constant("PickupStillPresent");
+        Set(longClip, "Pickups", new Vector3[] {
+            Vector3.one, Vector3.zero, new Vector3(12, 7, 1), new Vector3(100, 300, collected), new Vector3(15, 7, -1),
+            Vector3.right, Vector3.right, new Vector3(-100, -1, 1), new Vector3(200, stillPresent, stationary), new Vector3(-1, -1, -1),
+            Vector3.forward, Vector3.zero, new Vector3(13, 8, 1), new Vector3(10, 200, collected), new Vector3(15, 8, -1)
+        });
         object shortClip = Call(longClip, "Shortened");
+        var pickupData = Field<Vector3[]>(shortClip, "Pickups");
+        Assert.AreEqual(10, pickupData.Length);
+        Assert.AreEqual(new Vector3(-140, 60, collected), pickupData[3]);
+        Assert.AreEqual(new Vector3(-40, stillPresent, stationary), pickupData[8]);
+        Assert.AreEqual(true, Static("ValidPickupData", pickupData, false));
         Assert.IsFalse(Field<bool>(shortClip, "Extended"));
         Assert.AreEqual(3f, Get<float>(shortClip, "LeadSeconds"));
         Assert.AreEqual(20f, Field<Vector3[]>(shortClip, "Frames")[0].x);
