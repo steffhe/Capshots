@@ -398,11 +398,12 @@ public partial class Launcher : MonoBehaviour
         // Quick play and practice start by themselves.
         properties["lobby"] = LobbyRules.FriendsLobby;
         StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
+        if(this==null)return;
         starting = false;
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't create the room: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T CREATE THE MATCH");
+            PartyConnectionFailed("COULDN'T CREATE THE MATCH");
         }
     }
 
@@ -940,6 +941,7 @@ public partial class Launcher : MonoBehaviour
         PrepareProfile();
         ShowPartyConnection("JOINING " + StripTags(title).ToUpperInvariant());
         StartGameResult result = await NetworkSession.Join(sessionName);
+        if(this==null)return;
         starting = false;
         if (!result.Ok)
         {
