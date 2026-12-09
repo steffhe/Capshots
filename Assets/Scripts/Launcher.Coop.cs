@@ -505,11 +505,13 @@ public partial class Launcher
         StartGameResult result = solo
             ? await NetworkSession.Practice(properties, scene)
             : await NetworkSession.Host(WaveRules.MaxSurvivors, properties, scene);
+        if(this==null)return;
         starting = false;
         if (!result.Ok)
         {
             Debug.LogWarning("Outbreak start failed: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T START OUTBREAK");
+            if(solo)LoadingScreen.Fail("COULDN'T START OUTBREAK");
+            else PartyConnectionFailed("COULDN'T START OUTBREAK");
         }
     }
 }
