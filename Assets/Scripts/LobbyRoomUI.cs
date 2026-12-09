@@ -65,6 +65,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel, scanHint;
     private Button readyButton, startButton, inviteButton, leaveButton, setupButton, customizeButton, teamButton;
     private Text setupButtonText, teamButtonText;
+    private Button visibilityButton;
+    private Text visibilityText;
+
+    internal void ReleaseStage() { if (stage != null) stage.ReleaseStage(); }
     private Texture2D qr;
     private bool portrait;
     private float lastWidth, lastHeight;
@@ -139,7 +143,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
         invitePanel = Panel("Match and invitations", shell);
-        inviteHeading = Label(invitePanel, "UP NEXT / INVITATIONS", 19, UITheme.AccentText, UITheme.FontRole.Data);
+        inviteHeading = Label(invitePanel, "MATCH / INVITE", 19, UITheme.AccentText, UITheme.FontRole.Data);
         mapArt = UITheme.NewRect("Map preview", invitePanel);
         mapImage = UITheme.NewImage("Map", mapArt, Color.white, 0);
         UITheme.Stretch(mapImage.rectTransform);
@@ -149,12 +153,23 @@ public sealed class LobbyRoomUI : MonoBehaviour
         settingsLabel = Label(invitePanel, "", 17, UITheme.MutedText, UITheme.FontRole.Body);
         codeLabel = Label(invitePanel, NetworkSession.RoomCode ?? "----", 38, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         privacy = Label(invitePanel, "", 16, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        privacy.gameObject.SetActive(false);
+        visibilityButton = UITheme.NewButton(invitePanel, "PRIVATE", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (!room.CanManage || MenuDialog.IsOpen) return;
+            bool makePrivate = !LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(NetworkSession.Runner));
+            MenuDialog.Open(makePrivate ? "Make lobby private?" : "Make lobby public?",
+                makePrivate ? "Players can still join using the room code or invite link." : "Other players can discover this lobby in Find Match and Quick Play.",
+                makePrivate ? "MAKE PRIVATE" : "MAKE PUBLIC", UITheme.ButtonStyle.Primary,
+                () => NetworkSession.SetLobbyUnlisted(makePrivate), "CANCEL");
+        }, 18, 42);
+        visibilityText = visibilityButton.GetComponentInChildren<Text>();
         inviteQrFrame = UITheme.NewRect("QR frame", invitePanel);
         scanHint = Label(invitePanel, "SCAN TO JOIN", 15, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         qrImage=new GameObject("Scan to join",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
         qrImage.transform.SetParent(inviteQrFrame,false);UITheme.Stretch(qrImage.rectTransform);qrImage.raycastTarget=false;
         scanHint.text="SCAN TO JOIN";
-        inviteButton=UITheme.NewButton(invitePanel,"INVITE PLAYERS / QR",UITheme.ButtonStyle.Secondary,()=>{
+        inviteButton=UITheme.NewButton(invitePanel,"INVITE PLAYERS",UITheme.ButtonStyle.Secondary,()=>{
             if(room.Active && !room.State.deploying) {EnsureQr();RoomInviteDialog.Open(NetworkSession.RoomCode,qr);}
         },20,54);
 
@@ -436,7 +451,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(inviteQrFrame, 24, 354, 220, 220);
             Box(scanHint.rectTransform, 270, 354, w - 288, 26);
             Box(codeLabel.rectTransform, 270, 382, w - 288, 53);
-            Box(privacy.rectTransform, 270, 439, w - 288, 32);
+            Box(visibilityButton.GetComponent<RectTransform>(), 270, 438, w - 288, 38);
             Box(copyCode.GetComponent<RectTransform>(), 270, 480, (w - 298) / 2, 43);
             Box(copyLink.GetComponent<RectTransform>(), 280 + (w - 298) / 2, 480, (w - 298) / 2, 43);
             Box(inviteButton.GetComponent<RectTransform>(), 270, 533, w - 288, 43);
@@ -461,7 +476,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(settingsLabel.rectTransform,18,215,left-36,28);
             Box(setupButton.GetComponent<RectTransform>(),18,246,left-36,44);
             Box(codeLabel.rectTransform,18,302,166,47);
-            Box(privacy.rectTransform,18,350,166,27);
+            Box(visibilityButton.GetComponent<RectTransform>(),18,350,166,32);
             Box(inviteButton.GetComponent<RectTransform>(),194,302,left-212,47);
             Box(copyCode.GetComponent<RectTransform>(),194,350,left-212,28);
             Box(footer,0,504,left,408);
@@ -703,7 +718,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         socialPreview.color = room.UnreadChat > 0 ? UITheme.AccentText : UITheme.MutedText;
         chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;
         playersButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
-        privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";
+        visibilityText.text = state.unlisted ? "PRIVATE" : "PUBLIC";
+        if (room.IsHost) visibilityText.text += "  /  EDIT";
+        visibilityButton.interactable = room.Active && room.CanManage;
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
             ready == count ? "SQUAD READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
@@ -715,7 +732,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         bool localRegistered = false;
         foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
         readyButton.interactable = room.Active && localRegistered && !state.deploying && !state.settingsPending;
-        readyLabel.text = room.LocalReady ? "READY  /  CHANGE" : "READY UP";
+        readyLabel.text = room.LocalReady ? "READY  /  UNREADY" : "READY UP";
         if (!readyStyled)
         {
             UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
