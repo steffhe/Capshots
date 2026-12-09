@@ -545,7 +545,7 @@ public partial class Manager
             if (acceptingVotes != votesOpen)
             {
                 foreach (VoteButton vote in voteButtons) vote.button.interactable = acceptingVotes;
-                if (acceptingVotes && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
+                if (acceptingVotes && resultShowingVote && voteButtons.Count > 0) MenuNavigation.Focus(voteButtons[0].button);
                 votesOpen = acceptingVotes;
             }
             remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;
