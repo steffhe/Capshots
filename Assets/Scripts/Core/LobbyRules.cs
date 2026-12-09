@@ -16,10 +16,23 @@ public static class LobbyRules
     // increments the generation so delayed packets from the previous lobby cannot ready up
     // or alter a player in a new one on the same Fusion runner.
     private const int GenerationShift = 3;
-    private const int GenerationMask = 0x0FFFFFFF;
+    private const int GenerationMask = 0x07FFFFFF;
+    // One reserved high bit marks an in-flight party transition in existing room metadata.
+    // A migrated host must recover into the hangar, not resume a partially loaded match.
+    private const int TransitionBit = 1 << 30;
+    public static bool IsTransitioning(int flags) => (flags & TransitionBit) != 0;
+    public static int WithTransition(int flags, bool value) => value ? flags | TransitionBit : flags & ~TransitionBit;
+    public static bool IsNewerGeneration(int candidate, int current)
+    {
+        if (candidate < 0 || candidate > GenerationMask || current < 0 || current > GenerationMask) return false;
+        int distance = (candidate - current) & GenerationMask;
+        return distance > 0 && distance <= GenerationMask / 2;
+    }
     public static int Generation(int flags) => (flags >> GenerationShift) & GenerationMask;
     public static int NextLobby(int flags) =>
         ((flags & 7) | ReadyUp | DedicatedRoom) | (((Generation(flags) + 1) & GenerationMask) << GenerationShift);
+    public static bool RecoverToLobby(int flags, bool localTransition, bool inLobby, bool matchFinished) =>
+        IsDedicated(flags) && (IsTransitioning(flags) || localTransition || inLobby || matchFinished);
     public static bool ReturnsToLobby(int flags, bool practice) => !practice && IsDedicated(flags);
     public static int ReturnMap(int current, int voted, bool rematch) => rematch || voted < 0 ? current : voted;
     public static bool CanDeploy(int people, int registered, int ready, bool forced) =>

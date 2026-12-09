@@ -240,49 +240,8 @@ public partial class Manager
         CloseResultEndDialog();
         CloseVoteControls();
         RPC_PartyTransition(direct, setup.map, LobbyRules.Generation(flags), setup.MapName);
-        NetworkSession.SetOpen(Runner, false);
-        NetworkSession.UpdateMatchProperties(Runner, properties);
-        StartCoroutine(LoadPartyAfter(target, setup, flags, direct));
-    }
-
-    private IEnumerator LoadPartyAfter(int scene, LobbyMatchSetup setup, int flags, bool direct)
-    {
-        // Wait for the metadata instead of letting the next Manager read stale settings.
-        // Admissions remain closed until the destination has initialized.
-        float until = Time.realtimeSinceStartup + 8f;
-        yield return new WaitForSecondsRealtime(.6f);
-        while (Runner != null && Runner.IsRunning && Time.realtimeSinceStartup < until &&
-            (NetworkSession.LobbyFlags(Runner) != flags || !setup.Matches(NetworkSession.MatchProperties(Runner))))
-            yield return null;
-        if (Runner == null || !Runner.IsRunning || NetworkSession.LeavingOrMigrating) yield break;
-        if (NetworkSession.LobbyFlags(Runner) != flags || !setup.Matches(NetworkSession.MatchProperties(Runner)))
-        {
-            Debug.LogWarning("Party map settings did not synchronize; returning to the hangar with the current room settings.");
-            NetworkSession.ClearLobbyTeams();
-            scene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
-            setup = LobbyMatchSetup.Read(NetworkSession.MatchProperties(Runner));
-            flags = LobbyRules.NextLobby(NetworkSession.LobbyFlags(Runner));
-            RPC_PartyTransition(false, setup.map, LobbyRules.Generation(flags), setup.MapName);
-            var actual = NetworkSession.MatchProperties(Runner);
-            if (actual != null)
-            {
-                var retry = new Dictionary<string, SessionProperty>();
-                foreach (var pair in actual) retry[pair.Key] = pair.Value;
-                retry["lobby"] = flags;
-                NetworkSession.UpdateMatchProperties(Runner, retry);
-            }
-        }
-        if (scene <= NetworkSession.MenuScene || scene >= SceneManager.sceneCountInBuildSettings)
-        {
+        if (!NetworkSession.BeginPartyLoad(Runner, target, setup, properties, null))
             RPC_EndParty();
-            yield break;
-        }
-        try { Runner.LoadScene(SceneRef.FromIndex(scene), LoadSceneMode.Single); }
-        catch (System.Exception error)
-        {
-            Debug.LogException(error);
-            RPC_EndParty();
-        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -304,6 +263,7 @@ public partial class Manager
             NetworkSession.ClearPartyReturn();
             NextMapName = mapName;
         }
+        NetworkSession.ExpectPartyTransition(Runner);
         LoadingScreen.Show(direct ? "DEPLOYING SQUAD" : "RETURNING TO SQUAD HANGAR", mapName, LoadingScreen.ModeName((int)mode));
     }
 

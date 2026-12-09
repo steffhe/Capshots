@@ -132,9 +132,10 @@ public sealed partial class LobbyRoom
         if (!CanManage || actor == LocalActor) return false;
         foreach (var pair in members)
         {
-            if (pair.Value.actor != actor || pair.Value.name != expectedName || !pair.Value.registered || !runner.IsPlayerCommitted(pair.Key) ||
+            if (pair.Value.actor != actor || pair.Value.name != expectedName || !runner.IsPlayerValid(pair.Key) ||
                 pendingRemovals.ContainsKey(pair.Key)) continue;
-            if (!lobbyKeys.TryGetValue(pair.Key, out int key) || !Manager.BanLobbyKey(runner, key)) return false;
+            // A connecting player can be disconnected without a ban; no install key yet.
+            if (pair.Value.registered && (!lobbyKeys.TryGetValue(pair.Key, out int key) || !Manager.BanLobbyKey(runner, key))) return false;
             AddSocial(actor, pair.Value.name, "REMOVED BY HOST", LobbySocialRules.System);
             ScheduleRemoval(pair.Key);
             Publish();
@@ -159,7 +160,7 @@ public sealed partial class LobbyRoom
             if (now >= pair.Value || !runner.IsPlayerCommitted(pair.Key)) removalScratch.Add(pair.Key);
         foreach (PlayerRef player in removalScratch)
         {
-            if (!runner.IsPlayerCommitted(player))
+            if (!runner.IsPlayerValid(player))
             {
                 // A rejected registration may never have entered the roster. Do not leave
                 // a stale pending kick blocking deployment forever.
@@ -168,7 +169,7 @@ public sealed partial class LobbyRoom
                 dirty = true;
                 continue;
             }
-            if (runner.IsPlayerValid(player)) runner.Disconnect(player, null);
+            runner.Disconnect(player, null);
             if (pendingRemovals.ContainsKey(player)) pendingRemovals[player] = now + 1f;
         }
     }

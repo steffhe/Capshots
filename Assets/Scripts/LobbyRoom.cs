@@ -56,6 +56,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private LobbyMatchSetup hostSetup;
     private int settingsRevision;
     private int generation;
+    private readonly Dictionary<PlayerRef, float> registrationSince = new Dictionary<PlayerRef, float>();
+    private readonly Dictionary<PlayerRef, float> nextRegistration = new Dictionary<PlayerRef, float>();
+    private readonly List<PlayerRef> registrationScratch = new List<PlayerRef>();
+    private float clientRegistrationUntil;
+    private const float RegistrationTimeout = 45f, RegistrationInterval = .75f;
     private bool profileDirty;
     private bool wasSettingsPending;
     private float settingsDeadline, noticeUntil;
@@ -68,7 +73,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
     public bool Owns(NetworkRunner source) => runner == source && !suspended;
     public bool IsHost => runner != null && runner.IsRunning && runner.IsServer && !suspended;
     public bool CanManage => IsHost && !deploying && countdownUntil < 0f && !SettingsPending;
-    private bool SettingsPending => IsHost && hostSetup != null && !hostSetup.Matches(NetworkSession.MatchProperties(runner));
+    private bool SettingsPending => IsHost && hostSetup != null && (!hostSetup.Matches(NetworkSession.MatchProperties(runner)) ||
+        (!deploying && (LobbyRules.Generation(NetworkSession.LobbyFlags(runner)) != generation || !LobbyRules.NeedsReadyUp(NetworkSession.LobbyFlags(runner)))));
     public LobbyMatchSetup Setup => IsHost ? hostSetup : roster.settings;
     public bool CanEditPersonal => Active && LocalRegistered && roster.countdown < 0 && !roster.deploying && !roster.settingsPending;
     public bool Active => runner != null && runner.IsRunning && !suspended && !deploying;
@@ -93,6 +99,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private void Initialize(NetworkRunner source)
     {
         runner = source;
+        clientRegistrationUntil = Time.realtimeSinceStartup + RegistrationTimeout + 15f;
         NetworkSession.RememberRoom(source);
         roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
         Manager.NextMapName = null;
@@ -103,7 +110,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (NetworkSession.TryPartyReturn(source, out LobbyMatchSetup returned, out int epoch))
         {
             roster.settings = returned;
-            generation = epoch;
+            if (LobbyRules.IsNewerGeneration(epoch, generation)) generation = epoch;
             NetworkSession.ClearPartyReturn();
         }
         if (IsHost) hostSetup = roster.settings.Copy();
@@ -179,6 +186,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             {
                 nextPoll = now + .2f;
                 PollMembers();
+                ExpireRegistrations(now);
                 bool pending = SettingsPending;
                 if (pending)
                 {
@@ -187,6 +195,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
                     {
                         // Do not leave the room stuck forever if the property write did not settle.
                         // Adopt the actual room metadata, not an unacknowledged local draft.
+                        int actualFlags = NetworkSession.LobbyFlags(runner);
+                        if (LobbyRules.Generation(actualFlags) != generation || !LobbyRules.NeedsReadyUp(actualFlags))
+                        {
+                            NetworkSession.FailParty("LOBBY SYNCHRONIZATION FAILED");
+                            return;
+                        }
                         var actual = LobbyMatchSetup.Read(NetworkSession.MatchProperties(runner));
                         if (actual.coop == hostSetup.coop && actual.SceneIndex > NetworkSession.MenuScene)
                         {
@@ -222,7 +236,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
             // Heartbeat also covers a client that received a snapshot before its UI was constructed.
             if ((dirty && now >= nextPublish) || now >= nextHeartbeat) Publish();
         }
-        else if (!LocalProfileMatches() && now >= nextRegister)
+        else if (!LocalRegistered && now >= clientRegistrationUntil && !roster.deploying)
+        {
+            NetworkSession.FailParty("LOBBY REGISTRATION TIMED OUT");
+        }
+        else if (!roster.deploying && !LocalProfileMatches() && now >= nextRegister)
         {
             nextRegister = now + 1.5f;
             RegisterLocal();
@@ -257,6 +275,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             lastRequests.Remove(p);
             nextPose.Remove(p);
             nextTeam.Remove(p);
+            nextRegistration.Remove(p);
         }
         foreach (PlayerRef p in runner.ActivePlayers)
         {
@@ -278,6 +297,29 @@ public sealed partial class LobbyRoom : MonoBehaviour
         }
     }
 
+    private void ExpireRegistrations(float now)
+    {
+        // Count all active real connections, including ones not committed yet. Track them
+        // independently of roster entries so stalled handshakes cannot block force-start.
+        registrationScratch.Clear();
+        foreach (var pair in registrationSince)
+            if (!runner.IsPlayerValid(pair.Key) || (members.TryGetValue(pair.Key, out Member existing) && existing.registered))
+                registrationScratch.Add(pair.Key);
+        foreach (PlayerRef player in registrationScratch) registrationSince.Remove(player);
+        foreach (PlayerRef player in runner.ActivePlayers)
+        {
+            if (!player.IsRealPlayer || player == runner.LocalPlayer || pendingRemovals.ContainsKey(player) ||
+                (members.TryGetValue(player, out Member member) && member.registered)) continue;
+            if (!registrationSince.TryGetValue(player, out float since)) registrationSince[player] = now;
+            else if (now - since >= RegistrationTimeout)
+            {
+                AddSocial(player.PlayerId, "CONNECTING PLAYER", "REGISTRATION TIMED OUT", LobbySocialRules.System);
+                if (runner.IsPlayerValid(player)) ScheduleRemoval(player);
+                registrationSince[player] = now;
+            }
+        }
+    }
+
     private void ApplyRegistration(PlayerRef player, Member request)
     {
         if (!IsHost || deploying || request == null || !player.IsRealPlayer || !runner.IsPlayerCommitted(player)) return;
@@ -291,13 +333,19 @@ public sealed partial class LobbyRoom : MonoBehaviour
         bool joining = !member.registered;
         if (!member.registered && LobbySetupRules.ValidTeam(request.teamPreference))
             member.teamPreference = request.teamPreference;
-        string name = TextRules.CleanName(request.name);
-        member.name = string.IsNullOrEmpty(name) ? "PLAYER" : name;
-        member.level = Mathf.Clamp(request.level, 0, 100000);
-        // Match registration uses the same unlock policy: level-locked cosmetics must be valid;
-        // locally earned exclusives are trusted as in Manager.RPC_Register.
-        member.hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
-        member.face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
+        if (joining)
+        {
+            string name = TextRules.CleanName(request.name);
+            member.name = string.IsNullOrEmpty(name) ? "PLAYER" : name;
+            member.level = Mathf.Clamp(request.level, 0, 100000);
+        }
+        // Identity and progression remain fixed within one lobby visit. Subsequent registration
+        // retries can update only cosmetics; unchanged profiles cause no broadcast.
+        int hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
+        int face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
+        if (!joining && member.hat == hat && member.face == face) return;
+        member.hat = hat;
+        member.face = face;
         member.registered = true;
         if (joining) AddSocial(member.actor, member.name, "JOINED THE SQUAD", LobbySocialRules.Arrival);
         dirty = true;
@@ -535,28 +583,26 @@ public sealed partial class LobbyRoom : MonoBehaviour
         NetworkSession.StageLobbyTeams(runner, teams);
         deploying = true;
         Publish();
-        NetworkSession.SetOpen(runner, false);
-        NetworkSession.UpdateMatchProperties(runner, properties);
         LoadingScreen.Show("DEPLOYING SQUAD");
         LoadingScreen.SetMatch(runner);
-        try
-        {
-            runner.LoadScene(SceneRef.FromIndex(scene), LoadSceneMode.Single);
-        }
-        catch (Exception error)
-        {
-            Debug.LogException(error);
-            NetworkSession.ClearLobbyTeams();
-            deploying = false;
-            countdownUntil = -1f;
-            forced = false;
-            properties["lobby"] = LobbyRules.EnterDedicated((int)properties["lobby"]);
-            NetworkSession.UpdateMatchProperties(runner, properties);
-            NetworkSession.SetOpen(runner, true);
-            LoadingScreen.Hide();
-            dirty = true;
-            Publish();
-        }
+        if (!NetworkSession.BeginPartyLoad(runner, scene, hostSetup, properties, RestoreAfterFailedDeployment))
+            RestoreAfterFailedDeployment();
+    }
+
+    private void RestoreAfterFailedDeployment()
+    {
+        if (this == null || !IsHost || NetworkSession.LeavingOrMigrating) return;
+        NetworkSession.ClearLobbyTeams();
+        deploying = false;
+        countdownUntil = -1f;
+        forced = false;
+        settingsRevision++;
+        foreach (Member member in members.Values) member.ready = false;
+        settingsNotice = "DEPLOYMENT FAILED / TRY AGAIN";
+        noticeUntil = Time.realtimeSinceStartup + 8f;
+        LoadingScreen.Hide();
+        dirty = true;
+        Publish();
     }
 
     private void Publish()
@@ -599,11 +645,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (channel != Channel || serial <= 0 || data.Length == 0) return;
         // A joining client may see the old room properties until Photon updates them. Only
         // accept a new generation advertised by the actual room, never by a client request.
-        if (!IsHost && kind == Snapshot && reserved != generation &&
+        if (!IsHost && kind == Snapshot && LobbyRules.IsNewerGeneration(reserved, generation) &&
             reserved == LobbyRules.Generation(NetworkSession.LobbyFlags(runner)))
         {
             generation = reserved;
-            roster.revision = 0;
+            roster = new Roster();
+            clientRegistrationUntil = Time.realtimeSinceStartup + RegistrationTimeout + 15f;
             lastSeenSocial = 0;
             seenSocial = false;
             nextRegister = 0f;
@@ -618,6 +665,9 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
                 if (kind == Register)
                 {
+                    float now = Time.realtimeSinceStartup;
+                    if (nextRegistration.TryGetValue(player, out float allowed) && now < allowed) return;
+                    nextRegistration[player] = now + RegistrationInterval;
                     Registration registration = JsonUtility.FromJson<Registration>(Encoding.UTF8.GetString(data.ToArray()));
                     if (registration == null || registration.profile == null || registration.key <= 0) return;
                     lastRequests[player] = serial;
@@ -658,6 +708,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
             foreach (SocialLine line in next.social) if (line == null || !LobbySocialRules.ValidKind(line.kind) || line.name == null || line.message == null || line.message.Length > LobbySocialRules.MaxLength) return;
             Manager.MergeLobbyRemovedHashes(runner, next.removedHashes);
             roster = next;
+            if (next.deploying) NetworkSession.ExpectPartyTransition(runner);
+            else NetworkSession.CancelPartyExpectation(runner);
             ObserveSocial();
             RememberLocalPreference();
             if (ui != null) ui.Refresh();

@@ -149,7 +149,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private LobbyRoom.Member FindSelected()
     {
         foreach (var member in room.State.members)
-            if (member.registered && member.actor == selectedActor && member.actor != room.LocalActor) return member;
+            if ((member.registered || room.IsHost) && member.actor == selectedActor && member.actor != room.LocalActor) return member;
         return null;
     }
 
@@ -161,7 +161,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         for (int i = 0; i < entries.Length; i++)
         {
             index = (index + direction + entries.Length) % entries.Length;
-            if (entries[index].registered && entries[index].actor != room.LocalActor) { selectedActor = entries[index].actor; break; }
+            if ((entries[index].registered || room.IsHost) && entries[index].actor != room.LocalActor) { selectedActor = entries[index].actor; break; }
         }
         RefreshPlayers();
     }
@@ -171,11 +171,11 @@ public sealed class LobbySocialDialog : MonoBehaviour
         lastRevision = room.State.revision;
         var member = FindSelected();
         playerLabel.text = member == null ? "NO OTHER PLAYERS" : member.name + " / LV " + member.level;
-        mute.interactable = member != null;
+        mute.interactable = member != null && member.registered;
         muteLabel.text = member != null && Manager.IsMuted(member.name) ? "UNMUTE CHAT" : "MUTE CHAT";
         if (remove != null) remove.interactable = member != null && room.CanManage;
         int others = 0;
-        foreach (var entry in room.State.members) if (entry.registered && entry.actor != room.LocalActor) others++;
+        foreach (var entry in room.State.members) if ((entry.registered || room.IsHost) && entry.actor != room.LocalActor) others++;
         previous.interactable = next.interactable = others > 1;
     }
 
