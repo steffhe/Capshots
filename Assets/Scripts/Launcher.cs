@@ -114,6 +114,8 @@ public partial class Launcher : MonoBehaviour
         BuildMenuChrome();
         MenuScenery.Create();
         MenuAudio.Create();
+        if (!inviteUsed && Browser.IsBrowser)
+            NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
         // Back from a match (or a join that failed): reveal the menu under the loading screen
         LoadingScreen.Hide(0.15f);
@@ -220,6 +222,7 @@ public partial class Launcher : MonoBehaviour
     // tag by GitHub Actions) keeps players on different builds apart.
     public void Connect ()
     {
+        if (starting) return;
         NetworkSession.JoinLobby();
     }
 
@@ -293,14 +296,14 @@ public partial class Launcher : MonoBehaviour
         SaveCreateSetup();
         starting = true;
         PrepareProfile();
-        LoadingScreen.Show("CREATING MATCH", maps[currentmap].name, LoadingScreen.ModeName(currentmode));
+        LoadingScreen.Show("CREATING LOBBY", maps[currentmap].name, LoadingScreen.ModeName(currentmode));
         Dictionary<string, SessionProperty> properties = RoomProperties();
         // The room list shows the name typed in the create tab (the room code is the session's name)
         string typedTitle = TextRules.CleanName(roomnameField.text, TextRules.MaxTitleLength);
         if (typedTitle.Length > 0) properties["title"] = typedTitle;
         // A created room waits in a lobby until everyone is ready or the host starts it (Manager.Lobby.cs).
         // Quick play and practice start by themselves.
-        properties["lobby"] = 1;
+        properties["lobby"] = LobbyRules.FriendsLobby;
         StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
         starting = false;
         if (!result.Ok)
@@ -759,7 +762,7 @@ public partial class Launcher : MonoBehaviour
         int shown = 0;
         foreach (SessionInfo a in roomList)
         {
-            if (!a.IsVisible) continue;
+            if (!a.IsVisible || !a.IsOpen || a.PlayerCount >= a.MaxPlayers) continue;
             bool coop = a.Properties != null && a.Properties.TryGetValue("mode", out SessionProperty listedMode)
                 && (int)listedMode == (int)MatchMode.Outbreak;
             if (coop != browsingCoop) continue;
@@ -770,7 +773,7 @@ public partial class Launcher : MonoBehaviour
             if (listedMap != null)
             {
                 roomMap = listedMap;
-                if (a.Properties.TryGetValue("mode", out mode)) roomMap += "  ·  " + modeShortNames[(int)mode % modeShortNames.Length];
+                if (a.Properties.TryGetValue("mode", out mode) && (int)mode >= 0 && (int)mode < modeShortNames.Length) roomMap += "  ·  " + modeShortNames[(int)mode];
                 string goal = MatchGoal(a);
                 if (goal != null) roomMap += "  ·  " + goal;
             }
@@ -783,7 +786,12 @@ public partial class Launcher : MonoBehaviour
             if (RoomCodes.IsValid(a.Name) && title != a.Name) title += $"  <color={UITheme.Hex(UITheme.MutedText)}>{a.Name}</color>";
             string sessionName = a.Name;
             string rowTitle = title;
-            CreateRoomRow(title, a.PlayerCount + " / " + a.MaxPlayers, roomMap, () => JoinSession(sessionName, rowTitle));
+            int flags = a.Properties != null && a.Properties.TryGetValue("lobby", out SessionProperty lobby) ? (int)lobby : 0;
+            string state = LobbyRules.NeedsReadyUp(flags) ? "LOBBY" : "IN MATCH";
+            int bots = a.Properties != null && a.Properties.TryGetValue("bots", out SessionProperty fill) ? Mathf.Max(0, (int)fill) : 0;
+            string population = a.PlayerCount + " / " + a.MaxPlayers;
+            roomMap = state + "  ·  " + roomMap + (bots > 0 ? "  ·  BOT FILL " + bots : "");
+            CreateRoomRow(title, population, roomMap, () => JoinSession(sessionName, rowTitle));
             shown++;
         }
         ShowRoomsEmptyState(shown == 0);
@@ -861,13 +869,43 @@ public partial class Launcher : MonoBehaviour
         ShowJoinCodeStatus(null);
         PrepareProfile();
         LoadingScreen.Show("JOINING " + code);
-        StartGameResult result = await NetworkSession.JoinByCode(code);
-        starting = false;
-        if (!result.Ok)
+        // A dedicated party temporarily closes admissions during deployment/return. Keep
+        // the exact code and region, do not reconnect the discovery lobby between attempts,
+        // and never create a new room. Permanent failures stop immediately.
+        float began = Time.realtimeSinceStartup;
+        float waitLobbyUntil = began + 15f;
+        while (this != null && NetworkSession.LobbyJoining && Time.realtimeSinceStartup < waitLobbyUntil)
+            await System.Threading.Tasks.Task.Yield();
+        if (this == null) return;
+        if (NetworkSession.LobbyJoining)
         {
-            Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
-            LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : $"NO OPEN MATCH WITH CODE {code}");
+            starting = false;
+            LoadingScreen.Fail("MATCH SERVER STILL CONNECTING / TRY AGAIN");
+            return;
         }
+        began = Time.realtimeSinceStartup;
+        int attempt = 0;
+        StartGameResult result;
+        do
+        {
+            attempt++;
+            result = await NetworkSession.JoinByCode(code, false);
+            if (this == null) return;
+            if (result.Ok) { starting = false; return; }
+            float delay = LobbyInviteRetry.Delay(result.ShutdownReason == ShutdownReason.GameClosed,
+                result.ShutdownReason == ShutdownReason.GameNotFound, attempt, Time.realtimeSinceStartup - began);
+            if (delay <= 0) break;
+            LoadingScreen.SetStatus("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
+            float until = Time.realtimeSinceStartup + delay;
+            while (this != null && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
+            if (this == null) return;
+        } while (Time.realtimeSinceStartup - began < LobbyInviteRetry.Window);
+        starting = false;
+        NetworkSession.JoinLobby();
+        Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
+        LoadingScreen.Fail(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
+            result.ShutdownReason == ShutdownReason.GameClosed ? "ROOM TEMPORARILY CLOSED / TRY AGAIN" :
+            result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : "COULDN'T JOIN THE MATCH");
     }
 
     private static string StripTags(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<.*?>", "");

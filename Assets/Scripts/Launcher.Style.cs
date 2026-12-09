@@ -507,6 +507,9 @@ public partial class Launcher
                 UITheme.SetFont(mapName, UITheme.FontRole.Body);
                 mapName.horizontalOverflow = HorizontalWrapMode.Wrap;
                 mapName.verticalOverflow = VerticalWrapMode.Truncate;
+                mapName.resizeTextForBestFit = true;
+                mapName.resizeTextMinSize = 10;
+                mapName.resizeTextMaxSize = 13;
                 UITheme.Stretch(mapName.rectTransform);
             }
         }
@@ -638,7 +641,7 @@ public partial class Launcher
         RectTransform title = WideBlock(anchor, "Title", index++, 40f);
         Text titleText = UITheme.NewText("Text", title, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
-        titleText.text = "CREATE MATCH";
+        titleText.text = "CREATE LOBBY";
         Button resetSetup = UITheme.NewButton(title, "RESET DEFAULTS", UITheme.ButtonStyle.Ghost, ResetCreateSetup, UITheme.MenuLabelSize, 38f);
         UITheme.Place((RectTransform)resetSetup.transform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(190f, 38f));
 

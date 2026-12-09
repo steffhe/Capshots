@@ -3,6 +3,46 @@
 // rules are here so the EditMode tests can check them.
 public static class LobbyRules
 {
+    // Keep the existing ready-up bit (1); add a persistent discovery policy without
+    // consuming another Photon custom property (Outbreak already uses all ten).
+    public const int ReadyUp = 1;
+    public const int Unlisted = 2;
+    public const int FriendsLobby = ReadyUp | Unlisted;
+    // The room uses the standalone ready-up scene. Remains set during matches and map rotation.
+    public const int DedicatedRoom = 4;
+    public static bool IsDedicated(int flags) => (flags & DedicatedRoom) != 0;
+    public static int EnterDedicated(int flags) => flags | ReadyUp | DedicatedRoom;
+    // The low three bits retain their existing meanings. Each return to the social room
+    // increments the generation so delayed packets from the previous lobby cannot ready up
+    // or alter a player in a new one on the same Fusion runner.
+    private const int GenerationShift = 3;
+    private const int GenerationMask = 0x07FFFFFF;
+    // One reserved high bit marks an in-flight party transition in existing room metadata.
+    // A migrated host must recover into the hangar, not resume a partially loaded match.
+    private const int TransitionBit = 1 << 30;
+    public static bool IsTransitioning(int flags) => (flags & TransitionBit) != 0;
+    public static int WithTransition(int flags, bool value) => value ? flags | TransitionBit : flags & ~TransitionBit;
+    public static bool IsNewerGeneration(int candidate, int current)
+    {
+        if (candidate < 0 || candidate > GenerationMask || current < 0 || current > GenerationMask) return false;
+        int distance = (candidate - current) & GenerationMask;
+        return distance > 0 && distance <= GenerationMask / 2;
+    }
+    public static int Generation(int flags) => (flags >> GenerationShift) & GenerationMask;
+    public static int NextLobby(int flags) =>
+        ((flags & 7) | ReadyUp | DedicatedRoom) | (((Generation(flags) + 1) & GenerationMask) << GenerationShift);
+    public static bool RecoverToLobby(int flags, bool localTransition, bool inLobby, bool matchFinished) =>
+        IsDedicated(flags) && (IsTransitioning(flags) || localTransition || inLobby || matchFinished);
+    public static bool ReturnsToLobby(int flags, bool practice) => !practice && IsDedicated(flags);
+    public static int ReturnMap(int current, int voted, bool rematch) => rematch || voted < 0 ? current : voted;
+    public static bool RegistrationExpired(float since, float now, float timeout) => now >= since && now - since >= timeout;
+    public static bool CanDeploy(int people, int registered, int ready, bool forced) =>
+        people > 0 && registered == people && (forced || ready == people);
+    public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;
+    public static bool IsUnlisted(int flags) => (flags & Unlisted) != 0;
+    public static int AfterVote(int flags) => flags & ~ReadyUp;
+    public static int WithUnlisted(int flags, bool unlisted) => unlisted ? flags | Unlisted : flags & ~Unlisted;
+
     // Whether the countdown to the match may run: the host started it, or there's someone in the
     // room and all of them are ready
     public static bool CanStart(int people, int ready, bool forced)

@@ -4,8 +4,8 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Keeping a public room pleasant. Everyone can mute another player's chat (local only, by name, for
-// the rest of this run of the game). The host can remove a player: they're told why, disconnected a
+// Keeping a public room pleasant. Everyone can mute another player's chat locally by actor
+// for the lifetime of that connection on the current runner. The host can remove a player: they're told why, disconnected a
 // second later (with the idle kicks, Manager.Idle.cs) and a bot takes their place as for anyone who
 // leaves. Removal is by player key (Manager.Rejoin.cs), so the same install can't rejoin the room;
 // every peer keeps the key's hash, so a host migration doesn't forget it. The list belongs to one
@@ -15,13 +15,60 @@ public partial class Manager
     // Every peer: hashes of the player keys removed from this room, and the room they belong to
     private static readonly HashSet<int> removedKeys = new HashSet<int>();
     private static string removedRoom;
-    // Local: names whose chat is hidden
-    private static readonly HashSet<string> mutedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<int> mutedActors = new HashSet<int>();
+    private static NetworkRunner muteRunner;
 
     // Everyone: this player was removed by the host (read when the session ends, ShowDisconnected)
     public static bool RemovedByHost { get; private set; }
 
-    public static bool IsMuted(string username) => !string.IsNullOrEmpty(username) && mutedNames.Contains(username);
+    private static void ScopeMute(NetworkRunner source)
+    {
+        if (muteRunner == source) return;
+        mutedActors.Clear();
+        muteRunner = source;
+    }
+    internal static void ResetActorMutes() { mutedActors.Clear(); muteRunner = null; }
+    internal static void ForgetActorMute(NetworkRunner source, int actor)
+    {
+        if (source == muteRunner) mutedActors.Remove(actor);
+    }
+    internal static bool IsActorMuted(NetworkRunner source, int actor) =>
+        source != null && source == muteRunner && mutedActors.Contains(actor);
+    internal static void ToggleActorMute(NetworkRunner source, int actor)
+    {
+        if (source == null || actor < 0 || actor == source.LocalPlayer.PlayerId) return;
+        ScopeMute(source);
+        if (!mutedActors.Remove(actor)) mutedActors.Add(actor);
+    }
+    internal static bool LobbyKeyRemoved(NetworkRunner runner, int key) =>
+        key > 0 && RemovedKeys(runner).Contains(KeyHash(key));
+    internal static bool BanLobbyKey(NetworkRunner runner, int key)
+    {
+        if (runner == null || !runner.IsServer || key <= 0) return false;
+        var keys = RemovedKeys(runner);
+        int hash = KeyHash(key);
+        if (keys.Contains(hash)) return true;
+        if (keys.Count >= LobbySocialRules.MaxRemovedHashes) return false;
+        keys.Add(hash);
+        return true;
+    }
+    internal static int[] LobbyRemovedHashes(NetworkRunner runner)
+    {
+        var keys = RemovedKeys(runner);
+        var hashes = new int[Math.Min(keys.Count, LobbySocialRules.MaxRemovedHashes)];
+        int i = 0;
+        foreach (int hash in keys) { if (i == hashes.Length) break; hashes[i++] = hash; }
+        return hashes;
+    }
+    internal static void MergeLobbyRemovedHashes(NetworkRunner runner, int[] hashes)
+    {
+        var keys = RemovedKeys(runner);
+        if (hashes == null) return;
+        foreach (int hash in hashes)
+            if (hash > 0 && keys.Count < LobbySocialRules.MaxRemovedHashes) keys.Add(hash);
+    }
+    internal static void MarkLobbyRemoved() { RemovedByHost = true; }
+    internal static void ResetLobbyRemoved() { RemovedByHost = false; }
 
     // Online only, with at least one other person in the room
     public bool CanOpenPlayers
@@ -62,11 +109,12 @@ public partial class Manager
             RectTransform row = UITheme.NewRect(name, dialog.Content);
             UITheme.Columns(row.gameObject, UITheme.Space3);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
-            UITheme.NewButton(row, (IsMuted(name) ? "UNMUTE " : "MUTE ") + shown, UITheme.ButtonStyle.Secondary, () =>
+            UITheme.NewButton(row, (IsActorMuted(Runner, player.PlayerId) ? "UNMUTE " : "MUTE ") + shown, UITheme.ButtonStyle.Secondary, () =>
             {
-                if (!mutedNames.Remove(name)) mutedNames.Add(name);
+                if (Runner == null || !Runner.IsPlayerCommitted(player)) { dialog.Close(); return; }
+                ToggleActorMute(Runner, player.PlayerId);
                 dialog.Close();
-                ShowMessage((IsMuted(name) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
+                ShowMessage((IsActorMuted(Runner, player.PlayerId) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
             }, UITheme.MenuBodySize, 48f);
             if (host)
             {

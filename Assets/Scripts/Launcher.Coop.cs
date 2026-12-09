@@ -17,6 +17,21 @@ public partial class Launcher
         { "Assets/Scenes/Test Site 07.unity", "Test Site 07", "survival" },
         { "Assets/Scenes/Office.unity", "Office", "survival" },
     };
+    internal static string[] CoopMapNames()
+    {
+        var names = new string[coopMaps.GetLength(0)];
+        for (int i = 0; i < names.Length; i++) names[i] = coopMaps[i, 1];
+        return names;
+    }
+
+    internal static int CoopSceneForName(string name)
+    {
+        for (int i = 0; i < coopMaps.GetLength(0); i++)
+            if (string.Equals(name, coopMaps[i, 1], System.StringComparison.Ordinal))
+                return SceneUtility.GetBuildIndexByScenePath(coopMaps[i, 0]);
+        return -1;
+    }
+
     private static bool CoopMapIsOperation(int map) => coopMaps[map, 2] == "operation";
     private static string CoopMapKind(int map) => CoopMapIsOperation(map) ? "OPERATION" : "SURVIVAL";
     private static string CoopMapSummary(int map) => CoopMapIsOperation(map)
@@ -479,13 +494,13 @@ public partial class Launcher
             ["title"] = title,
             ["coopdifficulty"] = (int)difficulty,
             ["coopendless"] = endless ? 1 : 0,
-            ["lobby"] = solo ? 0 : 1,
+            ["lobby"] = solo ? 0 : LobbyRules.FriendsLobby,
         };
         // Named by its number if it's on the menu's map list, otherwise by name (NetworkSession.MapName)
         if (map < 0) properties["mapname"] = mapName;
         // Bot squadmates fill places nobody has taken (Manager.UpdateBots)
         if (selectedCoopBots > 0) properties["bots"] = selectedCoopBots;
-        LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "HOSTING OUTBREAK", mapName, title);
+        LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "CREATING OUTBREAK LOBBY", mapName, title);
         StartGameResult result = solo
             ? await NetworkSession.Practice(properties, scene)
             : await NetworkSession.Host(WaveRules.MaxSurvivors, properties, scene);

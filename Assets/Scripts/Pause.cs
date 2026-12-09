@@ -193,16 +193,8 @@ public class Pause : MonoBehaviour
         UnityEngine.UI.Button button = CopyMenuButton(buttons, "Invite", index, out label);
         if (button == null) return;
         ((RectTransform)button.transform).sizeDelta = new Vector2(312f, 40f);
-        const string idle = "COPY INVITE LINK";
-        label.text = idle;
-        button.onClick.AddListener(() =>
-        {
-            Browser.CopyText(Browser.InviteLink(code));
-            label.text = "LINK COPIED";
-            CancelInvoke(nameof(ResetInviteLabel));
-            inviteLabel = label;
-            Invoke(nameof(ResetInviteLabel), 2f);
-        });
+        label.text = "INVITE PLAYERS / QR";
+        button.onClick.AddListener(() => RoomInviteDialog.Open(code));
     }
 
     // A secondary button in the menu's column, made from Resume (without Resume's own action)
@@ -405,11 +397,6 @@ public class Pause : MonoBehaviour
         motionLabel.text = range.MovingTarget ? "TARGET  ·  MOVING" : "TARGET  ·  STATIONARY";
     }
 
-    private UnityEngine.UI.Text inviteLabel;
-    private void ResetInviteLabel()
-    {
-        if (inviteLabel != null) inviteLabel.text = "COPY INVITE LINK";
-    }
 
     public void TogglePause()
     {

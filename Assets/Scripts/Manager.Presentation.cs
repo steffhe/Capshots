@@ -551,8 +551,21 @@ public partial class Manager
         bool votesOpen = false;
         while (Object != null && Object.IsValid)
         {
-            if (closingResults) { CloseResultEndDialog(); yield break; }
+            if (closingResults)
+            {
+                CloseResultEndDialog();
+                // The scene should unload this coroutine. A client that never follows the
+                // host's transition must not sit under a permanent loading overlay.
+                if (DedicatedParty && transitioningParty && !HasStateAuthority)
+                {
+                    yield return new WaitForSecondsRealtime(30f);
+                    if (Object != null && Object.IsValid && !NetworkSession.LeavingOrMigrating)
+                        NetworkSession.Leave();
+                }
+                yield break;
+            }
             ResizeResults();
+            RefreshPartyResultActions();
             bool acceptingVotes = VoteIsOpen;
             if (acceptingVotes != votesOpen)
             {
@@ -567,7 +580,7 @@ public partial class Manager
             int seconds = Mathf.CeilToInt(remaining);
             if (seconds != lastSecond)
             {
-                countdown.text = voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
+                countdown.text = DedicatedParty ? $"LOBBY IN {seconds}" : voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
                 lastSecond = seconds;
             }
             if (remaining <= 0f) break;
@@ -577,7 +590,38 @@ public partial class Manager
         if (Object == null || !Object.IsValid) yield break;
         CloseVoteControls();
 
-        // 5. The next map, loaded by the host for everyone (this coroutine ends with this scene)...
+        // 5. Dedicated parties return together, even after Outbreak victory or defeat.
+        if (DedicatedParty)
+        {
+            if (HasStateAuthority)
+            {
+                // Scene authority may briefly be busy when the results timer expires.
+                // Retry until it is ready, rather than abandoning the whole party in results.
+                float returnUntil = Time.realtimeSinceStartup + 10f;
+                while (!closingResults && Object != null && Object.IsValid && !NetworkSession.LeavingOrMigrating &&
+                    Time.realtimeSinceStartup < returnUntil)
+                {
+                    BeginPartyTransition(false, false);
+                    if (!closingResults) yield return null;
+                }
+                if (!closingResults && Object != null && Object.IsValid && !NetworkSession.LeavingOrMigrating)
+                    EndResultsLobby();
+                yield break;
+            }
+            if (countdown != null) countdown.text = "RETURNING TO LOBBY";
+            // Clients never independently load a map; the same Fusion runner follows the host.
+            yield return new WaitForSecondsRealtime(16f);
+            if (NetworkSession.LeavingOrMigrating) yield break;
+            if (transitioningParty)
+            {
+                yield return new WaitForSecondsRealtime(20f);
+                if (Object == null || !Object.IsValid || NetworkSession.LeavingOrMigrating) yield break;
+            }
+            if (!closingResults || transitioningParty) NetworkSession.Leave();
+            yield break;
+        }
+
+        // Legacy / Quick Play: the next map, loaded by the host for everyone...
         if (voting)
         {
             if (HasStateAuthority)

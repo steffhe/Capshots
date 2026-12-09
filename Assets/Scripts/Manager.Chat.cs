@@ -141,7 +141,7 @@ public partial class Manager
         if (message.Length > ChatUI.MaxMessageLength) message = message.Substring(0, ChatUI.MaxMessageLength);
         string name = GetPlayerName(actor);
         // Muted in the pause menu's PLAYERS list (Manager.Moderation.cs): hidden here only
-        if (actor != LocalActor && IsMuted(name)) return;
+        if (actor != LocalActor && IsActorMuted(Runner, actor)) return;
 
         int team = GetTeam(actor);
         string color = team >= 0 ? TeamHex(team) : (actor == LocalActor ? "#ffd84a" : "#dddddd");

@@ -19,6 +19,9 @@ public partial class Manager
 
     private bool VoteIsOpen => VotingAvailable && ResultsOpen.Expired(Runner) && !ResultsDeadline.ExpiredOrNotRunning(Runner);
     private bool closingResults;
+    private bool transitioningParty;
+    private bool DedicatedParty => fromDedicatedLobby && !NetworkSession.IsPractice(Runner);
+    private const float PartyResultsMinimum = 5f;
 
     private void ScheduleResults()
     {
@@ -129,6 +132,7 @@ public partial class Manager
     // Host: loads the winning map for everyone in the session
     private void StartNextMap()
     {
+        if (DedicatedParty) { BeginPartyTransition(false, false); return; }
         if (closingResults || !HasStateAuthority) return;
         closingResults = true;
         int map = VoteMaps[WinningVote()] - 1;
@@ -152,7 +156,7 @@ public partial class Manager
         // A listed map is named by its number (NetworkSession.MapName)
         properties.Remove("mapname");
         // Everyone is already here: the next map starts as soon as enough are in, without the lobby
-        properties["lobby"] = 0;
+        properties["lobby"] = LobbyRules.AfterVote(NetworkSession.LobbyFlags(Runner));
         NetworkSession.UpdateMatchProperties(Runner, properties);
 
         StartCoroutine(LoadMapAfter(maps[map].scene, 0.6f));
@@ -172,19 +176,128 @@ public partial class Manager
         LoadingScreen.Show("LOADING NEXT MAP", mapName, LoadingScreen.ModeName((int)mode));
     }
 
+    // Custom parties return to the same social room by default. A host can choose
+    // immediate rotation or a same-map rematch from results, after rewards have had time to show.
+    private bool PartyActionsAvailable => DedicatedParty && HasStateAuthority && !closingResults &&
+        !transitioningParty && ResultsOpen.Expired(Runner) &&
+        (ResultsDeadline.RemainingTime(Runner) ?? 0f) <= ResultsTime - PartyResultsMinimum;
+
+    private void ConfirmPartyAction(bool direct, bool rematch)
+    {
+        if (!PartyActionsAvailable || MenuDialog.IsOpen) return;
+        string title = direct ? (rematch ? "Play again?" : "Continue to next map?") : "Return to lobby?";
+        string detail = direct ? (rematch ? "The whole squad will replay this map using the current rules, regardless of the vote." :
+            "The whole squad will start the voted map using the current rules (or stay on this map if nobody votes).") :
+            "Keep the same squad, room code and invitation. The voted map will be selected in the lobby.";
+        MenuDialog.Open(title, detail, direct ? "CONTINUE" : "RETURN", UITheme.ButtonStyle.Primary,
+            () => { if (PartyActionsAvailable) BeginPartyTransition(direct, rematch); }, "STAY");
+    }
+
+    private void BeginPartyTransition(bool direct, bool rematch)
+    {
+        if (!DedicatedParty || !HasStateAuthority || closingResults || transitioningParty) return;
+        if (Runner == null || !Runner.IsSceneAuthority || Runner.IsSceneManagerBusy) return;
+        var current = NetworkSession.MatchProperties(Runner);
+        if (current == null) return;
+        var setup = LobbyMatchSetup.Read(current);
+        int voted = -1;
+        if (!IsCoop && VotingAvailable)
+        {
+            // In a dedicated room, no votes means keep the current map rather than pick at random.
+            for (int i = 0; i < VoteOptions; i++)
+                if (VoteCounts[i] > 0) { voted = VoteMaps[WinningVote()] - 1; break; }
+        }
+        setup.map = LobbyRules.ReturnMap(setup.map, voted, rematch);
+        if (setup.SceneIndex <= NetworkSession.MenuScene)
+            setup = LobbyMatchSetup.Read(current);
+        int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
+        int target = direct ? setup.SceneIndex : lobbyScene;
+        if (target <= NetworkSession.MenuScene || target >= SceneManager.sceneCountInBuildSettings)
+        {
+            Debug.LogError("Party transition target unavailable.");
+            NetworkSession.Leave();
+            return;
+        }
+        var properties = new Dictionary<string, SessionProperty>();
+        foreach (var entry in current) properties[entry.Key] = entry.Value;
+        // Only the selected map and lobby flag change. Preserve the existing settings schema.
+        if (!setup.coop) properties["map"] = setup.map;
+        int oldFlags = NetworkSession.LobbyFlags(Runner);
+        int flags = direct ? LobbyRules.AfterVote(oldFlags) : LobbyRules.NextLobby(oldFlags);
+        properties["lobby"] = flags;
+        transitioningParty = true;
+        closingResults = true;
+        // Preserve team assignments for immediate rematches; the next hangar instead gathers
+        // everyone’s acknowledged preferences anew and balances them before deployment.
+        NetworkSession.ClearLobbyTeams();
+        if (direct && IsTeamMode)
+        {
+            var teams = new Dictionary<int, byte>();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+                if (player.IsRealPlayer && Runner.IsPlayerCommitted(player) && Stats.TryGet(player, out PlayerStats stats))
+                    teams[player.PlayerId] = stats.Team;
+            NetworkSession.StageLobbyTeams(Runner, teams);
+        }
+        CloseResultEndDialog();
+        CloseVoteControls();
+        RPC_PartyTransition(direct, setup.map, LobbyRules.Generation(flags), setup.MapName);
+        if (!NetworkSession.BeginPartyLoad(Runner, target, setup, properties, null))
+            RPC_EndParty();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_PartyTransition(NetworkBool direct, int nextMap, int generation, string mapName)
+    {
+        transitioningParty = true;
+        closingResults = true;
+        CloseResultEndDialog();
+        CloseVoteControls();
+        var setup = LobbyMatchSetup.Read(NetworkSession.MatchProperties(Runner));
+        setup.map = nextMap;
+        if (!direct)
+        {
+            NetworkSession.RememberPartyReturn(Runner, setup, generation);
+            NextMapName = null;
+        }
+        else
+        {
+            NetworkSession.ClearPartyReturn();
+            NextMapName = mapName;
+        }
+        NetworkSession.ExpectPartyTransition(Runner);
+        LoadingScreen.Show(direct ? "DEPLOYING SQUAD" : "RETURNING TO SQUAD HANGAR", mapName, LoadingScreen.ModeName((int)mode));
+    }
+
+    public void PreparePartyMigration()
+    {
+        closingResults = true;
+        CloseResultEndDialog();
+        CloseVoteControls();
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EndParty()
+    {
+        closingResults = true;
+        CloseResultEndDialog();
+        CloseVoteControls();
+        NetworkSession.EndParty();
+    }
+
     private void EndResultsLobby()
     {
         if (!HasStateAuthority || closingResults) return;
         closingResults = true;
         CloseVoteControls();
-        NetworkSession.Leave();
+        if (DedicatedParty) RPC_EndParty();
+        else NetworkSession.Leave();
     }
 
     private void BuildVotePanel(RectTransform panel)
     {
         voteButtons.Clear();
         myVote = -1;
-        UITheme.SetFont(ResultText(panel, "Heading", "CHOOSE THE NEXT MAP", 28, UITheme.TextColor, 6f, 44f, right: .51f), UITheme.FontRole.Display);
+        UITheme.SetFont(ResultText(panel, "Heading", DedicatedParty ? "VOTE FOR THE NEXT MATCH" : "CHOOSE THE NEXT MAP", 28, UITheme.TextColor, 6f, 44f, right: .51f), UITheme.FontRole.Display);
         voteInstruction = ResultText(panel, "Hint", "VOTING OPENS SHORTLY", 18, UITheme.MutedText, 6f, 44f, TextAnchor.MiddleRight, .51f, 1f);
         voteAccepting = false;
 

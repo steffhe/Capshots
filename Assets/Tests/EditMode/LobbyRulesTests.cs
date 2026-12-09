@@ -29,4 +29,108 @@ public class LobbyRulesTests
         Assert.AreEqual("EVERYONE'S READY", LobbyRules.Status(2, 2, true));
         Assert.AreEqual("THE HOST STARTED THE MATCH", LobbyRules.Status(2, 1, true));
     }
+
+    [Test]
+    public void DiscoveryPolicySurvivesMapVoteWithoutRequiringReadyUp()
+    {
+        int flags = LobbyRules.FriendsLobby;
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        flags = LobbyRules.AfterVote(flags);
+        Assert.IsFalse(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        Assert.AreEqual(LobbyRules.ReadyUp, LobbyRules.WithUnlisted(LobbyRules.FriendsLobby, false));
+        Assert.AreEqual(0, LobbyRules.AfterVote(LobbyRules.ReadyUp));
+    }
+
+    [Test]
+    public void DedicatedDeploymentRequiresRegisteredHumansEvenWhenForced()
+    {
+        Assert.IsFalse(LobbyRules.CanDeploy(0, 0, 0, true));
+        Assert.IsFalse(LobbyRules.CanDeploy(3, 2, 2, true));
+        Assert.IsFalse(LobbyRules.CanDeploy(3, 3, 2, false));
+        Assert.IsTrue(LobbyRules.CanDeploy(3, 3, 2, true));
+        Assert.IsTrue(LobbyRules.CanDeploy(1, 1, 1, false));
+    }
+
+    [Test]
+    public void DedicatedIdentitySurvivesDeploymentAndDiscoveryChanges()
+    {
+        int flags = LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        Assert.IsTrue(LobbyRules.IsDedicated(flags));
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(flags));
+        flags = LobbyRules.AfterVote(flags);
+        Assert.IsFalse(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsDedicated(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        Assert.IsTrue(LobbyRules.IsDedicated(LobbyRules.WithUnlisted(flags, false)));
+    }
+
+    [Test]
+    public void PartyReturnPreservesDiscoveryAndIncrementsGeneration()
+    {
+        int flags = LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        int playing = LobbyRules.AfterVote(flags);
+        Assert.IsTrue(LobbyRules.ReturnsToLobby(playing, false));
+        Assert.IsFalse(LobbyRules.ReturnsToLobby(playing, true));
+        Assert.IsFalse(LobbyRules.ReturnsToLobby(0, false));
+        int returned = LobbyRules.NextLobby(playing);
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(returned));
+        Assert.IsTrue(LobbyRules.IsUnlisted(returned));
+        Assert.IsTrue(LobbyRules.IsDedicated(returned));
+        Assert.AreEqual(1, LobbyRules.Generation(returned));
+        Assert.AreEqual(1, LobbyRules.Generation(LobbyRules.WithUnlisted(LobbyRules.AfterVote(returned), false)));
+        Assert.AreEqual(2, LobbyRules.Generation(LobbyRules.NextLobby(LobbyRules.AfterVote(returned))));
+    }
+
+    [Test]
+    public void PartyRotationUsesVoteOrRetainsCurrentMap()
+    {
+        Assert.AreEqual(3, LobbyRules.ReturnMap(1, 3, false));
+        Assert.AreEqual(1, LobbyRules.ReturnMap(1, 3, true));
+        Assert.AreEqual(1, LobbyRules.ReturnMap(1, -1, false));
+    }
+
+    [Test]
+    public void TransitionMarkerDoesNotAlterGenerationOrDiscovery()
+    {
+        int stable = LobbyRules.NextLobby(LobbyRules.EnterDedicated(LobbyRules.FriendsLobby));
+        int marked = LobbyRules.WithTransition(stable, true);
+        Assert.IsTrue(LobbyRules.IsTransitioning(marked));
+        Assert.IsTrue(LobbyRules.IsUnlisted(marked));
+        Assert.AreEqual(LobbyRules.Generation(stable), LobbyRules.Generation(marked));
+        Assert.AreEqual(stable, LobbyRules.WithTransition(marked, false));
+        Assert.IsFalse(LobbyRules.IsTransitioning(LobbyRules.NextLobby(marked)));
+    }
+
+    [TestCase(1, 0, true)]
+    [TestCase(0, 1, false)]
+    [TestCase(2, 2, false)]
+    [TestCase(0, 134217727, true)]
+    [TestCase(134217727, 0, false)]
+    [TestCase(-1, 0, false)]
+    public void GenerationsNeverRollBack(int candidate, int current, bool expected)
+    {
+        Assert.AreEqual(expected, LobbyRules.IsNewerGeneration(candidate, current));
+    }
+
+    [Test]
+    public void MigrationRecoversTransitionsButNotAnActiveMatch()
+    {
+        int playing = LobbyRules.AfterVote(LobbyRules.EnterDedicated(LobbyRules.FriendsLobby));
+        Assert.IsFalse(LobbyRules.RecoverToLobby(playing, false, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(LobbyRules.WithTransition(playing, true), false, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, true, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, false, true, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, false, false, true));
+        Assert.IsFalse(LobbyRules.RecoverToLobby(0, true, true, true));
+    }
+
+    [Test]
+    public void RegistrationTimeoutUsesElapsedTime()
+    {
+        Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 144.9f, 45f));
+        Assert.IsTrue(LobbyRules.RegistrationExpired(100f, 145f, 45f));
+        Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 99f, 45f));
+    }
 }

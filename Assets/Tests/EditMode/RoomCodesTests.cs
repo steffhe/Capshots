@@ -55,4 +55,16 @@ public class RoomCodesTests
         Assert.AreEqual(expected, RoomCodes.InviteLink(page, "KXQT"));
         Assert.AreEqual("KXQT", RoomCodes.FromUrl(RoomCodes.InviteLink(page, "KXQT")));
     }
+
+    [Test]
+    public void InviteLink_RoundTripsRegionAndKeepsLegacyLinks()
+    {
+        string link = RoomCodes.InviteLink("https://steffhe.github.io/Capshots/?old=1#x", "KXQT", "EU");
+        Assert.AreEqual("https://steffhe.github.io/Capshots/?code=KXQT&region=eu", link);
+        Assert.AreEqual("KXQT", RoomCodes.FromUrl(link));
+        Assert.AreEqual("eu", RoomCodes.RegionFromUrl(link));
+        Assert.IsNull(RoomCodes.RegionFromUrl("https://example.com/?code=KXQT"));
+        Assert.IsNull(RoomCodes.RegionFromUrl("https://example.com/?code=KXQT&region=bad%2Fregion"));
+        Assert.IsNull(RoomCodes.RegionFromUrl("https://example.com/?code=BAD&region=eu"));
+    }
 }

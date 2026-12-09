@@ -55,12 +55,38 @@ public static class RoomCodes
         return null;
     }
 
-    // A link that joins this code's match: the page's address without its query or fragment, then ?code=
-    public static string InviteLink(string pageUrl, string code)
+    // Region is optional for legacy invitations. Accept only a short Photon region identifier.
+    public static string NormalizeRegion(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length < 2 || value.Length > 12) return null;
+        value = value.ToLowerInvariant();
+        foreach (char c in value)
+            if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-') return null;
+        return value;
+    }
+
+    public static string RegionFromUrl(string url)
+    {
+        if (FromUrl(url) == null) return null;
+        int query = url.IndexOf('?');
+        int end = url.IndexOf('#', query);
+        string q = end < 0 ? url.Substring(query + 1) : url.Substring(query + 1, end - query - 1);
+        foreach (string pair in q.Split('&'))
+        {
+            int eq = pair.IndexOf('=');
+            if (eq <= 0 || !string.Equals(pair.Substring(0, eq), "region", System.StringComparison.OrdinalIgnoreCase)) continue;
+            return NormalizeRegion(System.Uri.UnescapeDataString(pair.Substring(eq + 1)));
+        }
+        return null;
+    }
+
+    // Strip the old query and fragment. Old callers can still generate code-only links.
+    public static string InviteLink(string pageUrl, string code, string region = null)
     {
         string page = pageUrl ?? "";
         int cut = page.IndexOfAny(new[] { '?', '#' });
         if (cut >= 0) page = page.Substring(0, cut);
-        return page + "?code=" + code;
+        string normalized = NormalizeRegion(region);
+        return page + "?code=" + code + (normalized == null ? "" : "&region=" + normalized);
     }
 }

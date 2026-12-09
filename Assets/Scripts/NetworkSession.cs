@@ -12,12 +12,77 @@ using UnityEngine.SceneManagement;
 // Quick play prefers matches hosted on Windows (QuickPlayRules), and a match lost to a dropped
 // connection can be rejoined from the menu for a few minutes (PendingRejoin). Every connection after
 // the first uses the region the first one picked, so matches, the room list and room codes agree.
-public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
+public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
 
     private static NetworkSession instance;
     private NetworkRunner runner;
+    private static NetworkRunner lobbyTeamRunner;
+    private static Dictionary<int, byte> lobbyTeams;
+    private static NetworkRunner preferenceRunner;
+    private static int partyPreference = -1;
+    private static NetworkRunner returnRunner;
+    private static LobbyMatchSetup returnSetup;
+    private static int returnGeneration = -1;
+    private static bool endingParty;
+
+    // Only acknowledged local preferences survive a map transition. No account data, score or
+    // readiness is carried; a new room clears this state. During migration the local choice is
+    // rebound to the new runner and re-registered under its new PlayerRef.
+    public static int LobbyPreference(NetworkRunner source) => source != null && source == preferenceRunner ? partyPreference : -1;
+    public static void RememberLobbyPreference(NetworkRunner source, int value)
+    {
+        if (source == null || source != Runner || !LobbySetupRules.ValidTeam(value)) return;
+        preferenceRunner = source;
+        partyPreference = value;
+    }
+
+    public static void RememberPartyReturn(NetworkRunner source, LobbyMatchSetup setup, int generation)
+    {
+        if (source == null || source != Runner || setup == null) return;
+        returnRunner = source;
+        returnSetup = setup.Copy();
+        returnGeneration = generation;
+    }
+
+    public static bool TryPartyReturn(NetworkRunner source, out LobbyMatchSetup setup, out int generation)
+    {
+        setup = source != null && source == returnRunner ? returnSetup?.Copy() : null;
+        generation = setup == null ? -1 : returnGeneration;
+        return setup != null;
+    }
+
+    public static void ClearPartyReturn() { returnRunner = null; returnSetup = null; returnGeneration = -1; }
+    public static bool EndingParty => endingParty;
+    public static void EndParty() { endingParty = true; Leave(); }
+    public static bool LeavingOrMigrating => instance != null && (instance.leaving || instance.migrating);
+    private static void ClearPartyLocal()
+    {
+        preferenceRunner = null;
+        partyPreference = -1;
+        endingParty = false;
+        ClearPartyReturn();
+    }
+
+    // In-memory, host-only handoff for the immediately following gameplay scene. PlayerRefs
+    // survive a scene load but not a new runner. Never put per-player data in Photon properties.
+    public static void StageLobbyTeams(NetworkRunner source, Dictionary<int, byte> teams)
+    {
+        if (source == null || !source.IsServer || source != Runner) return;
+        lobbyTeamRunner = source;
+        lobbyTeams = new Dictionary<int, byte>(teams);
+    }
+
+    public static bool TakeLobbyTeam(NetworkRunner source, PlayerRef player, out byte team)
+    {
+        team = 0;
+        if (source != lobbyTeamRunner || source == null || !source.IsServer || lobbyTeams == null || !lobbyTeams.TryGetValue(player.PlayerId, out team)) return false;
+        lobbyTeams.Remove(player.PlayerId);
+        return team <= 1;
+    }
+
+    public static void ClearLobbyTeams() { lobbyTeamRunner = null; lobbyTeams = null; }
     private readonly InputCollector input = new InputCollector();
     private bool leaving;
     // The host left and this player is reconnecting to the new one (see OnHostMigration)
@@ -36,6 +101,15 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (region == null && !string.IsNullOrEmpty(r)) region = r;
     }
 
+    // An invitation selects the host's region before the initial discovery connection.
+    // Never switch an already-connected runner or interfere with a rejoin.
+    public static void PreferInviteRegion(string value)
+    {
+        string target = RoomCodes.NormalizeRegion(value);
+        if (target != null && Runner == null) region = target;
+    }
+
+    public static string RoomRegion => InSession ? Runner.SessionInfo.Region : null;
     public static NetworkRunner Runner => instance != null ? instance.runner : null;
     public static bool InSession => Runner != null && Runner.IsRunning && Runner.SessionInfo.IsValid;
 
@@ -97,6 +171,11 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private NetworkRunner CreateRunner()
     {
+        CancelPartyTransition();
+        ClearLobbyTeams();
+        ClearPartyLocal();
+        Manager.ResetLobbyRemoved();
+        Manager.ResetActorMutes();
         // Only one runner at a time. Shutting down also destroys its GameObject.
         if (runner != null) runner.Shutdown();
 
@@ -150,6 +229,16 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         bool coop = properties.TryGetValue("mode", out SessionProperty mode) && (int)mode == (int)MatchMode.Outbreak;
         properties["coop"] = coop ? 1 : 0;
         if (coop) maxPlayers = WaveRules.MaxSurvivors;
+        if (properties.TryGetValue("lobby", out SessionProperty flags) && LobbyRules.NeedsReadyUp((int)flags))
+        {
+            int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
+            if (lobbyScene >= 0)
+            {
+                properties["lobby"] = LobbyRules.EnterDedicated((int)flags);
+                sceneIndex = lobbyScene;
+            }
+            else Debug.LogError("Dedicated lobby scene is missing from Build Settings; using map warmup.");
+        }
         // A code someone else's match already has: try another
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -192,16 +281,16 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
                 MaxPlayers = s.MaxPlayers,
                 Open = s.IsOpen && s.IsVisible,
                 BrowserHost = properties != null && properties.TryGetValue(BrowserHostProperty, out SessionProperty web) && (int)web != 0,
-                Lobby = properties != null && properties.TryGetValue("lobby", out SessionProperty lobby) && (int)lobby != 0,
+                Lobby = properties != null && properties.TryGetValue("lobby", out SessionProperty lobby) && LobbyRules.NeedsReadyUp((int)lobby),
             });
         }
         return rooms;
     }
 
     // Joins the match with this room code
-    public static Task<StartGameResult> JoinByCode(string code)
+    public static Task<StartGameResult> JoinByCode(string code, bool rejoinLobby = true)
     {
-        return Start(GameMode.Client, code, 0, null, -1);
+        return Start(GameMode.Client, code, 0, null, -1, rejoinLobby);
     }
 
     // The room code of the match being played (its session name), or null in practice or out of a match
@@ -268,12 +357,48 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         else r.SessionInfo.UpdateCustomProperties(properties);
     }
 
-    // Whether the room shows in the room list and lets people in. Nothing to do in practice.
+    public static int LobbyFlags(NetworkRunner r)
+    {
+        var properties = MatchProperties(r);
+        return properties != null && properties.TryGetValue("lobby", out SessionProperty flags) ? (int)flags : 0;
+    }
+
+    // Discovery and admission are separate: an unlisted room is still open to its code/link.
     public static void SetOpen(NetworkRunner r, bool open)
     {
-        if (r == null || r.IsSinglePlayer || !r.SessionInfo.IsValid) return;
+        if (r == null || r.IsSinglePlayer || !r.IsServer || !r.SessionInfo.IsValid) return;
+        if (open && IsPartyTransitionPending(r)) return; // destination initialization cannot reopen early
         r.SessionInfo.IsOpen = open;
-        r.SessionInfo.IsVisible = open;
+        r.SessionInfo.IsVisible = open && !LobbyRules.IsUnlisted(LobbyFlags(r));
+    }
+
+    public static bool CanManageLobby
+    {
+        get
+        {
+            NetworkRunner r = Runner;
+            if (r == null || !r.IsRunning || r.IsSinglePlayer || !r.IsServer || !r.SessionInfo.IsValid) return false;
+            if (LobbyRoom.Current != null && LobbyRoom.Current.Owns(r))
+                return LobbyRoom.Current.CanManage;
+            Manager manager = Manager.Instance;
+            return manager != null && manager.IsHost && manager.InLobby;
+        }
+    }
+
+    // Host-only, while the ready-up lobby is active. The policy travels in room metadata so
+    // voting and host migration can restore visibility without local-only state.
+    public static bool SetLobbyUnlisted(bool unlisted)
+    {
+        NetworkRunner r = Runner;
+        if (!CanManageLobby) return false;
+        var current = MatchProperties(r);
+        if (current == null) return false;
+        var properties = new Dictionary<string, SessionProperty>();
+        foreach (var entry in current) properties[entry.Key] = entry.Value;
+        properties["lobby"] = LobbyRules.WithUnlisted(LobbyFlags(r), unlisted);
+        UpdateMatchProperties(r, properties);
+        r.SessionInfo.IsVisible = r.SessionInfo.IsOpen && !unlisted;
+        return true;
     }
 
     // rejoinLobby: after a failed start in the menu, join the lobby again so the room list fills in
@@ -300,6 +425,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             // A match created without a name gets a room code as its name
             SessionNameGenerator = NewRoomCode,
         };
+        if (mode == GameMode.Host && properties != null && properties.TryGetValue("lobby", out SessionProperty flags))
+            args.IsVisible = !LobbyRules.IsUnlisted((int)flags);
         if (maxPlayers > 0) args.PlayerCount = maxPlayers;
         // Single-player mode makes no connection, so it needs no app settings or session name
         if (mode == GameMode.Single) args.CustomPhotonAppSettings = null;
@@ -334,7 +461,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearRejoin();
         // Fade to the loading screen first, so the match doesn't just cut to the menu
         bool covered = LoadingScreen.Visible;
-        LoadingScreen.Show("RETURNING TO MENU");
+        LoadingScreen.Show(Manager.RemovedByHost ? "REMOVED BY THE HOST" : "RETURNING TO MENU");
 
         if (session != null && session.migrating)
         {
@@ -350,6 +477,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (session.leaving) return;
 
         session.leaving = true;
+        session.CancelPartyTransition();
         session.StartCoroutine(session.ShutdownAfter(covered ? 0f : 0.3f));
     }
 
@@ -361,7 +489,12 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private void Update()
     {
+        // InputCollector clears the previous body and all latched gameplay input when no player
+        // exists, including throughout the standalone lobby.
         input.Update();
+        TickPartyTransition();
+        if (LobbyRoom.IsScene && !leaving && !migrating && runner != null && runner.IsRunning && runner.SessionInfo.IsValid)
+            LobbyRoom.Enter(runner);
     }
 
     #region INetworkRunnerCallbacks
@@ -379,10 +512,16 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnShutdown(NetworkRunner shutdownRunner, ShutdownReason reason)
     {
-        if (shutdownRunner == runner) runner = null;
+        // A replaced discovery runner must not send a newer room back to the menu.
+        if (shutdownRunner != runner) return;
+        CancelPartyTransition();
+        runner = null;
+        ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
         if (reason == ShutdownReason.HostMigration) return;
+        ClearPartyLocal();
+        Manager.ResetActorMutes();
 
         // Shutting down only the lobby runner (to start a match) needs nothing else
         if (SceneManager.GetActiveScene().buildIndex == MenuScene) return;
@@ -390,11 +529,13 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
         // The connection dropped mid-match: the menu offers to go straight back in
         // (not after being removed for being away or by the host: Manager.Idle.cs, Manager.Moderation.cs)
-        if (!leaving && currentRoom != null && Manager.Instance != null && !Manager.Instance.MatchOver && Manager.IsConnectionLoss(reason) && !Manager.KickedForIdle && !Manager.RemovedByHost)
+        bool lobbyConnection = LobbyRoom.IsScene && Manager.Instance == null;
+        if (!leaving && currentRoom != null && Manager.IsConnectionLoss(reason) &&
+            ((lobbyConnection && !Manager.RemovedByHost) || (Manager.Instance != null && !Manager.Instance.MatchOver && !Manager.KickedForIdle && !Manager.RemovedByHost)))
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;
-            autoRejoinPending = Manager.Instance.IsCoop;
+            autoRejoinPending = !lobbyConnection && Manager.Instance != null && Manager.Instance.IsCoop;
             autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
         currentRoom = null;
@@ -437,22 +578,52 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Debug.LogWarning($"Couldn't connect to the host: {reason}");
     }
 
-    public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) { }
-    public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) { }
+    public void OnPlayerJoined(NetworkRunner source, PlayerRef player)
+    {
+        if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.MembershipChanged();
+    }
+    public void OnPlayerLeft(NetworkRunner source, PlayerRef player)
+    {
+        Manager.ForgetActorMute(source, player.PlayerId);
+        if (source == lobbyTeamRunner && lobbyTeams != null) lobbyTeams.Remove(player.PlayerId);
+        if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.MembershipChanged();
+    }
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
     public void OnConnectedToServer(NetworkRunner runner) { }
     public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
     public void OnUserSimulationMessage(NetworkRunner runner, SimulationMessagePtr message) { }
     public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
-    public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
+    public void OnReliableDataReceived(NetworkRunner source, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
+    {
+        if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.Receive(player, key, data);
+    }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
-    public void OnSceneLoadDone(NetworkRunner runner) { }
+    public void OnSceneLoadDone(NetworkRunner source)
+    {
+        if (source != runner || leaving || migrating) return;
+        ObservePartySceneDone(source);
+        if (LobbyRoom.IsScene && source.IsRunning && source.SessionInfo.IsValid)
+            LobbyRoom.Enter(source);
+    }
     // Once a match is joined, the loading screen can say which map is loading
     public void OnSceneLoadStart(NetworkRunner runner)
     {
+        if (runner != this.runner || migrating) return;
+        ObservePartySceneStart(runner);
+        // Team handoffs are staged for either lobby deployment or immediate rotation and
+        // consumed by Manager.AddPlayer. Do not clear them before the destination spawns.
+        if (LobbyRoom.IsScene)
+        {
+            LoadingScreen.Show("DEPLOYING SQUAD");
+            LoadingScreen.SetMatch(runner);
+            return;
+        }
         if (SceneManager.GetActiveScene().buildIndex != MenuScene || !LoadingScreen.Visible) return;
         LoadingScreen.SetMatch(runner);
-        LoadingScreen.SetStatus("LOADING MAP");
+        LoadingScreen.SetStatus(LobbyRules.NeedsReadyUp(LobbyFlags(runner)) ? "JOINING LOBBY" : "LOADING MAP");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
@@ -466,20 +637,46 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the match from what everyone remembers of it (Manager.HostMigration.cs).
     public async void OnHostMigration(NetworkRunner oldRunner, HostMigrationToken token)
     {
+        if (oldRunner != runner || migrating) return;
         Manager manager = Manager.Instance;
-        // Leaving anyway, or the match is over (results and map voting): end it as before
-        if (leaving || manager == null || manager.MatchOver)
+        // A standalone lobby has no gameplay Manager or scene objects to restore. Rebuild its
+        // roster from the returning connections; deliberately cancel any pending deployment.
+        bool inStandaloneLobby = LobbyRoom.IsScene && manager == null;
+        int migrationFlags = LobbyFlags(oldRunner);
+        bool recoverParty = !oldRunner.IsSinglePlayer && LobbyRules.RecoverToLobby(migrationFlags,
+            IsPartyTransitionPending(oldRunner), inStandaloneLobby, manager != null && manager.MatchOver);
+        int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
+        if (leaving || endingParty || (!inStandaloneLobby && !recoverParty && (manager == null || manager.MatchOver)) || (recoverParty && lobbyScene < 0))
         {
             await oldRunner.Shutdown();
             return;
         }
 
         migrating = true;
+        CancelPartyTransition();
         bool hosting = token.GameMode == GameMode.Host;
-        manager.SaveForHostMigration();
+        int previousPreference = LobbyPreference(oldRunner);
+        LobbyMatchSetup previousSetup = LobbyMatchSetup.Read(MatchProperties(oldRunner));
+        int previousFlags = LobbyFlags(oldRunner);
+        int previousGeneration = LobbyRules.Generation(previousFlags);
+        if (recoverParty && TryPartyReturn(oldRunner, out LobbyMatchSetup pendingSetup, out int pendingGeneration))
+        {
+            previousSetup = pendingSetup;
+            if (LobbyRules.IsNewerGeneration(pendingGeneration, previousGeneration)) previousGeneration = pendingGeneration;
+        }
+        // Every recovery gets a fresh runner; advance the room epoch only if returning from
+        // gameplay rather than already waiting in the hangar. Never roll back an advertised epoch.
+        else if (recoverParty && !LobbyRules.NeedsReadyUp(previousFlags)) previousGeneration = LobbyRules.Generation(LobbyRules.NextLobby(previousFlags));
+        if (!inStandaloneLobby && !recoverParty) manager.SaveForHostMigration();
+        else
+        {
+            Manager.ClearHostMigration();
+            if (manager != null) manager.PreparePartyMigration();
+            if (LobbyRoom.Current != null) LobbyRoom.Current.Suspend();
+        }
         LoadingScreen.Show(hosting ? "THE HOST LEFT: YOU'RE HOSTING NOW" : "THE HOST LEFT: MOVING TO THE NEW HOST");
         if (oldRunner.SessionInfo.IsValid) LoadingScreen.SetMatch(oldRunner);
-        int scene = SceneManager.GetActiveScene().buildIndex;
+        int scene = recoverParty ? lobbyScene : SceneManager.GetActiveScene().buildIndex;
 
         await oldRunner.Shutdown(shutdownReason: ShutdownReason.HostMigration);
 
@@ -492,6 +689,11 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         NetworkRunner newRunner = CreateRunner();
+        RememberLobbyPreference(newRunner, previousPreference);
+        // A fresh runner cannot receive old-runner messages. Only the elected host carries
+        // a local return intent; peers accept the new host's metadata/snapshot epoch.
+        if (recoverParty && hosting)
+            RememberPartyReturn(newRunner, previousSetup, previousGeneration);
         StartGameArgs args = new StartGameArgs
         {
             // The game mode and session come with the token
@@ -520,6 +722,9 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             if (SceneManager.GetActiveScene().buildIndex != MenuScene) StartCoroutine(LoadMenuAfter(2f));
             return;
         }
+
+        if ((inStandaloneLobby || recoverParty) && !leaving && LobbyRoom.IsScene && newRunner.IsRunning)
+            LobbyRoom.Enter(newRunner);
 
         // Pressed Leave while reconnecting
         if (leaving)

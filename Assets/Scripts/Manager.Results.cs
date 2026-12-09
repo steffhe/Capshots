@@ -23,6 +23,7 @@ public partial class Manager
     private ScrollRect resultBoardScroll;
     private Text resultBoardRange;
     private MenuDialog resultEndDialog;
+    private Button partyReturnButton, partyContinueButton, partyRematchButton;
 
     private Text ShowResults(string title, Color color, string kicker, string subtitle)
     {
@@ -45,9 +46,11 @@ public partial class Manager
         resultBoardScroll = null;
         resultBoardRange = null;
         CloseResultEndDialog();
+        partyReturnButton = partyContinueButton = partyRematchButton = null;
         voteButtons.Clear();
         voteInstruction = null;
-        ResizeResults();
+        // Build all panels at their canonical sizes before the responsive pass. Calling
+        // ResizeResults before the footer exists would cache a layout that never ran.
         Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Backdrop, UITheme.PanelRadius);
         UITheme.Stretch(frame.rectTransform);
         frame.rectTransform.offsetMin = new Vector2(-16f, -16f);
@@ -129,9 +132,23 @@ public partial class Manager
         UITheme.Stretch(countdownFill);
         if (HasStateAuthority && !NetworkSession.IsPractice(Runner))
         {
-            Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, ConfirmEndLobby);
+            Button end = ResultsAction(footer, "END LOBBY", DedicatedParty ? 1184f : 1180f, DedicatedParty ? 232f : 236f, ConfirmEndLobby);
             UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
             end.GetComponentInChildren<Text>().color = UITheme.DangerText;
+            if (DedicatedParty)
+            {
+                partyReturnButton = ResultsAction(footer, "RETURN TO LOBBY", 808f, 238f, () => ConfirmPartyAction(false, false));
+                UITheme.StyleButtonBackground(partyReturnButton, UITheme.ButtonStyle.Primary);
+                partyReturnButton.GetComponentInChildren<Text>().color = UITheme.AccentInk;
+                partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => ConfirmPartyAction(true, IsCoop));
+                if (!IsCoop)
+                    partyRematchButton = ResultsAction(footer, "REMATCH", 0f, 180f, () => ConfirmPartyAction(true, true));
+                UITheme.Row(countdown.rectTransform, 4f, 42f, 0f, .46f);
+                countdown.rectTransform.offsetMin = new Vector2(20f, countdown.rectTransform.offsetMin.y);
+                countdown.rectTransform.offsetMax = new Vector2(-20f, countdown.rectTransform.offsetMax.y);
+                UITheme.Row(track.rectTransform, 50f, 6f, .018f, .46f);
+                RefreshPartyResultActions();
+            }
             MenuNavigation.Focus(voting ? resultVoteTab : end);
         }
         else
@@ -329,47 +346,67 @@ public partial class Manager
     private void ResizeResults()
     {
         Rect view = ((RectTransform)resultsRoot.parent).rect;
-        bool compact = resultVotePage != null && view.width < view.height * 1.15f;
+        bool compact = view.width < view.height * 1.15f;
         float width = compact ? 960f : 1440f;
-        float height = resultVotePage == null ? 864f : compact ? 1210f : 876f;
-        if (resultVotePage != null && compactResultLayout != compact)
+        float height = resultVotePage != null ? (compact ? 1210f : 876f) : compact ? (IsCoop ? 1324f : 986f) : 864f;
+        if (compactResultLayout != compact)
         {
             compactResultLayout = compact;
             resultsRoot.sizeDelta = new Vector2(width,height);
-            MovePanel("Outcome", 0f, 0f, width, 120f);
-            MovePanel("Result navigation", 0f, 132f, width, 56f);
-            MovePanel("Personal Performance", 0f, 200f, width, 112f);
-            MovePanel("Map Voting", 0f, 324f, width, compact ? 558f : 350f);
-            MovePanel("Scoreboard", 0f, 324f, width, compact ? 558f : 350f);
-            MovePanel("XP", 0f, compact ? 894f : 686f, compact ? width : 800f, 114f);
-            MovePanel("Rewards", compact ? 0f : 816f, compact ? 1020f : 686f, compact ? width : 624f, 114f);
-            MovePanel("Next Match", 0f, compact ? 1146f : 812f, width, 64f);
-            resultVoteTab.transform.parent.SetAsLastSibling(); // navigation stays above the page siblings
+            bool voting = resultVotePage != null;
+            MovePanel("Outcome", 0f, 0f, width, voting ? 120f : 150f);
+            if (voting)
+            {
+                MovePanel("Result navigation", 0f, 132f, width, 56f);
+                MovePanel("Personal Performance", 0f, 200f, width, 112f);
+                MovePanel("Map Voting", 0f, 324f, width, compact ? 558f : 350f);
+                MovePanel("Scoreboard", 0f, 324f, width, compact ? 558f : 350f);
+                if (resultVoteTab != null) resultVoteTab.transform.parent.SetAsLastSibling();
+            }
+            else
+            {
+                MovePanel("Personal Performance", 0f, 166f, width, 142f);
+                if (IsCoop)
+                {
+                    MovePanel("Squad contributions", 0f, 324f, compact ? width : 1010f, 330f);
+                    MovePanel("Mission report", compact ? 0f : 1026f, compact ? 666f : 324f, compact ? width : 414f, 330f);
+                }
+                else MovePanel("Scoreboard", 0f, 324f, width, 330f);
+            }
+            float xpTop = voting ? (compact ? 894f : 686f) : compact && IsCoop ? 1008f : 670f;
+            MovePanel("XP", 0f, xpTop, compact ? width : 800f, 114f);
+            MovePanel("Rewards", compact ? 0f : 816f, compact ? xpTop + 126f : xpTop, compact ? width : 624f, 114f);
+            MovePanel("Next Match", 0f, compact ? xpTop + 252f : voting ? 812f : 800f, width, 64f);
             if (resultsRoot.Find("Rewards") is RectTransform rewards)
             {
                 float rewardWidth = compact ? width : 624f;
                 MoveAction(rewards.Find("EQUIP"), rewardWidth - 229f);
                 MoveAction(rewards.Find("NEXT"), rewardWidth - 117f);
             }
-            // Keep the footer fully inside its frame.
-            RectTransform footer = resultsRoot.Find("Next Match") as RectTransform;
-            if (footer != null)
+            if (resultsRoot.Find("Next Match") is RectTransform footer)
             {
+                string[] actions = DedicatedParty && HasStateAuthority
+                    ? (IsCoop ? new[] { "RETURN TO LOBBY", "PLAY AGAIN", "END LOBBY" }
+                        : new[] { "RETURN TO LOBBY", "REMATCH", "NEXT MAP NOW", "END LOBBY" })
+                    : new[] { HasStateAuthority && !NetworkSession.IsPractice(Runner) ? "END LOBBY" : "LEAVE MATCH" };
+                float buttonWidth = LobbyPresentationRules.FooterActionWidth(width, actions.Length, compact);
+                float firstX = LobbyPresentationRules.FooterActionLeft(width, actions.Length, buttonWidth, 0);
+                float textEnd = Mathf.Clamp01((firstX - 12f) / width);
                 if (footer.Find("Countdown") is RectTransform label)
                 {
-                    UITheme.Row(label,4f,42f,0f,compact ? .36f : .49f);
-                    label.offsetMin += new Vector2(20f,0f);
-                    label.offsetMax -= new Vector2(20f,0f);
+                    UITheme.Row(label, 4f, 42f, 0f, textEnd);
+                    label.offsetMin += new Vector2(20f, 0f);
+                    label.offsetMax -= new Vector2(12f, 0f);
                 }
                 if (footer.Find("Countdown Track") is RectTransform track)
-                    UITheme.Row(track,50f,6f,.018f,compact ? .36f : .49f);
-                MoveAction(footer.Find("END LOBBY"),width-260f);
-                MoveAction(footer.Find("LEAVE MATCH"),width-260f);
+                    UITheme.Row(track, 50f, 6f, .018f, textEnd);
+                for (int i = 0; i < actions.Length; i++)
+                    ResizePartyAction(footer.Find(actions[i]), LobbyPresentationRules.FooterActionLeft(width, actions.Length, buttonWidth, i), buttonWidth);
             }
-            LayoutVoteCards(compact);
+            if (voting) LayoutVoteCards(compact);
             if (resultBoardViewport != null)
             {
-                float viewportHeight = (compact ? 558f : 350f) - 98f;
+                float viewportHeight = (voting ? (compact ? 558f : 350f) : 330f) - 98f;
                 float y = resultBoardContent.anchoredPosition.y;
                 UITheme.Row(resultBoardViewport,82f,viewportHeight);
                 UITheme.Row(resultBoardContent,0f,Mathf.Max(viewportHeight,resultBoardRows*ScoreboardRowHeight));
@@ -388,6 +425,15 @@ public partial class Manager
         {
             if (resultsRoot.Find(name) is RectTransform panel)
                 UITheme.Place(panel,new Vector2(0f,1f),new Vector2(x,-y),new Vector2(w,h));
+        }
+        void ResizePartyAction(Transform action, float x, float w)
+        {
+            if (action is RectTransform rect)
+            {
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, .5f);
+                rect.anchoredPosition = new Vector2(x, 0f);
+                rect.sizeDelta = new Vector2(w, 44f);
+            }
         }
         void MoveAction(Transform action,float x)
         {
@@ -669,6 +715,13 @@ public partial class Manager
         button.gameObject.AddComponent<MenuSoundHook>();
         if (action != null) button.onClick.AddListener(action);
         return button;
+    }
+
+    private void RefreshPartyResultActions()
+    {
+        if (partyReturnButton != null) partyReturnButton.interactable = PartyActionsAvailable;
+        if (partyContinueButton != null) partyContinueButton.interactable = PartyActionsAvailable;
+        if (partyRematchButton != null) partyRematchButton.interactable = PartyActionsAvailable;
     }
 
     public bool LeavingEndsResultsLobby => Ending && HasStateAuthority && !NetworkSession.IsPractice(Runner);
