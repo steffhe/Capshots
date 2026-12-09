@@ -108,6 +108,10 @@ public class AwardStage : MonoBehaviour
     private Vector3 highlightFocus;
     private float highlightHorizontal, highlightVertical;
     private bool highlightWide;
+    private readonly List<CanvasGroup> highlightRows = new List<CanvasGroup>();
+    private readonly List<Transform> highlightAccents = new List<Transform>();
+    private Image highlightFade;
+    private Transform highlightWeapon;
 
     private void BuildHighlight(Entry entry, Camera template, Transform canvas, string reason)
     {
@@ -134,7 +138,8 @@ public class AwardStage : MonoBehaviour
         Spotlight(feet, entry.color);
         Floor(floorY);
         drones.Add(highlightDrone);
-        Backdrop(new List<Entry> { entry }, floorY);
+        BuildHighlightBackdrop(entry, floorY);
+        highlightWeapon = highlightDrone.root.Find("Weapon");
 
         screen = new GameObject("Highlight Introduction", typeof(RectTransform)).GetComponent<RectTransform>();
         screen.SetParent(canvas, false);
@@ -147,13 +152,43 @@ public class AwardStage : MonoBehaviour
         highlightTextGroup.alpha = 0f;
         Image panel = UITheme.NewImage("Identity Plate", highlightText, new Color(0.055f, 0.085f, 0.125f, 0.88f), UITheme.PanelRadius);
         UITheme.Stretch(panel.rectTransform);
+        panel.raycastTarget = false;
         Image stripe = UITheme.NewImage("Gold Accent", highlightText, UITheme.Reward, 0f);
         SetHighlightRect(stripe.rectTransform, .045f, .89f, .28f, .92f);
         HighlightText("Heading", "PLAY OF THE GAME", UITheme.Reward, 38, .045f, .63f, .955f, .86f, UITheme.FontRole.Display);
         HighlightText("Player Name", TextRules.Escape(entry.name), UITheme.TextColor, 76, .045f, .24f, .955f, .63f, UITheme.FontRole.Display);
         HighlightText("Play Category", reason, entry.color, 25, .045f, .06f, .955f, .24f, UITheme.FontRole.Data);
+        highlightFade = UITheme.NewImage("Cinematic Cut", screen, Color.black, 0f);
+        UITheme.Stretch(highlightFade.rectTransform);
+        highlightFade.raycastTarget = false;
         LayoutHighlight();
         FrameHighlight(0f);
+    }
+
+    private void BuildHighlightBackdrop(Entry entry, float floorY)
+    {
+        Backdrop(new List<Entry> { entry }, floorY);
+        // Wide diagonal accents and a large translucent brand sparkle distinguish the hero
+        // reveal from the multi-player awards stage without new materials or textures.
+        for (int i = 0; i < 5; i++)
+        {
+            Transform strip = Primitive(PrimitiveType.Cube, "Cinematic slash", transform);
+            strip.position = new Vector3(-6f + i * 3f, floorY + 2.6f, transform.position.z + BackdropDistance - .09f);
+            strip.rotation = Quaternion.Euler(0f,0f,-24f);
+            strip.localScale = new Vector3(i == 2 ? .11f : .04f, 13f, .025f);
+            Paint(strip, DroneBody.GlowMaterial, entry.color * .35f, entry.color * .25f);
+            highlightAccents.Add(strip);
+        }
+        if (UITheme.Sparkle != null)
+        {
+            var icon = new GameObject("Highlight emblem", typeof(SpriteRenderer));
+            icon.transform.SetParent(transform, false);
+            icon.transform.position = new Vector3(transform.position.x, floorY + 2.3f, transform.position.z + BackdropDistance - .16f);
+            icon.transform.localScale = Vector3.one * 4f / Mathf.Max(.01f, UITheme.Sparkle.bounds.size.x);
+            SpriteRenderer renderer = icon.GetComponent<SpriteRenderer>();
+            renderer.sprite = UITheme.Sparkle;
+            renderer.color = new Color(entry.color.r,entry.color.g,entry.color.b,.1f);
+        }
     }
 
     private static void SetHighlightRect(RectTransform rect, float x0, float y0, float x1, float y1)
@@ -176,6 +211,9 @@ public class AwardStage : MonoBehaviour
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Truncate;
         text.raycastTarget = false;
+        CanvasGroup row = text.gameObject.AddComponent<CanvasGroup>();
+        row.alpha = 0f;
+        highlightRows.Add(row);
     }
 
     private void LayoutHighlight()
@@ -215,14 +253,26 @@ public class AwardStage : MonoBehaviour
     {
         float start = Time.unscaledTime;
         float duration = Mathf.Max(.01f, until - start);
-        FeedbackUI.AwardShown();
+        GameSfx.Play2D(GameSfx.HighlightReveal, .14f);
         while (Time.unscaledTime < until)
         {
             float age = Time.unscaledTime - start;
             float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .65f));
             bool reduced = GameSettings.ReducedMotion;
             LayoutHighlight();
-            highlightTextGroup.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .3f));
+            highlightTextGroup.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .22f));
+            for (int i = 0; i < highlightRows.Count; i++)
+                highlightRows[i].alpha = Mathf.SmoothStep(0f,1f,Mathf.Clamp01((age - (reduced ? 0f : i * .13f))/.25f));
+            if (highlightFade != null)
+            {
+                float alpha = Mathf.Max(1f-Mathf.Clamp01(age/.20f), Mathf.Clamp01((age-duration+.20f)/.20f));
+                highlightFade.color = new Color(.015f,.025f,.04f,alpha);
+            }
+            if (highlightWeapon != null && !reduced)
+                highlightWeapon.localRotation = Quaternion.Euler(Mathf.Lerp(-18f,0f,reveal), 0f, Mathf.Sin(reveal*Mathf.PI)*-7f);
+            if (!reduced)
+                for (int i = 0; i < highlightAccents.Count; i++)
+                    highlightAccents[i].localPosition = new Vector3(-6f+i*3f+age*.18f, highlightAccents[i].localPosition.y, highlightAccents[i].localPosition.z);
             highlightDrone.root.position = highlightDrone.home + Vector3.up * (reduced ? 0f : Mathf.Sin(age * 2.8f) * .045f);
             highlightDrone.root.rotation = Quaternion.Euler(0f, reduced ? 195f : Mathf.Lerp(148f, 195f, reveal) + Mathf.Sin(age * 1.5f) * 4f, 0f);
             FrameHighlight(reduced ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / duration)));
