@@ -158,7 +158,13 @@ public class MenuDialog : MonoBehaviour
     // Lobby deployment is authoritative: dismiss local dialogs without invoking their actions.
     internal static void CloseForLobbyTransition()
     {
-        while (top != null) top.Close();
+        while (top != null)
+        {
+            MenuDialog current = top;
+            current.Close();
+            if (top == current) top = current.below;
+            current.gameObject.SetActive(false);
+        }
     }
 
     public void Close()
