@@ -48,6 +48,14 @@ public static class LobbyPresentationRules
 
     public static float LaunchProgress(float elapsed) => Math.Max(0f,Math.Min(1f,(elapsed-.7f)/2.3f));
 
+    public static float CountdownElapsed(int countdown,int remainingMs)
+    {
+        if(countdown<0)return 0f;
+        // Older/local test snapshots may omit the remaining time; retain the integer fallback.
+        if(remainingMs<=0)return 3f-Math.Max(0,Math.Min(3,countdown));
+        return 3f-Math.Max(0,Math.Min(3000,remainingMs))/1000f;
+    }
+
     // Slow hover rise, then strong acceleration. Finish before the authoritative
     // three second deadline, allowing a small stagger without delaying scene loads.
     public static float LaunchHeight(float elapsed, float stagger = 0f)
