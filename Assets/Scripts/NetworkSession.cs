@@ -268,7 +268,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             }
             StartGameResult result = await pending;
             if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt) return;
-            if (result.Ok && session.runner == lobbyRunner && lobbyRunner.LobbyInfo.IsValid)
+            if (result.Ok && session.runner == lobbyRunner && lobbyRunner != null && lobbyRunner.LobbyInfo.IsValid)
                 RememberRegion(lobbyRunner.LobbyInfo.Region);
             else if (!result.Ok)
             {
@@ -555,14 +555,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         catch (OperationCanceledException)
         {
-            if (pending != null && !pending.IsCompleted) ObserveAbandonedConnection(pending);
+            if (pending != null) ObserveAbandonedConnection(pending);
             throw;
         }
         finally
         {
             if (session.startingRunner == startRunner) session.startingRunner = null;
         }
-        if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid)
+        if (result.Ok && mode != GameMode.Single && startRunner != null && startRunner.SessionInfo.IsValid)
         {
             RememberRegion(startRunner.SessionInfo.Region);
             ClearRejoin();
@@ -605,6 +605,15 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private async void RecoverMenu(string reason)
     {
         if (recoveringMenu || leaving) return;
+        if (migrating)
+        {
+            // The migration coroutine already owns the old peer's shutdown.
+            ++menuRequestGeneration;
+            ++discoveryAttempt;
+            lobbyJoining = false;
+            Leave();
+            return;
+        }
         recoveringMenu = true;
         leaving = true;
         ++menuRequestGeneration;
