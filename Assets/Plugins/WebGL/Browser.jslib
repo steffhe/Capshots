@@ -1,6 +1,16 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs.
 mergeInto(LibraryManager.library, {
   ReloadCapshotsPage: function () { window.location.reload(); },
+  BrowserDisplayScale: function () {
+    var c = Module.canvas;
+    return c && c.width > 0 && c.clientWidth > 0 ? c.clientWidth / c.width : 1;
+  },
+  BrowserKeyboardOcclusion: function () {
+    var c = Module.canvas, v = window.visualViewport;
+    if (!c || !v) return 0;
+    var r = c.getBoundingClientRect();
+    return r.height > 0 ? Math.max(0, Math.min(1, (r.bottom - v.offsetTop - v.height) / r.height)) : 0;
+  },
   GetBrowserRefreshEstimate: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.refreshHz | 0 : 0; },
   GetBrowserCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.canvasPreference | 0 : 0; },
   GetBrowserAppliedCanvasPreference: function () { return window.CapshotsPerformance ? window.CapshotsPerformance.appliedCanvasPreference | 0 : 0; },
