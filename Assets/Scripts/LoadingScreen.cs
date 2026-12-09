@@ -93,6 +93,7 @@ public class LoadingScreen : MonoBehaviour
         screen.SetFailed(false);
         screen.networkHeld = false;
         screen.restartRequired = false;
+        screen.group.interactable = false;
         if (screen.restartButton != null) screen.restartButton.gameObject.SetActive(false);
         screen.RefreshTip();
         screen.shownAt = Time.unscaledTime;
@@ -114,12 +115,17 @@ public class LoadingScreen : MonoBehaviour
         if (!Visible) Show(status);
         screen.networkHeld = true;
         screen.restartRequired = restart;
+        screen.group.interactable = restart;
         screen.statusText = status;
         screen.SetFailed(false);
         if (screen.restartButton != null)
         {
             screen.restartButton.gameObject.SetActive(restart);
-            if (restart && MenuNavigation.UsingGamepad) MenuNavigation.Focus(screen.restartButton);
+            if (restart)
+            {
+                MenuNavigation.PushModal(screen.transform);
+                MenuNavigation.Focus(screen.restartButton);
+            }
         }
         if (restart)
         {
