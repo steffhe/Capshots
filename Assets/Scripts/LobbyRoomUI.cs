@@ -508,7 +508,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         shell.sizeDelta = new Vector2(w, h);
         float fit = Mathf.Max(.01f, MenuRules.FitScale(w, h, Mathf.Max(1, lastWidth - 28), Mathf.Max(1, lastHeight - 28)));
         shell.localScale = new Vector3(fit, fit, 1);
-        touchHeight = Mathf.Clamp(44f / fit, 48f, 60f);
+        float canvasScale = canvasRoot.GetComponent<Canvas>().scaleFactor;
+        touchHeight = LobbyPresentationRules.TouchHeight(canvasScale * Browser.DisplayUnitsPerPixel, fit);
         if (!portrait) columnWidth = Mathf.Min(columnWidth, w * .48f);
         LayoutHeader(portrait ? w : columnWidth);
         tabs.gameObject.SetActive(portrait);
@@ -557,7 +558,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             stageFrame.SetSiblingIndex(1);
             UITheme.Stretch(stageFrame);
             stageFrame.gameObject.SetActive(true);
-            float matchHeight = compact ? 262f : 308f;
+            float matchHeight = compact ? LobbyPresentationRules.CompactMatchHeight(h) : 308f;
             float matchY = compact ? 100f : 126f;
             Box(invitePanel, 0, matchY, left, matchHeight);
             Box(inviteHeading.rectTransform, 18, 5, left - 36, 32);
@@ -569,7 +570,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float detailX = artW + 30;
             float detailW = left - detailX - 18;
             Box(mapLabel.rectTransform, detailX, 34, detailW, 44);
-            Box(settingsLabel.rectTransform, detailX, 78, detailW, 34);
+            Box(settingsLabel.rectTransform, detailX, 78, detailW, 38);
             Box(setupButton.GetComponent<RectTransform>(), detailX, 116, detailW, touchHeight);
             float inviteY = matchHeight - touchHeight - 32;
             float codeW = Mathf.Min(152, (left - 36) * .29f);
@@ -577,6 +578,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(codeLabel.rectTransform, 18, inviteY + 24, codeW, touchHeight);
             float inviteW = (left - codeW - 60f) / 3f;
             float inviteX = codeW + 26;
+            foreach (Button inviteAction in new[] { copyCode, inviteButton, shareButton })
+            {
+                Text label = inviteAction.GetComponentInChildren<Text>();
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 13;
+                label.resizeTextMaxSize = 18;
+            }
             Box(copyCode.GetComponent<RectTransform>(), inviteX, inviteY + 24, inviteW, touchHeight);
             Box(inviteButton.GetComponent<RectTransform>(), inviteX + inviteW + 8, inviteY + 24, inviteW, touchHeight);
             Box(shareButton.GetComponent<RectTransform>(), inviteX + 2 * (inviteW + 8), inviteY + 24, inviteW, touchHeight);
@@ -628,7 +636,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(playersButton.GetComponent<RectTransform>(),26+bw,18+touchHeight,bw,touchHeight);
             // Hide nonessential activity copy when the safe-area budget is tight.
             float previewY = 24 + 2 * touchHeight;
-            float statusY = footer.rect.height - 146;
+            float statusY = LobbyPresentationRules.HostStatusY(footer.rect.height);
             socialPreview.gameObject.SetActive(statusY - previewY >= 34);
             Box(socialPreview.rectTransform,18,previewY,footerW-36,32);
         }
@@ -668,7 +676,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float y = portrait ? 128f : footer.rect.height - 76f;
         const float height = 64f;
         bool hostToggle = room.IsHost && !launching;
-        float readyWidth = Mathf.Min(174f, width * .40f);
+        float readyWidth = Mathf.Min(190f, width * .42f);
         float statusY = y - 70f;
         Box(status.rectTransform, 18, statusY, hostToggle ? width - readyWidth - 10 : width, 40);
         Top(progressTrack, 18, y - 8, 18, 5);
@@ -918,13 +926,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         bool guestCanUnready = launching && !room.IsHost && !state.forced && room.LocalReady && !state.deploying;
         readyButton.gameObject.SetActive(!launching || guestCanUnready);
         readyButton.interactable = room.Active && localRegistered && (!launching || guestCanUnready) && !state.settingsPending;
-        readyLabel.text = guestCanUnready ? "UNREADY / CANCEL" : room.IsHost ? (room.LocalReady ? "READY" : "READY UP") : room.LocalReady ? "UNREADY" : "READY UP";
+        readyLabel.text = guestCanUnready ? "UNREADY / CANCEL" : room.IsHost ? (room.LocalReady ? "READY / EDIT" : "READY UP") : room.LocalReady ? "UNREADY" : "READY UP";
         readyLabel.resizeTextForBestFit = true;
         readyLabel.resizeTextMinSize = 14;
         readyLabel.resizeTextMaxSize = 22;
         if (!readyStyled || readyStyledHost != room.IsHost)
         {
-            UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Ghost : UITheme.ButtonStyle.Primary);
+            UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
             readyLabel.color = room.IsHost ? UITheme.TextColor : UITheme.AccentInk;
             readyStyled = true;
             readyStyledHost = room.IsHost;
