@@ -177,6 +177,7 @@ public partial class Manager
                     g.fuse = PlasmaGrenadeRules.FuseAfterSticking(g.fuse);
                     g.stickTick = Runner.Tick.Raw;
                     g.stickFuse = g.fuse;
+                    RecordAwardEvent(g.owner, AwardEvent.Stick);
                     RPC_GrenadeStuck(g.body, g.number, g.ownerActor, target.ActorId, g.stuckOffset, g.fuse);
                 }
                 else if (!g.wasStuck && IsCoop && FindInfectedStickTarget(from, g.position, out InfectedDrone infected, out Vector3 contact))
