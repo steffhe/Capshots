@@ -46,9 +46,9 @@ Every menu (main menu and its tabs, settings, customize, option lists, pause men
 
 ### Results and awards
 
-The results screen groups the outcome and team scores, personal metrics, scrollable scoreboard, map vote, XP and cosmetic rewards on flat navy panels. Selected votes have a cyan outline and checkmark; leading and tied counts remain visible. The next-map countdown and leave/end-lobby controls stay in the footer.
+The competitive results default to a dedicated map-vote page with large thumbnails and vote-share bars. The Match Scoreboard tab shows the personal metrics and full-width scrollable standings; tied scores share the same rank. The outcome, XP and cosmetic rewards remain visible across both pages. Selected votes have a cyan outline and checkmark; leading and tied counts remain visible. The next-map countdown and leave/end-lobby controls stay in the footer.
 
-The awards stage keeps its animated 3D drones, interaction and sequential reveals. Its title band sits above the stage, and each winner has a rounded card with stacked award rows, a four-point star and the award's detail. The local player's card is outlined in cyan; Capshot King and Untouchable use gold, Punching Bag is muted, and other awards use cyan.
+The awards stage keeps its animated 3D drones, interaction and sequential reveals. The local award winner and local featured player in the six-second Play of the Game introduction can aim, jump, crouch and fire. Crouching samples the gameplay shell stance with head/hat proportions preserved; shots use cosmetic muzzle effects, gun reactions and local audio only. Its title band sits above the stage, and each winner has a rounded card with stacked award rows, a four-point star and the award's detail. The local player's card is outlined in cyan; Capshot King and Untouchable use gold, Punching Bag is muted, and other awards use cyan.
 
 ### Main menu (`Launcher.Home`, `Launcher.Style`)
 
