@@ -240,6 +240,8 @@ public class CapPickup : MonoBehaviour
                 if (candidate != null && candidate.pooledHat == hat && candidate.pooledObjective == (id < 0)) { exists = true; break; }
             if (exists) continue;
             CapPickup sample = Acquire(id,Vector3.up*10000f,-1,hat,Color.white,float.PositiveInfinity,false,Vector3.up*10000f,true);
+            // This is a planned allocation, not a miss during gameplay.
+            poolMisses--;
             sample.flightTrail = HoverVisuals.CapFlightTrail(sample.pivot,Color.white);
             sample.Release();
             yield return null;
