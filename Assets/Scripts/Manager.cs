@@ -468,9 +468,36 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
     }
 
-    // Rebuilds the local scoreboard list from the host's stats
+    // Keep telemetry snapshots migration-safe, without rebuilding HUD, profile objects or
+    // team-color caches every time the host flushes its per-trigger award counters.
+    private bool RefreshTelemetryOnly()
+    {
+        if (IsCoop || Stats.Count != playerInfo.Count) return false;
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+        {
+            int index = FindPlayerIndex(entry.Key.PlayerId);
+            if (index < 0) return false;
+            PlayerInfo p = playerInfo[index];
+            PlayerStats s = entry.Value;
+            if (p.profile.username != s.Username.ToString() || p.profile.level != s.Level ||
+                p.kills != s.Kills || p.deaths != s.Deaths || p.team != s.Team || p.ping != s.Ping ||
+                p.hat != s.Hat || p.face != s.Face || p.ready != (bool)s.Ready ||
+                p.capshots != s.Capshots || p.assists != s.Assists || p.snatches != s.Snatches ||
+                p.denies != s.Denies || p.captures != s.Captures || p.zoneSeconds != s.ZoneSeconds ||
+                p.scrap != s.Scrap || p.upgrades != s.Upgrades || p.upgradeWave != s.UpgradeWave ||
+                p.freePicks != s.FreePicks || p.revives != s.Revives || p.downs != s.Downs ||
+                p.scrapEarned != s.ScrapEarned || p.mods != s.Mods || p.damageDealt != s.DamageDealt ||
+                p.scrapSpent != s.ScrapSpent || p.doorScrap != s.DoorScrap) return false;
+        }
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            playerInfo[FindPlayerIndex(entry.Key.PlayerId)].awardTelemetry = entry.Value.AwardTelemetry;
+        return true;
+    }
+
+    // Rebuilds the local scoreboard list from the host's visible stats
     private void OnStatsChanged()
     {
+        if (RefreshTelemetryOnly()) return;
         List<PlayerInfo> list = new List<PlayerInfo>();
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
