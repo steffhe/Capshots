@@ -38,6 +38,7 @@ public partial class Manager
     }
 
     private readonly Dictionary<PlayerRef, AwardTelemetry> pendingAwardShots = new Dictionary<PlayerRef, AwardTelemetry>();
+    private readonly List<PlayerRef> awardScratchPlayers = new List<PlayerRef>(16);
 
     private void FlushAwardShots(PlayerRef player)
     {
@@ -55,7 +56,10 @@ public partial class Manager
     private void FlushAwardShots()
     {
         if (pendingAwardShots.Count == 0) return;
-        foreach (PlayerRef player in new List<PlayerRef>(pendingAwardShots.Keys)) FlushAwardShots(player);
+        awardScratchPlayers.Clear();
+        awardScratchPlayers.AddRange(pendingAwardShots.Keys);
+        foreach (PlayerRef player in awardScratchPlayers) FlushAwardShots(player);
+        awardScratchPlayers.Clear();
     }
 
     internal void RecordAwardShot(PlayerRef player, int form, bool hit, bool killed)
@@ -98,7 +102,9 @@ public partial class Manager
         int leader = 0, blue = 0, red = 0;
         if (IsTeamMode) { blue = HostTeamKills(0); red = HostTeamKills(1); }
         else foreach (var e in Stats) leader = Mathf.Max(leader,e.Value.Kills);
-        foreach (PlayerRef player in StatsKeys())
+        awardScratchPlayers.Clear();
+        foreach (var entry in Stats) awardScratchPlayers.Add(entry.Key);
+        foreach (PlayerRef player in awardScratchPlayers)
         {
             PlayerStats s = Stats[player];
             AwardTelemetry a = s.AwardTelemetry;
