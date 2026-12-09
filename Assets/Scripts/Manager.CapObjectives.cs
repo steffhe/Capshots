@@ -255,6 +255,8 @@ public partial class Manager
 
     private void ReturnObjective(int i)
     {
+        RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+            ObjectiveHomes[i], ObjectiveHomes[i], float.PositiveInfinity, true, -1, Runner.Tick.Raw);
         ObjectiveCarriers.Set(i, 0);
         ObjectivePositions.Set(i, ObjectiveHomes[i]);
         ObjectiveReturnTicks.Set(i, 0);
@@ -268,6 +270,8 @@ public partial class Manager
 
     private void TakeObjective(int i, Player player)
     {
+        RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+            player.transform.position, player.transform.position, float.PositiveInfinity, true, -1, Runner.Tick.Raw, player.ActorId);
         ObjectiveCarriers.Set(i, player.ActorId + 1);
         ObjectivePositions.Set(i, player.transform.position);
         ObjectiveReturnTicks.Set(i, 0);
@@ -320,6 +324,8 @@ public partial class Manager
             goldenHeldThisPossession = 0;
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
+            RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+                ObjectivePositions[i], from, float.PositiveInfinity, false, victim.PlayerId, Runner.Tick.Raw - 1);
             RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot, victim.PlayerId);
         }
     }
@@ -370,6 +376,12 @@ public partial class Manager
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
             int encoded = ObjectiveCarriers[i];
+            // Objective setup can finish during deployment or after a host migration.
+            // Seed a ground/carried interval on the first playing tick if needed.
+            if (!activeReplayPickups.ContainsKey(-100 - i))
+                RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
+                    ObjectivePositions[i], ObjectivePositions[i], float.PositiveInfinity, true, -1, Runner.Tick.Raw,
+                    encoded > 0 ? encoded - 1 : -1);
             if (encoded != 0)
             {
                 Player carrier = ObjectivePlayer(encoded);
@@ -403,6 +415,9 @@ public partial class Manager
                     if (team < 0 || team == i) { ReturnObjective(i); RPC_ObjectiveEvent(i, ReturnedObjective, -1); continue; }
                     if (CapObjectiveRules.CanCapture(team, i, ObjectiveHome(team), ObjectiveReach(carrier, ObjectiveHomes[team], CapObjectiveRules.CaptureRadius)))
                     {
+                        // Capture the returned enemy pickup on the scoring tick, before the highlight is frozen.
+                        RecordReplayPickup(-100 - i, -1, Hats.Cap, ObjectiveHomes[i], ObjectiveHomes[i],
+                            float.PositiveInfinity, true, -1, Runner.Tick.Raw);
                         RememberObjectiveHighlight(HighlightKind.HeistCapture, carrier, ObjectiveHomes[team], team, 55, objectiveCarryStart[i]);
                         ChangeStats(carrier.Owner, 1, 0);
                         HeistScores.Set(team, HeistScores[team] + 1);
