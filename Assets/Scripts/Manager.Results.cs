@@ -13,6 +13,9 @@ public partial class Manager
     private Coroutine rewardReveal;
     private GameObject levelUpStar;
     private System.Action finishRewards;
+    private RectTransform resultVotePage, resultReportPage;
+    private Button resultVoteTab, resultReportTab;
+    private bool resultShowingVote;
 
     private Text ShowResults(string title, Color color, string kicker, string subtitle)
     {
@@ -77,8 +80,18 @@ public partial class Manager
             ResultText(performance, "Tracked Statistics", SummaryText(), 21, UITheme.TextColor, 102f, 32f, TextAnchor.MiddleCenter);
 
             bool voting = VotingAvailable;
-            BuildResultsBoard(ResultsPanel("Scoreboard", 0f, 324f, voting ? 896f : 1440f, 330f), sorted, me);
-            if (voting) BuildVotePanel(ResultsPanel("Map Voting", 912f, 324f, 528f, 330f));
+            if (voting)
+            {
+                RectTransform tabs = ResultsPanel("Result navigation",0f,324f,1440f,48f);
+                resultVoteTab = ResultTab(tabs,"NEXT MAP",0f,.5f,()=>ShowResultPage(true));
+                resultReportTab = ResultTab(tabs,"MATCH SCOREBOARD",.5f,1f,()=>ShowResultPage(false));
+                resultVotePage = ResultsPanel("Map Voting",0f,382f,1440f,272f);
+                resultReportPage = ResultsPanel("Scoreboard",0f,382f,1440f,272f);
+                BuildResultsBoard(resultReportPage,sorted,me);
+                BuildVotePanel(resultVotePage);
+                ShowResultPage(true);
+            }
+            else BuildResultsBoard(ResultsPanel("Scoreboard",0f,324f,1440f,330f),sorted,me);
         }
 
         BuildXpPanel(ResultsPanel("XP", 0f, 670f, 800f, 114f), ResultsPanel("Rewards", 816f, 670f, 624f, 114f));
@@ -261,6 +274,33 @@ public partial class Manager
         return TextRules.Escape(sorted[0].profile.username) + " WINS";
     }
 
+    private Button ResultTab(RectTransform parent,string label,float left,float right,UnityEngine.Events.UnityAction action)
+    {
+        Image plate = UITheme.NewImage(label,parent,UITheme.Surface,UITheme.ControlRadius);
+        UITheme.Row(plate.rectTransform,4f,40f,left,right);
+        plate.rectTransform.offsetMin += new Vector2(4f,0f);
+        plate.rectTransform.offsetMax -= new Vector2(4f,0f);
+        Button button = plate.gameObject.AddComponent<Button>();
+        button.targetGraphic = plate;
+        UITheme.StyleButtonBackground(button,UITheme.ButtonStyle.Secondary);
+        Text text = UITheme.NewText("Label",plate.transform,22,UITheme.TextColor,TextAnchor.MiddleCenter);
+        UITheme.Stretch(text.rectTransform);
+        text.text = label; text.raycastTarget = false;
+        button.onClick.AddListener(action);
+        return button;
+    }
+
+    private void ShowResultPage(bool vote)
+    {
+        resultShowingVote = vote;
+        resultVotePage.gameObject.SetActive(vote);
+        resultReportPage.gameObject.SetActive(!vote);
+        UITheme.SetSelected(resultVoteTab,vote);
+        UITheme.SetSelected(resultReportTab,!vote);
+        if (vote) RefreshVotes();
+        if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(vote ? resultVoteTab : resultReportTab);
+    }
+
     private void ResizeResults()
     {
         Rect view = ((RectTransform)resultsRoot.parent).rect;
@@ -309,7 +349,7 @@ public partial class Manager
     private void BuildResultsBoard(RectTransform panel, List<PlayerInfo> sorted, int me)
     {
         BuildBoardHeader(panel, "FINAL SCOREBOARD");
-        const float viewportHeight = 232f;
+        float viewportHeight = Mathf.Max(100f,panel.rect.height - 98f);
 
         Image viewport = UITheme.NewImage("Rows", panel, Color.clear, 0f);
         viewport.raycastTarget = true;
