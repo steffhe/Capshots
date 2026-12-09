@@ -91,6 +91,10 @@ internal sealed class KillReplayView : MonoBehaviour
     }
     private readonly Dictionary<int, FxGrenadeTrack> fxGrenades = new Dictionary<int, FxGrenadeTrack>();
     private readonly List<(WarpFlash Warp, float Start)> replayWarps = new List<(WarpFlash, float)>();
+    private readonly Dictionary<int, Renderer> replayGlass = new Dictionary<int, Renderer>();
+    private readonly HeistBaseView[] replayBases = new HeistBaseView[2];
+    private readonly bool[] replayBaseHome = new bool[2];
+    private readonly int[] replayBaseScores = new int[2];
     private int nextFx;
     private bool fxInitialized;
     private ExtraDrone worldAttacker;
@@ -257,6 +261,7 @@ internal sealed class KillReplayView : MonoBehaviour
         HideLive<KillSpark>();
         HideLive<CapshotBurst>();
         HideLive<WarpFlash>();
+        HideLive<HeistBaseView>();
     }
 
     private void HideLive<T>() where T : Component
@@ -620,6 +625,22 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             Vector3 h = clip.Effects[i], p = clip.Effects[i + 1], data = clip.Effects[i + 2];
             int kind = (int)h.x;
+            if (kind == KillReplayClip.FxGlass && OfficeGlass.Instance != null && !replayGlass.ContainsKey((int)data.x))
+            {
+                Renderer proxy = OfficeGlass.Instance.ReplayPane((int)data.x, WorldRoot);
+                if (proxy != null)
+                {
+                    replayGlass.Add((int)data.x, proxy);
+                    OfficeGlass.Instance.SampleReplayPane(proxy, Mathf.Max(0, (int)data.y - 1));
+                }
+            }
+            if (kind == KillReplayClip.FxHeistBase && h.z >= 0 && h.z < 2 && replayBases[(int)h.z] == null)
+            {
+                int team = (int)h.z;
+                replayBases[team] = HeistBaseView.Create(WorldRoot, p, Manager.TeamColors[team]);
+                replayBaseHome[team] = data.x > 0f;
+                replayBaseScores[team] = (int)data.y;
+            }
             if (kind != KillReplayClip.FxGrenade && kind != KillReplayClip.FxBlast && kind != KillReplayClip.FxGrenadeGone) continue;
             int id = (int)data.x;
             if (!fxGrenades.TryGetValue(id, out FxGrenadeTrack track))
@@ -697,6 +718,17 @@ internal sealed class KillReplayView : MonoBehaviour
             nextFx += KillReplayClip.FxStride;
             int kind = (int)h.x, actor = (int)h.z;
             float age = (tick - h.y)/40f;
+            if (kind == KillReplayClip.FxHeistBase && actor >= 0 && actor < 2)
+            {
+                replayBaseHome[actor] = data.x > 0f;
+                replayBaseScores[actor] = (int)data.y;
+                if (replayBases[actor] != null)
+                    replayBases[actor].SampleReplay(elapsed, replayCamera, Manager.TeamColors[actor],
+                        replayBaseHome[actor], replayBaseScores[actor], initial);
+            }
+            if (kind == KillReplayClip.FxGlass && OfficeGlass.Instance != null &&
+                replayGlass.TryGetValue((int)data.x, out Renderer proxy))
+                OfficeGlass.Instance.SampleReplayPane(proxy, (int)data.y);
             if (age > .5f) continue;
             if (kind == KillReplayClip.FxSpawn)
             {
@@ -730,6 +762,9 @@ internal sealed class KillReplayView : MonoBehaviour
                     kind == KillReplayClip.FxGlass ? ShotEffects.Surface.Glass : ShotEffects.Surface.Default);
             }
         }
+        for (int team = 0; team < 2; team++)
+            if (replayBases[team] != null)
+                replayBases[team].SampleReplay(elapsed, replayCamera, Manager.TeamColors[team], replayBaseHome[team], replayBaseScores[team], false);
         for (int i = replayWarps.Count - 1; i >= 0; i--)
         {
             var entry = replayWarps[i];
@@ -854,24 +889,7 @@ internal sealed class KillReplayView : MonoBehaviour
             if (view.Finished || tick < timing.x) continue;
             if (carried)
             {
-                // Heist caps are carried above a drone exactly as in UpdateCapObjectiveView.
-                // The Golden Cap is rendered on its wearer's head, not as a ground pickup.
-                if (hat == Hats.GoldenCap) continue;
-                Transform carrier = tick < timing.y ? ReplayActorRoot((int)style.z) : null;
-                if (carrier == null)
-                {
-                    if (view.Carried != null) view.Carried.gameObject.SetActive(false);
-                    if (tick >= timing.y) view.Finished = true;
-                    continue;
-                }
-                if (view.Carried == null)
-                {
-                    Transform anchor = new GameObject("Replay carried team cap").transform;
-                    anchor.SetParent(WorldRoot, false);
-                    view.Carried = PlayerCap.Attach(anchor, PickupColor(id, owner, hat), false, hat);
-                }
-                view.Carried.gameObject.SetActive(true);
-                view.Carried.transform.SetPositionAndRotation(carrier.position + Vector3.up * 2f, carrier.rotation);
+                DrawCarriedPickup(view, info, timing, style, tick);
                 continue;
             }
             float age = (tick - timing.x) / 40f;
@@ -911,6 +929,40 @@ internal sealed class KillReplayView : MonoBehaviour
             view.Pickup.ReplaySample(age, !fresh);
             if (!view.Pickup.gameObject.activeSelf) view.Finished = true;
         }
+    }
+
+    private void DrawCarriedPickups(float elapsed)
+    {
+        if (pickupViews == null) return;
+        float tick = elapsed * 40f;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            if (((int)timing.z & KillReplayClip.PickupCarried) != 0 && tick >= timing.x && !pickupViews[i].Finished)
+                DrawCarriedPickup(pickupViews[i], info, timing, style, tick);
+        }
+    }
+
+    private void DrawCarriedPickup(PickupView view, Vector3 info, Vector3 timing, Vector3 style, float tick)
+    {
+        int id = (int)info.x, owner = (int)info.y, hat = (int)info.z;
+        if (hat == Hats.GoldenCap) return;
+        Transform carrier = tick < timing.y ? ReplayActorRoot((int)style.z) : null;
+        if (carrier == null)
+        {
+            if (view.Carried != null) view.Carried.gameObject.SetActive(false);
+            if (tick >= timing.y) view.Finished = true;
+            return;
+        }
+        if (view.Carried == null)
+        {
+            Transform anchor = new GameObject("Replay carried team cap").transform;
+            anchor.SetParent(WorldRoot, false);
+            view.Carried = PlayerCap.Attach(anchor, PickupColor(id, owner, hat), false, hat);
+        }
+        view.Carried.gameObject.SetActive(true);
+        view.Carried.transform.SetPositionAndRotation(carrier.position + Vector3.up * 2f, carrier.rotation);
     }
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
@@ -1625,6 +1677,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (chasing && worldAttacker != null &&
             Vector3.Distance(replayCamera.transform.position, worldAttacker.Root.position) > .8f)
             worldAttacker.Root.gameObject.SetActive(true);
+        if (worldAttacker != null && worldAttacker.Root.gameObject.activeSelf) DrawCarriedPickups(elapsed);
         if (blast != null) blast.StepVisual(Mathf.Min(attacker.Clock.Delta, Mathf.Max(0f, elapsed - clip.LeadSeconds)));
         RecoverKick(attacker, elapsed);
         RecoverKick(defender, elapsed);
