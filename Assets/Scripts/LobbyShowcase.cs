@@ -15,6 +15,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private const float JumpDuration = .64f, JumpHeight = .32f;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
     private readonly Slot[] slots = new Slot[LobbyShowcaseRules.PageSize];
+    private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
     private sealed class Slot
     {
@@ -30,6 +31,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
         public Color color;
+        public Color lastPadColor, lastRingColor;
+        public float appliedStance = -1f;
     }
 
     private LobbyRoom room;
@@ -106,6 +109,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Part(PrimitiveType.Cylinder, "Landing surface", slot.pad, new Vector3(0, .139f, 0), new Vector3(1.48f, .011f, 1.31f), new Color(.07f, .12f, .17f));
             slot.ring = Part(PrimitiveType.Cube, "Ready indicator", slot.pad, new Vector3(0, .20f, -.68f), new Vector3(.54f, .06f, .035f), UITheme.Border, true);
             slot.ringInk = slot.ring.GetComponent<Renderer>();
+            slot.lastPadColor = slot.lastRingColor = UITheme.Border;
             slots[i] = slot;
         }
         SetAspect(aspect);
@@ -164,8 +168,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (member == null || !member.registered)
             {
                 ClearAvatar(slot);
-                Paint(slot.padInk, UITheme.Border, true);
-                Paint(slot.ringInk, UITheme.Border, true);
+                UpdatePad(slot, UITheme.Border, UITheme.Border);
                 continue;
             }
             bool local = member.actor == room.LocalActor;
@@ -205,8 +208,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.shell.Celebrate(.35f);
                 }
             }
-            Paint(slot.padInk, slot.color * .8f, true);
-            Paint(slot.ringInk, slot.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border, true);
+            UpdatePad(slot, slot.color * .8f, slot.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border);
         }
         if (state.countdown >= 0)
         {
@@ -225,6 +227,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.ready = false;
         slot.crouched = member.crouched;
         slot.crouch = member.crouched ? 1 : 0;
+        slot.appliedStance = -1f;
         slot.poseRevision = member.poseRevision; // don't replay old actions when changing pages
         slot.jumpAt = slot.shotAt = -100;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
@@ -338,9 +341,12 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.avatar.localPosition = slot.home + Vector3.up * (jump + bob - .13f * blend + launch - (1 - arrive) * .5f);
             slot.avatar.localRotation = Quaternion.Euler(0, 180 + Mathf.Clamp(slot.home.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f), 0);
 
-            if (lowBody != null && lowHead != null)
+            if (lowBody != null && lowHead != null && Mathf.Abs(slot.appliedStance - blend) > .001f)
+            {
                 Player.ApplyShellPose(slot.body, slot.head, slot.bodyRotation, slot.bodyPosition, slot.bodyScale,
                     slot.headPosition, slot.headScale, lowBody, lowHead.localPosition, blend, 0f);
+                slot.appliedStance = blend;
+            }
 
             if (slot.gun != null)
             {
@@ -410,11 +416,25 @@ public sealed class LobbyShowcase : MonoBehaviour
     private static void Paint(Renderer renderer, Color color, bool glow)
     {
         if (renderer == null) return;
-        var block = new MaterialPropertyBlock();
-        block.SetColor("_BaseColor", color);
-        block.SetColor("_Color", color);
-        if (glow) block.SetColor("_EmissionColor", color * 1.4f);
-        renderer.SetPropertyBlock(block);
+        ink.Clear();
+        ink.SetColor("_BaseColor", color);
+        ink.SetColor("_Color", color);
+        if (glow) ink.SetColor("_EmissionColor", color * 1.4f);
+        renderer.SetPropertyBlock(ink);
+    }
+
+    private static void UpdatePad(Slot slot, Color pad, Color ring)
+    {
+        if (slot.lastPadColor != pad)
+        {
+            Paint(slot.padInk, pad, true);
+            slot.lastPadColor = pad;
+        }
+        if (slot.lastRingColor != ring)
+        {
+            Paint(slot.ringInk, ring, true);
+            slot.lastRingColor = ring;
+        }
     }
 
     private static void SetLayer(Transform root)

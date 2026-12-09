@@ -325,15 +325,21 @@ public sealed class LobbyRoomUI : MonoBehaviour
         pageLabel.text = (page + 1) + " / " + pages;
         prevPage.interactable = nextPage.interactable = pages > 1;
         if (stage != null) stage.Refresh(state, first, room.Capacity);
-        bool localVisible = false;
+        bool localVisible = false, localCrouched = false;
         for (int i = 0; i < count; i++)
         {
             if (state.members[i].registered) registered++;
             if (state.members[i].ready) ready++;
-            if (i >= first && i < first + LobbyShowcaseRules.PageSize && state.members[i].actor == room.LocalActor) localVisible = true;
+            if (i >= first && i < first + LobbyShowcaseRules.PageSize && state.members[i].actor == room.LocalActor)
+            {
+                localVisible = true;
+                localCrouched = state.members[i].crouched;
+            }
         }
         bool canPlay = room.Active && room.LocalRegistered && localVisible && state.countdown < 0 && !state.deploying;
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = canPlay;
+        var crouchText = crouchButton.GetComponentInChildren<Text>();
+        if (crouchText != null) crouchText.text = localCrouched ? "STAND UP" : "CROUCH";
         stageHint.text = localVisible ? "YOUR DRONE / AIM WITH MOUSE OR RIGHT STICK" : "VIEWING SQUAD / SWITCH PAGE TO PLAY";
         for (int i = 0; i < rows.Length; i++)
         {

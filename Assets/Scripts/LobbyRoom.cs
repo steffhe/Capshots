@@ -419,11 +419,10 @@ public sealed class LobbyRoom : MonoBehaviour
                     lastRequests[player] = serial;
                     ApplyRegistration(player, profile);
                 }
-                else if (data.Length == 1 && data[0] <= 1)
+                else if (kind == Ready && data.Length == 1 && data[0] <= 1)
                 {
                     lastRequests[player] = serial;
-                    if (kind == Ready) ApplyReady(player, data[0] == 1);
-                    else if (kind == Pose) ApplyPose(player, data[0]);
+                    ApplyReady(player, data[0] == 1);
                 }
                 else if (kind == Pose && data.Length == 1 && LobbyShowcaseRules.ValidAction(data[0]))
                 {
