@@ -111,7 +111,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
         }
         var go = new GameObject("Standalone Match Lobby");
         Current = go.AddComponent<LobbyRoom>();
-        Current.Initialize(source);
+        try { Current.Initialize(source); }
+        catch (System.Exception error)
+        {
+            // A partial UI or scenery handoff must not become a permanently owned lobby.
+            Debug.LogException(error);
+            Current.Suspend();
+            Destroy(go);
+            NetworkSession.FailParty("LOBBY PRESENTATION COULD NOT INITIALIZE");
+        }
     }
 
     private void Initialize(NetworkRunner source)
