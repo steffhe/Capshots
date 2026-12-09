@@ -97,6 +97,10 @@ public class MenuScenery : MonoBehaviour
     private Quaternion borrowedRotation;
     private int borrowedSibling;
     private bool borrowed;
+    private float menuResumeAt=-1f;
+    private Vector3 resumeCameraPosition,resumeModelPosition;
+    private Quaternion resumeCameraRotation,resumeModelRotation;
+    private bool resumeModelValid;
     private readonly Dictionary<Transform,int> borrowedLayers = new Dictionary<Transform,int>();
 
     // Borrow the existing dressed menu character, not a clone. The lobby owns its
@@ -142,6 +146,8 @@ public class MenuScenery : MonoBehaviour
         var model=scenery.model;
         if(model!=null)
         {
+            scenery.resumeModelValid=model.gameObject.activeInHierarchy;
+            scenery.resumeModelPosition=model.position;scenery.resumeModelRotation=model.rotation;
             model.SetParent(scenery.borrowedParent,false);
             model.SetSiblingIndex(scenery.borrowedSibling);
             model.localPosition=scenery.borrowedPosition;model.localRotation=scenery.borrowedRotation;model.localScale=scenery.borrowedScale;
@@ -175,6 +181,7 @@ public class MenuScenery : MonoBehaviour
         if (!LobbyStageReady || owner == null || scenery.stageOwner != null || scenery.menuCamera == null || scenery.model == null) return false;
         camera = scenery.menuCamera;
         scenery.stageOwner = owner;
+        scenery.menuResumeAt=-1f;scenery.resumeModelValid=false;
         scenery.savedCameraPosition = camera.transform.position;
         scenery.savedCameraRotation = camera.transform.rotation;
         scenery.savedCullingMask = camera.cullingMask;
@@ -239,6 +246,13 @@ public class MenuScenery : MonoBehaviour
         Camera camera = scenery.menuCamera;
         if (camera != null)
         {
+            if(camera.targetTexture==null && scenery.savedTarget==null && !GameSettings.ReducedMotion)
+            {
+                scenery.resumeCameraPosition=camera.transform.position;
+                scenery.resumeCameraRotation=camera.transform.rotation;
+                scenery.menuResumeAt=Time.unscaledTime;
+            }
+            else scenery.menuResumeAt=-1f;
             camera.targetTexture = scenery.savedTarget;
             if (scenery.savedTarget == null) camera.ResetAspect();
             else camera.aspect = scenery.savedAspect;
@@ -504,6 +518,12 @@ public class MenuScenery : MonoBehaviour
             Turn(dt);
             model.rotation = Quaternion.Euler(0f, modelYaw + turnYaw, 0f) * modelRotation;
             model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f * motion);
+            if(menuResumeAt>=0f && resumeModelValid && !GameSettings.ReducedMotion)
+            {
+                float t=Mathf.SmoothStep(0,1,Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f));
+                model.position=Vector3.Lerp(resumeModelPosition,model.position,t);
+                model.rotation=Quaternion.Slerp(resumeModelRotation,model.rotation,t);
+            }
         }
     }
 
@@ -530,6 +550,14 @@ public class MenuScenery : MonoBehaviour
         }
         fitReady = true;
         cam.position = start + fitOffset;
+        if(menuResumeAt>=0f)
+        {
+            float t=GameSettings.ReducedMotion?1f:Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f);
+            float eased=Mathf.SmoothStep(0,1,t);
+            cam.position=Vector3.Lerp(resumeCameraPosition,cam.position,eased);
+            cam.rotation=Quaternion.Slerp(resumeCameraRotation,cam.rotation,eased);
+            if(t>=1f){menuResumeAt=-1f;resumeModelValid=false;}
+        }
     }
 
     private Vector3 FitCorrection(out bool fitted)
