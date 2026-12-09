@@ -247,6 +247,28 @@ public partial class Launcher : MonoBehaviour
         if(canvas!=null) canvas.gameObject.SetActive(false);
     }
 
+    internal static bool CanRestoreAfterParty =>
+        Instance!=null && Instance.tabMain!=null && MenuScenery.LobbyStageReady &&
+        Instance.tabMain.GetComponentInParent<Canvas>(true)!=null;
+
+    internal static bool RestoreAfterParty()
+    {
+        var menu=Instance;
+        if(!CanRestoreAfterParty) return false;
+        var canvas=menu.tabMain.GetComponentInParent<Canvas>(true);
+        menu.starting=false;
+        menu.HidePartyConnection();
+        canvas.gameObject.SetActive(true);
+        menu.enabled=true;
+        GameSettings.HatChanged-=menu.DressMenuModel;
+        GameSettings.HatChanged+=menu.DressMenuModel;
+        GameSettings.FaceChanged-=menu.DressMenuFace;
+        GameSettings.FaceChanged+=menu.DressMenuFace;
+        menu.TabOpenMain();
+        LoadingScreen.Hide();
+        return true;
+    }
+
     private void OnDestroy()
     {
         HidePartyConnection();
