@@ -602,14 +602,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (remeasure || !slot.fitValid) Measure(slot);
             UpdatePad(slot, slot.color * .8f, slot.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border);
         }
-        launchCount=state.countdown;
-        if (state.countdown >= 0)
-        {
-            float start=Time.unscaledTime-(3-Mathf.Clamp(state.countdown,0,3));
-            if (deploymentAt<0) deploymentAt=start;
-            else deploymentAt=Mathf.Min(deploymentAt,start);
-        }
-        else {deploymentAt = -1;launchSoundPlayed=false;foreach(var slot in slots) SetLaunchEffects(slot,0f,0f);}
+        SyncLaunchClock(state);
         if (launchCaption!=null)
         {
             launchCaption.gameObject.SetActive(launchCount>=0);
@@ -620,8 +613,26 @@ public sealed class LobbyShowcase : MonoBehaviour
         visualDirty = true;
     }
 
+    private void SyncLaunchClock(LobbyRoom.Roster state)
+    {
+        launchCount=state.countdown;
+        if(state.countdown>=0)
+        {
+            float elapsed=LobbyPresentationRules.CountdownElapsed(state.countdown,state.countdownRemainingMs);
+            float start=Time.unscaledTime-elapsed;
+            deploymentAt=deploymentAt<0?start:Mathf.Min(deploymentAt,start);
+        }
+        else if(deploymentAt>=0f)
+        {
+            deploymentAt=-1;launchSoundPlayed=false;
+            foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
+            visualDirty=true;
+        }
+    }
+
     public void RefreshAim(LobbyRoom.Roster state)
     {
+        SyncLaunchClock(state);
         foreach (Slot slot in slots)
         {
             if(slot==null || slot.actor<0) continue;
@@ -856,7 +867,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     }
 
     private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
-        room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !GameInput.Blocked;
+        room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !LobbyRoomUI.Typing && !GameInput.Blocked;
 
     private void Update()
     {
