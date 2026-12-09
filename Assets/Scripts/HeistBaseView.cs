@@ -3,6 +3,8 @@ using UnityEngine;
 // Persistent local capture-zone visuals. A base remains visible even when its cap is stolen.
 public sealed class HeistBaseView : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private LineRenderer outer, inner, pulseRing;
     private readonly LineRenderer[] segments = new LineRenderer[12];
     private SpriteRenderer emblem;
