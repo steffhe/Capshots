@@ -222,7 +222,11 @@ public partial class Player
             // Capture after the killing tick so a trade includes the victim’s return shot.
             death.replay?.CaptureShots(death.attackerHistory, ReplayHistory, DeathTick);
             // Other drones the killer hit or killed just before, then this one for later replays
-            if (death.replay != null) manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
+            if (death.replay != null)
+            {
+                manager.AddReplayExtras(death.replay, death.attackerHistory, DeathTick);
+                manager.CaptureReplayPickups(death.replay, DeathTick, droppedCap > 0 ? droppedCap : goldenVictim ? -100 : int.MinValue);
+            }
             manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
