@@ -648,7 +648,7 @@ public partial class Launcher
         }
 
         // Back to the front page from the room list, the create tab or co-op: Esc, or a controller's B
-        if (screen >= 3 && !OptionPicker.Showing && !MenuDialog.IsOpen)
+        if (screen >= 3 && !starting && !OptionPicker.Showing && !MenuDialog.IsOpen && MenuNavigation.Modal==null)
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
             bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame && !AnyFieldFocused();
