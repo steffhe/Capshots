@@ -42,8 +42,10 @@ public static class LobbyRules
         people > 0 && registered == people && (forced || ready == people);
     // The home scene is also the dedicated party scene, but only a connected dedicated
     // ready-up party (or its still-present, deploying lobby) owns the social UI.
-    public static bool IsMenuParty(bool menuScene,bool connected,int flags,bool ownsCurrentLobby) =>
-        menuScene && (ownsCurrentLobby || (connected && IsDedicated(flags) && NeedsReadyUp(flags)));
+    public static bool IsMenuParty(bool menuScene, bool connected, int flags, bool ownsCurrentLobby, bool hostReturnPending = false) =>
+        menuScene && (ownsCurrentLobby || (connected && (hostReturnPending || (IsDedicated(flags) && NeedsReadyUp(flags)))));
+    public static bool LobbyEntryExpired(bool waiting, bool ownsLobby, float since, float now, float timeout) =>
+        waiting && !ownsLobby && RegistrationExpired(since, now, timeout);
     public static bool MayAdoptMenuScene(bool menuScene,bool online,bool ownsCurrentLobby) =>
         menuScene && online && !ownsCurrentLobby;
     public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;
