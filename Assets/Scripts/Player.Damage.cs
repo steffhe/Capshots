@@ -121,6 +121,8 @@ public partial class Player
         // happens: a trade, whichever of the two the host simulated first
         Dead = true;
         DeathTick = Runner.Tick.Raw;
+        if (manager != null && attacker != Owner && shotOrigin.HasValue && !damageSource.HasValue)
+            manager.RecordAwardRange(attacker, Vector3.Distance(shotOrigin.Value, transform.position + hitOffset));
 
         // Thrown along the killing bullet's path, from the spot it hit. Without a bullet: away from the
         // killer, or backwards for a fall or a suicide.
