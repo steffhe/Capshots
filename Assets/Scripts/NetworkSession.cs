@@ -56,6 +56,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static void ClearPartyReturn() { returnRunner = null; returnSetup = null; returnGeneration = -1; }
     public static bool EndingParty => endingParty;
     public static void EndParty() { endingParty = true; Leave(); }
+    public static bool LeavingOrMigrating => instance != null && (instance.leaving || instance.migrating);
     private static void ClearPartyLocal()
     {
         preferenceRunner = null;
@@ -600,7 +601,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSceneLoadStart(NetworkRunner runner)
     {
         if (runner != this.runner || migrating) return;
-        if (!LobbyRoom.IsScene) ClearLobbyTeams();
+        // Team handoffs are staged for either lobby deployment or immediate rotation and
+        // consumed by Manager.AddPlayer. Do not clear them before the destination spawns.
         if (LobbyRoom.IsScene)
         {
             LoadingScreen.Show("DEPLOYING SQUAD");
@@ -641,6 +643,13 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         int previousPreference = LobbyPreference(oldRunner);
         LobbyMatchSetup previousSetup = LobbyMatchSetup.Read(MatchProperties(oldRunner));
         int previousFlags = LobbyFlags(oldRunner);
+        int previousGeneration = LobbyRules.Generation(previousFlags);
+        if (finishedParty && TryPartyReturn(oldRunner, out LobbyMatchSetup pendingSetup, out int pendingGeneration))
+        {
+            previousSetup = pendingSetup;
+            previousGeneration = pendingGeneration;
+        }
+        else if (finishedParty) previousGeneration = LobbyRules.Generation(LobbyRules.NextLobby(previousFlags));
         if (!inStandaloneLobby && !finishedParty) manager.SaveForHostMigration();
         else
         {
@@ -665,7 +674,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         NetworkRunner newRunner = CreateRunner();
         RememberLobbyPreference(newRunner, previousPreference);
         if (finishedParty)
-            RememberPartyReturn(newRunner, previousSetup, LobbyRules.Generation(LobbyRules.NextLobby(previousFlags)));
+            RememberPartyReturn(newRunner, previousSetup, previousGeneration);
         StartGameArgs args = new StartGameArgs
         {
             // The game mode and session come with the token

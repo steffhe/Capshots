@@ -94,6 +94,7 @@ public sealed class LobbyRoom : MonoBehaviour
         NetworkSession.RememberRoom(source);
         roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
         Manager.NextMapName = null;
+        NetworkSession.ClearLobbyTeams();
         generation = LobbyRules.Generation(NetworkSession.LobbyFlags(source));
         roster.settings = LobbyMatchSetup.Read(NetworkSession.MatchProperties(source));
         // RPC transition data is a local bridge while the Photon room properties catch up.
@@ -118,13 +119,9 @@ public sealed class LobbyRoom : MonoBehaviour
                 foreach (var p in properties) copy[p.Key] = p.Value;
                 int flags = LobbyRules.EnterDedicated(NetworkSession.LobbyFlags(runner));
                 copy["lobby"] = (flags & 7) | (generation << 3);
-                // Returned settings were already written by the old Manager. A migration after
-                // results may need to publish them again, but don't expand the room schema.
-                if (hostSetup != null && !hostSetup.Matches(properties))
-                {
-                    hostSetup.Write(copy);
-                    if (copy.Count > 10) { copy.Remove("killcount"); if (!hostSetup.timed) copy["killcount"] = hostSetup.limit; }
-                }
+                // Return changes only the map and generation; retain the original property schema.
+                // The prior Manager already applied match rules, including the inactive limit.
+                if (hostSetup != null && !hostSetup.coop) copy["map"] = hostSetup.map;
                 copy[NetworkSession.BrowserHostProperty] = NetworkSession.BrowserHostValue;
                 NetworkSession.UpdateMatchProperties(runner, copy);
             }
@@ -282,7 +279,8 @@ public sealed class LobbyRoom : MonoBehaviour
             members.Add(player, member);
             CancelCountdown();
         }
-        if (!member.registered && LobbySetupRules.ValidTeam(request.teamPreference)) member.teamPreference = request.teamPreference;
+        if (!member.registered && LobbySetupRules.ValidTeam(request.teamPreference))
+            member.teamPreference = request.teamPreference;
         string name = TextRules.CleanName(request.name);
         member.name = string.IsNullOrEmpty(name) ? "PLAYER" : name;
         member.level = Mathf.Clamp(request.level, 0, 100000);
@@ -586,7 +584,8 @@ public sealed class LobbyRoom : MonoBehaviour
         if (channel != Channel || serial <= 0 || data.Length == 0) return;
         // A joining client may see the old room properties until Photon updates them. Only
         // accept a new generation advertised by the actual room, never by a client request.
-        if (!IsHost && reserved != generation && reserved == LobbyRules.Generation(NetworkSession.LobbyFlags(runner)))
+        if (!IsHost && kind == Snapshot && reserved != generation &&
+            reserved == LobbyRules.Generation(NetworkSession.LobbyFlags(runner)))
         {
             generation = reserved;
             roster.revision = 0;

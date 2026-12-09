@@ -200,7 +200,12 @@ public partial class Manager
         if (current == null) return;
         var setup = LobbyMatchSetup.Read(current);
         int voted = -1;
-        if (!IsCoop && VotingAvailable) voted = VoteMaps[WinningVote()] - 1;
+        if (!IsCoop && VotingAvailable)
+        {
+            // In a dedicated room, no votes means keep the current map rather than pick at random.
+            for (int i = 0; i < VoteOptions; i++)
+                if (VoteCounts[i] > 0) { voted = VoteMaps[WinningVote()] - 1; break; }
+        }
         setup.map = LobbyRules.ReturnMap(setup.map, voted, rematch);
         if (setup.SceneIndex <= NetworkSession.MenuScene)
             setup = LobbyMatchSetup.Read(current);
@@ -221,6 +226,17 @@ public partial class Manager
         properties["lobby"] = flags;
         transitioningParty = true;
         closingResults = true;
+        // Preserve team assignments for immediate rematches; the next hangar instead gathers
+        // everyone’s acknowledged preferences anew and balances them before deployment.
+        NetworkSession.ClearLobbyTeams();
+        if (direct && IsTeamMode)
+        {
+            var teams = new Dictionary<int, byte>();
+            foreach (PlayerRef player in Runner.ActivePlayers)
+                if (player.IsRealPlayer && Runner.IsPlayerCommitted(player) && Stats.TryGet(player, out PlayerStats stats))
+                    teams[player.PlayerId] = stats.Team;
+            NetworkSession.StageLobbyTeams(Runner, teams);
+        }
         CloseResultEndDialog();
         CloseVoteControls();
         RPC_PartyTransition(direct, setup.map, LobbyRules.Generation(flags), setup.MapName);
@@ -238,10 +254,11 @@ public partial class Manager
         while (Runner != null && Runner.IsRunning && Time.realtimeSinceStartup < until &&
             (NetworkSession.LobbyFlags(Runner) != flags || !setup.Matches(NetworkSession.MatchProperties(Runner))))
             yield return null;
-        if (Runner == null || !Runner.IsRunning) yield break;
+        if (Runner == null || !Runner.IsRunning || NetworkSession.LeavingOrMigrating) yield break;
         if (NetworkSession.LobbyFlags(Runner) != flags || !setup.Matches(NetworkSession.MatchProperties(Runner)))
         {
             Debug.LogWarning("Party map settings did not synchronize; returning to the hangar with the current room settings.");
+            NetworkSession.ClearLobbyTeams();
             scene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
             setup = LobbyMatchSetup.Read(NetworkSession.MatchProperties(Runner));
             flags = LobbyRules.NextLobby(NetworkSession.LobbyFlags(Runner));
@@ -257,14 +274,14 @@ public partial class Manager
         }
         if (scene <= NetworkSession.MenuScene || scene >= SceneManager.sceneCountInBuildSettings)
         {
-            NetworkSession.Leave();
+            RPC_EndParty();
             yield break;
         }
         try { Runner.LoadScene(SceneRef.FromIndex(scene), LoadSceneMode.Single); }
         catch (System.Exception error)
         {
             Debug.LogException(error);
-            NetworkSession.Leave();
+            RPC_EndParty();
         }
     }
 
@@ -282,7 +299,11 @@ public partial class Manager
             NetworkSession.RememberPartyReturn(Runner, setup, generation);
             NextMapName = null;
         }
-        else NextMapName = mapName;
+        else
+        {
+            NetworkSession.ClearPartyReturn();
+            NextMapName = mapName;
+        }
         LoadingScreen.Show(direct ? "DEPLOYING SQUAD" : "RETURNING TO SQUAD HANGAR", mapName, LoadingScreen.ModeName((int)mode));
     }
 

@@ -141,6 +141,8 @@ public partial class Manager
                 partyReturnButton.GetComponentInChildren<Text>().color = UITheme.AccentInk;
                 partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => ConfirmPartyAction(true, IsCoop));
                 UITheme.Row(countdown.rectTransform, 4f, 42f, 0f, .46f);
+                countdown.rectTransform.offsetMin = new Vector2(20f, countdown.rectTransform.offsetMin.y);
+                countdown.rectTransform.offsetMax = new Vector2(-20f, countdown.rectTransform.offsetMax.y);
                 UITheme.Row(track.rectTransform, 50f, 6f, .018f, .46f);
                 RefreshPartyResultActions();
             }
@@ -369,12 +371,12 @@ public partial class Manager
             {
                 if (footer.Find("Countdown") is RectTransform label)
                 {
-                    UITheme.Row(label,4f,42f,0f,compact ? .36f : .49f);
+                    UITheme.Row(label,4f,42f,0f,compact ? .36f : DedicatedParty && HasStateAuthority ? .46f : .49f);
                     label.offsetMin += new Vector2(20f,0f);
                     label.offsetMax -= new Vector2(20f,0f);
                 }
                 if (footer.Find("Countdown Track") is RectTransform track)
-                    UITheme.Row(track,50f,6f,.018f,compact ? .36f : .49f);
+                    UITheme.Row(track,50f,6f,.018f,compact ? .36f : DedicatedParty && HasStateAuthority ? .46f : .49f);
                 if (DedicatedParty && HasStateAuthority)
                 {
                     float buttonWidth = compact ? 176f : 238f;
