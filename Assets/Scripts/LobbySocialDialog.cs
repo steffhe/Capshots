@@ -10,8 +10,8 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private MenuDialog dialog;
     private InputField input;
     private Text feedback;
-    private const int PageSize = 6;
-    private readonly Text[] lines = new Text[PageSize];
+    private int PageSize => lines.Length;
+    private Text[] lines = new Text[6];
     private readonly System.Collections.Generic.List<LobbyRoom.SocialLine> visible = new System.Collections.Generic.List<LobbyRoom.SocialLine>(LobbySocialRules.LocalChatLimit);
     private bool activity;
     private int page;
@@ -26,9 +26,11 @@ public sealed class LobbySocialDialog : MonoBehaviour
     public static void OpenChat(LobbyRoom room)
     {
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
-        var modal = MenuDialog.Open("Squad comms", "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, 720);
+        bool compact = Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
+        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
+        if (compact) panel.lines = new Text[3];
         panel.BuildChat();
     }
 
@@ -39,11 +41,11 @@ public sealed class LobbySocialDialog : MonoBehaviour
         messagesTab = UITheme.NewButton(tabs, "CHAT", UITheme.ButtonStyle.Primary, () => SelectHistory(false), 20, 44);
         activityTab = UITheme.NewButton(tabs, "SQUAD ACTIVITY", UITheme.ButtonStyle.Secondary, () => SelectHistory(true), 20, 44);
         var log = UITheme.NewImage("Recent messages", dialog.Content, UITheme.Field, UITheme.ControlRadius);
-        UITheme.Size(log, 326);
+        UITheme.Size(log, lines.Length * 52 + 14);
         UITheme.Stack(log.gameObject, 2, new RectOffset(12, 12, 6, 6));
         for (int i = 0; i < lines.Length; i++)
         {
-            lines[i] = UITheme.NewLabel(log.transform, "", 17, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
+            lines[i] = UITheme.NewLabel(log.transform, "", 20, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
             lines[i].supportRichText = false;
             lines[i].horizontalOverflow = HorizontalWrapMode.Wrap;
             lines[i].verticalOverflow = VerticalWrapMode.Truncate;
