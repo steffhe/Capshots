@@ -135,6 +135,18 @@ public class LobbyRulesTests
     }
 
     [Test]
+    public void PerspectiveAllowanceAccountsForCloserDronesAndOffCenterStage()
+    {
+        float centered = LobbyPresentationRules.PerspectiveDepthAllowance(-1f, 1f, .5f, .5f, .6f, .6f);
+        float offset = LobbyPresentationRules.PerspectiveDepthAllowance(-1f, 1f, .75f, .5f, .45f, .6f);
+        Assert.GreaterOrEqual(centered, 1.2f);
+        Assert.Greater(offset, centered);
+        Assert.AreEqual(0f, LobbyShowcaseRules.FormationDepth(0, 1, true));
+        Assert.Less(LobbyShowcaseRules.FormationDepth(1, 4, true), LobbyShowcaseRules.FormationDepth(0, 4, false));
+        Assert.Greater(LobbyShowcaseRules.FormationDepth(3, 4, false), LobbyShowcaseRules.FormationDepth(2, 4, false));
+    }
+
+    [Test]
     public void HostReturnIntentAllowsRecoveryBeforeReadyFlagSettles()
     {
         int playing = LobbyRules.AfterVote(LobbyRules.EnterDedicated(0));
