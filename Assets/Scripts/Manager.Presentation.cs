@@ -412,15 +412,25 @@ public partial class Manager
         string openingTitle = title == "VICTORY" || title == "TIED FOR 1ST" || winningTitle == null ? title : winningTitle;
         string openingSubtitle = winningTitle != null && openingTitle == title ? winningTitle + "  ·  " + subtitle : subtitle;
         bool coopVictory = IsCoop && OutbreakPhase == CoopPhase.Victory;
-        RectTransform announcement = IsCoop
-            ? BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
+        RectTransform announcement;
+        CanvasGroup introduction;
+        if (IsCoop)
+        {
+            announcement = BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
                 title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
-                tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted)
-            : BuildMatchComplete(openingSubtitle, title: openingTitle, tint: titleColor);
-        CanvasGroup introduction = announcement.gameObject.AddComponent<CanvasGroup>();
+                tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted);
+            introduction = announcement.gameObject.AddComponent<CanvasGroup>();
+        }
+        else
+        {
+            announcement = BuildBanner(kicker, openingTitle, openingTitle == title ? titleColor : UITheme.Reward,
+                openingSubtitle, out introduction, out _, out _);
+            endVolume = CreateEndVolume();
+            endVolume.weight = .65f;
+        }
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
-        StartCoroutine(FadeGroup(introduction, 0.25f));
+        StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f,BannerRevealTime)));
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
@@ -433,6 +443,7 @@ public partial class Manager
             yield return PlayEvacuationShot(hold);
         else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
         Destroy(announcement.gameObject);
+        if (endVolume != null) endVolume.weight = 0f;
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength);
@@ -657,22 +668,22 @@ public partial class Manager
         else if (myKills == top.kills && leaders > 1)
         {
             title = "TIED FOR 1ST"; color = win;
-            subtitle = $"SHARING THE TOP WITH {myKills} {ScoreWord}";
+            subtitle = $"SHARING THE TOP WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else if (myKills == top.kills)
         {
             title = "VICTORY"; color = win;
-            subtitle = $"TOP OF THE BOARD WITH {myKills} {ScoreWord}";
+            subtitle = $"TOP OF THE BOARD WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else if (leaders > 1)
         {
             title = "TIE AT THE TOP"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {ScoreWord}";
+            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
         else
         {
             title = TextRules.Escape(top.profile.username.ToUpperInvariant()) + " WINS"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {ScoreWord}";
+            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
         }
     }
 
