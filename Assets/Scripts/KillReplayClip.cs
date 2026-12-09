@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Short host-side pose history. The killer and victim are reconstructed for playback, plus up to
-// MaxExtras other drones the killer hit or killed in the window (AddExtra), shown as bodies that pop when they die.
+// nearby combatants with their own recorded movement and weapon actions.
 internal sealed class KillReplayClip
 {
     public const int FrameCount = 11;
@@ -48,27 +48,59 @@ internal sealed class KillReplayClip
         => Frames[TimelineOffset + 1] = new Vector3(start, end, fuse);
     internal Vector3 StickInterval => Frames[TimelineOffset + 1];
     // Each trigger adds its eye, authoritative muzzle and angles/key, once for all its pellets.
-    // Other drones, appended after the trigger poses; their count is in the timeline's spare slot. Each:
-    // (actor, death tick in the clip or -1, headshot), the death push, the position at each frame, the
-    // yaws three to a slot, then (first tick in the clip, gun form). A multiple of 3, like trigger poses.
-    public const int MaxExtras = 2, HighlightMaxExtras = 4;
-    public const int ExtraLength = 2 + FrameCount + (FrameCount + 2) / 3 + 1;
-    public const int HighlightExtraLength = 2 + HighlightFrameCount + (HighlightFrameCount + 2) / 3 + 1;
-    public const int MaxFrameData = DataLength + 3 * MaxShots + MaxExtras * ExtraLength;
-    public const int HighlightMaxFrameData = HighlightDataLength + 3 * HighlightMaxShots + HighlightMaxExtras * HighlightExtraLength;
+    // Extra shots follow the main trigger stream, then fixed-size actor tracks containing death,
+    // pose, weapon state and shot count. Both blocks are multiples of three vectors.
+    public const int MaxExtras = 4, HighlightMaxExtras = 8;
+    public const int ExtraLength = 3 + FrameCount * 3;
+    public const int HighlightExtraLength = 3 + HighlightFrameCount * 3;
+    private const int MaxExtraShots = 48, HighlightMaxExtraShots = 144;
+    public const int MaxFrameData = DataLength + 3 * MaxShots + MaxExtras * ExtraLength + 3 * MaxExtraShots;
+    public const int HighlightMaxFrameData = HighlightDataLength + 3 * HighlightMaxShots + HighlightMaxExtras * HighlightExtraLength + 3 * HighlightMaxExtraShots;
     private int ExtraSize => Extended ? HighlightExtraLength : ExtraLength;
     private int ExtraLimit => Extended ? HighlightMaxExtras : MaxExtras;
     internal int ExtraCount => Mathf.Clamp((int)Frames[TimelineOffset].z, 0, Mathf.Min(ExtraLimit, (Frames.Length - BaseLength) / ExtraSize));
     // Where the trigger poses end and the extras begin
-    internal int TriggerEnd => Frames.Length - ExtraCount * ExtraSize;
-    private int ExtraOffset(int extra) => TriggerEnd + extra * ExtraSize;
+    private int TracksStart => Frames.Length - ExtraCount * ExtraSize;
+    private int ExtraOffset(int extra) => TracksStart + extra * ExtraSize;
+    internal int ExtraShotCount(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].z;
+    private int TotalExtraShots
+    {
+        get
+        {
+            int count = 0;
+            for (int e = 0; e < ExtraCount; e++) count += ExtraShotCount(e);
+            return count;
+        }
+    }
+    internal int TriggerEnd => TracksStart - TotalExtraShots * 3;
+    private int ExtraShotOffset(int extra, int shot)
+    {
+        int offset = TriggerEnd;
+        for (int e = 0; e < extra; e++) offset += ExtraShotCount(e) * 3;
+        return offset + shot * 3;
+    }
+    internal Vector4 ExtraShot(int extra, int shot)
+    {
+        int offset = ExtraShotOffset(extra, shot);
+        Vector3 end = Frames[offset];
+        return new Vector4(end.x, end.y, end.z, Frames[offset + 2].x);
+    }
+    internal Vector3 ExtraMuzzle(int extra, int shot) => Frames[ExtraShotOffset(extra, shot) + 1];
+    internal bool ExtraHasMuzzle(int extra, int shot) => Frames[ExtraShotOffset(extra, shot) + 2].y != 0f;
     internal int ExtraActor(int extra) => (int)Frames[ExtraOffset(extra)].x;
     internal int ExtraDeathTick(int extra) => (int)Frames[ExtraOffset(extra)].y;
     internal bool ExtraHeadshot(int extra) => ((int)Frames[ExtraOffset(extra)].z & 1) != 0;
     internal bool ExtraGoldenCap(int extra) => ((int)Frames[ExtraOffset(extra)].z & 2) != 0;
     internal Vector3 ExtraPush(int extra) => Frames[ExtraOffset(extra) + 1];
     internal Vector3 ExtraPosition(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + frame];
-    internal float ExtraYaw(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + Samples + frame / 3][frame % 3];
+    private Vector3 ExtraAngles(int extra, int frame) => Frames[ExtraOffset(extra) + 2 + Samples + frame];
+    internal float ExtraYaw(int extra, int frame) => ExtraAngles(extra, frame).x;
+    internal float ExtraPitch(int extra, int frame) => ExtraAngles(extra, frame).y;
+    internal int ExtraFormAt(int extra, int frame) => ((int)ExtraAngles(extra, frame).z & 15) - 1;
+    internal bool ExtraCrouched(int extra, int frame) => ((int)ExtraAngles(extra, frame).z & 16) != 0;
+    internal bool ExtraSliding(int extra, int frame) => ((int)ExtraAngles(extra, frame).z & 32) != 0;
+    internal int ExtraAnimation(int extra, int frame) => (int)Frames[ExtraOffset(extra) + 2 + Samples * 2 + frame].x;
+    internal int ExtraActions(int extra, int frame) => (int)Frames[ExtraOffset(extra) + 2 + Samples * 2 + frame].y;
     internal int ExtraStart(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].x;
     internal int ExtraGunForm(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].y;
 
@@ -86,13 +118,32 @@ internal sealed class KillReplayClip
         {
             Pose pose = history.At(windowStart + i * SampleTicks, now);
             data[2 + i] = pose.Position;
-            data[2 + Samples + i / 3][i % 3] = pose.Yaw;
+            data[2 + Samples + i] = new Vector3(pose.Yaw, pose.Pitch,
+                (pose.GunForm + 1) | (pose.Crouched ? 16 : 0) | (pose.Sliding ? 32 : 0));
+            data[2 + Samples * 2 + i] = new Vector3(pose.Animation, history.ActionsAt(windowStart + i * SampleTicks), 0f);
         }
         int form = history.At(deathTick >= 0 ? deathTick : killTick, now).GunForm;
-        data[ExtraSize - 1] = new Vector3(Mathf.Clamp(history.FirstTick(killTick) - windowStart, 0, Ticks), form, 0f);
-        var frames = new Vector3[Frames.Length + ExtraSize];
-        Frames.CopyTo(frames, 0);
-        data.CopyTo(frames, Frames.Length);
+        var shots = new List<Vector4>();
+        history.CopyShots(shots, killTick, false, Ticks);
+        int shotBudget = Mathf.Max(0, (Extended ? HighlightMaxExtraShots : MaxExtraShots) - TotalExtraShots);
+        int excess = shots.Count - shotBudget;
+        if (excess > 0) shots.RemoveAll(shot => ExtraPellet(shot) && excess-- > 0);
+        if (shots.Count > shotBudget) shots.RemoveRange(0, shots.Count - shotBudget);
+        data[ExtraSize - 1] = new Vector3(Mathf.Clamp(history.FirstTick(killTick) - windowStart, 0, Ticks), form, shots.Count);
+        int tracksStart = TracksStart;
+        var frames = new Vector3[Frames.Length + ExtraSize + shots.Count * 3];
+        System.Array.Copy(Frames, frames, tracksStart);
+        for (int i = 0; i < shots.Count; i++)
+        {
+            Vector4 shot = shots[i];
+            int offset = tracksStart + i * 3;
+            frames[offset] = new Vector3(shot.x, shot.y, shot.z);
+            bool hasMuzzle = history.TryMuzzle(windowStart + ShotTick(shot), out Vector3 muzzle);
+            frames[offset + 1] = muzzle;
+            frames[offset + 2] = new Vector3(shot.w, hasMuzzle ? 1f : 0f, 0f);
+        }
+        System.Array.Copy(Frames, tracksStart, frames, tracksStart + shots.Count * 3, Frames.Length - tracksStart);
+        data.CopyTo(frames, frames.Length - ExtraSize);
         frames[TimelineOffset].z = count + 1;
         Frames = frames;
         return true;
@@ -283,6 +334,14 @@ internal sealed class KillReplayClip
         {
             while (triggers.Count > 0 && tick - triggers.Peek().Tick > HighlightWindowTicks) triggers.Dequeue();
             triggers.Enqueue(new FirePose { Tick = tick, AimedShot = aiming, Eye = eye, Muzzle = muzzle, Angles = new Vector3(pitch, yaw, 0f) });
+        }
+
+        internal bool TryMuzzle(int tick, out Vector3 muzzle)
+        {
+            foreach (FirePose pose in triggers)
+                if (pose.Tick == tick) { muzzle = pose.Muzzle; return true; }
+            muzzle = Vector3.zero;
+            return false;
         }
 
         public void CopyTriggers(KillReplayClip clip, List<Vector3> frames, int killTick, bool victim)
@@ -499,7 +558,8 @@ internal sealed class KillReplayClip
             angles.z = key - cut * 2;
             frames.Add(Frames[i]); frames.Add(Frames[i + 1]); frames.Add(angles);
         }
-        int extras = 0;
+        int extras = 0, extraShots = 0;
+        var tracks = new List<Vector3>();
         for (int e = 0; e < ExtraCount && extras < MaxExtras; e++)
         {
             int death = ExtraDeathTick(e);
@@ -511,12 +571,28 @@ internal sealed class KillReplayClip
             for (int i = 0; i < FrameCount; i++)
             {
                 data[2 + i] = ExtraPosition(e, i + frameCut);
-                data[2 + FrameCount + i / 3][i % 3] = ExtraYaw(e, i + frameCut);
+                data[2 + FrameCount + i] = ExtraAngles(e, i + frameCut);
+                data[2 + FrameCount * 2 + i] = Frames[ExtraOffset(e) + 2 + Samples * 2 + i + frameCut];
             }
-            data[ExtraLength - 1] = new Vector3(Mathf.Max(0, ExtraStart(e) - cut), ExtraGunForm(e), 0f);
-            frames.AddRange(data);
+            int count = 0;
+            for (int i = 0; i < ExtraShotCount(e) && extraShots < MaxExtraShots; i++)
+            {
+                Vector4 shot = ExtraShot(e, i);
+                if (ShotTick(shot) < cut) continue;
+                int offset = ExtraShotOffset(e, i);
+                Vector3 info = Frames[offset + 2];
+                info.x -= cut * 2;
+                frames.Add(Frames[offset]);
+                frames.Add(Frames[offset + 1]);
+                frames.Add(info);
+                count++;
+                extraShots++;
+            }
+            data[ExtraLength - 1] = new Vector3(Mathf.Max(0, ExtraStart(e) - cut), ExtraGunForm(e), count);
+            tracks.AddRange(data);
             extras++;
         }
+        frames.AddRange(tracks);
         Vector3 timeline = frames[shortClip.TimelineOffset];
         timeline.z = extras;
         frames[shortClip.TimelineOffset] = timeline;
