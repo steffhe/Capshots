@@ -39,6 +39,12 @@ public class PlasmaGrenade : MonoBehaviour
     private Vector3[] tailPositions;
     private AudioSource hum;
     private MaterialPropertyBlock block;
+    private bool livePooled;
+    private static readonly System.Collections.Generic.Stack<PlasmaGrenade> idleGrenades = new();
+    private static int poolMisses, poolHits;
+    internal static int PoolMisses => poolMisses;
+    internal static int PoolHits => poolHits;
+    private static int IdleLimit => Application.isMobilePlatform ? 3 : 6;
 
     // Scenery a grenade bounces off: what shots hit, minus players and their hitboxes, plus glass.
     // Weapon sets it from its canBeShot when it wakes.
@@ -84,17 +90,77 @@ public class PlasmaGrenade : MonoBehaviour
 
     public static PlasmaGrenade Create(long key, int actor, Vector3 origin, Vector3 velocity, float stepTime, float fuse)
     {
-        GameObject root = new GameObject("Plasma Grenade");
-        root.transform.position = origin;
-        PlasmaGrenade grenade = root.AddComponent<PlasmaGrenade>();
+        PlasmaGrenade grenade = null;
+        while (idleGrenades.Count > 0 && grenade == null) grenade = idleGrenades.Pop();
+        if (grenade == null) { poolMisses++; grenade = NewLiveVisual(); }
+        else poolHits++;
         grenade.Key = key;
         grenade.Actor = actor;
         grenade.position = origin;
         grenade.velocity = velocity;
         grenade.stepTime = Mathf.Max(0.005f, stepTime);
         grenade.fuseLeft = fuse;
-        grenade.Build(GlowColor(actor));
+        grenade.accumulator = grenade.age = grenade.stuckAge = grenade.stuckFuse = 0f;
+        grenade.stuck = grenade.wasStuck = false;
+        grenade.followed = null;
+        grenade.followOffset = Vector3.zero;
+        grenade.transform.SetPositionAndRotation(origin,Quaternion.identity);
+        grenade.visual.localScale = Vector3.one;
+        grenade.visual.localRotation = Quaternion.identity;
+        grenade.chargeRing.localRotation = Quaternion.identity;
+        grenade.color = GlowColor(actor);
+        grenade.Paint(grenade.coreRenderer,grenade.color,grenade.color * CoreGlow);
+        foreach (Renderer segment in grenade.chargeSegments) grenade.Paint(segment,grenade.color,grenade.color * CoreGlow);
+        for (int i = 0; i < TailLength; i++)
+        {
+            grenade.tailPositions[i] = origin;
+            grenade.tail[i].position = origin;
+            grenade.tailRenderers[i].enabled = false;
+            grenade.Paint(grenade.tailRenderers[i],grenade.color,grenade.color * (CoreGlow * .8f * (1f-i/(float)TailLength)));
+        }
+        grenade.glow.color = grenade.color;
+        grenade.glow.range = 4f;
+        grenade.glow.intensity = 2f;
+        grenade.glow.enabled = true;
+        grenade.hum.volume = .05f;
+        grenade.hum.pitch = 1f;
+        grenade.gameObject.SetActive(true);
+        grenade.enabled = true;
+        grenade.hum.Play();
+        GameSfx.PlayAt(PlasmaSounds.Throw,origin,.033f,40f);
         return grenade;
+    }
+
+    private static PlasmaGrenade NewLiveVisual()
+    {
+        var grenade = new GameObject("Plasma Grenade").AddComponent<PlasmaGrenade>();
+        grenade.livePooled = true;
+        grenade.Build(Color.white,true);
+        grenade.gameObject.SetActive(false);
+        return grenade;
+    }
+
+    internal static System.Collections.IEnumerator PrewarmProjectiles()
+    {
+        // Stale references from an unloaded map are discarded before counting capacity.
+        while (idleGrenades.Count > 0 && idleGrenades.Peek() == null) idleGrenades.Pop();
+        int target = Application.isMobilePlatform ? 1 : 3;
+        while (idleGrenades.Count < target)
+        {
+            idleGrenades.Push(NewLiveVisual());
+            yield return null;
+        }
+    }
+
+    internal void Release()
+    {
+        if (!livePooled) { Destroy(gameObject); return; }
+        if (!gameObject.activeSelf) return;
+        hum.Stop();
+        followed = null;
+        gameObject.SetActive(false);
+        if (idleGrenades.Count < IdleLimit) idleGrenades.Push(this);
+        else Destroy(gameObject);
     }
 
     internal static PlasmaGrenade CreateReplay(Vector3 origin, Color color)
@@ -256,7 +322,7 @@ public class PlasmaGrenade : MonoBehaviour
     public void Explode(Vector3 at)
     {
         PlasmaBlast.Spawn(at, color);
-        Destroy(gameObject);
+        Release();
     }
 
     #endregion
@@ -268,7 +334,12 @@ public class PlasmaGrenade : MonoBehaviour
         float dt = Time.deltaTime;
         age += dt;
         fuseLeft -= dt;
-        if (fuseLeft < -OrphanTime) { Destroy(gameObject); return; }
+        if (fuseLeft < -OrphanTime)
+        {
+            if (Manager.Instance != null) Manager.Instance.ForgetGrenadeVisual(Key,this);
+            Release();
+            return;
+        }
 
         if (stuck)
         {
