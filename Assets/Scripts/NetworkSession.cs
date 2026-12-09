@@ -545,7 +545,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner) return;
         bool lobbyConnection = SceneManager.GetActiveScene().buildIndex == MenuScene &&
-            ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene || ExpectsMenuParty(shutdownRunner) || lobbyEntryRunner == shutdownRunner);
+            ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene || (ExpectsMenuParty(shutdownRunner) && menuSceneReadyRunner == shutdownRunner) || lobbyEntryRunner == shutdownRunner);
         CancelPartyTransition();
         menuSceneReadyRunner=null;
         expectedMenuPartyRunner = lobbyEntryRunner = null;
@@ -639,6 +639,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (source != runner) return;
         menuSceneReadyRunner=SceneManager.GetActiveScene().buildIndex==MenuScene?source:null;
         if (menuSceneReadyRunner == null) expectedMenuPartyRunner = lobbyEntryRunner = null;
+        else if (!source.IsSinglePlayer) expectedMenuPartyRunner = source;
         // Adoption is a one-time operation, not a license to reuse a despawned gameplay map.
         var sceneManager=source.GetComponent<NetworkSceneManagerDefault>();
         if(sceneManager!=null) sceneManager.IsSceneTakeOverEnabled=false;
