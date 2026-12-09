@@ -33,6 +33,7 @@ public class PlayerInfo
     public int scrapEarned;
     public int mods;
     public int damageDealt, scrapSpent, doorScrap;
+    public AwardTelemetry awardTelemetry;
 
     public PlayerInfo (ProfileData p, int a, short k, short d)
     {
@@ -83,6 +84,15 @@ public struct PlayerStats : INetworkStruct
     // Transient per-preparation readiness; reset on new waves and host migration.
     public NetworkBool CoopReady;
     public int DamageDealt, ScrapSpent, DoorScrap;
+    public AwardTelemetry AwardTelemetry;
+}
+
+// Host-written counters; no local summary or client-reported award statistics.
+public struct AwardTelemetry : INetworkStruct
+{
+    public int Eliminations, GrenadeKills, BestStreak, BestMultiKill, Paybacks, FirstBlood;
+    public int Shots, Hits, LongestKillDecimeters, Shutdowns, CarrierStops, Returns, LongestHold, Sticks, WeaponMask, Grabs;
+    public int Deficit, DeficitContribution, DeficitTeam;
 }
 
 // The match's game mode. (Not "GameMode", which is Fusion's host/client mode.)
