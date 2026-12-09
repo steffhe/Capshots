@@ -22,6 +22,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         public Transform pad, ring, avatar, body, head, gun;
         public Renderer padInk, ringInk;
+        public Image plateAccent;
         public DroneBody shell;
         public PlayerCap cap;
         public DroneHands hands;
@@ -49,7 +50,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private float composition = 1f, compositionRight = 1f;
     private Vector3 handoffPosition;
     private Quaternion handoffRotation;
-    private float handoffAt = -1f, depthAllowance = .65f;
+    private float handoffAt = -1f, depthAllowance = .65f, fitNearDepth = -.7f, fitFarDepth = .7f;
     private bool handedOff;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
@@ -112,6 +113,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             handoffPosition = view.transform.position; handoffRotation = view.transform.rotation;
             cameraAngle=authoredAngle;avatarAngle=modelAngle;weaponOffset=offset;weaponAngle=gunAngle;weaponScale=gunScale;
             view.cullingMask|=1<<Layer;
+            var station = FindFirstObjectByType<MenuStation>();
+            if (station != null) dish = station.transform.Find("Dish");
+            if (dish != null) dishRest = dish.localRotation;
         }
 
         GameObject prefab = Resources.Load<GameObject>("Player");
@@ -195,6 +199,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             int slotIndex = i;
             Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(slotIndex), 18, 44);
             nameplates[i] = plate;
+            slot.plateAccent = UITheme.NewImage("Callsign status", plate.transform, UITheme.Border, 2);
+            slot.plateAccent.raycastTarget = false;
+            var stripe = slot.plateAccent.rectTransform;
+            stripe.anchorMin = new Vector2(0, .14f); stripe.anchorMax = new Vector2(0, .86f);
+            stripe.pivot = new Vector2(0, .5f); stripe.anchoredPosition = new Vector2(3,0); stripe.sizeDelta = new Vector2(3,0);
             Text tag = plate.GetComponentInChildren<Text>();
             UITheme.SetFont(tag, UITheme.FontRole.Data);
             tag.supportRichText = false;
@@ -351,6 +360,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         if (float.IsInfinity(minX))
         { minX=-1.3f;maxX=1.3f;minY=.15f;maxY=2.45f;minDepth=-.7f;maxDepth=.7f; }
+        fitNearDepth = minDepth; fitFarDepth = maxDepth;
         depthAllowance = LobbyPresentationRules.PerspectiveDepthAllowance(minDepth, maxDepth, region.center.x, region.center.y, region.width, region.height);
         desiredSize=LobbyPresentationRules.FitSize(maxX-minX,maxY-minY,view.aspect,region.width,region.height);
         desiredCenter=new Vector2((minX+maxX)*.5f,(minY+maxY)*.5f);
@@ -374,9 +384,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         float tangent=Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
         float distance=view.orthographic?10f:frameSize/Mathf.Max(.1f,tangent)+depthAllowance;
         float halfHeight=frameSize;
-        float x=frameCenter.x-(region.center.x-.5f)*2f*halfHeight*view.aspect;
+        float x=frameCenter.x-(view.orthographic ? (region.center.x-.5f)*2f*halfHeight*view.aspect :
+            LobbyPresentationRules.PerspectiveCenterOffset(distance,fitNearDepth,fitFarDepth,region.center.x,region.width,tangent*view.aspect));
         if (!GameSettings.ReducedMotion && !previewing && launchCount<0) x+=lastDrift;
-        float y=frameCenter.y-(region.center.y-.5f)*2f*halfHeight;
+        float y=frameCenter.y-(view.orthographic ? (region.center.y-.5f)*2f*halfHeight :
+            LobbyPresentationRules.PerspectiveCenterOffset(distance,fitNearDepth,fitFarDepth,region.center.y,region.height,tangent));
         Vector3 position = rig.TransformPoint(Vector3.right*x+up*y-forward*distance);
         Quaternion rotation = rig.rotation*cameraAngle;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
@@ -492,6 +504,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 nameplates[i].interactable=false;
                 callsigns[i].text = member == null ? "OPEN BAY" : "CONNECTING";
                 callsigns[i].color = UITheme.MutedText;
+                slot.plateAccent.color = UITheme.Border;
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
                 continue;
             }
@@ -501,6 +514,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             nameplates[i].interactable = true;
             callsigns[i].text = (local ? "YOU" : TextRules.Truncate(member.name,18)) + (member.host ? " / HOST" : "") + "\nLV " + member.level + "  /  " + (member.ready ? "READY" : "WAITING");
             callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
+            slot.plateAccent.color = member.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : local && sharedScene ? PlayerCap.LogoColor : PlayerCap.ColorFor(member.actor);
             int hat=previewing&&local&&previewHat>=0?previewHat:member.hat;
             int face=previewing&&local&&previewFace>=0?previewFace:member.face;
@@ -1011,7 +1025,11 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         // Suspension precedes replacement of the runner. Release only our own lease now,
         // not when deferred destruction might race a newly-created lobby.
-        if (sharedScene) MenuScenery.ReleaseLobbyStage(this);
+        if (sharedScene)
+        {
+            if (dish != null) dish.localRotation = dishRest;
+            MenuScenery.ReleaseLobbyStage(this);
+        }
         else if (view != null) view.enabled = false;
         hasStage = false;
     }
