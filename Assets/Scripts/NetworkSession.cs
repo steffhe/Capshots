@@ -193,7 +193,15 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         runner = null;
         if (startingRunner == previous) startingRunner = null;
         if (previous == null) return;
-        try { await previous.Shutdown(); }
+        try
+        {
+            Task shutdown = previous.Shutdown();
+            float warningAt = Time.realtimeSinceStartup + 12f;
+            while (!shutdown.IsCompleted && Time.realtimeSinceStartup < warningAt) await Task.Yield();
+            if (!shutdown.IsCompleted && recoveringMenu)
+                LoadingScreen.SetStatus("NETWORK STILL DISCONNECTING / RESTART IF STUCK");
+            await shutdown;
+        }
         catch
         {
             if (previous != null) runner = previous;
@@ -270,7 +278,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt) return;
             if (result.Ok && session.runner == lobbyRunner && lobbyRunner != null && lobbyRunner.LobbyInfo.IsValid)
                 RememberRegion(lobbyRunner.LobbyInfo.Region);
-            else if (!result.Ok)
+            else
             {
                 Debug.LogWarning($"Couldn't join the session lobby: {result.ShutdownReason} {result.ErrorMessage}");
                 await session.runnerGate.WaitAsync();
@@ -284,7 +292,17 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             Debug.LogException(error);
             if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt)
-                LobbyFailed?.Invoke();
+            {
+                await session.runnerGate.WaitAsync();
+                try
+                {
+                    if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt && session.runner == lobbyRunner)
+                        await session.RetireRunner();
+                }
+                catch (Exception shutdownError) { Debug.LogException(shutdownError); session.RecoverMenu("DISCOVERY FAILED / RETURNING TO MENU"); }
+                finally { session.runnerGate.Release(); }
+                if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt) LobbyFailed?.Invoke();
+            }
         }
         finally
         {
@@ -556,6 +574,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         catch (OperationCanceledException)
         {
             if (pending != null) ObserveAbandonedConnection(pending);
+            if (generation == session.menuRequestGeneration && !session.recoveringMenu)
+                session.RecoverMenu("CONNECTION CANCELLED");
             throw;
         }
         finally
@@ -716,6 +736,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnInput(NetworkRunner runner, NetworkInput networkInput)
     {
+        if (runner != this.runner) return;
         networkInput.Set(input.Take());
     }
 
