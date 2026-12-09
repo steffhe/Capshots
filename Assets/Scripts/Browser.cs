@@ -10,6 +10,8 @@ public static class Browser
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] private static extern int IsBrowserPointerLocked();
     [DllImport("__Internal")] private static extern void ReloadCapshotsPage();
+    [DllImport("__Internal")] private static extern float BrowserDisplayScale();
+    [DllImport("__Internal")] private static extern float BrowserKeyboardOcclusion();
     [DllImport("__Internal")] private static extern string GetBrowserDiagnosticInfo();
     [DllImport("__Internal")] private static extern int GetBrowserRefreshEstimate();
     [DllImport("__Internal")] private static extern int GetBrowserCanvasPreference();
@@ -131,6 +133,32 @@ public static class Browser
 
     // The kind of pointer the player used last: a mouse or trackpad, or a finger or pen
     public const int PointerNone = 0, PointerMouse = 1, PointerTouch = 2;
+
+    // Convert render pixels to CSS pixels (web) or approximate density-independent
+    // units (native touch). The canvas may render at a different resolution.
+    public static float DisplayUnitsPerPixel
+    {
+        get
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return Mathf.Max(.01f, BrowserDisplayScale());
+#else
+            return UITheme.IsPhone && Screen.dpi > 0 ? Mathf.Clamp(160f / Screen.dpi, .2f, 2f) : 1f;
+#endif
+        }
+    }
+
+    public static float KeyboardOcclusion
+    {
+        get
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return Mathf.Clamp01(BrowserKeyboardOcclusion());
+#else
+            return TouchScreenKeyboard.visible && Screen.height > 0 ? Mathf.Clamp01(TouchScreenKeyboard.area.height / Screen.height) : 0f;
+#endif
+        }
+    }
 
     public static void RestartAfterNetworkFailure()
     {
