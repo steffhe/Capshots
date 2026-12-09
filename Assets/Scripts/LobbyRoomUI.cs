@@ -302,7 +302,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         string name = setup.MapName;
         mapLabel.text = name.ToUpperInvariant();
         subtitle.text = setup.coop ? "CAPSHOTS  /  OUTBREAK LOBBY" : "CAPSHOTS  /  MULTIPLAYER LOBBY";
-        title.text = setup.coop ? "OUTBREAK LOBBY" : "LOBBY";
+        title.text = setup.coop ? "OUTBREAK" : "LOBBY";
         rosterHeadingText.color = setup.coop ? UITheme.Warning : UITheme.TextColor;
         inviteHeading.color = setup.coop ? UITheme.Warning : UITheme.AccentText;
         int scene = setup.SceneIndex;
@@ -502,7 +502,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         bool compact = compactLayout;
         if ((portrait || compact) && chatExpanded) SetInlineChat(false);
         // Adapt the logical design budget to the actual safe rect before applying any fit.
-        float h = portrait ? 1020 : compact ? Mathf.Clamp(lastHeight - 28, 650, 720) : 800;
+        float h = portrait ? 1020 : compact ? Mathf.Clamp(lastHeight - 28, 680, 720) : 800;
         columnWidth = compact ? 620f : 550f;
         float w = portrait ? 660 : Mathf.Clamp(h * lastWidth / Mathf.Max(1, lastHeight), 780, 2600);
         shell.sizeDelta = new Vector2(w, h);
@@ -557,7 +557,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             stageFrame.SetSiblingIndex(1);
             UITheme.Stretch(stageFrame);
             stageFrame.gameObject.SetActive(true);
-            float matchHeight = compact ? 244f : 308f;
+            float matchHeight = compact ? 262f : 308f;
             float matchY = compact ? 100f : 126f;
             Box(invitePanel, 0, matchY, left, matchHeight);
             Box(inviteHeading.rectTransform, 18, 5, left - 36, 32);
@@ -572,8 +572,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(settingsLabel.rectTransform, detailX, 78, detailW, 34);
             Box(setupButton.GetComponent<RectTransform>(), detailX, 116, detailW, touchHeight);
             float inviteY = matchHeight - touchHeight - 32;
-            Box(inviteCaption.rectTransform, 18, inviteY, left - 36, 24);
             float codeW = Mathf.Min(152, (left - 36) * .29f);
+            Box(inviteCaption.rectTransform, 18, inviteY, codeW, 24);
             Box(codeLabel.rectTransform, 18, inviteY + 24, codeW, touchHeight);
             float inviteW = (left - codeW - 60f) / 3f;
             float inviteX = codeW + 26;
@@ -628,7 +628,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(playersButton.GetComponent<RectTransform>(),26+bw,18+touchHeight,bw,touchHeight);
             // Hide nonessential activity copy when the safe-area budget is tight.
             float previewY = 24 + 2 * touchHeight;
-            float statusY = footer.rect.height - 132;
+            float statusY = footer.rect.height - 146;
             socialPreview.gameObject.SetActive(statusY - previewY >= 34);
             Box(socialPreview.rectTransform,18,previewY,footerW-36,32);
         }
@@ -666,14 +666,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         float width = footer.rect.width - 36;
         float y = portrait ? 128f : footer.rect.height - 76f;
-        float height = portrait ? 64f : 64f;
+        const float height = 64f;
         bool hostToggle = room.IsHost && !launching;
         float readyWidth = Mathf.Min(174f, width * .40f);
-        float statusY = y - 58f;
+        float statusY = y - 70f;
         Box(status.rectTransform, 18, statusY, hostToggle ? width - readyWidth - 10 : width, 40);
-        Top(progressTrack, 18, y - 10, 18, 5);
+        Top(progressTrack, 18, y - 8, 18, 5);
         Box(readyButton.GetComponent<RectTransform>(), hostToggle ? 18 + width - readyWidth : 18,
-            hostToggle ? statusY - 2 : y, hostToggle ? readyWidth : width, hostToggle ? touchHeight : height);
+            hostToggle ? statusY : y, hostToggle ? readyWidth : width, hostToggle ? Mathf.Min(touchHeight, 60f) : height);
         Box(startButton.GetComponent<RectTransform>(), 18, y, width, height);
     }
 
@@ -914,7 +914,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         bool guestCanUnready = launching && !room.IsHost && !state.forced && room.LocalReady && !state.deploying;
         readyButton.gameObject.SetActive(!launching || guestCanUnready);
         readyButton.interactable = room.Active && localRegistered && (!launching || guestCanUnready) && !state.settingsPending;
-        readyLabel.text = guestCanUnready ? "UNREADY / CANCEL" : room.IsHost ? (room.LocalReady ? "READY / EDIT" : "NOT READY") : room.LocalReady ? "UNREADY" : "READY UP";
+        readyLabel.text = guestCanUnready ? "UNREADY / CANCEL" : room.IsHost ? (room.LocalReady ? "READY" : "READY UP") : room.LocalReady ? "UNREADY" : "READY UP";
         readyLabel.resizeTextForBestFit = true;
         readyLabel.resizeTextMinSize = 14;
         readyLabel.resizeTextMaxSize = 22;
