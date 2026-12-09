@@ -56,6 +56,9 @@ public static class LobbyPresentationRules
         return 3f-Math.Max(0,Math.Min(3000,remainingMs))/1000f;
     }
 
+    // Actor-based order is identical on each client, independent of local slot ordering.
+    public static float LaunchStagger(int actor) => (Math.Max(0,actor)%4)*.06f;
+
     // Slow hover rise, then strong acceleration. Finish before the authoritative
     // three second deadline, allowing a small stagger without delaying scene loads.
     public static float LaunchHeight(float elapsed, float stagger = 0f)
