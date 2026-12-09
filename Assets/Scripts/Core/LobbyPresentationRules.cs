@@ -16,6 +16,15 @@ public static class LobbyPresentationRules
     public static float FitSize(float width, float height, float aspect, float regionWidth, float regionHeight) =>
         Math.Max(1.15f, Math.Max(width / (2f * Math.Max(.1f,aspect) * Math.Max(.1f,regionWidth)), height / (2f * Math.Max(.1f,regionHeight))));
 
+    // A perspective lineup has depth: allow for the nearest geometry and the
+    // off-centre viewport's parallax instead of assuming an orthographic plane.
+    public static float PerspectiveDepthAllowance(float nearDepth, float farDepth, float centerX, float centerY, float width, float height)
+    {
+        float span = Math.Max(0f, farDepth-nearDepth);
+        float parallax = Math.Max(Math.Abs(centerX-.5f)/Math.Max(.1f,width), Math.Abs(centerY-.5f)/Math.Max(.1f,height));
+        return Math.Max(.15f, -nearDepth + span*parallax + .20f);
+    }
+
     // Each label owns one disjoint lane in the usable stage region. Values are normalized.
     public static float NameplateWidth(float regionWidth,int count,float preferredWidth,float gap) =>
         Math.Max(0f,Math.Min(preferredWidth,regionWidth/Math.Max(1,count)-gap));
