@@ -9,6 +9,7 @@ public static class Browser
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] private static extern int IsBrowserPointerLocked();
+    [DllImport("__Internal")] private static extern void ReloadCapshotsPage();
     [DllImport("__Internal")] private static extern string GetBrowserDiagnosticInfo();
     [DllImport("__Internal")] private static extern int GetBrowserRefreshEstimate();
     [DllImport("__Internal")] private static extern int GetBrowserCanvasPreference();
@@ -130,4 +131,15 @@ public static class Browser
 
     // The kind of pointer the player used last: a mouse or trackpad, or a finger or pen
     public const int PointerNone = 0, PointerMouse = 1, PointerTouch = 2;
+
+    public static void RestartAfterNetworkFailure()
+    {
+        PlayerPrefs.Save();
+#if UNITY_WEBGL && !UNITY_EDITOR
+        SetBrowserLeaveWarning(0);
+        ReloadCapshotsPage();
+#else
+        Application.Quit();
+#endif
+    }
 }
