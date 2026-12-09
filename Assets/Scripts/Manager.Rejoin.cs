@@ -59,6 +59,7 @@ public partial class Manager
     // Host only, as a player leaves
     private void RememberDeparted(PlayerRef player)
     {
+        FlushAwardShots(player);
         if (!playerKeys.TryGetValue(player, out int key)) return;
         playerKeys.Remove(player);
         if (State == GameState.Playing && Stats.TryGet(player, out PlayerStats stats))
