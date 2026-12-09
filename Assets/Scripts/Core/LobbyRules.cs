@@ -3,6 +3,26 @@
 // rules are here so the EditMode tests can check them.
 public static class LobbyRules
 {
+    // Menu requests and peer ownership are separate: old completions cannot revive
+    // a cancelled request, and only a settled shutdown permits replacement.
+    public enum ConnectionPhase { Discovery, Connecting, LoadingScene, Presentation, Shutdown }
+    public static float ConnectionTimeout(ConnectionPhase phase)
+    {
+        switch (phase)
+        {
+            case ConnectionPhase.Discovery: return 20f;
+            case ConnectionPhase.Connecting: return 45f;
+            case ConnectionPhase.LoadingScene: return 90f;
+            case ConnectionPhase.Presentation: return 30f;
+            default: return 12f;
+        }
+    }
+    public static bool PhaseExpired(ConnectionPhase phase, float since, float now) =>
+        now >= since && now - since >= ConnectionTimeout(phase);
+    public static bool RequestCurrent(int generation, int current, bool recovering, bool shutdownBlocked) =>
+        generation == current && !recovering && !shutdownBlocked;
+    public static bool MayReplacePeer(bool shutdownSettled, bool shutdownSucceeded) => shutdownSettled && shutdownSucceeded;
+
     // Keep the existing ready-up bit (1); add a persistent discovery policy without
     // consuming another Photon custom property (Outbreak already uses all ten).
     public const int ReadyUp = 1;
