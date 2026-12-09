@@ -493,7 +493,7 @@ public partial class Launcher
         if (map < 0) properties["mapname"] = mapName;
         // Bot squadmates fill places nobody has taken (Manager.UpdateBots)
         if (selectedCoopBots > 0) properties["bots"] = selectedCoopBots;
-        LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "HOSTING OUTBREAK", mapName, title);
+        LoadingScreen.Show(solo ? "STARTING SOLO OUTBREAK" : "CREATING OUTBREAK LOBBY", mapName, title);
         StartGameResult result = solo
             ? await NetworkSession.Practice(properties, scene)
             : await NetworkSession.Host(WaveRules.MaxSurvivors, properties, scene);

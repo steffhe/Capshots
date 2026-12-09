@@ -40,9 +40,10 @@ public sealed class LobbyRoom : MonoBehaviour
     private LobbyRoomUI ui;
     private readonly Dictionary<PlayerRef, Member> members = new Dictionary<PlayerRef, Member>();
     private readonly List<PlayerRef> removed = new List<PlayerRef>();
+    private readonly Dictionary<PlayerRef, int> lastRequests = new Dictionary<PlayerRef, int>();
     private Roster roster = new Roster();
     private bool suspended, deploying, forced, dirty = true;
-    private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat;
+    private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat, nextPublish;
     private int revision, sequence, lastCountdown = -1;
     public bool Owns(NetworkRunner source) => runner == source && !suspended;
     public bool IsHost => runner != null && runner.IsRunning && runner.IsServer && !suspended;
@@ -70,6 +71,7 @@ public sealed class LobbyRoom : MonoBehaviour
     {
         runner = source;
         NetworkSession.RememberRoom(source);
+        roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         if (IsHost)
@@ -118,6 +120,7 @@ public sealed class LobbyRoom : MonoBehaviour
     {
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
+        if (!MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) ToggleReady();
         if (IsHost)
         {
             if (now >= nextPoll)
@@ -139,11 +142,7 @@ public sealed class LobbyRoom : MonoBehaviour
                 else if (Countdown != lastCountdown) dirty = true;
             }
             // Heartbeat also covers a client that received a snapshot before its UI was constructed.
-            if (dirty || now >= nextHeartbeat)
-            {
-                nextHeartbeat = now + 2f;
-                Publish();
-            }
+            if ((dirty && now >= nextPublish) || now >= nextHeartbeat) Publish();
         }
         else if (!LocalRegistered && now >= nextRegister)
         {
@@ -154,13 +153,26 @@ public sealed class LobbyRoom : MonoBehaviour
 
     private int Countdown => countdownUntil < 0f ? -1 : Mathf.Max(1, Mathf.CeilToInt(countdownUntil - Time.realtimeSinceStartup));
 
+    // Cancel immediately on Fusion membership callbacks, not only on the next roster poll.
+    public void MembershipChanged()
+    {
+        if (!IsHost || deploying) return;
+        CancelCountdown();
+        nextPoll = 0f;
+        dirty = true;
+    }
+
     private void PollMembers()
     {
         removed.Clear();
         foreach (var p in members)
             if (!runner.IsPlayerCommitted(p.Key)) removed.Add(p.Key);
         bool changed = removed.Count > 0;
-        foreach (PlayerRef p in removed) members.Remove(p);
+        foreach (PlayerRef p in removed)
+        {
+            members.Remove(p);
+            lastRequests.Remove(p);
+        }
         foreach (PlayerRef p in runner.ActivePlayers)
         {
             if (!p.IsRealPlayer || !runner.IsPlayerCommitted(p) || members.ContainsKey(p) || members.Count >= MaxMembers) continue;
@@ -239,9 +251,9 @@ public sealed class LobbyRoom : MonoBehaviour
         // Count authoritative active connections, not the cached display roster.
         foreach (PlayerRef player in runner.ActivePlayers)
         {
-            if (!player.IsRealPlayer || !runner.IsPlayerCommitted(player)) continue;
+            if (!player.IsRealPlayer) continue;
             people++;
-            if (members.TryGetValue(player, out Member member) && member.registered)
+            if (runner.IsPlayerCommitted(player) && members.TryGetValue(player, out Member member) && member.registered)
             {
                 registered++;
                 if (member.ready) ready++;
@@ -341,6 +353,9 @@ public sealed class LobbyRoom : MonoBehaviour
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
         };
         lastCountdown = roster.countdown;
+        float now = Time.realtimeSinceStartup;
+        nextPublish = now + .2f;
+        nextHeartbeat = now + 2f;
         dirty = false;
         byte[] data = Encoding.UTF8.GetBytes(JsonUtility.ToJson(roster));
         var key = ReliableKey.FromInts(Channel, Snapshot, ++sequence, 0);
@@ -366,8 +381,20 @@ public sealed class LobbyRoom : MonoBehaviour
             if (IsHost)
             {
                 if (!player.IsRealPlayer || player == runner.LocalPlayer || !runner.IsPlayerCommitted(player) || data.Length > MaxRequestBytes) return;
-                if (kind == Register) ApplyRegistration(player, JsonUtility.FromJson<Member>(Encoding.UTF8.GetString(data.ToArray())));
-                else if (kind == Ready && data.Length == 1 && data[0] <= 1) ApplyReady(player, data[0] == 1);
+                if (kind != Register && kind != Ready) return;
+                if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
+                if (kind == Register)
+                {
+                    Member profile = JsonUtility.FromJson<Member>(Encoding.UTF8.GetString(data.ToArray()));
+                    if (profile == null) return;
+                    lastRequests[player] = serial;
+                    ApplyRegistration(player, profile);
+                }
+                else if (data.Length == 1 && data[0] <= 1)
+                {
+                    lastRequests[player] = serial;
+                    ApplyReady(player, data[0] == 1);
+                }
                 return;
             }
             // In Fusion Host mode client reliable data arrives from the server, not other clients.

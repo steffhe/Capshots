@@ -54,7 +54,7 @@ internal static class CaptureMapOverviews
         for (int i = 1; i < SceneManager.sceneCountInBuildSettings; i++)
         {
             string path = SceneUtility.GetScenePathByBuildIndex(i);
-            if (path == Manager.RangeScenePath) continue;
+            if (path == Manager.RangeScenePath || path == LobbyRoom.ScenePath) continue;
             maps.Add(i);
         }
         if (maps.Count == 0) return;

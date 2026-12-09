@@ -417,13 +417,11 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private void Update()
     {
-        if (LobbyRoom.IsScene)
-        {
-            if (!migrating && runner != null && runner.IsRunning && runner.SessionInfo.IsValid)
-                LobbyRoom.Enter(runner);
-            return;
-        }
+        // InputCollector clears the previous body and all latched gameplay input when no player
+        // exists, including throughout the standalone lobby.
         input.Update();
+        if (LobbyRoom.IsScene && !migrating && runner != null && runner.IsRunning && runner.SessionInfo.IsValid)
+            LobbyRoom.Enter(runner);
     }
 
     #region INetworkRunnerCallbacks
@@ -441,7 +439,9 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnShutdown(NetworkRunner shutdownRunner, ShutdownReason reason)
     {
-        if (shutdownRunner == runner) runner = null;
+        // A replaced discovery runner must not send a newer room back to the menu.
+        if (shutdownRunner != runner) return;
+        runner = null;
 
         // The host left and this player is moving to the new host: the match carries on
         if (reason == ShutdownReason.HostMigration) return;
@@ -501,8 +501,16 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Debug.LogWarning($"Couldn't connect to the host: {reason}");
     }
 
-    public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) { }
-    public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) { }
+    public void OnPlayerJoined(NetworkRunner source, PlayerRef player)
+    {
+        if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.MembershipChanged();
+    }
+    public void OnPlayerLeft(NetworkRunner source, PlayerRef player)
+    {
+        if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.MembershipChanged();
+    }
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
     public void OnConnectedToServer(NetworkRunner runner) { }
     public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
@@ -522,6 +530,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // Once a match is joined, the loading screen can say which map is loading
     public void OnSceneLoadStart(NetworkRunner runner)
     {
+        if (runner != this.runner || migrating) return;
         if (LobbyRoom.IsScene)
         {
             LoadingScreen.Show("DEPLOYING SQUAD");
@@ -544,6 +553,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the match from what everyone remembers of it (Manager.HostMigration.cs).
     public async void OnHostMigration(NetworkRunner oldRunner, HostMigrationToken token)
     {
+        if (oldRunner != runner || migrating) return;
         Manager manager = Manager.Instance;
         // A standalone lobby has no gameplay Manager or scene objects to restore. Rebuild its
         // roster from the returning connections; deliberately cancel any pending deployment.

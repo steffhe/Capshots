@@ -295,7 +295,7 @@ public partial class Launcher : MonoBehaviour
         SaveCreateSetup();
         starting = true;
         PrepareProfile();
-        LoadingScreen.Show("CREATING MATCH", maps[currentmap].name, LoadingScreen.ModeName(currentmode));
+        LoadingScreen.Show("CREATING LOBBY", maps[currentmap].name, LoadingScreen.ModeName(currentmode));
         Dictionary<string, SessionProperty> properties = RoomProperties();
         // The room list shows the name typed in the create tab (the room code is the session's name)
         string typedTitle = TextRules.CleanName(roomnameField.text, TextRules.MaxTitleLength);

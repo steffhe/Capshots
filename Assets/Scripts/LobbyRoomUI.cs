@@ -11,7 +11,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private RectTransform safe, shell, header, rosterPanel, invitePanel, footer;
     private RectTransform rowsRoot, inviteQrFrame, mapArt;
     private Image mapImage, progressFill;
-    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel;
+    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel, scanHint;
     private Button readyButton, startButton, inviteButton, leaveButton;
     private Texture2D qr;
     private bool portrait;
@@ -81,6 +81,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         codeLabel = Label(invitePanel, NetworkSession.RoomCode ?? "----", 38, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         privacy = Label(invitePanel, "", 16, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         inviteQrFrame = UITheme.NewRect("QR frame", invitePanel);
+        scanHint = Label(invitePanel, "SCAN TO JOIN", 15, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         string code = NetworkSession.RoomCode;
         if (code != null)
         {
@@ -94,6 +95,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 image.raycastTarget = false;
             }
         }
+        scanHint.text = qr != null ? "SCAN TO JOIN" : "SHARE THE ROOM CODE";
         inviteButton = UITheme.NewButton(invitePanel, "INVITE PLAYERS / QR", UITheme.ButtonStyle.Secondary, () =>
         {
             if (room.Active && !room.State.deploying) RoomInviteDialog.Open(NetworkSession.RoomCode);
@@ -206,7 +208,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float fit = Mathf.Max(.01f, MenuRules.FitScale(w, h, Mathf.Max(1, lastWidth - 28), Mathf.Max(1, lastHeight - 28)));
         shell.localScale = new Vector3(fit, fit, 1);
         Box(header, 0, 0, w, 90);
-        Box(subtitle.rectTransform, 4, 0, w - 8, 26);
+        Box(subtitle.rectTransform, 4, 0, w - 242, 26);
         Box(title.rectTransform, 4, 27, w - (portrait ? 8 : 260), 57);
         Box(population.rectTransform, w - 235, 0, 230, 26);
         if (portrait)
@@ -217,9 +219,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(mapArt, 18, 18, 250, 130);
             Box(mapLabel.rectTransform, 18, 151, 300, 40);
             Box(settingsLabel.rectTransform, 18, 192, 300, 64);
-            Box(inviteQrFrame, 432, 18, 180, 180);
-            Box(codeLabel.rectTransform, 350, 199, 294, 49);
-            Box(privacy.rectTransform, 350, 245, 294, 30);
+            Box(inviteQrFrame, 432, 12, 172, 172);
+            Box(scanHint.rectTransform, 350, 185, 294, 20);
+            Box(codeLabel.rectTransform, 350, 204, 294, 42);
+            Box(privacy.rectTransform, 350, 246, 294, 27);
             Box(inviteButton.GetComponent<RectTransform>(), 18, 274, w - 36, 45);
             Box(rowsRoot, 16, 65, w - 32, 440);
         }
@@ -231,17 +234,18 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(mapArt, 18, 14, 380, 142);
             Box(mapLabel.rectTransform, 18, 160, 380, 36);
             Box(settingsLabel.rectTransform, 18, 198, 380, 38);
-            Box(inviteQrFrame, 118, 240, 180, 180);
-            Box(codeLabel.rectTransform, 18, 419, 380, 43);
-            Box(privacy.rectTransform, 18, 460, 380, 22);
+            Box(inviteQrFrame, 123, 236, 170, 170);
+            Box(scanHint.rectTransform, 18, 406, 380, 20);
+            Box(codeLabel.rectTransform, 18, 425, 380, 39);
+            Box(privacy.rectTransform, 18, 464, 380, 20);
             Box(inviteButton.GetComponent<RectTransform>(), 18, 484, 380, 38);
             Box(rowsRoot, 16, 65, 776, 448);
         }
         Top(status.rectTransform, 18, 12, 18, 34);
-        float buttonW = (w - 56) / 3f;
+        float buttonW = room.IsHost ? (w - 56) / 3f : (w - 46) / 2f;
         Box(readyButton.GetComponent<RectTransform>(), 18, 70, buttonW, 62);
         Box(startButton.GetComponent<RectTransform>(), 28 + buttonW, 70, buttonW, 62);
-        Box(leaveButton.GetComponent<RectTransform>(), 38 + buttonW * 2, 70, buttonW, 62);
+        Box(leaveButton.GetComponent<RectTransform>(), room.IsHost ? 38 + buttonW * 2 : 28 + buttonW, 70, buttonW, 62);
         float rowW = (rowsRoot.rect.width - 8) * .5f;
         if (rowW <= 0) rowW = (portrait ? 620 : 776) * .5f - 4;
         for (int i = 0; i < rows.Length; i++)
@@ -262,6 +266,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (room == null || title == null) return;
         var state = room.State;
+        FillMap();
         int registered = 0, ready = 0;
         int count = state.members.Length;
         for (int i = 0; i < rows.Length; i++)
@@ -291,7 +296,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (occupied && member.ready) ready++;
         }
         population.text = count + " / " + room.Capacity + " PLAYERS";
-        privacy.text = state.unlisted ? "UNLISTED / INVITE ONLY" : "PUBLIC / DISCOVERABLE";
+        privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
             ready == count ? "EVERYONE IS READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
