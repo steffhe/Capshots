@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 public sealed class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
-    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4;
+    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 8192, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
 
@@ -26,6 +26,7 @@ public sealed class LobbyRoom : MonoBehaviour
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
         public bool crouched;
+        public int teamPreference = -1, team = -1;
     }
 
     [Serializable]
@@ -35,6 +36,9 @@ public sealed class LobbyRoom : MonoBehaviour
         public int countdown = -1;
         public bool deploying, forced, unlisted;
         public Member[] members = Array.Empty<Member>();
+        public LobbyMatchSetup settings;
+        public int settingsRevision;
+        public bool settingsPending;
     }
 
     public static LobbyRoom Current { get; private set; }
@@ -45,14 +49,21 @@ public sealed class LobbyRoom : MonoBehaviour
     private readonly List<PlayerRef> removed = new List<PlayerRef>();
     private readonly Dictionary<PlayerRef, int> lastRequests = new Dictionary<PlayerRef, int>();
     private readonly Dictionary<PlayerRef, float> nextPose = new Dictionary<PlayerRef, float>();
-    private float nextLocalPose;
+    private float nextLocalPose, nextTeamRequest;
+    private LobbyMatchSetup hostSetup;
+    private int settingsRevision;
+    private bool profileDirty;
+    private bool wasSettingsPending;
     private Roster roster = new Roster();
     private bool suspended, deploying, forced, dirty = true;
     private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat, nextPublish;
     private int revision, sequence, lastCountdown = -1;
     public bool Owns(NetworkRunner source) => runner == source && !suspended;
     public bool IsHost => runner != null && runner.IsRunning && runner.IsServer && !suspended;
-    public bool CanManage => IsHost && !deploying && countdownUntil < 0f;
+    public bool CanManage => IsHost && !deploying && countdownUntil < 0f && !SettingsPending;
+    private bool SettingsPending => IsHost && hostSetup != null && !hostSetup.Matches(NetworkSession.MatchProperties(runner));
+    public LobbyMatchSetup Setup => IsHost ? hostSetup : roster.settings;
+    public bool CanEditPersonal => Active && LocalRegistered && roster.countdown < 0 && !roster.deploying && !roster.settingsPending;
     public bool Active => runner != null && runner.IsRunning && !suspended && !deploying;
     public int LocalActor => runner != null && runner.LocalPlayer.IsRealPlayer ? runner.LocalPlayer.PlayerId : -1;
     public Roster State => roster;
@@ -77,6 +88,10 @@ public sealed class LobbyRoom : MonoBehaviour
         runner = source;
         NetworkSession.RememberRoom(source);
         roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
+        roster.settings = LobbyMatchSetup.Read(NetworkSession.MatchProperties(source));
+        if (IsHost) hostSetup = roster.settings.Copy();
+        GameSettings.HatChanged += ProfileChanged;
+        GameSettings.FaceChanged += ProfileChanged;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         if (IsHost)
@@ -113,10 +128,13 @@ public sealed class LobbyRoom : MonoBehaviour
         };
     }
 
+    private void ProfileChanged() { profileDirty = true; nextRegister = 0f; }
+
     private void RegisterLocal()
     {
         if (!runner.LocalPlayer.IsRealPlayer) return;
         Member profile = LocalProfile();
+        profileDirty = false;
         if (IsHost) ApplyRegistration(runner.LocalPlayer, profile);
         else SendToHost(Register, Encoding.UTF8.GetBytes(JsonUtility.ToJson(profile)));
     }
@@ -125,13 +143,20 @@ public sealed class LobbyRoom : MonoBehaviour
     {
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
-        if (!MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) ToggleReady();
+        if (!MenuDialog.IsOpen && !OptionPicker.Showing && GameInput.Pressed(GameInput.Ready)) ToggleReady();
+        if (profileDirty && now >= nextRegister)
+        {
+            nextRegister = now + .5f;
+            RegisterLocal();
+        }
         if (IsHost)
         {
             if (now >= nextPoll)
             {
                 nextPoll = now + .2f;
                 PollMembers();
+                bool pending = SettingsPending;
+                if (pending != wasSettingsPending) { wasSettingsPending = pending; dirty = true; }
                 if (runner.LocalPlayer.IsRealPlayer && members.TryGetValue(runner.LocalPlayer, out Member local) && !local.registered)
                     RegisterLocal();
                 if (roster.unlisted != LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner))) dirty = true;
@@ -206,8 +231,10 @@ public sealed class LobbyRoom : MonoBehaviour
         string name = TextRules.CleanName(request.name);
         member.name = string.IsNullOrEmpty(name) ? "PLAYER" : name;
         member.level = Mathf.Clamp(request.level, 0, 100000);
-        member.hat = Hats.IsValid(request.hat) ? request.hat : Hats.Cap;
-        member.face = Faces.IsValid(request.face) ? request.face : Faces.Classic;
+        // Match registration uses the same unlock policy: level-locked cosmetics must be valid;
+        // locally earned exclusives are trusted as in Manager.RPC_Register.
+        member.hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
+        member.face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
         member.registered = true;
         dirty = true;
     }
@@ -234,11 +261,15 @@ public sealed class LobbyRoom : MonoBehaviour
 
     public void ToggleReady()
     {
-        if (!Active || roster.deploying || !LocalRegistered || Time.realtimeSinceStartup < nextReadyRequest) return;
+        if (!Active || roster.deploying || roster.settingsPending || !LocalRegistered || Time.realtimeSinceStartup < nextReadyRequest) return;
         nextReadyRequest = Time.realtimeSinceStartup + .3f;
         bool value = !LocalReady;
-        if (IsHost) ApplyReady(runner.LocalPlayer, value);
-        else SendToHost(Ready, new[] { value ? (byte)1 : (byte)0 });
+        if (IsHost) ApplyReady(runner.LocalPlayer, value, settingsRevision);
+        else
+        {
+            int rev = roster.settingsRevision;
+            SendToHost(Ready, new[] { value ? (byte)1 : (byte)0, (byte)rev, (byte)(rev >> 8), (byte)(rev >> 16), (byte)(rev >> 24) });
+        }
     }
 
     // A bounded, host-validated cosmetic action. No hit detection, projectiles or XP.
@@ -264,9 +295,9 @@ public sealed class LobbyRoom : MonoBehaviour
         dirty = true;
     }
 
-    private void ApplyReady(PlayerRef player, bool value)
+    private void ApplyReady(PlayerRef player, bool value, int revision)
     {
-        if (!IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
+        if (revision != settingsRevision || SettingsPending || !IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
         if (member.ready == value) return;
         member.ready = value;
         if (!value && !forced) CancelCountdown();
@@ -275,7 +306,7 @@ public sealed class LobbyRoom : MonoBehaviour
 
     public bool CanDeploy(bool allowUnready)
     {
-        if (!IsHost || deploying || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
+        if (!IsHost || deploying || SettingsPending || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
         int people = 0, registered = 0, ready = 0;
         // Count authoritative active connections, not the cached display roster.
         foreach (PlayerRef player in runner.ActivePlayers)
@@ -316,17 +347,91 @@ public sealed class LobbyRoom : MonoBehaviour
         dirty = true;
     }
 
+    // Only the host can apply a complete, validated draft. Keep the room kind and capacity
+    // fixed; the existing session property budget is ten. Both PvP limits are written with
+    // the inactive one zeroed, avoiding reliance on Photon deleting omitted properties.
+    public bool ApplySetup(LobbyMatchSetup draft)
+    {
+        if (!CanManage || draft == null || hostSetup == null || draft.coop != hostSetup.coop) return false;
+        LobbyMatchSetup next = draft.Copy();
+        if (!next.Validate(Capacity)) return false;
+        if (next.Same(hostSetup)) return true;
+        var current = NetworkSession.MatchProperties(runner);
+        if (current == null) return false;
+        var properties = new Dictionary<string, SessionProperty>();
+        foreach (var p in current) properties[p.Key] = p.Value;
+        next.Write(properties);
+        if (properties.Count > 10) { Debug.LogError("Lobby settings exceed session property budget."); return false; }
+        bool modeChanged = next.mode != hostSetup.mode;
+        hostSetup = next;
+        settingsRevision++;
+        foreach (Member member in members.Values)
+        {
+            member.ready = false;
+            if (modeChanged) member.teamPreference = -1;
+        }
+        CancelCountdown();
+        NetworkSession.UpdateMatchProperties(runner, properties);
+        dirty = true;
+        Publish();
+        return true;
+    }
+
+    public int LocalTeamPreference
+    {
+        get
+        {
+            foreach (Member member in roster.members)
+                if (member.actor == LocalActor) return member.teamPreference;
+            return -1;
+        }
+    }
+
+    public void RequestTeam(int preference)
+    {
+        if (!CanEditPersonal || Setup == null || !LobbySetupRules.IsTeamMode(Setup.mode) ||
+            !LobbySetupRules.ValidTeam(preference) || Time.realtimeSinceStartup < nextTeamRequest) return;
+        nextTeamRequest = Time.realtimeSinceStartup + .4f;
+        if (IsHost) ApplyTeam(runner.LocalPlayer, preference, settingsRevision);
+        else
+        {
+            int rev = roster.settingsRevision;
+            SendToHost(Team, new[] { (byte)(preference + 1), (byte)rev, (byte)(rev >> 8), (byte)(rev >> 16), (byte)(rev >> 24) });
+        }
+    }
+
+    private void ApplyTeam(PlayerRef player, int preference, int revision)
+    {
+        if (!CanManage || revision != settingsRevision || hostSetup == null || !LobbySetupRules.IsTeamMode(hostSetup.mode) ||
+            !LobbySetupRules.ValidTeam(preference) || !runner.IsPlayerCommitted(player) ||
+            !members.TryGetValue(player, out Member member) || !member.registered || member.teamPreference == preference) return;
+        member.teamPreference = preference;
+        // Other automatic assignments may move as well, so everybody reconfirms.
+        foreach (Member entry in members.Values) entry.ready = false;
+        dirty = true;
+        Publish();
+    }
+
+    private List<Member> AssignTeams()
+    {
+        var entries = new List<Member>(members.Values);
+        entries.Sort((a, b) => a.actor.CompareTo(b.actor));
+        bool teams = hostSetup != null && LobbySetupRules.IsTeamMode(hostSetup.mode);
+        if (!teams)
+        {
+            foreach (Member member in entries) member.team = -1;
+            return entries;
+        }
+        var preferences = new int[entries.Count];
+        for (int i = 0; i < entries.Count; i++) preferences[i] = entries[i].teamPreference;
+        int[] assigned = LobbySetupRules.AssignTeams(preferences);
+        for (int i = 0; i < entries.Count; i++) entries[i].team = assigned[i];
+        return entries;
+    }
+
     private int TargetScene()
     {
-        var properties = NetworkSession.MatchProperties(runner);
-        if (properties == null) return -1;
-        bool coop = properties.TryGetValue("mode", out SessionProperty mode) && (int)mode == (int)MatchMode.Outbreak;
-        if (coop) return Launcher.CoopSceneForName(NetworkSession.MapName(properties));
-        if (!properties.TryGetValue("map", out SessionProperty map)) return -1;
-        int index = (int)map;
-        var maps = Launcher.Maps;
-        if (maps == null || index < 0 || index >= maps.Length || !maps[index].enabled) return -1;
-        return maps[index].scene;
+        return hostSetup != null ? hostSetup.SceneIndex : -1;
     }
 
     private void Deploy()
@@ -346,6 +451,9 @@ public sealed class LobbyRoom : MonoBehaviour
         var properties = new Dictionary<string, SessionProperty>();
         foreach (var p in current) properties[p.Key] = p.Value;
         properties["lobby"] = LobbyRules.AfterVote(NetworkSession.LobbyFlags(runner));
+        var teams = new Dictionary<int, byte>();
+        foreach (Member member in AssignTeams()) if (member.team >= 0) teams[member.actor] = (byte)member.team;
+        NetworkSession.StageLobbyTeams(runner, teams);
         deploying = true;
         Publish();
         NetworkSession.SetOpen(runner, false);
@@ -359,6 +467,7 @@ public sealed class LobbyRoom : MonoBehaviour
         catch (Exception error)
         {
             Debug.LogException(error);
+            NetworkSession.ClearLobbyTeams();
             deploying = false;
             countdownUntil = -1f;
             forced = false;
@@ -374,12 +483,13 @@ public sealed class LobbyRoom : MonoBehaviour
     private void Publish()
     {
         if (!IsHost) return;
-        var entries = new List<Member>(members.Values);
+        var entries = AssignTeams();
         entries.Sort((a, b) => a.host != b.host ? (a.host ? -1 : 1) : a.actor.CompareTo(b.actor));
         roster = new Roster
         {
             revision = ++revision, countdown = Countdown, deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
+            settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending,
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
@@ -410,7 +520,7 @@ public sealed class LobbyRoom : MonoBehaviour
             if (IsHost)
             {
                 if (!player.IsRealPlayer || player == runner.LocalPlayer || !runner.IsPlayerCommitted(player) || data.Length > MaxRequestBytes) return;
-                if (kind != Register && kind != Ready && kind != Pose) return;
+                if (kind != Register && kind != Ready && kind != Pose && kind != Team) return;
                 if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
                 if (kind == Register)
                 {
@@ -419,10 +529,13 @@ public sealed class LobbyRoom : MonoBehaviour
                     lastRequests[player] = serial;
                     ApplyRegistration(player, profile);
                 }
-                else if (kind == Ready && data.Length == 1 && data[0] <= 1)
+                else if ((kind == Ready || kind == Team) && data.Length == 5 &&
+                    data[0] <= (kind == Ready ? 1 : 2))
                 {
                     lastRequests[player] = serial;
-                    ApplyReady(player, data[0] == 1);
+                    int rev = data[1] | data[2] << 8 | data[3] << 16 | data[4] << 24;
+                    if (kind == Ready) ApplyReady(player, data[0] == 1, rev);
+                    else ApplyTeam(player, data[0] - 1, rev);
                 }
                 else if (kind == Pose && data.Length == 1 && LobbyShowcaseRules.ValidAction(data[0]))
                 {
@@ -453,6 +566,8 @@ public sealed class LobbyRoom : MonoBehaviour
 
     private void OnDestroy()
     {
+        GameSettings.HatChanged -= ProfileChanged;
+        GameSettings.FaceChanged -= ProfileChanged;
         if (Current == this) Current = null;
     }
 }

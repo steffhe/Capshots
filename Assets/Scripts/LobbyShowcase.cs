@@ -173,10 +173,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
-            if (slot.actor != member.actor || slot.avatar == null)
+            Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : PlayerCap.ColorFor(member.actor);
+            if (slot.actor != member.actor || slot.avatar == null || slot.color != desiredColor)
             {
                 ClearAvatar(slot);
-                BuildAvatar(slot, member, local);
+                BuildAvatar(slot, member, local, desiredColor);
             }
             if (slot.hat != member.hat)
             {
@@ -218,11 +219,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         nextRender = 0;
     }
 
-    private void BuildAvatar(Slot slot, LobbyRoom.Member member, bool local)
+    private void BuildAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)
     {
         slot.actor = member.actor;
         slot.local = local;
-        slot.color = PlayerCap.ColorFor(member.actor);
+        slot.color = color;
         slot.arrived = Time.unscaledTime;
         slot.ready = false;
         slot.crouched = member.crouched;
@@ -240,7 +241,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.head = Primitive(PrimitiveType.Sphere, "Head", slot.body);
         slot.head.localPosition = new Vector3(0, 1.4498f, 0);
         slot.head.localScale = new Vector3(.70853f, 1.1542f, .70853f);
-        slot.shell = DroneBody.Dress(slot.body, slot.head, slot.color, false, false, member.face);
+        slot.shell = DroneBody.Dress(slot.body, slot.head, slot.color, member.team >= 0, false, member.face);
         slot.shell.showSparks = false;
         slot.face = member.face;
         slot.cap = PlayerCap.Attach(slot.head, slot.color, false, member.hat);

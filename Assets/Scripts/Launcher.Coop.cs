@@ -17,6 +17,13 @@ public partial class Launcher
         { "Assets/Scenes/Test Site 07.unity", "Test Site 07", "survival" },
         { "Assets/Scenes/Office.unity", "Office", "survival" },
     };
+    internal static string[] CoopMapNames()
+    {
+        var names = new string[coopMaps.GetLength(0)];
+        for (int i = 0; i < names.Length; i++) names[i] = coopMaps[i, 1];
+        return names;
+    }
+
     internal static int CoopSceneForName(string name)
     {
         for (int i = 0; i < coopMaps.GetLength(0); i++)

@@ -632,7 +632,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             Username = "PLAYER " + player.PlayerId,
             Level = 1,
-            Team = ChooseTeamForNewPlayer(),
+            Team = IsTeamMode && NetworkSession.TakeLobbyTeam(Runner, player, out byte lobbyTeam) ? lobbyTeam : ChooseTeamForNewPlayer(),
             Ping = -1,
         };
         Stats.Set(player, stats);

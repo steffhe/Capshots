@@ -18,6 +18,27 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private static NetworkSession instance;
     private NetworkRunner runner;
+    private static NetworkRunner lobbyTeamRunner;
+    private static Dictionary<int, byte> lobbyTeams;
+
+    // In-memory, host-only handoff for the immediately following gameplay scene. PlayerRefs
+    // survive a scene load but not a new runner. Never put per-player data in Photon properties.
+    public static void StageLobbyTeams(NetworkRunner source, Dictionary<int, byte> teams)
+    {
+        if (source == null || !source.IsServer || source != Runner) return;
+        lobbyTeamRunner = source;
+        lobbyTeams = new Dictionary<int, byte>(teams);
+    }
+
+    public static bool TakeLobbyTeam(NetworkRunner source, PlayerRef player, out byte team)
+    {
+        team = 0;
+        if (source != lobbyTeamRunner || source == null || !source.IsServer || lobbyTeams == null || !lobbyTeams.TryGetValue(player.PlayerId, out team)) return false;
+        lobbyTeams.Remove(player.PlayerId);
+        return team <= 1;
+    }
+
+    public static void ClearLobbyTeams() { lobbyTeamRunner = null; lobbyTeams = null; }
     private readonly InputCollector input = new InputCollector();
     private bool leaving;
     // The host left and this player is reconnecting to the new one (see OnHostMigration)
@@ -106,6 +127,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private NetworkRunner CreateRunner()
     {
+        ClearLobbyTeams();
         // Only one runner at a time. Shutting down also destroys its GameObject.
         if (runner != null) runner.Shutdown();
 
@@ -442,6 +464,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner) return;
         runner = null;
+        ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
         if (reason == ShutdownReason.HostMigration) return;
@@ -508,6 +531,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     }
     public void OnPlayerLeft(NetworkRunner source, PlayerRef player)
     {
+        if (source == lobbyTeamRunner && lobbyTeams != null) lobbyTeams.Remove(player.PlayerId);
         if (source == runner && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
             LobbyRoom.Current.MembershipChanged();
     }
@@ -531,6 +555,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSceneLoadStart(NetworkRunner runner)
     {
         if (runner != this.runner || migrating) return;
+        if (!LobbyRoom.IsScene) ClearLobbyTeams();
         if (LobbyRoom.IsScene)
         {
             LoadingScreen.Show("DEPLOYING SQUAD");

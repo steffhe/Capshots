@@ -17,7 +17,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private bool choseInitialPage;
     private Image mapImage, progressFill;
     private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel, scanHint;
-    private Button readyButton, startButton, inviteButton, leaveButton;
+    private Button readyButton, startButton, inviteButton, leaveButton, setupButton, customizeButton, teamButton;
+    private Text setupButtonText, teamButtonText;
     private Texture2D qr;
     private bool portrait;
     private float lastWidth, lastHeight;
@@ -120,6 +121,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (room.Active && !room.State.deploying) RoomInviteDialog.Open(NetworkSession.RoomCode);
         }, 20, 54);
 
+        setupButton = UITheme.NewButton(invitePanel, "MATCH SETTINGS", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.Open(room), 18, 42);
+        setupButtonText = setupButton.GetComponentInChildren<Text>();
+        customizeButton = UITheme.NewButton(rosterPanel, "CUSTOMIZE", UITheme.ButtonStyle.Secondary, () => LobbyCosmeticsDialog.Open(room), 18, 42);
+        teamButton = UITheme.NewButton(rosterPanel, "TEAM: AUTO", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.OpenTeams(room), 18, 42);
+        teamButtonText = teamButton.GetComponentInChildren<Text>();
+
         footer = Panel("Readiness", shell);
         status = Label(footer, "WAITING FOR CONNECTION", 21, UITheme.TextColor, UITheme.FontRole.Data);
         Image progress = UITheme.NewImage("Progress", footer, UITheme.Track, 3);
@@ -184,30 +191,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void FillMap()
     {
-        var properties = NetworkSession.MatchProperties(NetworkSession.Runner);
-        if (properties == null) return;
-        string name = NetworkSession.MapName(properties) ?? "SELECTED MAP";
-        int mode = properties.TryGetValue("mode", out var md) ? (int)md : 0;
+        LobbyMatchSetup setup = room != null ? room.Setup : null;
+        if (setup == null) return;
+        string name = setup.MapName;
         mapLabel.text = name.ToUpperInvariant();
-        bool coop = mode == (int)MatchMode.Outbreak;
-        subtitle.text = coop ? "CAPSHOTS  /  OUTBREAK LOBBY" : "CAPSHOTS  /  MULTIPLAYER LOBBY";
-        title.text = coop ? "ASSEMBLE YOUR SURVIVORS" : "ASSEMBLE YOUR SQUAD";
-        int scene = coop ? Launcher.CoopSceneForName(name) : -1;
-        if (!coop && properties.TryGetValue("map", out var map) && Launcher.Maps != null &&
-            (int)map >= 0 && (int)map < Launcher.Maps.Length) scene = Launcher.Maps[(int)map].scene;
+        subtitle.text = setup.coop ? "CAPSHOTS  /  OUTBREAK LOBBY" : "CAPSHOTS  /  MULTIPLAYER LOBBY";
+        title.text = setup.coop ? "ASSEMBLE YOUR SURVIVORS" : "ASSEMBLE YOUR SQUAD";
+        int scene = setup.SceneIndex;
         if (scene >= 0) mapImage.sprite = UITheme.MapThumbnail(scene);
         mapImage.enabled = mapImage.sprite != null;
-        string modeName = LoadingScreen.ModeName(mode);
-        int bots = properties.TryGetValue("bots", out var count) ? (int)count : 0;
-        string rule = "";
-        if (coop)
-        {
-            if (properties.TryGetValue("coopdifficulty", out var difficulty)) rule = ((CoopDifficulty)(int)difficulty).ToString().ToUpperInvariant();
-            if (properties.TryGetValue("coopendless", out var endless) && (int)endless != 0) rule += " / ENDLESS";
-        }
-        else if (properties.TryGetValue("matchlength", out var seconds)) rule = ((int)seconds / 60) + " MIN";
-        else if (properties.TryGetValue("killcount", out var limit)) rule = "TARGET " + (int)limit;
-        settingsLabel.text = modeName + (rule.Length > 0 ? "  /  " + rule : "") + "  /  " + bots + " BOTS";
+        settingsLabel.text = setup.Summary;
     }
 
     private void LateUpdate()
@@ -242,7 +235,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(scanHint.rectTransform, 350, 185, 294, 20);
             Box(codeLabel.rectTransform, 350, 204, 294, 42);
             Box(privacy.rectTransform, 350, 246, 294, 27);
-            Box(inviteButton.GetComponent<RectTransform>(), 18, 274, w - 36, 45);
+            Box(inviteButton.GetComponent<RectTransform>(), 18, 274, (w - 46) / 2, 45);
+            Box(setupButton.GetComponent<RectTransform>(), 28 + (w - 46) / 2, 274, (w - 46) / 2, 45);
             LayoutStage(w - 32);
         }
         else
@@ -257,7 +251,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(scanHint.rectTransform, 18, 406, 380, 20);
             Box(codeLabel.rectTransform, 18, 425, 380, 39);
             Box(privacy.rectTransform, 18, 464, 380, 20);
-            Box(inviteButton.GetComponent<RectTransform>(), 18, 484, 380, 38);
+            Box(inviteButton.GetComponent<RectTransform>(), 18, 484, 185, 38);
+            Box(setupButton.GetComponent<RectTransform>(), 213, 484, 185, 38);
             LayoutStage(776);
         }
         Top(status.rectTransform, 18, 12, 18, 34);
@@ -282,17 +277,20 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void LayoutStage(float width)
     {
-        Box(stageFrame, 16, 60, width, 258);
-        Box(stageHint.rectTransform, 16, 321, width - 140, 24);
+        Box(stageFrame, 16, 60, width, 218);
+        Box(stageHint.rectTransform, 16, 281, width, 22);
         Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
         Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
         float third = (width - 12) / 3;
-        Box(jumpButton.GetComponent<RectTransform>(), 16, 347, third, 42);
-        Box(crouchButton.GetComponent<RectTransform>(), 22 + third, 347, third, 42);
-        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * third, 347, third, 42);
+        Box(jumpButton.GetComponent<RectTransform>(), 16, 306, third, 38);
+        Box(crouchButton.GetComponent<RectTransform>(), 22 + third, 306, third, 38);
+        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * third, 306, third, 38);
+        float half = (width - 8) / 2;
+        Box(customizeButton.GetComponent<RectTransform>(), 16, 350, half, 38);
+        Box(teamButton.GetComponent<RectTransform>(), 24 + half, 350, half, 38);
         Box(rowsRoot, 16, 397, width, 114);
-        if (stage != null) stage.SetAspect(width / 258f);
+        if (stage != null) stage.SetAspect(width / 218f);
     }
 
     private void ChangePage(int delta)
@@ -307,6 +305,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (room == null || title == null) return;
         var state = room.State;
         FillMap();
+        bool teams = room.Setup != null && LobbySetupRules.IsTeamMode(room.Setup.mode);
+        setupButtonText.text = room.IsHost ? "EDIT SETTINGS" : "MATCH RULES";
+        setupButton.interactable = room.Active && !state.deploying && state.countdown < 0 && !state.settingsPending;
+        customizeButton.interactable = room.CanEditPersonal;
+        teamButton.gameObject.SetActive(teams);
+        teamButton.interactable = room.CanEditPersonal && teams;
+        int preference = room.LocalTeamPreference;
+        teamButtonText.text = "TEAM: " + (preference < 0 ? "AUTO" : Manager.TeamNames[preference]);
         int registered = 0, ready = 0;
         int count = state.members.Length;
         if (!choseInitialPage)
@@ -353,10 +359,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
             bool me = occupied && member.actor == room.LocalActor;
             row.plate.color = me ? UITheme.AccentTint : occupied ? UITheme.Surface : UITheme.Field;
             row.stripe.gameObject.SetActive(occupied);
-            row.stripe.color = member != null && member.host ? UITheme.Reward : me ? UITheme.Accent : UITheme.Border;
+            row.stripe.color = member != null && member.team >= 0 && member.team <= 1 ? Manager.TeamColors[member.team] :
+                member != null && member.host ? UITheme.Reward : me ? UITheme.Accent : UITheme.Border;
             row.name.text = occupied ? member.name + (me ? " (YOU)" : "") : "OPEN SLOT";
             row.name.color = occupied ? UITheme.TextColor : UITheme.MutedText;
-            row.details.text = occupied && member.registered ? (member.host ? "HOST / " : "") + "LV " + member.level + " / " + Hats.Name(member.hat) : occupied ? "JOINING ROOM" : "INVITE A FRIEND";
+            row.details.text = occupied && member.registered ? (member.host ? "HOST / " : "") + "LV " + member.level +
+                (member.team >= 0 && member.team <= 1 ? " / " + Manager.TeamNames[member.team] : " / " + Hats.Name(member.hat)) : occupied ? "JOINING ROOM" : "INVITE A FRIEND";
             row.state.text = occupied ? member.ready ? "READY" : member.registered ? "WAITING" : "JOINING" : "";
             row.state.color = occupied && member.ready ? UITheme.Success : UITheme.MutedText;
             row.face.enabled = occupied && member.registered;
@@ -369,7 +377,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         population.text = count + " / " + room.Capacity + " PLAYERS";
         privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";
-        status.text = state.deploying ? "DEPLOYING SQUAD" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
+        status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
             ready == count ? "EVERYONE IS READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
         status.color = count > 0 && ready == count ? UITheme.Success : UITheme.TextColor;
@@ -377,7 +385,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
         bool localRegistered = false;
         foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
-        readyButton.interactable = room.Active && localRegistered && !state.deploying;
+        readyButton.interactable = room.Active && localRegistered && !state.deploying && !state.settingsPending;
         readyLabel.text = room.LocalReady ? "CANCEL READY" : "READY UP";
         startButton.gameObject.SetActive(room.IsHost);
         startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
