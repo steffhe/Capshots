@@ -7,7 +7,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | File | Responsibility |
 | --- | --- |
 | `Manager.cs` | Room settings (kill limit, match length), `GameState` machine, timer, `Stats` dictionary, registration, `PlayerKilled`, end of match |
-| `Manager.Lobby.cs` + `Core/LobbyRules` | Ready-up lobby for rooms made in the create tab; host can force-start |
+| `LobbyRoom.cs`, `LobbyRoomUI.cs`, `Core/LobbyRules` | Standalone lobby for created PvP and Outbreak rooms; roster, QR invites, ready-up, host deployment; legacy map warmup fallback in `Manager.Lobby.cs` |
 | `Manager.Spawning.cs` | Spawn timers, spawn point choice, ragdolls |
 | `Manager.Teams.cs` | Teams, balancing, team score and colours |
 | `Manager.TeamPings.cs` | Team pings in team modes |

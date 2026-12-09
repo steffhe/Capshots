@@ -42,4 +42,27 @@ public class LobbyRulesTests
         Assert.AreEqual(LobbyRules.ReadyUp, LobbyRules.WithUnlisted(LobbyRules.FriendsLobby, false));
         Assert.AreEqual(0, LobbyRules.AfterVote(LobbyRules.ReadyUp));
     }
+
+    [Test]
+    public void DedicatedDeploymentRequiresRegisteredHumansEvenWhenForced()
+    {
+        Assert.IsFalse(LobbyRules.CanDeploy(0, 0, 0, true));
+        Assert.IsFalse(LobbyRules.CanDeploy(3, 2, 2, true));
+        Assert.IsFalse(LobbyRules.CanDeploy(3, 3, 2, false));
+        Assert.IsTrue(LobbyRules.CanDeploy(3, 3, 2, true));
+        Assert.IsTrue(LobbyRules.CanDeploy(1, 1, 1, false));
+    }
+
+    [Test]
+    public void DedicatedIdentitySurvivesDeploymentAndDiscoveryChanges()
+    {
+        int flags = LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        Assert.IsTrue(LobbyRules.IsDedicated(flags));
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(flags));
+        flags = LobbyRules.AfterVote(flags);
+        Assert.IsFalse(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsDedicated(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        Assert.IsTrue(LobbyRules.IsDedicated(LobbyRules.WithUnlisted(flags, false)));
+    }
 }

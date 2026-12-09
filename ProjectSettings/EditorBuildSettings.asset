@@ -29,4 +29,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Containment 09.unity
     guid: 5ba4b286ecd44e8691ba970bfcc5a24c
+  - enabled: 1
+    path: Assets/Scenes/Match Lobby.unity
+    guid: 08b1f5f0d4f645469b7d8f81d63c163e
   m_configObjects: {}

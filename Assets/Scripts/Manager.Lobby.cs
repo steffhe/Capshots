@@ -17,6 +17,7 @@ public partial class Manager
 
     // Host only: the host started the countdown, whoever is ready
     private bool forceStart;
+    private bool fromDedicatedLobby;
 
     // Who hosts the match, for the lobby's player list
     [Networked] private PlayerRef HostPlayer { get; set; }

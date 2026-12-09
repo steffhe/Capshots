@@ -213,7 +213,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
         if (properties.TryGetValue("mode", out value)) mode = (MatchMode)(int)value;
         if (properties.TryGetValue("bots", out value)) botSetting = (int)value;
-        if (properties.TryGetValue("lobby", out value)) IsLobby = LobbyRules.NeedsReadyUp((int)value) && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
+        if (properties.TryGetValue("lobby", out value))
+        {
+            int flags = (int)value;
+            // A standalone lobby already collected readiness; never ask again in the map.
+            IsLobby = LobbyRules.NeedsReadyUp(flags) && !LobbyRules.IsDedicated(flags) && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
+            fromDedicatedLobby = LobbyRules.IsDedicated(flags) && !NetworkSession.IsPractice(Runner);
+        }
         if (properties.TryGetValue("botskill", out value)) BotSkill = Mathf.Clamp((int)value, BotLogic.Easy, BotLogic.Hard);
         OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)
             ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Nightmare)
@@ -840,7 +846,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private bool EnoughPlayersToStart()
     {
-        int needed = minPlayersToStart;
+        int needed = fromDedicatedLobby ? 1 : minPlayersToStart;
         int maxPlayers = Runner.SessionInfo.MaxPlayers;
         if (maxPlayers > 0) needed = Mathf.Min(needed, maxPlayers);
         return Stats.Count >= needed;

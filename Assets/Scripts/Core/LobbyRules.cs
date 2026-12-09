@@ -8,6 +8,12 @@ public static class LobbyRules
     public const int ReadyUp = 1;
     public const int Unlisted = 2;
     public const int FriendsLobby = ReadyUp | Unlisted;
+    // The room uses the standalone ready-up scene. Remains set during matches and map rotation.
+    public const int DedicatedRoom = 4;
+    public static bool IsDedicated(int flags) => (flags & DedicatedRoom) != 0;
+    public static int EnterDedicated(int flags) => flags | ReadyUp | DedicatedRoom;
+    public static bool CanDeploy(int people, int registered, int ready, bool forced) =>
+        people > 0 && registered == people && (forced || ready == people);
     public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;
     public static bool IsUnlisted(int flags) => (flags & Unlisted) != 0;
     public static int AfterVote(int flags) => flags & ~ReadyUp;

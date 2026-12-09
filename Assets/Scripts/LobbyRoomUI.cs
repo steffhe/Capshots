@@ -1,0 +1,330 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+// Responsive social-room UI. All controls are local presentation of the authoritative roster.
+// Cosmetics are small cached face portraits; the full animated 3D stage can replace the roster
+// cards without changing the room protocol. One canvas, one QR texture, pooled roster labels.
+public sealed class LobbyRoomUI : MonoBehaviour
+{
+    private LobbyRoom room;
+    private RectTransform safe, shell, header, rosterPanel, invitePanel, footer;
+    private RectTransform rowsRoot, inviteQrFrame, mapArt;
+    private Image mapImage, progressFill;
+    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel;
+    private Button readyButton, startButton, inviteButton, leaveButton;
+    private Texture2D qr;
+    private bool portrait;
+    private float lastWidth, lastHeight;
+    private readonly Row[] rows = new Row[16];
+
+    private sealed class Row
+    {
+        public RectTransform root;
+        public Image plate, stripe, face;
+        public Text name, details, state;
+        public int lastFace = -1;
+    }
+
+    public void Build(LobbyRoom source)
+    {
+        room = source;
+        // A camera clears the frame behind the overlay without loading a gameplay scene or geometry.
+        var cameraGo = new GameObject("Lobby Camera", typeof(Camera));
+        cameraGo.transform.SetParent(transform, false);
+        var camera = cameraGo.GetComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(.025f, .045f, .075f);
+        camera.cullingMask = 0;
+        camera.tag = "MainCamera";
+        if (EventSystem.current == null)
+        {
+            var events = new GameObject("Lobby EventSystem", typeof(EventSystem));
+            events.transform.SetParent(transform, false);
+        }
+        var root = new GameObject("Lobby Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        root.transform.SetParent(transform, false);
+        var canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        var scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(MenuRules.ReferenceWidth, MenuRules.ReferenceHeight);
+        scaler.matchWidthOrHeight = 1f;
+        UITheme.ScaleForPhone(scaler);
+
+        Image backdrop = UITheme.NewImage("Backdrop", root.transform, new Color(.035f, .060f, .095f, 1f), 0);
+        UITheme.Stretch(backdrop.rectTransform);
+        backdrop.raycastTarget = false;
+        safe = UITheme.NewSafeArea(root.transform);
+        shell = UITheme.NewRect("Lobby layout", safe);
+        shell.anchorMin = shell.anchorMax = shell.pivot = new Vector2(.5f, .5f);
+
+        header = UITheme.NewRect("Heading", shell);
+        title = Label(header, "ASSEMBLE YOUR SQUAD", 42, UITheme.TextColor, UITheme.FontRole.Display);
+        subtitle = Label(header, "CAPSHOTS  /  MULTIPLAYER LOBBY", 19, UITheme.AccentText, UITheme.FontRole.Data);
+        population = Label(header, "CONNECTING", 20, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight);
+
+        rosterPanel = Panel("Squad", shell);
+        var rosterHeading = Label(rosterPanel, "SQUAD ROSTER", 27, UITheme.TextColor, UITheme.FontRole.Display);
+        Top(rosterHeading.rectTransform, 18, 16, 18, 38);
+        rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
+        for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
+
+        invitePanel = Panel("Match and invitations", shell);
+        mapArt = UITheme.NewRect("Map preview", invitePanel);
+        mapImage = UITheme.NewImage("Map", mapArt, Color.white, 0);
+        UITheme.Stretch(mapImage.rectTransform);
+        mapImage.preserveAspect = true;
+        mapImage.raycastTarget = false;
+        mapLabel = Label(invitePanel, "", 28, UITheme.TextColor, UITheme.FontRole.Display);
+        settingsLabel = Label(invitePanel, "", 17, UITheme.MutedText, UITheme.FontRole.Body);
+        codeLabel = Label(invitePanel, NetworkSession.RoomCode ?? "----", 38, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        privacy = Label(invitePanel, "", 16, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        inviteQrFrame = UITheme.NewRect("QR frame", invitePanel);
+        string code = NetworkSession.RoomCode;
+        if (code != null)
+        {
+            qr = RoomInviteDialog.CreateTexture(Browser.InviteLink(code));
+            if (qr != null)
+            {
+                var image = new GameObject("Scan to join", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                image.transform.SetParent(inviteQrFrame, false);
+                UITheme.Stretch(image.rectTransform);
+                image.texture = qr;
+                image.raycastTarget = false;
+            }
+        }
+        inviteButton = UITheme.NewButton(invitePanel, "INVITE PLAYERS / QR", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (room.Active && !room.State.deploying) RoomInviteDialog.Open(NetworkSession.RoomCode);
+        }, 20, 54);
+
+        footer = Panel("Readiness", shell);
+        status = Label(footer, "WAITING FOR CONNECTION", 21, UITheme.TextColor, UITheme.FontRole.Data);
+        Image progress = UITheme.NewImage("Progress", footer, UITheme.Track, 3);
+        progressFill = UITheme.NewImage("Ready progress", progress.transform, UITheme.Success, 3);
+        UITheme.Stretch(progressFill.rectTransform);
+        Top(progress.rectTransform, 18, 50, 18, 5);
+        readyButton = UITheme.NewButton(footer, "READY UP", UITheme.ButtonStyle.Secondary, room.ToggleReady, 22, 58);
+        readyLabel = readyButton.GetComponentInChildren<Text>();
+        startButton = UITheme.NewButton(footer, "DEPLOY", UITheme.ButtonStyle.Primary, () =>
+        {
+            if (room.State.countdown >= 0) room.CancelCountdown();
+            else room.RequestStart();
+        }, 22, 58);
+        startLabel = startButton.GetComponentInChildren<Text>();
+        leaveButton = UITheme.NewButton(footer, "LEAVE", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (!MenuDialog.IsOpen)
+                MenuDialog.Open("Leave lobby?", "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.Leave, "STAY");
+        }, 20, 58);
+
+        FillMap();
+        Layout(true);
+        Refresh();
+        MenuNavigation.Home = readyButton;
+        MenuNavigation.Focus(inviteButton);
+    }
+
+    private RectTransform Panel(string name, Transform parent)
+    {
+        Image plate = UITheme.NewImage(name, parent, UITheme.Panel, UITheme.PanelRadius);
+        UITheme.PanelChrome(plate, false);
+        return plate.rectTransform;
+    }
+
+    private static Text Label(Transform parent, string value, int size, Color color, UITheme.FontRole role, TextAnchor anchor = TextAnchor.MiddleLeft)
+    {
+        Text text = UITheme.NewText("Label", parent, size, color, anchor);
+        UITheme.SetFont(text, role);
+        text.text = value;
+        text.supportRichText = false;
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        return text;
+    }
+
+    private Row MakeRow()
+    {
+        var row = new Row();
+        row.plate = UITheme.NewImage("Member", rowsRoot, UITheme.Surface, UITheme.ControlRadius);
+        row.root = row.plate.rectTransform;
+        row.stripe = UITheme.NewImage("Accent", row.root, UITheme.Accent, 2);
+        Box(row.stripe.rectTransform, 0, 8, 4, 44);
+        row.face = UITheme.NewImage("Face", row.root, Color.white, 0);
+        row.face.preserveAspect = true;
+        Box(row.face.rectTransform, 9, 6, 65, 48);
+        row.name = Label(row.root, "", 21, UITheme.TextColor, UITheme.FontRole.Body);
+        row.details = Label(row.root, "", 15, UITheme.MutedText, UITheme.FontRole.Data);
+        row.state = Label(row.root, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight);
+        return row;
+    }
+
+    private void FillMap()
+    {
+        var properties = NetworkSession.MatchProperties(NetworkSession.Runner);
+        if (properties == null) return;
+        string name = NetworkSession.MapName(properties) ?? "SELECTED MAP";
+        int mode = properties.TryGetValue("mode", out var md) ? (int)md : 0;
+        mapLabel.text = name.ToUpperInvariant();
+        bool coop = mode == (int)MatchMode.Outbreak;
+        subtitle.text = coop ? "CAPSHOTS  /  OUTBREAK LOBBY" : "CAPSHOTS  /  MULTIPLAYER LOBBY";
+        title.text = coop ? "ASSEMBLE YOUR SURVIVORS" : "ASSEMBLE YOUR SQUAD";
+        int scene = coop ? Launcher.CoopSceneForName(name) : -1;
+        if (!coop && properties.TryGetValue("map", out var map) && Launcher.Maps != null &&
+            (int)map >= 0 && (int)map < Launcher.Maps.Length) scene = Launcher.Maps[(int)map].scene;
+        if (scene >= 0) mapImage.sprite = UITheme.MapThumbnail(scene);
+        mapImage.enabled = mapImage.sprite != null;
+        string modeName = LoadingScreen.ModeName(mode);
+        int bots = properties.TryGetValue("bots", out var count) ? (int)count : 0;
+        string rule = "";
+        if (coop)
+        {
+            if (properties.TryGetValue("coopdifficulty", out var difficulty)) rule = ((CoopDifficulty)(int)difficulty).ToString().ToUpperInvariant();
+            if (properties.TryGetValue("coopendless", out var endless) && (int)endless != 0) rule += " / ENDLESS";
+        }
+        else if (properties.TryGetValue("matchlength", out var seconds)) rule = ((int)seconds / 60) + " MIN";
+        else if (properties.TryGetValue("killcount", out var limit)) rule = "TARGET " + (int)limit;
+        settingsLabel.text = modeName + (rule.Length > 0 ? "  /  " + rule : "") + "  /  " + bots + " BOTS";
+    }
+
+    private void LateUpdate()
+    {
+        if (safe == null) return;
+        if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1) Layout(false);
+    }
+
+    private void Layout(bool first)
+    {
+        lastWidth = safe.rect.width;
+        lastHeight = safe.rect.height;
+        portrait = lastWidth < lastHeight * .95f;
+        float w = portrait ? 660 : 1240;
+        float h = portrait ? 1150 : 800;
+        shell.sizeDelta = new Vector2(w, h);
+        float fit = Mathf.Max(.01f, MenuRules.FitScale(w, h, Mathf.Max(1, lastWidth - 28), Mathf.Max(1, lastHeight - 28)));
+        shell.localScale = new Vector3(fit, fit, 1);
+        Box(header, 0, 0, w, 90);
+        Box(subtitle.rectTransform, 4, 0, w - 8, 26);
+        Box(title.rectTransform, 4, 27, w - (portrait ? 8 : 260), 57);
+        Box(population.rectTransform, w - 235, 0, 230, 26);
+        if (portrait)
+        {
+            Box(rosterPanel, 0, 98, w, 518);
+            Box(invitePanel, 0, 628, w, 330);
+            Box(footer, 0, 970, w, 170);
+            Box(mapArt, 18, 18, 250, 130);
+            Box(mapLabel.rectTransform, 18, 151, 300, 40);
+            Box(settingsLabel.rectTransform, 18, 192, 300, 64);
+            Box(inviteQrFrame, 432, 18, 180, 180);
+            Box(codeLabel.rectTransform, 350, 199, 294, 49);
+            Box(privacy.rectTransform, 350, 245, 294, 30);
+            Box(inviteButton.GetComponent<RectTransform>(), 18, 274, w - 36, 45);
+            Box(rowsRoot, 16, 65, w - 32, 440);
+        }
+        else
+        {
+            Box(rosterPanel, 0, 98, 808, 530);
+            Box(invitePanel, 824, 98, 416, 530);
+            Box(footer, 0, 642, w, 150);
+            Box(mapArt, 18, 14, 380, 142);
+            Box(mapLabel.rectTransform, 18, 160, 380, 36);
+            Box(settingsLabel.rectTransform, 18, 198, 380, 38);
+            Box(inviteQrFrame, 118, 240, 180, 180);
+            Box(codeLabel.rectTransform, 18, 419, 380, 43);
+            Box(privacy.rectTransform, 18, 460, 380, 22);
+            Box(inviteButton.GetComponent<RectTransform>(), 18, 484, 380, 38);
+            Box(rowsRoot, 16, 65, 776, 448);
+        }
+        Top(status.rectTransform, 18, 12, 18, 34);
+        float buttonW = (w - 56) / 3f;
+        Box(readyButton.GetComponent<RectTransform>(), 18, 70, buttonW, 62);
+        Box(startButton.GetComponent<RectTransform>(), 28 + buttonW, 70, buttonW, 62);
+        Box(leaveButton.GetComponent<RectTransform>(), 38 + buttonW * 2, 70, buttonW, 62);
+        float rowW = (rowsRoot.rect.width - 8) * .5f;
+        if (rowW <= 0) rowW = (portrait ? 620 : 776) * .5f - 4;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            Row row = rows[i];
+            float rowH = 52;
+            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 55, rowW, rowH);
+            Box(row.stripe.rectTransform, 0, 5, 4, 42);
+            Box(row.face.rectTransform, 6, 5, 52, 42);
+            Box(row.name.rectTransform, 63, 3, rowW - 143, 26);
+            Box(row.details.rectTransform, 63, 28, rowW - 143, 20);
+            Box(row.state.rectTransform, rowW - 77, 2, 70, 48);
+        }
+        if (!first) Refresh();
+    }
+
+    public void Refresh()
+    {
+        if (room == null || title == null) return;
+        var state = room.State;
+        int registered = 0, ready = 0;
+        int count = state.members.Length;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            Row row = rows[i];
+            bool occupied = i < count;
+            bool visible = occupied || i < room.Capacity;
+            row.root.gameObject.SetActive(visible);
+            if (!visible) continue;
+            var member = occupied ? state.members[i] : null;
+            bool me = occupied && member.actor == room.LocalActor;
+            row.plate.color = me ? UITheme.AccentTint : occupied ? UITheme.Surface : UITheme.Field;
+            row.stripe.gameObject.SetActive(occupied);
+            row.stripe.color = member != null && member.host ? UITheme.Reward : me ? UITheme.Accent : UITheme.Border;
+            row.name.text = occupied ? member.name + (me ? " (YOU)" : "") : "OPEN SLOT";
+            row.name.color = occupied ? UITheme.TextColor : UITheme.MutedText;
+            row.details.text = occupied && member.registered ? (member.host ? "HOST / " : "") + "LV " + member.level + " / " + Hats.Name(member.hat) : occupied ? "JOINING ROOM" : "INVITE A FRIEND";
+            row.state.text = occupied ? member.ready ? "READY" : member.registered ? "WAITING" : "JOINING" : "";
+            row.state.color = occupied && member.ready ? UITheme.Success : UITheme.MutedText;
+            row.face.enabled = occupied && member.registered;
+            if (occupied && member.registered && row.lastFace != member.face)
+            {
+                row.lastFace = member.face;
+                row.face.sprite = CosmeticIcons.Face(member.face);
+            }
+            if (occupied && member.registered) registered++;
+            if (occupied && member.ready) ready++;
+        }
+        population.text = count + " / " + room.Capacity + " PLAYERS";
+        privacy.text = state.unlisted ? "UNLISTED / INVITE ONLY" : "PUBLIC / DISCOVERABLE";
+        status.text = state.deploying ? "DEPLOYING SQUAD" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
+            count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
+            ready == count ? "EVERYONE IS READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
+        status.color = count > 0 && ready == count ? UITheme.Success : UITheme.TextColor;
+        progressFill.rectTransform.anchorMax = new Vector2(count > 0 ? (float)ready / count : 0, 1);
+        progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
+        bool localRegistered = false;
+        foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
+        readyButton.interactable = room.Active && localRegistered && !state.deploying;
+        readyLabel.text = room.LocalReady ? "CANCEL READY" : "READY UP";
+        startButton.gameObject.SetActive(room.IsHost);
+        startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
+        startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY";
+        inviteButton.interactable = room.Active && !state.deploying && NetworkSession.RoomCode != null;
+    }
+
+    private static void Box(RectTransform rect, float x, float y, float w, float h)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(Mathf.Max(1, w), Mathf.Max(1, h));
+    }
+
+    private static void Top(RectTransform rect, float left, float y, float right, float h)
+    {
+        UITheme.Row(rect, y, h);
+        rect.offsetMin = new Vector2(left, rect.offsetMin.y);
+        rect.offsetMax = new Vector2(-right, rect.offsetMax.y);
+    }
+
+    private void OnDestroy()
+    {
+        if (MenuNavigation.Home == readyButton) MenuNavigation.Home = null;
+        if (qr != null) Destroy(qr);
+    }
+}

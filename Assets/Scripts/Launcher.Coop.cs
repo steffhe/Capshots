@@ -17,6 +17,14 @@ public partial class Launcher
         { "Assets/Scenes/Test Site 07.unity", "Test Site 07", "survival" },
         { "Assets/Scenes/Office.unity", "Office", "survival" },
     };
+    internal static int CoopSceneForName(string name)
+    {
+        for (int i = 0; i < coopMaps.GetLength(0); i++)
+            if (string.Equals(name, coopMaps[i, 1], System.StringComparison.Ordinal))
+                return SceneUtility.GetBuildIndexByScenePath(coopMaps[i, 0]);
+        return -1;
+    }
+
     private static bool CoopMapIsOperation(int map) => coopMaps[map, 2] == "operation";
     private static string CoopMapKind(int map) => CoopMapIsOperation(map) ? "OPERATION" : "SURVIVAL";
     private static string CoopMapSummary(int map) => CoopMapIsOperation(map)

@@ -20,30 +20,9 @@ public class RoomInviteDialog : MonoBehaviour
         Text label = UITheme.NewLabel(dialog.Content, code, 40, UITheme.AccentText, TextAnchor.MiddleCenter, 48f);
         UITheme.SetFont(label, UITheme.FontRole.Data);
 
-        // Normalize escaped international page URLs, where possible, without changing the invite.
-        bool[,] matrix = InviteQr.Encode(url);
-        if (matrix != null)
+        owner.texture = CreateTexture(url);
+        if (owner.texture != null)
         {
-            const int modulePixels = 8;
-            int modules = InviteQr.Size + InviteQr.QuietZone * 2;
-            int size = modules * modulePixels;
-            var pixels = new Color32[size * size];
-            Color32 white = new Color32(255, 255, 255, 255);
-            Color32 black = new Color32(0, 0, 0, 255);
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                int row = modules - 1 - y / modulePixels - InviteQr.QuietZone;
-                int col = x / modulePixels - InviteQr.QuietZone;
-                bool dark = row >= 0 && col >= 0 && row < InviteQr.Size && col < InviteQr.Size && matrix[row, col];
-                pixels[y * size + x] = dark ? black : white;
-            }
-            owner.texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            owner.texture.name = "Lobby Invite QR";
-            owner.texture.filterMode = FilterMode.Point;
-            owner.texture.wrapMode = TextureWrapMode.Clamp;
-            owner.texture.SetPixels32(pixels);
-            owner.texture.Apply(false, true);
             RectTransform frame = UITheme.NewRect("Scan panel", dialog.Content);
             UITheme.Size(frame, 360f);
             var qr = new GameObject("Join QR", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
@@ -76,8 +55,7 @@ public class RoomInviteDialog : MonoBehaviour
             SetLabel(copyLink, "COPY LINK");
         }, 19, 52f);
 
-        Manager manager = Manager.Instance;
-        if (manager != null && manager.IsHost && manager.InLobby)
+        if (NetworkSession.CanManageLobby)
         {
             bool unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(NetworkSession.Runner));
             Text policy = UITheme.NewLabel(dialog.Content, PolicyText(unlisted), 16, UITheme.MutedText, TextAnchor.MiddleCenter, 36f);
@@ -91,6 +69,34 @@ public class RoomInviteDialog : MonoBehaviour
                 SetLabel(toggle, unlisted ? "MAKE PUBLIC" : "MAKE UNLISTED");
             }, 18, 48f);
         }
+    }
+
+    // Shared by the full invitation dialog and the standalone lobby's inline invitation card.
+    public static Texture2D CreateTexture(string url)
+    {
+        bool[,] matrix = InviteQr.Encode(url);
+        if (matrix == null) return null;
+        const int modulePixels = 8;
+        int modules = InviteQr.Size + InviteQr.QuietZone * 2;
+        int size = modules * modulePixels;
+        var pixels = new Color32[size * size];
+        Color32 white = new Color32(255, 255, 255, 255);
+        Color32 black = new Color32(0, 0, 0, 255);
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            int row = modules - 1 - y / modulePixels - InviteQr.QuietZone;
+            int col = x / modulePixels - InviteQr.QuietZone;
+            bool dark = row >= 0 && col >= 0 && row < InviteQr.Size && col < InviteQr.Size && matrix[row, col];
+            pixels[y * size + x] = dark ? black : white;
+        }
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.name = "Lobby Invite QR";
+        texture.filterMode = FilterMode.Point;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
     }
 
     private static string PolicyText(bool unlisted) => unlisted
