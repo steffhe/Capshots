@@ -495,15 +495,18 @@ public class AwardStage : MonoBehaviour
         switch (title)
         {
             case "CAPSHOT KING": case "SHARPSHOOTER": return UITheme.SparkleTrio != null ? UITheme.SparkleTrio : UITheme.Sparkle;
-            case "CAP COLLECTOR": case "CAP GUARDIAN": case "ROYAL REIGN": case "CROWN KEEPER":
-            case "CAP RESCUER": return UITheme.ObjectiveCapIcon;
+            case "CAP COLLECTOR": case "CAP GUARDIAN": case "CAP RESCUER": return UITheme.ObjectiveCapIcon;
+            case "ROYAL REIGN": case "CROWN KEEPER": return UITheme.AwardSymbol(4);
             case "CAP THIEF": return UITheme.SnatchIcon;
             case "CLOSE QUARTERS": return UITheme.ShoveIcon;
             case "MASTERMIND": case "CONQUEROR": case "ZONE WARDEN": case "PATHFINDER": return UITheme.ObjectiveBaseIcon;
-            case "WINGMAN": case "LIFELINE": case "LAST LINE": case "UNTOUCHABLE": return UITheme.ShieldIcon;
+            case "WINGMAN": case "LAST LINE": case "UNTOUCHABLE": return UITheme.ShieldIcon;
+            case "LIFELINE": return UITheme.AwardSymbol(2);
             case "ENGINEER": case "BIG SPENDER": return UITheme.UpgradeIcon;
-            case "DEADEYE": case "LONGSHOT": return UITheme.Ring;
-            case "DEMOLITION EXPERT": case "STICKY FINGERS": return UITheme.EquipmentIcon(0,false);
+            case "DEADEYE": case "LONGSHOT": return UITheme.AwardSymbol(0);
+            case "DEMOLITION EXPERT": case "STICKY FINGERS": return UITheme.AwardSymbol(1);
+            case "CHAIN REACTION": case "ON A ROLL": case "SHUTDOWN": case "FIRST BLOOD": return UITheme.AwardSymbol(3);
+            case "MOST VALUABLE DRONE": case "COMEBACK KID": case "ARSENAL MASTER": case "HEAVY HITTER": return UITheme.AwardSymbol(5);
             default: return UITheme.Sparkle;
         }
     }
