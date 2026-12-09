@@ -17,6 +17,11 @@ public sealed class GamePrewarmer : MonoBehaviour
     private readonly List<(Mesh mesh, Material material)> samples = new List<(Mesh, Material)>();
 
     public static bool Ready => instance != null && instance.completed.Task.IsCompleted;
+    internal static int WarmupFailures { get; private set; }
+    internal static float SharedWarmupSeconds { get; private set; }
+    internal static float MapWarmupSeconds { get; private set; }
+    internal static int MapWarmupSteps { get; private set; }
+    internal static bool MapWarmupPending { get; private set; }
 
     public static void Begin()
     {
@@ -51,15 +56,15 @@ public sealed class GamePrewarmer : MonoBehaviour
         // the live game's random stream while a scene-local warmup runs.
         UnityEngine.Random.State random = UnityEngine.Random.state;
         try { using (StepMarker.Auto()) work(); }
-        catch (Exception e) { Debug.LogWarning("Capshots warmup step skipped: " + e.Message); }
+        catch (Exception e) { WarmupFailures++; Debug.LogWarning("Capshots warmup step skipped: " + e.Message); }
         finally { UnityEngine.Random.state = random; }
     }
 
     private IEnumerator RunSafely()
     {
         IEnumerator routine = Run();
-        while (Advance(routine)) yield return null;
-        completed.TrySetResult(true);
+        try { while (Advance(routine)) yield return null; }
+        finally { (routine as IDisposable)?.Dispose(); completed.TrySetResult(true); }
     }
 
     private IEnumerator Run()
@@ -138,15 +143,16 @@ public sealed class GamePrewarmer : MonoBehaviour
         Stage("MUSIC");
         IEnumerator music = MatchMusic.PrewarmShared();
         while (Advance(music)) yield return null;
+        SharedWarmupSeconds = Time.realtimeSinceStartup - started;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        Debug.Log($"Capshots shared warmup completed in {Time.realtimeSinceStartup - started:F2}s");
+        Debug.Log($"Capshots shared warmup completed in {Time.realtimeSinceStartup - started:F2}s ({WarmupFailures} skipped steps)");
 #endif
     }
 
     private static bool Advance(IEnumerator routine)
     {
         try { using (StepMarker.Auto()) return routine.MoveNext(); }
-        catch (Exception e) { Debug.LogWarning("Capshots warmup iterator skipped: " + e.Message); return false; }
+        catch (Exception e) { WarmupFailures++; Debug.LogWarning("Capshots warmup iterator skipped: " + e.Message); return false; }
     }
 
     private static GameObject CopyVisual(GameObject source, Transform parent)
@@ -230,7 +236,7 @@ public sealed class GamePrewarmer : MonoBehaviour
             target = RenderTexture.GetTemporary(128,128,24);
             camera.targetTexture = target;
             camera.enabled = true;
-            for (int kind = 0; kind < 5; kind++)
+            for (int kind = 0; kind < 6; kind++)
             {
                 Step(() =>
                 {
@@ -250,13 +256,20 @@ public sealed class GamePrewarmer : MonoBehaviour
                             sample = grenade.gameObject;
                             grenade.SampleReplay(origin + Vector3.up, Vector3.forward * 10f, 2f, .025f, -1f, 1f);
                             break;
+                        case 4:
+                            var blast = PlasmaBlast.SpawnReplay(origin + Vector3.up,Color.cyan);
+                            sample = blast.gameObject;
+                            blast.StepVisual(.04f);
+                            break;
                         default:
                             sample = new GameObject("Ribbon warmup");
                             sample.transform.position = origin + Vector3.up;
                             TrailRenderer trail = HoverVisuals.CapFlightTrail(sample.transform,Color.cyan);
                             trail.emitting = false;
                             for (int i = 0; i < 8; i++) trail.AddPosition(sample.transform.position + new Vector3(i * .25f - 1f, Mathf.Sin(i*.5f)*.2f,0f));
-                            var line = sample.AddComponent<LineRenderer>();
+                            var lineObject = new GameObject("Warmup beam");
+                            lineObject.transform.SetParent(sample.transform,false);
+                            var line = lineObject.AddComponent<LineRenderer>();
                             line.sharedMaterial = HoverVisuals.RibbonMaterial();
                             line.positionCount = 2;
                             line.SetPosition(0,origin + Vector3.up*1.5f + Vector3.left);
@@ -268,7 +281,7 @@ public sealed class GamePrewarmer : MonoBehaviour
                     sample.transform.SetParent(transform,true);
                     foreach (Transform child in sample.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 31;
                     foreach (MonoBehaviour behavior in sample.GetComponentsInChildren<MonoBehaviour>(true)) behavior.enabled = false;
-                    foreach (Light light in sample.GetComponentsInChildren<Light>(true)) light.enabled = false;
+                    foreach (Light light in sample.GetComponentsInChildren<Light>(true)) light.cullingMask = 1 << 31;
                     CollectSamples(sample);
                 });
                 yield return null;
@@ -365,6 +378,39 @@ public sealed class GamePrewarmer : MonoBehaviour
 
     public static IEnumerator PrepareMapEffects(bool outbreak)
     {
+        float started = Time.realtimeSinceStartup;
+        MapWarmupPending = true;
+        MapWarmupSteps = 0;
+        var work = PrepareMapEffectsCore(outbreak);
+        int deferred = 0;
+        try
+        {
+            while (true)
+            {
+                // A late join must not block the host or delay player input. Defer low-priority
+                // allocations on slow live frames, but guarantee eventual progress.
+                if (Manager.Instance != null && Manager.Instance.CountsForSummary &&
+                    Time.unscaledDeltaTime > .025f && deferred++ < 3)
+                { yield return null; continue; }
+                deferred = 0;
+                if (!Advance(work)) break;
+                MapWarmupSteps++;
+                yield return null;
+            }
+        }
+        finally
+        {
+            (work as IDisposable)?.Dispose();
+            MapWarmupSeconds = Time.realtimeSinceStartup - started;
+            MapWarmupPending = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Debug.Log($"Capshots map warmup: {MapWarmupSteps} steps / {MapWarmupSeconds:F2}s / {WarmupFailures} total skipped steps");
+#endif
+        }
+    }
+
+    private static IEnumerator PrepareMapEffectsCore(bool outbreak)
+    {
         GameSfx.PrepareWorldPool();
         GameObject mark = Resources.Load<GameObject>("Bullethole");
         // Spawn flashes are used as soon as bodies arrive. Prime them before lower-priority
@@ -375,14 +421,26 @@ public sealed class GamePrewarmer : MonoBehaviour
             CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool(), PlasmaGrenade.PrewarmProjectiles(), DeadPlayer.Prewarm(),
             ShotEffects.PrepareMapSurfaces(), OfficeGlass.PrewarmRendering()
         };
-        while (queues.Count > 0)
+        try
         {
-            for (int i = queues.Count - 1; i >= 0; i--)
+            while (queues.Count > 0)
             {
-                if (!Advance(queues[i])) queues.RemoveAt(i);
-                // Only one allocation batch per frame, even when several pools need filling.
-                yield return null;
+                for (int i = 0; i < queues.Count;)
+                {
+                    if (!Advance(queues[i]))
+                    {
+                        (queues[i] as IDisposable)?.Dispose();
+                        queues.RemoveAt(i);
+                    }
+                    else i++;
+                    // One allocation batch per frame, with spawn effects first.
+                    yield return null;
+                }
             }
+        }
+        finally
+        {
+            foreach (IEnumerator queue in queues) (queue as IDisposable)?.Dispose();
         }
         if (!outbreak) yield break;
 
