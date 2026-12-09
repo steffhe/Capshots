@@ -307,7 +307,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         catch (Exception error)
         {
             Debug.LogException(error);
-            if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt)
+            if (!session.shutdownBlocked && generation == session.menuRequestGeneration && attempt == session.discoveryAttempt)
             {
                 await session.runnerGate.WaitAsync();
                 try
@@ -517,6 +517,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         int generation = session.menuRequestGeneration;
         await GamePrewarmer.BeforeMatch();
         session.CheckMenuRequest(generation);
+        if (LoadingScreen.Visible) LoadingScreen.HoldForNetwork("CONNECTING / LOADING MAP");
         // A new menu starts discovery immediately. Do not start on a runner still joining discovery.
         float discoveryDeadline = Time.realtimeSinceStartup + 15f;
         while (mode != GameMode.Single && session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline)
@@ -719,7 +720,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (recoveringMenu || shutdownBlocked) return;
         if (loadingRunner != null && loadingRunner == runner && !migrating && LobbyRules.PhaseExpired(LobbyRules.ConnectionPhase.LoadingScene, sceneLoadSince, Time.realtimeSinceStartup))
         { RecoverMenu("SCENE LOAD TIMED OUT"); return; }
-        if (leaving || migrating || runner == null || !runner.IsRunning || !runner.SessionInfo.IsValid)
+        if (leaving || migrating || runner == null || loadingRunner == runner || !runner.IsRunning || !runner.SessionInfo.IsValid)
         { lobbyEntryRunner = null; return; }
         bool owns = LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner);
         bool waiting = SceneManager.GetActiveScene().buildIndex == MenuScene &&
@@ -749,7 +750,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList)
     {
-        if (runner != this.runner) return;
+        if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
         SessionListUpdated?.Invoke(sessionList);
     }
@@ -773,7 +774,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
-        if (reason == ShutdownReason.HostMigration) return; // the migration coroutine owns recovery, including voluntary leave
+        // A migration we initiated was detached and filtered above; an unexpected
+        // migration shutdown still needs recovery rather than a permanently dead peer.
         ClearPartyLocal();
         Manager.ResetActorMutes();
 
