@@ -104,7 +104,6 @@ public class AwardStage : MonoBehaviour
     internal bool Interactive => myDrone != null && myDrone.root.gameObject.activeInHierarchy;
     private bool myCrouched;
     private const float JumpSpeed = 4.6f, JumpGravity = 15f, CrouchDrop = 0.13f;
-    private const float JumpRoom = .8f;
     private Gun[] forms;
     private Gun startingGun;
 
@@ -132,8 +131,8 @@ public class AwardStage : MonoBehaviour
     private Drone highlightDrone;
     private RectTransform highlightText;
     private CanvasGroup highlightTextGroup;
-    private Vector3 highlightFocus;
-    private float highlightHorizontal, highlightVertical;
+    private Bounds highlightBodyBounds, highlightHeadBounds;
+
     private bool highlightWide;
     private readonly List<CanvasGroup> highlightRows = new List<CanvasGroup>();
     private readonly List<Transform> highlightAccents = new List<Transform>();
@@ -154,14 +153,11 @@ public class AwardStage : MonoBehaviour
         highlightDrone.shownAt = Time.time;
         highlightDrone.home = transform.position;
         highlightDrone.root.SetPositionAndRotation(highlightDrone.home, Quaternion.Euler(0f, 180f, 0f));
-        Bounds bounds = new Bounds(highlightDrone.home, Vector3.one);
-        foreach (Renderer renderer in highlightDrone.root.GetComponentsInChildren<Renderer>())
-            if (!(renderer is ParticleSystemRenderer) && !(renderer is TrailRenderer) && !(renderer is LineRenderer))
-                bounds.Encapsulate(renderer.bounds);
-        highlightFocus = bounds.center;
-        highlightHorizontal = Mathf.Max(.75f, new Vector2(bounds.extents.x, bounds.extents.z).magnitude + .12f);
-        highlightVertical = Mathf.Max(.9f, bounds.extents.y + (entry.mine ? JumpRoom*.5f+.15f : .15f));
-        if (entry.mine) highlightFocus += Vector3.up*(JumpRoom*.5f);
+        // Fit the actual dressed silhouette, not a spherical envelope plus permanent jump room.
+        // Measure the full range of the hero's short turn once, not during gameplay frames.
+        highlightBodyBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.root);
+        highlightHeadBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.head);
+        highlightDrone.root.rotation = Quaternion.Euler(0f, 180f, 0f);
         float floorY = highlightDrone.home.y - FeetToRoot - HoverHeight;
         Vector3 feet = new Vector3(highlightDrone.home.x, floorY, highlightDrone.home.z);
         Pedestal(feet, entry.color);
@@ -193,7 +189,7 @@ public class AwardStage : MonoBehaviour
         highlightFade.raycastTarget = false;
         if (entry.mine) BuildStageControls(screen);
         LayoutHighlight();
-        FrameHighlight(0f);
+        FrameHighlight(GameSettings.ReducedMotion ? 1f : 0f, 0f);
     }
 
     private void BuildHighlightBackdrop(Entry entry, float floorY)
@@ -250,26 +246,89 @@ public class AwardStage : MonoBehaviour
     private void LayoutHighlight()
     {
         highlightWide = Screen.width >= Screen.height * 1.35f;
-        if (highlightWide) SetHighlightRect(highlightText, .055f, .27f, .48f, .65f);
-        else SetHighlightRect(highlightText, .075f, myDrone != null ? .095f : .065f, .925f, .35f);
+        // Give the hero more screen width on landscape, and more height above the identity
+        // panel on narrow displays. The touch/keyboard controls keep their own bottom band.
+        if (highlightWide) SetHighlightRect(highlightText, .045f, .27f, .405f, .65f);
+        else SetHighlightRect(highlightText, .075f, myDrone != null ? .09f : .055f, .925f, .29f);
     }
 
-    private void FrameHighlight(float reveal)
+    private static Bounds MeasureHighlightBounds(Transform root, Transform subject)
     {
-        float aspect = Mathf.Max(.35f, cam.aspect);
-        float halfHeight = highlightWide ? .42f : .27f;
-        float halfWidth = highlightWide ? .235f : .43f;
+        Renderer[] renderers = subject.GetComponentsInChildren<Renderer>();
+        Quaternion rest = root.rotation;
+        Bounds bounds = new Bounds(subject.position, Vector3.zero);
+        bool found = false;
+        // Include the reveal's turn, final pose and a small idle sway. Bounds are relative to
+        // the stage origin to keep projection arithmetic precise far above the actual map.
+        for (int yaw = 144; yaw <= 200; yaw += 8)
+        {
+            root.rotation = Quaternion.Euler(0f, yaw, 0f);
+            foreach (Renderer renderer in renderers)
+            {
+                if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer) continue;
+                Bounds sample = renderer.bounds;
+                sample.center -= root.position;
+                if (found) bounds.Encapsulate(sample);
+                else { bounds = sample; found = true; }
+            }
+        }
+        root.rotation = rest;
+        if (!found) bounds = new Bounds(subject.position - root.position, Vector3.one);
+        bounds.Expand(.12f);
+        return bounds;
+    }
+
+    // Solve perspective containment for all eight corners, with the composition offset
+    // already included. Unlike adding the horizontal radius to the camera distance, this
+    // accounts for actual depth and permits a much tighter shot on wide screens.
+    private Vector3 FitHighlight(Bounds bounds, Rect area)
+    {
         float tan = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f);
-        // Account for perspective depth and gun/hat protrusions during the turn.
-        float distance = highlightHorizontal + Mathf.Max(highlightVertical / (2f * halfHeight * tan),
-            highlightHorizontal / (2f * halfWidth * tan * aspect));
-        float motion = GameSettings.ReducedMotion ? 1f : reveal;
-        distance *= Mathf.Lerp(1.12f, 1f, motion);
-        float x = highlightWide ? .735f : .5f, y = highlightWide ? .53f : .665f;
-        Vector3 offset = new Vector3((x - .5f) * 2f * distance * tan * aspect,
-            (y - .5f) * 2f * distance * tan, 0f);
-        cam.transform.SetPositionAndRotation(highlightFocus - offset - Vector3.forward * distance, Quaternion.identity);
-        cam.farClipPlane = Mathf.Max(40f, distance + 16f);
+        float horizontalTan = tan * Mathf.Max(.2f, cam.aspect);
+        Vector3 center = bounds.center;
+        Vector2 offset = new Vector2((area.center.x - .5f) * 2f * horizontalTan,
+            (area.center.y - .5f) * 2f * tan);
+        float left = (area.xMin - .5f) * 2f * horizontalTan;
+        float right = (area.xMax - .5f) * 2f * horizontalTan;
+        float bottom = (area.yMin - .5f) * 2f * tan;
+        float top = (area.yMax - .5f) * 2f * tan;
+        float distance = cam.nearClipPlane + bounds.extents.z + .08f;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = Vector3.Scale(bounds.extents, new Vector3(
+                (i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            distance = Mathf.Max(distance, (left * corner.z - corner.x) / (offset.x - left));
+            distance = Mathf.Max(distance, (corner.x - right * corner.z) / (right - offset.x));
+            distance = Mathf.Max(distance, (bottom * corner.z - corner.y) / (offset.y - bottom));
+            distance = Mathf.Max(distance, (corner.y - top * corner.z) / (top - offset.y));
+        }
+        return highlightDrone.home + center - new Vector3(offset.x * distance, offset.y * distance, distance);
+    }
+
+    private void FrameHighlight(float reveal, float jump)
+    {
+        Rect bodyArea = highlightWide ? Rect.MinMaxRect(.425f, .10f, .985f, .96f)
+            : Rect.MinMaxRect(.035f, .315f, .965f, .975f);
+        Rect headArea = highlightWide ? Rect.MinMaxRect(.425f, .16f, .985f, .95f)
+            : Rect.MinMaxRect(.035f, .35f, .965f, .975f);
+        Vector3 body = FitHighlight(highlightBodyBounds, bodyArea);
+        Vector3 head = FitHighlight(highlightHeadBounds, headArea);
+        bool reduced = GameSettings.ReducedMotion;
+        // In reduced motion the shot is fixed. Fit jump travel to actual remaining headroom
+        // instead of shrinking the drone. Otherwise track vertical jump travel without zooming.
+        if (highlightDrone == myDrone)
+        {
+            float tan = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f);
+            float nearDepth = Mathf.Max(cam.nearClipPlane, highlightDrone.home.z + highlightBodyBounds.min.z - body.z);
+            float visibleTop = body.y + .96f * nearDepth * tan;
+            float headroom = Mathf.Max(0f, visibleTop - (highlightDrone.home.y + highlightBodyBounds.max.y));
+            float apex = JumpSpeed * JumpSpeed / (2f * JumpGravity);
+            highlightDrone.jumpTravel = reduced ? Mathf.Clamp01(headroom / apex) : 1f;
+        }
+        Vector3 position = Vector3.Lerp(head, body, reduced ? 1f : reveal);
+        if (!reduced) position.y += Mathf.Max(0f, jump);
+        cam.transform.SetPositionAndRotation(position, Quaternion.identity);
+        cam.farClipPlane = Mathf.Max(40f, highlightDrone.home.z - position.z + 16f);
     }
 
     public void HideHighlight()
@@ -307,7 +366,11 @@ public class AwardStage : MonoBehaviour
             float jump = highlightDrone == myDrone ? MoveMine(Time.unscaledDeltaTime) : 0f;
             highlightDrone.root.position = highlightDrone.home + Vector3.up * (jump + (reduced ? 0f : Mathf.Sin(age * 2.8f) * .045f));
             highlightDrone.root.rotation = Quaternion.Euler(0f, reduced ? 195f : Mathf.Lerp(148f, 195f, reveal) + Mathf.Sin(age * 1.5f) * 4f, 0f);
-            FrameHighlight(reduced ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / duration)));
+            // Start close on the face/hat, ease back during the first part, then hold a
+            // stable full-body hero composition for posing before the actual replay.
+            float pullbackTime = Mathf.Min(1.35f, duration * .55f);
+            float cameraReveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - .12f) / Mathf.Max(.1f, pullbackTime)));
+            FrameHighlight(reduced ? 1f : cameraReveal, jump);
             yield return null;
         }
     }
