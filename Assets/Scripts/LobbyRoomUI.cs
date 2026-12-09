@@ -193,7 +193,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         leaveButton = UITheme.NewButton(footer, "LEAVE LOBBY", UITheme.ButtonStyle.Ghost, () =>
         {
             if (!MenuDialog.IsOpen)
-                MenuDialog.Open(room.IsHost ? "Leave as host?" : "Leave lobby?", room.IsHost ? "The remaining squad will attempt to migrate to a new host." : "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.Leave, "STAY");
+                MenuDialog.Open(room.IsHost ? "Leave as host?" : "Leave lobby?", room.IsHost ? "The remaining squad will attempt to migrate to a new host." : "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.LeaveLobby, "STAY");
         }, 20, 58);
 
         socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", 18, UITheme.MutedText, UITheme.FontRole.Body);
@@ -303,6 +303,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         var field=UITheme.NewImage("Chat entry",inlineChat,UITheme.Field,UITheme.ControlRadius);
         Box(field.rectTransform,18,288,346,44);
+        field.raycastTarget=true;
         chatEntry=field.gameObject.AddComponent<InputField>();chatEntry.targetGraphic=field;
         var entryText=Label(field.rectTransform,"",18,UITheme.TextColor,UITheme.FontRole.Body);
         var hint=Label(field.rectTransform,"Write a message…",18,UITheme.MutedText,UITheme.FontRole.Body);
