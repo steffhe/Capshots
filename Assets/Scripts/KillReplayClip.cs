@@ -30,17 +30,6 @@ internal sealed class KillReplayClip
         => data != null && data.Length % PickupStride == 0 &&
             data.Length <= (extended ? HighlightMaxPickupData : MaxPickupData);
 
-    internal bool HasDroppedPickup(int actor, Vector3 landing)
-    {
-        for (int i = 0; i < Pickups.Length; i += PickupStride)
-        {
-            Vector3 info = Pickups[i + 2], timing = Pickups[i + 3], style = Pickups[i + 4];
-            if (((int)timing.z & (PickupStationary | PickupCarried)) != 0) continue;
-            if (Mathf.Abs(timing.x - Ticks) > 2f || (Pickups[i] - landing).sqrMagnitude > 0.01f) continue;
-            if ((int)info.y == actor || (int)info.x < 0 && (int)style.y == actor) return true;
-        }
-        return false;
-    }
     public int EventTick; // host-only selection and duplicate detection
     internal int Samples => Extended ? HighlightFrameCount : FrameCount;
     internal int Ticks => Extended ? HighlightWindowTicks : WindowTicks;
