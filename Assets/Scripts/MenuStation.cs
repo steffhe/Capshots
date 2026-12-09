@@ -58,6 +58,15 @@ public class MenuStation : SetDressing
         station.right = Vector3.right;
         station.BuildHabitat();
         station.BuildMast();
+        station.BuildLander();
+        station.BuildTanks();
+        // A reduced bank of existing solar-panel geometry rather than all 16 main-menu panels.
+        for(int i=0;i<3;i++)
+        {
+            float x=13f+i*4.6f;
+            station.Part("Solar Panel",PrimitiveType.Cube,new Vector3(x,1.6f,24f),new Vector3(4f,.08f,2.6f),new Vector3(-28f,0,0),Solar);
+            station.Part("Solar Stand",PrimitiveType.Cube,new Vector3(x,.75f,24f),new Vector3(.12f,1.5f,.12f),Vector3.zero,HullDark);
+        }
         station.transform.localScale = Vector3.one * .31f;
         station.transform.localPosition = new Vector3(-1.4f, -.35f, 0f);
         foreach (Transform child in station.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = layer;
