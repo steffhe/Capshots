@@ -95,7 +95,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         header = UITheme.NewRect("Heading", shell);
         title = Label(header, "ASSEMBLE YOUR SQUAD", 42, UITheme.TextColor, UITheme.FontRole.Display);
         subtitle = Label(header, "CAPSHOTS  /  MULTIPLAYER LOBBY", 19, UITheme.AccentText, UITheme.FontRole.Data);
-        population = Label(header, "CONNECTING", 20, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight);
+        population = Label(header, "CONNECTING", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleRight);
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
         rosterPlate = Panel("Squad panel", rosterPanel);
@@ -172,7 +172,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             else room.RequestStart();
         }, 22, 58);
         startLabel = startButton.GetComponentInChildren<Text>();
-        leaveButton = UITheme.NewButton(footer, "LEAVE", UITheme.ButtonStyle.Secondary, () =>
+        leaveButton = UITheme.NewButton(footer, "LEAVE LOBBY", UITheme.ButtonStyle.Ghost, () =>
         {
             if (!MenuDialog.IsOpen)
                 MenuDialog.Open(room.IsHost ? "Leave as host?" : "Leave lobby?", room.IsHost ? "The remaining squad will attempt to migrate to a new host." : "You will return to the main menu.", "LEAVE", UITheme.ButtonStyle.Danger, NetworkSession.Leave, "STAY");
@@ -345,11 +345,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(header, 0, 0, left, 90);
             Box(subtitle.rectTransform, 4, 0, left - 8, 26);
             Box(title.rectTransform, 4, 27, left - 8, 57);
-            Box(invitePanel,0,98,left,392);
+            Box(invitePanel,0,104,left,386);
             Box(inviteHeading.rectTransform,18,12,left-36,28);
-            Box(mapArt,18,44,left-36,124);
-            Box(mapLabel.rectTransform,18,172,left-36,36);
-            Box(settingsLabel.rectTransform,18,209,left-36,34);
+            Box(mapArt,18,44,left-36,138);
+            Box(mapLabel.rectTransform,18,184,left-36,30);
+            Box(settingsLabel.rectTransform,18,215,left-36,28);
             Box(setupButton.GetComponent<RectTransform>(),18,246,left-36,44);
             Box(codeLabel.rectTransform,18,302,166,47);
             Box(privacy.rectTransform,18,350,166,27);
@@ -359,7 +359,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
             Box(rosterHeadingText.rectTransform, 16, 12, right - 250, 42);
-            Box(population.rectTransform,w-240,58,230,27);
+            Box(population.rectTransform,4,77,left-8,20);
             Box(prevPage.GetComponent<RectTransform>(), right - 144, 16, 38, 36);
             Box(pageLabel.rectTransform, right - 103, 16, 60, 36);
             Box(nextPage.GetComponent<RectTransform>(), right - 40, 16, 38, 36);
@@ -392,6 +392,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(readyButton.GetComponent<RectTransform>(), 18, 70, primaryWidth, 62);
             Box(startButton.GetComponent<RectTransform>(), 28 + primaryWidth, 70, primaryWidth, 62);
             Box(leaveButton.GetComponent<RectTransform>(), footerW - 18 - leaveWidth, 70, leaveWidth, 62);
+            leaveButton.GetComponentInChildren<Text>().text = "LEAVE";
             Box(socialPreview.rectTransform, 18, 144, footerW - 56 - 252, 42);
             Box(chatButton.GetComponent<RectTransform>(), footerW - 280, 144, 126, 42);
             Box(playersButton.GetComponent<RectTransform>(), footerW - 144, 144, 126, 42);
@@ -407,6 +408,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(readyButton.GetComponent<RectTransform>(),18,222,footerW-36,46);
             Box(startButton.GetComponent<RectTransform>(),18,276,footerW-36,65);
             Box(leaveButton.GetComponent<RectTransform>(),18,352,footerW-36,40);
+            leaveButton.GetComponentInChildren<Text>().text = "LEAVE LOBBY";
         }
         float rowW = (stageControlsWidth - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
@@ -591,7 +593,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
-            ready == count ? "EVERYONE IS READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
+            ready == count ? "SQUAD READY / HOST CAN DEPLOY" : ready + " / " + count + " READY";
         if (!state.deploying && !state.settingsPending && state.countdown < 0 && !string.IsNullOrEmpty(state.settingsNotice))
             status.text = state.settingsNotice;
         status.color = count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success : UITheme.TextColor;
@@ -600,7 +602,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         bool localRegistered = false;
         foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
         readyButton.interactable = room.Active && localRegistered && !state.deploying && !state.settingsPending;
-        readyLabel.text = room.LocalReady ? "NOT READY" : "READY UP";
+        readyLabel.text = room.LocalReady ? "READY  /  CHANGE" : "READY UP";
         if (!readyStyled)
         {
             UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
