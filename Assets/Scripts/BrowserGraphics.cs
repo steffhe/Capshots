@@ -7,12 +7,11 @@ using UnityEngine.SceneManagement;
 // Windows build's graphics, and when frames are slow the browser queues them up, which delays
 // the mouse. Only the browser build uses this; the Windows build looks as before.
 //
-// Lighter settings, whichever graphics quality is picked: hard shadows instead of soft ones, one
-// shadow cascade reaching 30 m, a 1024 shadow map at most, and FXAA instead of SMAA anti-aliasing.
+// Browser quality presets use bounded hard shadows and FXAA instead of SMAA anti-aliasing.
 // The changes are made to the loaded copies of the settings, never saved to the project.
 //
-// Adaptive resolution: when frames take longer than at 60 FPS, the world is drawn at a lower
-// resolution (down to 60%) and scaled up to the screen; when there's room again, it goes back up.
+// Adaptive resolution targets the selected frame rate, lowering the world scale to 60% at most;
+// the user-selected scale is its ceiling, or a fixed value when adaptive resolution is disabled.
 // Menus and the HUD are drawn at full resolution either way. If a lower resolution doesn't help
 // (the processor is the limit, not the graphics), it goes back up and stops trying for a while.
 public class BrowserGraphics : MonoBehaviour
@@ -20,9 +19,6 @@ public class BrowserGraphics : MonoBehaviour
     public const float MinScale = 0.6f;
     private const float Step = 0.1f;
     private const float Window = 1f;               // Seconds of frames per measurement
-    private const float Budget = 1f / 60f;
-    private const float SlowFrame = Budget * 1.15f; // Under about 52 FPS: lower the resolution
-    private const float FastFrame = Budget * 1.06f; // About 57 FPS or more: room to go back up
     private const int GoodWindowsToRaise = 4;
 
     // The resolution the world is drawn at, as a share of the screen's
@@ -31,6 +27,11 @@ public class BrowserGraphics : MonoBehaviour
     private static BrowserGraphics instance;
 
     private UniversalRenderPipelineAsset lightened;
+    private int settingsRevision = -1;
+    private int lastQuality = -1;
+    private float ceiling = 1f;
+    private float budget = 1f / 60f;
+    private bool adaptive = true;
     private float elapsed;
     private int frames;
     private bool skipWindow;
@@ -57,39 +58,55 @@ public class BrowserGraphics : MonoBehaviour
     private void OnEnable()
     {
         SceneManager.sceneLoaded += OnSceneLoaded;
+        Application.focusChanged += OnFocusChanged;
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
     }
 
     private void OnDisable()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        Application.focusChanged -= OnFocusChanged;
         RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
     }
 
     private void Update()
     {
-        // A new graphics quality brings its own settings asset
-        if (QualitySettings.renderPipeline is UniversalRenderPipelineAsset asset && asset != lightened)
+        int quality = QualitySettings.GetQualityLevel();
+        if (QualitySettings.renderPipeline is UniversalRenderPipelineAsset asset && (asset != lightened || quality != lastQuality))
         {
             Lighten(asset);
             lightened = asset;
-            asset.renderScale = RenderScale;
+            lastQuality = quality;
+            settingsRevision = -1;
         }
-        Adapt();
+        if (settingsRevision != GameSettings.BrowserVideoRevision)
+        {
+            settingsRevision = GameSettings.BrowserVideoRevision;
+            ceiling = GameSettings.BrowserScale * 0.01f;
+            budget = 1f / GameSettings.BrowserTarget;
+            adaptive = GameSettings.BrowserAdaptive;
+            ResetMeasurements();
+            SetScale(ceiling);
+        }
+        if (adaptive && Application.isFocused && !GamePrewarmer.MapWarmupPending) Adapt();
+        else { elapsed = 0f; frames = 0; checkDrop = false; goodWindows = 0; }
     }
 
     #region Lighter settings
 
     private static void Lighten(UniversalRenderPipelineAsset asset)
     {
-        asset.shadowDistance = Mathf.Min(asset.shadowDistance, 30f);
-        asset.shadowCascadeCount = QualitySettings.GetQualityLevel() >= 2 ? Mathf.Min(asset.shadowCascadeCount, 2) : 1;
-        asset.mainLightShadowmapResolution = Mathf.Min(asset.mainLightShadowmapResolution, 1024);
+        int quality = QualitySettings.GetQualityLevel();
+        asset.shadowDistance = Mathf.Min(asset.shadowDistance, quality == 0 ? 20f : quality == 1 ? 30f : 40f);
+        asset.shadowCascadeCount = quality >= 2 ? Mathf.Min(asset.shadowCascadeCount, 2) : 1;
+        asset.mainLightShadowmapResolution = Mathf.Min(asset.mainLightShadowmapResolution, quality == 0 ? 512 : quality == 1 ? 1024 : 2048);
     }
 
     // Soft shadows are set on each light: make the scene's hard
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        ResetMeasurements();
+        SetScale(ceiling);
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             foreach (Light light in root.GetComponentsInChildren<Light>(true))
@@ -113,11 +130,25 @@ public class BrowserGraphics : MonoBehaviour
 
     #region Adaptive resolution
 
+    private void OnFocusChanged(bool focused) => ResetMeasurements();
+
+    private void ResetMeasurements()
+    {
+        elapsed = 0f;
+        frames = goodWindows = 0;
+        checkDrop = false;
+        skipWindow = true;
+        noDropUntil = noRaiseUntil = 0f;
+        lastRaise = -100f;
+        raiseWait = 10f;
+        dropWait = 30f;
+    }
+
     private void Adapt()
     {
         float dt = Time.unscaledDeltaTime;
         // A hitch (loading, the tab coming back) says nothing about the usual frame time
-        if (dt > 0.25f) { elapsed = 0f; frames = 0; return; }
+        if (dt <= 0f || !float.IsFinite(dt) || dt > 0.25f) { elapsed = 0f; frames = goodWindows = 0; checkDrop = false; skipWindow = true; return; }
         elapsed += dt;
         frames++;
         if (elapsed < Window) return;
@@ -143,7 +174,7 @@ public class BrowserGraphics : MonoBehaviour
             }
         }
 
-        if (frame > SlowFrame)
+        if (frame > budget * 1.15f)
         {
             goodWindows = 0;
             if (RenderScale <= MinScale + 0.001f || now < noDropUntil) return;
@@ -158,9 +189,9 @@ public class BrowserGraphics : MonoBehaviour
             checkDrop = true;
             SetScale(RenderScale - Step);
         }
-        else if (frame < FastFrame)
+        else if (frame < budget * 1.06f)
         {
-            if (RenderScale >= 0.999f || now < noRaiseUntil) return;
+            if (RenderScale >= ceiling - 0.001f || now < noRaiseUntil) return;
             if (++goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
@@ -171,7 +202,7 @@ public class BrowserGraphics : MonoBehaviour
 
     private void SetScale(float scale)
     {
-        RenderScale = Mathf.Clamp(Mathf.Round(scale * 10f) / 10f, MinScale, 1f);
+        RenderScale = Mathf.Clamp(Mathf.Round(scale * 20f) / 20f, MinScale, ceiling);
         if (lightened != null) lightened.renderScale = RenderScale;
         skipWindow = true;
     }

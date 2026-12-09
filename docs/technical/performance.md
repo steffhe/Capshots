@@ -10,7 +10,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Shared meshes/materials:** `GunParts` builds unit meshes once for every gun; `MaterialPropertyBlock` for per-player tints and ghosting.
 - **No per-shot allocations:** static reusable lists in `Weapon` (`pelletHits`, `botHits`).
 - **Runtime NavMesh** is built in the background over several frames (`BotNavigation`), host only.
-- **Browser:** `BrowserGraphics` adaptive render scale (down to 0.6), hard shadows ≤ 30 m, shadow map ≤ 1024, FXAA. `FpsCounter` shows frame time when enabled.
+- **Browser:** `BrowserGraphics` adaptive world render scale (down to 0.6), bounded hard shadows (20/30/40 m and 512/1024/2048 shadow maps by preset), FXAA. `FpsCounter` shows frame time and world resolution when enabled.
 - **Office map:** optional baked floor (**Capshots → Bake Office Map**) enables baked lighting and occlusion culling.
 - **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera and the death camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
 - **Invisible overlays aren't drawn:** the full-screen damage flash and low-health edge cull themselves at alpha 0 (`cullTransparentMesh`).
@@ -63,3 +63,9 @@ Hot paths: `FixedUpdateNetwork` (runs several times per frame during resimulatio
 ## Browser combat frame capture
 
 In a **Development Build**, open Test Site 07 with seven bots and press **F8** in the focused game to start a 30-second sample. Use the same browser viewport, graphics settings and resolution for each run. The browser console reports sample count, mean and worst frame time for ordinary frames, gunfire, capshots, multiple capshots in one frame and entry into replay. Each frame belongs to the highest applicable category in that order. Peak managed allocation per category is reported when Unity exposes its GC recorder. Compare a cold run with a repeat in the same room to distinguish first-use costs from pooled effects.
+
+## Browser performance controls
+
+Settings → Video offers Competitive (Low, 75%), Balanced (Medium, 90%) and Ultra (High, 100%) presets. World Resolution selects a fixed scale or an adaptive ceiling; Adaptive FPS Goal (30/60/120) changes the resolution controller's budget, not the browser's refresh rate or FPS cap. Existing users retain their saved quality and the previous 100% adaptive ceiling until they select a preset. The controller clears its history on scene/focus/settings changes and does not sample map warmup. The HUD uses the canvas resolution, and essential effects are not disabled by these settings.
+
+The release-build benchmark in Settings → Video starts after a five-second countdown. Return to gameplay during the countdown; use a consistent map, bot count, viewport, browser and gameplay workload. It samples 30 seconds of frames and reports average FPS, 1% low, p99/max frame time, >33ms spikes, scale range and local browser/GPU diagnostics. Changing focus, scene, canvas dimensions or graphics settings cancels the sample. Copy Performance Report copies the last result (or current diagnostics before the first run). Reports remain local, and the existing development combat capture is unchanged. Browser/Unity runtime validation remains to be performed.

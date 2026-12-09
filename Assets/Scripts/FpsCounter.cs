@@ -18,6 +18,94 @@ public class FpsCounter : MonoBehaviour
     private readonly float[] recentFrames = new float[300];
     private readonly float[] sortedFrames = new float[300];
     private int sampleCount, nextSample;
+    private float benchmarkStart, benchmarkEnd;
+    private bool benchmarking;
+    private float[] benchmarkFrames;
+    private int benchmarkCount, benchmarkTotal, benchmarkSpikes;
+    private double benchmarkMs;
+    private float benchmarkWorst, minScale, maxScale;
+    private int benchmarkWidth, benchmarkHeight, benchmarkQuality, benchmarkRevision;
+    private int benchmarkScene;
+    private string benchmarkContext;
+    private static string lastReport;
+
+    public static string PerformanceReport => lastReport ?? Diagnostics();
+
+    public static void StartBenchmark()
+    {
+        if (instance != null) instance.BeginBenchmark();
+    }
+
+    private static string Diagnostics()
+    {
+        return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
+            $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | CPU: {SystemInfo.processorCount} logical cores\n" +
+            $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
+            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, goal: {GameSettings.BrowserTarget} FPS\n" : "");
+    }
+
+    private void BeginBenchmark()
+    {
+        // Allocate only on explicit request, never on the normal frame path.
+        if (benchmarkFrames == null) benchmarkFrames = new float[16384];
+        benchmarkStart = Time.realtimeSinceStartup + 5f;
+        benchmarkEnd = benchmarkStart + 30f;
+        benchmarkCount = benchmarkTotal = benchmarkSpikes = 0;
+        benchmarkMs = benchmarkWorst = 0f;
+        minScale = 1f;
+        maxScale = 0f;
+        benchmarkScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        benchmarkWidth = Screen.width;
+        benchmarkHeight = Screen.height;
+        benchmarkQuality = GameSettings.Quality;
+        benchmarkRevision = GameSettings.BrowserVideoRevision;
+        benchmarkContext = Diagnostics() + "Scene: " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        benchmarking = true;
+        Refresh();
+    }
+
+    private void FinishBenchmark(string report)
+    {
+        benchmarking = false;
+        lastReport = report;
+        Debug.Log(report);
+        // Keep the result available via settings even when the FPS overlay is normally disabled.
+        resultUntil = Time.realtimeSinceStartup + 8f;
+        canvas.enabled = true;
+    }
+
+    private float resultUntil;
+
+    private string SampleBenchmark(float dt)
+    {
+        if (!benchmarking) return "";
+        float now = Time.realtimeSinceStartup;
+        if (!Application.isFocused || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle != benchmarkScene ||
+            Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || GameSettings.Quality != benchmarkQuality ||
+            GameSettings.BrowserVideoRevision != benchmarkRevision)
+        {
+            FinishBenchmark("Benchmark cancelled: focus, scene, resolution or graphics settings changed.\\n" + benchmarkContext);
+            return "BENCHMARK CANCELLED";
+        }
+        if (now < benchmarkStart) return "";
+        if (dt > 0f && float.IsFinite(dt) && now <= benchmarkEnd)
+        {
+            float ms = dt * 1000f;
+            benchmarkTotal++;
+            benchmarkMs += ms;
+            benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
+            if (ms > 33.33f) benchmarkSpikes++;
+            if (benchmarkCount < benchmarkFrames.Length) benchmarkFrames[benchmarkCount++] = ms;
+            minScale = Mathf.Min(minScale, BrowserGraphics.RenderScale);
+            maxScale = Mathf.Max(maxScale, BrowserGraphics.RenderScale);
+        }
+        if (now < benchmarkEnd) return "";
+        FrameTimeStats.Summarize(benchmarkFrames, benchmarkCount, out float low, out float p99);
+        float average = benchmarkMs > 0 ? (float)(1000d * benchmarkTotal / benchmarkMs) : 0f;
+        FinishBenchmark(benchmarkContext + $"\\n30s benchmark: {benchmarkTotal} frames | avg {average:0.0} FPS | 1% low {low:0.0} FPS | p99 {p99:0.0} ms | max {benchmarkWorst:0.0} ms | >33ms {benchmarkSpikes} | world scale {minScale:P0}–{maxScale:P0}" +
+            (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""));
+        return "BENCHMARK COMPLETE — COPY REPORT IN SETTINGS";
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -69,7 +157,7 @@ public class FpsCounter : MonoBehaviour
 
     private void Refresh()
     {
-        canvas.enabled = GameSettings.ShowFps;
+        canvas.enabled = GameSettings.ShowFps || benchmarking || Time.realtimeSinceStartup < resultUntil;
         frames = 0;
         elapsed = slowest = 0f;
         sampleCount = nextSample = 0;
@@ -77,12 +165,18 @@ public class FpsCounter : MonoBehaviour
 
     private void Update()
     {
-        if (!canvas.enabled) return;
+        if (!GameSettings.ShowFps && !benchmarking && Time.realtimeSinceStartup >= resultUntil)
+        {
+            if (canvas.enabled) canvas.enabled = false;
+            return;
+        }
+        if (!canvas.enabled) canvas.enabled = true;
 
         // The font comes from the first menu that loads, after this was made
         if (UITheme.Font != null && text.font != UITheme.Font) text.font = UITheme.Font;
 
         float dt = Time.unscaledDeltaTime;
+        SampleBenchmark(dt);
         if (dt > 0f && float.IsFinite(dt))
         {
             recentFrames[nextSample] = dt * 1000f;
@@ -108,7 +202,14 @@ public class FpsCounter : MonoBehaviour
         if (!GamePrewarmer.Ready) text.text += "   <color=#FFFFFF99>WARMING</color>";
 #endif
         // The browser lowers the resolution when frames are slow (BrowserGraphics)
-        if (BrowserGraphics.RenderScale < 0.999f) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
+        if (Browser.IsBrowser) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
+        if (benchmarking)
+        {
+            float now = Time.realtimeSinceStartup;
+            text.text += now < benchmarkStart ? $"   BENCHMARK IN {Mathf.CeilToInt(benchmarkStart - now)}s" : $"   BENCHMARK {Mathf.CeilToInt(benchmarkEnd - now)}s";
+        }
+        else if (Time.realtimeSinceStartup < resultUntil)
+            text.text += lastReport != null && lastReport.StartsWith("Benchmark cancelled") ? "   BENCHMARK CANCELLED" : "   BENCHMARK COMPLETE — COPY REPORT IN SETTINGS";
         frames = 0;
         elapsed = slowest = 0f;
     }

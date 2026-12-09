@@ -266,6 +266,69 @@ public static class GameSettings
         }
     }
 
+    // Browser-only video controls. Scale is a ceiling in adaptive mode and a fixed value otherwise.
+    public static readonly int[] BrowserScales = { 60, 70, 75, 80, 90, 100 };
+    public static readonly int[] BrowserTargets = { 30, 60, 120 };
+    public static readonly string[] BrowserPresetNames = { "COMPETITIVE", "BALANCED", "ULTRA" };
+    private const string BrowserScaleKey = "settings.browserScale";
+    private const string BrowserAdaptiveKey = "settings.browserAdaptive";
+    private const string BrowserTargetKey = "settings.browserTarget";
+    public static int BrowserVideoRevision { get; private set; }
+
+    public static int BrowserScale
+    {
+        get
+        {
+            int value = GetInt(BrowserScaleKey, 100);
+            return System.Array.IndexOf(BrowserScales, value) >= 0 ? value : 100;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserScales, value) < 0 || value == BrowserScale) return;
+            SetInt(BrowserScaleKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static bool BrowserAdaptive
+    {
+        get => GetInt(BrowserAdaptiveKey, 1) == 1;
+        set
+        {
+            if (value == BrowserAdaptive) return;
+            SetInt(BrowserAdaptiveKey, value ? 1 : 0);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static int BrowserTarget
+    {
+        get
+        {
+            int value = GetInt(BrowserTargetKey, 60);
+            return System.Array.IndexOf(BrowserTargets, value) >= 0 ? value : 60;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserTargets, value) < 0 || value == BrowserTarget) return;
+            SetInt(BrowserTargetKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static void ApplyBrowserPreset(int preset)
+    {
+        if (preset < 0 || preset >= BrowserPresetNames.Length) return;
+        Quality = preset;
+        BrowserScale = preset == 0 ? 75 : preset == 1 ? 90 : 100;
+        BrowserAdaptive = true;
+        // 60 is a safe initial goal even on a 120/144 Hz display; players can raise it separately.
+        BrowserTarget = 60;
+    }
+
     // Colours that people with red-green colour blindness can tell apart: blue against orange teams,
     // and player colours from the Okabe-Ito palette (Manager.TeamColors, PlayerCap.ColorFor)
     private const string ColourblindKey = "settings.colourblind";
@@ -612,6 +675,12 @@ public static class GameSettings
     {
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
         if (HasVSync) VSync = true;
+        if (Browser.IsBrowser)
+        {
+            BrowserScale = 100;
+            BrowserAdaptive = true;
+            BrowserTarget = 60;
+        }
         Colourblind = false;
         ShowFps = false;
         if (HasFrameRate) FrameRate = DefaultFrameRate;

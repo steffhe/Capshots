@@ -36,7 +36,7 @@ public class SettingsMenu : MenuPanel
     private Slider touchHorizontal, touchVertical;
     private int touchControlIndex;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
-    private Button vsyncButton;
+    private Button vsyncButton, browserScaleButton, browserAdaptiveButton, browserTargetButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -463,8 +463,19 @@ public class SettingsMenu : MenuPanel
     private void BuildVideoTab(RectTransform page)
     {
         Section(page, "VIDEO");
-        qualityButton = SelectorSetting(page, "GRAPHICS QUALITY", null, () =>
+        qualityButton = SelectorSetting(page, Browser.IsBrowser ? "GRAPHICS PRESET" : "GRAPHICS QUALITY",
+            Browser.IsBrowser ? "Sets shadows, graphics quality and world resolution" : null, () =>
         {
+            if (Browser.IsBrowser)
+            {
+                OptionPicker.Open(qualityButton, GameSettings.BrowserPresetNames, GameSettings.Quality, i =>
+                {
+                    GameSettings.ApplyBrowserPreset(i);
+                    Resync();
+                    Changed();
+                });
+                return;
+            }
             string[] names = QualitySettings.names;
             if (names.Length == 0) return;
             string[] options = new string[names.Length];
@@ -491,8 +502,46 @@ public class SettingsMenu : MenuPanel
         }
         if (GameSettings.HasVSync)
             vsyncButton = SwitchSetting(page, "VSYNC", "Off: less input lag, but the picture may tear", GameSettings.VSync, v => GameSettings.VSync = v);
+        if (Browser.IsBrowser)
+        {
+            Section(page, "BROWSER PERFORMANCE");
+            browserScaleButton = SelectorSetting(page, "WORLD RESOLUTION", "3D render scale; HUD stays at canvas resolution", () =>
+            {
+                int[] values = GameSettings.BrowserScales;
+                string[] options = new string[values.Length];
+                for (int i = 0; i < values.Length; i++) options[i] = values[i] + "%";
+                OptionPicker.Open(browserScaleButton, options, Array.IndexOf(values, GameSettings.BrowserScale), i =>
+                {
+                    GameSettings.BrowserScale = values[i];
+                    Changed();
+                });
+            }, false);
+            browserAdaptiveButton = SwitchSetting(page, "ADAPTIVE RESOLUTION", "Lower world resolution when it improves FPS", GameSettings.BrowserAdaptive, v => GameSettings.BrowserAdaptive = v);
+            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "Resolution goal, not a browser FPS limit", () =>
+            {
+                int[] values = GameSettings.BrowserTargets;
+                string[] options = new string[values.Length];
+                for (int i = 0; i < values.Length; i++) options[i] = values[i] + " FPS";
+                OptionPicker.Open(browserTargetButton, options, Array.IndexOf(values, GameSettings.BrowserTarget), i =>
+                {
+                    GameSettings.BrowserTarget = values[i];
+                    Changed();
+                });
+            }, false);
+        }
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
+
+        Section(page, "PERFORMANCE TOOLS");
+        UITheme.NewButton(page, "START 30 SEC BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
+        {
+            CloseSettings();
+            FpsCounter.StartBenchmark();
+        }, UITheme.MenuLabelSize, 48f);
+        UITheme.NewButton(page, "COPY PERFORMANCE REPORT", UITheme.ButtonStyle.Ghost, () =>
+        {
+            Browser.CopyText(FpsCounter.PerformanceReport);
+        }, UITheme.MenuLabelSize, 48f);
 
         Section(page, "ACCESSIBILITY");
         // Standard colours, or ones that stay apart with red-green colour blindness
@@ -743,6 +792,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
         UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
+        if (browserAdaptiveButton != null) UITheme.SetSwitchState(browserAdaptiveButton, GameSettings.BrowserAdaptive);
         if (vsyncButton != null) UITheme.SetSwitchState(vsyncButton, GameSettings.VSync);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
@@ -779,7 +829,10 @@ public class SettingsMenu : MenuPanel
         if (sensCaption != null) sensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
         if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";
         UITheme.SetLabel(sprintButton, GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
-        UITheme.SetLabel(qualityButton, GameSettings.QualityName.ToUpperInvariant());
+        UITheme.SetLabel(qualityButton, Browser.IsBrowser && GameSettings.Quality < GameSettings.BrowserPresetNames.Length
+            ? GameSettings.BrowserPresetNames[GameSettings.Quality] : GameSettings.QualityName.ToUpperInvariant());
+        if (browserScaleButton != null) UITheme.SetLabel(browserScaleButton, GameSettings.BrowserScale + "%");
+        if (browserTargetButton != null) UITheme.SetLabel(browserTargetButton, GameSettings.BrowserTarget + " FPS");
         if (frameRateButton != null) UITheme.SetLabel(frameRateButton, GameSettings.FrameRate + " FPS");
         UITheme.SetLabel(coloursButton, GameSettings.Colourblind ? "COLOUR BLIND" : "STANDARD");
         UITheme.SetLabel(crosshairColourButton, GameSettings.CrosshairColourNames[GameSettings.CrosshairColourIndex]);
