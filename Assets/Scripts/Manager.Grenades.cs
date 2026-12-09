@@ -356,7 +356,7 @@ public partial class Manager
     {
         if (Runner == null) return;
         long key = PlasmaGrenade.MakeKey(body, number);
-        if (grenadeVisuals.ContainsKey(key)) return;
+        if (grenadeVisuals.TryGetValue(key,out PlasmaGrenade existing) && existing != null && existing.Key == key && existing.gameObject.activeSelf) return;
         grenadeVisuals[key] = PlasmaGrenade.Create(key, ownerActor, origin, velocity, Runner.DeltaTime, fuse);
     }
 
@@ -365,7 +365,7 @@ public partial class Manager
     {
         long key = PlasmaGrenade.MakeKey(body, number);
         // The thrower already has its own copy, a little ahead of the host's: leave it be
-        if (grenadeVisuals.TryGetValue(key, out PlasmaGrenade existing) && existing != null) return;
+        if (grenadeVisuals.TryGetValue(key, out PlasmaGrenade existing) && existing != null && existing.Key == key && existing.gameObject.activeSelf) return;
         grenadeVisuals[key] = PlasmaGrenade.Create(key, ownerActor, origin, velocity, Runner.DeltaTime, fuse);
     }
 
@@ -411,13 +411,19 @@ public partial class Manager
         long key = PlasmaGrenade.MakeKey(body, number);
         PlasmaGrenade grenade = GrenadeVisual(body, number);
         grenadeVisuals.Remove(key);
-        if (grenade != null) Destroy(grenade.gameObject);
+        if (grenade != null) grenade.Release();
+    }
+
+    internal void ForgetGrenadeVisual(long key, PlasmaGrenade visual)
+    {
+        if (grenadeVisuals.TryGetValue(key,out PlasmaGrenade existing) && existing == visual)
+            grenadeVisuals.Remove(key);
     }
 
     private PlasmaGrenade GrenadeVisual(int body, int number)
     {
         long key = PlasmaGrenade.MakeKey(body, number);
-        if (grenadeVisuals.TryGetValue(key, out PlasmaGrenade grenade) && grenade != null) return grenade;
+        if (grenadeVisuals.TryGetValue(key, out PlasmaGrenade grenade) && grenade != null && grenade.Key == key && grenade.gameObject.activeSelf) return grenade;
         grenadeVisuals.Remove(key);
         return null;
     }

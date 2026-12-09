@@ -89,24 +89,169 @@ public class CapPickup : MonoBehaviour
     private bool replayStationary;
     private float replayCollectAge = -1f;
     private Quaternion collectRotation;
+    private bool? lastVisible;
+    private int pooledHat;
+    private bool pooledObjective, reusable, inPool;
+    private PlayerCap hatView;
+    private static readonly System.Collections.Generic.List<CapPickup> idlePickups = new();
+    private static int poolHits, poolMisses;
+    internal static int PoolHits => poolHits;
+    internal static int PoolMisses => poolMisses;
+    private static int IdleLimit => Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 6 : 12;
+    private static readonly System.Collections.Generic.List<CapPickup> active = new();
+    private static readonly CapPickup[] lit = new CapPickup[4];
+    private static readonly float[] lightDistance = new float[4];
+    private static int lightFrame = -1;
+    private static Camera frameCamera;
+    private static int cameraFrame = -1;
+    internal static int ActiveCount => active.Count;
+
+    private void OnEnable() { if (!active.Contains(this)) active.Add(this); }
+    private void OnDisable() { active.Remove(this); lightFrame = -1; }
+
+    private static Camera VisualCamera()
+    {
+        if (cameraFrame != Time.frameCount) { cameraFrame = Time.frameCount; frameCamera = Camera.main; }
+        return frameCamera;
+    }
+
+    private bool HasLightBudget()
+    {
+        int limit = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 2 : 4;
+        if (lightFrame != Time.frameCount)
+        {
+            lightFrame = Time.frameCount;
+            Camera camera = VisualCamera();
+            Vector3 eye = camera != null ? camera.transform.position : Vector3.zero;
+            for (int i = 0; i < lit.Length; i++) { lit[i] = null; lightDistance[i] = float.PositiveInfinity; }
+            foreach (CapPickup cap in active)
+            {
+                if (cap == null || cap.glow == null || cap.flying && cap.collectedAt < 0f) continue;
+                float distance = (cap.transform.position-eye).sqrMagnitude;
+                if (distance >= lightDistance[limit-1]) continue;
+                int at = limit-1;
+                while (at > 0 && lightDistance[at-1] > distance)
+                { lit[at] = lit[at-1]; lightDistance[at] = lightDistance[at-1]; at--; }
+                lit[at] = cap; lightDistance[at] = distance;
+            }
+        }
+        for (int i = 0; i < limit; i++) if (lit[i] == this) return true;
+        return false;
+    }
 
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
     // the ground starts when it lands)
     public static CapPickup Create(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime, bool mine, Vector3 flyFrom, bool stationary = false, Color? flightTint = null)
     {
-        GameObject root = new GameObject("Cap Pickup " + id);
-        root.transform.position = position;
-        CapPickup pickup = root.AddComponent<CapPickup>();
+        return Acquire(id,position,ownerActor,hat,color,lifetime,mine,flyFrom,stationary,flightTint,false);
+    }
+
+    // Only the live manager may opt into reuse. Replay and death-camera targets retain independent lifetimes.
+    internal static CapPickup Acquire(int id, Vector3 position, int ownerActor, int hat, Color color, float lifetime,
+        bool mine, Vector3 flyFrom, bool stationary = false, Color? flightTint = null, bool allowPool = true)
+    {
+        CapPickup pickup = null;
+        if (allowPool)
+        {
+            for (int i = idlePickups.Count-1; i >= 0; i--)
+            {
+                CapPickup candidate = idlePickups[i];
+                if (candidate == null) { idlePickups.RemoveAt(i); continue; }
+                if (candidate.pooledHat != hat || candidate.pooledObjective != (id < 0)) continue;
+                pickup = candidate; idlePickups.RemoveAt(i); break;
+            }
+            if (pickup == null) poolMisses++; else poolHits++;
+        }
+        if (pickup == null)
+        {
+            GameObject root = new GameObject("Cap Pickup " + id);
+            root.transform.position = position;
+            pickup = root.AddComponent<CapPickup>();
+            pickup.Id = id;
+            pickup.color = color;
+            pickup.pooledHat = hat;
+            pickup.pooledObjective = id < 0;
+            pickup.Build(hat,mine);
+        }
+        pickup.reusable = allowPool;
+        pickup.inPool = false;
         pickup.Id = id;
         pickup.OwnerActor = ownerActor;
         pickup.BasePosition = position;
-        pickup.color = color;
-        pickup.Build(hat, mine);
+        pickup.transform.SetParent(null,true);
+        pickup.transform.SetPositionAndRotation(position,Quaternion.identity);
+        pickup.transform.localScale = Vector3.one;
+        pickup.ResetVisual(color,mine);
         pickup.replayStationary = stationary;
         if (stationary) pickup.PlaceOnGround(lifetime);
         else pickup.Launch(flyFrom, lifetime, flightTint ?? color);
+        pickup.gameObject.SetActive(true);
         return pickup;
+    }
+
+    private void ResetVisual(Color tint, bool mine)
+    {
+        color = tint;
+        collectedAt = -1f; replayCollectAge = -1f; tickedSecond = -1; lastVisible = null;
+        markerSize = 0f; ringShown = -1; flying = false;
+        foreach (Renderer renderer in renderers) if (renderer != null) renderer.enabled = true;
+        if (flightTrail != null) { flightTrail.emitting = false; flightTrail.Clear(); }
+        if (hatView != null) hatView.SetColor(tint);
+        block.Clear();
+        block.SetTexture("_BaseMap",Texture2D.whiteTexture);
+        block.SetTexture("_MainTex",Texture2D.whiteTexture);
+        block.SetColor("_BaseColor",tint); block.SetColor("_Color",tint);
+        block.SetColor("_EmissionColor",tint*1.5f);
+        ring.SetPropertyBlock(block); padTicks.SetPropertyBlock(block);
+        Color soft = new Color(tint.r,tint.g,tint.b,.35f);
+        block.SetTexture("_BaseMap",HoverVisuals.GlowTexture()); block.SetTexture("_MainTex",HoverVisuals.GlowTexture());
+        block.SetColor("_BaseColor",soft); block.SetColor("_Color",soft); block.SetColor("_EmissionColor",Color.black);
+        pool.SetPropertyBlock(block);
+        Color beacon = mine ? Color.white : tint;
+        beam.SetColor(new Color(beacon.r,beacon.g,beacon.b,.42f),.72f);
+        beam.SetRise(0f);
+        ring.transform.localScale = Vector3.zero;
+        pool.transform.localScale = Vector3.zero;
+        DrawRing(1f);
+        glow.color = tint; glow.intensity = 0f; glow.enabled = false;
+        pivot.localPosition = Vector3.up*FloatHeight;
+        pivot.localRotation = Quaternion.identity;
+        pivot.localScale = Vector3.one*.7f;
+        UpdateSparkles(0f);
+    }
+
+    internal void Release()
+    {
+        if (inPool) return;
+        if (!reusable) { Destroy(gameObject); return; }
+        inPool = true;
+        if (flightTrail != null) { flightTrail.emitting = false; flightTrail.Clear(); }
+        gameObject.SetActive(false);
+        transform.SetParent(null,true);
+        for (int i = idlePickups.Count-1; i >= 0; i--) if (idlePickups[i] == null) idlePickups.RemoveAt(i);
+        if (idlePickups.Count < IdleLimit) idlePickups.Add(this);
+        else Destroy(gameObject);
+    }
+
+    internal static System.Collections.IEnumerator PrewarmPool()
+    {
+        // Prime both normal and objective geometry, with no pickup audio or game registration.
+        for (int kind = 0; kind < 3; kind++)
+        {
+            int id = kind == 0 ? 1 : -100;
+            int hat = kind == 2 ? Hats.GoldenCap : Hats.Cap;
+            bool exists = false;
+            foreach (CapPickup candidate in idlePickups)
+                if (candidate != null && candidate.pooledHat == hat && candidate.pooledObjective == (id < 0)) { exists = true; break; }
+            if (exists) continue;
+            CapPickup sample = Acquire(id,Vector3.up*10000f,-1,hat,Color.white,float.PositiveInfinity,false,Vector3.up*10000f,true);
+            // This is a planned allocation, not a miss during gameplay.
+            poolMisses--;
+            sample.flightTrail = HoverVisuals.CapFlightTrail(sample.pivot,Color.white);
+            sample.Release();
+            yield return null;
+        }
     }
 
     private void Build(int hat, bool mine)
@@ -118,7 +263,7 @@ public class CapPickup : MonoBehaviour
         pivot.SetParent(transform, false);
         pivot.localPosition = Vector3.up * FloatHeight;
         pivot.localScale = Vector3.one * 0.7f;
-        PlayerCap.AttachPickup(pivot, color, hat);
+        hatView = PlayerCap.AttachPickup(pivot, color, hat);
 
         Color beamColor = mine ? Color.white : color;
         // On the floor: the ring to step into, a soft pool of light inside it
@@ -234,7 +379,10 @@ public class CapPickup : MonoBehaviour
         pivot.localRotation = Quaternion.identity;
         pivot.localScale = Vector3.one * 0.7f;
         ring.enabled = pool.enabled = true;
+        ring.transform.localScale = Vector3.one;
+        pool.transform.localScale = new Vector3(RingRadius*2.2f,RingRadius*2.2f,1f);
         beam.SetVisible(true);
+        beam.SetRise(1f);
     }
 
     private void Launch(Vector3 from, float lifetime, Color flightTint)
@@ -356,7 +504,7 @@ public class CapPickup : MonoBehaviour
     {
         if (collectedAt >= 0f) return;
         BeginCollection(Time.time, denied, true);
-        Destroy(gameObject, CollectTime);
+        if (!reusable) Destroy(gameObject, CollectTime);
     }
 
     private void BeginCollection(float time, bool denied, bool audio)
@@ -388,7 +536,8 @@ public class CapPickup : MonoBehaviour
             pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
             pivot.localScale = Vector3.one * (0.7f * (1f - t));
             pivot.rotation = Quaternion.AngleAxis(720f * CollectTime * t, Vector3.up) * collectRotation;
-            if (glow != null) glow.intensity = 3f * (1f - t);
+            if (glow != null) { glow.enabled = HasLightBudget(); glow.intensity = 3f * (1f - t); }
+            if (t >= 1f && reusable && !replay) Release();
             return;
         }
 
@@ -432,7 +581,11 @@ public class CapPickup : MonoBehaviour
         if (time >= expiresAt)
         {
             if (audio) GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.025f, 40f);
-            if (!replay) Destroy(gameObject);
+            if (!replay)
+            {
+                if (reusable && Manager.Instance != null) Manager.Instance.ForgetCapVisual(Id,this);
+                Release();
+            }
             else gameObject.SetActive(false);
             return;
         }
@@ -452,8 +605,12 @@ public class CapPickup : MonoBehaviour
             if (second != tickedSecond) { tickedSecond = second; if (audio) GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
         }
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
-        foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
-        if (glow != null) glow.enabled = visible;
+        if (lastVisible != visible)
+        {
+            lastVisible = visible;
+            foreach (Renderer r in renderers) if (r != null) r.enabled = visible;
+        }
+        if (glow != null) glow.enabled = visible && HasLightBudget();
     }
 
     private static Mesh PadTickMesh()
@@ -518,7 +675,7 @@ public class CapPickup : MonoBehaviour
 
     internal static void TwinkleSparkles(SpriteRenderer[] stars, float scale, float time)
     {
-        Camera cam = Camera.main;
+        Camera cam = VisualCamera();
         bool motion = HudFeedback.DecorativeMotion && !GameSettings.ReducedMotion;
         for (int i = 0; i < stars.Length; i++)
         {

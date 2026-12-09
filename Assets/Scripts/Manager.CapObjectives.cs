@@ -612,7 +612,7 @@ public partial class Manager
             Color color = ObjectiveColor(i);
             if (carried)
             {
-                if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
+                if (objectivePickups[i] != null) { objectivePickups[i].Release(); objectivePickups[i] = null; }
                 if (!IsCapHeist) continue; // the Golden Cap is worn on the carrier's actual head
                 Player carrier = ObjectivePlayer(ObjectiveCarriers[i]);
                 if (carrier == null || carrier == Player.Local)
@@ -645,8 +645,8 @@ public partial class Manager
                     flight.landing == at && Time.time - flight.received < 0.75f;
                 if (launch || objectivePickups[i] == null || objectiveViewPositions[i] != at || objectiveViewColors[i] != color)
                 {
-                    if (objectivePickups[i] != null) Destroy(objectivePickups[i].gameObject);
-                    objectivePickups[i] = CapPickup.Create(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? flight.from : at, stationary: !launch, flightTint: launch ? PlayerCap.ColorFor(flight.actor) : color);
+                    if (objectivePickups[i] != null) { objectivePickups[i].Release(); objectivePickups[i] = null; }
+                    objectivePickups[i] = CapPickup.Acquire(-100 - i, at, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap, color, float.PositiveInfinity, false, launch ? flight.from : at, stationary: !launch, flightTint: launch ? PlayerCap.ColorFor(flight.actor) : color);
                     if (launch) objectiveFlights[i] = default;
                     objectivePickups[i].transform.SetParent(transform, true);
                     objectiveViewPositions[i] = at;
