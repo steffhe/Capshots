@@ -2,6 +2,34 @@ using NUnit.Framework;
 
 public class LobbyRulesTests
 {
+    [Test]
+    public void LaunchChargesThenAcceleratesAndClearsTheStageBeforeDeadline()
+    {
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchHeight(0f));
+        Assert.Less(LobbyPresentationRules.LaunchHeight(1.5f),.55f);
+        Assert.AreEqual(.55f,LobbyPresentationRules.LaunchHeight(1.95f),.001f);
+        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.5f),6f);
+        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.8f,.18f),12f);
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(3f,.18f));
+        Assert.Greater(LobbyPresentationRules.LaunchThrust(2.1f),LobbyPresentationRules.LaunchThrust(.7f));
+        float last=0;
+        for(int i=0;i<=300;i++)
+        {
+            float height=LobbyPresentationRules.LaunchHeight(i*.01f);
+            Assert.GreaterOrEqual(height,last);
+            last=height;
+        }
+    }
+
+    [TestCase(-1,0,0f)]
+    [TestCase(3,3000,0f)]
+    [TestCase(2,1650,1.35f)]
+    [TestCase(1,350,2.65f)]
+    [TestCase(2,0,1f)]
+    [TestCase(3,9000,0f)]
+    public void CountdownClockUsesBoundedHostRemainingTime(int countdown,int remaining,float elapsed)
+        => Assert.AreEqual(elapsed,LobbyPresentationRules.CountdownElapsed(countdown,remaining),.001f);
+
     [TestCase(1, 1, false, true)]
     [TestCase(3, 3, false, true)]
     [TestCase(3, 2, false, false)]
