@@ -368,6 +368,16 @@ public static class GameSettings
         set => SetBrowserChoice("settings.browserFxaa", value ? 1 : 0);
     }
 
+    // 1 means no multisampling (URP's Off value). All browser presets default to Off.
+    public static readonly int[] BrowserMsaaSamples = { 1, 2, 4 };
+    public static int BrowserMsaa
+    {
+        get => BrowserPerformanceRules.NormalizeMsaa(GetInt("settings.browserMsaa", 1));
+        set => SetBrowserChoice("settings.browserMsaa", BrowserPerformanceRules.NormalizeMsaa(value));
+    }
+
+    public static string MsaaName(int samples) => samples > 1 ? samples + "×" : "OFF";
+
     public static int BrowserCanvasMode
     {
         get => Mathf.Clamp(Browser.CanvasPreference, 0, 2);
@@ -414,6 +424,7 @@ public static class GameSettings
         BrowserShadows = preset;
         BrowserPostMode = preset;
         BrowserFxaa = true;
+        BrowserMsaa = 1;
         // A preset must not override a player's chosen power/refresh cap.
         BrowserTarget = 0;
     }
@@ -424,7 +435,7 @@ public static class GameSettings
         {
             int q = Quality;
             return BrowserPerformanceRules.MatchingPreset(q, BrowserScale, BrowserAdaptive, BrowserParticles,
-                BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget);
+                BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget, BrowserMsaa);
         }
     }
 
@@ -783,6 +794,7 @@ public static class GameSettings
             SetBrowserChoice("settings.browserShadows", -1);
             BrowserPostMode = 2;
             BrowserFxaa = true;
+            BrowserMsaa = 1;
             BrowserCanvasMode = 0;
             BrowserFrameLimit = -1;
         }

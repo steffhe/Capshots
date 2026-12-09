@@ -27,6 +27,20 @@ public class FrameTimeStatsTests
         Assert.AreEqual(1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 0));
         Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 2, 1, true, 0));
         Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 60));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 0, 2));
+    }
+
+    [TestCase(1, true, true, 1)]
+    [TestCase(2, true, true, 2)]
+    [TestCase(4, true, true, 4)]
+    [TestCase(4, true, false, 2)]
+    [TestCase(4, false, false, 1)]
+    [TestCase(2, false, true, 1)]
+    [TestCase(8, true, true, 1)]
+    [TestCase(0, true, true, 1)]
+    public void MsaaNeverExceedsRequestedSupportedSamples(int requested, bool supports2, bool supports4, int expected)
+    {
+        Assert.AreEqual(expected, BrowserPerformanceRules.ResolveMsaa(requested, supports2, supports4));
     }
 
     [TestCase(120, 60, -1, 60)]
@@ -49,6 +63,26 @@ public class FrameTimeStatsTests
         samples[0] = 100f;
         FrameTimeStats.Summarize(samples, samples.Length, out _, out _, out float low);
         Assert.AreEqual(10f, low, 0.001f);
+    }
+
+    [TestCase(1.00f, .00f, .00f, false, false, false)]
+    [TestCase(1.07f, .10f, .00f, false, false, true)]
+    [TestCase(1.07f, .08f, .00f, false, true, true)]
+    [TestCase(1.02f, .02f, .02f, false, false, false)]
+    [TestCase(1.10f, .10f, .08f, true, false, false)]
+    [TestCase(1.08f, .20f, .01f, true, false, true)]
+    [TestCase(1.50f, .40f, .30f, false, false, true)]
+    public void AdaptivePressureDistinguishesLateFramesFromIsolatedHitches(float mean, float late, float hitches, bool gc, bool competitive, bool expected)
+    {
+        Assert.AreEqual(expected, BrowserPerformanceRules.ShouldLower(mean, late, hitches, gc, competitive));
+    }
+
+    [Test]
+    public void RecoveryNeedsStableCadence()
+    {
+        Assert.IsTrue(BrowserPerformanceRules.StableWindow(1.01f, 0f, 0f, false));
+        Assert.IsFalse(BrowserPerformanceRules.StableWindow(1.01f, .01f, .01f, false));
+        Assert.IsFalse(BrowserPerformanceRules.StableWindow(1f, 0f, 0f, true));
     }
 
     [Test]

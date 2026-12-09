@@ -37,8 +37,11 @@ public class SettingsMenu : MenuPanel
     private int touchControlIndex;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton, browserScaleButton, browserAdaptiveButton, browserTargetButton;
-    private Button browserParticlesButton, browserPostButton, browserLimitButton, browserShadowButton, browserFxaaButton, browserCanvasButton;
-    private Text browserActualLabel, benchmarkSummary;
+    private Button browserParticlesButton, browserPostButton, browserLimitButton, browserShadowButton, browserFxaaButton, browserCanvasButton, browserMsaaButton;
+    private Text browserActualLabel, benchmarkSummary, benchmarkGraphLabel;
+    private Button benchmarkDurationButton;
+    private int benchmarkDurationIndex;
+    private static readonly int[] BenchmarkDurations = { 30, 60, 120 };
     private readonly Image[] benchmarkBars = new Image[30];
     private float nextPerformanceRefresh;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
@@ -566,6 +569,24 @@ public class SettingsMenu : MenuPanel
                 OptionPicker.Open(browserPostButton, GameSettings.BrowserPostNames, GameSettings.BrowserPostMode, i => { GameSettings.BrowserPostMode = i; Changed(); });
             }, false);
             browserFxaaButton = SwitchSetting(page, "ANTI-ALIASING (FXAA)", "Smooth edges at a small GPU cost", GameSettings.BrowserFxaa, v => GameSettings.BrowserFxaa = v);
+            browserMsaaButton = SelectorSetting(page, "MULTISAMPLING (MSAA)", "Off recommended for responsiveness; higher samples cost GPU bandwidth", () =>
+            {
+                int[] values = GameSettings.BrowserMsaaSamples;
+                string[] options = new string[values.Length];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    int requested = values[i];
+                    int supported = BrowserGraphics.SupportedMsaa(requested);
+                    options[i] = GameSettings.MsaaName(requested);
+                    if (BrowserGraphics.MsaaChecked && supported != requested)
+                        options[i] += " (USES " + GameSettings.MsaaName(supported) + ")";
+                }
+                OptionPicker.Open(browserMsaaButton, options, Array.IndexOf(values, GameSettings.BrowserMsaa), i =>
+                {
+                    GameSettings.BrowserMsaa = values[i];
+                    Changed();
+                });
+            }, false);
             browserCanvasButton = SelectorSetting(page, "CANVAS RESOLUTION", "Pixel budget at page load; reload to apply", () =>
             {
                 OptionPicker.Open(browserCanvasButton, GameSettings.BrowserCanvasNames, GameSettings.BrowserCanvasMode, i => { GameSettings.BrowserCanvasMode = i; Changed(); });
@@ -591,12 +612,21 @@ public class SettingsMenu : MenuPanel
             bar.rectTransform.offsetMax = new Vector2(-1f, 3f);
             benchmarkBars[i] = bar;
         }
-        UITheme.NewLabel(page, "30s  /  worst frame per second  /  bars normalized to sample peak", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 32f);
-        UITheme.NewButton(page, "START 30 SEC BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
+        benchmarkGraphLabel = UITheme.NewLabel(page, "", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 32f);
+        benchmarkDurationButton = SelectorSetting(page, "BENCHMARK LENGTH", "Longer samples expose rare hitches", () =>
+        {
+            OptionPicker.Open(benchmarkDurationButton, new[] { "30 SEC", "60 SEC", "120 SEC" }, benchmarkDurationIndex, i =>
+            {
+                benchmarkDurationIndex = i;
+                RefreshPerformance();
+            });
+        }, false);
+        UITheme.SetLabel(benchmarkDurationButton, "30 SEC");
+        UITheme.NewButton(page, "START BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
         {
             CloseSettings();
             if (!inMainMenu && Pause.paused && TryGetComponent(out Pause pause)) pause.TogglePause();
-            FpsCounter.StartBenchmark();
+            FpsCounter.StartBenchmark(BenchmarkDurations[benchmarkDurationIndex]);
         }, UITheme.MenuLabelSize, 48f);
         UITheme.NewButton(page, "CANCEL BENCHMARK", UITheme.ButtonStyle.Ghost, () =>
         {
@@ -897,6 +927,8 @@ public class SettingsMenu : MenuPanel
             string summary = FpsCounter.BenchmarkRunning ? "BENCHMARK RUNNING — resume gameplay to measure" : FpsCounter.BenchmarkSummary;
             if (benchmarkSummary.text != summary) benchmarkSummary.text = summary;
         }
+        if (benchmarkDurationButton != null) UITheme.SetLabel(benchmarkDurationButton, BenchmarkDurations[benchmarkDurationIndex] + " SEC");
+        if (benchmarkGraphLabel != null) benchmarkGraphLabel.text = $"{FpsCounter.LastBenchmarkSeconds}s / worst frame per {FpsCounter.LastBenchmarkSeconds / 30}s / normalized to sample peak";
         float peak = 1f;
         for (int i = 0; i < benchmarkBars.Length; i++) peak = Mathf.Max(peak, FpsCounter.GraphValue(i));
         for (int i = 0; i < benchmarkBars.Length; i++)
@@ -908,6 +940,16 @@ public class SettingsMenu : MenuPanel
             Vector2 max = new Vector2(-1f, 3f + 82f * value / peak);
             if (bar.rectTransform.offsetMax != max) bar.rectTransform.offsetMax = max;
             bar.color = value > 33.33f ? UITheme.Warning : UITheme.Accent;
+        }
+        if (browserMsaaButton != null)
+        {
+            int requested = GameSettings.BrowserMsaa;
+            int applied = BrowserGraphics.AppliedMsaa;
+            string label = GameSettings.MsaaName(requested);
+            if (BrowserGraphics.MsaaChecked && applied != requested)
+                label += " → " + GameSettings.MsaaName(applied);
+            Text caption = browserMsaaButton.GetComponentInChildren<Text>();
+            if (caption != null && caption.text != label) UITheme.SetLabel(browserMsaaButton, label);
         }
         if (browserActualLabel != null)
         {

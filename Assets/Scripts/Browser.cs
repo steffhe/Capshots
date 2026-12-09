@@ -15,6 +15,8 @@ public static class Browser
     [DllImport("__Internal")] private static extern int GetBrowserAppliedCanvasPreference();
     [DllImport("__Internal")] private static extern void SetBrowserCanvasPreference(int value);
     [DllImport("__Internal")] private static extern int IsBrowserVisible();
+    [DllImport("__Internal")] private static extern int GetBrowserWasmHeapMiB();
+    public static int WasmHeapMiB => GetBrowserWasmHeapMiB();
     public static int RefreshEstimate => GetBrowserRefreshEstimate();
     public static int CanvasPreference => GetBrowserCanvasPreference();
     public static int AppliedCanvasPreference => GetBrowserAppliedCanvasPreference();
@@ -65,6 +67,7 @@ public static class Browser
 #else
     public const bool IsBrowser = false;
     public static string DiagnosticInfo => "";
+    public static int WasmHeapMiB => 0;
     public static int RefreshEstimate => 0;
     public static int CanvasPreference => 0;
     public static int AppliedCanvasPreference => 0;
