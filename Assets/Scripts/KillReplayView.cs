@@ -1258,7 +1258,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         RectTransform track = Bar("Replay timeline", footer, new Color(0.73f, 0.81f, 0.92f, 0.32f));
         Place(track, Vector2.zero, Vector2.right, new Vector2(24f, 38f), new Vector2(-24f, 42f));
-        progress = Bar("Elapsed", track, final && !bestPlay ? UITheme.Capshot : UITheme.HudAccent);
+        progress = Bar("Elapsed", track, bestPlay ? UITheme.Reward : final ? UITheme.HudAccent : UITheme.HudAccent);
         float hit = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, clip.LeadSeconds);
         RectTransform marker = Bar("Lethal hit", track, new Color(1f, 0.80f, 0.32f));
         Place(marker, new Vector2(hit, 0f), new Vector2(hit, 1f), new Vector2(-1.5f, -4f), new Vector2(1.5f, 4f));
@@ -1274,8 +1274,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 Place(killMarker, new Vector2(position, 0f), new Vector2(position, 1f), new Vector2(-1.5f, -3f), new Vector2(1.5f, 3f));
                 eliminations++;
             }
-            perspective.text = eliminations > 1 ? $"BEST PLAY  /  {eliminations} ELIMINATIONS" : "BEST PLAY  /  FULL SEQUENCE";
-            RectTransform accentRule = Bar("Highlight accent", top, UITheme.HudAccent);
+            perspective.text = eliminations > 1 ? $"HIGHLIGHT  /  {eliminations} ELIMINATIONS SHOWN" : "HIGHLIGHT  /  FULL SEQUENCE";
+            RectTransform accentRule = Bar("Highlight accent", top, UITheme.Reward);
             Place(accentRule, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 2f));
         }
         Image knob = UITheme.NewImage("Playhead", track, UITheme.TextColor, 6f);
@@ -1712,7 +1712,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 float blendToImpact = HudFeedback.DecorativeMotion
                     ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
-                Vector3 cameraOffset = aim * new Vector3(0.72f, 0.28f, -0.65f) * blendToImpact;
+                Vector3 cameraOffset = aim * new Vector3(1.1f, 0.45f, -1.4f) * blendToImpact;
                 float distance = cameraOffset.magnitude;
                 if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, cameraOffset.normalized,
                     out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
@@ -1724,9 +1724,10 @@ internal sealed class KillReplayView : MonoBehaviour
                     Quaternion rotation = Quaternion.Slerp(aim, Quaternion.LookRotation(direction), blendToImpact);
                     replayCamera.transform.SetPositionAndRotation(position, rotation);
                     replayCamera.fieldOfView = Mathf.Lerp(replayCamera.fieldOfView, 68f, blendToImpact);
-                    if (gunCamera != null && blendToImpact > 0.15f) gunCamera.enabled = false;
-                    if (worldAttacker != null && blendToImpact > .35f && Vector3.Distance(position, worldAttacker.Root.position) > .65f)
-                        worldAttacker.Root.gameObject.SetActive(true);
+                    bool thirdPerson = worldAttacker != null && blendToImpact > .25f &&
+                        Vector3.Distance(position, worldAttacker.Root.position) > 1.1f;
+                    if (gunCamera != null && (thirdPerson || worldAttacker == null && blendToImpact > .35f)) gunCamera.enabled = false;
+                    if (thirdPerson) worldAttacker.Root.gameObject.SetActive(true);
                 }
             }
         }
