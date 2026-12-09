@@ -837,6 +837,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         pageLabel.text = (page + 1) + " / " + pages;
         prevPage.interactable = nextPage.interactable = pages > 1;
         prevPage.gameObject.SetActive(pages>1); nextPage.gameObject.SetActive(pages>1); pageLabel.gameObject.SetActive(pages>1);
+        if (!portrait) Box(rosterHeadingText.rectTransform, 16, 8, rosterPanel.rect.width - (pages > 1 ? 174 : 32), 44);
         if (stage != null) stage.Refresh(state, first, room.Capacity);
         bool localVisible = false, localCrouched = false;
         for (int i = 0; i < count; i++)
@@ -904,8 +905,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS" : state.countdown >= 0 ? "DEPLOYING IN " + state.countdown :
             count == 0 ? "CONNECTING TO THE LOBBY" : registered < count ? "WAITING FOR PLAYERS TO CONNECT" :
             ready == count ? "ALL PLAYERS READY" : ready + " / " + count + " READY";
-        if (!state.deploying && !state.settingsPending && state.countdown < 0 && !string.IsNullOrEmpty(state.settingsNotice))
-            status.text = state.settingsNotice;
+        if (!state.deploying && !state.settingsPending && state.countdown < 0)
+        {
+            if (!string.IsNullOrEmpty(state.settingsNotice)) status.text = state.settingsNotice;
+            else if (rulesChangedUntil > 0f && !socialPreview.gameObject.activeSelf) status.text = "RULES UPDATED / READY AGAIN";
+        }
         status.color = launching ? UITheme.AccentText : count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success : UITheme.TextColor;
         progressFill.rectTransform.anchorMax = new Vector2(count > 0 ? (float)ready / count : 0, 1);
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
