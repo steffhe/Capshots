@@ -2,6 +2,50 @@ using NUnit.Framework;
 
 public class LobbyRulesTests
 {
+    [TestCase(LobbyRules.ConnectionPhase.Discovery, 20f)]
+    [TestCase(LobbyRules.ConnectionPhase.Connecting, 45f)]
+    [TestCase(LobbyRules.ConnectionPhase.LoadingScene, 90f)]
+    [TestCase(LobbyRules.ConnectionPhase.Presentation, 30f)]
+    [TestCase(LobbyRules.ConnectionPhase.Shutdown, 12f)]
+    public void ConnectionDeadlinesArePhaseSpecific(LobbyRules.ConnectionPhase phase, float duration)
+    {
+        Assert.AreEqual(duration, LobbyRules.ConnectionTimeout(phase));
+        Assert.IsFalse(LobbyRules.PhaseExpired(phase, 100f, 100f + duration - .01f));
+        Assert.IsTrue(LobbyRules.PhaseExpired(phase, 100f, 100f + duration));
+        Assert.IsFalse(LobbyRules.PhaseExpired(phase, 100f, 99f));
+    }
+
+    [TestCase(LobbyRules.ConnectionPhase.Discovery)]
+    [TestCase(LobbyRules.ConnectionPhase.Connecting)]
+    [TestCase(LobbyRules.ConnectionPhase.LoadingScene)]
+    [TestCase(LobbyRules.ConnectionPhase.Presentation)]
+    public void LateCompletionCannotReviveCancelledGeneration(LobbyRules.ConnectionPhase phase)
+    {
+        int generation = 7;
+        Assert.IsTrue(LobbyRules.RequestCurrent(generation, generation, false, false));
+        Assert.IsFalse(LobbyRules.RequestCurrent(generation, generation + 1, true, false));
+        Assert.IsFalse(LobbyRules.RequestCurrent(generation, generation + 1, false, false));
+        Assert.IsFalse(LobbyRules.RequestCurrent(generation + 1, generation + 1, false, true));
+        Assert.IsFalse(LobbyRules.PhaseExpired(phase, 100, 100));
+        Assert.IsTrue(LobbyRules.RequestCurrent(generation + 1, generation + 1, false, false));
+    }
+
+    [TestCase(false, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    public void OnlySuccessfulSettledShutdownPermitsReplacement(bool settled, bool succeeded, bool expected)
+        => Assert.AreEqual(expected, LobbyRules.MayReplacePeer(settled, succeeded));
+
+    [Test]
+    public void DuplicateRecoveryAndInterruptedMigrationCannotReusePriorRequest()
+    {
+        Assert.IsFalse(LobbyRules.RequestCurrent(12, 12, true, false));
+        Assert.IsFalse(LobbyRules.RequestCurrent(12, 13, false, false));
+        Assert.IsFalse(LobbyRules.RequestCurrent(13, 13, false, true));
+        Assert.IsTrue(LobbyRules.RequestCurrent(13, 13, false, false));
+    }
+
     [Test]
     public void LaunchChargesThenAcceleratesAndClearsTheStageBeforeDeadline()
     {
