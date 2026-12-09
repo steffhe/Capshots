@@ -356,7 +356,7 @@ public class OfficeGlass : MonoBehaviour
         int budget = Application.isMobilePlatform ? 100 : Application.platform == RuntimePlatform.WebGLPlayer ? 150 : MaxShards;
         if (QualitySettings.GetQualityLevel() == 0) budget = Mathf.Min(budget, 60);
         if (!instanceShards) budget = Mathf.Min(budget, 16);
-        return budget;
+        return GameSettings.CosmeticCount(budget, 8);
     }
 
     private void Shatter(OfficeMapData.Pane pane)
@@ -369,6 +369,7 @@ public class OfficeGlass : MonoBehaviour
         int budget = ShardBudget();
         float density = budget >= 250 ? 1f : budget >= 150 ? 0.8f : 0.65f;
         int count = Mathf.Clamp(Mathf.RoundToInt(width * size.y * 3f * density), budget >= 250 ? 6 : 4, 16);
+        count = GameSettings.CosmeticCount(count, 3);
         for (int i = 0; i < count; i++)
         {
             // Fixed ring slots: overwrite oldest slot without shifting or allocating.

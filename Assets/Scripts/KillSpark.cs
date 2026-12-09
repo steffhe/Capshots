@@ -178,9 +178,10 @@ public class KillSpark : MonoBehaviour
         }
 
         Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
+        int visibleCount = GameSettings.CosmeticCount(sparkCount, 2);
         for (int i = 0; i < sparks.Length; i++)
         {
-            alive[i] = i < sparkCount;
+            alive[i] = i < visibleCount;
             if (!alive[i])
             {
                 if (sparks[i] != null) sparks[i].gameObject.SetActive(false);

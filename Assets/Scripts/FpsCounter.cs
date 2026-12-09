@@ -25,7 +25,7 @@ public class FpsCounter : MonoBehaviour
     private double benchmarkMs;
     private float benchmarkWorst, minScale, maxScale;
     private int benchmarkWidth, benchmarkHeight, benchmarkQuality, benchmarkRevision;
-    private int benchmarkScene;
+    private ulong benchmarkScene;
     private string benchmarkContext;
     private static string lastReport;
 
@@ -41,7 +41,7 @@ public class FpsCounter : MonoBehaviour
         return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
             $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | CPU: {SystemInfo.processorCount} logical cores\n" +
             $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
-            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, goal: {GameSettings.BrowserTarget} FPS\n" : "");
+            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, goal: {GameSettings.BrowserTarget} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | postprocessing: {GameSettings.BrowserPostProcessing} | frame limit: {(GameSettings.BrowserFrameLimit < 0 ? "native" : GameSettings.BrowserFrameLimit + " FPS")}\n" : "");
     }
 
     private void BeginBenchmark()
@@ -55,7 +55,7 @@ public class FpsCounter : MonoBehaviour
         benchmarkMs = benchmarkWorst = 0f;
         minScale = 1f;
         maxScale = 0f;
-        benchmarkScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+        benchmarkScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle.GetRawData();
         benchmarkWidth = Screen.width;
         benchmarkHeight = Screen.height;
         benchmarkQuality = QualitySettings.GetQualityLevel();
@@ -81,7 +81,7 @@ public class FpsCounter : MonoBehaviour
     {
         if (!benchmarking) return;
         float now = Time.realtimeSinceStartup;
-        if (!Application.isFocused || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle != benchmarkScene ||
+        if (!Application.isFocused || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle.GetRawData() != benchmarkScene ||
             Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || QualitySettings.GetQualityLevel() != benchmarkQuality ||
             GameSettings.BrowserVideoRevision != benchmarkRevision)
         {
@@ -89,7 +89,8 @@ public class FpsCounter : MonoBehaviour
             return;
         }
         if (now < benchmarkStart) return;
-        if (dt > 0f && float.IsFinite(dt) && now <= benchmarkEnd)
+        // Ignore the frame that straddles the countdown boundary; sample complete frames only.
+        if (dt > 0f && float.IsFinite(dt) && now - dt >= benchmarkStart && now <= benchmarkEnd)
         {
             float ms = dt * 1000f;
             benchmarkTotal++;

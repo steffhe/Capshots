@@ -319,12 +319,72 @@ public static class GameSettings
         }
     }
 
+    public static readonly string[] BrowserParticleNames = { "REDUCED", "STANDARD", "FULL" };
+    public static readonly int[] BrowserFrameLimits = { -1, 30, 60 };
+    private const string BrowserParticlesKey = "settings.browserParticles";
+    private const string BrowserPostKey = "settings.browserPost";
+    private const string BrowserLimitKey = "settings.browserLimit";
+
+    public static int BrowserParticles
+    {
+        get => Mathf.Clamp(GetInt(BrowserParticlesKey, 2), 0, 2);
+        set
+        {
+            int quality = Mathf.Clamp(value, 0, 2);
+            if (quality == BrowserParticles) return;
+            SetInt(BrowserParticlesKey, quality);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    // Only secondary, local visual effects use this. Never use it for simulation, hit detection,
+    // objective cues, projectile paths, audio or the capshot stars.
+    public static float CosmeticDensity => !Browser.IsBrowser || BrowserParticles == 2 ? 1f : BrowserParticles == 1 ? 0.75f : 0.5f;
+
+    public static int CosmeticCount(int original, int minimum = 1)
+    {
+        if (original <= 0) return original;
+        return Mathf.Min(original, Mathf.Max(minimum, Mathf.RoundToInt(original * CosmeticDensity)));
+    }
+
+    public static bool BrowserPostProcessing
+    {
+        get => GetInt(BrowserPostKey, 1) == 1;
+        set
+        {
+            if (value == BrowserPostProcessing) return;
+            SetInt(BrowserPostKey, value ? 1 : 0);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static int BrowserFrameLimit
+    {
+        get
+        {
+            int value = GetInt(BrowserLimitKey, -1);
+            return System.Array.IndexOf(BrowserFrameLimits, value) >= 0 ? value : -1;
+        }
+        set
+        {
+            if (System.Array.IndexOf(BrowserFrameLimits, value) < 0 || value == BrowserFrameLimit) return;
+            SetInt(BrowserLimitKey, value);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+        }
+    }
+
     public static void ApplyBrowserPreset(int preset)
     {
         if (preset < 0 || preset >= BrowserPresetNames.Length) return;
         Quality = preset;
         BrowserScale = preset == 0 ? 75 : preset == 1 ? 90 : 100;
         BrowserAdaptive = true;
+        BrowserParticles = preset;
+        BrowserPostProcessing = preset != 0;
+        // A preset must not override a player's chosen power/refresh cap.
         // 60 is a safe initial goal even on a 120/144 Hz display; players can raise it separately.
         BrowserTarget = 60;
     }
@@ -680,6 +740,9 @@ public static class GameSettings
             BrowserScale = 100;
             BrowserAdaptive = true;
             BrowserTarget = 60;
+            BrowserParticles = 2;
+            BrowserPostProcessing = true;
+            BrowserFrameLimit = -1;
         }
         Colourblind = false;
         ShowFps = false;

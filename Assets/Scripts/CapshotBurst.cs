@@ -91,10 +91,13 @@ public class CapshotBurst : MonoBehaviour
         float starOffset = Random.Range(0f, 2f * Mathf.PI);
 
         EnsureParts();
+        int confetti = GameSettings.CosmeticCount(ConfettiCount, 12);
         for (int i = 0; i < pieces.Length; i++)
         {
             bool star = isStar[i];
             Transform piece = pieces[i];
+            // Keep every star, flash, pop and the flying cap; only thin out background confetti.
+            if (!star && i >= confetti) { piece.gameObject.SetActive(false); continue; }
             piece.gameObject.SetActive(true);
             piece.localPosition = Random.insideUnitSphere * 0.1f;
             Renderer renderer = renderers[i];

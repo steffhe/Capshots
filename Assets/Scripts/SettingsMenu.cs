@@ -37,6 +37,7 @@ public class SettingsMenu : MenuPanel
     private int touchControlIndex;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
     private Button vsyncButton, browserScaleButton, browserAdaptiveButton, browserTargetButton;
+    private Button browserParticlesButton, browserPostButton, browserLimitButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -517,7 +518,7 @@ public class SettingsMenu : MenuPanel
                 });
             }, false);
             browserAdaptiveButton = SwitchSetting(page, "ADAPTIVE RESOLUTION", "Lower world resolution when it improves FPS", GameSettings.BrowserAdaptive, v => GameSettings.BrowserAdaptive = v);
-            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "Resolution goal, not a browser FPS limit", () =>
+            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "Resolution goal, also respects the frame limit", () =>
             {
                 int[] values = GameSettings.BrowserTargets;
                 string[] options = new string[values.Length];
@@ -528,6 +529,27 @@ public class SettingsMenu : MenuPanel
                     Changed();
                 });
             }, false);
+            browserLimitButton = SelectorSetting(page, "FRAME RATE LIMIT", "Native uses browser pacing; limits reduce heat", () =>
+            {
+                int[] values = GameSettings.BrowserFrameLimits;
+                string[] options = { "BROWSER NATIVE", "30 FPS", "60 FPS" };
+                OptionPicker.Open(browserLimitButton, options, Array.IndexOf(values, GameSettings.BrowserFrameLimit), i =>
+                {
+                    GameSettings.BrowserFrameLimit = values[i];
+                    Changed();
+                });
+            }, false);
+
+            Section(page, "VISUAL EFFECTS");
+            browserParticlesButton = SelectorSetting(page, "PARTICLE QUALITY", "Secondary sparks, confetti and glass debris", () =>
+            {
+                OptionPicker.Open(browserParticlesButton, GameSettings.BrowserParticleNames, GameSettings.BrowserParticles, i =>
+                {
+                    GameSettings.BrowserParticles = i;
+                    Changed();
+                });
+            }, false);
+            browserPostButton = SwitchSetting(page, "POSTPROCESSING", "Bloom and camera colour effects", GameSettings.BrowserPostProcessing, v => GameSettings.BrowserPostProcessing = v);
         }
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
@@ -793,6 +815,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
         if (browserAdaptiveButton != null) UITheme.SetSwitchState(browserAdaptiveButton, GameSettings.BrowserAdaptive);
+        if (browserPostButton != null) UITheme.SetSwitchState(browserPostButton, GameSettings.BrowserPostProcessing);
         if (vsyncButton != null) UITheme.SetSwitchState(vsyncButton, GameSettings.VSync);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);
         UITheme.SetSwitchState(crosshairDotButton, GameSettings.CrosshairDot);
@@ -833,6 +856,8 @@ public class SettingsMenu : MenuPanel
             ? GameSettings.BrowserPresetNames[GameSettings.Quality] : GameSettings.QualityName.ToUpperInvariant());
         if (browserScaleButton != null) UITheme.SetLabel(browserScaleButton, GameSettings.BrowserScale + "%");
         if (browserTargetButton != null) UITheme.SetLabel(browserTargetButton, GameSettings.BrowserTarget + " FPS");
+        if (browserParticlesButton != null) UITheme.SetLabel(browserParticlesButton, GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]);
+        if (browserLimitButton != null) UITheme.SetLabel(browserLimitButton, GameSettings.BrowserFrameLimit < 0 ? "BROWSER NATIVE" : GameSettings.BrowserFrameLimit + " FPS");
         if (frameRateButton != null) UITheme.SetLabel(frameRateButton, GameSettings.FrameRate + " FPS");
         UITheme.SetLabel(coloursButton, GameSettings.Colourblind ? "COLOUR BLIND" : "STANDARD");
         UITheme.SetLabel(crosshairColourButton, GameSettings.CrosshairColourNames[GameSettings.CrosshairColourIndex]);

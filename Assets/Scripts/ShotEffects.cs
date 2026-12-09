@@ -193,6 +193,7 @@ public class ShotEffects : MonoBehaviour
     public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface)
     {
         ShotEffects fx = this;
+        count = GameSettings.CosmeticCount(count);
         bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
         if (fx.sparkBlock == null) fx.sparkBlock = new MaterialPropertyBlock();
         Vector3 away = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;

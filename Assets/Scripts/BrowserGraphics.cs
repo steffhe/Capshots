@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -32,6 +33,10 @@ public class BrowserGraphics : MonoBehaviour
     private float ceiling = 1f;
     private float budget = 1f / 60f;
     private bool adaptive = true;
+    // Restore authored camera settings after each render context: newly created viewmodel,
+    // death and replay cameras copy these values, so never leave a disabled value on the source.
+    private readonly List<UniversalAdditionalCameraData> suppressedPost = new List<UniversalAdditionalCameraData>(8);
+    private int renderDepth;
     private float elapsed;
     private int frames;
     private bool skipWindow;
@@ -60,6 +65,8 @@ public class BrowserGraphics : MonoBehaviour
         SceneManager.sceneLoaded += OnSceneLoaded;
         Application.focusChanged += OnFocusChanged;
         RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+        RenderPipelineManager.beginContextRendering += OnBeginContext;
+        RenderPipelineManager.endContextRendering += OnEndContext;
     }
 
     private void OnDisable()
@@ -67,6 +74,10 @@ public class BrowserGraphics : MonoBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
         Application.focusChanged -= OnFocusChanged;
         RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+        RenderPipelineManager.beginContextRendering -= OnBeginContext;
+        RenderPipelineManager.endContextRendering -= OnEndContext;
+        RestorePost();
+        renderDepth = 0;
     }
 
     private void Update()
@@ -83,7 +94,11 @@ public class BrowserGraphics : MonoBehaviour
         {
             settingsRevision = GameSettings.BrowserVideoRevision;
             ceiling = GameSettings.BrowserScale * 0.01f;
-            budget = 1f / GameSettings.BrowserTarget;
+            int limit = GameSettings.BrowserFrameLimit;
+            // Unity Web's native (-1) uses browser pacing; explicit limits are best effort.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = limit;
+            budget = 1f / (limit > 0 ? Mathf.Min(limit, GameSettings.BrowserTarget) : GameSettings.BrowserTarget);
             adaptive = GameSettings.BrowserAdaptive;
             ResetMeasurements();
             SetScale(ceiling);
@@ -114,6 +129,44 @@ public class BrowserGraphics : MonoBehaviour
                 if (light.shadows == LightShadows.Soft) light.shadows = LightShadows.Hard;
             }
         }
+    }
+
+    // Set the override before URP evaluates the entire camera stack (including the viewmodel).
+    private void OnBeginContext(ScriptableRenderContext context, List<Camera> cameras)
+    {
+        renderDepth++;
+        if (GameSettings.BrowserPostProcessing) return;
+        for (int i = 0; i < cameras.Count; i++)
+        {
+            Camera camera = cameras[i];
+            if (camera == null || !camera.TryGetComponent(out UniversalAdditionalCameraData data)) continue;
+            SuppressPost(data);
+            if (data.renderType != CameraRenderType.Base) continue;
+            var stack = data.cameraStack;
+            if (stack == null) continue;
+            for (int j = 0; j < stack.Count; j++)
+                if (stack[j] != null && stack[j].TryGetComponent(out UniversalAdditionalCameraData overlay)) SuppressPost(overlay);
+        }
+    }
+
+    private void SuppressPost(UniversalAdditionalCameraData data)
+    {
+        if (!data.renderPostProcessing) return;
+        suppressedPost.Add(data);
+        data.renderPostProcessing = false;
+    }
+
+    private void OnEndContext(ScriptableRenderContext context, List<Camera> cameras)
+    {
+        if (renderDepth > 0) renderDepth--;
+        if (renderDepth == 0) RestorePost();
+    }
+
+    private void RestorePost()
+    {
+        foreach (var data in suppressedPost)
+            if (data != null) data.renderPostProcessing = true;
+        suppressedPost.Clear();
     }
 
     // FXAA costs much less than SMAA. Done as each camera draws, so cameras made later count too

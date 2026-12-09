@@ -108,7 +108,7 @@ public class NeckSparks : MonoBehaviour
     private void Burst()
     {
         float strength = 1f - age / Duration;
-        int count = Mathf.Max(1, Mathf.RoundToInt(Random.Range(2f, 6f) * (0.4f + 0.6f * strength)));
+        int count = GameSettings.CosmeticCount(Mathf.Max(1, Mathf.RoundToInt(Random.Range(2f, 6f) * (0.4f + 0.6f * strength))));
         // The broken end may have shrunk away with the ragdoll (or been scaled): sparks keep a real size
         Vector3 direction = transform.parent != null ? transform.parent.TransformDirection(outward).normalized : outward;
 
