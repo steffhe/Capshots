@@ -53,6 +53,7 @@ public sealed class LobbyRoom : MonoBehaviour
     private float nextLocalPose, nextTeamRequest;
     private LobbyMatchSetup hostSetup;
     private int settingsRevision;
+    private int generation;
     private bool profileDirty;
     private bool wasSettingsPending;
     private float settingsDeadline, noticeUntil;
@@ -92,7 +93,16 @@ public sealed class LobbyRoom : MonoBehaviour
         runner = source;
         NetworkSession.RememberRoom(source);
         roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
+        Manager.NextMapName = null;
+        generation = LobbyRules.Generation(NetworkSession.LobbyFlags(source));
         roster.settings = LobbyMatchSetup.Read(NetworkSession.MatchProperties(source));
+        // RPC transition data is a local bridge while the Photon room properties catch up.
+        if (NetworkSession.TryPartyReturn(source, out LobbyMatchSetup returned, out int epoch))
+        {
+            roster.settings = returned;
+            generation = epoch;
+            NetworkSession.ClearPartyReturn();
+        }
         if (IsHost) hostSetup = roster.settings.Copy();
         GameSettings.HatChanged += ProfileChanged;
         GameSettings.FaceChanged += ProfileChanged;
@@ -106,7 +116,15 @@ public sealed class LobbyRoom : MonoBehaviour
             {
                 var copy = new Dictionary<string, SessionProperty>();
                 foreach (var p in properties) copy[p.Key] = p.Value;
-                copy["lobby"] = LobbyRules.EnterDedicated(NetworkSession.LobbyFlags(runner));
+                int flags = LobbyRules.EnterDedicated(NetworkSession.LobbyFlags(runner));
+                copy["lobby"] = (flags & 7) | (generation << 3);
+                // Returned settings were already written by the old Manager. A migration after
+                // results may need to publish them again, but don't expand the room schema.
+                if (hostSetup != null && !hostSetup.Matches(properties))
+                {
+                    hostSetup.Write(copy);
+                    if (copy.Count > 10) { copy.Remove("killcount"); if (!hostSetup.timed) copy["killcount"] = hostSetup.limit; }
+                }
                 copy[NetworkSession.BrowserHostProperty] = NetworkSession.BrowserHostValue;
                 NetworkSession.UpdateMatchProperties(runner, copy);
             }
@@ -129,6 +147,7 @@ public sealed class LobbyRoom : MonoBehaviour
             level = profile != null ? profile.level : 0,
             hat = GameSettings.Hat,
             face = GameSettings.Face,
+            teamPreference = NetworkSession.LobbyPreference(runner),
         };
     }
 
@@ -172,7 +191,7 @@ public sealed class LobbyRoom : MonoBehaviour
                         {
                             hostSetup = actual;
                             settingsRevision++;
-                            foreach (Member entry in members.Values) { entry.ready = false; entry.teamPreference = -1; }
+                            foreach (Member entry in members.Values) entry.ready = false;
                             settingsNotice = "SETTINGS SYNC FAILED / REVIEW RULES";
                             noticeUntil = now + 6f;
                             CancelCountdown();
@@ -263,6 +282,7 @@ public sealed class LobbyRoom : MonoBehaviour
             members.Add(player, member);
             CancelCountdown();
         }
+        if (!member.registered && LobbySetupRules.ValidTeam(request.teamPreference)) member.teamPreference = request.teamPreference;
         string name = TextRules.CleanName(request.name);
         member.name = string.IsNullOrEmpty(name) ? "PLAYER" : name;
         member.level = Mathf.Clamp(request.level, 0, 100000);
@@ -405,7 +425,6 @@ public sealed class LobbyRoom : MonoBehaviour
         foreach (var p in current) properties[p.Key] = p.Value;
         next.Write(properties);
         if (properties.Count > 10) { Debug.LogError("Lobby settings exceed session property budget."); return false; }
-        bool modeChanged = next.mode != hostSetup.mode;
         hostSetup = next;
         settingsRevision++;
         settingsDeadline = Time.realtimeSinceStartup + 8f;
@@ -413,7 +432,7 @@ public sealed class LobbyRoom : MonoBehaviour
         foreach (Member member in members.Values)
         {
             member.ready = false;
-            if (modeChanged) member.teamPreference = -1;
+            // Preferences are retained across mode switches; only team modes use them.
         }
         CancelCountdown();
         NetworkSession.UpdateMatchProperties(runner, properties);
@@ -546,7 +565,8 @@ public sealed class LobbyRoom : MonoBehaviour
         nextHeartbeat = now + 2f;
         dirty = false;
         byte[] data = Encoding.UTF8.GetBytes(JsonUtility.ToJson(roster));
-        var key = ReliableKey.FromInts(Channel, Snapshot, ++sequence, 0);
+        RememberLocalPreference();
+        var key = ReliableKey.FromInts(Channel, Snapshot, ++sequence, generation);
         foreach (PlayerRef p in members.Keys)
             if (p != runner.LocalPlayer && runner.IsPlayerCommitted(p))
                 runner.SendReliableDataToPlayer(p, key, data);
@@ -556,14 +576,23 @@ public sealed class LobbyRoom : MonoBehaviour
     private void SendToHost(int kind, byte[] data)
     {
         if (Active && !IsHost && data.Length <= MaxRequestBytes)
-            runner.SendReliableDataToServer(ReliableKey.FromInts(Channel, kind, ++sequence, 0), data);
+            runner.SendReliableDataToServer(ReliableKey.FromInts(Channel, kind, ++sequence, generation), data);
     }
 
     public void Receive(PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data)
     {
         if (!Active) return;
         key.GetInts(out int channel, out int kind, out int serial, out int reserved);
-        if (channel != Channel || reserved != 0 || serial <= 0 || data.Length == 0) return;
+        if (channel != Channel || serial <= 0 || data.Length == 0) return;
+        // A joining client may see the old room properties until Photon updates them. Only
+        // accept a new generation advertised by the actual room, never by a client request.
+        if (!IsHost && reserved != generation && reserved == LobbyRules.Generation(NetworkSession.LobbyFlags(runner)))
+        {
+            generation = reserved;
+            roster.revision = 0;
+            nextRegister = 0f;
+        }
+        if (reserved != generation) return;
         try
         {
             if (IsHost)
@@ -599,12 +628,20 @@ public sealed class LobbyRoom : MonoBehaviour
             if (next == null || next.members == null || next.members.Length > MaxMembers || next.revision <= roster.revision) return;
             foreach (Member member in next.members) if (member == null) return;
             roster = next;
+            RememberLocalPreference();
             if (ui != null) ui.Refresh();
         }
         catch (ArgumentException)
         {
             // Malformed/oversized application messages never enter the roster.
         }
+    }
+
+    private void RememberLocalPreference()
+    {
+        foreach (Member entry in roster.members)
+            if (entry.actor == LocalActor && entry.registered)
+            { NetworkSession.RememberLobbyPreference(runner, entry.teamPreference); break; }
     }
 
     public void Suspend()

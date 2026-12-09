@@ -65,4 +65,29 @@ public class LobbyRulesTests
         Assert.IsTrue(LobbyRules.IsUnlisted(flags));
         Assert.IsTrue(LobbyRules.IsDedicated(LobbyRules.WithUnlisted(flags, false)));
     }
+
+    [Test]
+    public void PartyReturnPreservesDiscoveryAndIncrementsGeneration()
+    {
+        int flags = LobbyRules.EnterDedicated(LobbyRules.FriendsLobby);
+        int playing = LobbyRules.AfterVote(flags);
+        Assert.IsTrue(LobbyRules.ReturnsToLobby(playing, false));
+        Assert.IsFalse(LobbyRules.ReturnsToLobby(playing, true));
+        Assert.IsFalse(LobbyRules.ReturnsToLobby(0, false));
+        int returned = LobbyRules.NextLobby(playing);
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(returned));
+        Assert.IsTrue(LobbyRules.IsUnlisted(returned));
+        Assert.IsTrue(LobbyRules.IsDedicated(returned));
+        Assert.AreEqual(1, LobbyRules.Generation(returned));
+        Assert.AreEqual(1, LobbyRules.Generation(LobbyRules.WithUnlisted(LobbyRules.AfterVote(returned), false)));
+        Assert.AreEqual(2, LobbyRules.Generation(LobbyRules.NextLobby(LobbyRules.AfterVote(returned))));
+    }
+
+    [Test]
+    public void PartyRotationUsesVoteOrRetainsCurrentMap()
+    {
+        Assert.AreEqual(3, LobbyRules.ReturnMap(1, 3, false));
+        Assert.AreEqual(1, LobbyRules.ReturnMap(1, 3, true));
+        Assert.AreEqual(1, LobbyRules.ReturnMap(1, -1, false));
+    }
 }

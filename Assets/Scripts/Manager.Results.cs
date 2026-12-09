@@ -23,6 +23,7 @@ public partial class Manager
     private ScrollRect resultBoardScroll;
     private Text resultBoardRange;
     private MenuDialog resultEndDialog;
+    private Button partyReturnButton, partyContinueButton;
 
     private Text ShowResults(string title, Color color, string kicker, string subtitle)
     {
@@ -45,6 +46,7 @@ public partial class Manager
         resultBoardScroll = null;
         resultBoardRange = null;
         CloseResultEndDialog();
+        partyReturnButton = partyContinueButton = null;
         voteButtons.Clear();
         voteInstruction = null;
         ResizeResults();
@@ -129,9 +131,19 @@ public partial class Manager
         UITheme.Stretch(countdownFill);
         if (HasStateAuthority && !NetworkSession.IsPractice(Runner))
         {
-            Button end = ResultsAction(footer, "END LOBBY", 1180f, 236f, ConfirmEndLobby);
+            Button end = ResultsAction(footer, "END LOBBY", DedicatedParty ? 1304f : 1180f, DedicatedParty ? 232f : 236f, ConfirmEndLobby);
             UITheme.StyleButtonBackground(end, UITheme.ButtonStyle.Danger);
             end.GetComponentInChildren<Text>().color = UITheme.DangerText;
+            if (DedicatedParty)
+            {
+                partyReturnButton = ResultsAction(footer, "RETURN TO LOBBY", 808f, 238f, () => ConfirmPartyAction(false, false));
+                UITheme.StyleButtonBackground(partyReturnButton, UITheme.ButtonStyle.Primary);
+                partyReturnButton.GetComponentInChildren<Text>().color = UITheme.AccentInk;
+                partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => ConfirmPartyAction(true, IsCoop));
+                UITheme.Row(countdown.rectTransform, 4f, 42f, 0f, .46f);
+                UITheme.Row(track.rectTransform, 50f, 6f, .018f, .46f);
+                RefreshPartyResultActions();
+            }
             MenuNavigation.Focus(voting ? resultVoteTab : end);
         }
         else
@@ -363,7 +375,15 @@ public partial class Manager
                 }
                 if (footer.Find("Countdown Track") is RectTransform track)
                     UITheme.Row(track,50f,6f,.018f,compact ? .36f : .49f);
-                MoveAction(footer.Find("END LOBBY"),width-260f);
+                if (DedicatedParty && HasStateAuthority)
+                {
+                    float buttonWidth = compact ? 176f : 238f;
+                    float start = width - 18f - 3f * buttonWidth - 16f + buttonWidth * .5f;
+                    ResizePartyAction(footer.Find("RETURN TO LOBBY"), start, buttonWidth);
+                    ResizePartyAction(footer.Find(IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW"), start + buttonWidth + 8f, buttonWidth);
+                    ResizePartyAction(footer.Find("END LOBBY"), start + 2f * (buttonWidth + 8f), buttonWidth);
+                }
+                else MoveAction(footer.Find("END LOBBY"),width-260f);
                 MoveAction(footer.Find("LEAVE MATCH"),width-260f);
             }
             LayoutVoteCards(compact);
@@ -388,6 +408,14 @@ public partial class Manager
         {
             if (resultsRoot.Find(name) is RectTransform panel)
                 UITheme.Place(panel,new Vector2(0f,1f),new Vector2(x,-y),new Vector2(w,h));
+        }
+        void ResizePartyAction(Transform action, float x, float w)
+        {
+            if (action is RectTransform rect)
+            {
+                rect.anchoredPosition = new Vector2(x, rect.anchoredPosition.y);
+                rect.sizeDelta = new Vector2(w, rect.sizeDelta.y);
+            }
         }
         void MoveAction(Transform action,float x)
         {
@@ -669,6 +697,12 @@ public partial class Manager
         button.gameObject.AddComponent<MenuSoundHook>();
         if (action != null) button.onClick.AddListener(action);
         return button;
+    }
+
+    private void RefreshPartyResultActions()
+    {
+        if (partyReturnButton != null) partyReturnButton.interactable = PartyActionsAvailable;
+        if (partyContinueButton != null) partyContinueButton.interactable = PartyActionsAvailable;
     }
 
     public bool LeavingEndsResultsLobby => Ending && HasStateAuthority && !NetworkSession.IsPractice(Runner);

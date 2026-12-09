@@ -553,6 +553,7 @@ public partial class Manager
         {
             if (closingResults) { CloseResultEndDialog(); yield break; }
             ResizeResults();
+            RefreshPartyResultActions();
             bool acceptingVotes = VoteIsOpen;
             if (acceptingVotes != votesOpen)
             {
@@ -567,7 +568,7 @@ public partial class Manager
             int seconds = Mathf.CeilToInt(remaining);
             if (seconds != lastSecond)
             {
-                countdown.text = voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
+                countdown.text = DedicatedParty ? $"LOBBY IN {seconds}" : voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
                 lastSecond = seconds;
             }
             if (remaining <= 0f) break;
@@ -577,7 +578,23 @@ public partial class Manager
         if (Object == null || !Object.IsValid) yield break;
         CloseVoteControls();
 
-        // 5. The next map, loaded by the host for everyone (this coroutine ends with this scene)...
+        // 5. Dedicated parties return together, even after Outbreak victory or defeat.
+        if (DedicatedParty)
+        {
+            if (HasStateAuthority)
+            {
+                BeginPartyTransition(false, false);
+                yield break;
+            }
+            if (countdown != null) countdown.text = "RETURNING TO LOBBY";
+            // Clients never independently load a map; the same Fusion runner follows the host.
+            yield return new WaitForSecondsRealtime(16f);
+            if (transitioningParty || closingResults) yield break;
+            NetworkSession.Leave();
+            yield break;
+        }
+
+        // Legacy / Quick Play: the next map, loaded by the host for everyone...
         if (voting)
         {
             if (HasStateAuthority)

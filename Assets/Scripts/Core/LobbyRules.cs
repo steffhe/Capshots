@@ -12,6 +12,16 @@ public static class LobbyRules
     public const int DedicatedRoom = 4;
     public static bool IsDedicated(int flags) => (flags & DedicatedRoom) != 0;
     public static int EnterDedicated(int flags) => flags | ReadyUp | DedicatedRoom;
+    // The low three bits retain their existing meanings. Each return to the social room
+    // increments the generation so delayed packets from the previous lobby cannot ready up
+    // or alter a player in a new one on the same Fusion runner.
+    private const int GenerationShift = 3;
+    private const int GenerationMask = 0x0FFFFFFF;
+    public static int Generation(int flags) => (flags >> GenerationShift) & GenerationMask;
+    public static int NextLobby(int flags) =>
+        ((flags & 7) | ReadyUp | DedicatedRoom) | (((Generation(flags) + 1) & GenerationMask) << GenerationShift);
+    public static bool ReturnsToLobby(int flags, bool practice) => !practice && IsDedicated(flags);
+    public static int ReturnMap(int current, int voted, bool rematch) => rematch || voted < 0 ? current : voted;
     public static bool CanDeploy(int people, int registered, int ready, bool forced) =>
         people > 0 && registered == people && (forced || ready == people);
     public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;
