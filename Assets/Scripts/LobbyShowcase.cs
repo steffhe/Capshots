@@ -23,6 +23,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Renderer padInk, ringInk;
         public DroneBody shell;
         public PlayerCap cap;
+        public DroneHands hands;
+        public bool teamMode;
         public GunSatellites satellites;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
@@ -45,10 +47,14 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Gun displayForm;
     private float aspect = 3f, nextRender, deploymentAt = -1;
     private int count, previousFirst = -1;
-    private bool localVisible, hasStage;
+    private bool localVisible, hasStage, wasObscured;
+    private int avatarBuilds, avatarReuses, renderedFrames, skippedFrames;
+    private float stageStarted, lastAnimation;
+    private bool visualDirty = true;
 
     public void Build(LobbyRoom source, RawImage output, RectTransform input)
     {
+        stageStarted = Time.unscaledTime;
         room = source;
         image = output;
         inputRect = input;
@@ -124,10 +130,10 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         value = Mathf.Clamp(value, 1.8f, 4f);
         if (view == null) return;
-        if (target != null && Mathf.Abs(value - aspect) < .025f) return;
+        if (target != null && target.width == LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality) && Mathf.Abs(value - aspect) < .025f) return;
         aspect = value;
         // Fixed small render budget, independent of screen resolution or WebGL render scale.
-        int width = Browser.IsBrowser ? 720 : 960;
+        int width = LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
         int height = Mathf.Clamp(Mathf.RoundToInt(width / aspect), 180, 480);
         var next = new RenderTexture(width, height, 16)
         {
@@ -141,7 +147,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (target != null) { target.Release(); Destroy(target); }
         target = next;
         Frame();
-        nextRender = 0;
+        visualDirty = true;
     }
 
     private void Frame()
@@ -175,7 +181,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 // Animate a vacant pad only when the old actor actually left this roster,
                 // not when paging or reordering. Never allocate an extra preview model.
-                bool gone = samePage && slot.avatar != null &&
+                bool gone = samePage && slot.actor >= 0 && slot.avatar != null &&
                     System.Array.FindIndex(state.members, entry => entry.actor == slot.actor) < 0;
                 if (gone && !GameSettings.ReducedMotion)
                 {
@@ -190,11 +196,10 @@ public sealed class LobbyShowcase : MonoBehaviour
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : PlayerCap.ColorFor(member.actor);
-            if (slot.actor != member.actor || slot.avatar == null || slot.color != desiredColor)
-            {
-                ClearAvatar(slot);
-                BuildAvatar(slot, member, local, desiredColor);
-            }
+            if (slot.actor != member.actor || slot.avatar == null)
+                BindAvatar(slot, member, local, desiredColor);
+            else if (slot.color != desiredColor || slot.teamMode != (member.team >= 0))
+                Recolor(slot, desiredColor, member.team >= 0);
             if (slot.hat != member.hat)
             {
                 if (slot.cap != null) { slot.cap.gameObject.SetActive(false); Destroy(slot.cap.gameObject); }
@@ -233,7 +238,49 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (deploymentAt < 0) deploymentAt = Time.unscaledTime;
         }
         else deploymentAt = -1;
-        nextRender = 0;
+        visualDirty = true;
+    }
+
+    private void BindAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)
+    {
+        if (slot.avatar == null)
+        {
+            BuildAvatar(slot, member, local, color);
+            avatarBuilds++;
+            return;
+        }
+        avatarReuses++;
+        slot.actor = member.actor;
+        slot.local = local;
+        slot.arrived = Time.unscaledTime;
+        slot.departingAt = -1;
+        slot.ready = member.ready;
+        slot.crouched = member.crouched;
+        slot.crouch = member.crouched ? 1 : 0;
+        slot.appliedStance = -1;
+        slot.poseRevision = member.poseRevision;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.avatar.localScale = Vector3.one;
+        slot.avatar.localPosition = slot.home;
+        slot.avatar.localRotation = Quaternion.Euler(0, 180, 0);
+        if (slot.gun != null) { slot.gun.localPosition = slot.gunPosition; slot.gun.localRotation = slot.gunRotation; }
+        if (slot.flash != null) slot.flash.enabled = false;
+        slot.satellites?.ResetDisplayShot();
+        slot.shell.ResetDisplayReaction();
+        Recolor(slot, color, member.team >= 0);
+        slot.avatar.gameObject.SetActive(true);
+    }
+
+    private static void Recolor(Slot slot, Color color, bool teamMode)
+    {
+        if (slot.color == color && slot.teamMode == teamMode) return;
+        slot.color = color;
+        slot.teamMode = teamMode;
+        slot.shell.SetColor(color, teamMode);
+        if (slot.cap != null) slot.cap.SetColor(color);
+        if (slot.hands != null) slot.hands.SetColor(color);
+        if (slot.satellites != null) slot.satellites.SetColor(color);
+        if (slot.flash != null) slot.flash.startColor = slot.flash.endColor = color;
     }
 
     private void BuildAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)
@@ -242,6 +289,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.departingAt = -1;
         slot.local = local;
         slot.color = color;
+        slot.teamMode = member.team >= 0;
         slot.arrived = Time.unscaledTime;
         slot.ready = false;
         slot.crouched = member.crouched;
@@ -282,7 +330,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
             foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-            DroneHands.AttachToDisplay(slot.avatar, model, slot.color);
+            slot.hands = DroneHands.AttachToDisplay(slot.avatar, model, slot.color);
             slot.satellites = GunSatellites.AttachToDisplay(slot.avatar, model, displayForm, slot.color);
             if (slot.satellites != null) slot.satellites.demoShots = false;
 
@@ -306,17 +354,15 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void ClearAvatar(Slot slot)
     {
-        if (slot.avatar != null)
+        // At most four constructed models, owned by their physical pad. Hide instead of
+        // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
+        if (slot.avatar != null && slot.avatar.gameObject.activeSelf)
         {
+            if (slot.flash != null) slot.flash.enabled = false;
+            slot.satellites?.ResetDisplayShot();
             slot.avatar.gameObject.SetActive(false);
-            Destroy(slot.avatar.gameObject);
         }
-        slot.avatar = slot.body = slot.head = slot.gun = null;
-        slot.shell = null;
-        slot.cap = null;
-        slot.flash = null;
-        slot.satellites = null;
-        slot.actor = slot.hat = slot.face = -1;
+        slot.actor = -1;
         slot.departingAt = -1;
         slot.local = slot.ready = slot.crouched = false;
     }
@@ -345,12 +391,30 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!hasStage || view == null) return;
         float now = Time.unscaledTime;
-        float dt = Time.unscaledDeltaTime;
+        bool obscured = room == null || !room.isActiveAndEnabled || MenuDialog.IsOpen || LoadingScreen.Visible || !image.isActiveAndEnabled;
+        if (obscured)
+        {
+            view.enabled = false;
+            wasObscured = true;
+            skippedFrames++;
+            return;
+        }
+        if (wasObscured) { visualDirty = true; wasObscured = false; }
         bool reduced = GameSettings.ReducedMotion;
+        bool moving = localVisible || deploymentAt >= 0;
+        for (int i = 0; i < slots.Length; i++)
+            if (slots[i].actor >= 0) moving = true;
+        float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, GameSettings.Quality, moving);
+        // Update poses at the same rate as the rendered view. The main canvas and network tick
+        // are independent. A new snapshot makes the next scheduled frame dirty, not extra frames.
+        if (now < nextRender) { view.enabled = false; skippedFrames++; return; }
+        float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
+        lastAnimation = now;
+        nextRender = now + interval;
         for (int i = 0; i < slots.Length; i++)
         {
             Slot slot = slots[i];
-            if (slot.avatar == null || !slot.pad.gameObject.activeSelf) continue;
+            if (slot.actor < 0 || slot.avatar == null || !slot.avatar.gameObject.activeSelf || !slot.pad.gameObject.activeSelf) continue;
             if (slot.departingAt >= 0)
             {
                 float leave = Mathf.Clamp01((now - slot.departingAt) / .35f);
@@ -402,8 +466,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         // Rendering is independent of networking and the main canvas. Cap preview refresh to
         // 30 Hz on WebGL and 45 Hz native; reduced-motion still supports explicit interactions.
-        view.enabled = now >= nextRender && room != null && room.isActiveAndEnabled;
-        if (view.enabled) nextRender = now + 1f / (Browser.IsBrowser ? 30f : 45f);
+        view.enabled = moving || visualDirty;
+        visualDirty = false;
+        if (view.enabled) renderedFrames++; else skippedFrames++;
     }
 
     private void LightFor(string name, Color color, float intensity, Vector3 rotation)
@@ -475,6 +540,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void OnDestroy()
     {
+        Debug.Log($"Lobby stage: {avatarBuilds} builds / {avatarReuses} rebinds / {renderedFrames} render frames / {skippedFrames} skipped / {Time.unscaledTime - stageStarted:F1}s");
         if (view != null) { view.enabled = false; view.targetTexture = null; }
         if (image != null) image.texture = null;
         if (target != null) { target.Release(); Destroy(target); }

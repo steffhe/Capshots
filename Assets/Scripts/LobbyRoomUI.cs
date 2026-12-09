@@ -194,16 +194,23 @@ public sealed class LobbyRoomUI : MonoBehaviour
         return row;
     }
 
+    private int shownMapScene = -2;
+    private LobbyMatchSetup shownSetup;
     private void FillMap()
     {
         LobbyMatchSetup setup = room != null ? room.Setup : null;
-        if (setup == null) return;
+        if (setup == null || (shownSetup != null && setup.Same(shownSetup))) return;
+        shownSetup = setup.Copy();
         string name = setup.MapName;
         mapLabel.text = name.ToUpperInvariant();
         subtitle.text = setup.coop ? "CAPSHOTS  /  OUTBREAK LOBBY" : "CAPSHOTS  /  MULTIPLAYER LOBBY";
         title.text = setup.coop ? "ASSEMBLE YOUR SURVIVORS" : "ASSEMBLE YOUR SQUAD";
         int scene = setup.SceneIndex;
-        if (scene >= 0) mapImage.sprite = UITheme.MapThumbnail(scene);
+        if (scene != shownMapScene)
+        {
+            shownMapScene = scene;
+            mapImage.sprite = scene >= 0 ? UITheme.MapThumbnail(scene) : null;
+        }
         mapImage.enabled = mapImage.sprite != null;
         settingsLabel.text = setup.Summary;
     }

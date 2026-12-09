@@ -140,6 +140,13 @@ public class GunSatellites : MonoBehaviour
         displayShotTime = Time.time;
     }
 
+    internal void ResetDisplayShot()
+    {
+        if (weapon != null) return;
+        displayShotTime = previewFxUntil = -1f;
+        spinDrive = 0f;
+    }
+
     internal void FireDisplayShot()
     {
         if (weapon != null || displayForm == null) return;

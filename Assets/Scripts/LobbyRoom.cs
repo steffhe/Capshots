@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 public sealed partial class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
-    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7;
+    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7, Delta = 8;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 16384, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
 
@@ -42,6 +42,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public string settingsNotice;
         public SocialLine[] social = Array.Empty<SocialLine>();
         public int[] removedHashes = Array.Empty<int>();
+        public Roster CopyHeader() => (Roster)MemberwiseClone();
     }
 
     public static LobbyRoom Current { get; private set; }
@@ -142,6 +143,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         ui = gameObject.AddComponent<LobbyRoomUI>();
         ui.Build(this);
         MenuAudio.Create();
+        GamePrewarmer.Begin(); // idempotent; shared assets already warm on the normal join path
         LoadingScreen.Hide(.15f);
     }
 
@@ -628,15 +630,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
         nextPublish = now + .2f;
-        nextHeartbeat = now + 2f;
+        nextHeartbeat = now + LobbyTrafficRules.FullInterval;
         dirty = false;
-        byte[] data = Encoding.UTF8.GetBytes(JsonUtility.ToJson(roster));
         RememberLocalPreference();
         ObserveSocial();
-        var key = ReliableKey.FromInts(Channel, Snapshot, ++sequence, generation);
-        foreach (PlayerRef p in members.Keys)
-            if (p != runner.LocalPlayer && runner.IsPlayerCommitted(p))
-                runner.SendReliableDataToPlayer(p, key, data);
+        SendRoster(now);
         if (ui != null) ui.Refresh();
     }
 
@@ -658,6 +656,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         {
             generation = reserved;
             roster = new Roster();
+            baseline = null;
             clientRegistrationUntil = Time.realtimeSinceStartup + RegistrationTimeout + 15f;
             lastSeenSocial = 0;
             seenSocial = false;
@@ -708,13 +707,17 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 NetworkSession.Leave();
                 return;
             }
-            if (kind != Snapshot || data.Length > MaxSnapshotBytes) return;
-            Roster next = JsonUtility.FromJson<Roster>(Encoding.UTF8.GetString(data.ToArray()));
+            if ((kind != Snapshot && kind != Delta) || data.Length > MaxSnapshotBytes) return;
+            string json = Encoding.UTF8.GetString(data.ToArray());
+            Roster next = kind == Snapshot ? JsonUtility.FromJson<Roster>(json) : ExpandDelta(JsonUtility.FromJson<RosterDelta>(json));
             if (next == null || next.members == null || next.members.Length > MaxMembers || next.revision <= roster.revision) return;
             foreach (Member member in next.members) if (member == null) return;
             if (next.social == null || next.social.Length > LobbySocialRules.HistoryLimit || next.removedHashes == null || next.removedHashes.Length > LobbySocialRules.MaxRemovedHashes) return;
             foreach (SocialLine line in next.social) if (line == null || !LobbySocialRules.ValidKind(line.kind) || line.name == null || line.message == null || line.message.Length > LobbySocialRules.MaxLength) return;
             Manager.MergeLobbyRemovedHashes(runner, next.removedHashes);
+            if (kind == Snapshot) baseline = next;
+            receivedPayloadBytes += data.Length;
+            if (kind == Snapshot) receivedFull++; else receivedDelta++;
             roster = next;
             if (next.deploying) NetworkSession.ExpectPartyTransition(runner);
             else NetworkSession.CancelPartyExpectation(runner);
@@ -743,6 +746,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void OnDestroy()
     {
+        LogTraffic();
         GameSettings.HatChanged -= ProfileChanged;
         GameSettings.FaceChanged -= ProfileChanged;
         if (Current == this) Current = null;

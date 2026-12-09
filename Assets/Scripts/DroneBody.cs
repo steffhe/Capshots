@@ -867,6 +867,7 @@ public class DroneBody : MonoBehaviour
 
     // A happy face for a moment (after a kill), or for as long as seconds
     public void Celebrate(float seconds = HappyTime) => React(FaceMood.Happy, seconds);
+    internal void ResetDisplayReaction() => PreviewReaction(FaceMood.Normal);
 
     public void CapAcquired(bool major)
     {
