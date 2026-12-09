@@ -133,6 +133,7 @@ public partial class Launcher : MonoBehaviour
     private int matchMinutes = DefaultMatchMinutes;
     private Text winByValue;
     private const string SetupPrefs = "menu.create.";
+    private bool createUnlisted = true;
     private bool createSetupOpen;
 
     public void Awake()
@@ -396,7 +397,7 @@ public partial class Launcher : MonoBehaviour
         if (typedTitle.Length > 0) properties["title"] = typedTitle;
         // A created room waits in a lobby until everyone is ready or the host starts it (Manager.Lobby.cs).
         // Quick play and practice start by themselves.
-        properties["lobby"] = LobbyRules.FriendsLobby;
+        properties["lobby"] = LobbyRules.WithUnlisted(LobbyRules.ReadyUp, createUnlisted);
         StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
         if(this==null)return;
         starting = false;
@@ -771,6 +772,7 @@ public partial class Launcher : MonoBehaviour
     private void SaveCreateSetup()
     {
         if (maps == null || currentmap < 0 || currentmap >= maps.Length) return;
+        PlayerPrefs.SetInt(SetupPrefs + "unlisted", createUnlisted ? 1 : 0);
         PlayerPrefs.SetInt(SetupPrefs + "map", maps[currentmap].scene);
         PlayerPrefs.SetInt(SetupPrefs + "mode", currentmode);
         PlayerPrefs.SetInt(SetupPrefs + "players", Mathf.RoundToInt(maxPlayersSlider.value));
@@ -786,6 +788,8 @@ public partial class Launcher : MonoBehaviour
     private void LoadCreateSetup(bool defaults)
     {
         int Read(string key, int fallback) => defaults ? fallback : PlayerPrefs.GetInt(SetupPrefs + key, fallback);
+        createUnlisted = Read("unlisted", 1) != 0;
+        RefreshCreateVisibility();
         currentmap = NextEnabledMap(0);
         int savedMap = Read("map", -1);
         for (int i = 0; i < maps.Length; i++)

@@ -10,6 +10,14 @@ public static class LobbyPresentationRules
         return Math.Min(capacity, Math.Max(1, Math.Min(capacity, Math.Max(0, occupied) + 1)));
     }
 
+    // On narrow displays use tabs instead of compressing the two-column hangar.
+    public static bool UseLobbyTabs(float width, float height) => width < Math.Max(1f, height) * 1.18f;
+    public static bool UseCompactHangar(bool tabs, bool phone, int pixelHeight) => !tabs && (phone || pixelHeight < 700);
+
+    // The immersive solo view keeps its hero large; squads get one extra invitation bay.
+    public static int HangarPads(int capacity, int occupied, bool immersive) =>
+        immersive && occupied <= 1 ? Math.Min(capacity, 1) : VisiblePads(capacity, occupied);
+
     public static float StageSize(int count, float aspect, float spacing) =>
         Math.Max(1.58f, (Math.Max(0, count - 1) * spacing + 2.65f) / (2f * Math.Max(1f, aspect)));
 

@@ -544,6 +544,22 @@ public partial class Launcher
     };
     private Button mapCard;
     private Text createSummary;
+    private Button privateLobbyButton, publicLobbyButton;
+    private Text visibilityHint;
+
+    private void SetCreateVisibility(bool unlisted)
+    {
+        createUnlisted = unlisted;
+        RefreshCreateVisibility();
+        SaveCreateSetup();
+    }
+
+    private void RefreshCreateVisibility()
+    {
+        if (privateLobbyButton != null) UITheme.SetSelected(privateLobbyButton, createUnlisted);
+        if (publicLobbyButton != null) UITheme.SetSelected(publicLobbyButton, !createUnlisted);
+        if (visibilityHint != null) visibilityHint.text = createUnlisted ? "Invite link, QR or room code only" : "Listed in Find Match and available to Quick Play";
+    }
     private Button[] modeCards;
     private RectTransform createPanel, joinPanel;
     private readonly Vector3[] canvasCorners = new Vector3[4];
@@ -713,6 +729,18 @@ public partial class Launcher
             roomnameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
         }
 
+        RectTransform visibility = WideBlock(anchor, "Lobby visibility", index++, 62f);
+        Text visibilityHeading = UITheme.NewText("Visibility heading", visibility, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
+        UITheme.SectionHeader(visibilityHeading, "LOBBY VISIBILITY");
+        UITheme.Row(visibilityHeading.rectTransform, 0f, 22f, 0f, .31f);
+        privateLobbyButton = UITheme.NewButton(visibility, "PRIVATE", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(true), 20, 42);
+        publicLobbyButton = UITheme.NewButton(visibility, "PUBLIC", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(false), 20, 42);
+        UITheme.Row((RectTransform)privateLobbyButton.transform, 24f, 38f, 0f, .20f);
+        UITheme.Row((RectTransform)publicLobbyButton.transform, 24f, 38f, .21f, .41f);
+        visibilityHint = UITheme.NewText("Visibility explanation", visibility, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.Row(visibilityHint.rectTransform, 24f, 38f, .43f, 1f);
+        RefreshCreateVisibility();
+
         RectTransform actions = WideBlock(anchor, "Actions", index++, 80f);
         createSummary = UITheme.TextBand(actions, "Match Summary", "", UITheme.MenuLabelSize, UITheme.MutedText, 4f, 4f, 0f, 24f);
         createSummary.resizeTextForBestFit = true;
@@ -738,7 +766,7 @@ public partial class Launcher
         foreach (Transform child in anchor) children.Add(child);
         Image panel = UITheme.NewImage("Match Setup", anchor, UITheme.Panel, UITheme.PanelRadius);
         createPanel = panel.rectTransform;
-        UITheme.Size(panel, 700f, CreateWidth + CreatePadding * 2f);
+        UITheme.Size(panel, 774f, CreateWidth + CreatePadding * 2f);
         MakeDockedPanel(createPanel);
         VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         stack.spacing = UITheme.Space2;

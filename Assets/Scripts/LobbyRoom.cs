@@ -843,8 +843,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public void Suspend()
     {
+        if (suspended) return;
         suspended = true;
-        if (ui != null) ui.gameObject.SetActive(false);
+        // The original menu drone is parented to the showcase. Return it before
+        // deactivating this hierarchy: Unity rejects reparenting during deactivation.
+        if (ui != null)
+        {
+            ui.ReleaseStage();
+            ui.gameObject.SetActive(false);
+        }
     }
 
     private void OnDestroy()

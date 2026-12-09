@@ -184,7 +184,12 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         icons = null;
     }
 
-    private void OnDestroy() { if(showcase!=null) showcase.EndCosmeticPreview(); }
+    private void OnDestroy()
+    {
+        if (showcase != null) showcase.EndCosmeticPreview();
+        if (room != null && room.Active)
+            room.GetComponent<LobbyRoomUI>()?.RestoreCosmeticPage();
+    }
 
     private void Update()
     {

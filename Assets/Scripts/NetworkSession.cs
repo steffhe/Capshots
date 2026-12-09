@@ -613,7 +613,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             var room=LobbyRoom.Current;
             room.Suspend(); // returns the camera and the borrowed drone before showing Home
             Destroy(room.gameObject);
-            if(Launcher.RestoreAfterParty())
+            if(MenuScenery.MenuStageRestored && Launcher.RestoreAfterParty())
             {StartCoroutine(ReconnectAfterMenuRestore());return;}
         }
 

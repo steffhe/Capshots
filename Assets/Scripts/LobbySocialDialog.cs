@@ -231,12 +231,18 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         var member = FindSelected();
         if (member == null || !room.CanManage) return;
+        ConfirmRemoveMember(room, member, dialog);
+    }
+
+    internal static void ConfirmRemoveMember(LobbyRoom room, LobbyRoom.Member member, MenuDialog previousDialog)
+    {
+        if (room == null || member == null || !room.CanManage || member.actor == room.LocalActor) return;
         int actor = member.actor;
         int connection = member.connection;
         bool registered = member.registered;
         // Close this panel first; a confirmation should not leave two modal scopes active
         // when a host starts a match or the selected player leaves.
-        dialog.Close();
+        previousDialog.Close();
         MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + (registered ? " will be disconnected and blocked from rejoining this room using the same installation." : " will be disconnected. A connecting player cannot be banned until registered."),
             "REMOVE", UITheme.ButtonStyle.Danger, () =>
             {

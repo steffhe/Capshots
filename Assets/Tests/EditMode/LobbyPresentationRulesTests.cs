@@ -10,6 +10,29 @@ public class LobbyPresentationRulesTests
     public void OccupiedSquadRetainsOneInvitationBay(int capacity, int occupied, int expected)
         => Assert.AreEqual(expected, LobbyPresentationRules.VisiblePads(capacity, occupied));
 
+    [TestCase(4, 1, true, 1)]
+    [TestCase(4, 2, true, 3)]
+    [TestCase(4, 3, true, 4)]
+    [TestCase(4, 4, true, 4)]
+    [TestCase(4, 1, false, 2)]
+    [TestCase(2, 2, true, 2)]
+    public void HangarRetainsHeroAndBoundedInvitationBay(int capacity, int occupied, bool immersive, int expected)
+        => Assert.AreEqual(expected, LobbyPresentationRules.HangarPads(capacity, occupied, immersive));
+
+    [TestCase(660f, 1020f, true)]
+    [TestCase(1024f, 1024f, true)]
+    [TestCase(1280f, 960f, false)]
+    [TestCase(1920f, 1080f, false)]
+    public void NarrowHangarUsesTabsInsteadOfTinyControls(float width, float height, bool expected)
+        => Assert.AreEqual(expected, LobbyPresentationRules.UseLobbyTabs(width, height));
+
+    [TestCase(false, true, 1080, true)]
+    [TestCase(false, false, 600, true)]
+    [TestCase(false, false, 1080, false)]
+    [TestCase(true, true, 600, false)]
+    public void CompactLandscapeDoesNotReplaceTabbedLayout(bool tabs, bool phone, int height, bool expected)
+        => Assert.AreEqual(expected, LobbyPresentationRules.UseCompactHangar(tabs, phone, height));
+
     [TestCase(960f, 4, true)]
     [TestCase(1440f, 4, false)]
     [TestCase(960f, 3, true)]
