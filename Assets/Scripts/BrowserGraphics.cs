@@ -18,9 +18,9 @@ using UnityEngine.SceneManagement;
 public class BrowserGraphics : MonoBehaviour
 {
     public const float MinScale = 0.6f;
-    private const float Step = 0.1f;
-    private const float Window = 1f;               // Seconds of frames per measurement
-    private const int GoodWindowsToRaise = 4;
+    private const float Window = .75f;
+    private const float DownStep = .10f, UpStep = .05f;
+    private const int GoodWindowsToRaise = 16, ProbeWindows = 3;
 
     // The resolution the world is drawn at, as a share of the screen's
     public static float RenderScale { get; private set; } = 1f;
@@ -45,14 +45,25 @@ public class BrowserGraphics : MonoBehaviour
     private readonly List<UniversalAdditionalCameraData> suppressedPost = new List<UniversalAdditionalCameraData>(8);
     private readonly List<(UniversalAdditionalCameraData data, AntialiasingMode mode)> suppressedAA = new List<(UniversalAdditionalCameraData, AntialiasingMode)>(8);
     private int renderDepth;
-    private float elapsed;
-    private int frames;
+    private float elapsed, cappedElapsed;
+    private int frames, lateFrames, hitchFrames;
+    private double previousFrameTime;
+    private int gcAtWindow, probeSamples;
+    private float probePressure, probeDeadline;
+    private int lowers, raises, rollbacks, isolatedHitches, gcWindows;
+    private string lastDecision = "none";
+    public static int LowerCount => instance != null ? instance.lowers : 0;
+    public static int RaiseCount => instance != null ? instance.raises : 0;
+    public static int RollbackCount => instance != null ? instance.rollbacks : 0;
+    public static int HitchCount => instance != null ? instance.isolatedHitches : 0;
+    public static int GcWindowCount => instance != null ? instance.gcWindows : 0;
+    public static string LastDecision => instance != null ? instance.lastDecision : "not active";
     private bool skipWindow;
     private int goodWindows, slowWindows;
 
     // After lowering the resolution: whether the next measurement should show it helped
     private bool checkDrop;
-    private float scaleBeforeDrop, frameBeforeDrop;
+    private float scaleBeforeDrop, pressureBeforeDrop;
     // No lowering until then (the processor is the limit), or no raising until then (the
     // last raise was too much). Each wait doubles every time it's needed again, up to a few minutes.
     private float noDropUntil, noRaiseUntil, lastRaise = -100f;
@@ -107,6 +118,9 @@ public class BrowserGraphics : MonoBehaviour
         if (pipelineChanged)
         {
             lightened = (UniversalRenderPipelineAsset)QualitySettings.renderPipeline;
+            // Browser-only: avoid MSAA bandwidth and resolve overhead, including Ultra's 2x.
+            // The existing FXAA option remains independent; standalone assets are unchanged.
+            if (lightened.msaaSampleCount != 1) lightened.msaaSampleCount = 1;
             lastQuality = quality;
             shadowApplied = -1;
             limitApplied = -2;
@@ -155,7 +169,7 @@ public class BrowserGraphics : MonoBehaviour
             ResetMeasurements();
         }
 
-        bool shouldSuspend = !adaptive || !Application.isFocused || !browserVisible || GamePrewarmer.MapWarmupPending || (Manager.Instance != null && Pause.paused);
+        bool shouldSuspend = !adaptive || !Application.isFocused || !browserVisible || GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready || (Manager.Instance != null && (Pause.paused || Manager.Instance.Ending || Manager.Instance.MatchOver));
         if (shouldSuspend != suspended) { suspended = shouldSuspend; ResetMeasurements(); }
         if (!suspended) Adapt();
     }
@@ -286,71 +300,108 @@ public class BrowserGraphics : MonoBehaviour
 
     private void ResetMeasurements()
     {
-        elapsed = 0f;
-        frames = goodWindows = slowWindows = 0;
+        ClearWindow();
+        previousFrameTime = Time.realtimeSinceStartupAsDouble;
+        gcAtWindow = System.GC.CollectionCount(0);
+        goodWindows = slowWindows = 0;
         checkDrop = false;
+        probeSamples = 0;
+        probePressure = 0f;
         skipWindow = true;
         noDropUntil = noRaiseUntil = 0f;
         lastRaise = -100f;
-        raiseWait = 10f;
-        dropWait = 30f;
+        raiseWait = dropWait = 10f;
+    }
+
+    private void ClearWindow()
+    {
+        elapsed = cappedElapsed = 0f;
+        frames = lateFrames = hitchFrames = 0;
     }
 
     private void Adapt()
     {
-        float dt = Time.unscaledDeltaTime;
-        // A hitch (loading, the tab coming back) says nothing about the usual frame time
-        if (dt <= 0f || !float.IsFinite(dt) || dt > 0.25f) { elapsed = 0f; frames = goodWindows = 0; checkDrop = false; skipWindow = true; return; }
+        double stamp = Time.realtimeSinceStartupAsDouble;
+        float dt = (float)(stamp - previousFrameTime);
+        previousFrameTime = stamp;
+        if (dt <= 0f || !float.IsFinite(dt)) return;
+        float now = Time.unscaledTime;
+        // Count missed refreshes, but limit the influence of isolated long stalls.
         elapsed += dt;
+        cappedElapsed += Mathf.Min(dt, budget * 2f);
         frames++;
+        if (dt > budget * 1.20f) lateFrames++;
+        if (dt > budget * 3f) hitchFrames++;
         if (elapsed < Window) return;
 
-        float frame = elapsed / frames;
-        elapsed = 0f;
-        frames = 0;
-        // The first measurement after a change includes the change itself
+        float mean = cappedElapsed / frames;
+        float late = lateFrames / (float)frames;
+        float hitches = hitchFrames / (float)frames;
+        int gc = System.GC.CollectionCount(0);
+        bool collected = gc != gcAtWindow;
+        gcAtWindow = gc;
+        if (collected) gcWindows++;
+        if (hitchFrames > 0 && hitches < .12f) isolatedHitches += hitchFrames;
+        ClearWindow();
         if (skipWindow) { skipWindow = false; return; }
 
-        float now = Time.unscaledTime;
-
+        float pressure = BrowserPerformanceRules.FramePressure(mean / budget, late, hitches);
+        bool overloaded = BrowserPerformanceRules.ShouldLower(mean / budget, late, hitches, collected, lastQuality == 0);
+        bool stable = BrowserPerformanceRules.StableWindow(mean / budget, late, hitches, collected);
         if (checkDrop)
         {
+            // Do not judge a scale change from a single noisy or GC-heavy window.
+            if (!collected && hitches < .12f)
+            {
+                probePressure += pressure;
+                probeSamples++;
+            }
+            if (probeSamples < ProbeWindows && now < probeDeadline) return;
             checkDrop = false;
-            // Not even 5% faster: the graphics aren't the limit, so take the sharper picture back
-            if (frame > frameBeforeDrop * 0.95f)
+            if (probeSamples >= ProbeWindows && overloaded && probePressure / probeSamples >= pressureBeforeDrop - .06f)
             {
                 SetScale(scaleBeforeDrop);
+                rollbacks++;
+                lastDecision = "probe did not improve frame pressure";
                 noDropUntil = now + dropWait;
-                dropWait = Mathf.Min(dropWait * 2f, 300f);
+                dropWait = Mathf.Min(dropWait * 2f, 60f);
+                goodWindows = slowWindows = 0;
                 return;
             }
         }
 
-        if (frame > budget * 1.15f)
+        if (overloaded)
         {
             goodWindows = 0;
             if (++slowWindows < 2) return;
             slowWindows = 0;
-            if (RenderScale <= MinScale + 0.001f || now < noDropUntil) return;
-            // A raise that didn't hold: wait longer before the next one
-            if (now - lastRaise < Window * 4f)
+            if (RenderScale <= MinScale + .001f || now < noDropUntil) return;
+            if (now - lastRaise < Window * 8f)
             {
                 noRaiseUntil = now + raiseWait;
                 raiseWait = Mathf.Min(raiseWait * 2f, 120f);
             }
             scaleBeforeDrop = RenderScale;
-            frameBeforeDrop = frame;
+            pressureBeforeDrop = pressure;
+            probePressure = 0f;
+            probeSamples = 0;
+            probeDeadline = now + 6f;
             checkDrop = true;
-            SetScale(RenderScale - Step);
+            SetScale(RenderScale - DownStep);
+            lowers++;
+            lastDecision = "sustained late frames / frame pressure";
+            noRaiseUntil = Mathf.Max(noRaiseUntil, now + 12f);
         }
-        else if (frame < budget * 1.06f)
+        else if (stable)
         {
             slowWindows = 0;
-            if (RenderScale >= ceiling - 0.001f || now < noRaiseUntil) return;
+            if (RenderScale >= ceiling - .001f || now < noRaiseUntil) { goodWindows = 0; return; }
             if (++goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
-            SetScale(RenderScale + Step);
+            SetScale(RenderScale + UpStep);
+            raises++;
+            lastDecision = "stable recovery";
         }
         else goodWindows = slowWindows = 0;
     }
@@ -360,6 +411,7 @@ public class BrowserGraphics : MonoBehaviour
         RenderScale = Mathf.Clamp(Mathf.Round(scale * 20f) / 20f, MinScale, ceiling);
         if (lightened != null) lightened.renderScale = RenderScale;
         skipWindow = true;
+        ClearWindow();
     }
 
     #endregion

@@ -6,6 +6,22 @@ public static class BrowserPerformanceRules
     public static float SelectScale(float current, float ceiling, bool first, bool wasAdaptive, bool adaptive)
         => first || !adaptive || !wasAdaptive ? ceiling : Math.Min(current, ceiling);
 
+    // Budget-normalized pressure, with the mean capped by the caller.
+    public static float FramePressure(float meanRatio, float lateFraction, float hitchFraction)
+        => Math.Max(0f, meanRatio - 1f) + lateFraction * .75f + hitchFraction * .25f;
+
+    public static bool ShouldLower(float meanRatio, float lateFraction, float hitchFraction, bool collected, bool competitive)
+    {
+        float ordinaryLate = Math.Max(0f, lateFraction - hitchFraction);
+        if (collected && ordinaryLate < .12f) return false;
+        float meanLimit = competitive ? 1.035f : 1.055f;
+        float lateLimit = competitive ? .06f : .09f;
+        return ordinaryLate >= lateLimit || (meanRatio >= meanLimit && ordinaryLate >= .035f) || hitchFraction >= .25f;
+    }
+
+    public static bool StableWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
+        => !collected && meanRatio <= 1.025f && lateFraction <= .02f && hitchFraction == 0f;
+
     public static int ParticleCount(int original, int minimum, float density)
     {
         if (original <= 0) return original;

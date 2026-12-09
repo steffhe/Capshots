@@ -51,6 +51,26 @@ public class FrameTimeStatsTests
         Assert.AreEqual(10f, low, 0.001f);
     }
 
+    [TestCase(1.00f, .00f, .00f, false, false, false)]
+    [TestCase(1.07f, .10f, .00f, false, false, true)]
+    [TestCase(1.07f, .08f, .00f, false, true, true)]
+    [TestCase(1.02f, .02f, .02f, false, false, false)]
+    [TestCase(1.10f, .10f, .08f, true, false, false)]
+    [TestCase(1.08f, .20f, .01f, true, false, true)]
+    [TestCase(1.50f, .40f, .30f, false, false, true)]
+    public void AdaptivePressureDistinguishesLateFramesFromIsolatedHitches(float mean, float late, float hitches, bool gc, bool competitive, bool expected)
+    {
+        Assert.AreEqual(expected, BrowserPerformanceRules.ShouldLower(mean, late, hitches, gc, competitive));
+    }
+
+    [Test]
+    public void RecoveryNeedsStableCadence()
+    {
+        Assert.IsTrue(BrowserPerformanceRules.StableWindow(1.01f, 0f, 0f, false));
+        Assert.IsFalse(BrowserPerformanceRules.StableWindow(1.01f, .01f, .01f, false));
+        Assert.IsFalse(BrowserPerformanceRules.StableWindow(1f, 0f, 0f, true));
+    }
+
     [Test]
     public void EmptyCaptureReturnsZero()
     {
