@@ -288,6 +288,7 @@ public partial class Manager
             if (ObjectiveCarriers[i] != victim.PlayerId + 1) continue;
             if (killer.IsRealPlayer && killer != victim && AreEnemies(killer.PlayerId, victim.PlayerId))
             {
+                RecordAwardEvent(killer, AwardEvent.CarrierStop);
                 objectiveDefenseKiller = killer.PlayerId;
                 objectiveDefenseVictim = victim.PlayerId;
             }
@@ -388,6 +389,7 @@ public partial class Manager
                         ChangeStats(carrier.Owner, 1, 0);
                         int held = Stats.TryGet(carrier.Owner, out PlayerStats goldenScore) ? goldenScore.Kills : 0;
                         goldenHeldThisPossession++;
+                        RecordAwardEvent(carrier.Owner, AwardEvent.Hold, goldenHeldThisPossession);
                         RememberObjectiveHighlight(HighlightKind.GoldenHold, carrier, carrier.transform.position, -1,
                             goldenHeldThisPossession >= 10 && goldenHeldThisPossession % 10 == 0 ? 45 : 0,
                             objectiveCarryStart[i]);
@@ -439,6 +441,7 @@ public partial class Manager
             if (best == null) continue;
             if (IsCapHeist && GetTeam(best.ActorId) == i)
             {
+                RecordAwardEvent(best.Owner, AwardEvent.Return);
                 ReturnObjective(i);
                 RPC_ObjectiveEvent(i, ReturnedObjective, best.ActorId);
             }
