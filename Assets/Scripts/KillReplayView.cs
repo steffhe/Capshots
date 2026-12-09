@@ -24,6 +24,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private readonly float[] aimAtTick = new float[KillReplayClip.HighlightWindowTicks + 1];
     private float startOffset;
     private bool firstDraw = true;
+    private bool contextOnly;
     private Transform victim, body, head;
     private Player playerTemplate;
     private float stanceProgress, slideProgress;
@@ -155,6 +156,45 @@ internal sealed class KillReplayView : MonoBehaviour
         view.Draw(clip.StartTime);
         view.UpdateReplayAudio();
         return view;
+    }
+
+    // Objective highlights share the combat replay actor/effect renderer but keep their
+    // existing scoring-event camera and overlay. The manager advances this context explicitly.
+    internal static KillReplayView CreateContext(Transform parent, Camera camera, KillReplayClip context, string playerPrefab)
+    {
+        var view = new GameObject("Objective Replay Context").AddComponent<KillReplayView>();
+        view.transform.SetParent(parent, false);
+        view.contextOnly = true;
+        view.clip = context;
+        view.replayCamera = camera;
+        view.attacker = CreateMount(view.transform, 0, Color.white);
+        view.defender = CreateMount(view.transform, 0, Color.white);
+        GameObject prefab = Resources.Load<GameObject>(playerPrefab);
+        Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
+        view.playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
+        view.markPrefab = weapon != null ? weapon.bulletholePrefab : null;
+        view.forms = weapon != null ? weapon.loadout : null;
+        if (weapon != null)
+        {
+            view.defender.Clock.CellSwapTime = weapon.CellSwapTime;
+            if (weapon.weaponParent != null) view.victimMountPosition = prefab.transform.InverseTransformPoint(weapon.weaponParent.position);
+        }
+        for (int i = 0; i < view.fieldHits.Length; i++) view.fieldHits[i].w = -10000f;
+        RenderPipelineManager.beginCameraRendering += view.BeginCamera;
+        RenderPipelineManager.endCameraRendering += view.EndCamera;
+        view.previousDrawTime = context.StartTime;
+        view.BuildExtras();
+        return view;
+    }
+
+    internal void DrawContext(float tickTime, float elapsed)
+    {
+        attacker.Clock.Delta = Mathf.Max(0f, elapsed - previousDrawTime);
+        attacker.Clock.Time = elapsed;
+        previousDrawTime = elapsed;
+        DrawExtras(tickTime, elapsed);
+        PlayShots(elapsed, 0f);
+        UpdateReplayAudio();
     }
 
     private void BeginCamera(ScriptableRenderContext context, Camera camera)
@@ -385,7 +425,10 @@ internal sealed class KillReplayView : MonoBehaviour
                 extra.Gone = true;
                 extra.Root.gameObject.SetActive(false);
                 Vector3 push = clip.ExtraPush(e);
-                int deathFrame = Mathf.Min(clip.Samples - 1, death / KillReplayClip.SampleTicks);
+                float deathSample = death / (float)KillReplayClip.SampleTicks;
+                int deathFrame = Mathf.Min(clip.Samples - 2, Mathf.FloorToInt(deathSample));
+                position = Vector3.Lerp(clip.ExtraPosition(e, deathFrame), clip.ExtraPosition(e, deathFrame + 1), deathSample - deathFrame);
+                yaw = Mathf.LerpAngle(clip.ExtraYaw(e, deathFrame), clip.ExtraYaw(e, deathFrame + 1), deathSample - deathFrame);
                 Vector3 velocity = deathFrame > 0 ? (clip.ExtraPosition(e, deathFrame) - clip.ExtraPosition(e, deathFrame - 1))
                     * (40f / KillReplayClip.SampleTicks) : Vector3.zero;
                 StartExtraDeath(extra, position, yaw, velocity, push, clip.ExtraHeadshot(e), clip.ExtraActor(e), death);
@@ -466,7 +509,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll = dead.GetComponent<DeadPlayer>();
         extra.Ragdoll.Dress(extra.CapColor, extra.Teams);
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
-            push.magnitude, headshot, extra.CapColor, extra.Hat, unchecked(actor * 397 + clip.EventTick - clip.Ticks + tick) & 0xffff, transform);
+            push.magnitude, headshot, extra.CapColor, extra.Hat, unchecked(actor * 397 + tick) & 0xffff, transform);
         extra.Ragdoll.ShowInReplay();
         if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, transform);
     }
@@ -892,6 +935,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void Update()
     {
+        if (contextOnly) return;
         float elapsed = Time.unscaledTime - startedAt;
         if (entryFade != null && entryFade.gameObject.activeSelf)
         {
@@ -910,6 +954,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (contextOnly) return;
         EnsureListener();
         UpdateReplayAudio();
     }
@@ -952,6 +997,7 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 if (!knownSources.Add(source)) continue;
                 if (returnFire != null && source.transform == returnFire.transform) continue;
+                if (extras.Exists(e => e.Sounds != null && source.transform == e.Sounds.transform)) continue;
                 if (source.transform.IsChildOf(transform) || source.gameObject.scene == deathScene ||
                     extras.Exists(e => e.Scene.IsValid() && e.Scene == source.gameObject.scene))
                 {
