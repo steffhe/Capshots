@@ -87,6 +87,7 @@ public class LoadingScreen : MonoBehaviour
     public static void Show(string status, string map = null, string mode = null)
     {
         LoadingScreen screen = Instance;
+        if (screen.restartRequired) return;
         screen.SetMatchText(map, mode);
         screen.statusText = status ?? "";
         screen.SetFailed(false);
@@ -109,6 +110,7 @@ public class LoadingScreen : MonoBehaviour
     public static void HoldForNetwork(string status, bool restart = false)
     {
         LoadingScreen screen = Instance;
+        if (screen.restartRequired && !restart) return;
         if (!Visible) Show(status);
         screen.networkHeld = true;
         screen.restartRequired = restart;
@@ -119,12 +121,18 @@ public class LoadingScreen : MonoBehaviour
             screen.restartButton.gameObject.SetActive(restart);
             if (restart && MenuNavigation.UsingGamepad) MenuNavigation.Focus(screen.restartButton);
         }
-        if (restart) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+        if (restart)
+        {
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            if (screen.status != null) screen.status.color = UITheme.DangerText;
+            if (screen.spinner != null) screen.spinner.gameObject.SetActive(false);
+            if (screen.sweep != null) screen.sweep.gameObject.SetActive(false);
+        }
     }
 
     public static void SetStatus(string status)
     {
-        if (instance != null) instance.statusText = status ?? "";
+        if (instance != null && !instance.restartRequired) instance.statusText = status ?? "";
     }
 
     // Fills in the map and mode from the session's properties (set by whoever created the match)
@@ -147,7 +155,7 @@ public class LoadingScreen : MonoBehaviour
 
     public static void Hide(float delay = 0f)
     {
-        if (instance == null || !instance.gameObject.activeSelf) return;
+        if (instance == null || !instance.gameObject.activeSelf || instance.restartRequired) return;
         instance.networkHeld = false;
         instance.restartRequired = false;
         if (instance.restartButton != null) instance.restartButton.gameObject.SetActive(false);
@@ -158,7 +166,7 @@ public class LoadingScreen : MonoBehaviour
     // click, tap or controller button, or FailTime seconds. Then fades out to the menu.
     public static void Fail(string message)
     {
-        if (instance == null) return;
+        if (instance == null || instance.restartRequired) return;
         instance.networkHeld = false;
         instance.restartRequired = false;
         if (instance.restartButton != null) instance.restartButton.gameObject.SetActive(false);
@@ -291,6 +299,8 @@ public class LoadingScreen : MonoBehaviour
             }
             return;
         }
+
+        if (restartRequired) { status.text = statusText; return; }
 
         // Rebuilt only when the dots or the status change (no new strings every frame)
         int dots = (int)(time * 3f) % 4;
