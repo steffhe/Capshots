@@ -140,6 +140,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             NetworkSession.SetOpen(runner, true);
             PollMembers();
             RegisterLocal();
+            Publish(); // Never wait for a remote peer to display the local host.
         }
         ui = gameObject.AddComponent<LobbyRoomUI>();
         ui.Build(this);
@@ -163,6 +164,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
     }
 
     private void ProfileChanged() { profileDirty = true; nextRegister = 0f; }
+
+    // Fusion's host-local player is authoritative in this process. It can become available
+    // after scene initialization, and must not depend on a remote connection commit callback.
+    private bool IsLobbyPlayer(PlayerRef player) => player.IsRealPlayer &&
+        ((IsHost && player == runner.LocalPlayer) || runner.IsPlayerCommitted(player));
 
     private void RegisterLocal()
     {
@@ -226,7 +232,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 else settingsDeadline = 0f;
                 if (pending != wasSettingsPending) { wasSettingsPending = pending; dirty = true; }
                 if (settingsNotice.Length > 0 && now >= noticeUntil) { settingsNotice = ""; dirty = true; }
-                if (runner.LocalPlayer.IsRealPlayer && members.TryGetValue(runner.LocalPlayer, out Member local) && !local.registered)
+                if (runner.LocalPlayer.IsRealPlayer && (!members.TryGetValue(runner.LocalPlayer, out Member local) || !local.registered))
                     RegisterLocal();
                 if (roster.unlisted != LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner))) dirty = true;
             }
@@ -269,7 +275,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         removed.Clear();
         foreach (var p in members)
-            if (!runner.IsPlayerCommitted(p.Key)) removed.Add(p.Key);
+            if (!IsLobbyPlayer(p.Key)) removed.Add(p.Key);
         bool changed = removed.Count > 0;
         foreach (PlayerRef p in removed)
         {
@@ -284,9 +290,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
             nextTeam.Remove(p);
             nextRegistration.Remove(p);
         }
+        PlayerRef host = runner.LocalPlayer;
+        if (host.IsRealPlayer && !members.ContainsKey(host) && members.Count < MaxMembers)
+        {
+            members.Add(host, new Member { actor = host.PlayerId, connection = ++connectionSerial, name = "CONNECTING", host = true });
+            changed = true;
+        }
         foreach (PlayerRef p in runner.ActivePlayers)
         {
-            if (!p.IsRealPlayer || !runner.IsPlayerCommitted(p) || members.ContainsKey(p) || members.Count >= MaxMembers) continue;
+            if (!IsLobbyPlayer(p) || members.ContainsKey(p) || members.Count >= MaxMembers) continue;
             members.Add(p, new Member { actor = p.PlayerId, connection = ++connectionSerial, name = "CONNECTING", host = p == runner.LocalPlayer });
             changed = true;
         }
@@ -329,7 +341,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void ApplyRegistration(PlayerRef player, Member request)
     {
-        if (!IsHost || deploying || request == null || !player.IsRealPlayer || !runner.IsPlayerCommitted(player)) return;
+        if (!IsHost || deploying || request == null || !IsLobbyPlayer(player)) return;
         if (!members.TryGetValue(player, out Member member))
         {
             if (members.Count >= MaxMembers) return;
@@ -411,7 +423,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void ApplyPose(PlayerRef player, int action)
     {
-        if (!CanManage || !LobbyShowcaseRules.ValidAction(action) || !runner.IsPlayerCommitted(player) ||
+        if (!CanManage || !LobbyShowcaseRules.ValidAction(action) || !IsLobbyPlayer(player) ||
             !members.TryGetValue(player, out Member member) || !member.registered) return;
         float now = Time.realtimeSinceStartup;
         if (nextPose.TryGetValue(player, out float next) && now < next) return;
@@ -424,7 +436,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void ApplyReady(PlayerRef player, bool value, int revision)
     {
-        if (revision != settingsRevision || SettingsPending || NetworkSession.IsPartyTransitionPending(runner) || !IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
+        if (revision != settingsRevision || SettingsPending || NetworkSession.IsPartyTransitionPending(runner) || !IsHost || deploying || !IsLobbyPlayer(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
         if (member.ready == value) return;
         member.ready = value;
         AddSocial(member.actor, member.name, value ? "IS READY" : "IS NOT READY", value ? LobbySocialRules.ReadyOn : LobbySocialRules.ReadyOff);
@@ -437,9 +449,17 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (!IsHost || deploying || pendingRemovals.Count > 0 || SettingsPending || NetworkSession.IsPartyTransitionPending(runner) || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
         int people = 0, registered = 0, ready = 0;
         // Count authoritative active connections, not the cached display roster.
+        PlayerRef host = runner.LocalPlayer;
+        if (!host.IsRealPlayer) return false;
+        people++;
+        if (members.TryGetValue(host, out Member local) && local.registered)
+        {
+            registered++;
+            if (local.ready) ready++;
+        }
         foreach (PlayerRef player in runner.ActivePlayers)
         {
-            if (!player.IsRealPlayer || !runner.IsPlayerCommitted(player)) continue;
+            if (player == host || !IsLobbyPlayer(player)) continue;
             people++;
             if (members.TryGetValue(player, out Member member) && member.registered)
             {
@@ -533,7 +553,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private void ApplyTeam(PlayerRef player, int preference, int revision)
     {
         if (!CanManage || revision != settingsRevision || hostSetup == null || !LobbySetupRules.IsTeamMode(hostSetup.mode) ||
-            !LobbySetupRules.ValidTeam(preference) || !runner.IsPlayerCommitted(player) ||
+            !LobbySetupRules.ValidTeam(preference) || !IsLobbyPlayer(player) ||
             !members.TryGetValue(player, out Member member) || !member.registered || member.teamPreference == preference) return;
         float now = Time.realtimeSinceStartup;
         if (nextTeam.TryGetValue(player, out float allowedAt) && now < allowedAt) return;

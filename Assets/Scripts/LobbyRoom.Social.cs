@@ -61,7 +61,7 @@ public sealed partial class LobbyRoom
     private void RegisterMember(PlayerRef player, Registration registration)
     {
         if (!IsHost || registration == null || registration.profile == null || registration.key <= 0 ||
-            !runner.IsPlayerCommitted(player) || pendingRemovals.ContainsKey(player)) return;
+            !IsLobbyPlayer(player) || pendingRemovals.ContainsKey(player)) return;
         // A registered connection cannot swap its installation key.
         if (lobbyKeys.TryGetValue(player, out int old) && old != registration.key) return;
         if (player != runner.LocalPlayer && Manager.LobbyKeyRemoved(runner, registration.key))
@@ -90,7 +90,7 @@ public sealed partial class LobbyRoom
 
     private void ApplyChat(PlayerRef player, string text)
     {
-        if (!IsHost || deploying || countdownUntil >= 0 || !runner.IsPlayerCommitted(player) ||
+        if (!IsHost || deploying || countdownUntil >= 0 || !IsLobbyPlayer(player) ||
             !members.TryGetValue(player, out Member member) || !member.registered || pendingRemovals.ContainsKey(player)) return;
         text = LobbySocialRules.Clean(text);
         if (text.Length == 0) return;

@@ -41,7 +41,10 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Transform rig;
     private Camera view;
     private RawImage image;
-    private RectTransform inputRect;
+    private RectTransform inputRect, aimRect;
+    private float composition = 1f;
+    private bool immersive;
+    private float cameraShift;
     private RenderTexture target;
     private Transform lowBody, lowHead;
     private Gun displayForm;
@@ -65,7 +68,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         room = source;
         outbreak = source.Setup != null && source.Setup.coop;
         image = output;
-        inputRect = input;
+        inputRect = aimRect = input;
         rig = new GameObject("Squad hangar studio").transform;
         rig.SetParent(transform, false);
         rig.position = Studio;
@@ -156,7 +159,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             tag.verticalOverflow = VerticalWrapMode.Truncate;
             tag.resizeTextForBestFit = true;
             tag.resizeTextMinSize = 10;
-            tag.resizeTextMaxSize = 15;
+            tag.resizeTextMaxSize = 21;
             tag.gameObject.SetActive(false);
             callsigns[i] = tag;
         }
@@ -164,16 +167,25 @@ public sealed class LobbyShowcase : MonoBehaviour
         hasStage = true;
     }
 
+    public void SetComposition(float fraction, RectTransform interaction, bool fullScene)
+    {
+        composition = Mathf.Clamp(fraction, .42f, 1f);
+        aimRect = interaction;
+        if (immersive != fullScene) { immersive = fullScene; textureBudget = -1; }
+        Frame();
+        visualDirty = true;
+    }
+
     public void SetAspect(float value)
     {
-        value = Mathf.Clamp(value, 1.45f, 4f);
+        value = Mathf.Clamp(value, 1.1f, 4f);
         if (view == null) return;
-        int budget = LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
+        int budget = immersive ? (Browser.IsBrowser ? (GameSettings.Quality <= 0 ? 720 : 1080) : (GameSettings.Quality <= 0 ? 960 : 1440)) : LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
         if (target != null && textureBudget == budget && Mathf.Abs(value - aspect) < .025f) return;
         textureBudget = budget;
         aspect = value;
         // Fixed small render budget, independent of screen resolution or WebGL render scale.
-        int height = Mathf.Clamp(Mathf.RoundToInt(budget / aspect), 128, 480);
+        int height = Mathf.Clamp(Mathf.RoundToInt(budget / aspect), 128, immersive ? 720 : 480);
         int width = Mathf.Min(budget, Mathf.RoundToInt(height * aspect));
         var next = new RenderTexture(width, height, 16)
         {
@@ -193,7 +205,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void Frame()
     {
         if (view == null) return;
-        desiredSize = LobbyPresentationRules.StageSize(count, view.aspect, Spacing);
+        desiredSize = LobbyPresentationRules.StageSize(count, view.aspect * composition, Spacing);
+        if (immersive) desiredSize = Mathf.Max(1.85f, (Mathf.Max(0, count - 1) * Spacing + 2.7f) / (2f * Mathf.Max(.7f, view.aspect * composition)));
         if (!framed)
         {
             frameSize = desiredSize;
@@ -205,8 +218,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void ApplyFrame()
     {
         view.orthographicSize = frameSize;
-        view.transform.position = Studio + new Vector3(0f, 2.36f, -9f);
-        view.transform.LookAt(Studio + new Vector3(0f, 1.45f, 0));
+        cameraShift = immersive ? -(1f - composition) * frameSize * view.aspect : 0f;
+        view.transform.position = Studio + new Vector3(cameraShift, 2.36f, -9f);
+        view.transform.LookAt(Studio + new Vector3(cameraShift, immersive ? 1.1f : 1.45f, 0));
     }
 
     private void PositionCallsigns()
@@ -220,7 +234,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             float w = Mathf.Min(inputRect.rect.width / Mathf.Max(1, count) - 8f, 190f);
             RectTransform rect = tag.rectTransform;
             float margin = w * .5f / Mathf.Max(1f, inputRect.rect.width);
-            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp(viewport.x, margin, 1f - margin), Mathf.Clamp(viewport.y - .055f, .045f, .18f));
+            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp(viewport.x, margin, 1f - margin), Mathf.Clamp(viewport.y - (immersive ? .025f : .055f), .045f, immersive ? .8f : .18f));
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = new Vector2(w, 24f);
@@ -232,7 +246,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (!hasStage || state == null) return;
         bool samePage = previousFirst == first;
         previousFirst = first;
-        int newCount = LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), Mathf.Max(0, state.members.Length - first));
+        int occupied = Mathf.Max(0, state.members.Length - first);
+        int newCount = immersive ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
         if (newCount != count)
         {
             count = newCount;
@@ -466,7 +481,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
             if (GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
             var mouse = Mouse.current;
-            if (mouse != null && RectTransformUtility.RectangleContainsScreenPoint(inputRect, mouse.position.ReadValue()) &&
+            if (mouse != null && RectTransformUtility.RectangleContainsScreenPoint(aimRect, mouse.position.ReadValue()) && !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject() &&
                 GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
         else if (MenuNavigation.UsingGamepad && GameInput.Pressed(GameInput.Fire))
@@ -548,9 +563,9 @@ public sealed class LobbyShowcase : MonoBehaviour
                 {
                     var pad = Gamepad.current;
                     if (MenuNavigation.UsingGamepad && pad != null) aim = pad.rightStick.ReadValue();
-                    else if (Mouse.current != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(inputRect, Mouse.current.position.ReadValue(), null, out Vector2 point))
+                    else if (Mouse.current != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(aimRect, Mouse.current.position.ReadValue(), null, out Vector2 point))
                     {
-                        Rect rect = inputRect.rect;
+                        Rect rect = aimRect.rect;
                         if (rect.Contains(point))
                             aim = new Vector2(Mathf.Clamp((point.x - rect.center.x) / Mathf.Max(1, rect.width * .5f), -1, 1),
                                 Mathf.Clamp((point.y - rect.center.y) / Mathf.Max(1, rect.height * .5f), -1, 1));
