@@ -368,8 +368,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), h - 70, quarter, 48);
             stageControlsWidth = controls;
             stageControlsY = 65;
-            float leftEdge=Launcher.ScreenBounds(rosterPanel).xMin;
-            stage.SetComposition(Mathf.Clamp01(1f-leftEdge/Mathf.Max(1,Screen.width)),rosterPanel,true);
+            // Match the stage to the real safe-area roster, including ultrawide margins.
+            Canvas.ForceUpdateCanvases();
+            Rect screenBounds = Launcher.ScreenBounds(rosterPanel);
+            float screenWidth = Mathf.Max(1, Screen.width);
+            float leftEdge = Mathf.Clamp01(screenBounds.xMin/screenWidth);
+            float rightEdge = Mathf.Clamp01(screenBounds.xMax/screenWidth);
+            stage.SetComposition(Mathf.Max(.15f,rightEdge-leftEdge),rosterPanel,true,rightEdge);
             stage.SetAspect(Screen.width / Mathf.Max(1f,Screen.height));
         }
         float footerW = portrait ? w : 496f;
