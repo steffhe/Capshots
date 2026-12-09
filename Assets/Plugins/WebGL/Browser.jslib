@@ -93,6 +93,33 @@ mergeInto(LibraryManager.library, {
     document.body.removeChild(area);
   },
 
+  // Web Share is available on supported browsers after a user gesture. A cancelled
+  // share is intentional; other failures fall back to the same clipboard behavior.
+  ShareBrowserInvite: function (text) {
+    var value = UTF8ToString(text);
+    function copy() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).catch(function () {});
+      } else {
+        var area = document.createElement('textarea');
+        area.value = value;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(area);
+      }
+    }
+    if (navigator.share) {
+      try {
+        navigator.share({ title: 'Join Capshots', url: value }).catch(function (error) {
+          if (!error || error.name !== 'AbortError') copy();
+        });
+        return;
+      } catch (e) {}
+    }
+    copy();
+  },
+
   // The controller in use, read straight from the browser's Gamepad API (BrowserGamepad.cs): its 4
   // stick axes, then its first 17 buttons (0 to 1; the triggers in between). Returns 0 if none is
   // connected, 1 for one with the browser's "standard" layout, 2 for any other.

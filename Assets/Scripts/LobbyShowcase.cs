@@ -47,11 +47,11 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Gun displayForm;
     private float aspect = 3f, nextRender, deploymentAt = -1;
     private int count, previousFirst = -1;
-    private float desiredSize = 1.8f, desiredCenter, frameCenter;
+    private float desiredSize = 1.8f;
+    private int textureBudget;
     private float frameSize = 1.8f;
     private bool framed;
     private Text[] callsigns;
-    private Transform launchGate;
     private Renderer gateLight;
     private bool outbreak;
     private bool localVisible, hasStage, wasObscured;
@@ -130,8 +130,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         for (int i = -3; i <= 3; i++)
             Part(PrimitiveType.Cube, "Deck seam", rig, new Vector3(i * 2.3f, -.012f, 0), new Vector3(.035f, .018f, 8), new Color(.19f, .27f, .34f));
-        launchGate = Part(PrimitiveType.Cube, "Launch status light", rig, new Vector3(0, 3.19f, 2.53f), new Vector3(1.5f, .11f, .05f), accent, true);
-        gateLight = launchGate.GetComponent<Renderer>();
+        gateLight = Part(PrimitiveType.Cube, "Launch status light", rig, new Vector3(0, 3.19f, 2.53f), new Vector3(1.5f, .11f, .05f), accent, true).GetComponent<Renderer>();
         callsigns = new Text[slots.Length];
 
         for (int i = 0; i < slots.Length; i++)
@@ -169,11 +168,13 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         value = Mathf.Clamp(value, 1.45f, 4f);
         if (view == null) return;
-        if (target != null && target.width == LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality) && Mathf.Abs(value - aspect) < .025f) return;
+        int budget = LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
+        if (target != null && textureBudget == budget && Mathf.Abs(value - aspect) < .025f) return;
+        textureBudget = budget;
         aspect = value;
         // Fixed small render budget, independent of screen resolution or WebGL render scale.
-        int width = LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
-        int height = Mathf.Clamp(Mathf.RoundToInt(width / aspect), 180, 480);
+        int height = Mathf.Clamp(Mathf.RoundToInt(budget / aspect), 128, 480);
+        int width = Mathf.Min(budget, Mathf.RoundToInt(height * aspect));
         var next = new RenderTexture(width, height, 16)
         {
             name = "Lobby squad preview", antiAliasing = 1, filterMode = FilterMode.Bilinear,
@@ -193,11 +194,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (view == null) return;
         desiredSize = LobbyPresentationRules.StageSize(count, view.aspect, Spacing);
-        desiredCenter = 0f;
         if (!framed)
         {
             frameSize = desiredSize;
-            frameCenter = desiredCenter;
             framed = true;
         }
         ApplyFrame();
@@ -206,8 +205,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void ApplyFrame()
     {
         view.orthographicSize = frameSize;
-        view.transform.position = Studio + new Vector3(frameCenter, 2.36f, -9f);
-        view.transform.LookAt(Studio + new Vector3(frameCenter, 1.45f, 0));
+        view.transform.position = Studio + new Vector3(0f, 2.36f, -9f);
+        view.transform.LookAt(Studio + new Vector3(0f, 1.45f, 0));
     }
 
     private void PositionCallsigns()
@@ -220,7 +219,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             Vector3 viewport = view.WorldToViewportPoint(slots[i].pad.position + new Vector3(0, .14f, -.85f));
             float w = Mathf.Min(inputRect.rect.width / Mathf.Max(1, count) - 8f, 190f);
             RectTransform rect = tag.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp01(viewport.x), Mathf.Clamp(viewport.y - .055f, .025f, .18f));
+            float margin = w * .5f / Mathf.Max(1f, inputRect.rect.width);
+            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp(viewport.x, margin, 1f - margin), Mathf.Clamp(viewport.y - .055f, .045f, .18f));
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = new Vector2(w, 24f);
@@ -503,7 +503,6 @@ public sealed class LobbyShowcase : MonoBehaviour
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
         frameSize = reduced ? desiredSize : Mathf.Lerp(frameSize, desiredSize, 1f - Mathf.Exp(-dt * 7f));
-        frameCenter = reduced ? desiredCenter : Mathf.Lerp(frameCenter, desiredCenter, 1f - Mathf.Exp(-dt * 7f));
         ApplyFrame();
         PositionCallsigns();
         // Preserve the sampling cadence instead of rounding every interval up to a main

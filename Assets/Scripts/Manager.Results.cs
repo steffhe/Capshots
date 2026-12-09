@@ -49,7 +49,8 @@ public partial class Manager
         partyReturnButton = partyContinueButton = null;
         voteButtons.Clear();
         voteInstruction = null;
-        ResizeResults();
+        // Build all panels at their canonical sizes before the responsive pass. Calling
+        // ResizeResults before the footer exists would cache a layout that never ran.
         Image frame = UITheme.NewImage("Results Frame", resultsRoot, UITheme.Backdrop, UITheme.PanelRadius);
         UITheme.Stretch(frame.rectTransform);
         frame.rectTransform.offsetMin = new Vector2(-16f, -16f);

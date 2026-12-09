@@ -13,9 +13,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private Text mode, map, win, limit, bots, skill, difficulty, length, note;
     private Button limitDown, limitUp;
     private Image thumbnail;
-    private Button mapPicker, modePicker;
+    private Button mapPicker, capPicker, classicPicker;
     private int shownScene = -2;
-    private Text assignmentNote;
 
     public static void Open(LobbyRoom room)
     {
@@ -58,8 +57,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 var groups = UITheme.NewRect("Mode groups", modal.Content);
                 UITheme.Columns(groups.gameObject, UITheme.Space2);
                 UITheme.Size(groups, 46);
-                modePicker = UITheme.NewButton(groups, "CAP MODES", UITheme.ButtonStyle.Secondary, () => PickMode(true), 19, 46);
-                UITheme.NewButton(groups, "CLASSIC MODES", UITheme.ButtonStyle.Secondary, () => PickMode(false), 19, 46);
+                capPicker = UITheme.NewButton(groups, "CAP MODES", UITheme.ButtonStyle.Secondary, () => PickMode(true), 19, 46);
+                classicPicker = UITheme.NewButton(groups, "CLASSIC MODES", UITheme.ButtonStyle.Secondary, () => PickMode(false), 19, 46);
             }
             mode = UITheme.NewLabel(modal.Content, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
             win = Cycle("WIN BY", () => ChangeWin(), () => ChangeWin());
@@ -67,7 +66,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
             skill = Cycle("BOT SKILL", () => draft.skill = Wrap(draft.skill - 1, 3), () => draft.skill = Wrap(draft.skill + 1, 3));
         }
         bots = Cycle("BOT FILL", () => CycleBots(-1), () => CycleBots(1));
-        note = UITheme.NewLabel(modal.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 36);
+        note = UITheme.NewLabel(modal.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
         note.horizontalOverflow = HorizontalWrapMode.Wrap;
         Refresh();
     }
@@ -133,11 +132,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         int[] choices = cap ? new[] { (int)MatchMode.CapGrab, (int)MatchMode.TeamCapGrab, (int)MatchMode.GoldenCap, (int)MatchMode.CapHeist }
             : new[] { (int)MatchMode.FreeForAll, (int)MatchMode.TeamDeathmatch, (int)MatchMode.Domination, (int)MatchMode.GunGame };
         var labels = Array.ConvertAll(choices, value => LoadingScreen.ModeName(value));
-        Button owner = UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject != null
-            ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.GetComponent<Button>() : null;
-        // The two group buttons are always in this dialog, including for touch input.
-        if (owner == null || !owner.transform.IsChildOf(dialog.Content)) owner = modePicker;
-        OptionPicker.Open(owner, labels, Array.IndexOf(choices, draft.mode), i =>
+        OptionPicker.Open(cap ? capPicker : classicPicker, labels, Array.IndexOf(choices, draft.mode), i =>
         {
             draft.mode = choices[i];
             if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
@@ -145,23 +140,6 @@ public sealed class LobbySetupDialog : MonoBehaviour
         });
     }
 
-    private void CycleMap(int direction)
-    {
-        if (draft.coop) { draft.map = Wrap(draft.map + direction, Launcher.CoopMapNames().Length); return; }
-        var maps = Launcher.Maps;
-        if (maps == null || maps.Length == 0) return;
-        for (int i = 0; i < maps.Length; i++)
-        {
-            draft.map = Wrap(draft.map + direction, maps.Length);
-            if (maps[draft.map].enabled) break;
-        }
-    }
-    private void CycleMode(int direction)
-    {
-        int[] modes = ModeOrder.Menu;
-        draft.mode = modes[Wrap(Array.IndexOf(modes, draft.mode) + direction, modes.Length)];
-        if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
-    }
     private void CycleDifficulty(int direction)
     {
         var order = InfectedRules.DifficultyOrder;

@@ -64,6 +64,9 @@ public class RoomInviteDialog : MonoBehaviour
             SetLabel(copyLink, "COPY LINK");
         }, 19, 52f);
 
+        if (!projector)
+            UITheme.NewButton(dialog.Content, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE / COPY LINK" : "SHARE LINK (COPY)",
+                UITheme.ButtonStyle.Secondary, () => Browser.ShareInvite(url), 19, 46f);
         if (!projector && owner.texture != null)
             UITheme.NewButton(dialog.Content, "PROJECTOR / LARGE QR", UITheme.ButtonStyle.Secondary, () =>
             {

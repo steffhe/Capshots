@@ -27,6 +27,7 @@ public static class Browser
     [DllImport("__Internal")] private static extern int GetBrowserPointerType();
     [DllImport("__Internal")] private static extern void ClearBrowserUrlQuery();
     [DllImport("__Internal")] private static extern void CopyBrowserText(string text);
+    [DllImport("__Internal")] private static extern void ShareBrowserInvite(string text);
     [DllImport("__Internal")] private static extern int ReadBrowserGamepad(float[] values);
     [DllImport("__Internal")] private static extern string GetBrowserGamepadName();
     [DllImport("__Internal")] private static extern int GetBrowserGamepadIndex();
@@ -96,6 +97,35 @@ public static class Browser
     {
         string page = IsBrowser && !string.IsNullOrEmpty(Application.absoluteURL) ? Application.absoluteURL : PublishedUrl;
         return RoomCodes.InviteLink(page, code, NetworkSession.RoomRegion);
+    }
+
+    // Share the invite from an explicit button gesture. Unsupported platforms fall back
+    // to copying the exact same URL; no account or external service is required.
+    public static void ShareInvite(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        ShareBrowserInvite(url);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            using var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
+            using var intent = new AndroidJavaObject("android.content.Intent", "android.intent.action.SEND");
+            using var configured = intent.Call<AndroidJavaObject>("setType", "text/plain");
+            using var filled = intent.Call<AndroidJavaObject>("putExtra", "android.intent.extra.TEXT", url);
+            using var intentClass = new AndroidJavaClass("android.content.Intent");
+            using var chooser = intentClass.CallStatic<AndroidJavaObject>("createChooser", intent, "Invite to Capshots");
+            activity.Call("startActivity", chooser);
+        }
+        catch (System.Exception error)
+        {
+            Debug.LogWarning("Invite share unavailable: " + error.Message);
+            CopyText(url);
+        }
+#else
+        CopyText(url);
+#endif
     }
 
     // The kind of pointer the player used last: a mouse or trackpad, or a finger or pen

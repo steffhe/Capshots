@@ -13,6 +13,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Button squadTab, matchTab, copyCode, copyLink;
     private Text rosterHeadingText, inviteHeading;
     private bool matchPage, readyStyled;
+    private float resetCopyAt;
     private LobbyShowcase stage;
     private Text pageLabel, stageHint;
     private Button prevPage, nextPage, jumpButton, crouchButton, fireButton, cheerButton, chatButton, playersButton;
@@ -129,11 +130,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
         copyCode = UITheme.NewButton(invitePanel, "COPY CODE", UITheme.ButtonStyle.Secondary, () =>
         {
-            if (NetworkSession.RoomCode != null) { Browser.CopyText(NetworkSession.RoomCode); copyCode.GetComponentInChildren<Text>().text = "COPIED"; }
+            if (NetworkSession.RoomCode != null) { Browser.CopyText(NetworkSession.RoomCode); copyCode.GetComponentInChildren<Text>().text = "COPIED"; resetCopyAt = Time.unscaledTime + 1.8f; }
         }, 18, 40);
         copyLink = UITheme.NewButton(invitePanel, "COPY LINK", UITheme.ButtonStyle.Secondary, () =>
         {
-            if (NetworkSession.RoomCode != null) { Browser.CopyText(Browser.InviteLink(NetworkSession.RoomCode)); copyLink.GetComponentInChildren<Text>().text = "COPIED"; }
+            if (NetworkSession.RoomCode != null) { Browser.CopyText(Browser.InviteLink(NetworkSession.RoomCode)); copyLink.GetComponentInChildren<Text>().text = "COPIED"; resetCopyAt = Time.unscaledTime + 1.8f; }
         }, 18, 40);
         setupButton = UITheme.NewButton(invitePanel, "MATCH SETTINGS", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.Open(room), 18, 42);
         setupButtonText = setupButton.GetComponentInChildren<Text>();
@@ -235,6 +236,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void LateUpdate()
     {
         if (safe == null) return;
+        if (resetCopyAt > 0 && Time.unscaledTime >= resetCopyAt)
+        {
+            resetCopyAt = 0;
+            copyCode.GetComponentInChildren<Text>().text = "COPY CODE";
+            copyLink.GetComponentInChildren<Text>().text = "COPY LINK";
+        }
         if (Mathf.Abs(lastWidth - safe.rect.width) > 1 || Mathf.Abs(lastHeight - safe.rect.height) > 1) Layout(false);
     }
 
@@ -332,6 +339,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             invitePanel.gameObject.SetActive(match);
         }
         Refresh();
+        if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(match ? matchTab : squadTab);
     }
 
     private void LayoutStage(float width, float height)
