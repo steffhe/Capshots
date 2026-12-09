@@ -20,4 +20,16 @@ public class LobbyTrafficRulesTests
         Assert.AreEqual(45, LobbyTrafficRules.PreviewHz(false, 2, true));
         Assert.AreEqual(8, LobbyTrafficRules.PreviewHz(false, 2, false));
     }
+
+    [Test]
+    public void PatchIndexesRejectDuplicatesAndOutOfBounds()
+    {
+        Assert.IsTrue(LobbyTrafficRules.ValidIndexes(new[] { 0, 2 }, 3, 2));
+        Assert.IsTrue(LobbyTrafficRules.ValidIndexes(new int[0], 3, 0));
+        Assert.IsFalse(LobbyTrafficRules.ValidIndexes(new[] { 0, 0 }, 3, 2));
+        Assert.IsFalse(LobbyTrafficRules.ValidIndexes(new[] { 2, 1 }, 3, 2));
+        Assert.IsFalse(LobbyTrafficRules.ValidIndexes(new[] { -1 }, 3, 1));
+        Assert.IsFalse(LobbyTrafficRules.ValidIndexes(new[] { 3 }, 3, 1));
+        Assert.IsFalse(LobbyTrafficRules.ValidIndexes(new[] { 0 }, 3, 2));
+    }
 }

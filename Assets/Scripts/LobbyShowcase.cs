@@ -263,6 +263,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
         slot.avatar.localRotation = Quaternion.Euler(0, 180, 0);
+        slot.body.localPosition = slot.bodyPosition;
+        slot.body.localScale = slot.bodyScale;
+        slot.body.localRotation = slot.bodyRotation;
+        slot.head.localPosition = slot.headPosition;
+        slot.head.localScale = slot.headScale;
         if (slot.gun != null) { slot.gun.localPosition = slot.gunPosition; slot.gun.localRotation = slot.gunRotation; }
         if (slot.flash != null) slot.flash.enabled = false;
         slot.satellites?.ResetDisplayShot();
@@ -395,11 +400,17 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (obscured)
         {
             view.enabled = false;
+            if (!wasObscured && rig != null) rig.gameObject.SetActive(false);
             wasObscured = true;
             skippedFrames++;
             return;
         }
-        if (wasObscured) { visualDirty = true; wasObscured = false; }
+        if (wasObscured)
+        {
+            rig.gameObject.SetActive(true);
+            visualDirty = true;
+            wasObscured = false;
+        }
         bool reduced = GameSettings.ReducedMotion;
         bool moving = localVisible || deploymentAt >= 0;
         for (int i = 0; i < slots.Length; i++)

@@ -107,19 +107,18 @@ public sealed partial class LobbyRoom
         if (baseline == null || patch == null || patch.state == null || patch.indexes == null ||
             patch.state.members == null || patch.indexes.Length != patch.state.members.Length ||
             patch.indexes.Length > MaxMembers ||
+            !LobbyTrafficRules.ValidIndexes(patch.indexes, baseline.members.Length, patch.state.members.Length) ||
             !LobbyTrafficRules.CanApplyDelta(baseline.revision, patch.baselineRevision, roster.revision, patch.state.revision))
             return null;
         var next = patch.state;
         var entries = (Member[])baseline.members.Clone();
-        int last = -1;
         for (int i = 0; i < patch.indexes.Length; i++)
         {
             int index = patch.indexes[i];
             Member member = next.members[i];
-            if (index <= last || index >= entries.Length || member == null || member.actor != entries[index].actor ||
+            if (member == null || member.actor != entries[index].actor ||
                 member.registered != entries[index].registered) return null;
             entries[index] = member;
-            last = index;
         }
         next.members = entries;
         if (!patch.setupChanged) next.settings = baseline.settings;

@@ -144,6 +144,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         ui.Build(this);
         MenuAudio.Create();
         GamePrewarmer.Begin(); // idempotent; shared assets already warm on the normal join path
+        if (Setup != null && Setup.coop) StartCoroutine(GamePrewarmer.PrepareLobbyInfectedVisuals(this));
         LoadingScreen.Hide(.15f);
     }
 

@@ -10,6 +10,7 @@ using UnityEngine;
 public sealed class GamePrewarmer : MonoBehaviour
 {
     private static GamePrewarmer instance;
+    private static readonly HashSet<InfectedKind> warmedInfected = new HashSet<InfectedKind>();
     private readonly TaskCompletionSource<bool> completed = new TaskCompletionSource<bool>();
     private static readonly ProfilerMarker StepMarker = new ProfilerMarker("Capshots.Warmup.Step");
     private string stage = "SHARED ASSETS";
@@ -450,14 +451,42 @@ public sealed class GamePrewarmer : MonoBehaviour
             foreach (IEnumerator queue in queues) (queue as IDisposable)?.Dispose();
         }
         if (!outbreak) yield break;
+        IEnumerator visuals = PrepareInfectedVisuals();
+        while (Advance(visuals)) yield return null;
+    }
 
+    // Warm only static procedural visual caches for an Outbreak party, not scene-local
+    // pools, AI or the destination scene itself. The map still prepares missing kinds.
+    public static IEnumerator PrepareLobbyInfectedVisuals(LobbyRoom room)
+    {
+        yield return new WaitForSecondsRealtime(1f);
+        IEnumerator visuals = PrepareInfectedVisuals();
+        int deferred = 0;
+        try
+        {
+            while (room != null && room.Active && LobbyRoom.IsScene)
+            {
+                if (MenuDialog.IsOpen || LoadingScreen.Visible || room.State.countdown >= 0)
+                { yield return null; continue; }
+                if (Time.unscaledDeltaTime > .025f && deferred++ < 8)
+                { yield return null; continue; }
+                deferred = 0;
+                if (!Advance(visuals)) break;
+                yield return null;
+            }
+        }
+        finally { (visuals as IDisposable)?.Dispose(); }
+    }
+
+    private static IEnumerator PrepareInfectedVisuals()
+    {
         GameObject prefab = Resources.Load<GameObject>("Infected Drone");
         Transform shellSource = prefab != null ? prefab.transform.Find("Body") : null;
         Transform headSource = prefab != null ? prefab.transform.Find("Head") : null;
         if (shellSource == null || headSource == null) yield break;
         foreach (InfectedKind kind in Enum.GetValues(typeof(InfectedKind)))
         {
-            if (kind == InfectedKind.EnergyNode) continue;
+            if (kind == InfectedKind.EnergyNode || warmedInfected.Contains(kind)) continue;
             GameObject root = new GameObject("Infected visual warmup");
             root.SetActive(false);
             GameObject shell = CopyVisual(shellSource.gameObject, root.transform);
@@ -465,6 +494,7 @@ public sealed class GamePrewarmer : MonoBehaviour
             // InfectedLook uses local scale, not lossy scale, for its cached geometry.
             shell.transform.localScale = shellSource.localScale;
             head.transform.localScale = headSource.localScale;
+            int failuresBefore = WarmupFailures;
             Step(() =>
             {
                 if (kind == InfectedKind.PatientZero)
@@ -478,6 +508,7 @@ public sealed class GamePrewarmer : MonoBehaviour
                 InfectedLook.Prewarm(kind, shell.transform.localScale, 0.5f * head.transform.localScale.x);
             });
             Destroy(root);
+            if (WarmupFailures == failuresBefore) warmedInfected.Add(kind);
             yield return null;
         }
     }

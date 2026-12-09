@@ -143,8 +143,9 @@ public class GunSatellites : MonoBehaviour
     internal void ResetDisplayShot()
     {
         if (weapon != null) return;
-        displayShotTime = previewFxUntil = -1f;
+        displayShotTime = previewFxUntil = seenShotTime = -1f;
         spinDrive = 0f;
+        previewFlash?.Sample(Time.time, null, Vector3.zero);
     }
 
     internal void FireDisplayShot()
