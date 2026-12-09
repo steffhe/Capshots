@@ -3,12 +3,8 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// End-of-match awards (MatchAwards): CAPSHOT KING, ON A ROLL, CHAIN REACTION, STICKY FINGERS, CAP THIEF,
-// UNTOUCHABLE, PUNCHING BAG, FIRST BLOOD and AVENGER; in Outbreak SHARPSHOOTER, DRONE SLAYER, FIELD MEDIC,
-// UNTOUCHABLE and MOST VALUABLE DRONE (revives, downs and scrap come from PlayerStats). The host counts cap shots, grenade kills, best streaks,
-// multi-kills, first blood and paybacks while the match is played (kills, deaths and snatches are on the scoreboard already), picks the awards when it ends and sends them to
-// everyone. They get a screen of their own before the results (AwardStage: each winner's drone over
-// their card, with all their awards listed on it).
+// Host selects mode-aware match awards from replicated counters and objective stats.
+// AwardStage presents the selected winners, with at most three titles per drone.
 public partial class Manager
 {
     // Everyone: host-selected awards and synchronized number of stage cards.
