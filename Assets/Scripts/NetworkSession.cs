@@ -18,7 +18,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner menuSceneReadyRunner;
     private NetworkRunner expectedMenuPartyRunner, lobbyEntryRunner;
     private float lobbyEntrySince;
-    private bool reuseMenuAfterLeave;
+    private bool leavingMenuParty;
     private const float LobbyEntryTimeout = 65f;
     internal static bool HasHostPartyReturn(NetworkRunner source) => source != null && source.IsServer && source == returnRunner && returnSetup != null;
     internal static bool ExpectsMenuParty(NetworkRunner source) => instance != null && source != null && instance.expectedMenuPartyRunner == source;
@@ -179,7 +179,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private NetworkRunner CreateRunner()
     {
-        reuseMenuAfterLeave=false;
+        leavingMenuParty = false;
+        lobbyJoining = false;
         menuSceneReadyRunner=null;
         expectedMenuPartyRunner = lobbyEntryRunner = null;
         CancelPartyTransition();
@@ -219,8 +220,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         finally
         {
-            session.lobbyJoining = false;
+            if (session.runner == lobbyRunner) session.lobbyJoining = false;
         }
+        if (session.runner != lobbyRunner) return;
         if (result.Ok && lobbyRunner.LobbyInfo.IsValid) RememberRegion(lobbyRunner.LobbyInfo.Region);
         if (!result.Ok)
         {
@@ -419,10 +421,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // Finish local shared assets before connecting, not while an authoritative match is running.
         await GamePrewarmer.BeforeMatch();
         NetworkSession session = Instance;
+        // A new menu starts discovery immediately. Do not start on a runner still joining discovery.
+        float discoveryDeadline = Time.realtimeSinceStartup + 15f;
+        while (mode != GameMode.Single && session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline)
+            await Task.Yield();
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.
         if (mode != GameMode.Single) practiceProperties = null;
-        NetworkRunner startRunner = mode != GameMode.Single && session.runner != null && !session.leaving && !session.runner.SessionInfo.IsValid
+        NetworkRunner startRunner = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && !session.runner.SessionInfo.IsValid
             ? session.runner
             : session.CreateRunner();
 
@@ -470,35 +476,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return result;
     }
 
-    // Explicit voluntary departure from a stable, single-peer hangar. Fusion's
-    // single-peer scene-manager shutdown relinquishes ownership without unloading
-    // the Unity scene. Keep the normal reload path for failures/migration/gameplay.
+    // Entry may adopt the menu scene, but an exiting Fusion session must not lend
+    // its scene to the next runner. Rebuild Home on explicit departure.
     public static void LeaveLobby()
     {
-        var session=instance;
-        var room=LobbyRoom.Current;
-        var source=session!=null?session.runner:null;
-        var sceneManager=source!=null?source.GetComponent<NetworkSceneManagerDefault>():null;
-        if(session!=null && session.leaving)return;
-        if(session==null || source==null || room==null || !room.Owns(source) || !room.Active ||
-            session.migrating || room.State.countdown>=0 || room.State.deploying || IsPartyTransitionPending(source) ||
-            SceneManager.GetActiveScene().buildIndex!=MenuScene || sceneManager==null ||
-            sceneManager.MainRunnerScene!=SceneManager.GetActiveScene() || !Launcher.CanRestoreAfterParty)
-        {Leave();return;}
-        ClearRejoin();
-        session.reuseMenuAfterLeave=true;
-        session.leaving=true;
-        session.CancelPartyTransition();
-        session.StartCoroutine(session.ShutdownAfter(0f));
-    }
-
-    private System.Collections.IEnumerator ReconnectAfterMenuRestore()
-    {
-        // Let the previous Fusion manager relinquish scene ownership before creating
-        // the discovery runner. The old lobby is destroyed at the end of the frame.
-        yield return null;
-        if(runner==null && SceneManager.GetActiveScene().buildIndex==MenuScene && Launcher.Instance!=null)
-        {leaving=false;JoinLobby();}
+        var session = instance;
+        if (session != null && session.leaving) return;
+        if (session != null) session.leavingMenuParty = true;
+        Leave();
     }
 
     // Leaves the match and goes back to the main menu
@@ -531,6 +516,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private System.Collections.IEnumerator ShutdownAfter(float seconds)
     {
         if (seconds > 0f) yield return new WaitForSecondsRealtime(seconds);
+        if (leavingMenuParty && LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
+            LobbyRoom.Current.Suspend();
         if (runner != null) runner.Shutdown();
     }
 
@@ -577,9 +564,10 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner) return;
-        bool reuseMenu=reuseMenuAfterLeave;
-        reuseMenuAfterLeave=false;
-        bool lobbyConnection = SceneManager.GetActiveScene().buildIndex == MenuScene &&
+        bool explicitPartyExit = leavingMenuParty;
+        leavingMenuParty = false;
+        lobbyJoining = false;
+        bool lobbyConnection = explicitPartyExit || SceneManager.GetActiveScene().buildIndex == MenuScene &&
             ((LobbyRoom.Current != null && LobbyRoom.Current.Owns(shutdownRunner)) || LobbyRoom.IsScene || (ExpectsMenuParty(shutdownRunner) && menuSceneReadyRunner == shutdownRunner) || lobbyEntryRunner == shutdownRunner);
         CancelPartyTransition();
         menuSceneReadyRunner=null;
@@ -588,7 +576,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
-        if (reason == ShutdownReason.HostMigration) return;
+        if (reason == ShutdownReason.HostMigration && !leaving) return;
         ClearPartyLocal();
         Manager.ResetActorMutes();
 
@@ -607,15 +595,6 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
         currentRoom = null;
-
-        if(reuseMenu && leaving && lobbyConnection && Launcher.CanRestoreAfterParty && LobbyRoom.Current!=null)
-        {
-            var room=LobbyRoom.Current;
-            room.Suspend(); // returns the camera and the borrowed drone before showing Home
-            Destroy(room.gameObject);
-            if(MenuScenery.MenuStageRestored && Launcher.RestoreAfterParty())
-            {StartCoroutine(ReconnectAfterMenuRestore());return;}
-        }
 
         // The host left or the connection dropped: say so for a moment, then go back to the menu
         if (!leaving && Manager.Instance != null && Manager.Instance.ShowDisconnected(reason))
