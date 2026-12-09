@@ -1,0 +1,21 @@
+using System;
+
+// Shared, tested geometry for a small squad stage and bounded result actions.
+public static class LobbyPresentationRules
+{
+    public static int VisiblePads(int capacity, int occupied)
+    {
+        if (capacity <= 0) return 0;
+        // Keep one invitation bay where possible; no need to reserve four empty platforms.
+        return Math.Min(capacity, Math.Max(1, Math.Min(capacity, Math.Max(0, occupied) + 1)));
+    }
+
+    public static float StageSize(int count, float aspect, float spacing) =>
+        Math.Max(1.58f, (Math.Max(0, count - 1) * spacing + 2.65f) / (2f * Math.Max(1f, aspect)));
+
+    public static float FooterActionWidth(float width, int actions, bool compact) =>
+        Math.Min(compact ? 216f : 238f, Math.Max(1f, (width * .66f - 24f - (actions - 1) * 8f) / Math.Max(1, actions)));
+
+    public static float FooterActionLeft(float width, int actions, float buttonWidth, int index) =>
+        width - 18f - actions * buttonWidth - (actions - 1) * 8f + index * (buttonWidth + 8f);
+}

@@ -6,13 +6,20 @@ using UnityEngine.UI;
 public class RoomInviteDialog : MonoBehaviour
 {
     private Texture2D texture;
+    private bool ownsTexture;
 
-    public static void Open(string code)
+    public static void Open(string code, Texture2D cached = null)
     {
-        if (MenuDialog.IsOpen || !RoomCodes.IsValid(code) || NetworkSession.RoomCode != code) return;
+        if (MenuDialog.IsOpen) return;
+        OpenInternal(code, cached, false);
+    }
+
+    private static void OpenInternal(string code, Texture2D cached, bool projector)
+    {
+        if (!RoomCodes.IsValid(code) || NetworkSession.RoomCode != code) return;
         string url = Browser.InviteLink(code);
-        var dialog = MenuDialog.Open("Invite players", "SCAN WITH YOUR PHONE CAMERA TO JOIN CAPSHOTS",
-            "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, 680f);
+        var dialog = MenuDialog.Open(projector ? "Scan to join Capshots" : "Invite players", projector ? null : "SCAN WITH YOUR PHONE CAMERA OR SHARE YOUR INVITE",
+            "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, projector ? 910f : 680f);
         var owner = dialog.gameObject.AddComponent<RoomInviteDialog>();
 
         Text caption = UITheme.NewLabel(dialog.Content, "ROOM CODE", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
@@ -20,14 +27,16 @@ public class RoomInviteDialog : MonoBehaviour
         Text label = UITheme.NewLabel(dialog.Content, code, 40, UITheme.AccentText, TextAnchor.MiddleCenter, 48f);
         UITheme.SetFont(label, UITheme.FontRole.Data);
 
-        owner.texture = CreateTexture(url);
+        owner.texture = cached != null ? cached : CreateTexture(url);
+        owner.ownsTexture = cached == null;
         if (owner.texture != null)
         {
             RectTransform frame = UITheme.NewRect("Scan panel", dialog.Content);
-            UITheme.Size(frame, 360f);
+            float qrSize = projector ? 640f : 300f;
+            UITheme.Size(frame, qrSize);
             var qr = new GameObject("Join QR", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
             qr.transform.SetParent(frame, false);
-            UITheme.Place(qr.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(360f, 360f));
+            UITheme.Place(qr.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(qrSize, qrSize));
             qr.texture = owner.texture;
             qr.raycastTarget = false;
         }
@@ -55,7 +64,13 @@ public class RoomInviteDialog : MonoBehaviour
             SetLabel(copyLink, "COPY LINK");
         }, 19, 52f);
 
-        if (NetworkSession.CanManageLobby)
+        if (!projector && owner.texture != null)
+            UITheme.NewButton(dialog.Content, "PROJECTOR / LARGE QR", UITheme.ButtonStyle.Secondary, () =>
+            {
+                dialog.Close();
+                OpenInternal(code, cached, true);
+            }, 19, 48f);
+        if (!projector && NetworkSession.CanManageLobby)
         {
             bool unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(NetworkSession.Runner));
             Text policy = UITheme.NewLabel(dialog.Content, PolicyText(unlisted), 16, UITheme.MutedText, TextAnchor.MiddleCenter, 36f);
@@ -112,6 +127,6 @@ public class RoomInviteDialog : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (texture != null) Destroy(texture);
+        if (ownsTexture && texture != null) Destroy(texture);
     }
 }

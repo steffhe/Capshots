@@ -47,6 +47,13 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Gun displayForm;
     private float aspect = 3f, nextRender, deploymentAt = -1;
     private int count, previousFirst = -1;
+    private float desiredSize = 1.8f, desiredCenter, frameCenter;
+    private float frameSize = 1.8f;
+    private bool framed;
+    private Text[] callsigns;
+    private Transform launchGate;
+    private Renderer gateLight;
+    private bool outbreak;
     private bool localVisible, hasStage, wasObscured;
     private int avatarBuilds, avatarReuses, renderedFrames, skippedFrames;
     private float stageStarted, lastAnimation;
@@ -56,6 +63,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         stageStarted = Time.unscaledTime;
         room = source;
+        outbreak = source.Setup != null && source.Setup.coop;
         image = output;
         inputRect = input;
         rig = new GameObject("Squad hangar studio").transform;
@@ -96,17 +104,35 @@ public sealed class LobbyShowcase : MonoBehaviour
         LightFor("Key", new Color(1, .94f, .86f), 1.3f, new Vector3(33, 155, 0));
         LightFor("Rim", new Color(.45f, .72f, 1), .9f, new Vector3(25, -20, 0));
 
-        // Simple hangar architecture, outside the playable maps: matte deck, bulkhead and light rails.
-        Part(PrimitiveType.Cube, "Flight deck", rig, new Vector3(0, -.12f, 0), new Vector3(18, .2f, 9), new Color(.065f, .10f, .15f));
-        Part(PrimitiveType.Cube, "Bulkhead", rig, new Vector3(0, 2.1f, 2.8f), new Vector3(18, 4.5f, .2f), new Color(.07f, .12f, .19f));
-        Part(PrimitiveType.Cube, "Upper light rail", rig, new Vector3(0, 3.25f, 2.65f), new Vector3(17, .045f, .045f), new Color(.18f, .55f, .8f), true);
-        Part(PrimitiveType.Cube, "Deck light rail", rig, new Vector3(0, .06f, 2.2f), new Vector3(17, .025f, .05f), new Color(.15f, .35f, .5f), true);
-        for (int i = -4; i <= 4; i++)
+        // Space-facing observation bay: entirely procedural, shared materials, no extra
+        // camera, textures, transparent layers or real-time shadows. Low-poly silhouette.
+        Color accent = outbreak ? new Color(.95f, .48f, .14f) : new Color(.16f, .62f, .91f);
+        Color metal = new Color(.105f, .16f, .23f);
+        Part(PrimitiveType.Cube, "Flight deck", rig, new Vector3(0, -.12f, 0), new Vector3(20, .2f, 12), new Color(.065f, .10f, .15f));
+        Part(PrimitiveType.Cube, "Observation void", rig, new Vector3(0, 3.2f, 8f), new Vector3(24, 12, .2f), new Color(.018f, .032f, .065f), true);
+        Part(PrimitiveType.Sphere, "Lunar horizon", rig, new Vector3(3.8f, -.55f, 6.7f), new Vector3(7.2f, 7.2f, 7.2f), new Color(.20f, .29f, .41f));
+        // Fixed star positions; no random stream or per-frame particle cost.
+        for (int i = 0; i < 15; i++)
         {
-            Part(PrimitiveType.Cube, "Bulkhead rib", rig, new Vector3(i * 2.1f, 1.65f, 2.62f), new Vector3(.10f, 3.2f, .12f), new Color(.13f, .19f, .26f));
-            Part(PrimitiveType.Cube, "Navigation light", rig, new Vector3(i * 2.1f, 2.78f, 2.52f), new Vector3(.08f, .21f, .06f), new Color(.26f, .64f, .82f), true);
+            float x = -8f + i * 1.12f;
+            float y = 1.1f + ((i * 19) % 13) * .43f;
+            float size = i % 5 == 0 ? .065f : .032f;
+            Part(PrimitiveType.Cube, "Distant star", rig, new Vector3(x, y, 7.8f), new Vector3(size, size, .02f), new Color(.55f, .72f, .88f), true);
         }
-        Part(PrimitiveType.Cube, "Lower bulkhead trim", rig, new Vector3(0, .64f, 2.51f), new Vector3(17, .12f, .09f), new Color(.18f, .25f, .32f));
+        Part(PrimitiveType.Cube, "Window sill", rig, new Vector3(0, .54f, 2.9f), new Vector3(20, .95f, .34f), metal);
+        Part(PrimitiveType.Cube, "Window header", rig, new Vector3(0, 3.85f, 2.9f), new Vector3(20, .56f, .34f), metal);
+        Part(PrimitiveType.Cube, "Upper guidance rail", rig, new Vector3(0, 3.51f, 2.66f), new Vector3(19, .055f, .06f), accent, true);
+        Part(PrimitiveType.Cube, "Lower guidance rail", rig, new Vector3(0, 1.03f, 2.66f), new Vector3(19, .055f, .06f), accent * .6f, true);
+        for (int i = -2; i <= 2; i++)
+        {
+            Transform brace = Part(PrimitiveType.Cube, "Observation bay brace", rig, new Vector3(i * 4.4f, 2.38f, 2.76f), new Vector3(.20f, 2.8f, .34f), metal);
+            brace.localRotation = Quaternion.Euler(0, 0, i % 2 == 0 ? 13f : -13f);
+        }
+        for (int i = -3; i <= 3; i++)
+            Part(PrimitiveType.Cube, "Deck seam", rig, new Vector3(i * 2.3f, -.012f, 0), new Vector3(.035f, .018f, 8), new Color(.19f, .27f, .34f));
+        launchGate = Part(PrimitiveType.Cube, "Launch status light", rig, new Vector3(0, 3.19f, 2.53f), new Vector3(1.5f, .11f, .05f), accent, true);
+        gateLight = launchGate.GetComponent<Renderer>();
+        callsigns = new Text[slots.Length];
 
         for (int i = 0; i < slots.Length; i++)
         {
@@ -120,7 +146,20 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.ring = Part(PrimitiveType.Cube, "Ready indicator", slot.pad, new Vector3(0, .20f, -.68f), new Vector3(.54f, .06f, .035f), UITheme.Border, true);
             slot.ringInk = slot.ring.GetComponent<Renderer>();
             slot.lastPadColor = slot.lastRingColor = UITheme.Border;
+            for (int side = -1; side <= 1; side += 2)
+                Part(PrimitiveType.Cube, "Pad guide", slot.pad, new Vector3(side * .72f, .16f, -.55f), new Vector3(.11f, .035f, .32f), accent, true);
             slots[i] = slot;
+            Text tag = UITheme.NewText("Pad callsign", inputRect, 14, UITheme.TextColor, TextAnchor.MiddleCenter);
+            UITheme.SetFont(tag, UITheme.FontRole.Data);
+            tag.supportRichText = false;
+            tag.raycastTarget = false;
+            tag.horizontalOverflow = HorizontalWrapMode.Wrap;
+            tag.verticalOverflow = VerticalWrapMode.Truncate;
+            tag.resizeTextForBestFit = true;
+            tag.resizeTextMinSize = 10;
+            tag.resizeTextMaxSize = 15;
+            tag.gameObject.SetActive(false);
+            callsigns[i] = tag;
         }
         SetAspect(aspect);
         hasStage = true;
@@ -128,7 +167,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     public void SetAspect(float value)
     {
-        value = Mathf.Clamp(value, 1.8f, 4f);
+        value = Mathf.Clamp(value, 1.45f, 4f);
         if (view == null) return;
         if (target != null && target.width == LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality) && Mathf.Abs(value - aspect) < .025f) return;
         aspect = value;
@@ -153,10 +192,39 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void Frame()
     {
         if (view == null) return;
-        float visibleWidth = Mathf.Max(3.5f, (count - 1) * Spacing + 2.6f);
-        view.orthographicSize = Mathf.Max(1.72f, visibleWidth / (2f * view.aspect));
-        view.transform.position = Studio + new Vector3(0, 2.6f, -9f);
-        view.transform.LookAt(Studio + Vector3.up * 1.36f);
+        desiredSize = LobbyPresentationRules.StageSize(count, view.aspect, Spacing);
+        desiredCenter = 0f;
+        if (!framed)
+        {
+            frameSize = desiredSize;
+            frameCenter = desiredCenter;
+            framed = true;
+        }
+        ApplyFrame();
+    }
+
+    private void ApplyFrame()
+    {
+        view.orthographicSize = frameSize;
+        view.transform.position = Studio + new Vector3(frameCenter, 2.36f, -9f);
+        view.transform.LookAt(Studio + new Vector3(frameCenter, 1.45f, 0));
+    }
+
+    private void PositionCallsigns()
+    {
+        if (callsigns == null) return;
+        for (int i = 0; i < callsigns.Length; i++)
+        {
+            Text tag = callsigns[i];
+            if (!tag.gameObject.activeSelf) continue;
+            Vector3 viewport = view.WorldToViewportPoint(slots[i].pad.position + new Vector3(0, .14f, -.85f));
+            float w = Mathf.Min(inputRect.rect.width / Mathf.Max(1, count) - 8f, 190f);
+            RectTransform rect = tag.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp01(viewport.x), Mathf.Clamp(viewport.y - .055f, .025f, .18f));
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(w, 24f);
+        }
     }
 
     public void Refresh(LobbyRoom.Roster state, int first, int capacity)
@@ -164,7 +232,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (!hasStage || state == null) return;
         bool samePage = previousFirst == first;
         previousFirst = first;
-        int newCount = LobbyShowcaseRules.SlotsOnPage(first, capacity);
+        int newCount = LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), Mathf.Max(0, state.members.Length - first));
         if (newCount != count) { count = newCount; Frame(); }
         localVisible = false;
         for (int i = 0; i < slots.Length; i++)
@@ -172,6 +240,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot = slots[i];
             bool visible = i < count;
             slot.pad.gameObject.SetActive(visible);
+            callsigns[i].gameObject.SetActive(visible);
             if (!visible) { ClearAvatar(slot); continue; }
             slot.home = new Vector3(LobbyShowcaseRules.SlotX(i, count, Spacing), RootHeight, 0);
             slot.pad.localPosition = new Vector3(slot.home.x, 0, 0);
@@ -189,12 +258,17 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.local = false;
                 }
                 else ClearAvatar(slot);
+                callsigns[i].text = member == null ? "OPEN BAY" : "CONNECTING";
+                callsigns[i].color = UITheme.MutedText;
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
                 continue;
             }
             if (slot.departingAt >= 0) ClearAvatar(slot);
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
+            callsigns[i].text = local ? "YOU" : TextRules.Truncate(member.name, 18);
+            if (member.host) callsigns[i].text += " / HOST";
+            callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : PlayerCap.ColorFor(member.actor);
             if (slot.actor != member.actor || slot.avatar == null)
                 BindAvatar(slot, member, local, desiredColor);
@@ -238,6 +312,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (deploymentAt < 0) deploymentAt = Time.unscaledTime;
         }
         else deploymentAt = -1;
+        if (gateLight != null) Paint(gateLight, state.countdown >= 0 ? UITheme.Success : outbreak ? UITheme.Warning : UITheme.Accent, true);
         visualDirty = true;
     }
 
@@ -421,6 +496,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (now < nextRender) { view.enabled = false; skippedFrames++; return; }
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
+        frameSize = reduced ? desiredSize : Mathf.Lerp(frameSize, desiredSize, 1f - Mathf.Exp(-dt * 7f));
+        frameCenter = reduced ? desiredCenter : Mathf.Lerp(frameCenter, desiredCenter, 1f - Mathf.Exp(-dt * 7f));
+        ApplyFrame();
+        PositionCallsigns();
         // Preserve the sampling cadence instead of rounding every interval up to a main
         // frame; do not catch up with bursts after a hitch or a closed modal.
         nextRender = Mathf.Max(now, nextRender + interval);
@@ -443,7 +522,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.crouch = Mathf.MoveTowards(slot.crouch, slot.crouched ? 1 : 0, dt * 6);
             float blend = Mathf.SmoothStep(0, 1, slot.crouch);
             float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
-            float launch = deploymentAt >= 0 && !reduced ? Mathf.Clamp01((now - deploymentAt) / 3f) * .22f : 0;
+            float launch = deploymentAt >= 0 && !reduced ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - deploymentAt) / 3f)) * .38f : 0;
             slot.avatar.localPosition = slot.home + Vector3.up * (jump + bob - .13f * blend + launch - (1 - arrive) * .5f);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
