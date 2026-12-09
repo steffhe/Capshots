@@ -203,7 +203,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     public void SetAspect(float value)
     {
-        if (previewing) { normalAspect=Mathf.Clamp(value,1.1f,4f); value=2.5f; }
+        if (previewing) { normalAspect=Mathf.Clamp(value,1.1f,4f); value=2.9f; }
         value = Mathf.Clamp(value, 1.1f, 4f);
         if (view == null) return;
         int budget = immersive ? (Browser.IsBrowser ? (GameSettings.Quality <= 0 ? 720 : 1080) : (GameSettings.Quality <= 0 ? 960 : 1440)) : LobbyTrafficRules.PreviewWidth(Browser.IsBrowser, GameSettings.Quality);
@@ -334,15 +334,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             Vector3 viewport=view.WorldToViewportPoint(slots[i].pad.position+new Vector3(0,.14f,-.85f));
             float width=Mathf.Max(40,Mathf.Min(inputRect.rect.width*region.width/Mathf.Max(1,count)-8f,immersive?230f:170f));
             RectTransform rect=(RectTransform)plate.transform;
-            float margin=width*.5f/Mathf.Max(1,inputRect.rect.width);
             // Non-overlapping horizontal lanes, ordered by actual formation position.
             int rank=0;
             for(int j=0;j<slots.Length;j++) if(j!=i && nameplates[j].gameObject.activeSelf && slots[j].home.x<slots[i].home.x) rank++;
-            float lane=region.width/Mathf.Max(1,count);
-            float laneMin=region.xMin+rank*lane, laneMax=laneMin+lane;
-            width=Mathf.Min(width,Mathf.Max(1,(lane- .008f)*inputRect.rect.width));
-            margin=width*.5f/Mathf.Max(1,inputRect.rect.width);
-            float x=Mathf.Clamp(viewport.x,laneMin+margin,laneMax-margin);
+            float pixels=Mathf.Max(1,inputRect.rect.width);
+            float normalizedWidth=LobbyPresentationRules.NameplateWidth(region.width,count,width/pixels,.008f);
+            width=normalizedWidth*pixels;
+            float x=LobbyPresentationRules.NameplateCenter(region.xMin,region.width,count,rank,normalizedWidth,viewport.x);
             float y=Mathf.Clamp(viewport.y-.03f,immersive?.20f:.06f,immersive?.68f:.22f);
             rect.anchorMin=rect.anchorMax=new Vector2(x,y);
             rect.pivot=new Vector2(.5f,.5f);
@@ -504,6 +502,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(previewing || output==null) return;
         previewing=true;previewOutput=output;normalAspect=aspect;
+        // Only the local drone is visible in the close-up. Existing avatars are retained.
         previewHat=GameSettings.Hat;previewFace=GameSettings.Face;
         framed=false;SetAspect(normalAspect);Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
     }
@@ -520,6 +519,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(!previewing) return;
         if(previewOutput!=null) previewOutput.texture=null;
         previewOutput=null;previewing=false;previewHat=previewFace=-1;framed=false;
+        foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
+        {slot.avatar.gameObject.SetActive(true);slot.fitValid=false;}
         SetAspect(normalAspect);
         if(room!=null && room.Active) Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
     }
@@ -663,7 +664,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!hasStage) return;
         if (TryInspectPointer()) { localAim=Vector2.zero; if (room!=null) room.RequestAim(0,0); return; }
-        localAim = CanInteract ? ReadAim() : Vector2.zero;
+        Vector2 nextAim=CanInteract?ReadAim():Vector2.zero;
+        if(nextAim!=localAim) visualDirty=true;
+        localAim=nextAim;
         if (room != null && room.Active) room.RequestAim(localAim.x,localAim.y);
         if (!CanInteract) return;
         // Gamepad south/east belong to menu navigation here; explicit buttons handle those devices.
@@ -762,6 +765,10 @@ public sealed class LobbyShowcase : MonoBehaviour
             visualDirty = true;
             wasObscured = false;
         }
+        // Keep the same camera/texture and pooled avatars; just suppress nonlocal models in
+        // the close-up. They are reactivated and remeasured when the dialog closes.
+        if(previewing) foreach(Slot slot in slots)
+            if(slot.avatar!=null && !slot.local && slot.avatar.gameObject.activeSelf) slot.avatar.gameObject.SetActive(false);
         bool reduced = GameSettings.ReducedMotion;
         if(reduced!=reducedLast) {reducedLast=reduced;Frame();visualDirty=true;}
         if(qualityLast!=GameSettings.Quality)
@@ -773,7 +780,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool moving = (!reduced && localVisible) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
         foreach(Slot slot in slots)
         {
-            if(slot.actor<0) continue;
+            if(slot.actor<0 || (previewing&&!slot.local)) continue;
             if(!reduced) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
             Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
@@ -815,7 +822,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.crouch = Mathf.MoveTowards(slot.crouch, slot.crouched ? 1 : 0, dt * 6);
             float blend = Mathf.SmoothStep(0, 1, slot.crouch);
             float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
-            float launch = deploymentAt >= 0 && !reduced ? Mathf.SmoothStep(0,1,Mathf.Clamp01((now-deploymentAt-.7f)/2.3f))*.66f : 0;
+            float launch = deploymentAt >= 0 && !reduced ? Mathf.SmoothStep(0,1,LobbyPresentationRules.LaunchProgress(now-deploymentAt))*.66f : 0;
             slot.avatar.localPosition = slot.home + Vector3.up * (jump + bob - .13f * blend + launch - (1 - arrive) * .5f);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;

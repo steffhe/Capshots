@@ -28,6 +28,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private readonly MemberView[] shownMembers=new MemberView[16];
     private int displayedUnread, displayedCapacity;
     private bool displayedActive,displayedCanDeploy,displayedHost;
+    private int fullUiRefreshes,aimRefreshes,poseRefreshes;
     private RawImage qrImage;
     private string qrUrl;
 
@@ -480,8 +481,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if(structural) {Refresh();return;}
         if(stage!=null)
         {
-            if(pose) stage.Refresh(state,page*LobbyShowcaseRules.PageSize,room.Capacity);
-            else stage.RefreshAim(state);
+            if(pose) {poseRefreshes++;stage.Refresh(state,page*LobbyShowcaseRules.PageSize,room.Capacity);}
+            else {aimRefreshes++;stage.RefreshAim(state);}
         }
         if(pose) for(int i=0;i<state.members.Length;i++) shownMembers[i].pose=state.members[i].poseRevision;
     }
@@ -490,6 +491,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (room == null || title == null) return;
         var state = room.State;
+        fullUiRefreshes++;
         displayed=state.CopyHeader();
         displayedUnread=room.UnreadChat;displayedCapacity=room.Capacity;displayedActive=room.Active;displayedHost=room.IsHost;displayedCanDeploy=room.CanDeploy(true);
         for(int i=0;i<state.members.Length;i++) shownMembers[i]=new MemberView(state.members[i]);
@@ -623,6 +625,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        Debug.Log($"Lobby UI: {fullUiRefreshes} structural / {poseRefreshes} pose / {aimRefreshes} lightweight refreshes");
         if (MenuNavigation.Home == readyButton || MenuNavigation.Home == startButton) MenuNavigation.Home = null;
         if (qr != null) Destroy(qr);
     }

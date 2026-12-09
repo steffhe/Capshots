@@ -76,4 +76,30 @@ public class LobbyPresentationRulesTests
                 foreach (int pad in used) Assert.That(pad,Is.InRange(0,count-1));
             }
     }
+
+    [TestCase(.42f,4)]
+    [TestCase(.61f,4)]
+    [TestCase(.91f,3)]
+    [TestCase(.91f,1)]
+    public void NameplateLanesCannotOverlap(float regionWidth,int count)
+    {
+        const float start=.05f;
+        float width=LobbyPresentationRules.NameplateWidth(regionWidth,count,.30f,.008f);
+        float previousEnd=start;
+        for(int i=0;i<count;i++)
+        {
+            float x=LobbyPresentationRules.NameplateCenter(start,regionWidth,count,i,width,i%2==0?1f:0f);
+            Assert.GreaterOrEqual(x-width*.5f,previousEnd-.0001f);
+            Assert.LessOrEqual(x+width*.5f,start+regionWidth+.0001f);
+            previousEnd=x+width*.5f;
+        }
+    }
+
+    [TestCase(-1f,0f)]
+    [TestCase(.7f,0f)]
+    [TestCase(1.85f,.5f)]
+    [TestCase(3f,1f)]
+    [TestCase(10f,1f)]
+    public void LaunchLiftNeverExtendsCountdown(float elapsed,float expected)
+        => Assert.AreEqual(expected,LobbyPresentationRules.LaunchProgress(elapsed),.0001f);
 }

@@ -16,6 +16,19 @@ public static class LobbyPresentationRules
     public static float FitSize(float width, float height, float aspect, float regionWidth, float regionHeight) =>
         Math.Max(1.15f, Math.Max(width / (2f * Math.Max(.1f,aspect) * Math.Max(.1f,regionWidth)), height / (2f * Math.Max(.1f,regionHeight))));
 
+    // Each label owns one disjoint lane in the usable stage region. Values are normalized.
+    public static float NameplateWidth(float regionWidth,int count,float preferredWidth,float gap) =>
+        Math.Max(0f,Math.Min(preferredWidth,regionWidth/Math.Max(1,count)-gap));
+
+    public static float NameplateCenter(float regionStart,float regionWidth,int count,int rank,float width,float desired)
+    {
+        float lane=regionWidth/Math.Max(1,count);
+        float low=regionStart+rank*lane+width*.5f, high=regionStart+(rank+1)*lane-width*.5f;
+        return Math.Max(low,Math.Min(high,desired));
+    }
+
+    public static float LaunchProgress(float elapsed) => Math.Max(0f,Math.Min(1f,(elapsed-.7f)/2.3f));
+
     public static float FooterActionWidth(float width, int actions, bool compact) =>
         Math.Min(compact ? 216f : 238f, Math.Max(1f, (width * .66f - 24f - (actions - 1) * 8f) / Math.Max(1, actions)));
 
