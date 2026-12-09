@@ -141,6 +141,16 @@ public partial class Launcher : MonoBehaviour
         MenuDialog.Open("Connection unsuccessful", message, "OK", UITheme.ButtonStyle.Primary, null, null);
     }
 
+    internal static void ExtendPartyConnectionForScene()
+    {
+        var menu = Instance;
+        if (menu != null && menu.partyConnectionDeadline > 0f && !menu.partyConnectionCancelling)
+        {
+            menu.partyConnectionDeadline = Time.realtimeSinceStartup + LobbyRules.ConnectionTimeout(LobbyRules.ConnectionPhase.LoadingScene);
+            if (menu.partyConnectionStatus != null) menu.partyConnectionStatus.text = "LOADING LOBBY / PLEASE WAIT";
+        }
+    }
+
     internal static bool PreparePartyMapLoading(NetworkRunner runner)
     {
         if(Instance==null || Instance.partyConnection==null || !Instance.partyConnection.gameObject.activeInHierarchy) return false;
