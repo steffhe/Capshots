@@ -118,7 +118,7 @@ public partial class Launcher : MonoBehaviour
             NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
         // A returning party must keep the overlay until the shared lobby is initialized.
-        if (!LobbyRoom.IsScene && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
+        if (!LobbyRoom.IsScene && !NetworkSession.ExpectsMenuParty(NetworkSession.Runner) && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
         // Build it now (after the font is set up by ApplyStyle) rather than on the first Play click
         LoadingScreen.Prepare();
         GamePrewarmer.Begin();
@@ -131,7 +131,7 @@ public partial class Launcher : MonoBehaviour
 
     private void Start()
     {
-        if (LobbyRoom.IsScene || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
+        if (LobbyRoom.IsScene || NetworkSession.ExpectsMenuParty(NetworkSession.Runner) || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
         StartUpdateCheck();
         string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
         bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
