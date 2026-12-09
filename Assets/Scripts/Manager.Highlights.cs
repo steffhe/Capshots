@@ -26,6 +26,8 @@ public partial class Manager
         public KillReplayClip Combat;
         public ObjectiveClip Objective;
         public int Score, Reason, Actor, Tick;
+        public string Name;
+        public int Hat, Face, Team, Form;
     }
     private readonly List<HighlightCandidate> highlightCandidates = new List<HighlightCandidate>();
     private const int MaxHighlightCandidates = 8;
@@ -43,6 +45,14 @@ public partial class Manager
     [Networked] private int FinalHighlightStart { get; set; }
     [Networked] private float BestPlaySeconds { get; set; }
     [Networked] private int FinalBestPlayReason { get; set; }
+    [Networked] private NetworkString<_64> BestPlayName { get; set; }
+    [Networked] private int BestPlayActor { get; set; }
+    [Networked] private int BestPlayHat { get; set; }
+    [Networked] private int BestPlayFace { get; set; }
+    [Networked] private int BestPlayTeam { get; set; }
+    [Networked] private int BestPlayForm { get; set; }
+    private const float BestPlayIntroSeconds = 3f;
+    private float BestPlayIntroDuration => BestPlaySeconds > 0f ? BestPlayIntroSeconds : 0f;
     [Networked] private byte BestObjectiveKind { get; set; }
     [Networked] private int BestObjectiveActor { get; set; }
     [Networked] private int BestObjectiveTeam { get; set; }
@@ -68,6 +78,12 @@ public partial class Manager
         BestPlaySeconds = 0f;
         BestObjectiveKind = 0;
         FinalBestPlayReason = 0;
+        BestPlayActor = -1;
+        BestPlayName = default;
+        BestPlayHat = Hats.Cap;
+        BestPlayFace = 0;
+        BestPlayTeam = -1;
+        BestPlayForm = -1;
         HasFinalReplay = false;
         lastScoringSnatchActor = -1;
         FinalHighlightKind = 0;
@@ -100,6 +116,23 @@ public partial class Manager
         }
         highlightCandidates.RemoveAll(previous => HighlightRules.Overlaps(candidate.Actor, candidate.Tick,
             previous.Actor, previous.Tick, KillReplayClip.HighlightWindowTicks));
+        // Freeze the actual featured player's identity at the event, even if they leave before results.
+        candidate.Name = GetPlayerName(candidate.Actor);
+        candidate.Team = GetTeam(candidate.Actor);
+        candidate.Hat = IsGoldenCarrier(candidate.Actor) ? Hats.GoldenCap : GetPlayerHat(candidate.Actor);
+        candidate.Face = GetPlayerFace(candidate.Actor);
+        candidate.Form = candidate.Combat != null ? candidate.Combat.GunForm : -1;
+        if (candidate.Combat != null && candidate.Combat.Unarmed) candidate.Form = -2;
+        if (candidate.Objective != null)
+        {
+            if (candidate.Objective.Kind == HighlightKind.GoldenHold) candidate.Hat = Hats.GoldenCap;
+            foreach (Player p in Player.All)
+                if (p != null && p.ActorId == candidate.Actor)
+                {
+                    candidate.Form = GunGameUnarmed(candidate.Actor) ? -2 : p.ReplayPose.GunForm;
+                    break;
+                }
+        }
         int insert = highlightCandidates.FindIndex(previous => HighlightRules.Prefer(candidate.Score, previous.Score));
         if (insert < 0) highlightCandidates.Add(candidate);
         else highlightCandidates.Insert(insert, candidate);
@@ -231,6 +264,12 @@ public partial class Manager
                 HighlightRules.Overlaps(candidate.Actor, candidate.Tick, objective.Actor,
                     objective.Tick, KillReplayClip.HighlightWindowTicks))) continue;
             FinalBestPlayReason = candidate.Reason;
+            BestPlayName = candidate.Name ?? "Unknown";
+            BestPlayActor = candidate.Actor;
+            BestPlayHat = candidate.Hat;
+            BestPlayFace = candidate.Face;
+            BestPlayTeam = candidate.Team;
+            BestPlayForm = candidate.Form;
             if (candidate.Combat != null)
             {
                 BestPlaySeconds = candidate.Combat.EndReplayLength(true);
