@@ -11,66 +11,142 @@ using UnityEngine.UI;
 // their card, with all their awards listed on it).
 public partial class Manager
 {
-    // Host only: what each player did this match, beyond kills and deaths
-    private struct AwardCount
-    {
-        public int capshots, grenadeKills, bestStreak, paybacks, bestMultiKill, eliminations;
-        public bool firstBlood;
-    }
-    private readonly Dictionary<PlayerRef, AwardCount> awardCounts = new Dictionary<PlayerRef, AwardCount>();
-
-    // Everyone: the awards the host sent, for the awards screen (AwardStage), and how many players won
-    // something (set by the host with the end of the match, so it reaches everyone with it)
+    // Everyone: host-selected awards and synchronized number of stage cards.
     private List<MatchAwards.Award> awards;
     [Networked] private byte AwardCards { get; set; }
 
-    // Host only: a kill while the match is being played
-    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, bool headshot, int streak, int multiKill, bool payback, bool firstBlood)
+    private bool CountAwardStats => HasStateAuthority && Runner != null && Runner.IsForward &&
+        !InRange && !IsCoop && State == GameState.Playing;
+
+    private enum AwardEvent { Stick, CarrierStop, Return, Hold, Range }
+    private void RecordAwardEvent(PlayerRef player, AwardEvent kind, int value = 1)
     {
-        if (!killer.IsRealPlayer || killer == victim) return;
-        awardCounts.TryGetValue(killer, out AwardCount count);
-        count.eliminations++;
-        if (headshot) count.capshots++;
-        if (payback) count.paybacks++;
-        if (firstBlood) count.firstBlood = true;
-        count.bestMultiKill = Mathf.Max(count.bestMultiKill, multiKill);
-        if (weaponName == PlasmaWeaponName) count.grenadeKills++;
-        count.bestStreak = Mathf.Max(count.bestStreak, streak);
-        awardCounts[killer] = count;
+        if (!CountAwardStats || !Stats.TryGet(player,out PlayerStats stats)) return;
+        AwardTelemetry a = stats.AwardTelemetry;
+        switch (kind)
+        {
+            case AwardEvent.Stick: a.Sticks++; break;
+            case AwardEvent.CarrierStop: a.CarrierStops++; break;
+            case AwardEvent.Return: a.Returns++; break;
+            case AwardEvent.Hold: a.LongestHold = Mathf.Max(a.LongestHold,value); break;
+            case AwardEvent.Range: a.LongestKillDecimeters = Mathf.Max(a.LongestKillDecimeters,value); break;
+        }
+        stats.AwardTelemetry = a;
+        Stats.Set(player,stats);
     }
 
-    // Host only: the match ended. Picks the awards and sends them to everyone.
+    internal void RecordAwardRange(PlayerRef player, float distance)
+    {
+        if (float.IsFinite(distance) && distance >= 0f)
+            RecordAwardEvent(player,AwardEvent.Range,Mathf.RoundToInt(Mathf.Min(distance,1000f)*10f));
+    }
+
+    internal void RecordAwardShot(PlayerRef player, int form, bool hit, bool killed)
+    {
+        if (!CountAwardStats || !Stats.TryGet(player,out PlayerStats stats)) return;
+        AwardTelemetry a = stats.AwardTelemetry;
+        a.Shots++;
+        if (hit) a.Hits++;
+        if (killed && form >= 0 && form < 4) a.WeaponMask |= 1 << form;
+        stats.AwardTelemetry = a;
+        Stats.Set(player,stats);
+    }
+
+    private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, int streak,
+        int multiKill, int endedStreak, bool payback, bool firstBlood)
+    {
+        if (!CountAwardStats || killer == victim || !Stats.TryGet(killer,out PlayerStats stats)) return;
+        AwardTelemetry a = stats.AwardTelemetry;
+        a.Eliminations++;
+        if (weaponName == PlasmaWeaponName) a.GrenadeKills++;
+        if (weaponName == SnatchWeaponName || weaponName == ShoveWeaponName) a.Grabs++;
+        if (endedStreak >= MatchAwards.MinStreak) a.Shutdowns++;
+        if (payback) a.Paybacks++;
+        if (firstBlood) a.FirstBlood = 1;
+        a.BestStreak = Mathf.Max(a.BestStreak,streak);
+        a.BestMultiKill = Mathf.Max(a.BestMultiKill,multiKill);
+        stats.AwardTelemetry = a;
+        Stats.Set(killer,stats);
+    }
+
+    // Track the largest deficit from which the player/team could actually recover.
+    // A team winner must also have contributed after that deficit, not merely been present.
+    private int AwardContribution(PlayerStats s) =>
+        s.Kills + s.Assists + s.Captures * 2 + s.ZoneSeconds / 10 +
+        (IsCapHeist || IsGoldenCap ? s.AwardTelemetry.CarrierStops + s.AwardTelemetry.Returns : 0);
+
+    private void TrackAwardDeficits()
+    {
+        if (!CountAwardStats) return;
+        int leader = 0, blue = 0, red = 0;
+        if (IsTeamMode) { blue = HostTeamKills(0); red = HostTeamKills(1); }
+        else foreach (var e in Stats) leader = Mathf.Max(leader,e.Value.Kills);
+        foreach (PlayerRef player in StatsKeys())
+        {
+            PlayerStats s = Stats[player];
+            AwardTelemetry a = s.AwardTelemetry;
+            int team = IsTeamMode ? s.Team + 1 : 0;
+            bool changed = team != a.DeficitTeam;
+            if (changed)
+            {
+                a.DeficitTeam = team; a.Deficit = 0; a.DeficitContribution = AwardContribution(s);
+            }
+            int gap = IsTeamMode ? (s.Team == 0 ? red-blue : blue-red) : leader-s.Kills;
+            if (gap > a.Deficit)
+            {
+                a.Deficit = gap; a.DeficitContribution = AwardContribution(s); changed = true;
+            }
+            if (changed) { s.AwardTelemetry = a; Stats.Set(player,s); }
+        }
+    }
+
+    private MatchAwards.Mode CurrentAwardMode => IsCapHeist ? MatchAwards.Mode.CapHeist :
+        IsGoldenCap ? MatchAwards.Mode.GoldenCap : IsDomination ? MatchAwards.Mode.Domination :
+        IsCapGrab ? (IsTeamMode ? MatchAwards.Mode.TeamCapGrab : MatchAwards.Mode.CapGrab) :
+        IsTeamMode ? MatchAwards.Mode.TeamCombat : MatchAwards.Mode.Combat;
+
+    // Host only: freeze winners from the authoritative stats, never the local scoreboard cache.
     private void SendAwards()
     {
         List<MatchAwards.Tally> tallies = new List<MatchAwards.Tally>();
+        int teamWinner = -1, lead = 0, leaders = 0;
+        if (IsTeamMode)
+        {
+            int blue = HostTeamKills(0), red = HostTeamKills(1);
+            if (blue != red) teamWinner = blue > red ? 0 : 1;
+        }
+        else foreach (var e in Stats)
+        {
+            if (e.Value.Kills > lead) { lead = e.Value.Kills; leaders = 1; }
+            else if (e.Value.Kills == lead) leaders++;
+        }
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
-            awardCounts.TryGetValue(entry.Key, out AwardCount count);
+            PlayerStats s = entry.Value;
+            AwardTelemetry a = s.AwardTelemetry;
+            bool won = !IsCoop && (IsTeamMode ? teamWinner >= 0 && s.Team == teamWinner :
+                lead > 0 && leaders == 1 && s.Kills == lead);
             tallies.Add(new MatchAwards.Tally
             {
-                actor = entry.Key.PlayerId,
-                name = entry.Value.Username.ToString(),
-                kills = IsObjectiveCapMode ? count.eliminations : entry.Value.Kills,
-                deaths = entry.Value.Deaths,
-                capshots = IsCoop ? entry.Value.Capshots : count.capshots,
-                grenadeKills = count.grenadeKills,
-                bestStreak = count.bestStreak,
-                paybacks = count.paybacks,
-                snatches = entry.Value.Snatches,
-                bestMultiKill = count.bestMultiKill,
-                firstBlood = count.firstBlood,
-                revives = entry.Value.Revives,
-                downs = entry.Value.Downs,
-                scrapEarned = entry.Value.ScrapEarned,
-                upgradeTiers = IsCoop ? MatchAwards.UpgradeTiers(entry.Value.Upgrades, entry.Value.Mods) : 0,
+                actor = entry.Key.PlayerId, name = s.Username.ToString(),
+                kills = IsCoop ? s.Kills : a.Eliminations, deaths = s.Deaths,
+                capshots = s.Capshots, grenadeKills = a.GrenadeKills,
+                bestStreak = a.BestStreak, paybacks = a.Paybacks,
+                snatches = s.Snatches, bestMultiKill = a.BestMultiKill, firstBlood = a.FirstBlood != 0,
+                score = s.Kills, assists = s.Assists, denies = s.Denies, captures = s.Captures, zoneSeconds = s.ZoneSeconds,
+                revives = s.Revives, downs = s.Downs, scrapEarned = s.ScrapEarned,
+                damage = s.DamageDealt, scrapSpent = s.ScrapSpent, doorScrap = s.DoorScrap,
+                upgradeTiers = IsCoop ? MatchAwards.UpgradeTiers(s.Upgrades,s.Mods) : 0,
+                shots = a.Shots, hits = a.Hits, longestKillDecimeters = a.LongestKillDecimeters,
+                shutdowns = a.Shutdowns, carrierStops = a.CarrierStops, returns = a.Returns,
+                longestHold = a.LongestHold, sticks = a.Sticks, weaponMask = a.WeaponMask, grabs = a.Grabs,
+                won = won, comeback = (!IsTeamMode || a.DeficitTeam == s.Team + 1) &&
+                    AwardContribution(s) - a.DeficitContribution >= 2 ? a.Deficit : 0
             });
         }
-        // The same order on every machine, so ties go the same way
-        tallies.Sort((a, b) => a.actor.CompareTo(b.actor));
-        List<MatchAwards.Award> chosen = IsCoop ? MatchAwards.ChooseCoop(tallies) : MatchAwards.Choose(tallies);
-        // How many cards the awards screen has, so every machine gives it the same time, even one
-        // the awards themselves reach late (it arrives with the end of the match: Manager.Presentation)
-        AwardCards = (byte)Mathf.Min(MatchAwards.MaxShowcasedPlayers, MatchAwards.GroupByPlayer(chosen).Count);
+        tallies.Sort((a,b) => a.actor.CompareTo(b.actor));
+        List<MatchAwards.Award> chosen = IsCoop ? MatchAwards.ChooseCoop(tallies) : MatchAwards.Choose(tallies,CurrentAwardMode);
+        AwardCards = (byte)MatchAwards.GroupByPlayer(chosen).Count;
         if (chosen.Count > 0) RPC_Awards(MatchAwards.Pack(chosen));
     }
 
@@ -107,7 +183,7 @@ public partial class Manager
             {
                 name = first.name,
                 color = PlayerCap.ColorFor(first.actor),
-                hat = GetPlayerHat(first.actor),
+                hat = IsGoldenCap && group.Exists(a => a.title == "ROYAL REIGN" || a.title == "CROWN KEEPER") ? Hats.GoldenCap : GetPlayerHat(first.actor),
                 face = GetPlayerFace(first.actor),
                 weapon = weapon,
                 teamMode = IsTeamMode,
