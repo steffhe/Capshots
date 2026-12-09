@@ -9,7 +9,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
 {
     private LobbyRoom room;
     private RectTransform safe, shell, header, rosterPanel, invitePanel, footer;
-    private RectTransform rowsRoot, inviteQrFrame, mapArt;
+    private RectTransform rowsRoot, inviteQrFrame, mapArt, stageFrame;
+    private LobbyShowcase stage;
+    private Text pageLabel, stageHint;
+    private Button prevPage, nextPage, jumpButton, crouchButton, fireButton;
+    private int page;
+    private bool choseInitialPage;
     private Image mapImage, progressFill;
     private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, privacy, mapLabel, settingsLabel, scanHint;
     private Button readyButton, startButton, inviteButton, leaveButton;
@@ -65,8 +70,22 @@ public sealed class LobbyRoomUI : MonoBehaviour
         population = Label(header, "CONNECTING", 20, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight);
 
         rosterPanel = Panel("Squad", shell);
-        var rosterHeading = Label(rosterPanel, "SQUAD ROSTER", 27, UITheme.TextColor, UITheme.FontRole.Display);
+        var rosterHeading = Label(rosterPanel, "SQUAD HANGAR", 27, UITheme.TextColor, UITheme.FontRole.Display);
         Top(rosterHeading.rectTransform, 18, 16, 18, 38);
+        stageFrame = UITheme.NewRect("Drone showcase", rosterPanel);
+        var raw = new GameObject("Live squad stage", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        raw.transform.SetParent(stageFrame, false);
+        UITheme.Stretch(raw.rectTransform);
+        raw.raycastTarget = false;
+        stage = gameObject.AddComponent<LobbyShowcase>();
+        stage.Build(room, raw, stageFrame);
+        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data);
+        prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), 21, 34);
+        nextPage = UITheme.NewButton(rosterPanel, ">", UITheme.ButtonStyle.Secondary, () => ChangePage(1), 21, 34);
+        pageLabel = Label(rosterPanel, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Jump), 18, 40);
+        crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Crouch), 18, 40);
+        fireButton = UITheme.NewButton(rosterPanel, "FIRE", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Fire), 18, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
@@ -224,7 +243,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(codeLabel.rectTransform, 350, 204, 294, 42);
             Box(privacy.rectTransform, 350, 246, 294, 27);
             Box(inviteButton.GetComponent<RectTransform>(), 18, 274, w - 36, 45);
-            Box(rowsRoot, 16, 65, w - 32, 440);
+            LayoutStage(w - 32);
         }
         else
         {
@@ -239,15 +258,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(codeLabel.rectTransform, 18, 425, 380, 39);
             Box(privacy.rectTransform, 18, 464, 380, 20);
             Box(inviteButton.GetComponent<RectTransform>(), 18, 484, 380, 38);
-            Box(rowsRoot, 16, 65, 776, 448);
+            LayoutStage(776);
         }
         Top(status.rectTransform, 18, 12, 18, 34);
         float buttonW = room.IsHost ? (w - 56) / 3f : (w - 46) / 2f;
         Box(readyButton.GetComponent<RectTransform>(), 18, 70, buttonW, 62);
         Box(startButton.GetComponent<RectTransform>(), 28 + buttonW, 70, buttonW, 62);
         Box(leaveButton.GetComponent<RectTransform>(), room.IsHost ? 38 + buttonW * 2 : 28 + buttonW, 70, buttonW, 62);
-        float rowW = (rowsRoot.rect.width - 8) * .5f;
-        if (rowW <= 0) rowW = (portrait ? 620 : 776) * .5f - 4;
+        float rowW = ((portrait ? w - 32 : 776) - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
@@ -262,6 +280,28 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (!first) Refresh();
     }
 
+    private void LayoutStage(float width)
+    {
+        Box(stageFrame, 16, 60, width, 258);
+        Box(stageHint.rectTransform, 16, 321, width - 140, 24);
+        Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
+        Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
+        Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
+        float third = (width - 12) / 3;
+        Box(jumpButton.GetComponent<RectTransform>(), 16, 347, third, 42);
+        Box(crouchButton.GetComponent<RectTransform>(), 22 + third, 347, third, 42);
+        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * third, 347, third, 42);
+        Box(rowsRoot, 16, 397, width, 114);
+        if (stage != null) stage.SetAspect(width / 258f);
+    }
+
+    private void ChangePage(int delta)
+    {
+        page = LobbyShowcaseRules.WrapPage(page + delta, room.Capacity);
+        choseInitialPage = true;
+        Refresh();
+    }
+
     public void Refresh()
     {
         if (room == null || title == null) return;
@@ -269,14 +309,41 @@ public sealed class LobbyRoomUI : MonoBehaviour
         FillMap();
         int registered = 0, ready = 0;
         int count = state.members.Length;
+        if (!choseInitialPage)
+        {
+            for (int i = 0; i < count; i++)
+                if (state.members[i].actor == room.LocalActor && state.members[i].registered)
+                {
+                    page = i / LobbyShowcaseRules.PageSize;
+                    choseInitialPage = true;
+                    break;
+                }
+        }
+        page = LobbyShowcaseRules.WrapPage(page, room.Capacity);
+        int first = page * LobbyShowcaseRules.PageSize;
+        int pages = LobbyShowcaseRules.PageCount(room.Capacity);
+        pageLabel.text = (page + 1) + " / " + pages;
+        prevPage.interactable = nextPage.interactable = pages > 1;
+        if (stage != null) stage.Refresh(state, first, room.Capacity);
+        bool localVisible = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (state.members[i].registered) registered++;
+            if (state.members[i].ready) ready++;
+            if (i >= first && i < first + LobbyShowcaseRules.PageSize && state.members[i].actor == room.LocalActor) localVisible = true;
+        }
+        bool canPlay = room.Active && room.LocalRegistered && localVisible && state.countdown < 0 && !state.deploying;
+        jumpButton.interactable = crouchButton.interactable = fireButton.interactable = canPlay;
+        stageHint.text = localVisible ? "YOUR DRONE / AIM WITH MOUSE OR RIGHT STICK" : "VIEWING SQUAD / SWITCH PAGE TO PLAY";
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
-            bool occupied = i < count;
-            bool visible = occupied || i < room.Capacity;
+            int index = first + i;
+            bool occupied = index < count;
+            bool visible = i < LobbyShowcaseRules.PageSize && (occupied || index < room.Capacity);
             row.root.gameObject.SetActive(visible);
             if (!visible) continue;
-            var member = occupied ? state.members[i] : null;
+            var member = occupied ? state.members[index] : null;
             bool me = occupied && member.actor == room.LocalActor;
             row.plate.color = me ? UITheme.AccentTint : occupied ? UITheme.Surface : UITheme.Field;
             row.stripe.gameObject.SetActive(occupied);
@@ -292,8 +359,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 row.lastFace = member.face;
                 row.face.sprite = CosmeticIcons.Face(member.face);
             }
-            if (occupied && member.registered) registered++;
-            if (occupied && member.ready) ready++;
+
         }
         population.text = count + " / " + room.Capacity + " PLAYERS";
         privacy.text = state.unlisted ? "UNLISTED / JOIN BY CODE" : "PUBLIC / DISCOVERABLE";

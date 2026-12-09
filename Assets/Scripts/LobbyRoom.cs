@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 public sealed class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
-    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3;
+    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 8192, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
 
@@ -23,6 +23,9 @@ public sealed class LobbyRoom : MonoBehaviour
         public string name;
         public int level, hat, face;
         public bool registered, ready, host;
+        // Presentation only. Never consumed by the gameplay Manager.
+        public int poseRevision, poseAction;
+        public bool crouched;
     }
 
     [Serializable]
@@ -41,6 +44,8 @@ public sealed class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, Member> members = new Dictionary<PlayerRef, Member>();
     private readonly List<PlayerRef> removed = new List<PlayerRef>();
     private readonly Dictionary<PlayerRef, int> lastRequests = new Dictionary<PlayerRef, int>();
+    private readonly Dictionary<PlayerRef, float> nextPose = new Dictionary<PlayerRef, float>();
+    private float nextLocalPose;
     private Roster roster = new Roster();
     private bool suspended, deploying, forced, dirty = true;
     private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat, nextPublish;
@@ -172,6 +177,7 @@ public sealed class LobbyRoom : MonoBehaviour
         {
             members.Remove(p);
             lastRequests.Remove(p);
+            nextPose.Remove(p);
         }
         foreach (PlayerRef p in runner.ActivePlayers)
         {
@@ -206,7 +212,7 @@ public sealed class LobbyRoom : MonoBehaviour
         dirty = true;
     }
 
-    private bool LocalRegistered
+    public bool LocalRegistered
     {
         get
         {
@@ -233,6 +239,29 @@ public sealed class LobbyRoom : MonoBehaviour
         bool value = !LocalReady;
         if (IsHost) ApplyReady(runner.LocalPlayer, value);
         else SendToHost(Ready, new[] { value ? (byte)1 : (byte)0 });
+    }
+
+    // A bounded, host-validated cosmetic action. No hit detection, projectiles or XP.
+    public void RequestPose(int action)
+    {
+        if (!Active || roster.deploying || roster.countdown >= 0 || !LocalRegistered ||
+            !LobbyShowcaseRules.ValidAction(action) || Time.realtimeSinceStartup < nextLocalPose) return;
+        nextLocalPose = Time.realtimeSinceStartup + LobbyShowcaseRules.ActionInterval;
+        if (IsHost) ApplyPose(runner.LocalPlayer, action);
+        else SendToHost(Pose, new[] { (byte)action });
+    }
+
+    private void ApplyPose(PlayerRef player, int action)
+    {
+        if (!CanManage || !LobbyShowcaseRules.ValidAction(action) || !runner.IsPlayerCommitted(player) ||
+            !members.TryGetValue(player, out Member member) || !member.registered) return;
+        float now = Time.realtimeSinceStartup;
+        if (nextPose.TryGetValue(player, out float next) && now < next) return;
+        nextPose[player] = now + LobbyShowcaseRules.ActionInterval;
+        member.poseAction = action;
+        member.poseRevision++;
+        member.crouched = LobbyShowcaseRules.NextCrouch(member.crouched, action);
+        dirty = true;
     }
 
     private void ApplyReady(PlayerRef player, bool value)
@@ -381,7 +410,7 @@ public sealed class LobbyRoom : MonoBehaviour
             if (IsHost)
             {
                 if (!player.IsRealPlayer || player == runner.LocalPlayer || !runner.IsPlayerCommitted(player) || data.Length > MaxRequestBytes) return;
-                if (kind != Register && kind != Ready) return;
+                if (kind != Register && kind != Ready && kind != Pose) return;
                 if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
                 if (kind == Register)
                 {
@@ -393,7 +422,13 @@ public sealed class LobbyRoom : MonoBehaviour
                 else if (data.Length == 1 && data[0] <= 1)
                 {
                     lastRequests[player] = serial;
-                    ApplyReady(player, data[0] == 1);
+                    if (kind == Ready) ApplyReady(player, data[0] == 1);
+                    else if (kind == Pose) ApplyPose(player, data[0]);
+                }
+                else if (kind == Pose && data.Length == 1 && LobbyShowcaseRules.ValidAction(data[0]))
+                {
+                    lastRequests[player] = serial;
+                    ApplyPose(player, data[0]);
                 }
                 return;
             }
