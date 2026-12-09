@@ -16,6 +16,31 @@ internal sealed class KillReplayClip
     // The host captures the full nine seconds once. Normal death/final clips are trimmed before
     // transmission; only the selected best play uses the larger layout and reliable-large RPC.
     public bool Extended;
+    // Five vectors per pickup: landing, launch, (id/owner/hat), (start/end/flags),
+    // (lifetime/flight actor/carrier). Ticks are relative to the clip start and may be negative.
+    internal const int PickupStride = 5, MaxPickupTracks = 24, HighlightMaxPickupTracks = 48;
+    internal const int MaxPickupData = MaxPickupTracks * PickupStride;
+    internal const int HighlightMaxPickupData = HighlightMaxPickupTracks * PickupStride;
+    internal const int PickupStationary = 1, PickupCollected = 2, PickupDenied = 4,
+        PickupExpired = 8, PickupCarried = 16;
+    internal const int PickupStillPresent = 1000000;
+    internal Vector3[] Pickups = System.Array.Empty<Vector3>();
+
+    internal static bool ValidPickupData(Vector3[] data, bool extended)
+        => data != null && data.Length % PickupStride == 0 &&
+            data.Length <= (extended ? HighlightMaxPickupData : MaxPickupData);
+
+    internal bool HasDroppedPickup(int actor, Vector3 landing)
+    {
+        for (int i = 0; i < Pickups.Length; i += PickupStride)
+        {
+            Vector3 info = Pickups[i + 2], timing = Pickups[i + 3], style = Pickups[i + 4];
+            if (((int)timing.z & (PickupStationary | PickupCarried)) != 0) continue;
+            if (Mathf.Abs(timing.x - Ticks) > 2f || (Pickups[i] - landing).sqrMagnitude > 0.01f) continue;
+            if ((int)info.y == actor || (int)info.x < 0 && (int)style.y == actor) return true;
+        }
+        return false;
+    }
     public int EventTick; // host-only selection and duplicate detection
     internal int Samples => Extended ? HighlightFrameCount : FrameCount;
     internal int Ticks => Extended ? HighlightWindowTicks : WindowTicks;
@@ -611,6 +636,19 @@ internal sealed class KillReplayClip
         int pathCount = Mathf.Min(GrenadePath.Length, WindowTicks + 1);
         shortClip.GrenadePath = new Vector3[pathCount];
         System.Array.Copy(GrenadePath, GrenadePath.Length - pathCount, shortClip.GrenadePath, 0, pathCount);
+        var pickups = new List<Vector3>();
+        for (int i = 0; i < Pickups.Length && pickups.Count < MaxPickupData; i += PickupStride)
+        {
+            Vector3 timing = Pickups[i + 3];
+            // A collection can still be animating when the shortened window starts.
+            int tail = ((int)timing.z & PickupCollected) != 0 ? 12 : 0;
+            if (timing.y != PickupStillPresent && timing.y + tail < cut) continue;
+            timing.x -= cut;
+            if (timing.y != PickupStillPresent) timing.y -= cut;
+            pickups.Add(Pickups[i]); pickups.Add(Pickups[i + 1]); pickups.Add(Pickups[i + 2]);
+            pickups.Add(timing); pickups.Add(Pickups[i + 4]);
+        }
+        shortClip.Pickups = pickups.ToArray();
         return shortClip;
     }
 
