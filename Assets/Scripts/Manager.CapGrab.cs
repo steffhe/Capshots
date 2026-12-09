@@ -51,6 +51,8 @@ public partial class Manager
         if (!lessonCap && State == GameState.Playing && shooter.IsRealPlayer) capShooters[id] = shooter;
         // The time on the ground starts when the cap lands; aerial catches are allowed after CatchDelay.
         capExpiry[id] = lessonCap ? float.PositiveInfinity : Runner.SimulationTime + CapLifetime + CapPickup.FlightTime;
+        RecordReplayPickup(id, ownerActor, GetPlayerHat(ownerActor), position, head,
+            lessonCap ? float.PositiveInfinity : CapLifetime, false, ownerActor, Runner.Tick.Raw - 1);
         RPC_SpawnCap(id, position, ownerActor, (byte)GetPlayerHat(ownerActor), head);
         return position;
     }
@@ -120,6 +122,7 @@ public partial class Manager
             int id = entry.Key;
             if (now >= entry.Value || !caps.TryGetValue(id, out CapPickup cap) || cap == null)
             {
+                FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupExpired);
                 if (done == null) done = new List<int>();
                 done.Add(id);
                 continue;
@@ -145,13 +148,14 @@ public partial class Manager
             }
             if (taker == null) continue;
             bool denied = taker.ActorId == cap.OwnerActor || SameTeam(taker.ActorId, cap.OwnerActor);
+            FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupCollected | (denied ? KillReplayClip.PickupDenied : 0));
             bool counts = State == GameState.Playing && !InRange;
             int assist = -1, run = 0;
             if (counts && !denied)
             {
                 run = NextCapRun(taker.ActorId);
                 RememberObjectiveHighlight(HighlightKind.CapCollection, taker, at, IsTeamMode ? GetTeam(taker.ActorId) : -1,
-                    run >= 2 ? 38 + Mathf.Min(run, 5) * 10 : aerial ? 35 : 0);
+                    run >= 2 ? 38 + Mathf.Min(run, 5) * 10 : aerial ? 35 : 0, preferredPickup: id);
                 ChangeStats(taker.Owner, 1, 0);
                 if (capShooters.TryGetValue(id, out PlayerRef shooter) && Stats.TryGet(shooter, out _) &&
                     CapFlight.AssistEligible(shooter.PlayerId, taker.ActorId, cap.OwnerActor, !IsTeamMode || SameTeam(shooter.PlayerId, taker.ActorId)))
