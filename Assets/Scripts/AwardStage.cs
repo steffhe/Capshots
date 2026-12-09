@@ -63,6 +63,8 @@ public class AwardStage : MonoBehaviour
         public Transform weapon, head, prop, body, pedestal, spot;
         public Vector3 spotOffset;
         public Gun form;
+        public LineRenderer muzzle;
+        public Color color;
         public GunSatellites satellites;
         public PlayerSounds sounds;
         public Vector3 bodyPosition, bodyScale, headPosition, headScale, gunPosition;
@@ -95,6 +97,9 @@ public class AwardStage : MonoBehaviour
     private int fireFinger = int.MinValue;
     private RectTransform stageControls;
     private int stageWidth, stageHeight;
+    private readonly BeamFade[] stageBeams = new BeamFade[12];
+    private readonly float[] beamStarted = new float[12];
+    private int nextBeam;
     internal bool Interactive => myDrone != null && myDrone.root.gameObject.activeInHierarchy;
     private bool myCrouched;
     private const float JumpSpeed = 4.6f, JumpGravity = 15f, CrouchDrop = 0.13f;
@@ -245,7 +250,7 @@ public class AwardStage : MonoBehaviour
     {
         highlightWide = Screen.width >= Screen.height * 1.35f;
         if (highlightWide) SetHighlightRect(highlightText, .055f, .27f, .48f, .65f);
-        else SetHighlightRect(highlightText, .075f, .065f, .925f, .35f);
+        else SetHighlightRect(highlightText, .075f, myDrone != null ? .095f : .065f, .925f, .35f);
     }
 
     private void FrameHighlight(float reveal)
@@ -623,6 +628,7 @@ public class AwardStage : MonoBehaviour
     private Drone BuildDrone(Entry entry, int index)
     {
         Drone drone = new Drone { phase = index * 1.7f, winner = entry.won, award = entry.titles.Count > 0 ? entry.titles[0] : "" };
+        drone.color = entry.color;
         if (entry.mine) myDrone = drone;
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
@@ -666,12 +672,28 @@ public class AwardStage : MonoBehaviour
             GunModel.Build(gun, form);
             foreach (Sway sway in gun.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
             foreach (Collider c in gun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-            foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
+            foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true))
+            {
+                if (drone.muzzle == null) drone.muzzle = line;
+                line.enabled = false;
+            }
             DroneHands.AttachToDisplay(drone.root, gun, entry.color);
             GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
             if (satellites != null) satellites.demoShots = false;
             drone.satellites = satellites;
-            if (entry.mine) drone.sounds = drone.root.gameObject.AddComponent<PlayerSounds>();
+            if (entry.mine)
+            {
+                drone.sounds = drone.root.gameObject.AddComponent<PlayerSounds>();
+                // Small, stage-owned pool: never share live gameplay effects or leave a tracer behind.
+                for (int i = 0; i < stageBeams.Length; i++)
+                {
+                    var beam = new GameObject("Stage tracer",typeof(LineRenderer),typeof(BeamFade));
+                    beam.transform.SetParent(transform,false);
+                    stageBeams[i] = beam.GetComponent<BeamFade>();
+                    stageBeams[i].enabled = false;
+                    stageBeams[i].Line.enabled = false;
+                }
+            }
         }
 
         BuildAwardProp(drone, entry);
@@ -995,6 +1017,7 @@ public class AwardStage : MonoBehaviour
         if (stageWidth != Screen.width || stageHeight != Screen.height)
         {
             stageWidth = Screen.width; stageHeight = Screen.height;
+            ReflowCards();
             Canvas.ForceUpdateCanvases();
             for (int i = 0; i < drones.Count; i++)
             {
@@ -1056,6 +1079,26 @@ public class AwardStage : MonoBehaviour
         }
     }
 
+    private void ReflowCards()
+    {
+        int count = cardRects.Count;
+        if (count == 0) return;
+        float width = count*CardWidth+(count-1)*CardGap;
+        float tallest = 0f;
+        foreach (RectTransform card in cardRects) tallest = Mathf.Max(tallest,card.sizeDelta.y);
+        float widthScale = Mathf.Clamp01((screen.rect.width-40f)/Mathf.Max(1f,width));
+        float cardTop = Mathf.Clamp((tallest*widthScale+12f)/Mathf.Max(1f,screen.rect.height),CardTop,.46f);
+        float scale = Mathf.Max(.01f,Mathf.Min(widthScale,(screen.rect.height*cardTop-12f)/Mathf.Max(1f,tallest)));
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform card = cardRects[i];
+            int column = count == 3 && i < 2 ? 1-i : count == 4 ? (i+1)%3 == 0 ? 0 : i == 3 ? 3 : i+1 : i;
+            card.anchorMin = card.anchorMax = new Vector2(.5f,cardTop);
+            card.localScale = Vector3.one*scale;
+            card.anchoredPosition = new Vector2((-width*.5f+CardWidth*.5f+column*(CardWidth+CardGap))*scale,0f);
+        }
+    }
+
     // Your own drone's jump and crouch this frame; returns how far it's moved up (down when crouched)
     private float MoveMine(float dt)
     {
@@ -1096,6 +1139,11 @@ public class AwardStage : MonoBehaviour
     // controller, the right stick swings it about instead. Neither: it rests pointing ahead.
     private void LateUpdate()
     {
+        for (int i = 0; i < stageBeams.Length; i++)
+        {
+            BeamFade beam = stageBeams[i];
+            if (beam != null && beam.Line.enabled && beam.SampleAge(Time.unscaledTime-beamStarted[i])) beam.Line.enabled = false;
+        }
         if (stageControls != null)
         {
             bool visible = Interactive && !GameInput.Blocked;
@@ -1146,12 +1194,32 @@ public class AwardStage : MonoBehaviour
         {
             nextStageShot = Time.unscaledTime + Mathf.Max(.06f,myDrone.form.fireRate);
             myDrone.satellites?.FireDisplayShot();
+            FireStageTracers();
             myDrone.sounds?.PlayShot(myDrone.form);
             recoil = 6f;
         }
         touchFire = false;
         recoil = Mathf.MoveTowards(recoil,0f,Time.unscaledDeltaTime*36f);
         myGun.rotation = Quaternion.Slerp(myGun.rotation, target * Quaternion.Euler(-recoil,0f,0f), 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
+    }
+
+    private void FireStageTracers()
+    {
+        if (myDrone.muzzle == null) return;
+        Vector3 start = myDrone.muzzle.transform.position;
+        int pellets = Mathf.Clamp(myDrone.form.pellets,1,stageBeams.Length);
+        for (int i = 0; i < pellets; i++)
+        {
+            int slot = nextBeam++ % stageBeams.Length;
+            BeamFade beam = stageBeams[slot];
+            if (beam == null) continue;
+            float angle = i*2.39996f;
+            float spread = pellets > 1 ? .055f*Mathf.Sqrt(i/(float)pellets) : 0f;
+            Vector3 direction = (myGun.forward + myGun.right*(Mathf.Cos(angle)*spread) + myGun.up*(Mathf.Sin(angle)*spread)).normalized;
+            Weapon.StartTracer(beam,myDrone.muzzle,myDrone.form,start+direction*5f,Weapon.TracerColor(myDrone.color),start);
+            beam.enabled = false; // sampled with unscaled stage time, not the shared gameplay pool
+            beamStarted[slot] = Time.unscaledTime;
+        }
     }
 
     // Compact local controls; keyboard/controller retain their configured gameplay bindings.
