@@ -42,6 +42,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public int countdown = -1;
         // Remaining host countdown time sampled with each roster snapshot, including deltas.
         public int countdownRemainingMs;
+        public int countdownSerial;
         public bool deploying, forced, unlisted;
         public Member[] members = Array.Empty<Member>();
         public LobbyMatchSetup settings;
@@ -88,6 +89,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, float> nextTeam = new Dictionary<PlayerRef, float>();
     private Roster roster = new Roster();
     private bool suspended, deploying, forced, dirty = true;
+    private int countdownSerial;
     private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat, nextPublish;
     private int revision, sequence, lastCountdown = -1;
     public bool Owns(NetworkRunner source) => runner == source && !suspended;
@@ -548,6 +550,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         if (!CanManage || !CanDeploy(allowUnready)) return;
         forced = allowUnready;
+        countdownSerial++;
         countdownUntil = Time.realtimeSinceStartup + CountdownSeconds;
         dirty = true;
         Publish();
@@ -710,7 +713,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         entries.Sort((a, b) => a.host != b.host ? (a.host ? -1 : 1) : a.actor.CompareTo(b.actor));
         roster = new Roster
         {
-            revision = ++revision, countdown = Countdown, countdownRemainingMs = countdownUntil<0f?0:Mathf.Clamp(Mathf.RoundToInt((countdownUntil-Time.realtimeSinceStartup)*1000f),0,3000), deploying = deploying, forced = forced,
+            revision = ++revision, countdown = Countdown, countdownSerial = countdownSerial, countdownRemainingMs = countdownUntil<0f?0:Mathf.Clamp(Mathf.RoundToInt((countdownUntil-Time.realtimeSinceStartup)*1000f),0,3000), deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
             settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending || NetworkSession.IsPartyTransitionPending(runner), settingsNotice = settingsNotice,
             social = social.ToArray(), chat = wireChat.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
