@@ -18,10 +18,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner menuSceneReadyRunner;
     private NetworkRunner expectedMenuPartyRunner, lobbyEntryRunner;
     private float lobbyEntrySince;
-    private bool recoveringMenu;
+    private bool recoveringMenu, shutdownBlocked;
+    private NetworkRunner loadingRunner;
+    private float sceneLoadSince;
     private int menuRequestGeneration, discoveryAttempt;
     private readonly System.Threading.SemaphoreSlim runnerGate = new System.Threading.SemaphoreSlim(1, 1);
-    private const float LobbyEntryTimeout = 65f;
+    private static float LobbyEntryTimeout => LobbyRules.ConnectionTimeout(LobbyRules.ConnectionPhase.Presentation);
     internal static bool HasHostPartyReturn(NetworkRunner source) => source != null && source.IsServer && source == returnRunner && returnSetup != null;
     internal static bool ExpectsMenuParty(NetworkRunner source) => instance != null && source != null && instance.expectedMenuPartyRunner == source;
     internal static bool MenuSceneReady(NetworkRunner source)=>instance!=null && source!=null && instance.menuSceneReadyRunner==source;
@@ -181,13 +183,13 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     private void CheckMenuRequest(int generation)
     {
-        if (generation != menuRequestGeneration || recoveringMenu)
+        if (!LobbyRules.RequestCurrent(generation, menuRequestGeneration, recoveringMenu, shutdownBlocked))
             throw new OperationCanceledException("Menu connection cancelled.");
     }
 
     // All intentional runner replacement and menu recovery share this gate. Detach
     // callbacks before shutdown, but never start a second runner until it completes.
-    private async Task RetireRunner()
+    private async Task RetireRunner(ShutdownReason? reason = null)
     {
         NetworkRunner previous = runner;
         runner = null;
@@ -195,18 +197,30 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (previous == null) return;
         try
         {
-            Task shutdown = previous.Shutdown();
-            float warningAt = Time.realtimeSinceStartup + 12f;
-            while (!shutdown.IsCompleted && Time.realtimeSinceStartup < warningAt) await Task.Yield();
-            if (!shutdown.IsCompleted && recoveringMenu)
-                LoadingScreen.SetStatus("NETWORK STILL DISCONNECTING / RESTART IF STUCK");
+            Task shutdown = reason.HasValue ? previous.Shutdown(shutdownReason: reason.Value) : previous.Shutdown();
+            float began = Time.realtimeSinceStartup;
+            while (!shutdown.IsCompleted && !LobbyRules.PhaseExpired(LobbyRules.ConnectionPhase.Shutdown, began, Time.realtimeSinceStartup))
+                await Task.Yield();
+            if (!LobbyRules.MayReplacePeer(shutdown.IsCompleted, shutdown.Status == TaskStatus.RanToCompletion))
+            {
+                ObserveAbandonedShutdown(shutdown);
+                throw new TimeoutException("Fusion shutdown did not settle successfully.");
+            }
             await shutdown;
         }
         catch
         {
+            shutdownBlocked = true;
             if (previous != null) runner = previous;
+            LoadingScreen.HoldForNetwork("NETWORK SHUTDOWN FAILED / RESTART GAME", true);
             throw;
         }
+    }
+
+    private static async void ObserveAbandonedShutdown(Task pending)
+    {
+        try { await pending; }
+        catch (Exception error) { Debug.LogWarning("Retired shutdown completed with: " + error.Message); }
     }
 
     private async Task<NetworkRunner> CreateRunner(int generation)
@@ -218,6 +232,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             await RetireRunner();
             CheckMenuRequest(generation);
             menuSceneReadyRunner = null;
+            loadingRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             CancelPartyTransition();
             ClearLobbyTeams();
@@ -247,7 +262,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static async void JoinLobby()
     {
         NetworkSession session = Instance;
-        if (session.recoveringMenu || session.lobbyJoining || session.runner != null && !session.leaving) return;
+        if (session.recoveringMenu || session.shutdownBlocked || session.migrating || session.lobbyJoining || session.runner != null && !session.leaving) return;
         int generation = session.menuRequestGeneration;
         int attempt = ++session.discoveryAttempt;
         session.lobbyJoining = true;
@@ -257,7 +272,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             lobbyRunner = await session.CreateRunner(generation);
             if (attempt != session.discoveryAttempt) return;
             Task<StartGameResult> pending = lobbyRunner.JoinSessionLobby(SessionLobby.ClientServer, customAppSettings: AppSettings());
-            float deadline = Time.realtimeSinceStartup + 20f;
+            float deadline = Time.realtimeSinceStartup + LobbyRules.ConnectionTimeout(LobbyRules.ConnectionPhase.Discovery);
             while (!pending.IsCompleted && generation == session.menuRequestGeneration && attempt == session.discoveryAttempt && Time.realtimeSinceStartup < deadline)
                 await Task.Yield();
             if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt)
@@ -557,11 +572,13 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         try
         {
             pending = startRunner.StartGame(args);
-            float connectDeadline = Time.realtimeSinceStartup + 45f;
+            float connectSince = Time.realtimeSinceStartup;
             while (!pending.IsCompleted)
             {
                 session.CheckMenuRequest(generation);
-                if (mode != GameMode.Single && Time.realtimeSinceStartup >= connectDeadline)
+                bool loading = session.loadingRunner == startRunner;
+                if (mode != GameMode.Single && LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
+                    loading ? session.sceneLoadSince : connectSince, Time.realtimeSinceStartup))
                 {
                     CancelPendingMenuConnection("CONNECTION TIMED OUT");
                     throw new OperationCanceledException("Session start timed out.");
@@ -622,16 +639,18 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Instance.RecoverMenu(reason);
     }
 
-    private async void RecoverMenu(string reason)
+    private async void RecoverMenu(string reason, bool preserveRejoin = false, float delay = 0f)
     {
-        if (recoveringMenu || leaving) return;
+        if (recoveringMenu || shutdownBlocked) return;
         if (migrating)
         {
             // The migration coroutine already owns the old peer's shutdown.
             ++menuRequestGeneration;
             ++discoveryAttempt;
             lobbyJoining = false;
-            Leave();
+            leaving = true;
+            ClearRejoin();
+            LoadingScreen.HoldForNetwork(reason);
             return;
         }
         recoveringMenu = true;
@@ -639,8 +658,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ++menuRequestGeneration;
         ++discoveryAttempt;
         lobbyJoining = false;
-        ClearRejoin();
-        LoadingScreen.Show(reason);
+        if (!preserveRejoin) ClearRejoin();
+        if (delay > 0f) await WaitRealtime(delay);
+        LoadingScreen.HoldForNetwork(reason);
         CancelPartyTransition();
         await runnerGate.WaitAsync();
         try
@@ -652,6 +672,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             }
             await RetireRunner();
             menuSceneReadyRunner = null;
+            loadingRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             ClearLobbyTeams();
             ClearPartyLocal();
@@ -663,7 +684,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             Debug.LogException(error);
             // Never create another peer if the old one could not be retired.
-            LoadingScreen.SetStatus("NETWORK SHUTDOWN FAILED / RESTART GAME");
+            shutdownBlocked = true;
+            LoadingScreen.HoldForNetwork("NETWORK SHUTDOWN FAILED / RESTART GAME", true);
             return;
         }
         finally { runnerGate.Release(); }
@@ -673,37 +695,17 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         SceneManager.LoadScene(MenuScene);
     }
 
-    // Leaves the match and goes back to the main menu
+    // Voluntary departures and party failures share the shutdown barrier.
     public static void Leave()
     {
-        NetworkSession session = instance;
-        ClearRejoin();
-        // Fade to the loading screen first, so the match doesn't just cut to the menu
-        bool covered = LoadingScreen.Visible;
-        LoadingScreen.Show(Manager.RemovedByHost ? "REMOVED BY THE HOST" : "RETURNING TO MENU");
-
-        if (session != null && session.migrating)
-        {
-            // OnHostMigration sees this once the old session has shut down or the new one has started
-            session.leaving = true;
-            return;
-        }
-        if (session == null || session.runner == null)
-        {
-            SceneManager.LoadScene(MenuScene);
-            return;
-        }
-        if (session.leaving) return;
-
-        session.leaving = true;
-        session.CancelPartyTransition();
-        session.StartCoroutine(session.ShutdownAfter(covered ? 0f : 0.3f));
+        if (instance == null) { SceneManager.LoadScene(MenuScene); return; }
+        instance.RecoverMenu(Manager.RemovedByHost ? "REMOVED BY THE HOST" : "RETURNING TO MENU");
     }
 
-    private System.Collections.IEnumerator ShutdownAfter(float seconds)
+    private static async Task WaitRealtime(float seconds)
     {
-        if (seconds > 0f) yield return new WaitForSecondsRealtime(seconds);
-        if (runner != null) runner.Shutdown();
+        float until = Time.realtimeSinceStartup + seconds;
+        while (Time.realtimeSinceStartup < until) await Task.Yield();
     }
 
     private void Update()
@@ -711,7 +713,10 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // InputCollector clears the previous body and all latched gameplay input when no player
         // exists, including throughout the standalone lobby.
         input.Update();
+        if (recoveringMenu || shutdownBlocked) return;
         TickPartyTransition();
+        if (loadingRunner != null && loadingRunner == runner && !migrating && LobbyRules.PhaseExpired(LobbyRules.ConnectionPhase.LoadingScene, sceneLoadSince, Time.realtimeSinceStartup))
+        { RecoverMenu("SCENE LOAD TIMED OUT"); return; }
         if (leaving || migrating || runner == null || !runner.IsRunning || !runner.SessionInfo.IsValid)
         { lobbyEntryRunner = null; return; }
         bool owns = LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner);
@@ -750,7 +755,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnShutdown(NetworkRunner shutdownRunner, ShutdownReason reason)
     {
         // A replaced discovery runner must not send a newer room back to the menu.
-        if (shutdownRunner != runner) return;
+        if (shutdownRunner != runner || recoveringMenu || shutdownBlocked || migrating) return;
         // JoinSessionLobby/StartGame own their initial failure cleanup until the task
         // has settled. A callback is not a completed shutdown barrier.
         if (!leaving && (lobbyJoining || (startingRunner == shutdownRunner &&
@@ -762,7 +767,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         CancelPartyTransition();
         menuSceneReadyRunner=null;
         expectedMenuPartyRunner = lobbyEntryRunner = null;
-        runner = null;
+        // Retain ownership until recovery has crossed the shutdown barrier.
         ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
@@ -771,7 +776,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Manager.ResetActorMutes();
 
         // Shutting down only the lobby runner (to start a match) needs nothing else
-        if (SceneManager.GetActiveScene().buildIndex == MenuScene && !lobbyConnection) return;
+        if (SceneManager.GetActiveScene().buildIndex == MenuScene && !lobbyConnection)
+        {
+            RecoverMenu("CONNECTION LOST / RETURNING TO MENU", true, .01f);
+            return;
+        }
         Manager.ClearHostMigration();
 
         // The connection dropped mid-match: the menu offers to go straight back in
@@ -786,32 +795,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         currentRoom = null;
 
-        // The host left or the connection dropped: say so for a moment, then go back to the menu
-        if (!leaving && Manager.Instance != null && Manager.Instance.ShowDisconnected(reason))
-        {
-            StartCoroutine(LoadMenuAfter(3f));
-            return;
-        }
-
-        // Fade out first, unless leaving already covered the screen
-        if (!LoadingScreen.Visible)
-        {
-            StartCoroutine(LoadMenuAfter(0f));
-            return;
-        }
-
-        SceneManager.LoadScene(MenuScene);
-    }
-
-    private System.Collections.IEnumerator LoadMenuAfter(float seconds)
-    {
-        if (menuQueued) yield break;
-        menuQueued = true;
-        yield return new WaitForSecondsRealtime(seconds);
-        menuQueued = false;
-        LoadingScreen.Show("RETURNING TO MENU");
-        yield return new WaitForSecondsRealtime(0.3f);
-        if (runner == null) SceneManager.LoadScene(MenuScene);
+        bool showDisconnect = !leaving && Manager.Instance != null && Manager.Instance.ShowDisconnected(reason);
+        RecoverMenu("RETURNING TO MENU", true, showDisconnect ? 3f : .01f);
     }
 
     public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason)
@@ -849,7 +834,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
     public void OnSceneLoadDone(NetworkRunner source)
     {
-        if (source != runner) return;
+        if (source != runner || recoveringMenu || shutdownBlocked) return;
+        if (loadingRunner == source) loadingRunner = null;
         menuSceneReadyRunner=SceneManager.GetActiveScene().buildIndex==MenuScene?source:null;
         if (menuSceneReadyRunner == null) expectedMenuPartyRunner = lobbyEntryRunner = null;
         else if (!source.IsSinglePlayer) expectedMenuPartyRunner = source;
@@ -864,15 +850,19 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // Once a match is joined, the loading screen can say which map is loading
     public void OnSceneLoadStart(NetworkRunner runner)
     {
-        if (runner != this.runner) return;
+        if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         menuSceneReadyRunner=null;
-        if(migrating) return;
+        loadingRunner = runner;
+        sceneLoadSince = Time.realtimeSinceStartup;
+        Launcher.ExtendPartyConnectionForScene();
+        if(migrating) { LoadingScreen.HoldForNetwork("RECONNECTING / LOADING SCENE"); return; }
         ObservePartySceneStart(runner);
         // Team handoffs are staged for either lobby deployment or immediate rotation and
         // consumed by Manager.AddPlayer. Do not clear them before the destination spawns.
         if (LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
         {
             LoadingScreen.Show("DEPLOYING SQUAD");
+            LoadingScreen.HoldForNetwork("DEPLOYING SQUAD");
             LoadingScreen.SetMatch(runner);
             return;
         }
@@ -882,8 +872,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             if(!Launcher.PreparePartyMapLoading(runner) && LoadingScreen.Visible)
             {LoadingScreen.SetMatch(runner);LoadingScreen.SetStatus("LOADING MAP");}
+            LoadingScreen.HoldForNetwork("LOADING MAP");
         }
-        else if (LoadingScreen.Visible) LoadingScreen.SetStatus("JOINING LOBBY");
+        else if (LoadingScreen.Visible) LoadingScreen.HoldForNetwork("JOINING LOBBY");
     }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
@@ -897,7 +888,19 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the match from what everyone remembers of it (Manager.HostMigration.cs).
     public async void OnHostMigration(NetworkRunner oldRunner, HostMigrationToken token)
     {
-        if (oldRunner != runner || migrating) return;
+        if (oldRunner != runner || migrating || recoveringMenu || shutdownBlocked) return;
+        try { await MigrateHost(oldRunner, token); }
+        catch (Exception error)
+        {
+            Debug.LogException(error);
+            migrating = false;
+            Manager.ClearHostMigration();
+            if (!shutdownBlocked) RecoverMenu("HOST MIGRATION FAILED");
+        }
+    }
+
+    private async Task MigrateHost(NetworkRunner oldRunner, HostMigrationToken token)
+    {
         Manager manager = Manager.Instance;
         // A standalone lobby has no gameplay Manager or scene objects to restore. Rebuild its
         // roster from the returning connections; deliberately cancel any pending deployment.
@@ -908,7 +911,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
         if (leaving || endingParty || (!inStandaloneLobby && !recoverParty && (manager == null || manager.MatchOver)) || (recoverParty && lobbyScene < 0))
         {
-            await oldRunner.Shutdown();
+            RecoverMenu("THE HOST LEFT THE MATCH");
             return;
         }
 
@@ -938,13 +941,15 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (oldRunner.SessionInfo.IsValid) LoadingScreen.SetMatch(oldRunner);
         int scene = recoverParty ? lobbyScene : SceneManager.GetActiveScene().buildIndex;
 
-        await oldRunner.Shutdown(shutdownReason: ShutdownReason.HostMigration);
+        await runnerGate.WaitAsync();
+        try { await RetireRunner(ShutdownReason.HostMigration); }
+        finally { runnerGate.Release(); }
 
         if (leaving)
         {
             migrating = false;
             Manager.ClearHostMigration();
-            SceneManager.LoadScene(MenuScene);
+            RecoverMenu("RETURNING TO MENU");
             return;
         }
 
@@ -971,28 +976,37 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             args.Scene = sceneInfo;
         }
 
-        StartGameResult result = await newRunner.StartGame(args);
+        Task<StartGameResult> pending = newRunner.StartGame(args);
+        float began = Time.realtimeSinceStartup;
+        while (!pending.IsCompleted)
+        {
+            bool loading = loadingRunner == newRunner;
+            if (leaving || LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
+                loading ? sceneLoadSince : began, Time.realtimeSinceStartup))
+            {
+                ObserveAbandonedConnection(pending);
+                migrating = false;
+                RecoverMenu(leaving ? "RETURNING TO MENU" : "HOST MIGRATION TIMED OUT");
+                return;
+            }
+            await Task.Yield();
+        }
+        StartGameResult result = await pending;
         migrating = false;
 
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't carry on after the host left: {result.ShutdownReason} {result.ErrorMessage}");
             Manager.ClearHostMigration();
-            if (runner == newRunner) runner = null;
-            LoadingScreen.SetStatus("THE HOST LEFT THE MATCH");
-            if (SceneManager.GetActiveScene().buildIndex != MenuScene || inStandaloneLobby || recoverParty) StartCoroutine(LoadMenuAfter(2f));
+            RecoverMenu("THE HOST LEFT THE MATCH");
             return;
         }
 
-        if ((inStandaloneLobby || recoverParty) && !leaving && LobbyRoom.IsScene && newRunner.IsRunning)
+        if ((inStandaloneLobby || recoverParty) && !leaving && LobbyRoom.IsScene && newRunner != null && newRunner.IsRunning)
             LobbyRoom.Enter(newRunner);
 
         // Pressed Leave while reconnecting
-        if (leaving)
-        {
-            leaving = false;
-            Leave();
-        }
+        if (leaving) RecoverMenu("RETURNING TO MENU");
     }
 
     // Called on the new host to restore the old host's objects. Nothing is restored from Fusion's
