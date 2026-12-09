@@ -222,6 +222,10 @@ public partial class Manager
         GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
         bool wasLocal = localCamera != null && localCamera.activeSelf;
         if (localCamera != null) localCamera.SetActive(false);
+        DeathCam.End();
+        bool mapWasActive = mapcam.activeSelf;
+        mapcam.SetActive(true);
+        template.enabled = false;
         try
         {
             activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
@@ -236,6 +240,8 @@ public partial class Manager
                 activeAwardsStage = null;
             }
             if (localCamera != null) localCamera.SetActive(wasLocal);
+            if (mapcam != null) mapcam.SetActive(mapWasActive);
+            if (template != null) template.enabled = true;
         }
     }
 
