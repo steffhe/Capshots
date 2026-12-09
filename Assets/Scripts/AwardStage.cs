@@ -101,15 +101,17 @@ public class AwardStage : MonoBehaviour
         return stage;
     }
 
+    private bool highlightStage;
     private Drone highlightDrone;
     private RectTransform highlightText;
     private CanvasGroup highlightTextGroup;
     private Vector3 highlightFocus;
-    private float highlightRadius;
+    private float highlightHorizontal, highlightVertical;
     private bool highlightWide;
 
     private void BuildHighlight(Entry entry, Camera template, Transform canvas, string reason)
     {
+        highlightStage = true;
         fogWas = RenderSettings.fog;
         RenderSettings.fog = false;
         LoadForms();
@@ -124,7 +126,8 @@ public class AwardStage : MonoBehaviour
             if (!(renderer is ParticleSystemRenderer) && !(renderer is TrailRenderer) && !(renderer is LineRenderer))
                 bounds.Encapsulate(renderer.bounds);
         highlightFocus = bounds.center;
-        highlightRadius = Mathf.Max(1.1f, bounds.extents.magnitude);
+        highlightHorizontal = Mathf.Max(.75f, new Vector2(bounds.extents.x, bounds.extents.z).magnitude + .12f);
+        highlightVertical = Mathf.Max(.9f, bounds.extents.y + .15f);
         float floorY = highlightDrone.home.y - FeetToRoot - HoverHeight;
         Vector3 feet = new Vector3(highlightDrone.home.x, floorY, highlightDrone.home.z);
         Pedestal(feet, entry.color);
@@ -188,8 +191,9 @@ public class AwardStage : MonoBehaviour
         float halfHeight = highlightWide ? .42f : .27f;
         float halfWidth = highlightWide ? .235f : .43f;
         float tan = Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad * .5f);
-        float distance = highlightRadius + Mathf.Max(highlightRadius / (2f * halfHeight * tan),
-            highlightRadius / (2f * halfWidth * tan * aspect));
+        // Account for perspective depth and gun/hat protrusions during the turn.
+        float distance = highlightHorizontal + Mathf.Max(highlightVertical / (2f * halfHeight * tan),
+            highlightHorizontal / (2f * halfWidth * tan * aspect));
         float motion = GameSettings.ReducedMotion ? 1f : reveal;
         distance *= Mathf.Lerp(1.12f, 1f, motion);
         float x = highlightWide ? .735f : .5f, y = highlightWide ? .53f : .665f;
@@ -569,7 +573,8 @@ public class AwardStage : MonoBehaviour
             foreach (Collider c in gun.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             foreach (LineRenderer line in gun.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
             DroneHands.AttachToDisplay(drone.root, gun, entry.color);
-            GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
+            GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
+            if (highlightStage && satellites != null) satellites.demoShots = false;
         }
 
         drone.top = MeasureTop(drone.root);
