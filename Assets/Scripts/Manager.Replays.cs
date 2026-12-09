@@ -27,10 +27,19 @@ public partial class Manager
     private readonly List<(Vector3 Header, Vector3 Position, Vector3 Data)> replayFx =
         new List<(Vector3, Vector3, Vector3)>();
     private int nextReplayGrenade;
+    private int nextReplayFxPrune = int.MinValue;
+    private readonly List<(Vector3 Header, Vector3 Position, Vector3 Data, float Priority, int Order)> replayFxCandidates = new(160);
+    private readonly List<(ReplayPickupTrack Track, float Priority)> replayPickupCandidates = new(48);
     internal void RecordReplayFx(int kind, int actor, Vector3 position, Vector3 data, int tick)
     {
         if (!HasStateAuthority || InRange || IsCoop || State != GameState.Playing || !Runner.IsForward) return;
-        replayFx.RemoveAll(e => e.Header.y < tick - KillReplayClip.HighlightWindowTicks - 40);
+        if (tick >= nextReplayFxPrune)
+        {
+            int oldest = tick - KillReplayClip.HighlightWindowTicks - 40;
+            for (int i = replayFx.Count - 1; i >= 0; i--)
+                if (replayFx[i].Header.y < oldest) replayFx.RemoveAt(i);
+            nextReplayFxPrune = tick + 20;
+        }
         replayFx.Add((new Vector3(kind, tick, actor), position, data));
         if (replayFx.Count > 1024) replayFx.RemoveRange(0, replayFx.Count - 1024);
     }
@@ -39,15 +48,16 @@ public partial class Manager
     {
         int first = tick - clip.Ticks;
         int budget = (clip.Extended ? KillReplayClip.HighlightMaxFxData : KillReplayClip.MaxFxData) / KillReplayClip.FxStride;
-        var selected = new List<(Vector3 Header, Vector3 Position, Vector3 Data, float Priority, int Order)>();
+        var selected = replayFxCandidates;
+        selected.Clear();
         for (int order = 0; order < replayFx.Count; order++)
         {
             var e = replayFx[order];
             if (e.Header.y < first - ((int)e.Header.x == KillReplayClip.FxHeistBase ? 40 : 8) || e.Header.y > tick) continue;
             float distance = float.PositiveInfinity;
             for (int i = 0; i < clip.Samples; i++)
-                distance = Mathf.Min(distance, (e.Position - clip.Frames[i * 3]).sqrMagnitude,
-                    (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude);
+                distance = Mathf.Min(distance, Mathf.Min((e.Position - clip.Frames[i * 3]).sqrMagnitude,
+                    (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude));
             if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
             // Important discrete events outrank interpolated grenade samples.
             float priority = (int)e.Header.x == KillReplayClip.FxHeistBase ? -1f :
@@ -57,14 +67,15 @@ public partial class Manager
         selected.Sort((a,b) => { int order = a.Priority.CompareTo(b.Priority); return order != 0 ? order : b.Header.y.CompareTo(a.Header.y); });
         if (selected.Count > budget) selected.RemoveRange(budget, selected.Count - budget);
         selected.Sort((a,b) => { int order = a.Header.y.CompareTo(b.Header.y); return order != 0 ? order : a.Order.CompareTo(b.Order); });
-        var data = new List<Vector3>(selected.Count * KillReplayClip.FxStride);
+        var data = new Vector3[selected.Count * KillReplayClip.FxStride];
+        int write = 0;
         foreach (var e in selected)
         {
             Vector3 header = e.Header;
             header.y -= first;
-            data.Add(header); data.Add(e.Position); data.Add(e.Data);
+            data[write++] = header; data[write++] = e.Position; data[write++] = e.Data;
         }
-        clip.Effects = data.ToArray();
+        clip.Effects = data;
     }
 
     private readonly List<ReplayPickupTrack> replayPickupTracks = new List<ReplayPickupTrack>();
@@ -76,6 +87,9 @@ public partial class Manager
         activeReplayPickups.Clear();
         replayFx.Clear();
         nextReplayGrenade = 0;
+        nextReplayFxPrune = int.MinValue;
+        replayFxCandidates.Clear();
+        replayPickupCandidates.Clear();
     }
 
     private void RecordReplayPickup(int id, int owner, int hat, Vector3 position, Vector3 from,
@@ -105,17 +119,18 @@ public partial class Manager
     {
         if (clip == null) return;
         int first = tick - clip.Ticks;
-        var candidates = new List<(ReplayPickupTrack Track, float Priority)>();
+        var candidates = replayPickupCandidates;
+        candidates.Clear();
         foreach (ReplayPickupTrack track in replayPickupTracks)
         {
             if (track.Start > tick || track.End < first - 12) continue;
             float distance = float.PositiveInfinity;
             for (int i = 0; i < clip.Samples; i++)
             {
-                distance = Mathf.Min(distance, (track.Position - clip.Frames[i * 3]).sqrMagnitude,
-                    (track.Position - clip.Frames[i * 3 + 1]).sqrMagnitude,
-                    (track.From - clip.Frames[i * 3]).sqrMagnitude,
-                    (track.From - clip.Frames[i * 3 + 1]).sqrMagnitude);
+                Vector3 a = clip.Frames[i * 3], b = clip.Frames[i * 3 + 1];
+                distance = Mathf.Min(distance, Mathf.Min(
+                    Mathf.Min((track.Position-a).sqrMagnitude,(track.Position-b).sqrMagnitude),
+                    Mathf.Min((track.From-a).sqrMagnitude,(track.From-b).sqrMagnitude)));
             }
             // Always keep the decisive pickup, caps dropped by the primary victim and both objective caps.
             if (track.Id == preferredPickup) distance = -3f;
@@ -129,18 +144,19 @@ public partial class Manager
             return order != 0 ? order : b.Track.Start.CompareTo(a.Track.Start);
         });
         int budget = clip.Extended ? KillReplayClip.HighlightMaxPickupTracks : KillReplayClip.MaxPickupTracks;
-        var data = new List<Vector3>(Mathf.Min(budget, candidates.Count) * KillReplayClip.PickupStride);
+        var data = new Vector3[Mathf.Min(budget,candidates.Count) * KillReplayClip.PickupStride];
+        int write = 0;
         for (int i = 0; i < candidates.Count && i < budget; i++)
         {
             ReplayPickupTrack track = candidates[i].Track;
-            data.Add(track.Position); data.Add(track.From);
-            data.Add(new Vector3(track.Id, track.Owner, track.Hat));
-            data.Add(new Vector3(track.Start - first,
+            data[write++] = track.Position; data[write++] = track.From;
+            data[write++] = new Vector3(track.Id, track.Owner, track.Hat);
+            data[write++] = new Vector3(track.Start - first,
                 track.End > tick ? KillReplayClip.PickupStillPresent : track.End - first,
-                track.End > tick ? track.Flags & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried) : track.Flags));
-            data.Add(new Vector3(track.Lifetime, track.FlightActor, track.Carrier));
+                track.End > tick ? track.Flags & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried) : track.Flags);
+            data[write++] = new Vector3(track.Lifetime, track.FlightActor, track.Carrier);
         }
-        clip.Pickups = data.ToArray();
+        clip.Pickups = data;
         CaptureReplayFx(clip, tick);
     }
 
