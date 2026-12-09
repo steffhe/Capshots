@@ -140,6 +140,13 @@ public class GunSatellites : MonoBehaviour
         displayShotTime = Time.time;
     }
 
+    internal void FireDisplayShot()
+    {
+        if (weapon != null || displayForm == null) return;
+        PretendShot();
+        previewFxUntil = Time.time + .25f;
+    }
+
     public static GunSatellites Attach(Player owner, Color color)
     {
         GameObject holder = new GameObject("Gun Satellites");
@@ -388,7 +395,7 @@ public class GunSatellites : MonoBehaviour
             if (form == GunSatelliteLayout.Form.Orbit) spinDrive = Mathf.Min(1f, spinDrive + 0.18f);
             // Explicit inspection uses the very same muzzle effect as live play and replay, but
             // without a realtime light or a tracer across the menu.
-            if (weapon == null && ReplayClock == null && demoShots && displayForm != null &&
+            if (weapon == null && ReplayClock == null && displayForm != null &&
                 previewMuzzle != null && now <= previewFxUntil)
             {
                 if (previewFlash == null) previewFlash = new GunFlash();
