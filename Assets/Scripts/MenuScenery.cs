@@ -92,6 +92,71 @@ public class MenuScenery : MonoBehaviour
     private RenderTexture savedTarget;
     private MenuBattle savedBattle;
     private bool savedBattleActive, savedModelActive;
+    private Transform borrowedParent;
+    private Vector3 borrowedPosition, borrowedScale;
+    private Quaternion borrowedRotation;
+    private int borrowedSibling;
+    private bool borrowed;
+    private readonly Dictionary<Transform,int> borrowedLayers = new Dictionary<Transform,int>();
+
+    // Borrow the existing dressed menu character, not a clone. The lobby owns its
+    // presentation only until paging, suspension or scene teardown returns the lease.
+    internal static bool TryBorrowLobbyDrone(LobbyShowcase owner, Transform holder,
+        out Transform body, out Transform head, out Transform gun, out DroneBody shell,
+        out DroneHands hands, out GunSatellites satellites)
+    {
+        body=head=gun=null;shell=null;hands=null;satellites=null;
+        var scenery=activeScenery;
+        if(scenery==null || scenery.stageOwner!=owner || scenery.borrowed || scenery.model==null) return false;
+        foreach(var child in scenery.model.GetComponentsInChildren<Transform>(true))
+        {
+            if(!child.CompareTag("Head") || child.parent==null || child.GetComponent<MeshFilter>()==null) continue;
+            var dressed=child.parent.GetComponent<DroneBody>();
+            if(dressed==null) continue;
+            body=child.parent;head=child;shell=dressed;break;
+        }
+        if(shell==null) return false;
+        var model=scenery.model;
+        scenery.borrowedParent=model.parent;scenery.borrowedSibling=model.GetSiblingIndex();
+        scenery.borrowedPosition=model.localPosition;scenery.borrowedRotation=model.localRotation;scenery.borrowedScale=model.localScale;
+        scenery.borrowedLayers.Clear();
+        foreach(var child in model.GetComponentsInChildren<Transform>(true)) scenery.borrowedLayers[child]=child.gameObject.layer;
+        holder.position=model.position;
+        holder.rotation=model.rotation;
+        model.SetParent(holder,true);
+        model.localPosition=Vector3.zero;model.localRotation=Quaternion.identity;
+        model.gameObject.SetActive(true);
+        scenery.borrowed=true;
+        gun=scenery.gunHolder;
+        if(gun!=null && !gun.IsChildOf(model)) gun=null;
+        if(scenery.heldForm!=null && scenery.previewModels.TryGetValue(scenery.heldForm,out PreviewModel preview))
+        { hands=preview.hands;satellites=preview.satellites; }
+        return true;
+    }
+
+    internal static void ReturnLobbyDrone(LobbyShowcase owner)
+    {
+        var scenery=activeScenery;
+        if(scenery==null || scenery.stageOwner!=owner || !scenery.borrowed) return;
+        scenery.borrowed=false;
+        var model=scenery.model;
+        if(model!=null)
+        {
+            model.SetParent(scenery.borrowedParent,false);
+            model.SetSiblingIndex(scenery.borrowedSibling);
+            model.localPosition=scenery.borrowedPosition;model.localRotation=scenery.borrowedRotation;model.localScale=scenery.borrowedScale;
+            RestoreBorrowedLayers(model,model.gameObject.layer,scenery.borrowedLayers);
+            model.gameObject.SetActive(false);
+        }
+        scenery.borrowedLayers.Clear();
+    }
+
+    private static void RestoreBorrowedLayers(Transform root,int inherited,Dictionary<Transform,int> layers)
+    {
+        int layer=layers.TryGetValue(root,out int previous)?previous:inherited;
+        root.gameObject.layer=layer;
+        foreach(Transform child in root) RestoreBorrowedLayers(child,layer,layers);
+    }
     private Light rimLight, fillLight;
     private float savedRimRange, savedFillRange;
     internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
@@ -169,6 +234,7 @@ public class MenuScenery : MonoBehaviour
     {
         var scenery = activeScenery;
         if (scenery == null || scenery.stageOwner != owner) return;
+        ReturnLobbyDrone(owner);
         scenery.stageOwner = null;
         Camera camera = scenery.menuCamera;
         if (camera != null)
