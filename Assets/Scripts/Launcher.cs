@@ -114,6 +114,8 @@ public partial class Launcher : MonoBehaviour
         BuildMenuChrome();
         MenuScenery.Create();
         MenuAudio.Create();
+        if (!inviteUsed && Browser.IsBrowser)
+            NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
         // Back from a match (or a join that failed): reveal the menu under the loading screen
         LoadingScreen.Hide(0.15f);
@@ -300,7 +302,7 @@ public partial class Launcher : MonoBehaviour
         if (typedTitle.Length > 0) properties["title"] = typedTitle;
         // A created room waits in a lobby until everyone is ready or the host starts it (Manager.Lobby.cs).
         // Quick play and practice start by themselves.
-        properties["lobby"] = 1;
+        properties["lobby"] = LobbyRules.FriendsLobby;
         StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
         starting = false;
         if (!result.Ok)

@@ -479,7 +479,7 @@ public partial class Launcher
             ["title"] = title,
             ["coopdifficulty"] = (int)difficulty,
             ["coopendless"] = endless ? 1 : 0,
-            ["lobby"] = solo ? 0 : 1,
+            ["lobby"] = solo ? 0 : LobbyRules.FriendsLobby,
         };
         // Named by its number if it's on the menu's map list, otherwise by name (NetworkSession.MapName)
         if (map < 0) properties["mapname"] = mapName;

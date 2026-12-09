@@ -152,7 +152,7 @@ public partial class Manager
         // A listed map is named by its number (NetworkSession.MapName)
         properties.Remove("mapname");
         // Everyone is already here: the next map starts as soon as enough are in, without the lobby
-        properties["lobby"] = 0;
+        properties["lobby"] = LobbyRules.AfterVote(NetworkSession.LobbyFlags(Runner));
         NetworkSession.UpdateMatchProperties(Runner, properties);
 
         StartCoroutine(LoadMapAfter(maps[map].scene, 0.6f));

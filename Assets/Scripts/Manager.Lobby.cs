@@ -119,6 +119,7 @@ public partial class Manager
     private RectTransform lobbyPanel;
     private Text lobbyTitle, lobbyCode, lobbyCount, lobbyBots, lobbyCountdown, lobbyStatus, lobbyKey, lobbyHint, lobbyHostHint;
     private RectTransform lobbyCodeChip, lobbyKeyChip, lobbyProgress, lobbyProgressFill;
+    private Text lobbyInviteHint;
     // The ready bar eases to its new length and the ready count and countdown pop when they change
     private float lobbyFillShown, lobbyFillTarget;
     private float lobbyCountPoppedAt = -10f, lobbyCountdownPoppedAt = -10f;
@@ -160,7 +161,7 @@ public partial class Manager
         lobbyTitle = UITheme.NewText("Title", lobbyPanel, 24, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(lobbyTitle, UITheme.FontRole.Display);
         LobbyPlace(lobbyTitle.rectTransform, 14f, 34f, LobbyPadding, LobbyPadding);
-        lobbyTitle.text = "MATCH LOBBY";
+        lobbyTitle.text = "ASSEMBLE YOUR SQUAD";
         UITheme.AddShadow(lobbyTitle);
 
         Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Backdrop, UITheme.ControlRadius);
@@ -198,6 +199,7 @@ public partial class Manager
         UITheme.SetFont(lobbyHint, UITheme.FontRole.Body);
         UITheme.SetFont(lobbyHostHint, UITheme.FontRole.Body);
 
+        lobbyInviteHint = UITheme.NewText("Invite Hint", lobbyPanel, 14, UITheme.AccentText, TextAnchor.MiddleLeft);
         RefreshLobbyPanel();
     }
 
@@ -239,7 +241,8 @@ public partial class Manager
             bool isHost = p.actor == hostActor;
             row.plate.color = isMe ? LobbyMyRowColor : LobbyRowColor;
             row.stripe.gameObject.SetActive(isMe);
-            row.name.text = string.IsNullOrEmpty(p.profile.username) ? "PLAYER" : p.profile.username;
+            row.name.text = (string.IsNullOrEmpty(p.profile.username) ? "PLAYER" : p.profile.username) + $"  ·  LV {p.profile.level}";
+            row.name.supportRichText = false;
             row.name.color = isMe ? UITheme.AccentText : UITheme.TextColor;
             row.host.gameObject.SetActive(isHost);
             // The name stops short of the HOST tag and the pill
@@ -329,6 +332,13 @@ public partial class Manager
             y += 24f;
         }
 
+        lobbyInviteHint.gameObject.SetActive(code != null);
+        if (code != null)
+        {
+            LobbyPlace(lobbyInviteHint.rectTransform, y + 2f, 20f, LobbyPadding, LobbyPadding);
+            lobbyInviteHint.text = "PAUSE MENU  /  INVITE PLAYERS + QR";
+            y += 24f;
+        }
         lobbyPanel.sizeDelta = new Vector2(LobbyWidth, y + LobbyPadding - 6f);
     }
 

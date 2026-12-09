@@ -95,7 +95,7 @@ public static class Browser
     public static string InviteLink(string code)
     {
         string page = IsBrowser && !string.IsNullOrEmpty(Application.absoluteURL) ? Application.absoluteURL : PublishedUrl;
-        return RoomCodes.InviteLink(page, code);
+        return RoomCodes.InviteLink(page, code, NetworkSession.RoomRegion);
     }
 
     // The kind of pointer the player used last: a mouse or trackpad, or a finger or pen

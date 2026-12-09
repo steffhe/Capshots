@@ -36,6 +36,15 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (region == null && !string.IsNullOrEmpty(r)) region = r;
     }
 
+    // An invitation selects the host's region before the initial discovery connection.
+    // Never switch an already-connected runner or interfere with a rejoin.
+    public static void PreferInviteRegion(string value)
+    {
+        string target = RoomCodes.NormalizeRegion(value);
+        if (target != null && Runner == null) region = target;
+    }
+
+    public static string RoomRegion => InSession ? Runner.SessionInfo.Region : null;
     public static NetworkRunner Runner => instance != null ? instance.runner : null;
     public static bool InSession => Runner != null && Runner.IsRunning && Runner.SessionInfo.IsValid;
 
@@ -192,7 +201,7 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
                 MaxPlayers = s.MaxPlayers,
                 Open = s.IsOpen && s.IsVisible,
                 BrowserHost = properties != null && properties.TryGetValue(BrowserHostProperty, out SessionProperty web) && (int)web != 0,
-                Lobby = properties != null && properties.TryGetValue("lobby", out SessionProperty lobby) && (int)lobby != 0,
+                Lobby = properties != null && properties.TryGetValue("lobby", out SessionProperty lobby) && LobbyRules.NeedsReadyUp((int)lobby),
             });
         }
         return rooms;
@@ -268,12 +277,36 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         else r.SessionInfo.UpdateCustomProperties(properties);
     }
 
-    // Whether the room shows in the room list and lets people in. Nothing to do in practice.
+    public static int LobbyFlags(NetworkRunner r)
+    {
+        var properties = MatchProperties(r);
+        return properties != null && properties.TryGetValue("lobby", out SessionProperty flags) ? (int)flags : 0;
+    }
+
+    // Discovery and admission are separate: an unlisted room is still open to its code/link.
     public static void SetOpen(NetworkRunner r, bool open)
     {
-        if (r == null || r.IsSinglePlayer || !r.SessionInfo.IsValid) return;
+        if (r == null || r.IsSinglePlayer || !r.IsServer || !r.SessionInfo.IsValid) return;
         r.SessionInfo.IsOpen = open;
-        r.SessionInfo.IsVisible = open;
+        r.SessionInfo.IsVisible = open && !LobbyRules.IsUnlisted(LobbyFlags(r));
+    }
+
+    // Host-only, while the ready-up lobby is active. The policy travels in room metadata so
+    // voting and host migration can restore visibility without local-only state.
+    public static bool SetLobbyUnlisted(bool unlisted)
+    {
+        NetworkRunner r = Runner;
+        Manager manager = Manager.Instance;
+        if (r == null || r.IsSinglePlayer || !r.IsServer || !r.SessionInfo.IsValid ||
+            manager == null || !manager.IsHost || !manager.InLobby) return false;
+        var current = MatchProperties(r);
+        if (current == null) return false;
+        var properties = new Dictionary<string, SessionProperty>();
+        foreach (var entry in current) properties[entry.Key] = entry.Value;
+        properties["lobby"] = LobbyRules.WithUnlisted(LobbyFlags(r), unlisted);
+        UpdateMatchProperties(r, properties);
+        r.SessionInfo.IsVisible = r.SessionInfo.IsOpen && !unlisted;
+        return true;
     }
 
     // rejoinLobby: after a failed start in the menu, join the lobby again so the room list fills in
@@ -300,6 +333,8 @@ public class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             // A match created without a name gets a room code as its name
             SessionNameGenerator = NewRoomCode,
         };
+        if (mode == GameMode.Host && properties != null && properties.TryGetValue("lobby", out SessionProperty flags))
+            args.IsVisible = !LobbyRules.IsUnlisted((int)flags);
         if (maxPlayers > 0) args.PlayerCount = maxPlayers;
         // Single-player mode makes no connection, so it needs no app settings or session name
         if (mode == GameMode.Single) args.CustomPhotonAppSettings = null;

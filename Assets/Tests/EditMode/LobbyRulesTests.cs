@@ -29,4 +29,17 @@ public class LobbyRulesTests
         Assert.AreEqual("EVERYONE'S READY", LobbyRules.Status(2, 2, true));
         Assert.AreEqual("THE HOST STARTED THE MATCH", LobbyRules.Status(2, 1, true));
     }
+
+    [Test]
+    public void DiscoveryPolicySurvivesMapVoteWithoutRequiringReadyUp()
+    {
+        int flags = LobbyRules.FriendsLobby;
+        Assert.IsTrue(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        flags = LobbyRules.AfterVote(flags);
+        Assert.IsFalse(LobbyRules.NeedsReadyUp(flags));
+        Assert.IsTrue(LobbyRules.IsUnlisted(flags));
+        Assert.AreEqual(LobbyRules.ReadyUp, LobbyRules.WithUnlisted(LobbyRules.FriendsLobby, false));
+        Assert.AreEqual(0, LobbyRules.AfterVote(LobbyRules.ReadyUp));
+    }
 }

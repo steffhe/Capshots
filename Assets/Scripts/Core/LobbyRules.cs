@@ -3,6 +3,16 @@
 // rules are here so the EditMode tests can check them.
 public static class LobbyRules
 {
+    // Keep the existing ready-up bit (1); add a persistent discovery policy without
+    // consuming another Photon custom property (Outbreak already uses all ten).
+    public const int ReadyUp = 1;
+    public const int Unlisted = 2;
+    public const int FriendsLobby = ReadyUp | Unlisted;
+    public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;
+    public static bool IsUnlisted(int flags) => (flags & Unlisted) != 0;
+    public static int AfterVote(int flags) => flags & ~ReadyUp;
+    public static int WithUnlisted(int flags, bool unlisted) => unlisted ? flags | Unlisted : flags & ~Unlisted;
+
     // Whether the countdown to the match may run: the host started it, or there's someone in the
     // room and all of them are ready
     public static bool CanStart(int people, int ready, bool forced)
