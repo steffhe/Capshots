@@ -101,11 +101,14 @@ public sealed class GamePrewarmer : MonoBehaviour
         {
             // Use the actual standing and crouching dimensions; cache keys include the face size
             // and combined mesh transforms. Never instantiate the networked player prefab itself.
-            IEnumerator standing = WarmPose(prefab.standingCollider, prefab.standingColliderHead);
+            IEnumerator standing = WarmPose(prefab.standingCollider, prefab.standingColliderHead, true);
             while (Advance(standing)) yield return null;
             IEnumerator crouching = WarmPose(prefab.crouchingCollider, prefab.crouchingColliderHead);
             while (Advance(crouching)) yield return null;
         }
+        Stage("WORLD EFFECTS");
+        IEnumerator effects = WarmWorldEffects();
+        while (Advance(effects)) yield return null;
         Stage("MAP SCENERY");
         // The menu uses the standard lunar surface; Containment's large opening is a
         // second deterministic mesh. In built players both normally load baked assets.
@@ -160,7 +163,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         return go;
     }
 
-    private IEnumerator WarmPose(GameObject bodySource, GameObject headSource)
+    private IEnumerator WarmPose(GameObject bodySource, GameObject headSource, bool allFaces = false)
     {
         if (bodySource == null || headSource == null) yield break;
         GameObject root = new GameObject("Warmup visual");
@@ -174,7 +177,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         if (drone != null)
         {
             CollectSamples(root);
-            for (int face = 0; face < Faces.BotFaceCount; face++)
+            for (int face = 0; face < (allFaces ? Faces.Count : Faces.BotFaceCount); face++)
             {
                 int id = face;
                 Step(() => drone.SetFace(id));
@@ -183,7 +186,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         }
         // Keep the default/bot hats and current cosmetic ready without building every rare
         // cosmetic on low-memory devices. All shared meshes remain in their existing caches.
-        var hats = new HashSet<int> { GameSettings.Hat };
+        var hats = new HashSet<int> { GameSettings.Hat, Hats.GoldenCap };
         for (int hat = 0; hat < Hats.BotHatCount; hat++) hats.Add(hat);
         foreach (int hat in hats)
         {
@@ -201,6 +204,88 @@ public sealed class GamePrewarmer : MonoBehaviour
         Destroy(root);
     }
 
+    // These are actual visual builders, not a dummy mesh with the same shader. A private
+    // render target exercises line/trail/sprite layouts as well as lit and transparent meshes.
+    private IEnumerator WarmWorldEffects()
+    {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+        var go = new GameObject("Effect warmup camera");
+        go.transform.SetParent(transform, false);
+        Vector3 origin = new Vector3(0f, 10000f, 0f);
+        go.transform.SetPositionAndRotation(origin + new Vector3(0f, 4f, -7f), Quaternion.Euler(23f, 0f, 0f));
+        Camera camera = go.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.cullingMask = 1 << 31;
+        camera.orthographic = true;
+        camera.orthographicSize = 4f;
+        camera.nearClipPlane = .1f;
+        camera.farClipPlane = 30f;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = Color.black;
+        camera.allowMSAA = false;
+        RenderTexture target = null;
+        GameObject sample = null;
+        try
+        {
+            target = RenderTexture.GetTemporary(128,128,24);
+            camera.targetTexture = target;
+            camera.enabled = true;
+            for (int kind = 0; kind < 5; kind++)
+            {
+                Step(() =>
+                {
+                    switch (kind)
+                    {
+                        case 0:
+                            sample = CapPickup.Create(1,origin,-1,Hats.Cap,Color.cyan,15f,false,origin,stationary:true).gameObject;
+                            break;
+                        case 1:
+                            sample = CapPickup.Create(-100,origin,-1,Hats.GoldenCap,Color.yellow,float.PositiveInfinity,false,origin,stationary:true).gameObject;
+                            break;
+                        case 2:
+                            sample = HeistBaseView.Create(transform,origin,Color.cyan).gameObject;
+                            break;
+                        case 3:
+                            var grenade = PlasmaGrenade.CreateReplay(origin + Vector3.up,Color.cyan);
+                            sample = grenade.gameObject;
+                            grenade.SampleReplay(origin + Vector3.up, Vector3.forward * 10f, 2f, .025f, -1f, 1f);
+                            break;
+                        default:
+                            sample = new GameObject("Ribbon warmup");
+                            sample.transform.position = origin + Vector3.up;
+                            TrailRenderer trail = HoverVisuals.CapFlightTrail(sample.transform,Color.cyan);
+                            trail.emitting = false;
+                            for (int i = 0; i < 8; i++) trail.AddPosition(sample.transform.position + new Vector3(i * .25f - 1f, Mathf.Sin(i*.5f)*.2f,0f));
+                            var line = sample.AddComponent<LineRenderer>();
+                            line.sharedMaterial = HoverVisuals.RibbonMaterial();
+                            line.positionCount = 2;
+                            line.SetPosition(0,origin + Vector3.up*1.5f + Vector3.left);
+                            line.SetPosition(1,origin + Vector3.up*1.5f + Vector3.right);
+                            line.startWidth = line.endWidth = .08f;
+                            break;
+                    }
+                    if (sample == null) return;
+                    sample.transform.SetParent(transform,true);
+                    foreach (Transform child in sample.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 31;
+                    foreach (MonoBehaviour behavior in sample.GetComponentsInChildren<MonoBehaviour>(true)) behavior.enabled = false;
+                    foreach (Light light in sample.GetComponentsInChildren<Light>(true)) light.enabled = false;
+                    CollectSamples(sample);
+                });
+                yield return null;
+                if (sample != null) { sample.SetActive(false); Destroy(sample); sample = null; }
+                yield return null;
+            }
+        }
+        finally
+        {
+            if (sample != null) { sample.SetActive(false); Destroy(sample); }
+            camera.enabled = false;
+            camera.targetTexture = null;
+            if (target != null) RenderTexture.ReleaseTemporary(target);
+            Destroy(go);
+        }
+    }
+
     private void CollectSamples(GameObject root)
     {
         foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>(true))
@@ -216,8 +301,8 @@ public sealed class GamePrewarmer : MonoBehaviour
         if (mesh == null || material == null) return;
         // Bound the sample set; one representative mesh per material is sufficient for the
         // common vertex layout. Additional map-specific variants still need capture.
-        foreach (var sample in samples) if (sample.material == material) return;
-        if (samples.Count < 40) samples.Add((mesh, material));
+        foreach (var sample in samples) if (sample.material == material && sample.mesh == mesh) return;
+        if (samples.Count < 64) samples.Add((mesh, material));
     }
 
     private IEnumerator RenderSamples()
@@ -228,6 +313,8 @@ public sealed class GamePrewarmer : MonoBehaviour
             AddSample(box, GunParts.MaterialOf(finish));
         AddSample(box, Resources.Load<Material>("ProtectionGhost"));
         AddSample(box, Resources.Load<Material>("MapGlow"));
+        AddSample(box, HoverVisuals.RibbonMaterial());
+        AddSample(box, HoverVisuals.PoolMaterial());
         AddSample(CapshotBurst.StarMesh(), DroneBody.GlowMaterial);
         if (samples.Count == 0) yield break;
 
