@@ -4,7 +4,7 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Objective clips are compact pose-only snapshots of the actual scoring event, not staged kills.
+// Objective clips capture the actual scoring event and bounded nearby combat context.
 // A bounded host-side candidate pool selects a separate, exceptional Play of the Game.
 public partial class Manager
 {
@@ -17,6 +17,7 @@ public partial class Manager
         public int Actor, Team, Hat, Face, Tick, StartSample;
         public Vector3 Target;
         public Vector4[] Frames;
+        public KillReplayClip Context;
     }
     private readonly Dictionary<int, ObjectiveClip> playerHighlights = new Dictionary<int, ObjectiveClip>();
     private readonly ObjectiveClip[] teamHighlights = new ObjectiveClip[2];
@@ -28,7 +29,7 @@ public partial class Manager
     }
     private readonly List<HighlightCandidate> highlightCandidates = new List<HighlightCandidate>();
     private const int MaxHighlightCandidates = 8;
-    private KillReplayClip localBestPlay;
+    private KillReplayClip localBestPlay, finalObjectiveContext, bestObjectiveContext;
     private int lastScoringSnatchActor = -1;
     private bool objectiveReplayActive;
 
@@ -62,6 +63,7 @@ public partial class Manager
         foreach (Player p in Player.All)
             if (p != null && p.Object != null && p.Object.IsValid) p.ReplayHistory.Clear();
         localBestPlay = lastKillReplay = null;
+        finalObjectiveContext = bestObjectiveContext = null;
         BestPlaySeconds = 0f;
         BestObjectiveKind = 0;
         FinalBestPlayReason = 0;
@@ -141,6 +143,31 @@ public partial class Manager
             var pose = i == count - 1 ? actor.ReplayPose : actor.ReplayHistory.At(sampleTick, actor.ReplayPose);
             clip.Frames[i] = new Vector4(pose.Position.x, pose.Position.y, pose.Position.z, pose.Yaw);
         }
+        // Capture the scorer as a real replay actor, plus other drones near the scoring path or point.
+        // Only selected contexts are transmitted; the small networked camera track remains a fallback.
+        var context = new KillReplayClip
+        {
+            Extended = count == KillReplayClip.HighlightFrameCount,
+            EventTick = tick,
+            Killer = clip.Actor, Victim = -1,
+            Shots = System.Array.Empty<Vector4>()
+        };
+        context.Frames = new Vector3[context.BaseLength];
+        context.Frames[context.BaseLength - 2] = new Vector3(clip.StartSample * KillReplayClip.SampleTicks, 0f, 0f);
+        for (int i = 0; i < count; i++)
+        {
+            Vector4 pose = clip.Frames[i];
+            context.Frames[i * 3] = context.Frames[i * 3 + 1] = new Vector3(pose.x, pose.y, pose.z);
+        }
+        replayExtras.Clear();
+        if (actor != null)
+        {
+            context.AddExtra(actor.ActorId, actor.ReplayHistory, actor.ReplayPose, tick, -1, false, Vector3.zero,
+                kind == HighlightKind.GoldenHold || IsGoldenCarrier(actor.ActorId));
+            replayExtras.Add(actor.ActorId);
+        }
+        AddNearbyReplayExtras(context, tick, target);
+        if (context.ExtraCount > 0) clip.Context = context;
         if (team >= 0 && team <= 1) teamHighlights[team] = clip;
         if (clip.Actor >= 0) playerHighlights[clip.Actor] = clip;
         if (score > 0 && clip.Actor >= 0)
@@ -190,6 +217,7 @@ public partial class Manager
             int cut = objective.Frames.Length - HighlightFrames;
             FinalHighlightStart = Mathf.Max(0, objective.StartSample - cut);
             for (int i = 0; i < HighlightFrames; i++) FinalHighlightFrames.Set(i, objective.Frames[i + cut]);
+            if (objective.Context != null) PublishObjectiveContext(objective.Context.Shortened(), false);
         }
 
         foreach (var candidate in highlightCandidates)
@@ -217,11 +245,31 @@ public partial class Manager
                 BestObjectiveTarget = best.Target;
                 BestObjectiveStart = best.StartSample;
                 for (int i = 0; i < best.Frames.Length; i++) BestObjectiveFrames.Set(i, best.Frames[i]);
+                if (best.Context != null) PublishObjectiveContext(best.Context, true);
                 BestPlaySeconds = Mathf.Max(3f, (best.Frames.Length - 1 - best.StartSample)
                     * KillReplayClip.SampleTicks / 40f + 1f);
             }
             break;
         }
+    }
+
+    private void PublishObjectiveContext(KillReplayClip context, bool best)
+    {
+        if (best) bestObjectiveContext = context;
+        else finalObjectiveContext = context;
+        RPC_ObjectiveReplayContext(best, context.Extended, context.Frames);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.ReliableLargeData, TickAligned = false)]
+    private void RPC_ObjectiveReplayContext(NetworkBool best, NetworkBool extended, Vector3[] frames)
+    {
+        int length = extended ? KillReplayClip.HighlightDataLength : KillReplayClip.DataLength;
+        int max = extended ? KillReplayClip.HighlightMaxFrameData : KillReplayClip.MaxFrameData;
+        if (frames == null || frames.Length < length || frames.Length > max || (frames.Length - length) % 3 != 0) return;
+        var context = new KillReplayClip { Extended = extended, Frames = frames, Shots = System.Array.Empty<Vector4>() };
+        if (context.ExtraCount == 0 || context.TriggerEnd < length) return;
+        if (best) bestObjectiveContext = context;
+        else finalObjectiveContext = context;
     }
 
     private string ObjectiveHighlightTitle(HighlightKind kind)
@@ -269,7 +317,10 @@ public partial class Manager
         camera.fieldOfView = kind == HighlightKind.DominationHold ? 72f : kind == HighlightKind.GoldenHold ? 60f : 66f;
         GameObject root = new GameObject("Objective highlight");
         root.transform.SetParent(transform, false);
-        Transform drone = actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
+        KillReplayClip context = best ? bestObjectiveContext : finalObjectiveContext;
+        KillReplayView contextView = context != null && context.Samples == count
+            ? KillReplayView.CreateContext(root.transform, camera, context, playerPrefab) : null;
+        Transform drone = contextView == null && actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
             team >= 0 && team <= 1 ? TeamColors[team] : PlayerCap.ColorFor(actor), team >= 0,
             kind == HighlightKind.GoldenHold ? Hats.GoldenCap : hat, face, out _, out _) : null;
         Transform cap = null;
@@ -299,6 +350,8 @@ public partial class Manager
                 Vector3 at = Vector3.Lerp(new Vector3(a.x,a.y,a.z), new Vector3(b.x,b.y,b.z), blend);
                 float yaw = Mathf.LerpAngle(a.w,b.w,blend);
                 if (drone != null) drone.SetPositionAndRotation(at, Quaternion.Euler(0f,yaw,0f));
+                if (contextView != null) contextView.DrawContext(frame * KillReplayClip.SampleTicks,
+                    frame * KillReplayClip.SampleTicks / 40f + Mathf.Max(0f, elapsed - (best ? BestPlaySeconds - 1f : duration * 0.78f)));
                 if (cap != null)
                 {
                     cap.position = kind == HighlightKind.HeistCapture && playFraction < 1f ? at + Vector3.up * 1.8f : target + Vector3.up * 0.25f;
@@ -306,7 +359,7 @@ public partial class Manager
                 }
                 cameraYaw = Mathf.LerpAngle(cameraYaw, yaw, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
                 float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.60f, 1f, progress));
-                Vector3 focus = (drone != null ? at : target) + Vector3.up * 0.9f;
+                Vector3 focus = (actor >= 0 ? at : target) + Vector3.up * 0.9f;
                 Vector3 framing;
                 switch (kind)
                 {
@@ -343,6 +396,7 @@ public partial class Manager
         }
         finally
         {
+            if (contextView != null) contextView.Close();
             if (root != null) Destroy(root);
             if (overlay != null) Destroy(overlay.gameObject);
             if (camera != null)
