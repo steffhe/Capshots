@@ -146,7 +146,10 @@ public partial class Launcher
         if (rejoinButton != null) rejoinButton.gameObject.SetActive(false);
         PrepareProfile();
         LoadingScreen.Show((automatic ? "RECONNECTING TO OUTBREAK " : "REJOINING ") + code);
-        Fusion.StartGameResult result = await NetworkSession.JoinByCode(code);
+        Fusion.StartGameResult result;
+        try { result = await NetworkSession.JoinByCode(code); }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("RECONNECT FAILED"); return; }
         starting = false;
         if (!result.Ok)
         {
