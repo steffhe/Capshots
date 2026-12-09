@@ -606,12 +606,12 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Scene = SceneManager.CreateScene("Replay Ragdoll " + ++nextDeathScene, new CreateSceneParameters(LocalPhysicsMode.Physics3D));
         replayPhysicsScenes.Add(extra.Scene);
         CopyNearbySurfaces(position, extra.Scene, 9f);
-        GameObject dead = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
-        SceneManager.MoveGameObjectToScene(dead, extra.Scene);
-        extra.Ragdoll = dead.GetComponent<DeadPlayer>();
-        extra.Ragdoll.Dress(extra.CapColor, extra.Teams);
+        int hat = HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.WornHat != null ? extra.WornHat.Hat : extra.Hat;
+        extra.Ragdoll = DeadPlayer.AcquireReplay(gameObject.scene, extra.Scene, position, Quaternion.Euler(0f,yaw,0f),
+            extra.CapColor,extra.Teams,hat,headshot);
+        if (extra.Ragdoll == null) { ReleaseExtraDeath(extra); return; }
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
-            push.magnitude, headshot, extra.CapColor, HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.WornHat != null ? extra.WornHat.Hat : extra.Hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
+            push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
         extra.Ragdoll.ShowInReplay();
         if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
     }
@@ -638,6 +638,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private void ReleaseExtraDeath(ExtraDrone extra)
     {
         if (!extra.Scene.IsValid() || !extra.Scene.isLoaded) return;
+        if (extra.Ragdoll != null) extra.Ragdoll.ReleaseReplay();
         foreach (GameObject root in extra.Scene.GetRootGameObjects()) root.SetActive(false);
         replayPhysicsScenes.Remove(extra.Scene);
         SceneManager.UnloadSceneAsync(extra.Scene);
@@ -1780,14 +1781,14 @@ internal sealed class KillReplayView : MonoBehaviour
         deathPhysics = deathScene.GetPhysicsScene();
         CopyNearbySurfaces(position, deathScene, 12f);
 
-        GameObject body = Instantiate(prefab, position, Quaternion.Euler(0f, yaw, 0f));
-        SceneManager.MoveGameObjectToScene(body, deathScene);
-        ragdoll = body.GetComponent<DeadPlayer>();
         Vector3 impulse = clip.DeathImpulse;
         Color capColor = PlayerCap.ColorFor(clip.Victim);
-        ragdoll.Dress(capColor, teamMode);
+        int hat = clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat;
+        ragdoll = DeadPlayer.AcquireReplay(gameObject.scene,deathScene,position,Quaternion.Euler(0f,yaw,0f),
+            capColor,teamMode,hat,clip.Headshot);
+        if (ragdoll == null) { ReleaseDeathScene(); return; }
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
-            clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, WorldRoot);
+            clip.Headshot, capColor, hat, clip.LaunchSeed, WorldRoot);
         if (clip.CapDrops)
         {
             replayCap = FindDroppedPickup(clip.Victim, clip.Ticks, clip.CapLanding);
@@ -1871,6 +1872,7 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         foreach (ExtraDrone extra in extras) ReleaseExtraDeath(extra);
         if (!deathScene.IsValid() || !deathScene.isLoaded) return;
+        if (ragdoll != null) { ragdoll.ReleaseReplay(); ragdoll = null; }
         foreach (GameObject root in deathScene.GetRootGameObjects()) root.SetActive(false);
         replayPhysicsScenes.Remove(deathScene);
         SceneManager.UnloadSceneAsync(deathScene);
