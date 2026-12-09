@@ -189,7 +189,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         Manager.ResetLobbyRemoved();
         Manager.ResetActorMutes();
         // Only one runner at a time. Shutting down also destroys its GameObject.
-        if (runner != null) runner.Shutdown();
+        NetworkRunner previous = runner;
+        runner = null; // Ignore shutdown callbacks from a runner we intentionally replace.
+        if (previous != null) previous.Shutdown();
 
         GameObject go = new GameObject("Network Runner");
         DontDestroyOnLoad(go);
@@ -222,7 +224,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             if (session.runner == lobbyRunner) session.lobbyJoining = false;
         }
-        if (session.runner != lobbyRunner) return;
+        if (session.runner != lobbyRunner && (session.runner != null || result.Ok)) return;
         if (result.Ok && lobbyRunner.LobbyInfo.IsValid) RememberRegion(lobbyRunner.LobbyInfo.Region);
         if (!result.Ok)
         {
