@@ -303,7 +303,7 @@ public partial class Manager
     private void Vote(int option)
     {
         if (!VoteIsOpen || closingResults) return;
-        if (option == myVote) return;
+        // A repeated selection is a safe retry after packet loss or a host change.
         myVote = option;
         RPC_Vote((byte)option);
         RefreshVotes();
