@@ -315,7 +315,7 @@ public partial class Manager
         Rect view = ((RectTransform)resultsRoot.parent).rect;
         bool compact = resultVotePage != null && view.width < view.height * 1.15f;
         float width = compact ? 960f : 1440f;
-        float height = compact ? 1144f : 864f;
+        float height = compact ? 1160f : 864f;
         if (resultVotePage != null && compactResultLayout != compact)
         {
             compactResultLayout = compact;
@@ -329,11 +329,17 @@ public partial class Manager
             MovePanel("Rewards",compact ? 0f : 816f,compact ? 970f : 670f,compact ? width : 624f,114f);
             MovePanel("Next Match",0f,compact ? 1096f : 800f,width,64f);
             // Keep the footer fully inside its frame, including the host confirmation.
-            if (compact) height = 1160f;
-            resultsRoot.sizeDelta = new Vector2(width,height);
             RectTransform footer = resultsRoot.Find("Next Match") as RectTransform;
             if (footer != null)
             {
+                if (footer.Find("Countdown") is RectTransform label)
+                {
+                    UITheme.Row(label,4f,42f,0f,compact?.36f:.49f);
+                    label.offsetMin += new Vector2(20f,0f);
+                    label.offsetMax -= new Vector2(20f,0f);
+                }
+                if (footer.Find("Countdown Track") is RectTransform track)
+                    UITheme.Row(track,50f,6f,.018f,compact?.36f:.49f);
                 MoveAction(footer.Find("END LOBBY"),width-260f);
                 MoveAction(footer.Find("LEAVE MATCH"),width-260f);
                 Transform confirm = footer.Find("Confirm End Lobby");
@@ -358,7 +364,6 @@ public partial class Manager
                 resultBoardDown.gameObject.SetActive(overflow>0f);
             }
         }
-        height = compact ? 1160f : 864f;
         float scale = Mathf.Max(0.01f, Mathf.Min((view.width - 32f) / (width+32f), (view.height - 32f) / (height+32f)));
         if (resultsRoot.localScale.x != scale) resultsRoot.localScale = Vector3.one * scale;
 
