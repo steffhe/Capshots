@@ -146,7 +146,7 @@ public class MenuScenery : MonoBehaviour
         var model=scenery.model;
         if(model!=null)
         {
-            scenery.resumeModelValid=model.gameObject.activeInHierarchy;
+            scenery.resumeModelValid=model.gameObject.activeSelf && Vector3.Distance(model.position,scenery.modelPosition)<4f;
             scenery.resumeModelPosition=model.position;scenery.resumeModelRotation=model.rotation;
             model.SetParent(scenery.borrowedParent,false);
             model.SetSiblingIndex(scenery.borrowedSibling);
