@@ -1260,8 +1260,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         foreach (Transform child in root) SetLayer(child);
     }
 
+    private bool stageReleased;
+
     internal void ReleaseStage()
     {
+        if (stageReleased) return;
+        stageReleased = true;
         if(engineAudio!=null)engineAudio.Stop();
         foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,
