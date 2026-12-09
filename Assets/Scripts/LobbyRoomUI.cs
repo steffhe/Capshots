@@ -585,7 +585,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if(room==null || displayed==null) {Refresh();return;}
         var state=room.State;
-        bool structural=state.members.Length!=displayed.members.Length||state.countdown!=displayed.countdown||
+        bool structural=state.members.Length!=displayed.members.Length||state.countdown!=displayed.countdown||state.countdownSerial!=displayed.countdownSerial||
             state.deploying!=displayed.deploying||state.unlisted!=displayed.unlisted||state.settingsRevision!=displayed.settingsRevision||
             state.settingsPending!=displayed.settingsPending||state.settingsNotice!=displayed.settingsNotice||
             LastId(state.social)!=LastId(displayed.social)||LastId(state.chat)!=LastId(displayed.chat)||
