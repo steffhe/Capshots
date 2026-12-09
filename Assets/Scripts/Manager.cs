@@ -250,7 +250,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         // Outbreak's last stand: your body stays down while the infected crowd round it
         if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
-        bool showMap = objectiveReplayActive || (!alive && !DeathCam.Active);
+        bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active);
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
         // the map underneath (the camera only; its audio listener keeps running)
