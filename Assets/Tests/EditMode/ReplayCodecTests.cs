@@ -101,7 +101,20 @@ public class ReplayCodecTests
             Vector3.right, Vector3.right, new Vector3(-100, -1, 1), new Vector3(200, stillPresent, stationary), new Vector3(-1, -1, -1),
             Vector3.forward, Vector3.zero, new Vector3(13, 8, 1), new Vector3(10, 200, collected), new Vector3(15, 8, -1)
         });
+        int grenadeFx = Constant("FxGrenade"), blastFx = Constant("FxBlast"), baseFx = Constant("FxHeistBase");
+        Set(longClip, "Effects", new Vector3[] {
+            new Vector3(grenadeFx, 120, 7), Vector3.one, new Vector3(1, 1, 0),
+            new Vector3(baseFx, 200, 0), Vector3.zero, Vector3.one,
+            new Vector3(grenadeFx, 236, 7), Vector3.right, new Vector3(2, 1, 0),
+            new Vector3(blastFx, 320, 7), Vector3.forward, new Vector3(2, 0, 0)
+        });
         object shortClip = Call(longClip, "Shortened");
+        var fxData = Field<Vector3[]>(shortClip, "Effects");
+        Assert.AreEqual(9, fxData.Length);
+        Assert.AreEqual(new Vector3(baseFx, -40, 0), fxData[0]);
+        Assert.AreEqual(new Vector3(grenadeFx, -4, 7), fxData[3]);
+        Assert.AreEqual(new Vector3(blastFx, 80, 7), fxData[6]);
+        Assert.AreEqual(true, Static("ValidFxData", fxData, false));
         var pickupData = Field<Vector3[]>(shortClip, "Pickups");
         Assert.AreEqual(10, pickupData.Length);
         Assert.AreEqual(new Vector3(-140, 60, collected), pickupData[3]);
