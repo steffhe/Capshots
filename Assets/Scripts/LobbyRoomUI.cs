@@ -589,7 +589,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(inviteButton.GetComponent<RectTransform>(), inviteX + inviteW + 8, inviteY + 24, inviteW, touchHeight);
             Box(shareButton.GetComponent<RectTransform>(), inviteX + 2 * (inviteW + 8), inviteY + 24, inviteW, touchHeight);
             float footerY = matchY + matchHeight + 10;
-            Box(footer, 0, footerY, left, h - footerY - 8);
+            Box(footer, 0, footerY, left, LobbyPresentationRules.FooterHeight(h, compact));
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
             Box(rosterHeadingText.rectTransform, 16, 8, right - 32, 44);
