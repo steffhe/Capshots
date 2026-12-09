@@ -95,9 +95,42 @@ public class WarpFlash : MonoBehaviour
         KillSpark.SpawnSmall(feet + Vector3.up * 0.8f, Vector3.up, color, sparks);
     }
 
+    internal static WarpFlash SpawnReplay(Vector3 feet, Color color)
+    {
+        WarpFlash warp = Create();
+        warp.transform.position = feet;
+        warp.color = color;
+        warp.arriving = true;
+        warp.pillar.SetColor(new Color(color.r, color.g, color.b, .8f), 2.5f);
+        warp.gameObject.SetActive(true);
+        warp.pillar.SetRise(0f);
+        warp.pillar.enabled = false;
+        warp.enabled = false;
+        return warp;
+    }
+
+    internal bool SampleReplay(float elapsed)
+    {
+        age = Mathf.Max(0f, elapsed);
+        SampleVisual();
+        if (pillar != null) pillar.Sample(age);
+        return age >= Duration;
+    }
+
     private void Update()
     {
         age += Time.deltaTime;
+        SampleVisual();
+        if (age >= Duration)
+        {
+            gameObject.SetActive(false);
+            if (idle.Count < MaxIdle) idle.Push(this);
+            else Destroy(gameObject);
+        }
+    }
+
+    private void SampleVisual()
+    {
         float t = Mathf.Clamp01(age / Duration);
         if (pillar != null)
         {
@@ -109,12 +142,7 @@ public class WarpFlash : MonoBehaviour
         }
         UpdateScanRings(t);
         if (flash != null) flash.intensity = 3f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t / 0.5f));
-        if (t >= 1f)
-        {
-            gameObject.SetActive(false);
-            if (idle.Count < MaxIdle) idle.Push(this);
-            else Destroy(gameObject);
-        }
+
     }
 
     private void UpdateScanRings(float t)
