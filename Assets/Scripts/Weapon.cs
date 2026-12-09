@@ -967,6 +967,7 @@ public class Weapon : NetworkBehaviour
         snatchHits.Clear();
         if (best == null)
         {
+            manager.RecordReplayFx(KillReplayClip.FxGrab, player.ActorId, eye, new Vector3((int)DroneHands.GrabKind.Miss, -1, 0), Runner.Tick.Raw);
             RPC_Grab((byte)DroneHands.GrabKind.Miss, -1, 0, eye);
             return;
         }
@@ -977,6 +978,8 @@ public class Weapon : NetworkBehaviour
         bool behind = SnatchRules.FromBehind(transform.position, bestPose.Position, bestPose.Yaw);
         int victim = best.ActorId;
         Vector3 contact = bestPose.Position + (best.EyePosition - best.transform.position) + (behind ? Vector3.up * 0.25f : -direction * 0.3f);
+        manager.RecordReplayFx(KillReplayClip.FxGrab, player.ActorId, contact,
+            new Vector3((int)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, manager.GetPlayerHat(victim)), Runner.Tick.Raw);
         RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, (byte)manager.GetPlayerHat(victim), contact);
 
         // The range's drill target: a shove only pushes it; a snatch takes its cap like anywhere else
