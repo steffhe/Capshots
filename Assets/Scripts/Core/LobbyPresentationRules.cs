@@ -21,8 +21,18 @@ public static class LobbyPresentationRules
     public static float PerspectiveDepthAllowance(float nearDepth, float farDepth, float centerX, float centerY, float width, float height)
     {
         float span = Math.Max(0f, farDepth-nearDepth);
-        float parallax = Math.Max(Math.Abs(centerX-.5f)/Math.Max(.1f,width), Math.Abs(centerY-.5f)/Math.Max(.1f,height));
+        float parallax = Math.Max(0f, Math.Max((Math.Abs(centerX-.5f)-width*.5f)/Math.Max(.1f,width), (Math.Abs(centerY-.5f)-height*.5f)/Math.Max(.1f,height)));
         return Math.Max(.15f, -nearDepth + span*parallax + .20f);
+    }
+
+    // Center the camera within the intersection of the projected constraints
+    // at the near/far planes, including viewports entirely to one side.
+    public static float PerspectiveCenterOffset(float distance, float nearDepth, float farDepth, float center, float size, float tangent)
+    {
+        float lower = (center-size*.5f-.5f)*2f*tangent;
+        float upper = (center+size*.5f-.5f)*2f*tangent;
+        return ((lower+upper)*distance + Math.Min(upper*nearDepth,upper*farDepth) +
+            Math.Max(lower*nearDepth,lower*farDepth))*.5f;
     }
 
     // Each label owns one disjoint lane in the usable stage region. Values are normalized.
