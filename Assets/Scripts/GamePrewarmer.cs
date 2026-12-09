@@ -132,6 +132,13 @@ public sealed class GamePrewarmer : MonoBehaviour
         IEnumerator render = RenderSamples();
         while (Advance(render)) yield return null;
         samples.Clear();
+        Stage("AWARD ICONS");
+        for (int i = 0; i < 6; i++)
+        {
+            int icon = i;
+            Step(() => { var sprite = UITheme.AwardSymbol(icon); });
+            yield return null;
+        }
         Stage("MUSIC");
         IEnumerator music = MatchMusic.PrewarmShared();
         while (Advance(music)) yield return null;
