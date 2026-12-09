@@ -270,6 +270,8 @@ public partial class Manager
 
     private void TakeObjective(int i, Player player)
     {
+        if (activeReplayPickups.TryGetValue(-100-i, out ReplayPickupTrack previous) && previous.Carrier < 0)
+            FinishReplayPickup(-100-i, Runner.Tick.Raw, 0);
         RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
             player.transform.position, player.transform.position, float.PositiveInfinity, true, -1, Runner.Tick.Raw, player.ActorId);
         ObjectiveCarriers.Set(i, player.ActorId + 1);
@@ -284,7 +286,7 @@ public partial class Manager
         RPC_ObjectiveEvent(i, TakenObjective, player.ActorId);
     }
 
-    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3 carrierPosition, bool headshot)
+    internal void ObjectiveCarrierKilled(PlayerRef victim, PlayerRef killer, string weapon, Vector3 ground, Vector3 carrierPosition, bool headshot, int replayDeathTick = int.MinValue)
     {
         if (!IsObjectiveCapMode || !HasStateAuthority || !CapObjectivesReady || State != GameState.Playing) return;
         for (int i = 0; i < ObjectiveCount; i++)
@@ -325,7 +327,7 @@ public partial class Manager
             RPC_ObjectiveEvent(i, DroppedObjective, victim.PlayerId);
             Vector3 from = carrierPosition + Vector3.up * (IsGoldenCap ? Player.HeadHeight : HeistCarryHeight);
             RecordReplayPickup(-100 - i, -1, IsGoldenCap ? Hats.GoldenCap : Hats.Cap,
-                ObjectivePositions[i], from, float.PositiveInfinity, false, victim.PlayerId, Runner.Tick.Raw - 1);
+                ObjectivePositions[i], from, float.PositiveInfinity, false, victim.PlayerId, replayDeathTick == int.MinValue ? Runner.Tick.Raw : replayDeathTick);
             RPC_ObjectiveFlight(i, from, ObjectivePositions[i], ObjectiveReturnTicks[i], headshot, victim.PlayerId);
         }
     }
@@ -351,6 +353,14 @@ public partial class Manager
             !Physics.Linecast(p.transform.position, at, Player.WorldMask, QueryTriggerInteraction.Ignore);
     }
 
+    private void RecordReplayHeistBases()
+    {
+        if (!IsCapHeist || !CapObjectivesReady || State != GameState.Playing || Runner.Tick.Raw % 8 != 0) return;
+        for (int i = 0; i < 2; i++)
+            RecordReplayFx(KillReplayClip.FxHeistBase, i, ObjectiveHomes[i] - Vector3.up * .4f,
+                new Vector3(ObjectiveHome(i) ? 1f : 0f, HeistScores[i], 0f), Runner.Tick.Raw);
+    }
+
     private void TickCapObjectives()
     {
         if (!IsObjectiveCapMode || InRange || !Runner.IsForward || (State != GameState.Playing && State != GameState.Starting && State != GameState.Deploying)) return;
@@ -373,6 +383,7 @@ public partial class Manager
         }
         // Placement can complete during deployment so the first scored respawns already know their base.
         if (State != GameState.Playing) return;
+        RecordReplayHeistBases();
         for (int i = 0; i < ObjectiveCount && State == GameState.Playing; i++)
         {
             int encoded = ObjectiveCarriers[i];
