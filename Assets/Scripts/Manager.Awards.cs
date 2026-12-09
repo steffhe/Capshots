@@ -41,15 +41,36 @@ public partial class Manager
             RecordAwardEvent(player,AwardEvent.Range,Mathf.RoundToInt(Mathf.Min(distance,1000f)*10f));
     }
 
+    private readonly Dictionary<PlayerRef, AwardTelemetry> pendingAwardShots = new Dictionary<PlayerRef, AwardTelemetry>();
+
+    private void FlushAwardShots(PlayerRef player)
+    {
+        if (!pendingAwardShots.TryGetValue(player,out AwardTelemetry pending)) return;
+        pendingAwardShots.Remove(player);
+        if (!Stats.TryGet(player,out PlayerStats s)) return;
+        AwardTelemetry a = s.AwardTelemetry;
+        a.Shots += pending.Shots;
+        a.Hits += pending.Hits;
+        a.WeaponMask |= pending.WeaponMask;
+        s.AwardTelemetry = a;
+        Stats.Set(player,s);
+    }
+
+    private void FlushAwardShots()
+    {
+        if (pendingAwardShots.Count == 0) return;
+        foreach (PlayerRef player in new List<PlayerRef>(pendingAwardShots.Keys)) FlushAwardShots(player);
+    }
+
     internal void RecordAwardShot(PlayerRef player, int form, bool hit, bool killed)
     {
-        if (!CountAwardStats || !Stats.TryGet(player,out PlayerStats stats)) return;
-        AwardTelemetry a = stats.AwardTelemetry;
+        if (!CountAwardStats || !Stats.ContainsKey(player)) return;
+        pendingAwardShots.TryGetValue(player,out AwardTelemetry a);
         a.Shots++;
         if (hit) a.Hits++;
         if (killed && form >= 0 && form < 4) a.WeaponMask |= 1 << form;
-        stats.AwardTelemetry = a;
-        Stats.Set(player,stats);
+        pendingAwardShots[player] = a;
+        if (killed) FlushAwardShots(player);
     }
 
     private void CountForAwards(PlayerRef killer, PlayerRef victim, string weaponName, int streak,
@@ -108,6 +129,7 @@ public partial class Manager
     // Host only: freeze winners from the authoritative stats, never the local scoreboard cache.
     private void SendAwards()
     {
+        FlushAwardShots();
         List<MatchAwards.Tally> tallies = new List<MatchAwards.Tally>();
         int teamWinner = -1, lead = 0, leaders = 0;
         if (IsTeamMode)
