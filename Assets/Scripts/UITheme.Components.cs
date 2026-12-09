@@ -359,10 +359,11 @@ public static partial class UITheme
     }
 
     // Procedural pictograms keep menu artwork consistent without external textures.
-    public static void AddCardIcon(Button card, string kind, Color ink)
+    public static void AddCardIcon(Button card, string kind, Color ink, bool compact = false)
     {
         RectTransform root = NewRect("Pictogram", card.transform);
         Place(root, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(32f, 32f));
+        if (compact) root.localScale = Vector3.one * .62f;
         void Bar(float x, float y, float w, float h, float angle = 0f)
         {
             Image bar = NewImage("Stroke", root, ink, 1f);
@@ -385,6 +386,14 @@ public static partial class UITheme
         }
         switch (kind)
         {
+            case "copy": Bar(-4, 9, 14, 2); Bar(-10, 2, 2, 16); Bar(4, 4, 14, 2); Bar(4, -10, 14, 2); Bar(-3, -3, 2, 16); Bar(11, -3, 2, 16); break;
+            case "qr": foreach (Vector2 p in new[] { new Vector2(-7,7), new Vector2(7,7), new Vector2(-7,-7) }) { Bar(p.x,p.y,10,10); } Bar(7,-7,5,5); Bar(12,-12,3,3); break;
+            case "share": Bar(0,-8,20,2); Bar(-10,-4,2,10); Bar(10,-4,2,10); Bar(0,2,2,19); Bar(-4,7,12,2,45); Bar(4,7,12,2,-45); break;
+            case "jump": Bar(0,-1,3,19); Bar(-5,6,14,3,45); Bar(5,6,14,3,-45); Bar(0,-12,18,2); break;
+            case "crouch": Bar(0,1,3,19); Bar(-5,-6,14,3,-45); Bar(5,-6,14,3,45); Bar(0,12,18,2); break;
+            case "fire": Bar(-2,0,19,6); Bar(-5,-5,4,9); Bar(12,0,5,2); Bar(11,6,6,2,35); Bar(11,-6,6,2,-35); break;
+            case "cheer": Bar(0,0,3,25); Bar(0,0,25,3); Bar(0,0,17,2,45); Bar(0,0,17,2,-45); break;
+            case "crown": Bar(0,-7,24,3); Bar(-10,0,3,14,-18); Bar(10,0,3,14,18); Bar(-5,2,11,3,-45); Bar(5,2,11,3,45); Dot(0,8,4); break;
             case "play": Bar(0f, 5f, 19f, 3f, -32f); Bar(0f, -5f, 19f, 3f, 32f); Bar(-8f, 0f, 3f, 20f); break;
             case "create": Bar(0f, 0f, 23f, 3f); Bar(0f, 0f, 3f, 23f); break;
             case "join": Bar(-4f, 0f, 20f, 3f); Bar(3f, 5f, 13f, 3f, -45f); Bar(3f, -5f, 13f, 3f, 45f); Bar(12f, 0f, 3f, 25f); break;
@@ -398,12 +407,13 @@ public static partial class UITheme
             case "practice": Dot(0f, 0f, 11f); Bar(0f, -11f, 22f, 3f); Bar(-11f, -5f, 3f, 12f); Bar(11f, -5f, 3f, 12f); break;
             default: Dot(0f, 0f, 5f); Bar(0f, 11f, 2f, 8f); Bar(0f, -11f, 2f, 8f); Bar(11f, 0f, 8f, 2f); Bar(-11f, 0f, 8f, 2f); break;
         }
-        foreach (string name in new[] { "Title", "Description" })
+        foreach (string name in compact ? new[] { "Text" } : new[] { "Title", "Description" })
         {
             Transform child = card.transform.Find(name);
             if (child == null) continue;
             RectTransform rect = (RectTransform)child;
-            rect.offsetMin = new Vector2(58f, rect.offsetMin.y);
+            rect.offsetMin = new Vector2(compact ? 28f : 58f, rect.offsetMin.y);
+            if (compact) rect.offsetMax = new Vector2(-4f, rect.offsetMax.y);
             Text label = child.GetComponent<Text>();
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = Mathf.Max(11, label.fontSize - 3);
