@@ -72,7 +72,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private int revision, sequence, lastCountdown = -1;
     public bool Owns(NetworkRunner source) => runner == source && !suspended;
     public bool IsHost => runner != null && runner.IsRunning && runner.IsServer && !suspended;
-    public bool CanManage => IsHost && !deploying && countdownUntil < 0f && !SettingsPending;
+    public bool CanManage => IsHost && !deploying && countdownUntil < 0f && !SettingsPending && !NetworkSession.IsPartyTransitionPending(runner);
     private bool SettingsPending => IsHost && hostSetup != null && (!hostSetup.Matches(NetworkSession.MatchProperties(runner)) ||
         (!deploying && (LobbyRules.Generation(NetworkSession.LobbyFlags(runner)) != generation || !LobbyRules.NeedsReadyUp(NetworkSession.LobbyFlags(runner)))));
     public LobbyMatchSetup Setup => IsHost ? hostSetup : roster.settings;
@@ -103,6 +103,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         NetworkSession.RememberRoom(source);
         roster.unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(source));
         Manager.NextMapName = null;
+        Manager.ClearHostMigration();
         NetworkSession.ClearLobbyTeams();
         generation = LobbyRules.Generation(NetworkSession.LobbyFlags(source));
         roster.settings = LobbyMatchSetup.Read(NetworkSession.MatchProperties(source));
@@ -127,7 +128,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 var copy = new Dictionary<string, SessionProperty>();
                 foreach (var p in properties) copy[p.Key] = p.Value;
                 int flags = LobbyRules.EnterDedicated(NetworkSession.LobbyFlags(runner));
-                copy["lobby"] = (flags & 7) | (generation << 3);
+                copy["lobby"] = LobbyRules.WithTransition((flags & 7) | (generation << 3), NetworkSession.IsPartyTransitionPending(runner));
                 // Return changes only the map and generation; retain the original property schema.
                 // The prior Manager already applied match rules, including the inactive limit.
                 if (hostSetup != null && !hostSetup.coop) copy["map"] = hostSetup.map;
@@ -187,6 +188,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 nextPoll = now + .2f;
                 PollMembers();
                 ExpireRegistrations(now);
+                if (!LocalRegistered && now >= clientRegistrationUntil)
+                { NetworkSession.FailParty("HOST REGISTRATION TIMED OUT"); return; }
                 bool pending = SettingsPending;
                 if (pending)
                 {
@@ -299,19 +302,19 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void ExpireRegistrations(float now)
     {
-        // Count all active real connections, including ones not committed yet. Track them
-        // independently of roster entries so stalled handshakes cannot block force-start.
+        // Fusion ActivePlayers includes departed players pending deletion. Only committed
+        // connections can register or be timed out; track them independently of roster rows.
         registrationScratch.Clear();
         foreach (var pair in registrationSince)
-            if (!runner.IsPlayerValid(pair.Key) || (members.TryGetValue(pair.Key, out Member existing) && existing.registered))
+            if (!runner.IsPlayerCommitted(pair.Key) || (members.TryGetValue(pair.Key, out Member existing) && existing.registered))
                 registrationScratch.Add(pair.Key);
         foreach (PlayerRef player in registrationScratch) registrationSince.Remove(player);
         foreach (PlayerRef player in runner.ActivePlayers)
         {
-            if (!player.IsRealPlayer || player == runner.LocalPlayer || pendingRemovals.ContainsKey(player) ||
+            if (!player.IsRealPlayer || !runner.IsPlayerCommitted(player) || player == runner.LocalPlayer || pendingRemovals.ContainsKey(player) ||
                 (members.TryGetValue(player, out Member member) && member.registered)) continue;
             if (!registrationSince.TryGetValue(player, out float since)) registrationSince[player] = now;
-            else if (now - since >= RegistrationTimeout)
+            else if (LobbyRules.RegistrationExpired(since, now, RegistrationTimeout))
             {
                 AddSocial(player.PlayerId, "CONNECTING PLAYER", "REGISTRATION TIMED OUT", LobbySocialRules.System);
                 if (runner.IsPlayerValid(player)) ScheduleRemoval(player);
@@ -417,7 +420,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     private void ApplyReady(PlayerRef player, bool value, int revision)
     {
-        if (revision != settingsRevision || SettingsPending || !IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
+        if (revision != settingsRevision || SettingsPending || NetworkSession.IsPartyTransitionPending(runner) || !IsHost || deploying || !runner.IsPlayerCommitted(player) || !members.TryGetValue(player, out Member member) || !member.registered) return;
         if (member.ready == value) return;
         member.ready = value;
         AddSocial(member.actor, member.name, value ? "IS READY" : "IS NOT READY", value ? LobbySocialRules.ReadyOn : LobbySocialRules.ReadyOff);
@@ -427,14 +430,14 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public bool CanDeploy(bool allowUnready)
     {
-        if (!IsHost || deploying || pendingRemovals.Count > 0 || SettingsPending || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
+        if (!IsHost || deploying || pendingRemovals.Count > 0 || SettingsPending || NetworkSession.IsPartyTransitionPending(runner) || !runner.IsSceneAuthority || runner.IsSceneManagerBusy) return false;
         int people = 0, registered = 0, ready = 0;
         // Count authoritative active connections, not the cached display roster.
         foreach (PlayerRef player in runner.ActivePlayers)
         {
-            if (!player.IsRealPlayer) continue;
+            if (!player.IsRealPlayer || !runner.IsPlayerCommitted(player)) continue;
             people++;
-            if (runner.IsPlayerCommitted(player) && members.TryGetValue(player, out Member member) && member.registered)
+            if (members.TryGetValue(player, out Member member) && member.registered)
             {
                 registered++;
                 if (member.ready) ready++;
@@ -605,6 +608,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         Publish();
     }
 
+    public void TransitionSettled()
+    {
+        if (IsHost && !deploying) { dirty = true; Publish(); }
+    }
+
     private void Publish()
     {
         if (!IsHost) return;
@@ -614,7 +622,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         {
             revision = ++revision, countdown = Countdown, deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
-            settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending, settingsNotice = settingsNotice,
+            settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending || NetworkSession.IsPartyTransitionPending(runner), settingsNotice = settingsNotice,
             social = social.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
         };
         lastCountdown = roster.countdown;

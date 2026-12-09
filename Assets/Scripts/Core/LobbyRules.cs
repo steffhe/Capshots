@@ -35,6 +35,7 @@ public static class LobbyRules
         IsDedicated(flags) && (IsTransitioning(flags) || localTransition || inLobby || matchFinished);
     public static bool ReturnsToLobby(int flags, bool practice) => !practice && IsDedicated(flags);
     public static int ReturnMap(int current, int voted, bool rematch) => rematch || voted < 0 ? current : voted;
+    public static bool RegistrationExpired(float since, float now, float timeout) => now >= since && now - since >= timeout;
     public static bool CanDeploy(int people, int registered, int ready, bool forced) =>
         people > 0 && registered == people && (forced || ready == people);
     public static bool NeedsReadyUp(int flags) => (flags & ReadyUp) != 0;

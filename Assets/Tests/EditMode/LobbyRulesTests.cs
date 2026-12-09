@@ -90,4 +90,47 @@ public class LobbyRulesTests
         Assert.AreEqual(1, LobbyRules.ReturnMap(1, 3, true));
         Assert.AreEqual(1, LobbyRules.ReturnMap(1, -1, false));
     }
+
+    [Test]
+    public void TransitionMarkerDoesNotAlterGenerationOrDiscovery()
+    {
+        int stable = LobbyRules.NextLobby(LobbyRules.EnterDedicated(LobbyRules.FriendsLobby));
+        int marked = LobbyRules.WithTransition(stable, true);
+        Assert.IsTrue(LobbyRules.IsTransitioning(marked));
+        Assert.IsTrue(LobbyRules.IsUnlisted(marked));
+        Assert.AreEqual(LobbyRules.Generation(stable), LobbyRules.Generation(marked));
+        Assert.AreEqual(stable, LobbyRules.WithTransition(marked, false));
+        Assert.IsFalse(LobbyRules.IsTransitioning(LobbyRules.NextLobby(marked)));
+    }
+
+    [TestCase(1, 0, true)]
+    [TestCase(0, 1, false)]
+    [TestCase(2, 2, false)]
+    [TestCase(0, 134217727, true)]
+    [TestCase(134217727, 0, false)]
+    [TestCase(-1, 0, false)]
+    public void GenerationsNeverRollBack(int candidate, int current, bool expected)
+    {
+        Assert.AreEqual(expected, LobbyRules.IsNewerGeneration(candidate, current));
+    }
+
+    [Test]
+    public void MigrationRecoversTransitionsButNotAnActiveMatch()
+    {
+        int playing = LobbyRules.AfterVote(LobbyRules.EnterDedicated(LobbyRules.FriendsLobby));
+        Assert.IsFalse(LobbyRules.RecoverToLobby(playing, false, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(LobbyRules.WithTransition(playing, true), false, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, true, false, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, false, true, false));
+        Assert.IsTrue(LobbyRules.RecoverToLobby(playing, false, false, true));
+        Assert.IsFalse(LobbyRules.RecoverToLobby(0, true, true, true));
+    }
+
+    [Test]
+    public void RegistrationTimeoutUsesElapsedTime()
+    {
+        Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 144.9f, 45f));
+        Assert.IsTrue(LobbyRules.RegistrationExpired(100f, 145f, 45f));
+        Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 99f, 45f));
+    }
 }

@@ -160,7 +160,7 @@ public sealed partial class LobbyRoom
             if (now >= pair.Value || !runner.IsPlayerCommitted(pair.Key)) removalScratch.Add(pair.Key);
         foreach (PlayerRef player in removalScratch)
         {
-            if (!runner.IsPlayerValid(player))
+            if (!runner.IsPlayerCommitted(player) || !runner.IsPlayerValid(player))
             {
                 // A rejected registration may never have entered the roster. Do not leave
                 // a stale pending kick blocking deployment forever.

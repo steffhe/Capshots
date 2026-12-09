@@ -659,7 +659,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (recoverParty && TryPartyReturn(oldRunner, out LobbyMatchSetup pendingSetup, out int pendingGeneration))
         {
             previousSetup = pendingSetup;
-            previousGeneration = pendingGeneration;
+            if (LobbyRules.IsNewerGeneration(pendingGeneration, previousGeneration)) previousGeneration = pendingGeneration;
         }
         // Every recovery gets a fresh runner; advance the room epoch only if returning from
         // gameplay rather than already waiting in the hangar. Never roll back an advertised epoch.
@@ -687,7 +687,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
         NetworkRunner newRunner = CreateRunner();
         RememberLobbyPreference(newRunner, previousPreference);
-        if (recoverParty)
+        // A fresh runner cannot receive old-runner messages. Only the elected host carries
+        // a local return intent; peers accept the new host's metadata/snapshot epoch.
+        if (recoverParty && hosting)
             RememberPartyReturn(newRunner, previousSetup, previousGeneration);
         StartGameArgs args = new StartGameArgs
         {

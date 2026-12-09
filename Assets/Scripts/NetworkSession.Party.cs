@@ -112,7 +112,7 @@ public partial class NetworkSession
         until = Time.realtimeSinceStartup + SceneTimeout;
         while (OwnsTransition(source, ticket) && Time.realtimeSinceStartup < until)
         {
-            if (!operation.IsValid || operation.Error != null)
+            if (!operation.IsValid || (operation.IsDone && operation.Error != null))
             {
                 Debug.LogWarning("Party scene operation failed: " + operation.Error);
                 FailParty("MATCH SCENE COULD NOT LOAD");
@@ -143,7 +143,9 @@ public partial class NetworkSession
         if (!OwnsTransition(source, ticket)) yield break;
         if (LobbyFlags(source) != finalFlags) { FailParty("ROOM SYNCHRONIZATION FAILED"); yield break; }
         CancelPartyTransition();
-        SetOpen(source, true);
+        if (Manager.Instance == null || !Manager.Instance.MatchOver) SetOpen(source, true);
+        if (LobbyRoom.IsScene && LobbyRoom.Current != null && LobbyRoom.Current.Owns(source))
+            LobbyRoom.Current.TransitionSettled();
     }
 
     private void ObservePartySceneStart(NetworkRunner source)
