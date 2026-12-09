@@ -4,7 +4,10 @@ public static class LobbyShowcaseRules
 {
     public const int PageSize = 4;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
-    public const float ActionInterval = .45f;
+    public const float ActionInterval = .45f, AimInterval = .25f;
+    public static bool ValidAim(int value) => value >= -8 && value <= 8;
+    public static int QuantizeAim(float value) => float.IsNaN(value) ? 0 : (int)System.Math.Round(System.Math.Max(-1f, System.Math.Min(1f, value)) * 8f);
+    public static float FormationScale(bool local, int occupied) => local && occupied > 1 ? 1.16f : occupied > 1 ? .94f : 1f;
 
     public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
 

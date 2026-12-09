@@ -13,6 +13,9 @@ public static class LobbyPresentationRules
     public static float StageSize(int count, float aspect, float spacing) =>
         Math.Max(1.58f, (Math.Max(0, count - 1) * spacing + 2.65f) / (2f * Math.Max(1f, aspect)));
 
+    public static float FitSize(float width, float height, float aspect, float regionWidth, float regionHeight) =>
+        Math.Max(1.15f, Math.Max(width / (2f * Math.Max(.1f,aspect) * Math.Max(.1f,regionWidth)), height / (2f * Math.Max(.1f,regionHeight))));
+
     public static float FooterActionWidth(float width, int actions, bool compact) =>
         Math.Min(compact ? 216f : 238f, Math.Max(1f, (width * .66f - 24f - (actions - 1) * 8f) / Math.Max(1, actions)));
 

@@ -228,6 +228,19 @@ public static class MapLook
         return null;
     }
 
+    // A camera-owned copy of the menu's lunar sky. Never replace global RenderSettings or
+    // the shared map sky: the lobby and gameplay can coexist briefly during a Fusion load.
+    internal static Material CreateLobbyMoonSky(Vector3 sunDirection, Vector3 earthDirection)
+    {
+        Shader shader = Resources.Load<Shader>("Sky");
+        if (shader == null) return null;
+        var material = new Material(shader) { name = "Squad lunar sky" };
+        Preset p = Moon();
+        p.planetDirection = earthDirection;
+        ConfigureSky(material, p, sunDirection);
+        return material;
+    }
+
     private static void ApplySky(Preset p, Light sun)
     {
         if (sky == null)
@@ -240,18 +253,22 @@ public static class MapLook
             }
             sky = new Material(shader) { name = "Map Sky" };
         }
-        sky.SetColor("_TopColor", p.skyTop);
-        sky.SetColor("_HorizonColor", p.skyHorizon);
-        sky.SetColor("_GroundColor", p.skyGround);
-        sky.SetColor("_SunColor", p.sun);
-        Vector3 towardSun = sun != null ? -sun.transform.forward : new Vector3(0.3f, 0.6f, 0.4f);
-        sky.SetVector("_SunDirection", towardSun.normalized);
-        sky.SetFloat("_SunSize", p.sunSize);
-        sky.SetFloat("_SunGlow", p.sunGlow);
-        sky.SetFloat("_Stars", p.stars);
-        sky.SetFloat("_PlanetSize", p.planetSize);
-        sky.SetVector("_PlanetDirection", p.planetDirection.normalized);
+        ConfigureSky(sky, p, sun != null ? -sun.transform.forward : new Vector3(.3f,.6f,.4f));
         RenderSettings.skybox = sky;
+    }
+
+    private static void ConfigureSky(Material material, Preset p, Vector3 towardSun)
+    {
+        material.SetColor("_TopColor", p.skyTop);
+        material.SetColor("_HorizonColor", p.skyHorizon);
+        material.SetColor("_GroundColor", p.skyGround);
+        material.SetColor("_SunColor", p.sun);
+        material.SetVector("_SunDirection", towardSun.normalized);
+        material.SetFloat("_SunSize", p.sunSize);
+        material.SetFloat("_SunGlow", p.sunGlow);
+        material.SetFloat("_Stars", p.stars);
+        material.SetFloat("_PlanetSize", p.planetSize);
+        material.SetVector("_PlanetDirection", p.planetDirection.normalized);
     }
 
     // Neutral tone mapping and the map's exposure, for the whole scene (low priority: the end of

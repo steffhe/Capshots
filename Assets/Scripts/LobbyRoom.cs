@@ -12,9 +12,13 @@ using UnityEngine.SceneManagement;
 public sealed partial class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
-    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7, Delta = 8;
+    private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7, Delta = 8, Aim = 9;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 16384, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
+    private readonly Dictionary<PlayerRef, float> nextAim = new Dictionary<PlayerRef, float>();
+    private readonly Dictionary<PlayerRef, int> lastAimSequence = new Dictionary<PlayerRef, int>();
+    private int sentAimX, sentAimY;
+    private float nextLocalAim;
 
     [Serializable]
     public sealed class Member
@@ -25,6 +29,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public bool registered, ready, host;
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
+        public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
     }
@@ -292,6 +297,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
             pendingRemovals.Remove(p);
             lastRequests.Remove(p);
             nextPose.Remove(p);
+            nextAim.Remove(p);
+            lastAimSequence.Remove(p);
             nextTeam.Remove(p);
             nextRegistration.Remove(p);
         }
@@ -371,6 +378,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         member.hat = hat;
         member.face = face;
         member.registered = true;
+        if (joining && member.host) member.ready = true; // initial host readiness only; later edits still reset it
         if (joining)
         {
             if (member.host) Debug.Log($"Lobby registered host actor {member.actor}");
@@ -428,6 +436,30 @@ public sealed partial class LobbyRoom : MonoBehaviour
         nextLocalPose = Time.realtimeSinceStartup + LobbyShowcaseRules.ActionInterval;
         if (IsHost) ApplyPose(runner.LocalPlayer, action);
         else SendToHost(Pose, new[] { (byte)action });
+    }
+
+    // Quantized, rate-limited orientation only. No simulation or gameplay input is sent.
+    public void RequestAim(float x, float y)
+    {
+        if (!Active || !LocalRegistered || roster.countdown >= 0 || roster.settingsPending) return;
+        int qx = LobbyShowcaseRules.QuantizeAim(x), qy = LobbyShowcaseRules.QuantizeAim(y);
+        float now = Time.realtimeSinceStartup;
+        if (now < nextLocalAim || (qx == sentAimX && qy == sentAimY)) return;
+        nextLocalAim = now + LobbyShowcaseRules.AimInterval;
+        sentAimX = qx; sentAimY = qy;
+        if (IsHost) ApplyAim(runner.LocalPlayer, qx, qy);
+        else SendToHost(Aim, new[] { (byte)(qx + 8), (byte)(qy + 8) });
+    }
+
+    private void ApplyAim(PlayerRef player, int x, int y)
+    {
+        if (!CanManage || !IsLobbyPlayer(player) || !members.TryGetValue(player, out Member member) || !member.registered ||
+            !LobbyShowcaseRules.ValidAim(x) || !LobbyShowcaseRules.ValidAim(y)) return;
+        float now = Time.realtimeSinceStartup;
+        if (nextAim.TryGetValue(player, out float allowed) && now < allowed) return;
+        nextAim[player] = now + LobbyShowcaseRules.AimInterval * .8f;
+        if (member.aimX == x && member.aimY == y) return;
+        member.aimX = x; member.aimY = y; dirty = true;
     }
 
     private void ApplyPose(PlayerRef player, int action)
@@ -689,6 +721,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             generation = reserved;
             roster = new Roster();
             baseline = null;
+            sentAimX = sentAimY = 0;
             clientRegistrationUntil = Time.realtimeSinceStartup + RegistrationTimeout + 15f;
             ResetSocialHistory();
             nextRegister = 0f;
@@ -699,7 +732,18 @@ public sealed partial class LobbyRoom : MonoBehaviour
             if (IsHost)
             {
                 if (!player.IsRealPlayer || player == runner.LocalPlayer || !runner.IsPlayerCommitted(player) || data.Length > MaxRequestBytes) return;
-                if (pendingRemovals.ContainsKey(player) || (kind != Register && kind != Ready && kind != Pose && kind != Team && kind != Chat)) return;
+                if (pendingRemovals.ContainsKey(player)) return;
+                // Aim is an independent latest-value channel, so an aim update arriving before
+                // a ready/registration packet cannot discard that important request.
+                if (kind == Aim)
+                {
+                    if (data.Length != 2 || data[0] > 16 || data[1] > 16 ||
+                        (lastAimSequence.TryGetValue(player, out int lastAim) && serial <= lastAim)) return;
+                    lastAimSequence[player] = serial;
+                    ApplyAim(player, data[0] - 8, data[1] - 8);
+                    return;
+                }
+                if ((kind != Register && kind != Ready && kind != Pose && kind != Team && kind != Chat)) return;
                 if (lastRequests.TryGetValue(player, out int previous) && serial <= previous) return;
                 if (kind == Register)
                 {
@@ -742,7 +786,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             string json = Encoding.UTF8.GetString(data.ToArray());
             Roster next = kind == Snapshot ? JsonUtility.FromJson<Roster>(json) : ExpandDelta(JsonUtility.FromJson<RosterDelta>(json));
             if (next == null || next.members == null || next.members.Length > MaxMembers || next.revision <= roster.revision) return;
-            foreach (Member member in next.members) if (member == null || member.connection <= 0) return;
+            foreach (Member member in next.members) if (member == null || member.connection <= 0 || !LobbyShowcaseRules.ValidAim(member.aimX) || !LobbyShowcaseRules.ValidAim(member.aimY)) return;
             if (!ValidSocial(next.social, LobbySocialRules.HistoryLimit, false) || !ValidSocial(next.chat, LobbySocialRules.WireChatLimit, true) ||
                 next.removedHashes == null || next.removedHashes.Length > LobbySocialRules.MaxRemovedHashes) return;
             Manager.MergeLobbyRemovedHashes(runner, next.removedHashes);

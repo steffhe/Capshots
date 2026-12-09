@@ -47,6 +47,25 @@ public class MenuStation : SetDressing
         return true;
     }
 
+    // Reuse the actual menu station's habitat, dome and communications mast in a compact
+    // preview. No floor colliders, terrain, bots, global lighting or gameplay scene loads.
+    internal static Transform CreateSquadBackdrop(Transform parent, int layer)
+    {
+        var station = new GameObject("Lunar station backdrop").AddComponent<MenuStation>();
+        station.transform.SetParent(parent, false);
+        station.origin = parent.position;
+        station.forward = Vector3.forward;
+        station.right = Vector3.right;
+        station.BuildHabitat();
+        station.BuildMast();
+        station.transform.localScale = Vector3.one * .31f;
+        station.transform.localPosition = new Vector3(-1.4f, -.35f, 0f);
+        foreach (Transform child in station.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = layer;
+        foreach (Renderer renderer in station.GetComponentsInChildren<Renderer>(true))
+        { renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; renderer.receiveShadows = false; }
+        return station.transform;
+    }
+
     private void Build(Camera cam, Vector3 feet)
     {
         forward = cam.transform.forward;

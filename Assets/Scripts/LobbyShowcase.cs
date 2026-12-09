@@ -3,10 +3,11 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 // Local hangar studio. Four reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
-// All network actions arrive via the authoritative lobby roster; aiming is local-only.
+// Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 public sealed class LobbyShowcase : MonoBehaviour
 {
     private const int Layer = Layers.IconRender;
@@ -35,6 +36,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Color color;
         public Color lastPadColor, lastRingColor;
         public float appliedStance = -1f;
+        public Vector2 aim;
+        public Bounds fitBounds;
+        public bool fitValid;
     }
 
     private LobbyRoom room;
@@ -44,7 +48,11 @@ public sealed class LobbyShowcase : MonoBehaviour
     private RectTransform inputRect, aimRect;
     private float composition = 1f;
     private bool immersive;
-    private float cameraShift;
+    private Vector2 desiredCenter, frameCenter;
+    private readonly List<Renderer> fitRenderers = new List<Renderer>(48);
+    private Material lunarSky;
+    private Vector2 localAim;
+    private readonly Quaternion cameraAngle = Quaternion.Euler(9f, 0f, 0f);
     private RenderTexture target;
     private Transform lowBody, lowHead;
     private Gun displayForm;
@@ -55,6 +63,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private float frameSize = 1.8f;
     private bool framed;
     private Text[] callsigns;
+    private Button[] nameplates;
     private Renderer gateLight;
     private bool outbreak;
     private bool localVisible, hasStage, wasObscured;
@@ -93,7 +102,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         view.enabled = false;
         view.orthographic = true;
         view.nearClipPlane = .05f;
-        view.farClipPlane = 30f;
+        view.farClipPlane = 55f;
         view.clearFlags = CameraClearFlags.SolidColor;
         view.backgroundColor = new Color(.025f, .05f, .085f);
         view.cullingMask = 1 << Layer;
@@ -107,33 +116,25 @@ public sealed class LobbyShowcase : MonoBehaviour
         LightFor("Key", new Color(1, .94f, .86f), 1.3f, new Vector3(33, 155, 0));
         LightFor("Rim", new Color(.45f, .72f, 1), .9f, new Vector3(25, -20, 0));
 
-        // Space-facing observation bay: entirely procedural, shared materials, no extra
-        // camera, textures, transparent layers or real-time shadows. Low-poly silhouette.
-        Color accent = outbreak ? new Color(.95f, .48f, .14f) : new Color(.16f, .62f, .91f);
-        Color metal = new Color(.105f, .16f, .23f);
-        Part(PrimitiveType.Cube, "Flight deck", rig, new Vector3(0, -.12f, 0), new Vector3(20, .2f, 12), new Color(.065f, .10f, .15f));
-        Part(PrimitiveType.Cube, "Observation void", rig, new Vector3(0, 3.2f, 8f), new Vector3(24, 12, .2f), new Color(.018f, .032f, .065f), true);
-        Part(PrimitiveType.Sphere, "Lunar horizon", rig, new Vector3(3.8f, -.55f, 6.7f), new Vector3(7.2f, 7.2f, 7.2f), new Color(.20f, .29f, .41f));
-        // Fixed star positions; no random stream or per-frame particle cost.
-        for (int i = 0; i < 15; i++)
+        // Same procedural Earth/star sky and actual habitat/mast kit as the main menu,
+        // but camera-local and stripped of bots, terrain, physics and post processing.
+        lunarSky = MapLook.CreateLobbyMoonSky(new Vector3(-.55f,.42f,-.7f), new Vector3(.35f,.12f,.94f).normalized);
+        if (lunarSky != null)
         {
-            float x = -8f + i * 1.12f;
-            float y = 1.1f + ((i * 19) % 13) * .43f;
-            float size = i % 5 == 0 ? .065f : .032f;
-            Part(PrimitiveType.Cube, "Distant star", rig, new Vector3(x, y, 7.8f), new Vector3(size, size, .02f), new Color(.55f, .72f, .88f), true);
+            view.gameObject.AddComponent<Skybox>().material = lunarSky;
+            view.clearFlags = CameraClearFlags.Skybox;
         }
-        Part(PrimitiveType.Cube, "Window sill", rig, new Vector3(0, .54f, 2.9f), new Vector3(20, .95f, .34f), metal);
-        Part(PrimitiveType.Cube, "Window header", rig, new Vector3(0, 3.85f, 2.9f), new Vector3(20, .56f, .34f), metal);
-        Part(PrimitiveType.Cube, "Upper guidance rail", rig, new Vector3(0, 3.51f, 2.66f), new Vector3(19, .055f, .06f), accent, true);
-        Part(PrimitiveType.Cube, "Lower guidance rail", rig, new Vector3(0, 1.03f, 2.66f), new Vector3(19, .055f, .06f), accent * .6f, true);
-        for (int i = -2; i <= 2; i++)
-        {
-            Transform brace = Part(PrimitiveType.Cube, "Observation bay brace", rig, new Vector3(i * 4.4f, 2.38f, 2.76f), new Vector3(.20f, 2.8f, .34f), metal);
-            brace.localRotation = Quaternion.Euler(0, 0, i % 2 == 0 ? 13f : -13f);
-        }
-        for (int i = -3; i <= 3; i++)
-            Part(PrimitiveType.Cube, "Deck seam", rig, new Vector3(i * 2.3f, -.012f, 0), new Vector3(.035f, .018f, 8), new Color(.19f, .27f, .34f));
-        gateLight = Part(PrimitiveType.Cube, "Launch status light", rig, new Vector3(0, 3.19f, 2.53f), new Vector3(1.5f, .11f, .05f), accent, true).GetComponent<Renderer>();
+        Color accent = outbreak ? new Color(.95f,.48f,.14f) : new Color(.12f,.91f,1f);
+        Color deck = new Color(.19f,.21f,.24f), seams = new Color(.30f,.33f,.37f);
+        MenuStation.CreateSquadBackdrop(rig, Layer);
+        Part(PrimitiveType.Cube, "Lunar flight deck", rig, new Vector3(0,-.14f,5f), new Vector3(36,.24f,28), deck);
+        for (int i=-4; i<=4; i++)
+            Part(PrimitiveType.Cube, "Deck seam", rig, new Vector3(i*3f,-.012f,5f), new Vector3(.035f,.018f,28), seams);
+        for (int i=0; i<5; i++)
+            Part(PrimitiveType.Cube, "Cross seam", rig, new Vector3(0,-.01f,-4f+i*4f), new Vector3(32,.018f,.035f), seams);
+        Part(PrimitiveType.Cube, "Departure rail", rig, new Vector3(0,.035f,4.3f), new Vector3(28,.06f,.13f), accent,true);
+        gateLight = Part(PrimitiveType.Cube, "Launch status light", rig, new Vector3(0,.04f,3.7f), new Vector3(2.4f,.06f,.18f), accent,true).GetComponent<Renderer>();
+        nameplates = new Button[slots.Length];
         callsigns = new Text[slots.Length];
 
         for (int i = 0; i < slots.Length; i++)
@@ -151,17 +152,19 @@ public sealed class LobbyShowcase : MonoBehaviour
             for (int side = -1; side <= 1; side += 2)
                 Part(PrimitiveType.Cube, "Pad guide", slot.pad, new Vector3(side * .72f, .16f, -.55f), new Vector3(.11f, .035f, .32f), accent, true);
             slots[i] = slot;
-            Text tag = UITheme.NewText("Pad callsign", inputRect, 14, UITheme.TextColor, TextAnchor.MiddleCenter);
+            int slotIndex = i;
+            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(slotIndex), 18, 44);
+            nameplates[i] = plate;
+            Text tag = plate.GetComponentInChildren<Text>();
             UITheme.SetFont(tag, UITheme.FontRole.Data);
             tag.supportRichText = false;
             tag.raycastTarget = false;
             tag.horizontalOverflow = HorizontalWrapMode.Wrap;
             tag.verticalOverflow = VerticalWrapMode.Truncate;
             tag.resizeTextForBestFit = true;
-            tag.resizeTextMinSize = 10;
-            tag.resizeTextMaxSize = 21;
-            tag.fontSize = 18;
-            tag.gameObject.SetActive(false);
+            tag.resizeTextMinSize = 11;
+            tag.resizeTextMaxSize = 18;
+            plate.gameObject.SetActive(false);
             callsigns[i] = tag;
         }
         SetAspect(aspect);
@@ -203,42 +206,102 @@ public sealed class LobbyShowcase : MonoBehaviour
         visualDirty = true;
     }
 
+    // Fit the cached conservative renderer bounds in camera-plane coordinates, not fixed
+    // pad spacing. Leave a dedicated lower band for controls and nameplates. Refit only on
+    // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
+    private Rect DisplayRegion => immersive ? Rect.MinMaxRect(1f-composition+.035f,.30f,.97f,.90f)
+        : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
+
+    private void Measure(Slot slot)
+    {
+        slot.fitValid = false;
+        if (slot.avatar == null) return;
+        fitRenderers.Clear();
+        slot.avatar.GetComponentsInChildren<Renderer>(false,fitRenderers);
+        foreach (Renderer r in fitRenderers)
+        {
+            if (r == null || !r.enabled || r.forceRenderingOff || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+            string n = r.name.ToLowerInvariant();
+            if (n.Contains("flame") || n.Contains("spark") || n.Contains("glow") || n.Contains("flash")) continue;
+            Bounds b = r.bounds;
+            b.center -= slot.avatar.position;
+            if (slot.fitValid) slot.fitBounds.Encapsulate(b);
+            else { slot.fitBounds = b; slot.fitValid = true; }
+        }
+    }
+
     private void Frame()
     {
         if (view == null) return;
-        desiredSize = LobbyPresentationRules.StageSize(count, view.aspect * composition, Spacing);
-        if (immersive) desiredSize = Mathf.Max(1.85f, (Mathf.Max(0, count - 1) * Spacing + 2.7f) / (2f * Mathf.Max(.7f, view.aspect * composition)));
-        if (!framed || frameSize < desiredSize)
+        Rect region = DisplayRegion;
+        Vector3 up = cameraAngle * Vector3.up;
+        float minX=float.PositiveInfinity,maxX=float.NegativeInfinity,minY=float.PositiveInfinity,maxY=float.NegativeInfinity;
+        foreach (Slot slot in slots)
         {
-            frameSize = desiredSize;
-            framed = true;
+            if (slot == null || slot.actor < 0 || !slot.fitValid || !slot.pad.gameObject.activeSelf) continue;
+            Bounds b=slot.fitBounds;
+            Vector3 center=slot.home+b.center;
+            // Enclose body/hat/weapon rotation and the full explicit jump/departure motion.
+            float x=Mathf.Max(b.extents.x,b.extents.z)+.16f;
+            float y=Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*b.extents.z+.18f;
+            float cy=Vector3.Dot(center,up);
+            minX=Mathf.Min(minX,center.x-x); maxX=Mathf.Max(maxX,center.x+x);
+            minY=Mathf.Min(minY,cy-y-.18f); maxY=Mathf.Max(maxY,cy+y+.43f);
         }
+        if (float.IsInfinity(minX))
+        { minX=-1.3f;maxX=1.3f;minY=.15f;maxY=2.45f; }
+        desiredSize=LobbyPresentationRules.FitSize(maxX-minX,maxY-minY,view.aspect,region.width,region.height);
+        desiredCenter=new Vector2((minX+maxX)*.5f,(minY+maxY)*.5f);
+        if (!framed || frameSize < desiredSize)
+        { frameSize=desiredSize; frameCenter=desiredCenter; framed=true; }
         ApplyFrame();
     }
 
     private void ApplyFrame()
     {
-        view.orthographicSize = frameSize;
-        cameraShift = immersive ? -(1f - composition) * frameSize * view.aspect : 0f;
-        view.transform.position = Studio + new Vector3(cameraShift, 2.36f, -9f);
-        view.transform.LookAt(Studio + new Vector3(cameraShift, immersive ? .77f : 1.45f, 0));
+        Rect region=DisplayRegion;
+        view.orthographicSize=frameSize;
+        Vector3 up=cameraAngle*Vector3.up;
+        Vector3 forward=cameraAngle*Vector3.forward;
+        float x=frameCenter.x-(region.center.x-.5f)*2f*frameSize*view.aspect;
+        float y=frameCenter.y-(region.center.y-.5f)*2f*frameSize;
+        view.transform.SetPositionAndRotation(Studio+Vector3.right*x+up*y-forward*10f,cameraAngle);
     }
 
     private void PositionCallsigns()
     {
         if (callsigns == null) return;
-        for (int i = 0; i < callsigns.Length; i++)
+        Rect region=DisplayRegion;
+        for (int i=0;i<callsigns.Length;i++)
         {
-            Text tag = callsigns[i];
-            if (!tag.gameObject.activeSelf) continue;
-            Vector3 viewport = view.WorldToViewportPoint(slots[i].pad.position + new Vector3(0, .14f, -.85f));
-            float w = Mathf.Min(inputRect.rect.width * composition / Mathf.Max(1, count) - 8f, immersive ? 220f : 190f);
-            RectTransform rect = tag.rectTransform;
-            float margin = w * .5f / Mathf.Max(1f, inputRect.rect.width);
-            rect.anchorMin = rect.anchorMax = new Vector2(Mathf.Clamp(viewport.x, margin, 1f - margin), Mathf.Clamp(viewport.y - (immersive ? .025f : .055f), .045f, immersive ? .8f : .18f));
-            rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(w, 24f);
+            Button plate=nameplates[i];
+            if (!plate.gameObject.activeSelf) continue;
+            Vector3 viewport=view.WorldToViewportPoint(slots[i].pad.position+new Vector3(0,.14f,-.85f));
+            float width=Mathf.Max(40,Mathf.Min(inputRect.rect.width*region.width/Mathf.Max(1,count)-8f,immersive?230f:170f));
+            RectTransform rect=(RectTransform)plate.transform;
+            float margin=width*.5f/Mathf.Max(1,inputRect.rect.width);
+            float x=Mathf.Clamp(viewport.x,region.xMin+margin,region.xMax-margin);
+            float y=Mathf.Clamp(viewport.y-.03f,immersive?.245f:.06f,immersive?.68f:.22f);
+            rect.anchorMin=rect.anchorMax=new Vector2(x,y);
+            rect.pivot=new Vector2(.5f,.5f);
+            rect.anchoredPosition=Vector2.zero;
+            rect.sizeDelta=new Vector2(width,immersive?44f:36f);
+        }
+    }
+
+    private void Inspect(int index)
+    {
+        if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0) return;
+        int actor=slots[index].actor;
+        foreach (LobbyRoom.Member member in room.State.members)
+        {
+            if (member.actor != actor || !member.registered) continue;
+            var modal=MenuDialog.Open(TextRules.Escape(member.name), (member.host?"HOST / ":"")+"LEVEL "+member.level+" / "+(member.ready?"READY":"WAITING"),"CLOSE",UITheme.ButtonStyle.Primary,null,null,null,520f);
+            UITheme.NewLabel(modal.Content,"HAT / "+Hats.Name(member.hat),20,UITheme.TextColor,TextAnchor.MiddleCenter,36f);
+            UITheme.NewLabel(modal.Content,"FACE / "+Faces.Name(member.face),20,UITheme.TextColor,TextAnchor.MiddleCenter,36f);
+            if (member.actor != room.LocalActor)
+                UITheme.NewButton(modal.Content,room.IsMuted(member)?"UNMUTE CHAT":"MUTE CHAT",UITheme.ButtonStyle.Secondary,()=>{room.ToggleMute(member);modal.Close();},18,44f);
+            break;
         }
     }
 
@@ -262,12 +325,14 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot = slots[i];
             bool visible = i < count;
             slot.pad.gameObject.SetActive(visible);
-            callsigns[i].gameObject.SetActive(visible);
+            nameplates[i].gameObject.SetActive(visible);
+            nameplates[i].interactable = false;
             if (!visible) { ClearAvatar(slot); continue; }
-            slot.home = new Vector3(LobbyShowcaseRules.SlotX(i, count, Spacing), RootHeight, 0);
-            slot.pad.localPosition = new Vector3(slot.home.x, 0, 0);
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
+            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1;
+            slot.home = new Vector3(LobbyShowcaseRules.SlotX(i,count,Spacing),RootHeight,front?-.72f:immersive&&count>1?.38f:0f);
+            slot.pad.localPosition = new Vector3(slot.home.x,0,slot.home.z);
             if (member == null || !member.registered)
             {
                 // Animate a vacant pad only when the old actor actually left this roster,
@@ -288,10 +353,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.departingAt >= 0) ClearAvatar(slot);
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
-            callsigns[i].text = local ? "YOU" : TextRules.Truncate(member.name, 18);
-            if (member.host) callsigns[i].text += " / HOST";
+            nameplates[i].interactable = true;
+            callsigns[i].text = (local ? "YOU" : TextRules.Truncate(member.name,18)) + (member.host ? " / HOST" : "") + "\nLV " + member.level + "  /  " + (member.ready ? "READY" : "WAITING");
             callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : PlayerCap.ColorFor(member.actor);
+            bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != member.hat || slot.face != member.face;
             if (slot.actor != member.actor || slot.avatar == null)
                 BindAvatar(slot, member, local, desiredColor);
             else if (slot.color != desiredColor || slot.teamMode != (member.team >= 0))
@@ -327,8 +393,13 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.shell.Celebrate(.35f);
                 }
             }
+            float scale = immersive ? LobbyShowcaseRules.FormationScale(local,count) : 1f;
+            if (Mathf.Abs(slot.avatar.localScale.x-scale)>.001f) { slot.avatar.localScale=Vector3.one*scale; remeasure=true; }
+            slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
+            if (remeasure || !slot.fitValid) Measure(slot);
             UpdatePad(slot, slot.color * .8f, slot.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border);
         }
+        Frame();
         if (state.countdown >= 0)
         {
             if (deploymentAt < 0) deploymentAt = Time.unscaledTime;
@@ -465,6 +536,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.avatar.gameObject.SetActive(false);
         }
         slot.actor = -1;
+        slot.fitValid = false;
         slot.departingAt = -1;
         slot.local = slot.ready = slot.crouched = false;
     }
@@ -474,7 +546,10 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Update()
     {
-        if (!hasStage || !CanInteract) return;
+        if (!hasStage) return;
+        localAim = CanInteract ? ReadAim() : Vector2.zero;
+        if (room != null && room.Active) room.RequestAim(localAim.x,localAim.y);
+        if (!CanInteract) return;
         // Gamepad south/east belong to menu navigation here; explicit buttons handle those devices.
         // Keyboard bindings work without stealing controller UI selection; pointer firing only on stage.
         if (!MenuNavigation.UsingGamepad && !TouchControls.UsingTouch)
@@ -487,8 +562,23 @@ public sealed class LobbyShowcase : MonoBehaviour
                 (!immersive || events == null || !events.IsPointerOverGameObject()) &&
                 GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
-        else if (MenuNavigation.UsingGamepad && GameInput.Pressed(GameInput.Fire))
-            room.RequestPose(LobbyShowcaseRules.Fire);
+        // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
+    }
+
+    private Vector2 ReadAim()
+    {
+        if (MenuNavigation.UsingGamepad)
+        {
+            var selection=MenuNavigation.Current;
+            if (selection==null || !selection.transform.IsChildOf(aimRect)) return Vector2.zero;
+            return Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
+        }
+        var mouse=Mouse.current;
+        var events=UnityEngine.EventSystems.EventSystem.current;
+        if (mouse==null || TouchControls.UsingTouch || (events!=null && events.IsPointerOverGameObject()) ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(aimRect,mouse.position.ReadValue(),null,out Vector2 point)) return Vector2.zero;
+        Rect rect=aimRect.rect;
+        return rect.Contains(point) ? new Vector2(Mathf.Clamp((point.x-rect.center.x)/Mathf.Max(1,rect.width*.5f),-1,1),Mathf.Clamp((point.y-rect.center.y)/Mathf.Max(1,rect.height*.5f),-1,1)) : Vector2.zero;
     }
 
     private void LateUpdate()
@@ -521,6 +611,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
         frameSize = reduced ? desiredSize : Mathf.Lerp(frameSize, desiredSize, 1f - Mathf.Exp(-dt * 7f));
+        frameCenter = reduced ? desiredCenter : Vector2.Lerp(frameCenter,desiredCenter,1-Mathf.Exp(-dt*7f));
         ApplyFrame();
         PositionCallsigns();
         // Preserve the sampling cadence instead of rounding every interval up to a main
@@ -541,11 +632,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             float arrive = reduced ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - slot.arrived) / .45f));
             float jumpAge = (now - slot.jumpAt) / JumpDuration;
-            float jump = jumpAge >= 0 && jumpAge <= 1 ? Mathf.Sin(jumpAge * Mathf.PI) * JumpHeight : 0;
+            float jump = jumpAge >= 0 && jumpAge <= 1 ? Mathf.Sin(jumpAge * Mathf.PI) * JumpHeight * 1.35f : 0;
             slot.crouch = Mathf.MoveTowards(slot.crouch, slot.crouched ? 1 : 0, dt * 6);
             float blend = Mathf.SmoothStep(0, 1, slot.crouch);
             float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
-            float launch = deploymentAt >= 0 && !reduced ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - deploymentAt) / 3f)) * .38f : 0;
+            float launch = deploymentAt >= 0 && !reduced ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - deploymentAt) / 3f)) * .58f : 0;
             slot.avatar.localPosition = slot.home + Vector3.up * (jump + bob - .13f * blend + launch - (1 - arrive) * .5f);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
@@ -561,19 +652,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.gun != null)
             {
                 slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
-                Vector2 aim = Vector2.zero;
-                if (slot.local && CanInteract)
-                {
-                    var pad = Gamepad.current;
-                    if (MenuNavigation.UsingGamepad && pad != null) aim = pad.rightStick.ReadValue();
-                    else if (Mouse.current != null && RectTransformUtility.ScreenPointToLocalPointInRectangle(aimRect, Mouse.current.position.ReadValue(), null, out Vector2 point))
-                    {
-                        Rect rect = aimRect.rect;
-                        if (rect.Contains(point))
-                            aim = new Vector2(Mathf.Clamp((point.x - rect.center.x) / Mathf.Max(1, rect.width * .5f), -1, 1),
-                                Mathf.Clamp((point.y - rect.center.y) / Mathf.Max(1, rect.height * .5f), -1, 1));
-                    }
-                }
+                Vector2 aim = slot.local ? localAim : slot.aim;
                 float shot = Mathf.Clamp01(1 - (now - slot.shotAt) / .16f);
                 Quaternion wanted = slot.gunRotation * Quaternion.Euler(-aim.y * 22 - 7 * shot, aim.x * -36, 0);
                 slot.gun.localRotation = Quaternion.Slerp(slot.gun.localRotation, wanted, 1 - Mathf.Exp(-dt * 13));
@@ -660,6 +739,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (view != null) { view.enabled = false; view.targetTexture = null; }
         if (image != null) image.texture = null;
         if (target != null) { target.Release(); Destroy(target); }
+        if (lunarSky != null) Destroy(lunarSky);
         if (rig != null) Destroy(rig.gameObject);
     }
 }
