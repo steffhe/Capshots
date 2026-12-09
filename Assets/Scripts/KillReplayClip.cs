@@ -127,7 +127,7 @@ internal sealed class KillReplayClip
 
     // Host, after CaptureShots: another drone in the clip, sampled at the clip's frames. deathTick is
     // the tick it died (or -1 if it lived), push its death impulse.
-    internal bool AddExtra(int actor, History history, Pose now, int killTick, int deathTick, bool headshot, Vector3 push, bool goldenCap = false)
+    internal bool AddExtra(int actor, History history, Pose now, int killTick, int deathTick, bool headshot, Vector3 push, bool goldenCap = false, bool includeShots = true)
     {
         int count = ExtraCount;
         if (count >= ExtraLimit || history == null) return false;
@@ -145,7 +145,7 @@ internal sealed class KillReplayClip
         }
         int form = history.At(deathTick >= 0 ? deathTick : killTick, now).GunForm;
         var shots = new List<Vector4>();
-        history.CopyShots(shots, killTick, false, Ticks);
+        if (includeShots) history.CopyShots(shots, killTick, false, Ticks);
         int shotBudget = Mathf.Max(0, (Extended ? HighlightMaxExtraShots : MaxExtraShots) - TotalExtraShots);
         int excess = shots.Count - shotBudget;
         if (excess > 0) shots.RemoveAll(shot => ExtraPellet(shot) && excess-- > 0);
