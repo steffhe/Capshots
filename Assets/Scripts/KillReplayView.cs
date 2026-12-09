@@ -51,6 +51,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private Color victimColor;
     private bool teamMode;
     private int victimHat;
+    private PlayerCap victimReplayHat;
     private Scene deathScene;
     private PhysicsScene deathPhysics;
     private DeadPlayer ragdoll;
@@ -302,6 +303,7 @@ internal sealed class KillReplayView : MonoBehaviour
         victimColor = color;
         this.teamMode = teamMode;
         victimHat = hat;
+        victimReplayHat = head.GetComponentInChildren<PlayerCap>(true);
     }
 
     private void BuildGun(string playerPrefab, Color killerColor)
@@ -371,6 +373,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public Color CapColor;
         public bool Gone, Teams;
         public int Hat, NextShot;
+        public PlayerCap WornHat;
         public float Stance, Slide;
         public DeadPlayer Ragdoll;
         public Scene Scene;
@@ -394,6 +397,7 @@ internal sealed class KillReplayView : MonoBehaviour
             var extra = new ExtraDrone { CapColor = PlayerCap.ColorFor(actor), Teams = teams, Hat = hat,
                 Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
             extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
+            extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
             var emitter = new GameObject("Replay Bystander Audio");
             emitter.transform.SetParent(transform, false);
             extra.Sounds = emitter.AddComponent<PlayerSounds>();
@@ -450,6 +454,7 @@ internal sealed class KillReplayView : MonoBehaviour
             bool visible = tick >= clip.ExtraStart(e);
             if (extra.Root.gameObject.activeSelf != visible) extra.Root.gameObject.SetActive(visible);
             if (!visible) continue;
+            SampleWornHat(clip.ExtraActor(e), extra.Head, extra.Gun.Color, extra.Hat, tickTime, ref extra.WornHat);
             int sample = blend >= 1f ? first + 1 : first;
             bool crouched = clip.ExtraCrouched(e, sample), sliding = clip.ExtraSliding(e, sample);
             Player.AdvanceStance(ref extra.Stance, ref extra.Slide, crouched, sliding, extra.Gun.Clock.Delta);
@@ -520,7 +525,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll = dead.GetComponent<DeadPlayer>();
         extra.Ragdoll.Dress(extra.CapColor, extra.Teams);
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
-            push.magnitude, headshot, extra.CapColor, HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.Hat, unchecked(actor * 397 + tick) & 0xffff, transform);
+            push.magnitude, headshot, extra.CapColor, HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.WornHat != null ? extra.WornHat.Hat : extra.Hat, unchecked(actor * 397 + tick) & 0xffff, transform);
         extra.Ragdoll.ShowInReplay();
         if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, transform);
     }
@@ -623,6 +628,29 @@ internal sealed class KillReplayView : MonoBehaviour
                 tick >= timing.x && tick < timing.y) return true;
         }
         return !recorded && fallback;
+    }
+
+    private void SampleWornHat(int actor, Transform anchor, Color tint, int fallback, float tick, ref PlayerCap worn)
+    {
+        Manager manager = Manager.Instance;
+        if (manager == null || !manager.IsGoldenCap) return;
+        int hat;
+        if (GoldenWornAt(actor, tick, fallback == Hats.GoldenCap)) hat = Hats.GoldenCap;
+        else
+        {
+            manager.ReplayLook(actor, out _, out _, out hat, out _);
+            if (hat == Hats.GoldenCap) hat = Hats.Cap;
+        }
+        if (worn == null || worn.Hat != hat)
+        {
+            if (worn != null)
+            {
+                worn.gameObject.SetActive(false);
+                Destroy(worn.gameObject);
+            }
+            worn = PlayerCap.Attach(anchor, tint, false, hat);
+        }
+        if (worn != null) worn.SampleReplaySparkles(tick / 40f);
     }
 
     private void DrawPickups(float elapsed)
@@ -1291,6 +1319,7 @@ internal sealed class KillReplayView : MonoBehaviour
         bool sliding = clip.VictimSlidingAt(tick);
         bool victimVisible = tick >= clip.VictimStart;
         if (!impactPlayed && victim.gameObject.activeSelf != victimVisible) victim.gameObject.SetActive(victimVisible);
+        if (!impactPlayed && victimVisible) SampleWornHat(clip.Victim, head, victimColor, victimHat, tickTime, ref victimReplayHat);
         if (firstDraw || tick == clip.VictimStart)
         {
             stanceProgress = crouched ? 1f : 0f;
