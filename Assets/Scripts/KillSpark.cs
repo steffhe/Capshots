@@ -7,6 +7,8 @@ using UnityEngine;
 // the big one. Purely cosmetic and local: every client spawns its own with the ragdoll.
 public class KillSpark : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private const int SparkCount = 14;
     private const float Gravity = 9.81f;
     private const float FlashTime = 0.1f;

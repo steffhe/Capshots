@@ -98,10 +98,12 @@ public class BeaconPillar : MonoBehaviour
         haze.SetPropertyBlock(block);
     }
 
-    private void Update()
+    private void Update() => Sample(Time.time);
+
+    internal void Sample(float time)
     {
         if (rise <= 0f) return;
-        Apply(1f + 0.08f * Mathf.Sin((Time.time + phase) * 2.1f));
+        Apply(1f + 0.08f * Mathf.Sin((time + phase) * 2.1f));
     }
 
     private static Material SharedMaterial()

@@ -7,6 +7,8 @@ using UnityEngine;
 // Purely cosmetic and local: every client spawns its own burst together with the ragdoll.
 public class CapshotBurst : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     private const int ConfettiCount = 40;
     private const int StarCount = 10;
     private const float Gravity = 9.81f;

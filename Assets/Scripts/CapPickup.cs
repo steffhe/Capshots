@@ -11,6 +11,8 @@ using UnityEngine;
 // air too, by flying into it, a moment after it leaves the head.
 public class CapPickup : MonoBehaviour
 {
+    private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
+    private void Awake() => ReplayEffectRegistry.Register(this);
     public const float PickupRadius = 1.4f;
     // The cap's resting point (BasePosition, what the host measures pickups from) is this far above
     // the floor (Player.GroundPosition, Manager.CapLanding); the floor marks sit that far below it
@@ -84,6 +86,9 @@ public class CapPickup : MonoBehaviour
     private Vector3 tumbleAxis = Vector3.right;
     private float glowIntensity;
     private TrailRenderer flightTrail;
+    private bool replayStationary;
+    private float replayCollectAge = -1f;
+    private Quaternion collectRotation;
 
     // mine: the local player's own cap, whose column of light is white, so it's easy to tell apart
     // flyFrom: knocked off a head there by a cap shot, so it flies to position first (and its time on
@@ -98,6 +103,7 @@ public class CapPickup : MonoBehaviour
         pickup.BasePosition = position;
         pickup.color = color;
         pickup.Build(hat, mine);
+        pickup.replayStationary = stationary;
         if (stationary) pickup.PlaceOnGround(lifetime);
         else pickup.Launch(flyFrom, lifetime, flightTint ?? color);
         return pickup;
@@ -258,12 +264,48 @@ public class CapPickup : MonoBehaviour
     // The cap tumbles along the shot direction and settles upright.
     internal void ReplayFlight(float elapsed)
     {
-        // Replays sample the same tumble curve as live cap drops.
-        if (flying)
+        ReplaySample(elapsed, true);
+    }
+
+    // The same visual state machine as live play, driven by recorded age rather than Time.time.
+    // A pickup already present at the first frame is sampled silently, including its expiry ring.
+    internal void ReplaySample(float elapsed, bool audio)
+    {
+        elapsed = Mathf.Max(0f, elapsed);
+        float origin = replayStationary ? landsAt : launchedAt;
+        if (beam != null) beam.enabled = false;
+        SampleVisual(origin + elapsed, audio, true);
+        if (beam != null) beam.Sample(elapsed);
+        SampleReplayRibbon(elapsed);
+    }
+
+    private void SampleReplayRibbon(float elapsed)
+    {
+        if (flightTrail == null) return;
+        flightTrail.emitting = false;
+        flightTrail.Clear();
+        if (!HudFeedback.DecorativeMotion) return;
+        float end = Mathf.Min(elapsed, FlightTime);
+        if (replayCollectAge >= 0f) end = Mathf.Min(end, replayCollectAge);
+        float start = Mathf.Max(0f, elapsed - flightTrail.time);
+        if (end <= start) return;
+        // Rebuild only the short visible tail from the same flight curve. The Unity trail's
+        // automatic wall-clock aging would otherwise change its length during slow motion.
+        Vector3 rest = transform.position + Vector3.up * FloatHeight;
+        int steps = Mathf.Clamp(Mathf.CeilToInt((end - start) * 60f), 1, 16);
+        for (int i = 0; i <= steps; i++)
         {
-            Fly(launchedAt + elapsed);
-            UpdateFlightRibbon(elapsed < FlightTime);
+            float age = Mathf.Lerp(start, end, i / (float)steps);
+            flightTrail.AddPosition(CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, age / FlightTime));
         }
+    }
+
+    internal void ReplayCollect(float elapsed, bool denied, bool audio)
+    {
+        if (replayCollectAge >= 0f) return;
+        ReplaySample(elapsed, false);
+        replayCollectAge = elapsed;
+        BeginCollection((replayStationary ? landsAt : launchedAt) + elapsed, denied, audio);
     }
 
     private void UpdateFlightRibbon(bool inFlight)
@@ -313,23 +355,29 @@ public class CapPickup : MonoBehaviour
     public void Collected(bool denied)
     {
         if (collectedAt >= 0f) return;
-        collectedAt = Time.time;
+        BeginCollection(Time.time, denied, true);
+        Destroy(gameObject, CollectTime);
+    }
+
+    private void BeginCollection(float time, bool denied, bool audio)
+    {
+        collectedAt = time;
         if (flightTrail != null) flightTrail.emitting = false;
         collectFrom = pivot.localPosition;
+        collectRotation = pivot.rotation;
         foreach (SpriteRenderer star in sparkles) star.enabled = false;
         if (goldenPedestal != null) goldenPedestal.enabled = false;
         if (beam != null) beam.SetVisible(false);
         ring.enabled = markerSize > 0f;
         DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
-        GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.034f, 35f);
-        Destroy(gameObject, CollectTime);
+        if (audio) GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.034f, 35f);
     }
 
-    private void Update()
-    {
-        float time = Time.time;
+    private void Update() => SampleVisual(Time.time, true, false);
 
+    private void SampleVisual(float time, bool audio, bool replay)
+    {
         if (collectedAt >= 0f)
         {
             float t = Mathf.Clamp01((time - collectedAt) / CollectTime);
@@ -339,7 +387,7 @@ public class CapPickup : MonoBehaviour
             pool.transform.localScale = new Vector3(RingRadius * 2.2f * k, RingRadius * 2.2f * k, 1f);
             pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
             pivot.localScale = Vector3.one * (0.7f * (1f - t));
-            pivot.Rotate(0f, 720f * Time.deltaTime, 0f, Space.World);
+            pivot.rotation = Quaternion.AngleAxis(720f * CollectTime * t, Vector3.up) * collectRotation;
             if (glow != null) glow.intensity = 3f * (1f - t);
             return;
         }
@@ -363,7 +411,7 @@ public class CapPickup : MonoBehaviour
             foreach (SpriteRenderer star in sparkles) star.enabled = true;
             beam.SetVisible(true);
             if (goldenPedestal != null) goldenPedestal.enabled = true;
-            GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
+            if (audio) GameSfx.PlayAt(GameSfx.CapLand, transform.position, 0.037f, 40f);
         }
         float landedFor = time - landsAt;
         // Landing: the ring springs out a little past its size and settles, with a flash of light
@@ -383,14 +431,15 @@ public class CapPickup : MonoBehaviour
 
         if (time >= expiresAt)
         {
-            GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.025f, 40f);
-            Destroy(gameObject);
+            if (audio) GameSfx.PlayAt(GameSfx.CapVanish, pivot.position, 0.025f, 40f);
+            if (!replay) Destroy(gameObject);
+            else gameObject.SetActive(false);
             return;
         }
 
         // Turn and bob, like a hat on a hovering drone
         pivot.localPosition = Vector3.up * (FloatHeight + Mathf.Sin(landedFor * 2.2f) * 0.05f);
-        pivot.Rotate(0f, 70f * Time.deltaTime, 0f, Space.World);
+        pivot.rotation = Quaternion.Euler(0f, 70f * landedFor, 0f);
 
         UpdateSparkles(landedFor);
 
@@ -400,7 +449,7 @@ public class CapPickup : MonoBehaviour
         if (left <= BlinkTime)
         {
             int second = Mathf.CeilToInt(left);
-            if (second != tickedSecond) { tickedSecond = second; GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
+            if (second != tickedSecond) { tickedSecond = second; if (audio) GameSfx.PlayAt(GameSfx.CapTick, pivot.position, 0.03f, 30f, 1f + 0.1f * (BlinkTime - second)); }
         }
         bool visible = left > BlinkTime || Mathf.Repeat(time * Mathf.Lerp(8f, 3f, left / BlinkTime), 1f) > 0.35f;
         foreach (Renderer r in renderers) if (r != null) r.enabled = visible;

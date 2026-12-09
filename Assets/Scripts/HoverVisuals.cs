@@ -326,6 +326,28 @@ public class HoverVisuals : MonoBehaviour
         return ribbonMaterial;
     }
 
+    internal static TrailRenderer ReplayMovementTrail(Transform parent, Color tint, int side)
+    {
+        var go = new GameObject("Replay Thrust Ribbon");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(side * .17f, -.59f, -.25f);
+        var trail = go.AddComponent<TrailRenderer>();
+        trail.sharedMaterial = RibbonMaterial();
+        trail.time = .15f;
+        trail.minVertexDistance = .12f;
+        trail.widthMultiplier = .12f;
+        trail.widthCurve = MovementRibbonWidth;
+        trail.colorGradient = MovementRibbonGradient;
+        trail.textureMode = LineTextureMode.Stretch;
+        trail.alignment = LineAlignment.View;
+        trail.numCornerVertices = trail.numCapVertices = 0;
+        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        trail.receiveShadows = false;
+        trail.emitting = false;
+        TintRibbon(trail, tint);
+        return trail;
+    }
+
     internal static TrailRenderer CapFlightTrail(Transform target, Color tint)
     {
         TrailRenderer trail = target.GetComponent<TrailRenderer>();
