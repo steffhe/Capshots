@@ -117,8 +117,8 @@ public partial class Launcher : MonoBehaviour
         if (!inviteUsed && Browser.IsBrowser)
             NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
-        // Back from a match (or a join that failed): reveal the menu under the loading screen
-        LoadingScreen.Hide(0.15f);
+        // A returning party must keep the overlay until the shared lobby is initialized.
+        if (!LobbyRoom.IsScene && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
         // Build it now (after the font is set up by ApplyStyle) rather than on the first Play click
         LoadingScreen.Prepare();
         GamePrewarmer.Begin();
@@ -131,6 +131,7 @@ public partial class Launcher : MonoBehaviour
 
     private void Start()
     {
+        if (LobbyRoom.IsScene || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
         StartUpdateCheck();
         string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
         bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
@@ -175,6 +176,17 @@ public partial class Launcher : MonoBehaviour
         ShowRoomsEmptyState(true, $"<color={UITheme.Hex(UITheme.DangerText)}>COULDN'T REACH THE MATCH SERVER</color>\n<size={UITheme.MenuCaptionSize}><color={UITheme.Hex(UITheme.MutedText)}>RETRYING  ·  PRACTICE WORKS OFFLINE</color></size>");
         CancelInvoke(nameof(Connect));
         Invoke(nameof(Connect), LobbyRetrySeconds);
+    }
+
+    internal static void HideForParty()
+    {
+        Launcher menu=Instance;
+        if(menu==null) return;
+        menu.CancelInvoke();
+        menu.StopAllCoroutines();
+        Canvas canvas=menu.tabMain!=null?menu.tabMain.GetComponentInParent<Canvas>():null;
+        menu.enabled=false;
+        if(canvas!=null) canvas.gameObject.SetActive(false);
     }
 
     private void OnDestroy()

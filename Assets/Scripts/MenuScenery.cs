@@ -81,6 +81,30 @@ public class MenuScenery : MonoBehaviour
 
     private float fadeIn;
     private Volume volume;
+    private bool lobbyStageReady;
+    internal static bool LobbyStageReady
+    {
+        get {var scenery=FindFirstObjectByType<MenuScenery>(FindObjectsInactive.Include);return scenery!=null && scenery.lobbyStageReady;}
+    }
+
+    // Keep the actual authored camera, terrain, lighting and volume. Only hand ownership
+    // of camera motion and the player lineup to the lobby; no cloned station or sky.
+    internal static bool TryTakeLobbyStage(out Camera camera,out Vector3 floor,out Quaternion orientation,out Quaternion authoredAngle)
+    {
+        camera=null;floor=Vector3.zero;orientation=Quaternion.identity;authoredAngle=Quaternion.identity;
+        var scenery=FindFirstObjectByType<MenuScenery>(FindObjectsInactive.Include);
+        if(scenery==null || !scenery.lobbyStageReady || scenery.menuCamera==null || scenery.model==null) return false;
+        camera=scenery.menuCamera;
+        Vector3 forward=scenery.camRotation*Vector3.forward;forward.y=0;
+        orientation=Quaternion.LookRotation(forward.sqrMagnitude>.001f?forward.normalized:Vector3.forward,Vector3.up);
+        authoredAngle=Quaternion.Inverse(orientation)*scenery.camRotation;
+        floor=scenery.modelPosition-Vector3.up*.97f;
+        scenery.enabled=false;
+        scenery.model.gameObject.SetActive(false);
+        var battle=FindFirstObjectByType<MenuBattle>();if(battle!=null) battle.gameObject.SetActive(false);
+        Turnable=false;CosmeticTabSelected=false;InspectionPart=0;
+        return true;
+    }
 
     public static void Create()
     {
@@ -133,6 +157,7 @@ public class MenuScenery : MonoBehaviour
 
         // A few bots fighting in the background, behind the model
         MenuBattle.Create(main, model);
+        lobbyStageReady=true;
     }
 
     // The menu scene's model holds a pistol placed in the scene. Swap it for the starting gun (the

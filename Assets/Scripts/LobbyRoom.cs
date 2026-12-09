@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 // No gameplay NetworkBehaviour, physics, AI, match statistics or progression are created here.
 public sealed partial class LobbyRoom : MonoBehaviour
 {
-    public const string ScenePath = "Assets/Scenes/Match Lobby.unity";
+    public const string ScenePath = "Assets/Scenes/Menu.unity";
+    // Keep the old scene in Build Settings; no scene indices are renumbered.
     private const int Channel = 0x4341504C, Register = 1, Ready = 2, Snapshot = 3, Pose = 4, Team = 5, Chat = 6, Removed = 7, Delta = 8, Aim = 9;
     private const int MaxRequestBytes = 512, MaxSnapshotBytes = 16384, MaxMembers = 16;
     private const float CountdownSeconds = 3f;
@@ -52,7 +53,18 @@ public sealed partial class LobbyRoom : MonoBehaviour
     }
 
     public static LobbyRoom Current { get; private set; }
-    public static bool IsScene => SceneManager.GetActiveScene().path == ScenePath;
+    public static bool IsScene
+    {
+        get
+        {
+            if (SceneManager.GetActiveScene().buildIndex != NetworkSession.MenuScene) return false;
+            NetworkRunner source=NetworkSession.Runner;
+            if (source==null) return false;
+            // During deployment metadata loses ReadyUp before the actual scene unload.
+            if (Current!=null && Current.Owns(source)) return true;
+            return source.IsRunning && source.SessionInfo.IsValid && LobbyRules.IsDedicated(NetworkSession.LobbyFlags(source)) && LobbyRules.NeedsReadyUp(NetworkSession.LobbyFlags(source));
+        }
+    }
     private NetworkRunner runner;
     private LobbyRoomUI ui;
     private readonly Dictionary<PlayerRef, Member> members = new Dictionary<PlayerRef, Member>();
@@ -91,7 +103,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
 
     public static void Enter(NetworkRunner source)
     {
-        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid) return;
+        if (!IsScene || source == null || !source.IsRunning || !source.SessionInfo.IsValid || source.IsSceneManagerBusy || !MenuScenery.LobbyStageReady) return;
         if (Current != null && Current.Owns(source)) return;
         if (Current != null)
         {
@@ -147,6 +159,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             RegisterLocal();
             Publish(); // Never wait for a remote peer to display the local host.
         }
+        Launcher.HideForParty();
         ui = gameObject.AddComponent<LobbyRoomUI>();
         ui.Build(this);
         MenuAudio.Create();

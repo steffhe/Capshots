@@ -42,8 +42,9 @@ public partial class NetworkSession
     {
         if (instance == null || source == null || source != Runner || !source.IsServer || !source.IsSceneAuthority ||
             !source.IsRunning || source.IsSceneManagerBusy || LeavingOrMigrating || IsPartyTransitionPending(source) ||
-            setup == null || desired == null || destination <= MenuScene || destination >= SceneManager.sceneCountInBuildSettings ||
-            !desired.TryGetValue("lobby", out SessionProperty rawFlags)) return false;
+            setup == null || desired == null || destination < MenuScene || destination >= SceneManager.sceneCountInBuildSettings ||
+            !desired.TryGetValue("lobby", out SessionProperty rawFlags) ||
+            (destination == MenuScene && (!LobbyRules.IsDedicated((int)rawFlags) || !LobbyRules.NeedsReadyUp((int)rawFlags)))) return false;
         var previous = MatchProperties(source);
         if (previous == null) return false;
         var original = new Dictionary<string, SessionProperty>();
