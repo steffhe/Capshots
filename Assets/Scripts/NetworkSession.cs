@@ -558,6 +558,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList)
     {
+        if (runner != this.runner) return;
         lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
         SessionListUpdated?.Invoke(sessionList);
     }
@@ -578,7 +579,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         ClearLobbyTeams();
 
         // The host left and this player is moving to the new host: the match carries on
-        if (reason == ShutdownReason.HostMigration && !leaving) return;
+        if (reason == ShutdownReason.HostMigration) return; // the migration coroutine owns recovery, including voluntary leave
         ClearPartyLocal();
         Manager.ResetActorMutes();
 
