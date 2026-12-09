@@ -28,14 +28,16 @@ public class FpsCounter : MonoBehaviour
     private ulong benchmarkScene;
     private Manager benchmarkManager;
     private string benchmarkContext, benchmarkSceneName;
-    private static string lastReport, lastSummary;
+    private static string lastReport, lastSummary, lastCancellation;
     private static string previousScene;
     private static float previousAverage, previousLow;
     private static readonly float[] lastGraph = new float[30];
     private readonly float[] workingGraph = new float[30];
     private float resultUntil;
     public static string PerformanceReport => lastReport ?? Diagnostics();
-    public static string BenchmarkSummary => lastSummary ?? "No completed sample. Start a benchmark in gameplay or the menu.";
+    public static string BenchmarkSummary => lastCancellation != null
+        ? lastCancellation + (lastSummary != null ? "\nGraph/report: previous completed sample." : "")
+        : lastSummary ?? "No completed sample. Start a benchmark in gameplay or the menu.";
     public static bool BenchmarkRunning => instance != null && instance.benchmarking;
     public static float GraphValue(int index) => index >= 0 && index < lastGraph.Length ? lastGraph[index] : 0f;
 
@@ -61,6 +63,7 @@ public class FpsCounter : MonoBehaviour
     {
         if (benchmarkFrames == null) benchmarkFrames = new float[16384];
         resultUntil = 0f;
+        lastCancellation = null;
         double now = Time.realtimeSinceStartupAsDouble;
         benchmarkStart = now + 5d;
         benchmarkDeadline = now + 30d;
@@ -88,8 +91,8 @@ public class FpsCounter : MonoBehaviour
     private void FinishBenchmark(string report, bool completed)
     {
         benchmarking = sampling = false;
-        if (completed) lastReport = report;
-        else lastSummary = report;
+        if (completed) { lastReport = report; lastCancellation = null; }
+        else lastCancellation = report;
         Debug.Log(report);
         resultUntil = Time.realtimeSinceStartup + 8f;
         canvas.enabled = true;
@@ -266,7 +269,7 @@ public class FpsCounter : MonoBehaviour
             text.text += !sampling ? $"\nBENCHMARK IN {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkStart - now)))}s (RESUME / WARMUP)" : $"\nBENCHMARK {Mathf.Max(0, Mathf.CeilToInt((float)(30d - (now - benchmarkStart))))}s";
         }
         else if (Time.realtimeSinceStartup < resultUntil)
-            text.text += lastSummary != null && lastSummary.StartsWith("Benchmark cancelled") ? "\nBENCHMARK CANCELLED" : "\nBENCHMARK COMPLETE — RESULTS IN SETTINGS";
+            text.text += lastCancellation != null ? "\nBENCHMARK CANCELLED" : "\nBENCHMARK COMPLETE — RESULTS IN SETTINGS";
         frames = 0;
         elapsed = slowest = 0f;
     }

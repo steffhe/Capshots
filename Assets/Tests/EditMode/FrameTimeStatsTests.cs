@@ -2,6 +2,33 @@ using NUnit.Framework;
 
 public class FrameTimeStatsTests
 {
+    [TestCase(0.7f, 0.9f, false, true, true, 0.7f)]
+    [TestCase(0.9f, 0.75f, false, true, true, 0.75f)]
+    [TestCase(0.7f, 0.9f, false, true, false, 0.9f)]
+    [TestCase(0.7f, 0.9f, true, true, true, 0.9f)]
+    [TestCase(0.7f, 0.9f, false, false, true, 0.9f)]
+    public void RenderScalePreservesLearningUnlessModeOrCeilingRequiresChange(float current, float ceiling, bool first, bool wasAdaptive, bool adaptive, float expected)
+    {
+        Assert.AreEqual(expected, BrowserPerformanceRules.SelectScale(current, ceiling, first, wasAdaptive, adaptive), 0.001f);
+    }
+
+    [TestCase(40, 12, 0.5f, 20)]
+    [TestCase(3, 1, 0.5f, 2)]
+    [TestCase(1, 2, 0.5f, 1)]
+    [TestCase(0, 1, 0.5f, 0)]
+    public void CosmeticDensityPreservesMinimumWithoutExceedingOriginal(int original, int minimum, float density, int expected)
+    {
+        Assert.AreEqual(expected, BrowserPerformanceRules.ParticleCount(original, minimum, density));
+    }
+
+    [Test]
+    public void PresetRequiresMatchingIndependentQualityControls()
+    {
+        Assert.AreEqual(1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 0));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 2, 1, true, 0));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 60));
+    }
+
     [TestCase(120, 60, -1, 60)]
     [TestCase(0, 144, -1, 144)]
     [TestCase(0, 144, 60, 60)]

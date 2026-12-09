@@ -127,6 +127,18 @@ public class NeckSparks : MonoBehaviour
     {
         float strength = 1f - age / Duration;
         int count = GameSettings.CosmeticCount(Mathf.Max(1, Mathf.RoundToInt(Random.Range(2f, 6f) * (0.4f + 0.6f * strength))));
+        // A distant offscreen broken-neck decoration needn't allocate/update new sparks.
+        // Keep the sound and flash cadence; existing sparks still age normally.
+        if (Browser.IsBrowser && GameSettings.BrowserParticles < 2)
+        {
+            Camera camera = Camera.main;
+            if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 40f * 40f)
+            {
+                Vector3 viewport = camera.WorldToViewportPoint(transform.position);
+                if (viewport.z < 0f || viewport.x < -0.2f || viewport.x > 1.2f || viewport.y < -0.2f || viewport.y > 1.2f)
+                    count = 0;
+            }
+        }
         // The broken end may have shrunk away with the ragdoll (or been scaled): sparks keep a real size
         Vector3 direction = transform.parent != null ? transform.parent.TransformDirection(outward).normalized : outward;
 

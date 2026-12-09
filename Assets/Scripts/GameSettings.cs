@@ -344,8 +344,7 @@ public static class GameSettings
 
     public static int CosmeticCount(int original, int minimum = 1)
     {
-        if (original <= 0) return original;
-        return Mathf.Min(original, Mathf.Max(minimum, Mathf.RoundToInt(original * CosmeticDensity)));
+        return BrowserPerformanceRules.ParticleCount(original, minimum, CosmeticDensity);
     }
 
     public static readonly string[] BrowserShadowNames = { "LOW", "MEDIUM", "HIGH" };
@@ -424,9 +423,8 @@ public static class GameSettings
         get
         {
             int q = Quality;
-            return q >= 0 && q < 3 && BrowserScale == (q == 0 ? 75 : q == 1 ? 90 : 100) &&
-                BrowserAdaptive && BrowserParticles == q && BrowserShadows == q &&
-                BrowserPostMode == q && BrowserFxaa && BrowserTarget == 0 ? q : -1;
+            return BrowserPerformanceRules.MatchingPreset(q, BrowserScale, BrowserAdaptive, BrowserParticles,
+                BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget);
         }
     }
 

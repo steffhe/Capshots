@@ -35,7 +35,7 @@ public class BrowserGraphics : MonoBehaviour
     private bool adaptive = true;
     private int width, height, refreshHz, limitApplied = -2, shadowApplied = -1;
     private float nextRefreshPoll;
-    private bool suspended, overridesHooked;
+    private bool suspended, overridesHooked, browserVisible = true;
     private Volume reducedBloom;
     private VolumeProfile reducedBloomProfile;
     public static int EffectiveGoal { get; private set; } = 60;
@@ -99,6 +99,7 @@ public class BrowserGraphics : MonoBehaviour
         {
             nextRefreshPoll = now + 2f;
             refreshHz = Browser.RefreshEstimate;
+            browserVisible = Browser.IsVisible;
         }
 
         int quality = QualitySettings.GetQualityLevel();
@@ -119,8 +120,9 @@ public class BrowserGraphics : MonoBehaviour
             bool oldAdaptive = adaptive;
             ceiling = GameSettings.BrowserScale * 0.01f;
             adaptive = GameSettings.BrowserAdaptive;
-            if (first || !adaptive || !oldAdaptive || ceiling < RenderScale)
-                SetScale(ceiling);
+            float nextScale = BrowserPerformanceRules.SelectScale(RenderScale, ceiling, first, oldAdaptive, adaptive);
+            if (first || !Mathf.Approximately(nextScale, RenderScale))
+                SetScale(nextScale);
             else if (pipelineChanged && lightened != null)
                 lightened.renderScale = RenderScale;
             if (first || oldCeiling != ceiling || oldAdaptive != adaptive || pipelineChanged) ResetMeasurements();
@@ -153,7 +155,7 @@ public class BrowserGraphics : MonoBehaviour
             ResetMeasurements();
         }
 
-        bool shouldSuspend = !adaptive || !Application.isFocused || GamePrewarmer.MapWarmupPending || (Manager.Instance != null && Pause.paused);
+        bool shouldSuspend = !adaptive || !Application.isFocused || !browserVisible || GamePrewarmer.MapWarmupPending || (Manager.Instance != null && Pause.paused);
         if (shouldSuspend != suspended) { suspended = shouldSuspend; ResetMeasurements(); }
         if (!suspended) Adapt();
     }
