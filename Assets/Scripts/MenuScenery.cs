@@ -178,7 +178,7 @@ public class MenuScenery : MonoBehaviour
     // A warm return is safe only after the menu owns a live model and camera again.
     internal static bool MenuStageRestored => LobbyStageReady && activeScenery.stageOwner == null &&
         !activeScenery.borrowed && activeScenery.enabled && activeScenery.model.gameObject.activeInHierarchy &&
-        activeScenery.model.parent == activeScenery.borrowedParent && activeScenery.menuCamera.enabled;
+        activeScenery.menuCamera.enabled;
 
     private void Awake() => activeScenery = this;
 
