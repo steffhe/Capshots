@@ -502,10 +502,15 @@ public partial class Launcher
         if (selectedCoopBots > 0) properties["bots"] = selectedCoopBots;
         if(solo) LoadingScreen.Show("STARTING SOLO OUTBREAK",mapName,title);
         else ShowPartyConnection("CREATING OUTBREAK LOBBY");
-        StartGameResult result = solo
-            ? await NetworkSession.Practice(properties, scene)
-            : await NetworkSession.Host(WaveRules.MaxSurvivors, properties, scene);
-        if(this==null)return;
+        StartGameResult result;
+        try
+        {
+            result = solo ? await NetworkSession.Practice(properties, scene)
+                : await NetworkSession.Host(WaveRules.MaxSurvivors, properties, scene);
+        }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return; }
+        if (this == null || partyConnectionCancelling) return;
         starting = false;
         if (!result.Ok)
         {
