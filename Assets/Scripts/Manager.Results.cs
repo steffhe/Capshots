@@ -13,7 +13,7 @@ public partial class Manager
     private Coroutine rewardReveal;
     private GameObject levelUpStar;
     private System.Action finishRewards;
-    private RectTransform resultVotePage, resultReportPage;
+    private RectTransform resultVotePage, resultReportPage, resultPerformancePage;
     private Button resultVoteTab, resultReportTab;
     private bool resultShowingVote;
 
@@ -82,10 +82,12 @@ public partial class Manager
             bool voting = VotingAvailable;
             if (voting)
             {
-                RectTransform tabs = ResultsPanel("Result navigation",0f,324f,1440f,48f);
+                RectTransform tabs = ResultsPanel("Result navigation",0f,166f,1440f,48f);
+                performance.anchoredPosition = new Vector2(0f,-224f);
+                resultPerformancePage = performance;
                 resultVoteTab = ResultTab(tabs,"NEXT MAP",0f,.5f,()=>ShowResultPage(true));
                 resultReportTab = ResultTab(tabs,"MATCH SCOREBOARD",.5f,1f,()=>ShowResultPage(false));
-                resultVotePage = ResultsPanel("Map Voting",0f,382f,1440f,272f);
+                resultVotePage = ResultsPanel("Map Voting",0f,224f,1440f,430f);
                 resultReportPage = ResultsPanel("Scoreboard",0f,382f,1440f,272f);
                 BuildResultsBoard(resultReportPage,sorted,me);
                 BuildVotePanel(resultVotePage);
@@ -295,6 +297,7 @@ public partial class Manager
         resultShowingVote = vote;
         resultVotePage.gameObject.SetActive(vote);
         resultReportPage.gameObject.SetActive(!vote);
+        resultPerformancePage.gameObject.SetActive(!vote);
         UITheme.SetSelected(resultVoteTab,vote);
         UITheme.SetSelected(resultReportTab,!vote);
         if (vote) RefreshVotes();
@@ -371,6 +374,13 @@ public partial class Manager
             if (mine) localRow = index;
             ScoreboardRow row = CreateBoardRow(content, index);
             FillBoardRow(row, player, index, mine);
+            // Competition ranks match the personal placement: tied scores share the rank.
+            if (!IsTeamMode)
+            {
+                int rank = index + 1;
+                while (rank > 1 && sorted[rank-2].kills == player.kills) rank--;
+                row.Cells[0].text = rank.ToString();
+            }
             CanvasGroup reveal = row.Plate.gameObject.AddComponent<CanvasGroup>();
             reveal.alpha = 0f;
             StartCoroutine(RevealResultRow(reveal, Mathf.Min(index, 8) * 0.035f));
