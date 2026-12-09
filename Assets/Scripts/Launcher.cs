@@ -54,6 +54,7 @@ public partial class Launcher : MonoBehaviour
             Canvas canvas = tabMain.GetComponentInParent<Canvas>(true);
             if (canvas == null) { LoadingScreen.Show(message); return; }
             var shield = UITheme.NewImage("Party connection input shield", canvas.transform, new Color(0,0,0,.06f), 0);
+            shield.raycastTarget=true;
             partyConnection = shield.rectTransform;
             UITheme.Stretch(partyConnection);
             var band = UITheme.NewImage("Connection status", partyConnection, UITheme.Panel, UITheme.PanelRadius);
@@ -87,11 +88,13 @@ public partial class Launcher : MonoBehaviour
         MenuDialog.Open("Connection unsuccessful", message, "OK", UITheme.ButtonStyle.Primary, null, null);
     }
 
-    internal static void PreparePartyMapLoading(NetworkRunner runner)
+    internal static bool PreparePartyMapLoading(NetworkRunner runner)
     {
-        if (Instance != null) Instance.HidePartyConnection();
+        if(Instance==null || Instance.partyConnection==null || !Instance.partyConnection.gameObject.activeInHierarchy) return false;
+        Instance.HidePartyConnection();
         LoadingScreen.Show("LOADING MAP");
         LoadingScreen.SetMatch(runner);
+        return true;
     }
 
 
@@ -246,6 +249,7 @@ public partial class Launcher : MonoBehaviour
 
     private void OnDestroy()
     {
+        HidePartyConnection();
         if (Instance == this) Instance = null;
         if (MenuNavigation.Home == quickPlayButton) MenuNavigation.Home = null;
         GameSettings.HatChanged -= DressMenuModel;
