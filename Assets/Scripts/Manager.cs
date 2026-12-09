@@ -496,6 +496,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.scrapEarned = s.ScrapEarned;
             p.mods = s.Mods;
             p.damageDealt = s.DamageDealt; p.scrapSpent = s.ScrapSpent; p.doorScrap = s.DoorScrap;
+            p.awardTelemetry = s.AwardTelemetry;
             list.Add(p);
         }
         list.Sort((a, b) => a.actor.CompareTo(b.actor));
@@ -742,7 +743,6 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     lastKillers.Clear();
                     firstBloodTaken = false;
                     assistDamage.Clear();
-                    awardCounts.Clear();
                     departedPlayers.Clear();
                     RPC_DepartedGone(0);
                     ResetDomination();
@@ -753,6 +753,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         stats.Deaths = 0;
                         stats.Capshots = 0;
                         stats.Assists = 0;
+                        stats.AwardTelemetry = default;
                         stats.Snatches = stats.Denies = stats.Captures = stats.ZoneSeconds = 0;
                         ResetCoopProgress(ref stats);
                         Stats.Set(player, stats);
@@ -871,7 +872,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
-            CountForAwards(killer, victim, weaponName, headshot, streak, multiKill, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
+            CountForAwards(killer, victim, weaponName, streak, multiKill, endedStreak, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
             if (scores && killer.IsRealPlayer && killer != victim) lastKillReplay = replay;
             if (replay != null)
             {
@@ -970,7 +971,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void ScoreCheck()
     {
-        if (IsCoop || State != GameState.Playing || !HasKillLimit) return;
+        if (IsCoop || State != GameState.Playing) return;
+        TrackAwardDeficits();
+        if (!HasKillLimit) return;
 
         bool detectwin = false;
         if (IsTeamMode)
