@@ -13,6 +13,9 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private Text mode, map, win, limit, bots, skill, difficulty, length, note;
     private Button limitDown, limitUp;
     private Image thumbnail;
+    private Button mapPicker, modePicker;
+    private int shownScene = -2;
+    private Text assignmentNote;
 
     public static void Open(LobbyRoom room)
     {
@@ -40,7 +43,9 @@ public sealed class LobbySetupDialog : MonoBehaviour
         thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
         UITheme.Stretch(thumbnail.rectTransform);
         thumbnail.preserveAspect = true;
-        map = Cycle("MAP", () => CycleMap(-1), () => CycleMap(1));
+        mapPicker = UITheme.NewButton(modal.Content, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 46);
+        map = mapPicker.GetComponentInChildren<Text>();
+        mapPicker.interactable = edit;
         if (draft.coop)
         {
             difficulty = Cycle("DIFFICULTY", () => CycleDifficulty(-1), () => CycleDifficulty(1));
@@ -48,7 +53,15 @@ public sealed class LobbySetupDialog : MonoBehaviour
         }
         else
         {
-            mode = Cycle("MODE", () => CycleMode(-1), () => CycleMode(1));
+            if (edit)
+            {
+                var groups = UITheme.NewRect("Mode groups", modal.Content);
+                UITheme.Columns(groups.gameObject, UITheme.Space2);
+                UITheme.Size(groups, 46);
+                modePicker = UITheme.NewButton(groups, "CAP MODES", UITheme.ButtonStyle.Secondary, () => PickMode(true), 19, 46);
+                UITheme.NewButton(groups, "CLASSIC MODES", UITheme.ButtonStyle.Secondary, () => PickMode(false), 19, 46);
+            }
+            mode = UITheme.NewLabel(modal.Content, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
             win = Cycle("WIN BY", () => ChangeWin(), () => ChangeWin());
             limit = Cycle("LIMIT", () => ChangeLimit(-1), () => ChangeLimit(1), out limitDown, out limitUp);
             skill = Cycle("BOT SKILL", () => draft.skill = Wrap(draft.skill - 1, 3), () => draft.skill = Wrap(draft.skill + 1, 3));
@@ -91,6 +104,47 @@ public sealed class LobbySetupDialog : MonoBehaviour
     }
 
     private static int Wrap(int n, int size) => size <= 0 ? 0 : (n % size + size) % size;
+    private void PickMap()
+    {
+        if (!edit || !room.CanManage) return;
+        var indices = new List<int>();
+        var names = new List<string>();
+        var images = new List<Sprite>();
+        if (draft.coop)
+        {
+            var maps = Launcher.CoopMapNames();
+            for (int i = 0; i < maps.Length; i++) { indices.Add(i); names.Add(maps[i]); images.Add(UITheme.MapThumbnail(Launcher.CoopSceneForName(maps[i]))); }
+        }
+        else if (Launcher.Maps != null)
+        {
+            for (int i = 0; i < Launcher.Maps.Length; i++)
+            {
+                var entry = Launcher.Maps[i];
+                if (!entry.enabled) continue;
+                indices.Add(i); names.Add(entry.name); images.Add(UITheme.MapThumbnail(entry.scene));
+            }
+        }
+        OptionPicker.Open(mapPicker, names.ToArray(), indices.IndexOf(draft.map), i => { draft.map = indices[i]; Refresh(); }, null, images.ToArray());
+    }
+
+    private void PickMode(bool cap)
+    {
+        if (!edit || !room.CanManage) return;
+        int[] choices = cap ? new[] { (int)MatchMode.CapGrab, (int)MatchMode.TeamCapGrab, (int)MatchMode.GoldenCap, (int)MatchMode.CapHeist }
+            : new[] { (int)MatchMode.FreeForAll, (int)MatchMode.TeamDeathmatch, (int)MatchMode.Domination, (int)MatchMode.GunGame };
+        var labels = Array.ConvertAll(choices, value => LoadingScreen.ModeName(value));
+        Button owner = UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject != null
+            ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.GetComponent<Button>() : null;
+        // The two group buttons are always in this dialog, including for touch input.
+        if (owner == null || !owner.transform.IsChildOf(dialog.Content)) owner = modePicker;
+        OptionPicker.Open(owner, labels, Array.IndexOf(choices, draft.mode), i =>
+        {
+            draft.mode = choices[i];
+            if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
+            Refresh();
+        });
+    }
+
     private void CycleMap(int direction)
     {
         if (draft.coop) { draft.map = Wrap(draft.map + direction, Launcher.CoopMapNames().Length); return; }
@@ -120,10 +174,14 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private void Refresh()
     {
         if (!edit && room != null && room.Setup != null) draft = room.Setup.Copy();
-        map.text = draft.MapName.ToUpperInvariant();
-        thumbnail.sprite = draft.SceneIndex >= 0 ? UITheme.MapThumbnail(draft.SceneIndex) : null;
+        map.text = (edit ? "CHANGE MAP / " : "MAP / ") + draft.MapName.ToUpperInvariant();
+        if (shownScene != draft.SceneIndex)
+        {
+            shownScene = draft.SceneIndex;
+            thumbnail.sprite = shownScene >= 0 ? UITheme.MapThumbnail(shownScene) : null;
+        }
         thumbnail.enabled = thumbnail.sprite != null;
-        if (mode != null) mode.text = LoadingScreen.ModeName(draft.mode);
+        if (mode != null) mode.text = "SELECTED / " + LoadingScreen.ModeName(draft.mode);
         if (win != null) win.text = draft.timed ? "TIME" : draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE";
         if (limit != null) limit.text = draft.WinRule;
         bool fixedLimit = !draft.timed && draft.FixedTarget > 0;
@@ -132,7 +190,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (difficulty != null) difficulty.text = ((CoopDifficulty)draft.difficulty).ToString().ToUpperInvariant();
         if (length != null) length.text = draft.endless ? "ENDLESS" : WaveRules.FinalWaveFor(draft.MapName) + " WAVES";
         bots.text = draft.bots == 0 ? "OFF" : draft.bots.ToString();
-        note.text = draft.coop ? "OUTBREAK / " + room.Capacity + " SURVIVOR SLOTS" : room.Capacity + " PLAYER SLOTS / BOTS MAKE WAY FOR HUMANS";
+        int free = Mathf.Max(0, room.Capacity - room.State.members.Length);
+        note.text = (draft.coop ? "SURVIVOR SLOTS: " : "PLAYER SLOTS: ") + room.Capacity + "  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / UP TO " + Mathf.Min(free, draft.bots) + " AVAILABLE";
         if (edit)
         {
             var check = draft.Copy();
@@ -144,7 +203,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private void Update()
     {
         if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0)
-        { if (dialog != null) dialog.Close(); return; }
+        { OptionPicker.Close(); if (dialog != null) dialog.Close(); return; }
         if (!edit && Time.unscaledTime >= nextRefresh)
         { nextRefresh = Time.unscaledTime + .5f; Refresh(); }
     }
@@ -153,9 +212,12 @@ public sealed class LobbySetupDialog : MonoBehaviour
     {
         if (room == null || !room.CanEditPersonal || room.Setup == null || !LobbySetupRules.IsTeamMode(room.Setup.mode) || MenuDialog.IsOpen) return;
         int choice = room.LocalTeamPreference;
+        int assigned = -1;
+        foreach (var member in room.State.members) if (member.actor == room.LocalActor) assigned = member.team;
         var modal = MenuDialog.Open("Choose your team", "Your preference is respected where possible. Teams are balanced before deployment; changing a preference resets readiness.",
             "CONFIRM", UITheme.ButtonStyle.Primary, () => { if (room != null) room.RequestTeam(choice); }, "CANCEL", null, 640);
         var label = UITheme.NewLabel(modal.Content, "", 24, UITheme.TextColor, TextAnchor.MiddleCenter, 46);
+        UITheme.NewLabel(modal.Content, "CURRENT ASSIGNMENT / " + (assigned >= 0 && assigned <= 1 ? Manager.TeamNames[assigned] : "AUTO"), 18, UITheme.MutedText, TextAnchor.MiddleCenter, 32);
         Button[] buttons = new Button[3];
         Action refresh = () =>
         {

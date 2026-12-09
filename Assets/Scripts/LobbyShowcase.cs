@@ -233,7 +233,13 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool samePage = previousFirst == first;
         previousFirst = first;
         int newCount = LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), Mathf.Max(0, state.members.Length - first));
-        if (newCount != count) { count = newCount; Frame(); }
+        if (newCount != count)
+        {
+            count = newCount;
+            Frame();
+            // Zoom out immediately to avoid clipping newly arrived drones, ease inward.
+            if (frameSize < desiredSize) { frameSize = desiredSize; ApplyFrame(); }
+        }
         localVisible = false;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -448,7 +454,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     }
 
     private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
-        room.State.countdown < 0 && !room.State.deploying && !MenuDialog.IsOpen && !GameInput.Blocked;
+        room.State.countdown < 0 && !room.State.deploying && image != null && image.isActiveAndEnabled && !MenuDialog.IsOpen && !GameInput.Blocked;
 
     private void Update()
     {
@@ -487,7 +493,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             wasObscured = false;
         }
         bool reduced = GameSettings.ReducedMotion;
-        bool moving = localVisible || deploymentAt >= 0;
+        bool moving = localVisible || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f;
         for (int i = 0; i < slots.Length; i++)
             if (slots[i].actor >= 0) moving = true;
         float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, GameSettings.Quality, moving);

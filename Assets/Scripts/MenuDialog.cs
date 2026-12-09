@@ -131,7 +131,7 @@ public class MenuDialog : MonoBehaviour
 
     private void Update()
     {
-        if (top != this || onCancel == null) return;
+        if (top != this || onCancel == null || OptionPicker.Showing) return;
         Keyboard keyboard = Keyboard.current;
         bool escape = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
         if (escape || MenuNavigation.TakeBack())

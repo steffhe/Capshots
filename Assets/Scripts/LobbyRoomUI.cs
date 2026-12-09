@@ -12,7 +12,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private RectTransform rowsRoot, inviteQrFrame, mapArt, stageFrame, tabs;
     private Button squadTab, matchTab, copyCode, copyLink;
     private Text rosterHeadingText, inviteHeading;
-    private bool matchPage;
+    private bool matchPage, readyStyled;
     private LobbyShowcase stage;
     private Text pageLabel, stageHint;
     private Button prevPage, nextPage, jumpButton, crouchButton, fireButton, cheerButton, chatButton, playersButton;
@@ -297,7 +297,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
             LayoutStage(776, 244);
         }
         Top(status.rectTransform, 18, 12, 18, 34);
-        float buttonW = room.IsHost ? (w - 56) / 3f : (w - 46) / 2f;
         float leaveWidth = portrait ? 104f : 146f;
         float primaryWidth = (w - 46 - leaveWidth) / (room.IsHost ? 2f : 1f);
         Box(readyButton.GetComponent<RectTransform>(), 18, 70, primaryWidth, 62);
@@ -456,12 +455,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
         foreach (var member in state.members) if (member.actor == room.LocalActor) localRegistered = member.registered;
         readyButton.interactable = room.Active && localRegistered && !state.deploying && !state.settingsPending;
         readyLabel.text = room.LocalReady ? "NOT READY" : "READY UP";
-        UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
-        readyLabel.color = room.IsHost ? UITheme.TextColor : UITheme.AccentInk;
+        if (!readyStyled)
+        {
+            UITheme.StyleButtonBackground(readyButton, room.IsHost ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary);
+            readyLabel.color = room.IsHost ? UITheme.TextColor : UITheme.AccentInk;
+            readyStyled = true;
+        }
         startButton.gameObject.SetActive(room.IsHost);
         startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
         startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY SQUAD";
-        inviteButton.interactable = room.Active && !state.deploying && NetworkSession.RoomCode != null;
+        inviteButton.interactable = copyCode.interactable = copyLink.interactable = room.Active && !state.deploying && NetworkSession.RoomCode != null;
     }
 
     private static void Box(RectTransform rect, float x, float y, float w, float h)
