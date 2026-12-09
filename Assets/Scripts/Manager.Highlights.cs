@@ -298,16 +298,16 @@ public partial class Manager
     {
         if (best) bestObjectiveContext = context;
         else finalObjectiveContext = context;
-        RPC_ObjectiveReplayContext(best, context.Extended, context.Frames, context.Pickups);
+        RPC_ObjectiveReplayContext(best, context.Extended, context.Frames, context.Pickups, context.Effects);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.ReliableLargeData, TickAligned = false)]
-    private void RPC_ObjectiveReplayContext(NetworkBool best, NetworkBool extended, Vector3[] frames, Vector3[] pickups)
+    private void RPC_ObjectiveReplayContext(NetworkBool best, NetworkBool extended, Vector3[] frames, Vector3[] pickups, Vector3[] effects)
     {
         int length = extended ? KillReplayClip.HighlightDataLength : KillReplayClip.DataLength;
         int max = extended ? KillReplayClip.HighlightMaxFrameData : KillReplayClip.MaxFrameData;
-        if (frames == null || frames.Length < length || frames.Length > max || (frames.Length - length) % 3 != 0 || !KillReplayClip.ValidPickupData(pickups, extended)) return;
-        var context = new KillReplayClip { Extended = extended, Frames = frames, Shots = System.Array.Empty<Vector4>(), Pickups = pickups };
+        if (frames == null || frames.Length < length || frames.Length > max || (frames.Length - length) % 3 != 0 || !KillReplayClip.ValidPickupData(pickups, extended) || !KillReplayClip.ValidFxData(effects, extended)) return;
+        var context = new KillReplayClip { Extended = extended, Frames = frames, Shots = System.Array.Empty<Vector4>(), Pickups = pickups, Effects = effects };
         if ((context.ExtraCount == 0 && pickups.Length == 0) || context.TriggerEnd < length) return;
         if (best) bestObjectiveContext = context;
         else finalObjectiveContext = context;
