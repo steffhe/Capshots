@@ -47,7 +47,7 @@ public partial class Manager
         public Button button;
         public Text count;
         public GameObject selected;
-        public RectTransform fill;
+        public RectTransform fill, art, track, name, status;
         public int option;
     }
 
@@ -187,6 +187,8 @@ public partial class Manager
 
         MapData[] maps = Launcher.Maps;
         int currentMap = CurrentMapIndex();
+        int options = 0;
+        for (int i = 0; i < VoteOptions; i++) if (VoteMaps[i] > 0 && VoteMaps[i]-1 < maps.Length) options++;
         for (int option = 0; option < VoteOptions; option++)
         {
             int map = VoteMaps[option] - 1;
@@ -194,8 +196,9 @@ public partial class Manager
 
             Image background = UITheme.NewImage("Map Card", panel, UITheme.Surface, UITheme.ControlRadius);
             background.raycastTarget = true;
-            float left = .012f + option * .33f;
-            UITheme.Row(background.rectTransform,44f,372f,left,left+.316f);
+            float slot = .976f/Mathf.Max(1,options);
+            float left = .012f + voteButtons.Count*slot;
+            UITheme.Row(background.rectTransform,44f,372f,left,left+slot-.012f);
             Button button = background.gameObject.AddComponent<Button>();
             button.targetGraphic = background;
             UITheme.StyleButtonBackground(button, UITheme.ButtonStyle.Secondary);
@@ -204,6 +207,7 @@ public partial class Manager
 
             MapData data = maps[map];
             Sprite thumbnail = Resources.Load<Sprite>($"MapThumbnails/{data.scene}");
+            RectTransform artRect;
             if (thumbnail != null)
             {
                 Image art = UITheme.NewImage("Map Thumbnail", background.transform, Color.white, 0f);
@@ -212,10 +216,20 @@ public partial class Manager
                 art.preserveAspect = true;
                 UITheme.Row(art.rectTransform,10f,250f,.025f,.975f);
                 art.raycastTarget = false;
+                artRect = art.rectTransform;
+            }
+            else
+            {
+                Image placeholder = UITheme.NewImage("Map Thumbnail",background.transform,UITheme.Panel,UITheme.ControlRadius);
+                placeholder.raycastTarget = false;
+                artRect = placeholder.rectTransform;
+                UITheme.Row(artRect,10f,250f,.025f,.975f);
+                Text missing = UITheme.NewText("Preview unavailable",artRect,20,UITheme.MutedText,TextAnchor.MiddleCenter);
+                UITheme.Stretch(missing.rectTransform); missing.text = "MAP PREVIEW UNAVAILABLE"; missing.raycastTarget = false;
             }
             string name = TextRules.Escape(data.name);
-            ResultText(background.transform,"Map Name",name,34,UITheme.TextColor,264f,42f,right:.78f);
-            ResultText(background.transform,"Status",map == currentMap ? "PLAY AGAIN" : "NEW MAP",18,UITheme.MutedText,264f,42f,TextAnchor.MiddleRight,.58f,1f);
+            Text mapName = ResultText(background.transform,"Map Name",name,34,UITheme.TextColor,264f,42f,right:.78f);
+            Text mapStatus = ResultText(background.transform,"Status",map == currentMap ? "PLAY AGAIN" : "NEW MAP",18,UITheme.MutedText,264f,42f,TextAnchor.MiddleRight,.58f,1f);
             Text count = ResultText(background.transform,"Votes","",23,UITheme.AccentText,311f,32f);
             Image track = UITheme.NewImage("Vote Track",background.transform,UITheme.Track,3f);
             UITheme.Row(track.rectTransform,351f,8f,.05f,.95f);
@@ -228,9 +242,47 @@ public partial class Manager
             UITheme.Stretch(check.rectTransform);
             check.text = "✓";
             selected.gameObject.SetActive(false);
-            voteButtons.Add(new VoteButton { button = button, count = count, selected = selected.gameObject, option = option, fill = fill });
+            voteButtons.Add(new VoteButton { button = button, count = count, selected = selected.gameObject, option = option, fill = fill, art = artRect, track = track.rectTransform, name = mapName.rectTransform, status = mapStatus.rectTransform });
         }
         RefreshVotes();
+    }
+
+    private void LayoutVoteCards(bool compact)
+    {
+        int n = voteButtons.Count;
+        for (int i = 0; i < n; i++)
+        {
+            VoteButton vote = voteButtons[i];
+            RectTransform card = (RectTransform)vote.button.transform;
+            float slot = .976f/Mathf.Max(1,n);
+            if (compact)
+            {
+                UITheme.Row(card,44f+i*181f,172f,.012f,.988f);
+                UITheme.Row(vote.art,7f,158f,.015f,.345f);
+                RowText(vote.name,14f,48f,.36f,.99f);
+                RowText(vote.status,64f,32f,.36f,.99f);
+                RowText(vote.count.rectTransform,101f,34f,.36f,.99f);
+                UITheme.Row(vote.track,147f,8f,.38f,.96f);
+            }
+            else
+            {
+                float left = .012f+i*slot;
+                UITheme.Row(card,44f,372f,left,left+slot-.012f);
+                UITheme.Row(vote.art,10f,250f,.025f,.975f);
+                RowText(vote.name,264f,42f,0f,.78f);
+                RowText(vote.status,264f,42f,.58f,1f);
+                RowText(vote.count.rectTransform,311f,32f,0f,1f);
+                UITheme.Row(vote.track,351f,8f,.05f,.95f);
+            }
+            vote.status.GetComponent<Text>().alignment = compact ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
+        }
+
+        void RowText(RectTransform rect,float top,float height,float left,float right)
+        {
+            UITheme.Row(rect,top,height,left,right);
+            rect.offsetMin += new Vector2(20f,0f);
+            rect.offsetMax -= new Vector2(20f,0f);
+        }
     }
 
     private void Vote(int option)
