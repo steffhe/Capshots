@@ -19,7 +19,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner expectedMenuPartyRunner, lobbyEntryRunner;
     private float lobbyEntrySince;
     private bool recoveringMenu, shutdownBlocked;
-    private NetworkRunner loadingRunner;
+    private NetworkRunner loadingRunner, shutdownNotifiedRunner;
     private float sceneLoadSince, sceneLoadCompletedAt;
     private NetworkRunner sceneLoadedRunner;
     private int menuRequestGeneration, discoveryAttempt;
@@ -100,7 +100,6 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private bool leaving;
     // The host left and this player is reconnecting to the new one (see OnHostMigration)
     private bool migrating;
-    private bool menuQueued;
     // The lobby runner is still connecting (an invite link waits for it before joining)
     private bool lobbyJoining;
     public static bool LobbyJoining => instance != null && instance.lobbyJoining;
@@ -198,6 +197,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (previous == null) return;
         try
         {
+            // An unsolicited shutdown (or failed StartGame) can already have run
+            // its callback. Give SDK destruction a frame, then avoid a redundant
+            // Shutdown call only when the SDK reports its terminal state.
+            if (previous == shutdownNotifiedRunner)
+            {
+                await Task.Yield();
+                if (previous == null || previous.IsShutdown) return;
+            }
             Task shutdown = reason.HasValue ? previous.Shutdown(shutdownReason: reason.Value) : previous.Shutdown();
             float began = Time.realtimeSinceStartup;
             while (!shutdown.IsCompleted && !LobbyRules.PhaseExpired(LobbyRules.ConnectionPhase.Shutdown, began, Time.realtimeSinceStartup))
@@ -233,7 +240,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             await RetireRunner();
             CheckMenuRequest(generation);
             menuSceneReadyRunner = null;
-            loadingRunner = sceneLoadedRunner = null;
+            loadingRunner = sceneLoadedRunner = shutdownNotifiedRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             CancelPartyTransition();
             ClearLobbyTeams();
@@ -303,10 +310,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
                 if (generation == session.menuRequestGeneration && attempt == session.discoveryAttempt) LobbyFailed?.Invoke();
             }
         }
-        catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            Debug.LogException(error);
+            if (!(error is OperationCanceledException)) Debug.LogException(error);
             if (!session.shutdownBlocked && generation == session.menuRequestGeneration && attempt == session.discoveryAttempt)
             {
                 await session.runnerGate.WaitAsync();
@@ -674,7 +680,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             }
             await RetireRunner();
             menuSceneReadyRunner = null;
-            loadingRunner = sceneLoadedRunner = null;
+            loadingRunner = sceneLoadedRunner = shutdownNotifiedRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             ClearLobbyTeams();
             ClearPartyLocal();
@@ -744,7 +750,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnInput(NetworkRunner runner, NetworkInput networkInput)
     {
-        if (runner != this.runner) return;
+        if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         networkInput.Set(input.Take());
     }
 
@@ -759,6 +765,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         // A replaced discovery runner must not send a newer room back to the menu.
         if (shutdownRunner != runner || recoveringMenu || shutdownBlocked || migrating) return;
+        shutdownNotifiedRunner = shutdownRunner;
         // JoinSessionLobby/StartGame own their initial failure cleanup until the task
         // has settled. A callback is not a completed shutdown barrier.
         if (!leaving && (lobbyJoining || (startingRunner == shutdownRunner &&
