@@ -290,6 +290,12 @@ public partial class Manager
     {
         Camera camera = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
         if (camera == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
+        float slotEnd = Time.unscaledTime + duration;
+        float dataDeadline = Mathf.Min(slotEnd - 0.6f, Time.unscaledTime + 0.35f);
+        while ((best ? bestObjectiveContext : finalObjectiveContext) == null && Time.unscaledTime < dataDeadline)
+            yield return null;
+        duration = Mathf.Max(0f, slotEnd - Time.unscaledTime);
+        if (duration <= 0f) yield break;
         MapCamera director = mapcam.GetComponent<MapCamera>();
         if (director == null) director = camera.GetComponent<MapCamera>();
         bool directed = director != null && director.enabled;
