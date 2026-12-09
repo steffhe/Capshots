@@ -199,6 +199,14 @@ public class AwardStage : MonoBehaviour
         cam.farClipPlane = Mathf.Max(40f, distance + 16f);
     }
 
+    public void HideHighlight()
+    {
+        if (cam != null) cam.enabled = false;
+        if (screen != null) screen.gameObject.SetActive(false);
+        RenderSettings.fog = fogWas;
+        gameObject.SetActive(false);
+    }
+
     public IEnumerator PlayHighlight(float until)
     {
         float start = Time.unscaledTime;
