@@ -352,7 +352,7 @@ public partial class Manager
         int count = best ? KillReplayClip.HighlightFrameCount : HighlightFrames;
         Vector3 target = best ? BestObjectiveTarget : FinalHighlightTarget;
         NetworkArray<Vector4> frames = best ? BestObjectiveFrames : FinalHighlightFrames;
-        Color color = best ? UITheme.HudAccent : UITheme.Capshot;
+        Color color = best ? UITheme.Reward : UITheme.HudAccent;
         objectiveReplayActive = true;
         DeathCam.End();
         GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
@@ -383,7 +383,7 @@ public partial class Manager
             PlayerCap carried = PlayerCap.Attach(anchor, team >= 0 ? TeamColors[1-team] : UITheme.Capshot, false, Hats.Cap);
             cap = carried.transform;
         }
-        RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
+        RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(best && !string.IsNullOrEmpty(BestPlayName.ToString()) ? BestPlayName.ToString() : GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
             title: best ? BestPlayLabel(FinalBestPlayReason) : ObjectiveHighlightTitle(kind), tint: color, lower: true);
         float cameraYaw = frames[Mathf.Min(start, count - 1)].w;
         float easedDistance = -1f;
@@ -392,7 +392,7 @@ public partial class Manager
             for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
                 float progress = Mathf.Clamp01(elapsed / duration);
-                float playFraction = best ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, BestPlaySeconds - 1f)) :
+                float playFraction = best ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, duration - 1f)) :
                     Mathf.Min(1f, progress / 0.78f);
                 float frame = Mathf.Lerp(start, count - 1, playFraction);
                 int index = Mathf.Min(count - 2, Mathf.FloorToInt(frame));
@@ -402,7 +402,7 @@ public partial class Manager
                 float yaw = Mathf.LerpAngle(a.w,b.w,blend);
                 if (drone != null) drone.SetPositionAndRotation(at, Quaternion.Euler(0f,yaw,0f));
                 if (contextView != null) contextView.DrawContext(frame * KillReplayClip.SampleTicks,
-                    frame * KillReplayClip.SampleTicks / 40f + Mathf.Max(0f, elapsed - (best ? BestPlaySeconds - 1f : duration * 0.78f)));
+                    frame * KillReplayClip.SampleTicks / 40f + Mathf.Max(0f, elapsed - (best ? duration - 1f : duration * 0.78f)));
                 if (cap != null)
                 {
                     cap.SetPositionAndRotation(at + Vector3.up * 2f, Quaternion.Euler(0f, yaw, 0f));
