@@ -45,6 +45,10 @@ public sealed partial class LobbyRoom
     public void ToggleMute(Member member)
     {
         if (member == null || member.actor == LocalActor || !member.registered) return;
+        bool current=false;
+        foreach (Member entry in roster.members)
+            if (entry.registered && LobbySocialRules.SameConnection(entry.actor,entry.connection,member.actor,member.connection)) { current=true; break; }
+        if (!current) return;
         Manager.ToggleActorMute(runner, member.actor);
         if (Manager.IsActorMuted(runner, member.actor)) mutedConnections.Add(member.connection);
         else mutedConnections.Remove(member.connection);

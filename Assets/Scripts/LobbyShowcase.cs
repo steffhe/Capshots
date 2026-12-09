@@ -45,7 +45,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Transform rig;
     private Camera view;
     private RawImage image;
-    private RectTransform inputRect, aimRect;
+    private RectTransform inputRect, aimRect, navigationRect;
     private float composition = 1f;
     private bool immersive;
     private Vector2 desiredCenter, frameCenter;
@@ -77,7 +77,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         room = source;
         outbreak = source.Setup != null && source.Setup.coop;
         image = output;
-        inputRect = aimRect = input;
+        inputRect = aimRect = navigationRect = input;
         rig = new GameObject("Squad hangar studio").transform;
         rig.SetParent(transform, false);
         rig.position = Studio;
@@ -174,7 +174,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     public void SetComposition(float fraction, RectTransform interaction, bool fullScene)
     {
         composition = Mathf.Clamp(fraction, .42f, 1f);
-        aimRect = interaction;
+        navigationRect = interaction;
+        aimRect = fullScene ? interaction : inputRect;
         if (immersive != fullScene) { immersive = fullScene; textureBudget = -1; }
         Frame();
         visualDirty = true;
@@ -217,10 +218,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.fitValid = false;
         if (slot.avatar == null) return;
         fitRenderers.Clear();
-        slot.avatar.GetComponentsInChildren<Renderer>(false,fitRenderers);
+        slot.avatar.GetComponentsInChildren<Renderer>(true,fitRenderers);
         foreach (Renderer r in fitRenderers)
         {
             if (r == null || !r.enabled || r.forceRenderingOff || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+            bool visible=true;
+            for (Transform t=r.transform;t!=null&&t!=slot.avatar;t=t.parent)
+                if (!t.gameObject.activeSelf) { visible=false; break; }
+            if (!visible) continue;
             string n = r.name.ToLowerInvariant();
             if (n.Contains("flame") || n.Contains("spark") || n.Contains("glow") || n.Contains("flash")) continue;
             Bounds b = r.bounds;
@@ -312,13 +317,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         previousFirst = first;
         int occupied = Mathf.Max(0, state.members.Length - first);
         int newCount = immersive ? Mathf.Clamp(occupied, 1, LobbyShowcaseRules.PageSize) : LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied);
-        if (newCount != count)
-        {
-            count = newCount;
-            Frame();
-            // Zoom out immediately to avoid clipping newly arrived drones, ease inward.
-            if (frameSize < desiredSize) { frameSize = desiredSize; ApplyFrame(); }
-        }
+        count = newCount; // Fit after all visible slots have been updated.
         localVisible = false;
         for (int i = 0; i < slots.Length; i++)
         {
@@ -554,13 +553,13 @@ public sealed class LobbyShowcase : MonoBehaviour
         // Keyboard bindings work without stealing controller UI selection; pointer firing only on stage.
         if (!MenuNavigation.UsingGamepad && !TouchControls.UsingTouch)
         {
-            if (GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
-            if (GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
-            var mouse = Mouse.current;
-            var events = UnityEngine.EventSystems.EventSystem.current;
-            if (mouse != null && RectTransformUtility.RectangleContainsScreenPoint(aimRect, mouse.position.ReadValue()) &&
-                (!immersive || events == null || !events.IsPointerOverGameObject()) &&
-                GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
+            var mouse=Mouse.current;
+            var events=UnityEngine.EventSystems.EventSystem.current;
+            bool onStage=mouse!=null && RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue()) &&
+                (events==null || !events.IsPointerOverGameObject());
+            if (onStage && GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
+            if (onStage && GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
+            if (onStage && GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
         }
         // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
     }
@@ -570,7 +569,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (MenuNavigation.UsingGamepad)
         {
             var selection=MenuNavigation.Current;
-            if (selection==null || !selection.transform.IsChildOf(aimRect)) return Vector2.zero;
+            if (selection==null || (!selection.transform.IsChildOf(navigationRect) && !selection.transform.IsChildOf(inputRect))) return Vector2.zero;
             return Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
         }
         var mouse=Mouse.current;
@@ -601,7 +600,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             wasObscured = false;
         }
         bool reduced = GameSettings.ReducedMotion;
-        bool moving = localVisible || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f;
+        bool moving = localVisible || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
         for (int i = 0; i < slots.Length; i++)
             if (slots[i].actor >= 0) moving = true;
         float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, GameSettings.Quality, moving);
@@ -652,7 +651,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.gun != null)
             {
                 slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
-                Vector2 aim = slot.local ? localAim : slot.aim;
+                Vector2 aim = deploymentAt>=0 ? Vector2.zero : slot.local ? localAim : slot.aim;
                 float shot = Mathf.Clamp01(1 - (now - slot.shotAt) / .16f);
                 Quaternion wanted = slot.gunRotation * Quaternion.Euler(-aim.y * 22 - 7 * shot, aim.x * -36, 0);
                 slot.gun.localRotation = Quaternion.Slerp(slot.gun.localRotation, wanted, 1 - Mathf.Exp(-dt * 13));

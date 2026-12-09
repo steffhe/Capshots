@@ -18,7 +18,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, float> nextAim = new Dictionary<PlayerRef, float>();
     private readonly Dictionary<PlayerRef, int> lastAimSequence = new Dictionary<PlayerRef, int>();
     private int sentAimX, sentAimY;
-    private float nextLocalAim;
+    private float nextLocalAim, aimRepeatUntil;
 
     [Serializable]
     public sealed class Member
@@ -444,9 +444,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (!Active || !LocalRegistered || roster.countdown >= 0 || roster.settingsPending) return;
         int qx = LobbyShowcaseRules.QuantizeAim(x), qy = LobbyShowcaseRules.QuantizeAim(y);
         float now = Time.realtimeSinceStartup;
-        if (now < nextLocalAim || (qx == sentAimX && qy == sentAimY)) return;
-        nextLocalAim = now + LobbyShowcaseRules.AimInterval;
-        sentAimX = qx; sentAimY = qy;
+        if (now < nextLocalAim) return;
+        bool changed=qx!=sentAimX || qy!=sentAimY;
+        if (!changed && now>=aimRepeatUntil) return;
+        if (changed) aimRepeatUntil=now+1.1f;
+        nextLocalAim=now+(changed?LobbyShowcaseRules.AimInterval:.5f);
+        sentAimX=qx; sentAimY=qy;
         if (IsHost) ApplyAim(runner.LocalPlayer, qx, qy);
         else SendToHost(Aim, new[] { (byte)(qx + 8), (byte)(qy + 8) });
     }

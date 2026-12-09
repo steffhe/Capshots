@@ -36,4 +36,31 @@ public class LobbyPresentationRulesTests
         Assert.GreaterOrEqual(size * 2f * 1.9f, 3f * 2.25f + 2.65f - .001f);
         Assert.Less(LobbyPresentationRules.StageSize(1, 1.9f, 2.25f), size);
     }
+
+    [TestCase(1.8f,2.5f,1.78f,.60f,.60f)]
+    [TestCase(9f,2.9f,1.78f,.62f,.60f)]
+    [TestCase(9f,3.2f,2.4f,.70f,.60f)]
+    [TestCase(8f,3.2f,1.45f,.90f,.77f)]
+    public void CameraFitContainsMeasuredBounds(float width,float height,float aspect,float regionWidth,float regionHeight)
+    {
+        float size=LobbyPresentationRules.FitSize(width,height,aspect,regionWidth,regionHeight);
+        Assert.GreaterOrEqual(size*2f*aspect*regionWidth,width-.001f);
+        Assert.GreaterOrEqual(size*2f*regionHeight,height-.001f);
+    }
+
+    [TestCase(-2f,-8)]
+    [TestCase(0f,0)]
+    [TestCase(.5f,4)]
+    [TestCase(2f,8)]
+    public void AimQuantizationIsBounded(float value,int expected)
+        => Assert.AreEqual(expected,LobbyShowcaseRules.QuantizeAim(value));
+
+    [Test]
+    public void FormationFavorsLocalDroneWithoutEnlargingAllModels()
+    {
+        Assert.AreEqual(1f,LobbyShowcaseRules.FormationScale(true,1));
+        Assert.Greater(LobbyShowcaseRules.FormationScale(true,4),LobbyShowcaseRules.FormationScale(false,4));
+        Assert.IsFalse(LobbyShowcaseRules.ValidAim(9));
+        Assert.IsFalse(LobbyShowcaseRules.ValidAim(-9));
+    }
 }
