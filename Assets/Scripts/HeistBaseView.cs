@@ -4,7 +4,9 @@ using UnityEngine;
 public sealed class HeistBaseView : MonoBehaviour
 {
     private LineRenderer outer, inner, pulseRing;
-    private readonly LineRenderer[] segments = new LineRenderer[12];
+    private Renderer segments;
+    private static Mesh segmentMesh;
+    private readonly MaterialPropertyBlock tintBlock = new MaterialPropertyBlock();
     private SpriteRenderer emblem;
     private LineRenderer statusDiamond;
     private float pulseAt = -10f;
@@ -55,7 +57,7 @@ public sealed class HeistBaseView : MonoBehaviour
         Tint(outer, color, home ? 1.5f : .55f);
         Tint(inner, color, home?.75f:.25f);
         beacon.SetColor(color, home?.55f:.18f);
-        for (int i = 0; i < segments.Length; i++) Tint(segments[i], color, home ? 1.8f : .35f);
+        Tint(segments, color, home ? 1.8f : .35f);
         if (emblem != null) emblem.color = new Color(color.r, color.g, color.b, home?.9f:.3f);
         if (statusDiamond != null)
         {
@@ -66,18 +68,13 @@ public sealed class HeistBaseView : MonoBehaviour
 
     private void BuildDetails(Color color)
     {
-        float radius = CapObjectiveRules.CaptureRadius - .16f;
-        for (int i = 0; i < segments.Length; i++)
-        {
-            var line = Ring("Illuminated pad segment", radius, .18f, .065f);
-            line.loop = false; line.positionCount = 5;
-            for (int k = 0; k < 5; k++)
-            {
-                float a = (i + (k / 4f) * .64f) * Mathf.PI * 2f / segments.Length;
-                line.SetPosition(k, new Vector3(Mathf.Cos(a) * radius, .065f, Mathf.Sin(a) * radius));
-            }
-            segments[i] = line;
-        }
+        var strips = new GameObject("Illuminated pad segments",typeof(MeshFilter),typeof(MeshRenderer));
+        strips.transform.SetParent(transform,false);
+        strips.GetComponent<MeshFilter>().sharedMesh = SegmentMesh();
+        segments = strips.GetComponent<MeshRenderer>();
+        segments.sharedMaterial = material;
+        segments.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        segments.receiveShadows = false;
         statusDiamond = Ring("Base status diamond", .70f, .065f, .10f);
         statusDiamond.positionCount = 4;
         for (int i = 0; i < 4; i++)
@@ -131,13 +128,48 @@ public sealed class HeistBaseView : MonoBehaviour
             Tint(pulseRing, c, 2f * (1f - t));
         }
     }
-    private static void Tint(LineRenderer line, Color color, float strength)
+    private static Mesh SegmentMesh()
     {
-        line.startColor = line.endColor = color;
-        var block = new MaterialPropertyBlock();
-        block.SetColor("_BaseColor", color);
-        block.SetColor("_Color", color);
-        block.SetColor("_EmissionColor", color * strength);
-        line.SetPropertyBlock(block);
+        if (segmentMesh != null) return segmentMesh;
+        const int segments = 12, samples = 5;
+        var vertices = new Vector3[segments*samples*2];
+        var normals = new Vector3[vertices.Length];
+        var uv = new Vector2[vertices.Length];
+        var indices = new int[segments*(samples-1)*6];
+        float radius = CapObjectiveRules.CaptureRadius - .16f;
+        int v = 0, t = 0;
+        for (int i = 0; i < segments; i++)
+        {
+            for (int k = 0; k < samples; k++)
+            {
+                float a = (i + k*.16f)*Mathf.PI*2f/segments;
+                Vector3 direction = new Vector3(Mathf.Cos(a),0f,Mathf.Sin(a));
+                vertices[v] = direction*(radius-.09f)+Vector3.up*.065f;
+                vertices[v+1] = direction*(radius+.09f)+Vector3.up*.065f;
+                normals[v] = normals[v+1] = Vector3.up;
+                uv[v] = new Vector2(k/4f,0f); uv[v+1] = new Vector2(k/4f,1f);
+                if (k < samples-1)
+                {
+                    indices[t++] = v; indices[t++] = v+2; indices[t++] = v+1;
+                    indices[t++] = v+1; indices[t++] = v+2; indices[t++] = v+3;
+                }
+                v += 2;
+            }
+        }
+        segmentMesh = new Mesh { name = "Shared Heist pad segments", vertices = vertices, normals = normals, uv = uv, triangles = indices };
+        segmentMesh.RecalculateBounds();
+        segmentMesh.UploadMeshData(true);
+        return segmentMesh;
+    }
+
+    private void Tint(Renderer renderer, Color color, float strength)
+    {
+        if (renderer == null) return;
+        if (renderer is LineRenderer line) line.startColor = line.endColor = color;
+        tintBlock.Clear();
+        tintBlock.SetColor("_BaseColor", color);
+        tintBlock.SetColor("_Color", color);
+        tintBlock.SetColor("_EmissionColor", color * strength);
+        renderer.SetPropertyBlock(tintBlock);
     }
 }
