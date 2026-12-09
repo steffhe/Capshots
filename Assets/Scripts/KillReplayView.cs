@@ -55,6 +55,14 @@ internal sealed class KillReplayView : MonoBehaviour
     private PhysicsScene deathPhysics;
     private DeadPlayer ragdoll;
     private CapPickup replayCap;
+    private bool replayCapTracked;
+    private sealed class PickupView
+    {
+        public CapPickup Pickup;
+        public PlayerCap Carried;
+        public bool Finished;
+    }
+    private PickupView[] pickupViews;
     private float deathSimulated;
     private static int nextDeathScene;
     private Camera replayCamera;
@@ -147,6 +155,7 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
         view.BuildExtras();
+        view.BuildPickups();
         view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
         view.BuildAimTrack();
         view.startOffset = clip.StartTime;
@@ -184,6 +193,7 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.endCameraRendering += view.EndCamera;
         view.previousDrawTime = context.StartTime;
         view.BuildExtras();
+        view.BuildPickups();
         return view;
     }
 
@@ -193,6 +203,7 @@ internal sealed class KillReplayView : MonoBehaviour
         attacker.Clock.Time = elapsed;
         previousDrawTime = elapsed;
         DrawExtras(tickTime, elapsed);
+        DrawPickups(elapsed);
         PlayShots(elapsed, 0f);
         UpdateReplayAudio();
     }
@@ -509,7 +520,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll = dead.GetComponent<DeadPlayer>();
         extra.Ragdoll.Dress(extra.CapColor, extra.Teams);
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
-            push.magnitude, headshot, extra.CapColor, extra.Hat, unchecked(actor * 397 + tick) & 0xffff, transform);
+            push.magnitude, headshot, extra.CapColor, HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.Hat, unchecked(actor * 397 + tick) & 0xffff, transform);
         extra.Ragdoll.ShowInReplay();
         if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, transform);
     }
@@ -539,6 +550,152 @@ internal sealed class KillReplayView : MonoBehaviour
         SceneManager.UnloadSceneAsync(extra.Scene);
         extra.Scene = default;
         extra.Ragdoll = null;
+    }
+
+    private void BuildPickups()
+    {
+        pickupViews = new PickupView[clip.Pickups.Length / KillReplayClip.PickupStride];
+        for (int i = 0; i < pickupViews.Length; i++) pickupViews[i] = new PickupView();
+    }
+
+    private int PickupOffset(int index) => index * KillReplayClip.PickupStride;
+
+    private Color PickupColor(int id, int owner, int hat)
+        => id >= 0 ? PlayerCap.ColorFor(owner) :
+            hat == Hats.GoldenCap ? new Color(1f, .76f, .24f) : Manager.TeamColors[Mathf.Clamp(-100 - id, 0, 1)];
+
+    private bool FriendlyPickup(int owner)
+    {
+        if (owner < 0) return false;
+        if (owner == clip.Killer) return true;
+        Manager manager = Manager.Instance;
+        if (manager == null) return false;
+        manager.ReplayLook(owner, out Color ownerColor, out bool teams, out _, out _);
+        manager.ReplayLook(clip.Killer, out Color killerColor, out _, out _, out _);
+        return teams && ownerColor == killerColor;
+    }
+
+    private Transform ReplayActorRoot(int actor)
+    {
+        if (!contextOnly && actor == clip.Victim && victim != null && victim.gameObject.activeSelf) return victim;
+        for (int e = 0; e < extras.Count; e++)
+            if (clip.ExtraActor(e) == actor && extras[e].Root.gameObject.activeSelf) return extras[e].Root;
+        return null;
+    }
+
+    private CapPickup FindDroppedPickup(int actor, int tick, Vector3? landing = null)
+    {
+        if (pickupViews == null) return null;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            if (((int)timing.z & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) != 0 ||
+                Mathf.Abs(timing.x - tick) > 2f) continue;
+            if ((int)info.y != actor && ((int)info.x >= 0 || (int)style.y != actor)) continue;
+            if (landing.HasValue && (clip.Pickups[offset] - landing.Value).sqrMagnitude > 0.01f) continue;
+            return pickupViews[i].Pickup;
+        }
+        return null;
+    }
+
+    private bool HasActorDrop(int actor, int tick)
+    {
+        for (int i = 0; i < clip.Pickups.Length; i += KillReplayClip.PickupStride)
+        {
+            Vector3 info = clip.Pickups[i + 2], timing = clip.Pickups[i + 3], style = clip.Pickups[i + 4];
+            if (((int)timing.z & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) == 0 &&
+                Mathf.Abs(timing.x - tick) <= 2f &&
+                ((int)info.y == actor || (int)info.x < 0 && (int)style.y == actor)) return true;
+        }
+        return false;
+    }
+
+    private bool GoldenWornAt(int actor, float tick, bool fallback)
+    {
+        bool recorded = false;
+        for (int i = 0; i < clip.Pickups.Length; i += KillReplayClip.PickupStride)
+        {
+            Vector3 info = clip.Pickups[i + 2], timing = clip.Pickups[i + 3], style = clip.Pickups[i + 4];
+            if ((int)info.x != -100 || (int)info.z != Hats.GoldenCap) continue;
+            recorded = true;
+            if (((int)timing.z & KillReplayClip.PickupCarried) != 0 && (int)style.z == actor &&
+                tick >= timing.x && tick < timing.y) return true;
+        }
+        return !recorded && fallback;
+    }
+
+    private void DrawPickups(float elapsed)
+    {
+        if (pickupViews == null) return;
+        float tick = elapsed * 40f;
+        for (int i = 0; i < pickupViews.Length; i++)
+        {
+            PickupView view = pickupViews[i];
+            int offset = PickupOffset(i);
+            Vector3 info = clip.Pickups[offset + 2], timing = clip.Pickups[offset + 3], style = clip.Pickups[offset + 4];
+            int id = (int)info.x, owner = (int)info.y, hat = (int)info.z, flags = (int)timing.z;
+            bool collected = (flags & KillReplayClip.PickupCollected) != 0;
+            bool carried = (flags & KillReplayClip.PickupCarried) != 0;
+            if (view.Finished || tick < timing.x) continue;
+            if (carried)
+            {
+                // Heist caps are carried above a drone exactly as in UpdateCapObjectiveView.
+                // The Golden Cap is rendered on its wearer's head, not as a ground pickup.
+                if (hat == Hats.GoldenCap) continue;
+                Transform carrier = tick < timing.y ? ReplayActorRoot((int)style.z) : null;
+                if (carrier == null)
+                {
+                    if (view.Carried != null) view.Carried.gameObject.SetActive(false);
+                    if (tick >= timing.y) view.Finished = true;
+                    continue;
+                }
+                if (view.Carried == null)
+                {
+                    Transform anchor = new GameObject("Replay carried team cap").transform;
+                    anchor.SetParent(transform, false);
+                    view.Carried = PlayerCap.Attach(anchor, PickupColor(id, owner, hat), false, hat);
+                }
+                view.Carried.gameObject.SetActive(true);
+                view.Carried.transform.SetPositionAndRotation(carrier.position + Vector3.up * 2f, carrier.rotation);
+                continue;
+            }
+            float age = (tick - timing.x) / 40f;
+            float endAge = (timing.y - timing.x) / 40f;
+            bool atEnd = tick >= timing.y;
+            bool expired = (flags & KillReplayClip.PickupExpired) != 0;
+            if (atEnd && !collected)
+            {
+                if (view.Pickup != null)
+                {
+                    if (expired) view.Pickup.ReplaySample(endAge, true);
+                    view.Pickup.gameObject.SetActive(false);
+                }
+                view.Finished = true;
+                continue;
+            }
+            if (atEnd && tick >= timing.y + 12f)
+            {
+                if (view.Pickup != null) view.Pickup.gameObject.SetActive(false);
+                view.Finished = true;
+                continue;
+            }
+            bool fresh = view.Pickup == null;
+            if (fresh)
+            {
+                Color tint = PickupColor(id, owner, hat);
+                Color flightTint = style.y >= 0f ? PlayerCap.ColorFor((int)style.y) : tint;
+                view.Pickup = CapPickup.Create(id, clip.Pickups[offset], owner, hat, tint,
+                    style.x < 0f ? float.PositiveInfinity : style.x, FriendlyPickup(owner),
+                    clip.Pickups[offset + 1], stationary: (flags & KillReplayClip.PickupStationary) != 0, flightTint: flightTint);
+                view.Pickup.transform.SetParent(transform, true);
+                view.Pickup.enabled = false;
+                nextAudioScan = 0f;
+            }
+            if (atEnd)
+                view.Pickup.ReplayCollect(endAge, (flags & KillReplayClip.PickupDenied) != 0, !fresh || tick - timing.y <= 2f);
+            view.Pickup.ReplaySample(age, !fresh);
+        }
     }
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
@@ -1162,6 +1319,7 @@ internal sealed class KillReplayView : MonoBehaviour
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
         DrawExtras(tickTime, elapsed);
+        DrawPickups(elapsed);
         PlayShots(elapsed, aimBlend);
         SampleWeapon(attacker, false, tick, nextTick, tickTime - tick);
         // The cell swap's sounds, as the live gun plays them (Weapon.PlayReloadSound)
@@ -1212,7 +1370,7 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             // Step in replay time only. The live physics world keeps its own clock.
             const float step = 0.01f;
-            if (replayCap != null) replayCap.ReplayFlight(deathTime);
+            if (replayCap != null && !replayCapTracked) replayCap.ReplayFlight(deathTime);
             while (deathSimulated + step <= deathTime)
             {
                 ragdoll.StepReplayPhysics(deathSimulated);
@@ -1224,7 +1382,7 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 // Let the decisive moment leave the weapon's first-person view. Keep the camera
                 // separate from the reconstructed attacker rig so effects and muzzle stay correct.
-                Vector3 focus = replayCap != null ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
+                Vector3 focus = replayCap != null && replayCap.gameObject.activeSelf ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 float blendToImpact = HudFeedback.DecorativeMotion
                     ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
@@ -1306,11 +1464,17 @@ internal sealed class KillReplayView : MonoBehaviour
             clip.Headshot, capColor, clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat, clip.LaunchSeed, transform);
         if (clip.CapDrops)
         {
+            replayCap = FindDroppedPickup(clip.Victim, clip.Ticks, clip.CapLanding);
+            replayCapTracked = replayCap != null;
+        }
+        if (clip.CapDrops && !replayCapTracked)
+        {
             replayCap = CapPickup.Create(clip.GoldenVictim ? -100 : 0, clip.CapLanding, clip.Victim, victimHat,
-                clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, float.PositiveInfinity,
+                clip.GoldenVictim ? new Color(1f, .76f, .24f) : capColor, clip.GoldenVictim ? float.PositiveInfinity : Manager.CapLifetime,
                 false, position + Vector3.up * Player.HeadHeight, flightTint: capColor);
             SceneManager.MoveGameObjectToScene(replayCap.gameObject, deathScene);
             replayCap.enabled = false;
+            replayCap.ReplayFlight(0f);
         }
         ragdoll.ShowInReplay();
         if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, capColor, transform);
