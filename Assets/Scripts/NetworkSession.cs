@@ -20,7 +20,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private float lobbyEntrySince;
     private bool recoveringMenu, shutdownBlocked;
     private NetworkRunner loadingRunner;
-    private float sceneLoadSince;
+    private float sceneLoadSince, sceneLoadCompletedAt;
+    private NetworkRunner sceneLoadedRunner;
     private int menuRequestGeneration, discoveryAttempt;
     private readonly System.Threading.SemaphoreSlim runnerGate = new System.Threading.SemaphoreSlim(1, 1);
     private static float LobbyEntryTimeout => LobbyRules.ConnectionTimeout(LobbyRules.ConnectionPhase.Presentation);
@@ -232,7 +233,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             await RetireRunner();
             CheckMenuRequest(generation);
             menuSceneReadyRunner = null;
-            loadingRunner = null;
+            loadingRunner = sceneLoadedRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             CancelPartyTransition();
             ClearLobbyTeams();
@@ -578,7 +579,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
                 session.CheckMenuRequest(generation);
                 bool loading = session.loadingRunner == startRunner;
                 if (mode != GameMode.Single && LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
-                    loading ? session.sceneLoadSince : connectSince, Time.realtimeSinceStartup))
+                    loading ? session.sceneLoadSince : session.sceneLoadedRunner == startRunner ? session.sceneLoadCompletedAt : connectSince, Time.realtimeSinceStartup))
                 {
                     CancelPendingMenuConnection("CONNECTION TIMED OUT");
                     throw new OperationCanceledException("Session start timed out.");
@@ -672,7 +673,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             }
             await RetireRunner();
             menuSceneReadyRunner = null;
-            loadingRunner = null;
+            loadingRunner = sceneLoadedRunner = null;
             expectedMenuPartyRunner = lobbyEntryRunner = null;
             ClearLobbyTeams();
             ClearPartyLocal();
@@ -715,6 +716,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         input.Update();
         if (recoveringMenu || shutdownBlocked) return;
         TickPartyTransition();
+        if (recoveringMenu || shutdownBlocked) return;
         if (loadingRunner != null && loadingRunner == runner && !migrating && LobbyRules.PhaseExpired(LobbyRules.ConnectionPhase.LoadingScene, sceneLoadSince, Time.realtimeSinceStartup))
         { RecoverMenu("SCENE LOAD TIMED OUT"); return; }
         if (leaving || migrating || runner == null || !runner.IsRunning || !runner.SessionInfo.IsValid)
@@ -835,7 +837,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnSceneLoadDone(NetworkRunner source)
     {
         if (source != runner || recoveringMenu || shutdownBlocked) return;
-        if (loadingRunner == source) loadingRunner = null;
+        if (loadingRunner == source)
+        {
+            loadingRunner = null;
+            sceneLoadedRunner = source;
+            sceneLoadCompletedAt = Time.realtimeSinceStartup;
+        }
         menuSceneReadyRunner=SceneManager.GetActiveScene().buildIndex==MenuScene?source:null;
         if (menuSceneReadyRunner == null) expectedMenuPartyRunner = lobbyEntryRunner = null;
         else if (!source.IsSinglePlayer) expectedMenuPartyRunner = source;
@@ -853,6 +860,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         menuSceneReadyRunner=null;
         loadingRunner = runner;
+        sceneLoadedRunner = null;
         sceneLoadSince = Time.realtimeSinceStartup;
         Launcher.ExtendPartyConnectionForScene();
         if(migrating) { LoadingScreen.HoldForNetwork("RECONNECTING / LOADING SCENE"); return; }
@@ -937,7 +945,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             if (manager != null) manager.PreparePartyMigration();
             if (LobbyRoom.Current != null) LobbyRoom.Current.Suspend();
         }
-        LoadingScreen.Show(hosting ? "THE HOST LEFT: YOU'RE HOSTING NOW" : "THE HOST LEFT: MOVING TO THE NEW HOST");
+        LoadingScreen.HoldForNetwork(hosting ? "THE HOST LEFT: YOU'RE HOSTING NOW" : "THE HOST LEFT: MOVING TO THE NEW HOST");
         if (oldRunner.SessionInfo.IsValid) LoadingScreen.SetMatch(oldRunner);
         int scene = recoverParty ? lobbyScene : SceneManager.GetActiveScene().buildIndex;
 
@@ -982,7 +990,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             bool loading = loadingRunner == newRunner;
             if (leaving || LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
-                loading ? sceneLoadSince : began, Time.realtimeSinceStartup))
+                loading ? sceneLoadSince : sceneLoadedRunner == newRunner ? sceneLoadCompletedAt : began, Time.realtimeSinceStartup))
             {
                 ObserveAbandonedConnection(pending);
                 migrating = false;
