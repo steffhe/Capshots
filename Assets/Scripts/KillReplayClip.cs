@@ -25,6 +25,13 @@ internal sealed class KillReplayClip
         PickupExpired = 8, PickupCarried = 16;
     internal const int PickupStillPresent = 1000000;
     internal Vector3[] Pickups = System.Array.Empty<Vector3>();
+    // Three vectors per event: kind/tick/actor, world position, event-specific values.
+    internal const int FxStride = 3, MaxFxData = 64 * FxStride, HighlightMaxFxData = 160 * FxStride;
+    internal const int FxGrenade = 1, FxBlast = 2, FxGrenadeGone = 3, FxGrab = 4,
+        FxSpawn = 5, FxGlass = 6, FxShield = 7, FxHeistBase = 8;
+    internal Vector3[] Effects = System.Array.Empty<Vector3>();
+    internal static bool ValidFxData(Vector3[] data, bool extended) => data != null &&
+        data.Length % FxStride == 0 && data.Length <= (extended ? HighlightMaxFxData : MaxFxData);
 
     internal static bool ValidPickupData(Vector3[] data, bool extended)
         => data != null && data.Length % PickupStride == 0 &&
@@ -638,6 +645,17 @@ internal sealed class KillReplayClip
             pickups.Add(timing); pickups.Add(Pickups[i + 4]);
         }
         shortClip.Pickups = pickups.ToArray();
+        var effects = new List<Vector3>();
+        for (int i = 0; i < Effects.Length; i += FxStride)
+        {
+            Vector3 header = Effects[i];
+            // Keep one sample before the cut for interpolation and initial base state.
+            if (header.y < cut - 8 && (int)header.x != FxHeistBase) continue;
+            header.y -= cut;
+            effects.Add(header); effects.Add(Effects[i + 1]); effects.Add(Effects[i + 2]);
+        }
+        if (effects.Count > MaxFxData) effects.RemoveRange(0, effects.Count - MaxFxData);
+        shortClip.Effects = effects.ToArray();
         return shortClip;
     }
 
