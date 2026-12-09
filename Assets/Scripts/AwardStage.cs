@@ -1065,13 +1065,13 @@ public class AwardStage : MonoBehaviour
     // controller, the right stick swings it about instead. Neither: it rests pointing ahead.
     private void LateUpdate()
     {
+        if (stageControls != null) stageControls.gameObject.SetActive(Interactive && !Pause.paused);
         if (myGun == null || cam == null || !myGun.gameObject.activeInHierarchy) return;
         if (!myGunRestSet)
         {
             myGunRest = myGun.localRotation;
             myGunRestSet = true;
         }
-        if (stageControls != null) stageControls.gameObject.SetActive(Interactive && !Pause.paused);
         if (GameInput.Blocked) { touchFire = false; return; }
         Quaternion rest = myGun.parent.rotation * myGunRest;
         Quaternion target = rest;
