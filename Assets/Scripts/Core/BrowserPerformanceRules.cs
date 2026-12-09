@@ -28,7 +28,17 @@ public static class BrowserPerformanceRules
         return Math.Min(original, Math.Max(minimum, (int)Math.Round(original * density)));
     }
 
-    public static int MatchingPreset(int quality, int scale, bool adaptive, int particles, int shadows, int post, bool fxaa, int target)
+    public static int NormalizeMsaa(int samples) => samples == 2 || samples == 4 ? samples : 1;
+
+    public static int ResolveMsaa(int requested, bool supports2, bool supports4)
+    {
+        int samples = NormalizeMsaa(requested);
+        if (samples == 4 && supports4) return 4;
+        if (samples >= 2 && supports2) return 2;
+        return 1;
+    }
+
+    public static int MatchingPreset(int quality, int scale, bool adaptive, int particles, int shadows, int post, bool fxaa, int target, int msaa = 1)
         => quality >= 0 && quality < 3 && scale == (quality == 0 ? 75 : quality == 1 ? 90 : 100) &&
-            adaptive && particles == quality && shadows == quality && post == quality && fxaa && target == 0 ? quality : -1;
+            adaptive && particles == quality && shadows == quality && post == quality && fxaa && target == 0 && msaa == 1 ? quality : -1;
 }

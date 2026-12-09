@@ -35,6 +35,12 @@ public class BrowserGraphics : MonoBehaviour
     private bool adaptive = true;
     private int width, height, refreshHz, limitApplied = -2, shadowApplied = -1;
     private float nextRefreshPoll;
+    private bool supportsMsaa2, supportsMsaa4, msaaChecked;
+    public static int AppliedMsaa => instance != null && instance.lightened != null ? instance.lightened.msaaSampleCount : 1;
+    public static bool MsaaChecked => instance != null && instance.msaaChecked;
+    public static bool SupportsMsaa2 => instance != null && instance.supportsMsaa2;
+    public static bool SupportsMsaa4 => instance != null && instance.supportsMsaa4;
+    public static int SupportedMsaa(int requested) => BrowserPerformanceRules.ResolveMsaa(requested, SupportsMsaa2, SupportsMsaa4);
     private bool suspended, overridesHooked, browserVisible = true;
     private Volume reducedBloom;
     private VolumeProfile reducedBloomProfile;
@@ -118,9 +124,8 @@ public class BrowserGraphics : MonoBehaviour
         if (pipelineChanged)
         {
             lightened = (UniversalRenderPipelineAsset)QualitySettings.renderPipeline;
-            // Browser-only: avoid MSAA bandwidth and resolve overhead, including Ultra's 2x.
-            // The existing FXAA option remains independent; standalone assets are unchanged.
-            if (lightened.msaaSampleCount != 1) lightened.msaaSampleCount = 1;
+            // Recheck on quality/pipeline change; HDR support may differ between assets.
+            CheckMsaaSupport(lightened);
             lastQuality = quality;
             shadowApplied = -1;
             limitApplied = -2;
@@ -140,6 +145,12 @@ public class BrowserGraphics : MonoBehaviour
             else if (pipelineChanged && lightened != null)
                 lightened.renderScale = RenderScale;
             if (first || oldCeiling != ceiling || oldAdaptive != adaptive || pipelineChanged) ResetMeasurements();
+
+            if (lightened != null)
+            {
+                int samples = SupportedMsaa(GameSettings.BrowserMsaa);
+                if (lightened.msaaSampleCount != samples) lightened.msaaSampleCount = samples;
+            }
 
             int shadow = GameSettings.BrowserShadows;
             if (lightened != null && shadow != shadowApplied)
@@ -175,6 +186,38 @@ public class BrowserGraphics : MonoBehaviour
     }
 
     #region Lighter settings
+
+    // Probe representative colour/depth render targets, not every frame. This is a conservative
+    // capability check, not a guarantee of the sample count on every URP camera target.
+    private void CheckMsaaSupport(UniversalRenderPipelineAsset asset)
+    {
+        supportsMsaa2 = supportsMsaa4 = false;
+        try
+        {
+            supportsMsaa2 = SupportsTargetSamples(2, RenderTextureFormat.Default) &&
+                (!asset.supportsHDR || SupportsTargetSamples(2, RenderTextureFormat.DefaultHDR));
+            supportsMsaa4 = SupportsTargetSamples(4, RenderTextureFormat.Default) &&
+                (!asset.supportsHDR || SupportsTargetSamples(4, RenderTextureFormat.DefaultHDR));
+        }
+        catch (System.Exception)
+        {
+            // Some WebGL backends cannot answer the query. Fail safely rather than allocate
+            // speculative multisampled render targets or overwrite the saved preference.
+            supportsMsaa2 = supportsMsaa4 = false;
+        }
+        msaaChecked = true;
+    }
+
+    private static bool SupportsTargetSamples(int samples, RenderTextureFormat format)
+    {
+        var descriptor = new RenderTextureDescriptor(64, 64, format, 24)
+        {
+            msaaSamples = samples,
+            useMipMap = false,
+            autoGenerateMips = false
+        };
+        return SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor) >= samples;
+    }
 
     private static void Lighten(UniversalRenderPipelineAsset asset, int quality)
     {

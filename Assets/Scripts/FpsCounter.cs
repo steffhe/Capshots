@@ -63,7 +63,7 @@ public class FpsCounter : MonoBehaviour
         return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
             $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | Unity-reported logical processors: {SystemInfo.processorCount}\n" +
             $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
-            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {GameSettings.BrowserTarget}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {GameSettings.BrowserFrameLimit} | MSAA: OFF\n" : "");
+            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {GameSettings.BrowserTarget}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {GameSettings.BrowserFrameLimit} | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
     }
 
     private void BeginBenchmark(int seconds)
@@ -145,7 +145,7 @@ public class FpsCounter : MonoBehaviour
             gcWindowStart = BrowserGraphics.GcWindowCount;
             targetBudgetMs = 1000f / Mathf.Max(1, BrowserGraphics.EffectiveGoal);
             benchmarkKey = $"{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
-            if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}";
+            if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
                 (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : " | menu");
             return;
