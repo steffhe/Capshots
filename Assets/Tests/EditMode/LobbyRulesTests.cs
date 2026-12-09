@@ -134,6 +134,22 @@ public class LobbyRulesTests
         Assert.IsFalse(LobbyRules.RegistrationExpired(100f, 99f, 45f));
     }
 
+    [Test]
+    public void HostReturnIntentAllowsRecoveryBeforeReadyFlagSettles()
+    {
+        int playing = LobbyRules.AfterVote(LobbyRules.EnterDedicated(0));
+        Assert.IsTrue(LobbyRules.IsMenuParty(true, true, playing, false, true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(true, false, playing, false, true));
+        Assert.IsFalse(LobbyRules.IsMenuParty(false, true, playing, false, true));
+    }
+
+    [TestCase(true, false, 65f, true)]
+    [TestCase(true, false, 64f, false)]
+    [TestCase(true, true, 65f, false)]
+    [TestCase(false, false, 65f, false)]
+    public void LobbyEntryDeadlineOnlyAppliesToWaitingUninitializedParty(bool waiting, bool owns, float elapsed, bool expected)
+        => Assert.AreEqual(expected, LobbyRules.LobbyEntryExpired(waiting, owns, 10f, 10f + elapsed, 65f));
+
     [TestCase(true,true,false,true)]
     [TestCase(true,true,true,true)]
     [TestCase(true,false,false,false)]
