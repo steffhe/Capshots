@@ -240,10 +240,10 @@ public class CapPickup : MonoBehaviour
                 if (candidate != null && candidate.pooledHat == hat && candidate.pooledObjective == (id < 0)) { exists = true; break; }
             if (exists) continue;
             CapPickup sample = Acquire(id,Vector3.up*10000f,-1,hat,Color.white,float.PositiveInfinity,false,Vector3.up*10000f,true);
+            sample.flightTrail = HoverVisuals.CapFlightTrail(sample.pivot,Color.white);
             sample.Release();
             yield return null;
         }
-    
     }
 
     private void Build(int hat, bool mine)
@@ -371,7 +371,10 @@ public class CapPickup : MonoBehaviour
         pivot.localRotation = Quaternion.identity;
         pivot.localScale = Vector3.one * 0.7f;
         ring.enabled = pool.enabled = true;
+        ring.transform.localScale = Vector3.one;
+        pool.transform.localScale = new Vector3(RingRadius*2.2f,RingRadius*2.2f,1f);
         beam.SetVisible(true);
+        beam.SetRise(1f);
     }
 
     private void Launch(Vector3 from, float lifetime, Color flightTint)
