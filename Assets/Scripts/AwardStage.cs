@@ -908,8 +908,9 @@ public class AwardStage : MonoBehaviour
         foreach (Entry entry in entries)
             tallest = Mathf.Max(tallest, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
         float widthScale = Mathf.Clamp01((screen.rect.width - 40f) / Mathf.Max(1f, width));
-        float cardTop = Mathf.Clamp((tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop, 0.46f);
-        float availableHeight = screen.rect.height * cardTop - 12f;
+        float bottom = entries.Exists(entry => entry.mine) ? .09f : 0f;
+        float cardTop = Mathf.Clamp(bottom+(tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop+bottom, 0.50f);
+        float availableHeight = screen.rect.height * (cardTop-bottom) - 12f;
         float scale = Mathf.Max(0.01f, Mathf.Min(widthScale, availableHeight / tallest));
         for (int i = 0; i < entries.Count; i++)
         {
@@ -1087,12 +1088,13 @@ public class AwardStage : MonoBehaviour
         float tallest = 0f;
         foreach (RectTransform card in cardRects) tallest = Mathf.Max(tallest,card.sizeDelta.y);
         float widthScale = Mathf.Clamp01((screen.rect.width-40f)/Mathf.Max(1f,width));
-        float cardTop = Mathf.Clamp((tallest*widthScale+12f)/Mathf.Max(1f,screen.rect.height),CardTop,.46f);
-        float scale = Mathf.Max(.01f,Mathf.Min(widthScale,(screen.rect.height*cardTop-12f)/Mathf.Max(1f,tallest)));
+        float bottom = myDrone != null ? .09f : 0f;
+        float cardTop = Mathf.Clamp(bottom+(tallest*widthScale+12f)/Mathf.Max(1f,screen.rect.height),CardTop+bottom,.50f);
+        float scale = Mathf.Max(.01f,Mathf.Min(widthScale,(screen.rect.height*(cardTop-bottom)-12f)/Mathf.Max(1f,tallest)));
         for (int i = 0; i < count; i++)
         {
             RectTransform card = cardRects[i];
-            int column = count == 3 && i < 2 ? 1-i : count == 4 ? (i+1)%3 == 0 ? 0 : i == 3 ? 3 : i+1 : i;
+            int column = count == 3 && i < 2 ? 1-i : count == 4 ? (i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 0 : 3) : i;
             card.anchorMin = card.anchorMax = new Vector2(.5f,cardTop);
             card.localScale = Vector3.one*scale;
             card.anchoredPosition = new Vector2((-width*.5f+CardWidth*.5f+column*(CardWidth+CardGap))*scale,0f);
