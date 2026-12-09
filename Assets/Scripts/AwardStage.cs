@@ -88,7 +88,6 @@ public class AwardStage : MonoBehaviour
     private Transform lowBody, lowHead;
     private float nextStageShot, recoil, touchYaw, touchPitch;
     private bool touchJump, touchCrouch, touchFire;
-    private bool touchFireHeld;
     private RectTransform stageControls;
     internal bool Interactive => myDrone != null && myDrone.root.gameObject.activeInHierarchy;
     private bool myCrouched;
@@ -1029,8 +1028,8 @@ public class AwardStage : MonoBehaviour
     // Your own drone's jump and crouch this frame; returns how far it's moved up (down when crouched)
     private float MoveMine(float dt)
     {
-        bool jump = touchJump || GameInput.Pressed(GameInput.Jump);
-        bool crouch = touchCrouch || GameInput.Pressed(GameInput.Crouch);
+        bool jump = !GameInput.Blocked && (touchJump || GameInput.Pressed(GameInput.Jump));
+        bool crouch = !GameInput.Blocked && (touchCrouch || GameInput.Pressed(GameInput.Crouch));
         touchJump = touchCrouch = false;
         if (jump && myHeight <= 0f && myRise <= 0f)
         {
@@ -1073,6 +1072,7 @@ public class AwardStage : MonoBehaviour
             myGunRestSet = true;
         }
         if (stageControls != null) stageControls.gameObject.SetActive(Interactive && !Pause.paused);
+        if (GameInput.Blocked) { touchFire = false; return; }
         Quaternion rest = myGun.parent.rotation * myGunRest;
         Quaternion target = rest;
 
@@ -1100,7 +1100,7 @@ public class AwardStage : MonoBehaviour
                 if (look.sqrMagnitude > 0.0001f) target = Quaternion.LookRotation(look, Vector3.up);
             }
         }
-        if (!GameInput.Blocked && (touchFire || touchFireHeld || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
+        if (!GameInput.Blocked && (touchFire || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
         {
             nextStageShot = Time.unscaledTime + Mathf.Max(.06f,myDrone.form.fireRate);
             myDrone.satellites?.FireDisplayShot();
