@@ -357,7 +357,7 @@ public class AwardStage : MonoBehaviour
             // Never so big (or so high) that its hat reaches the title band at rest (your own drone's
             // jump may rise past it for a moment rather than shrinking it)
             float room = CeilingY(feet) - feet.y - HoverHeight - 0.1f - (entries[i].mine ? JumpRoom : 0f);
-            drone.scale = Mathf.Clamp(room / drone.top, 0.55f, wanted);
+            drone.scale = Mathf.Clamp(room / drone.top, 0.42f, wanted);
             drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
             // Turned a little towards the middle, so the guns don't point straight out of the screen
             float side = feet.x - transform.position.x;
@@ -432,7 +432,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // A spotlight from above and in front, making a pool of light round each drone
-    private void Spotlight(Vector3 feet, Color color)
+    private Transform Spotlight(Vector3 feet, Color color)
     {
         Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 9f);
         spot.transform.position = feet + new Vector3(0f, 5f, -2.5f);
@@ -440,6 +440,7 @@ public class AwardStage : MonoBehaviour
         spot.range = 12f;
         spot.spotAngle = 32f;
         spot.innerSpotAngle = 18f;
+        return spot.transform;
     }
 
     private static void Paint(Transform part, Material material, Color color, Color emission)
@@ -1110,7 +1111,7 @@ public class AwardStage : MonoBehaviour
             myGunRest = myGun.localRotation;
             myGunRestSet = true;
         }
-        if (GameInput.Blocked) { touchFire = false; return; }
+        if (GameInput.Blocked) { ResetTouch(); return; }
         Quaternion rest = myGun.parent.rotation * myGunRest;
         Quaternion target = rest;
 
@@ -1141,7 +1142,7 @@ public class AwardStage : MonoBehaviour
                 }
             }
         }
-        if (!GameInput.Blocked && (touchFire || touchFireHeld || GameInput.Pressed(GameInput.Fire) || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
+        if (!GameInput.Blocked && (TouchControls.UsingTouch ? touchFire || touchFireHeld : GameInput.Pressed(GameInput.Fire) || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
         {
             nextStageShot = Time.unscaledTime + Mathf.Max(.06f,myDrone.form.fireRate);
             myDrone.satellites?.FireDisplayShot();
@@ -1158,7 +1159,7 @@ public class AwardStage : MonoBehaviour
     {
         stageControls = new GameObject("Stage controls",typeof(RectTransform)).GetComponent<RectTransform>();
         stageControls.SetParent(parent,false);
-        SetHighlightRect(stageControls,.16f,.005f,.84f,.07f);
+        SetHighlightRect(stageControls,.06f,.008f,.94f,.078f);
         desktopStageControls = new GameObject("Binding hints",typeof(RectTransform)).GetComponent<RectTransform>();
         desktopStageControls.SetParent(stageControls,false);
         UITheme.Stretch(desktopStageControls);
