@@ -47,6 +47,10 @@ public partial class Launcher : MonoBehaviour
     // shield prevents another menu action while the request is outstanding.
     private RectTransform partyConnection;
     private Text partyConnectionStatus;
+    private Button cancelPartyConnection;
+    private bool partyConnectionCancelling;
+    private float partyConnectionDeadline;
+    private const float PartyConnectionTimeout = 65f;
     private void ShowPartyConnection(string message)
     {
         if (partyConnection == null)
@@ -61,21 +65,70 @@ public partial class Launcher : MonoBehaviour
             band.rectTransform.anchorMin = new Vector2(.08f,.06f);
             band.rectTransform.anchorMax = new Vector2(.92f,.06f);
             band.rectTransform.pivot = new Vector2(.5f,0);
-            band.rectTransform.sizeDelta = new Vector2(0,58);
+            band.rectTransform.sizeDelta = new Vector2(0,68);
             band.rectTransform.anchoredPosition = Vector2.zero;
             partyConnectionStatus = UITheme.NewText("Network status", band.transform, 20, UITheme.AccentText, TextAnchor.MiddleCenter);
             UITheme.Stretch(partyConnectionStatus.rectTransform);
             partyConnectionStatus.raycastTarget = false;
+            partyConnectionStatus.rectTransform.offsetMin = new Vector2(12, 0);
+            partyConnectionStatus.rectTransform.offsetMax = new Vector2(-156, 0);
+            partyConnectionStatus.resizeTextForBestFit = true;
+            partyConnectionStatus.resizeTextMinSize = 14;
+            partyConnectionStatus.resizeTextMaxSize = 20;
+            cancelPartyConnection = UITheme.NewButton(band.transform, "CANCEL", UITheme.ButtonStyle.Secondary, () => CancelConnection("CANCELLING CONNECTION"), 20, 50);
+            RectTransform cancelRect = (RectTransform)cancelPartyConnection.transform;
+            cancelRect.anchorMin = cancelRect.anchorMax = new Vector2(1, .5f);
+            cancelRect.pivot = new Vector2(1, .5f);
+            cancelRect.anchoredPosition = new Vector2(-9, 0);
+            cancelRect.sizeDelta = new Vector2(138, 50);
         }
+        if (partyConnectionCancelling) return;
+        if (partyConnectionDeadline <= 0f)
+        {
+            partyConnectionDeadline = Time.realtimeSinceStartup + PartyConnectionTimeout;
+            StartCoroutine(WatchPartyConnection());
+        }
+        cancelPartyConnection.interactable = true;
         partyConnection.SetAsLastSibling();
         partyConnection.gameObject.SetActive(true);
         partyConnectionStatus.text = message + "  /  CONNECTING…";
         MenuNavigation.PopModal(partyConnection);
         MenuNavigation.PushModal(partyConnection);
+        if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(cancelPartyConnection);
+    }
+
+    private IEnumerator WatchPartyConnection()
+    {
+        while (partyConnectionDeadline > 0f && !partyConnectionCancelling)
+        {
+            if (Time.realtimeSinceStartup >= partyConnectionDeadline)
+            {
+                CancelConnection("CONNECTION TIMED OUT");
+                yield break;
+            }
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if ((keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || MenuNavigation.TakeBack())
+            {
+                CancelConnection("CANCELLING CONNECTION");
+                yield break;
+            }
+            yield return null;
+        }
+    }
+
+    private void CancelConnection(string reason)
+    {
+        if (partyConnectionCancelling) return;
+        partyConnectionCancelling = true;
+        partyConnectionDeadline = 0f;
+        if (cancelPartyConnection != null) cancelPartyConnection.interactable = false;
+        if (partyConnectionStatus != null) partyConnectionStatus.text = reason;
+        NetworkSession.CancelPendingMenuConnection(reason);
     }
 
     private void HidePartyConnection()
     {
+        partyConnectionDeadline = 0f;
         if (partyConnection == null) return;
         MenuNavigation.PopModal(partyConnection);
         partyConnection.gameObject.SetActive(false);
@@ -332,7 +385,10 @@ public partial class Launcher : MonoBehaviour
         LoadingScreen.Show("FINDING A MATCH");
         Dictionary<string, SessionProperty> properties = RoomProperties();
         if (currentbots == 0) properties["bots"] = QuickPlayBots;
-        StartGameResult result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
+        StartGameResult result;
+        try { result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
         starting = false;
         if (!result.Ok)
         {
@@ -375,7 +431,10 @@ public partial class Launcher : MonoBehaviour
             }
         }
         else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(capshotMode));
-        StartGameResult result = await NetworkSession.Practice(properties, sceneIndex);
+        StartGameResult result;
+        try { result = await NetworkSession.Practice(properties, sceneIndex); }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("PRACTICE FAILED"); return; }
         starting = false;
         if (!result.Ok)
         {
@@ -398,8 +457,11 @@ public partial class Launcher : MonoBehaviour
         // A created room waits in a lobby until everyone is ready or the host starts it (Manager.Lobby.cs).
         // Quick play and practice start by themselves.
         properties["lobby"] = LobbyRules.WithUnlisted(LobbyRules.ReadyUp, createUnlisted);
-        StartGameResult result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene);
-        if(this==null)return;
+        StartGameResult result;
+        try { result = await NetworkSession.Host((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return; }
+        if (this == null || partyConnectionCancelling) return;
         starting = false;
         if (!result.Ok)
         {
@@ -944,8 +1006,11 @@ public partial class Launcher : MonoBehaviour
         starting = true;
         PrepareProfile();
         ShowPartyConnection("JOINING " + StripTags(title).ToUpperInvariant());
-        StartGameResult result = await NetworkSession.Join(sessionName);
-        if(this==null)return;
+        StartGameResult result;
+        try { result = await NetworkSession.Join(sessionName); }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return; }
+        if (this == null || partyConnectionCancelling) return;
         starting = false;
         if (!result.Ok)
         {
@@ -973,9 +1038,9 @@ public partial class Launcher : MonoBehaviour
         // and never create a new room. Permanent failures stop immediately.
         float began = Time.realtimeSinceStartup;
         float waitLobbyUntil = began + 15f;
-        while (this != null && NetworkSession.LobbyJoining && Time.realtimeSinceStartup < waitLobbyUntil)
+        while (this != null && !partyConnectionCancelling && NetworkSession.LobbyJoining && Time.realtimeSinceStartup < waitLobbyUntil)
             await System.Threading.Tasks.Task.Yield();
-        if (this == null) return;
+        if (this == null || partyConnectionCancelling) return;
         if (NetworkSession.LobbyJoining)
         {
             starting = false;
@@ -988,16 +1053,18 @@ public partial class Launcher : MonoBehaviour
         do
         {
             attempt++;
-            result = await NetworkSession.JoinByCode(code, false);
-            if (this == null) return;
+            try { result = await NetworkSession.JoinByCode(code, false); }
+            catch (System.OperationCanceledException) { return; }
+            catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return; }
+            if (this == null || partyConnectionCancelling) return;
             if (result.Ok) { starting = false; return; }
             float delay = LobbyInviteRetry.Delay(result.ShutdownReason == ShutdownReason.GameClosed,
                 result.ShutdownReason == ShutdownReason.GameNotFound, attempt, Time.realtimeSinceStartup - began);
             if (delay <= 0) break;
             ShowPartyConnection("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
             float until = Time.realtimeSinceStartup + delay;
-            while (this != null && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
-            if (this == null) return;
+            while (this != null && !partyConnectionCancelling && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
+            if (this == null || partyConnectionCancelling) return;
         } while (Time.realtimeSinceStartup - began < LobbyInviteRetry.Window);
         starting = false;
         NetworkSession.JoinLobby();
