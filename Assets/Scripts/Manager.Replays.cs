@@ -199,6 +199,8 @@ public partial class Manager
     }
 
     // How a player looks in a replay: team or own colour, hat and face
+    internal bool IsFriendlyReplayPickup(int actor) => actor == LocalActor || SameTeam(actor, LocalActor);
+
     internal void ReplayLook(int actor, out Color color, out bool teams, out int hat, out int face)
     {
         int team = GetTeam(actor);
