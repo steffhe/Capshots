@@ -48,6 +48,7 @@ public class FpsCounter : MonoBehaviour
     {
         // Allocate only on explicit request, never on the normal frame path.
         if (benchmarkFrames == null) benchmarkFrames = new float[16384];
+        resultUntil = 0f;
         benchmarkStart = Time.realtimeSinceStartup + 5f;
         benchmarkEnd = benchmarkStart + 30f;
         benchmarkCount = benchmarkTotal = benchmarkSpikes = 0;
@@ -57,7 +58,7 @@ public class FpsCounter : MonoBehaviour
         benchmarkScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
         benchmarkWidth = Screen.width;
         benchmarkHeight = Screen.height;
-        benchmarkQuality = GameSettings.Quality;
+        benchmarkQuality = QualitySettings.GetQualityLevel();
         benchmarkRevision = GameSettings.BrowserVideoRevision;
         benchmarkContext = Diagnostics() + "Scene: " + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
         benchmarking = true;
@@ -76,18 +77,18 @@ public class FpsCounter : MonoBehaviour
 
     private float resultUntil;
 
-    private string SampleBenchmark(float dt)
+    private void SampleBenchmark(float dt)
     {
-        if (!benchmarking) return "";
+        if (!benchmarking) return;
         float now = Time.realtimeSinceStartup;
         if (!Application.isFocused || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle != benchmarkScene ||
-            Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || GameSettings.Quality != benchmarkQuality ||
+            Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || QualitySettings.GetQualityLevel() != benchmarkQuality ||
             GameSettings.BrowserVideoRevision != benchmarkRevision)
         {
-            FinishBenchmark("Benchmark cancelled: focus, scene, resolution or graphics settings changed.\\n" + benchmarkContext);
-            return "BENCHMARK CANCELLED";
+            FinishBenchmark("Benchmark cancelled: focus, scene, resolution or graphics settings changed.\n" + benchmarkContext);
+            return;
         }
-        if (now < benchmarkStart) return "";
+        if (now < benchmarkStart) return;
         if (dt > 0f && float.IsFinite(dt) && now <= benchmarkEnd)
         {
             float ms = dt * 1000f;
@@ -99,12 +100,11 @@ public class FpsCounter : MonoBehaviour
             minScale = Mathf.Min(minScale, BrowserGraphics.RenderScale);
             maxScale = Mathf.Max(maxScale, BrowserGraphics.RenderScale);
         }
-        if (now < benchmarkEnd) return "";
+        if (now < benchmarkEnd) return;
         FrameTimeStats.Summarize(benchmarkFrames, benchmarkCount, out float low, out float p99);
         float average = benchmarkMs > 0 ? (float)(1000d * benchmarkTotal / benchmarkMs) : 0f;
-        FinishBenchmark(benchmarkContext + $"\\n30s benchmark: {benchmarkTotal} frames | avg {average:0.0} FPS | 1% low {low:0.0} FPS | p99 {p99:0.0} ms | max {benchmarkWorst:0.0} ms | >33ms {benchmarkSpikes} | world scale {minScale:P0}–{maxScale:P0}" +
+        FinishBenchmark(benchmarkContext + $"\n30s benchmark: {benchmarkTotal} frames | avg {average:0.0} FPS | 1% low {low:0.0} FPS | p99 {p99:0.0} ms | max {benchmarkWorst:0.0} ms | >33ms {benchmarkSpikes} | world scale {minScale:P0}–{maxScale:P0}" +
             (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""));
-        return "BENCHMARK COMPLETE — COPY REPORT IN SETTINGS";
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
