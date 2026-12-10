@@ -132,6 +132,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     // The lobby's latest session list, for quick play to choose from
     private static List<SessionInfo> lastSessions = new List<SessionInfo>();
+    // The runner whose lobby delivered lastSessions (the list arrives after the lobby join completes)
+    private static NetworkRunner sessionsRunner;
 
     // The room code of the match being played (set by Manager when it spawns), and a match whose
     // connection dropped, which the menu offers to rejoin until RejoinWindow has passed
@@ -397,12 +399,16 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the same map, mode, bots and limits would be found.)
     public static async Task<StartGameResult> JoinRandomOrHost(int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
-        // Let a room list that is still arriving finish first, so the choice below sees it
+        // Let a room list that is still arriving finish first, so the choice below sees it: the lobby
+        // join, then (a moment later, in its own callback) the first session list
         NetworkSession session = Instance;
         float began = Time.realtimeSinceStartup;
         float discoveryDeadline = began + 15f;
         while (session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline) await Task.Yield();
-        bool listKnown = session.runner != null && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
+        float listDeadline = Mathf.Min(discoveryDeadline, Time.realtimeSinceStartup + 3f);
+        while (session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner != session.runner && Time.realtimeSinceStartup < listDeadline)
+            await Task.Yield();
+        bool listKnown = session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner == session.runner;
         // The best matches the room list knows of first (Windows hosts, then the fullest), at most two tries
         List<string> best = QuickPlayRules.Order(QuickPlayRooms());
         Debug.Log($"Quick play: {best.Count} open match(es) listed (room list {(listKnown ? "ready" : "unavailable")}, {Time.realtimeSinceStartup - began:0.0}s)");
@@ -413,15 +419,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             if (picked.Ok) return picked;
             Debug.Log($"Quick play: joining {best[i]} failed ({picked.ShutdownReason}) after {Time.realtimeSinceStartup - attemptAt:0.0}s");
         }
-        // A connected room list with nothing open: Photon's random join would only find the same
-        // nothing after a full connection, so host straight away
-        if (!listKnown || best.Count > 0)
-        {
-            float attemptAt = Time.realtimeSinceStartup;
-            StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
-            if (joined.Ok) return joined;
-            Debug.Log($"Quick play: random join failed ({joined.ShutdownReason}) after {Time.realtimeSinceStartup - attemptAt:0.0}s");
-        }
+        // Photon's random join still runs: it also finds rooms made since the list last updated
+        float randomAt = Time.realtimeSinceStartup;
+        StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
+        if (joined.Ok) return joined;
+        Debug.Log($"Quick play: random join failed ({joined.ShutdownReason}) after {Time.realtimeSinceStartup - randomAt:0.0}s");
         Debug.Log($"Quick play: hosting a match ({Time.realtimeSinceStartup - began:0.0}s spent looking)");
         return await Host(maxPlayers, properties, sceneIndex);
     }
@@ -806,6 +808,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
+        sessionsRunner = runner;
         SessionListUpdated?.Invoke(sessionList);
     }
 
