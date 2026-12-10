@@ -432,8 +432,12 @@ public sealed class LobbyShowcase : MonoBehaviour
                     // Bound the entire weapon about its mount: aim, recoil, and the hidden
                     // sniper barrel replaced by satellites all retain space. Add clearance
                     // for the floating hands and satellites independently of their live pose.
-                    Vector3 far= new Vector3(Mathf.Abs(center.x-gunPivot.x)+ext.x,Mathf.Abs(center.y-gunPivot.y)+ext.y,Mathf.Abs(center.z-gunPivot.z)+ext.z);
-                    gunRadius=Mathf.Max(gunRadius,far.magnitude);
+                    for(int corner=0;corner<8;corner++)
+                    {
+                        Vector3 local=mesh.center+Vector3.Scale(mesh.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
+                        Vector3 point=matrix.MultiplyPoint3x4(local)-slot.avatar.localPosition;
+                        gunRadius=Mathf.Max(gunRadius,(point-gunPivot).magnitude);
+                    }
                     continue;
                 }
                 if (slot.fitValid) slot.fitBounds.Encapsulate(b);
@@ -479,9 +483,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         // The celebration rolls by up to twelve degrees; bound the displacement
         // from that roll rather than fitting the animated pose.
-        float roll=.21f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y))+.05f;
+        float maxY=Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y));
+        float maxXAbs=Mathf.Max(Mathf.Abs(minX),Mathf.Abs(maxX));
+        float roll=.21f*maxY+.023f*maxXAbs;
+        float rollY=.21f*maxXAbs+.023f*maxY;
         Bounds result=new Bounds();
-        result.SetMinMax(new Vector3(minX-roll,b.min.y-.12f,minZ-roll),new Vector3(maxX+roll,b.max.y+.12f,maxZ+roll));
+        result.SetMinMax(new Vector3(minX-roll,b.min.y-rollY,minZ-roll),new Vector3(maxX+roll,b.max.y+rollY,maxZ+roll));
         return result;
     }
 
@@ -508,6 +515,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.home.x=formationCenters[slot.formation]-middle;
             if(slot.actor<0) slot.home.z=1.10f;
             if(!slot.homeReady) {slot.displayHome=slot.home;slot.homeReady=true;}
+            if(slot.actor<0) slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
         }
     }
 
@@ -1366,8 +1374,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool moving = (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter-desiredCenter).sqrMagnitude>.0001f;
         foreach(Slot slot in slots)
         {
-            if(slot.actor<0 || (previewing&&!slot.local)) continue;
+            if(slot==null || !slot.pad.gameObject.activeSelf || (previewing&&!slot.local)) continue;
             if((slot.displayHome-slot.home).sqrMagnitude>.0001f) moving=true;
+            if(slot.actor<0) continue;
             bool previewFiring=previewing && slot.local && slot.satellites != null && slot.satellites.ExplicitPreviewActive;
             if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
             if(!reduced || previewFiring) moving=true;
@@ -1396,7 +1405,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         for (int i = 0; i < slots.Length; i++)
         {
             Slot slot = slots[i];
-            if (slot.actor < 0 || slot.avatar == null || !slot.avatar.gameObject.activeSelf || !slot.pad.gameObject.activeSelf) continue;
+            if(!slot.pad.gameObject.activeSelf) continue;
+            if(slot.actor<0)
+            {
+                slot.displayHome=reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
+                slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
+                continue;
+            }
+            if(slot.avatar == null || !slot.avatar.gameObject.activeSelf) continue;
             if (slot.departingAt >= 0)
             {
                 SetLaunchEffects(slot,0f,0f);
