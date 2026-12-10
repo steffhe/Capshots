@@ -143,8 +143,10 @@ public class DroneBody : MonoBehaviour
         Paint(shell, shellColor, Color.black);
         Paint(accents, Color.Lerp(color, Color.black, 0.1f), Color.black);
         Paint(lights, color, dead ? Color.black : color * LightGlow);
-        Paint(thruster, color, dead ? Color.black : color * LightGlow);
-        foreach (Renderer ring in rearRings) Paint(ring, color, dead ? Color.black : color * LightGlow * .55f);
+        // Recolour without reviving disabled rings or losing the cinematic deployment load.
+        Paint(thruster, color, dead ? Color.black : color * liftRingEmission);
+        foreach (Renderer ring in rearRings) Paint(ring, color, dead ? Color.black : color * rearRingEmission);
+        Paint(simpleRearRing, color, dead ? Color.black : color * rearRingEmission);
         foreach (Renderer core in exposedCore) if (core != null) Paint(core, color, dead ? Color.black : color * 1.4f);
         Color eye = Color.Lerp(color, Color.white, 0.65f);
         eyeColor = eye;
@@ -376,6 +378,8 @@ public class DroneBody : MonoBehaviour
         float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
         Quaternion rear = Quaternion.Euler(90f, 0f, 0f);
         var rearShrouds = new List<Renderer>();
+        var simpleBells = new List<Renderer>();
+        var simpleRings = new List<Renderer>();
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
@@ -398,14 +402,34 @@ public class DroneBody : MonoBehaviour
                 Part(pivot, "Drive throat", PrimitiveType.Cylinder, TrimMaterial,
                     Vector3.up * .020f, new Vector3(.085f, .012f, .085f))
             };
-            Paint(Merge(pivot, "Vector bell", TrimMaterial, bell, true), TrimColor, Color.black);
+            rearBells[i] = Merge(pivot, "Vector bell", TrimMaterial, bell, true);
+            Paint(rearBells[i], TrimColor, Color.black);
             rearRings[i] = MeshPart(pivot, "Drive ion ring", NozzleRing(), GlowMaterial,
                 Vector3.down * .018f, Quaternion.identity, new Vector3(.105f, .018f, .105f), false);
+            // Build the fixed pair from the very same meshes and neutral pose.
+            simpleBells.Add(MeshPart(root, "Fixed drive bell", rearBells[i].GetComponent<MeshFilter>().sharedMesh,
+                TrimMaterial, pivot.localPosition, rear, Vector3.one));
+            simpleRings.Add(MeshPart(root, "Fixed drive ring", NozzleRing(), GlowMaterial,
+                at + Vector3.back * .086f, rear, new Vector3(.105f, .018f, .105f), false));
             if (!dead) rearJets[i] = BuildJet(pivot, "Rear exhaust", Vector3.down * .030f, .062f, false);
         }
+        simpleRearBell = Merge(root, "Fixed rear bells", TrimMaterial, simpleBells, true);
+        Paint(simpleRearBell, TrimColor, Color.black);
+        simpleRearRing = Merge(root, "Fixed rear rings", GlowMaterial, simpleRings, false);
         shellList.Add(Merge(root, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
         if (!dead)
         {
+            simpleRearHolder = new GameObject("Fixed rear exhaust").transform;
+            simpleRearHolder.gameObject.layer = root.gameObject.layer;
+            simpleRearHolder.SetParent(root, false);
+            simpleRearHolder.localPosition = new Vector3(0f, podY, podZ - .098f);
+            simpleRearHolder.localRotation = rear;
+            var plumes = new List<Renderer>();
+            for (int i = 0; i < 2; i++)
+                plumes.Add(Part(simpleRearHolder, "Flame plume", PrimitiveType.Sphere, GlowMaterial,
+                    new Vector3(i == 0 ? -RearSpread : RearSpread, -.51f, 0f), new Vector3(.072f, .98f, .072f), false));
+            simpleRearPlume = Merge(simpleRearHolder, "Fixed rear flames", GlowMaterial, plumes, false);
+            simpleRearPlume.enabled = false;
             liftJet = BuildJet(root, "Lift exhaust", new Vector3(0f, shellBottom - .067f, 0f), .11f, true);
             BuildScorches(root, R, skirtBottom + skirtHeight + 0.03f, cylinderTop, head);
         }
@@ -418,6 +442,8 @@ public class DroneBody : MonoBehaviour
         lights = lightList.ToArray();
         Renderer trimMerged = Merge(root, "Trim", TrimMaterial, trim, true);
         Paint(trimMerged, TrimColor, Color.black);
+        // Default to the merged neutral hardware until a visible detailed pose is needed.
+        SetRearDetail(false);
         // Ragdolls retain the rings and nozzle hardware, with emission disabled in SetColor.
     }
 
@@ -612,6 +638,8 @@ public class DroneBody : MonoBehaviour
     {
         public Transform Holder;
         public Renderer Plume, Core, Motes;
+        public MeshFilter MoteFilter;
+        public Mesh[] MoteFrames;
         public bool Contains(Renderer r) => r == Plume || r == Core || r == Motes;
     }
 
@@ -619,6 +647,11 @@ public class DroneBody : MonoBehaviour
     private readonly Jet[] rearJets = new Jet[2];
     private readonly Transform[] rearPivots = new Transform[2];
     private readonly Renderer[] rearRings = new Renderer[2];
+    private readonly Renderer[] rearBells = new Renderer[2];
+    private Renderer simpleRearBell, simpleRearRing, simpleRearPlume;
+    private Transform simpleRearHolder;
+    private bool rearDetailed = true;
+    private float liftRingEmission = LightGlow * .65f, rearRingEmission = LightGlow * .45f;
     private float liftWanted, pushWanted, liftNow, pushNow, ignition, liftIgnition;
     private float slideWanted, slideNow, replayClock = -1f;
     private bool gameplayJets, detailedJets, replayJets, jetsOff;
@@ -656,7 +689,8 @@ public class DroneBody : MonoBehaviour
     }
 
     internal bool IsJetEffect(Renderer renderer)
-        => (liftJet != null && liftJet.Contains(renderer))
+        => (simpleRearPlume != null && renderer == simpleRearPlume)
+            || (liftJet != null && liftJet.Contains(renderer))
             || (rearJets[0] != null && rearJets[0].Contains(renderer))
             || (rearJets[1] != null && rearJets[1].Contains(renderer));
 
@@ -674,16 +708,79 @@ public class DroneBody : MonoBehaviour
             Vector3.down * .51f, new Vector3(width, .98f, width), false);
         Renderer core = Part(holder, "Flame core", PrimitiveType.Sphere, GlowMaterial,
             Vector3.down * .17f, new Vector3(width * 1.02f, .36f, width * 1.02f), false);
-        var motes = new List<Renderer>();
-        for (int i = 0; i < 3; i++)
-            motes.Add(Part(holder, "Flame mote", PrimitiveType.Cube, GlowMaterial,
-                new Vector3((i - 1) * width * .48f, -1.02f - i * .16f, (i % 2 == 0 ? 1f : -1f) * width * .45f),
-                new Vector3(width * .12f, .065f, width * .12f), false, new Vector3(0f, 45f, 0f)));
-        Renderer sparks = Merge(holder, name + " motes", GlowMaterial, motes, false);
+        Mesh[] frames = MoteFrames(width, idle);
+        Renderer sparks = MeshPart(holder, "Flame motes", frames[0], GlowMaterial,
+            Vector3.zero, Quaternion.identity, Vector3.one, false);
         plume.enabled = idle;
         core.enabled = sparks.enabled = false;
         holder.localScale = new Vector3(1f, .001f, 1f);
-        return new Jet { Holder = holder, Plume = plume, Core = core, Motes = sparks };
+        return new Jet { Holder = holder, Plume = plume, Core = core, Motes = sparks,
+            MoteFilter = sparks.GetComponent<MeshFilter>(), MoteFrames = frames };
+    }
+
+    // One shared, precomputed low-poly animation per nozzle size. Each of the three
+    // motes has its own phase and shrinks to a point at the wrap. No mesh mutation,
+    // per-frame allocations or separate draw calls, even with many drones.
+    private const int MoteFrameCount = 24;
+    private static Mesh[] liftMoteFrames, rearMoteFrames;
+    private static Mesh[] MoteFrames(float width, bool lift)
+    {
+        Mesh[] frames = lift ? liftMoteFrames : rearMoteFrames;
+        if (frames != null && frames[0] != null) return frames;
+        frames = new Mesh[MoteFrameCount];
+        Vector3[] directions = { Vector3.right, Vector3.forward, Vector3.left, Vector3.back };
+        int[] triangles = new int[3 * 24];
+        for (int mote = 0; mote < 3; mote++)
+        {
+            int v = mote * 6;
+            for (int side = 0; side < 4; side++)
+            {
+                int a = v + 2 + side, b = v + 2 + (side + 1) % 4;
+                int t = mote * 24 + side * 6;
+                triangles[t] = v; triangles[t + 1] = b; triangles[t + 2] = a;
+                triangles[t + 3] = v + 1; triangles[t + 4] = a; triangles[t + 5] = b;
+            }
+        }
+        for (int frame = 0; frame < frames.Length; frame++)
+        {
+            var vertices = new Vector3[18];
+            for (int mote = 0; mote < 3; mote++)
+            {
+                float phase = Mathf.Repeat(frame / (float)frames.Length + mote / 3f, 1f);
+                float size = Mathf.Max(.005f, Mathf.Sin(phase * Mathf.PI));
+                Vector3 center = new Vector3((mote - 1) * width * (.35f + .25f * phase),
+                    -1.02f - .75f * phase, (mote % 2 == 0 ? 1f : -1f) * width * .38f);
+                int v = mote * 6;
+                vertices[v] = center + Vector3.up * (.05f * size);
+                vertices[v + 1] = center + Vector3.down * (.05f * size);
+                for (int side = 0; side < 4; side++)
+                    vertices[v + 2 + side] = center + directions[side] * (width * .09f * size);
+            }
+            var mesh = new Mesh { name = (lift ? "Lift" : "Rear") + " mote frame " + frame };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            frames[frame] = mesh;
+        }
+        if (lift) liftMoteFrames = frames;
+        else rearMoteFrames = frames;
+        return frames;
+    }
+
+    private void SetRearDetail(bool detailed)
+    {
+        if (rearDetailed == detailed || simpleRearBell == null) return;
+        rearDetailed = detailed;
+        simpleRearBell.enabled = simpleRearRing.enabled = !detailed;
+        if (simpleRearPlume != null) simpleRearPlume.enabled = false;
+        for (int i = 0; i < 2; i++)
+        {
+            if (rearBells[i] != null) rearBells[i].enabled = detailed;
+            if (rearRings[i] != null) rearRings[i].enabled = detailed;
+            ResetJet(rearJets[i], false);
+            if (rearPivots[i] != null) rearPivots[i].localRotation = Quaternion.Euler(90f, 0f, 0f);
+        }
     }
 
     private void ResetJet(Jet jet, bool idle)
@@ -693,7 +790,7 @@ public class DroneBody : MonoBehaviour
         jet.Core.enabled = jet.Motes.enabled = false;
         jet.Holder.localScale = new Vector3(1f, .025f, 1f);
         jet.Holder.localRotation = Quaternion.identity;
-        jet.Motes.transform.localPosition = Vector3.zero;
+        jet.MoteFilter.sharedMesh = jet.MoteFrames[0];
     }
 
     private void ResetPropulsion(bool off)
@@ -709,6 +806,8 @@ public class DroneBody : MonoBehaviour
             if (rearPivots[i] != null) rearPivots[i].localRotation = Quaternion.Euler(90f, 0f, 0f);
             if (stabilizers[i] != null) stabilizers[i].localRotation = Quaternion.Euler(0f, side * 12f, -side * 10f);
         }
+        if (simpleRearPlume != null) simpleRearPlume.enabled = false;
+        if (off) SetRearDetail(false);
         PaintPropulsionRings(0f, 0f, 1f, off);
     }
 
@@ -749,12 +848,13 @@ public class DroneBody : MonoBehaviour
     }
 
     // Smooth on the recorded clock (not render delta), with a snap on entry or discontinuity.
-    internal float SampleReplayThrust(float lift, float push, Vector2 steering, float clock, bool sliding)
+    internal float SampleReplayThrust(float lift, float push, Vector2 steering, float clock, bool sliding,
+        bool reset = false)
     {
         float delta = clock - replayClock;
-        bool discontinuity = replayClock < 0f || delta < 0f || delta > .35f;
+        bool discontinuity = reset || replayClock < 0f || delta < 0f || delta > .35f;
         replayJets = true;
-        SetThrust(lift, push, steering, detail: true, sliding: sliding ? 1f : 0f);
+        SetThrust(lift, push, steering, detail: true, sliding: sliding ? 1f : 0f, reset: reset);
         if (discontinuity)
         {
             liftNow = liftWanted;
@@ -779,9 +879,12 @@ public class DroneBody : MonoBehaviour
 
     private void PaintPropulsionRings(float lift, float push, float flicker, bool off)
     {
-        PaintRing(thruster, off ? 0f : LightGlow * (.65f + 1.8f * lift) * flicker);
-        foreach (Renderer ring in rearRings)
-            PaintRing(ring, off ? 0f : LightGlow * (.45f + 2f * push) * flicker);
+        liftRingEmission = off ? 0f : LightGlow * (.65f + 1.8f * lift) * flicker;
+        rearRingEmission = off ? 0f : LightGlow * (.45f + 2f * push) * flicker;
+        PaintRing(thruster, liftRingEmission);
+        if (rearDetailed)
+            foreach (Renderer ring in rearRings) PaintRing(ring, rearRingEmission);
+        else PaintRing(simpleRearRing, rearRingEmission);
     }
 
     private void UpdateJets(float time, float dt)
@@ -795,6 +898,10 @@ public class DroneBody : MonoBehaviour
         liftIgnition = Mathf.MoveTowards(liftIgnition, 0f, dt * 5f);
         steerNow = Vector2.Lerp(steerNow, steerWanted, 1f - Mathf.Exp(-dt * 9f));
         brakeNow = Mathf.MoveTowards(brakeNow, brakeWanted, dt * 6f);
+        float distance = gameplayJets && jetCamera != null ? (transform.position - jetCamera.transform.position).sqrMagnitude : 0f;
+        // Hysteresis avoids toggling the two representations around the distance boundary.
+        float detailRange = rearDetailed ? 24f : 22f;
+        SetRearDetail(jetQuality > 0 && !jetReduced && distance < detailRange * detailRange);
         float motion = jetReduced ? .35f : 1f;
         liftJet.Holder.localRotation = Quaternion.Euler(-steerNow.y * 10f * motion, 0f, steerNow.x * 15f * motion);
         float flourish = replayJets ? 0f : Mathf.Sin(Mathf.Clamp01((time - capPulseAt) / .8f) * Mathf.PI) * motion;
@@ -805,7 +912,7 @@ public class DroneBody : MonoBehaviour
             // plume and ribbon anchor all follow the same transform.
             float pitch = (liftNow * 5f - brakeNow * 9f) * motion;
             float yaw = (-steerNow.x * 10f + side * slideNow * 5f) * pushNow * motion;
-            if (rearPivots[i] != null)
+            if (rearDetailed && rearPivots[i] != null)
                 rearPivots[i].localRotation = Quaternion.Euler(pitch, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
             Transform pivot = stabilizers[i];
             if (pivot == null) continue;
@@ -815,15 +922,32 @@ public class DroneBody : MonoBehaviour
         }
         float flicker = jetReduced ? 1f : .85f + .15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
         if (flickering) flicker *= damageFlicker;
-        float distance = gameplayJets && jetCamera != null ? (transform.position - jetCamera.transform.position).sqrMagnitude : 0f;
         bool coreDetail = jetQuality > 0 && !jetReduced && distance < 24f * 24f;
         bool moteDetail = jetMotes && detailedJets && distance < 14f * 14f;
         PaintPropulsionRings(liftNow, pushNow, flicker, false);
         DrawJet(liftJet, Mathf.Max(IdleLift, liftNow), MaxLiftFlame, flicker, true, coreDetail, moteDetail,
             liftIgnition, 1f + .38f * liftNow, time, 0f);
-        for (int i = 0; i < 2; i++)
-            DrawJet(rearJets[i], pushNow, MaxPushFlame, flicker, false, coreDetail, moteDetail,
-                ignition, 1f + .13f * pushNow + .23f * slideNow, time, .5f * i);
+        if (rearDetailed)
+        {
+            for (int i = 0; i < 2; i++)
+                DrawJet(rearJets[i], pushNow, MaxPushFlame, flicker, false, coreDetail, moteDetail,
+                    ignition, 1f + .13f * pushNow + .23f * slideNow, time, .5f * i);
+        }
+        else if (simpleRearPlume != null)
+        {
+            bool active = pushNow > .055f;
+            if (simpleRearPlume.enabled != active) simpleRearPlume.enabled = active;
+            if (active)
+            {
+                float boost = jetReduced ? 0f : ignition * .18f;
+                float length = Mathf.Lerp(.024f, MaxPushFlame, Mathf.Clamp01(pushNow * pushNow + boost))
+                    * flicker * (jetReduced ? .72f : 1f);
+                // Scale only along the exhaust axis: both fixed outlets stay registered.
+                simpleRearHolder.localScale = new Vector3(1f, Mathf.Max(.001f, length), 1f);
+                Color hot = Color.Lerp(accent, Color.white, .28f);
+                Paint(simpleRearPlume, hot, hot * ((1.4f + 2.5f * pushNow + boost) * flicker));
+            }
+        }
     }
 
     private void DrawJet(Jet jet, float thrust, float maxLength, float flicker, bool idle,
@@ -851,12 +975,10 @@ public class DroneBody : MonoBehaviour
         }
         if (sparks)
         {
-            // A staggered, looping group of three tiny motes travels out of the exhaust.
-            // Fade the emission at the wrap to avoid a conspicuous teleport.
             float phase = Mathf.Repeat(time * 3.2f + flickerSeed + phaseOffset, 1f);
-            float fade = Mathf.Sin(phase * Mathf.PI);
-            jet.Motes.transform.localPosition = Vector3.down * (.65f * phase);
-            Paint(jet.Motes, hot * fade, hot * (2.2f * flicker * fade));
+            Mesh frame = jet.MoteFrames[Mathf.Min(MoteFrameCount - 1, (int)(phase * MoteFrameCount))];
+            if (jet.MoteFilter.sharedMesh != frame) jet.MoteFilter.sharedMesh = frame;
+            Paint(jet.Motes, hot, hot * (2.2f * flicker));
         }
     }
 
