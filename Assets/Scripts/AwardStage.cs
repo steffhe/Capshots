@@ -90,7 +90,7 @@ public class AwardStage : MonoBehaviour
     // Your own drone, if you won an award: it jumps and crouches with the game's Jump and Crouch
     // (crouch toggles, as in a match; jumping stands it up)
     private Drone myDrone;
-    private float myHeight, myRise, myCrouch;
+    private float myHeight, myRise, myCrouch,myJumpAge=-1f;
     private Transform lowBody, lowHead;
     private float nextStageShot, recoil, touchYaw, touchPitch;
     private bool touchJump, touchCrouch, touchFire, touchFireHeld;
@@ -104,7 +104,7 @@ public class AwardStage : MonoBehaviour
     private int nextBeam;
     internal bool Interactive => myDrone != null && myDrone.root.gameObject.activeInHierarchy;
     private bool myCrouched;
-    private const float JumpSpeed = 4.6f, JumpGravity = 15f, CrouchDrop = 0.13f;
+    private const float JumpSpeed=LobbyShowcaseRules.JumpSpeed, JumpGravity=LobbyShowcaseRules.JumpGravity, CrouchDrop=LobbyShowcaseRules.CrouchDrop;
     private Gun[] forms;
     private Gun startingGun;
 
@@ -1185,20 +1185,17 @@ public class AwardStage : MonoBehaviour
         touchJump = touchCrouch = false;
         if (jump && myHeight <= 0f && myRise <= 0f)
         {
-            myRise = JumpSpeed;
+            myRise = JumpSpeed;myJumpAge=0f;
             myCrouched = false;
         }
         if (crouch && myHeight <= 0f && myRise <= 0f) myCrouched = !myCrouched;
 
-        if (myHeight > 0f || myRise > 0f)
+        if(myJumpAge>=0f)
         {
-            myRise -= JumpGravity * dt;
-            myHeight += myRise * dt;
-            if (myHeight <= 0f)
-            {
-                myHeight = 0f;
-                myRise = 0f;
-            }
+            myJumpAge+=dt;
+            myHeight=LobbyShowcaseRules.JumpHeight(myJumpAge);
+            myRise=LobbyShowcaseRules.JumpVelocity(myJumpAge);
+            if(myJumpAge>=LobbyShowcaseRules.JumpDuration) myJumpAge=-1f;
         }
         float slide = 0f;
         Player.AdvanceStance(ref myCrouch, ref slide, myCrouched, false, dt);
@@ -1256,30 +1253,19 @@ public class AwardStage : MonoBehaviour
         }
         else if (mouse != null && !MenuNavigation.UsingGamepad)
         {
-            Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            Plane front = new Plane(Vector3.back, myGun.position + Vector3.back * 3f);
-            if (front.Raycast(ray, out float distance))
-            {
-                Vector3 look = ray.GetPoint(distance) - myGun.position;
-                if (look.sqrMagnitude > 0.0001f)
-                {
-                    Vector3 local = Quaternion.Inverse(rest)*look.normalized;
-                    float yaw = Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
-                    float pitch = -Mathf.Asin(Mathf.Clamp(local.y,-1f,1f))*Mathf.Rad2Deg;
-                    target = rest*Quaternion.Euler(Mathf.Clamp(pitch,-35f,35f),Mathf.Clamp(yaw,-55f,55f),0f);
-                }
-            }
+            Ray ray=cam.ScreenPointToRay(mouse.position.ReadValue());
+            target=rest*MenuRules.PreviewAimRotation(MenuRules.PreviewAim(ray,cam.transform.position,cam.transform.forward,myGun.position,rest));
         }
         if (!GameInput.Blocked && (TouchControls.UsingTouch ? touchFire || touchFireHeld : GameInput.Pressed(GameInput.Fire) || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
         {
-            nextStageShot = Time.unscaledTime + Mathf.Max(.06f,myDrone.form.fireRate);
+            nextStageShot = Time.unscaledTime + LobbyShowcaseRules.ShotInterval(myDrone.form.fireRate);
             myDrone.satellites?.FireDisplayShot();
             FireStageTracers();
             myDrone.sounds?.PlayShot(myDrone.form);
-            recoil = 6f;
+            recoil=LobbyShowcaseRules.RecoilDegrees;
         }
         touchFire = false;
-        recoil = Mathf.MoveTowards(recoil,0f,Time.unscaledDeltaTime*36f);
+        recoil=LobbyShowcaseRules.AdvanceRecoil(recoil,Time.unscaledDeltaTime);
         myGun.rotation = Quaternion.Slerp(myGun.rotation, target * Quaternion.Euler(-recoil,0f,0f), 1f - Mathf.Exp(-Time.unscaledDeltaTime * 12f));
     }
 
