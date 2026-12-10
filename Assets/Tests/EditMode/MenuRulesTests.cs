@@ -12,6 +12,37 @@ public class MenuRulesTests
         Assert.AreEqual(expected,MenuRules.PreviewTurnDegrees(input,sensitivity),.001f);
     }
 
+    [TestCase(1.2f)]
+    [TestCase(3f)]
+    [TestCase(8f)]
+    public void PreviewRayTracksScreenRightAndUpEvenAtCloseCamera(float depth)
+    {
+        var origin=UnityEngine.Vector3.zero;
+        var mount=new UnityEngine.Vector3(0f,0f,depth);
+        var rest=UnityEngine.Quaternion.Euler(0f,180f,0f);
+        var forward=UnityEngine.Vector3.forward;
+        var center=MenuRules.PreviewAim(new UnityEngine.Ray(origin,forward),origin,forward,mount,rest);
+        Assert.Less(center.sqrMagnitude,.0001f);
+        var right=MenuRules.PreviewAim(new UnityEngine.Ray(origin,new UnityEngine.Vector3(.3f,0f,1f)),origin,forward,mount,rest);
+        var up=MenuRules.PreviewAim(new UnityEngine.Ray(origin,new UnityEngine.Vector3(0f,.3f,1f)),origin,forward,mount,rest);
+        Assert.Less(right.x,0f);
+        Assert.Greater(up.y,0f);
+        Assert.Greater((rest*MenuRules.PreviewAimRotation(right)*forward).x,0f);
+    }
+
+    [Test]
+    public void PreviewMomentumContinuesAfterReleaseThenDecays()
+    {
+        float speed=MenuRules.PreviewSpinSpeed(0f,-9f,.02f,true,0f);
+        Assert.Less(speed,0f);
+        float released=MenuRules.PreviewSpinSpeed(speed,0f,.02f,false,0f);
+        Assert.Less(released,0f);
+        Assert.Greater(released,speed);
+        for(int i=0;i<200;i++) released=MenuRules.PreviewSpinSpeed(released,0f,.02f,false,0f);
+        Assert.Less(System.Math.Abs(released),.01f);
+        Assert.AreEqual(-200f,MenuRules.PreviewSpinSpeed(0f,0f,.02f,false,1f));
+    }
+
     [Test]
     public void SafeAnchors_MapTheSafeAreaToAnchors()
     {

@@ -24,7 +24,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private float resetCopyAt;
     private LobbyShowcase stage;
     private Text pageLabel, stageHint;
-    private Button prevPage, nextPage, jumpButton, crouchButton, fireButton, cheerButton, chatButton, playersButton;
+    private Button prevPage, nextPage, jumpButton, crouchButton, fireButton, cheerButton, chatButton, playersButton, ownDroneButton;
     private Text socialPreview;
     private RectTransform inlineChat;
     private InputField chatEntry;
@@ -64,7 +64,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         public bool ready,registered,host,crouched;
         public MemberView(LobbyRoom.Member m)
         { actor=m.actor;connection=m.connection;level=m.level;hat=m.hat;face=m.face;team=m.team;preference=m.teamPreference;pose=m.poseRevision;name=m.name;ready=m.ready;registered=m.registered;host=m.host;crouched=m.crouched; }
-        public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host&&crouched==m.crouched;
+        public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host;
     }
     private Image mapImage, progressFill;
     private Text title, subtitle, population, botPopulation, readyPopulation, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
@@ -162,13 +162,25 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stage = gameObject.AddComponent<LobbyShowcase>();
         stage.Build(room, raw, stageFrame);
         stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data);
+        ownDroneButton=UITheme.NewButton(rosterPanel,"RETURN TO YOUR DRONE",UITheme.ButtonStyle.Secondary,ReturnToOwnDrone,16,32);
+        ownDroneButton.gameObject.SetActive(false);
         prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), 21, 34);
         nextPage = UITheme.NewButton(rosterPanel, ">", UITheme.ButtonStyle.Secondary, () => ChangePage(1), 21, 34);
         pageLabel = Label(rosterPanel, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
-        jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Jump), 18, 40);
-        crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Crouch), 18, 40);
-        fireButton = UITheme.NewButton(rosterPanel, "FIRE", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Fire), 18, 40);
-        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => room.RequestPose(LobbyShowcaseRules.Cheer), 18, 40);
+        jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Jump), 18, 40);
+        crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Crouch), 18, 40);
+        fireButton = UITheme.NewButton(rosterPanel, "FIRE", UITheme.ButtonStyle.Secondary, () => {if(!TouchControls.UsingTouch) stage.RequestLocalPose(LobbyShowcaseRules.Fire);}, 18, 40);
+        var fireTrigger=fireButton.gameObject.AddComponent<EventTrigger>();
+        void FireEvent(EventTriggerType type,System.Action<PointerEventData> callback)
+        {
+            var entry=new EventTrigger.Entry{eventID=type};
+            entry.callback.AddListener(e=>callback((PointerEventData)e));
+            fireTrigger.triggers.Add(entry);
+        }
+        FireEvent(EventTriggerType.PointerDown,e=>{if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,e.position,true);});
+        FireEvent(EventTriggerType.PointerUp,e=>stage.SetTouchFire(e.pointerId,e.position,false));
+        // Pointer cancellation is also checked against live touches by the stage.
+        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), 18, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
@@ -257,10 +269,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
         UITheme.AddCardIcon(crouchButton, "crouch", UITheme.AccentText, true);
         UITheme.AddCardIcon(fireButton, "fire", UITheme.AccentText, true);
         UITheme.AddCardIcon(cheerButton, "cheer", UITheme.AccentText, true);
+        Text chatLabel=chatButton.GetComponentInChildren<Text>();
+        chatLabel.resizeTextForBestFit=true;chatLabel.resizeTextMinSize=13;chatLabel.resizeTextMaxSize=18;
         BuildInlineChat();
         var secondary = new System.Collections.Generic.List<CanvasGroup>();
         foreach (Component control in new Component[] { header, invitePanel, tabs, rosterHeadingText, prevPage,
-            nextPage, pageLabel, stageHint, jumpButton, crouchButton, fireButton, cheerButton, rowsRoot,
+            nextPage, pageLabel, stageHint, ownDroneButton, jumpButton, crouchButton, fireButton, cheerButton, rowsRoot,
             customizeButton, teamButton, chatButton, playersButton, socialPreview, inlineChat })
             secondary.Add(control.gameObject.AddComponent<CanvasGroup>());
         secondaryGroups = secondary.ToArray();
@@ -408,8 +422,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         Box(chatHeading.rectTransform, 18, 10, width - 172, 42);
         Box(chatClose.GetComponent<RectTransform>(), width - 144, 10, 126, 44);
-        visibleChatLines = height < 340 ? 3 : 5;
-        float lineHeight = (height - 166) / visibleChatLines;
+        visibleChatLines=height<250?2:height<300?3:height<340?4:5;
+        float lineHeight=Mathf.Max(12f,(height-166)/visibleChatLines);
         for (int i = 0; i < chatLines.Length; i++)
         {
             bool visible = i >= chatLines.Length - visibleChatLines;
@@ -435,7 +449,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         chatExpanded=value;
         if(!value && chatEntry!=null) chatEntry.DeactivateInputField();
         inlineChat.gameObject.SetActive(value);
-        invitePanel.gameObject.SetActive(!value && (!portrait || matchPage));
+        // Chat is a separate top-right dock. Match settings stay visible.
         if(room!=null) room.SetChatReading(value);
         if(chatButton!=null) chatButton.GetComponentInChildren<Text>().text=value?"CLOSE COMMS":room.UnreadChat>0?"CHAT ("+room.UnreadChat+")":"SQUAD CHAT";
         if(value) {inlineChat.SetAsLastSibling();RefreshInlineChat();MenuNavigation.Focus(chatEntry);}
@@ -535,13 +549,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(squadTab.GetComponent<RectTransform>(), 0, 0, (w - 8) / 2, 52);
         Box(matchTab.GetComponent<RectTransform>(), (w + 8) / 2, 0, (w - 8) / 2, 52);
         rosterPanel.gameObject.SetActive(!portrait || !matchPage);
-        invitePanel.gameObject.SetActive(!chatExpanded && (!portrait || matchPage));
+        invitePanel.gameObject.SetActive(!portrait || matchPage);
         rosterPlate.gameObject.SetActive(portrait);
         backdrop.enabled=portrait || !stage.SharedScene;
         rowsRoot.gameObject.SetActive(portrait);
         inviteQrFrame.gameObject.SetActive(portrait);
         scanHint.gameObject.SetActive(portrait);
         copyLink.gameObject.SetActive(portrait);
+        chatButton.transform.SetParent(portrait ? header : rosterPanel,false);
         customizeButton.transform.SetParent(portrait ? rosterPanel : footer, false);
         teamButton.transform.SetParent(portrait ? rosterPanel : footer, false);
         if (portrait)
@@ -610,15 +625,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(footer, 0, footerY, left, LobbyPresentationRules.FooterHeight(h, compact));
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
-            Box(rosterHeadingText.rectTransform, 16, 8, right - 32, 44);
-            Box(inlineChat, 0, matchY, left, matchHeight);
-            LayoutInlineChat(left, matchHeight);
-            Box(prevPage.GetComponent<RectTransform>(), right - 144, 16, 38, 36);
-            Box(pageLabel.rectTransform, right - 103, 16, 60, 36);
-            Box(nextPage.GetComponent<RectTransform>(), right - 40, 16, 38, 36);
+            LayoutSquadHeader(right,LobbyShowcaseRules.PageCount(Mathf.Max(1,room.State.members.Length))>1);
+            float dockWidth=Mathf.Min(right-16,400f),dockHeight=Mathf.Min(330f,h*.46f);
+            Box(inlineChat,w-dockWidth-8,60,dockWidth,dockHeight);
+            LayoutInlineChat(dockWidth,dockHeight);
             float controls = Mathf.Min(compact ? 580 : 480, right - 32);
             float x = (right - controls) * .5f;
             Box(stageHint.rectTransform,x,h-touchHeight-56,controls,32);
+            Box(ownDroneButton.GetComponent<RectTransform>(),x,h-touchHeight-56,controls,32);
             float quarter = (controls - 18) / 4;
             Box(jumpButton.GetComponent<RectTransform>(), x, h - touchHeight - 14, quarter, touchHeight);
             Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, h - touchHeight - 14, quarter, touchHeight);
@@ -639,8 +653,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (portrait)
         {
             socialPreview.gameObject.SetActive(true);
-            Box(socialPreview.rectTransform, 18, 10, footerW - 320, 42);
-            Box(chatButton.GetComponent<RectTransform>(), footerW - 280, 10, 126, 48);
+            Box(socialPreview.rectTransform, 18, 10, footerW - 162, 42);
+            Box(chatButton.GetComponent<RectTransform>(),w-144,2,140,46);
             Box(playersButton.GetComponent<RectTransform>(), footerW - 144, 10, 126, 48);
             Top(status.rectTransform, 18, 65, 18, 32);
             Top(progressTrack, 18, 102, 18, 5);
@@ -650,8 +664,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float bw=(footerW-44)*.5f;
             Box(customizeButton.GetComponent<RectTransform>(),18,10,bw,touchHeight);
             Box(teamButton.GetComponent<RectTransform>(),26+bw,10,bw,touchHeight);
-            Box(chatButton.GetComponent<RectTransform>(),18,18+touchHeight,bw,touchHeight);
-            Box(playersButton.GetComponent<RectTransform>(),26+bw,18+touchHeight,bw,touchHeight);
+            Box(playersButton.GetComponent<RectTransform>(),18,18+touchHeight,footerW-36,touchHeight);
             // Hide nonessential activity copy when the safe-area budget is tight.
             float previewY = 24 + 2 * touchHeight;
             float statusY = LobbyPresentationRules.HostStatusY(footer.rect.height);
@@ -678,7 +691,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float infoY = portrait ? 60 : compactLayout ? 50 : 74;
         Box(header, 0, 0, width, portrait ? 108 : compactLayout ? 96 : 120);
         Box(leaveButton.GetComponent<RectTransform>(), 0, 2, 108, 46);
-        Box(title.rectTransform, 120, 0, width - 124, 48);
+        Box(title.rectTransform,120,0,width-(portrait?270:124),48);
         // Role and population share a concise line; no competing overline on small displays.
         subtitle.gameObject.SetActive(!compactLayout && !portrait);
         Box(subtitle.rectTransform, 120, 46, width - 124, 28);
@@ -780,8 +793,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void LayoutStage(float width, float height)
     {
+        rosterHeadingText.gameObject.SetActive(true);
+        Box(rosterHeadingText.rectTransform,16,8,Mathf.Max(1,width-160),44);
         Box(stageFrame, 16, 56, width, height);
         Box(stageHint.rectTransform, 16, 59 + height, width, 22);
+        Box(ownDroneButton.GetComponent<RectTransform>(),16,57+height,width,26);
         Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
         Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
@@ -798,6 +814,40 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, controls + 43, half, 38);
         Box(rowsRoot, 16, controls + 86, width, 114);
         if (stage != null) stage.SetAspect(width / height);
+    }
+
+    private void LayoutSquadHeader(float width,bool paged)
+    {
+        float chatWidth=Mathf.Min(160f,Mathf.Max(104f,width*.30f));
+        Box(chatButton.GetComponent<RectTransform>(),width-chatWidth-8,8,chatWidth,44);
+        float end=width-chatWidth-18;
+        float pagerWidth=paged?Mathf.Min(140f,Mathf.Max(90f,end-16f)):0f;
+        float arrow=Mathf.Min(38f,pagerWidth*.28f);
+        float headingWidth=Mathf.Max(1,end-pagerWidth-24);
+        rosterHeadingText.gameObject.SetActive(headingWidth>=96f);
+        Box(rosterHeadingText.rectTransform,16,8,headingWidth,44);
+        Box(prevPage.GetComponent<RectTransform>(),end-pagerWidth,12,arrow,36);
+        Box(pageLabel.rectTransform,end-pagerWidth+arrow,12,Mathf.Max(1,pagerWidth-2*arrow),36);
+        Box(nextPage.GetComponent<RectTransform>(),end-arrow,12,arrow,36);
+    }
+
+    internal void SetCrouchLabel(bool crouched)
+    {
+        if(crouchButton==null) return;
+        Text label=crouchButton.GetComponentInChildren<Text>();
+        string value=crouched?"STAND UP":"CROUCH";
+        if(label!=null&&label.text!=value) label.text=value;
+    }
+
+    private void ReturnToOwnDrone()
+    {
+        if(room==null||!room.Active) return;
+        for(int i=0;i<room.State.members.Length;i++)
+        {
+            if(room.State.members[i].actor!=room.LocalActor) continue;
+            page=LobbyShowcaseRules.PageForActor(i);
+            choseInitialPage=true;savedPage=page;Refresh();return;
+        }
     }
 
     private void ChangePage(int delta)
@@ -824,15 +874,15 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if(!structural) for(int i=0;i<state.members.Length;i++)
         {
             if(!shownMembers[i].Matches(state.members[i])) {structural=true;break;}
-            if(shownMembers[i].pose!=state.members[i].poseRevision) pose=true;
+            if(shownMembers[i].pose!=state.members[i].poseRevision||shownMembers[i].crouched!=state.members[i].crouched) pose=true;
         }
         if(structural) {Refresh();return;}
         if(stage!=null)
         {
-            if(pose) {poseRefreshes++;stage.Refresh(state,page*LobbyShowcaseRules.PageSize,room.Capacity);}
+            if(pose) {poseRefreshes++;stage.RefreshPose(state);}
             else {aimRefreshes++;stage.RefreshAim(state);}
         }
-        if(pose) for(int i=0;i<state.members.Length;i++) shownMembers[i].pose=state.members[i].poseRevision;
+        if(pose) for(int i=0;i<state.members.Length;i++){shownMembers[i].pose=state.members[i].poseRevision;shownMembers[i].crouched=state.members[i].crouched;}
     }
 
     public void Refresh()
@@ -882,7 +932,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         pageLabel.text = (page + 1) + " / " + pages;
         prevPage.interactable = nextPage.interactable = pages > 1;
         prevPage.gameObject.SetActive(pages>1); nextPage.gameObject.SetActive(pages>1); pageLabel.gameObject.SetActive(pages>1);
-        if (!portrait) Box(rosterHeadingText.rectTransform, 16, 8, rosterPanel.rect.width - (pages > 1 ? 174 : 32), 44);
+        if (!portrait) LayoutSquadHeader(rosterPanel.rect.width,pages>1);
         if (stage != null) stage.Refresh(state, first, room.Capacity);
         bool localVisible = false, localCrouched = false;
         for (int i = 0; i < count; i++)
@@ -897,10 +947,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         bool canPlay = room.Active && room.LocalRegistered && localVisible && state.countdown < 0 && !state.deploying;
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
-        var crouchText = crouchButton.GetComponentInChildren<Text>();
-        if (crouchText != null) crouchText.text = localCrouched ? "STAND UP" : "CROUCH";
+        SetCrouchLabel(localVisible&&stage!=null?stage.LocalCrouched:localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-        stageHint.text = localVisible ? "YOUR DRONE  /  AIM, JUMP OR CHEER" : count == 0 ? "CONNECTING TO SQUAD" : "SWITCH PAGE TO CONTROL YOUR DRONE";
+        stageHint.text = localVisible ? (TouchControls.UsingTouch?"YOUR DRONE  /  DRAG TO AIM":"YOUR DRONE  /  AIM, JUMP OR CHEER") : "CONNECTING TO SQUAD";
+        bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
+        stageHint.gameObject.SetActive(!returnToDrone);
+        ownDroneButton.gameObject.SetActive(returnToDrone);
+        ownDroneButton.interactable=!launching&&returnToDrone;
         // Nameplates are the desktop roster. Avoid generating face thumbnails for hidden rows.
         if (portrait) for (int i = 0; i < rows.Length; i++)
         {
@@ -950,8 +1003,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;
         playersButton.gameObject.SetActive(count > 1);
         playersButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
-        if (!portrait) Box(chatButton.GetComponent<RectTransform>(), 18, 18+touchHeight, count > 1 ? (footer.rect.width - 44) * .5f : footer.rect.width - 36, touchHeight);
-        else Box(chatButton.GetComponent<RectTransform>(), footer.rect.width - (count > 1 ? 280 : 144), 10, 126, 48);
+        // Chat stays anchored at the top right in both layouts; roster refreshes never move it.
         string policy = state.unlisted ? "PRIVATE" : "PUBLIC";
         visibilityText.text = policy + "  /  EDIT";
         guestVisibility.text = policy;

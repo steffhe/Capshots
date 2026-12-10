@@ -30,6 +30,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public bool registered, ready, host;
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
+        public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
         public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
@@ -73,7 +74,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly List<PlayerRef> removed = new List<PlayerRef>();
     private readonly Dictionary<PlayerRef, int> lastRequests = new Dictionary<PlayerRef, int>();
     private readonly Dictionary<PlayerRef, float> nextPose = new Dictionary<PlayerRef, float>();
-    private float nextLocalPose, nextTeamRequest;
+    private readonly Dictionary<PlayerRef,float> nextFirePose=new Dictionary<PlayerRef,float>();
+    private float nextLocalPose,nextLocalFirePose,nextTeamRequest;
     private LobbyMatchSetup hostSetup;
     private int rememberedScoreLimit=20, rememberedTimeLimit=5;
     internal int RememberedScoreLimit => rememberedScoreLimit;
@@ -328,7 +330,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             chatAllowance.Remove(p);
             pendingRemovals.Remove(p);
             lastRequests.Remove(p);
-            nextPose.Remove(p);
+            nextPose.Remove(p);nextFirePose.Remove(p);
             nextAim.Remove(p);
             lastAimSequence.Remove(p);
             nextTeam.Remove(p);
@@ -461,13 +463,18 @@ public sealed partial class LobbyRoom : MonoBehaviour
     }
 
     // A bounded, host-validated cosmetic action. No hit detection, projectiles or XP.
-    public void RequestPose(int action)
+    public bool RequestPose(int action)
     {
         if (!Active || roster.deploying || roster.countdown >= 0 || !LocalRegistered ||
-            !LobbyShowcaseRules.ValidAction(action) || Time.realtimeSinceStartup < nextLocalPose) return;
-        nextLocalPose = Time.realtimeSinceStartup + LobbyShowcaseRules.ActionInterval;
+            !LobbyShowcaseRules.ValidAction(action)) return false;
+        float now=Time.realtimeSinceStartup;
+        bool fire=action==LobbyShowcaseRules.Fire;
+        if(now<(fire?nextLocalFirePose:nextLocalPose)) return false;
+        if(fire) nextLocalFirePose=now+LobbyShowcaseRules.ActionInterval;
+        else nextLocalPose=now+LobbyShowcaseRules.ActionInterval;
         if (IsHost) ApplyPose(runner.LocalPlayer, action);
         else SendToHost(Pose, new[] { (byte)action });
+        return true;
     }
 
     // Quantized, rate-limited orientation only. No simulation or gameplay input is sent.
@@ -502,10 +509,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (!CanManage || !LobbyShowcaseRules.ValidAction(action) || !IsLobbyPlayer(player) ||
             !members.TryGetValue(player, out Member member) || !member.registered) return;
         float now = Time.realtimeSinceStartup;
-        if (nextPose.TryGetValue(player, out float next) && now < next) return;
-        nextPose[player] = now + LobbyShowcaseRules.ActionInterval;
+        var cooldowns=action==LobbyShowcaseRules.Fire?nextFirePose:nextPose;
+        if(cooldowns.TryGetValue(player,out float next)&&now<next) return;
+        cooldowns[player]=now+LobbyShowcaseRules.ActionInterval;
         member.poseAction = action;
         member.poseRevision++;
+        if(action==LobbyShowcaseRules.Jump) member.jumpRevision++;
+        if(action==LobbyShowcaseRules.Fire) member.fireRevision++;
+        if(action==LobbyShowcaseRules.Cheer) member.cheerRevision++;
+        if(action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch) member.stanceRevision++;
         member.crouched = LobbyShowcaseRules.NextCrouch(member.crouched, action);
         dirty = true;
     }
