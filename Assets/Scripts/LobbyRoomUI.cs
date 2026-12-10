@@ -188,6 +188,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 () => NetworkSession.SetLobbyUnlisted(makePrivate), "CANCEL");
         }, 18, 42);
         visibilityText = visibilityButton.GetComponentInChildren<Text>();
+        visibilityText.resizeTextForBestFit=true;
+        visibilityText.resizeTextMinSize=12;
+        visibilityText.resizeTextMaxSize=18;
         guestVisibility = Label(header, "PRIVATE", 18, UITheme.AccentText, UITheme.FontRole.Data);
         inviteCaption = Label(invitePanel, "ROOM CODE", 16, UITheme.MutedText, UITheme.FontRole.Data);
         inviteQrFrame = UITheme.NewRect("QR frame", invitePanel);
@@ -855,7 +858,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         teamButtonText.text = "TEAM: " + (preference < 0 || preference > 1 ? "AUTO" : Manager.TeamNames[preference]);
         int registered = 0, ready = 0;
         int count = state.members.Length;
-        if (!choseInitialPage)
+        if (!choseInitialPage || pageBeforeCustomize >= 0)
         {
             for (int i = 0; i < count; i++)
                 if (state.members[i].actor == room.LocalActor && state.members[i].registered)
