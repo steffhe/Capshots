@@ -223,6 +223,11 @@ public sealed partial class LobbyShowcase
         }
         Rect region = DisplayRegion;
         bool changed = formationCachedCount != count || formationCachedRows != rowsActive || formationCachedAspect != view.aspect || formationCachedFov != view.fieldOfView || !formationCachedRegion.Equals(region) || formationCachedOrtho != view.orthographic;
+        for (int k = 0; k < backOffsets.Length; k++)
+        {
+            if (formationCachedBack[k] != backOffsets[k]) changed = true;
+            formationCachedBack[k] = backOffsets[k];
+        }
         for (int i = 0; i < count; i++)
         {
             Slot slot = slots[i];
@@ -851,7 +856,13 @@ public sealed partial class LobbyShowcase
             // front row's band (portrait strip), clear of the front row.
             float h = Mathf.Max(1f, inputRect.rect.height);
             if (slots[i].row == 1)
+            {
                 y = immersive ? Mathf.Clamp(BackPlateY(slots[i]), .125f, Mathf.Max(.125f, region.yMax - 62f / h)) : y + 48f / h;
+                // Keep clickable back plates out from under the corner chat.
+                float halfWidth = width * .5f / pixels, halfHeight = 28f / h;
+                if (headingAvoid.width > 0f && x + halfWidth > headingAvoid.xMin && x - halfWidth < headingAvoid.xMax && y + halfHeight > headingAvoid.yMin)
+                    y = Mathf.Max(.125f, headingAvoid.yMin - halfHeight - .01f);
+            }
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;

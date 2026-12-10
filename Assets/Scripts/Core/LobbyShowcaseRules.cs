@@ -47,23 +47,6 @@ public static class LobbyShowcaseRules
         if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
         return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
     }
-    // Team modes use two rows only when the sides never share a column: every group except the
-    // rightmost one (BLUE, RED, then not-yet-assigned drones) must fill whole columns. Returns the
-    // team that stands on the left (BLUE unless only RED is even), or -1 for a single row.
-    public static int TeamRowsLeft(int count, int[] keys)
-    {
-        if (!TwoRows(count) || keys == null || keys.Length < count) return -1;
-        int blue = 0, red = 0;
-        for (int i = 0; i < count; i++)
-        {
-            if (keys[i] == 0) blue++;
-            else if (keys[i] == 1) red++;
-        }
-        bool open = blue + red == count;
-        if (blue % 2 == 0 && (red % 2 == 0 || open)) return 0;
-        if (red % 2 == 0 && open) return 1;
-        return -1;
-    }
     // Front-row spacing in two rows: wide enough for back drones to show in its gaps.
     public const float RowGap = 2.0f;
     // A back drone's position in front-gap units from the first front drone: a back row one
@@ -72,7 +55,8 @@ public static class LobbyShowcaseRules
     public static float BackOffset(int index, int front, int back) =>
         front == 2 && back == 2 ? (index == 0 ? -.5f : 1.5f) : index + .5f;
     // Team two rows: each back drone stays on its own side of its column (the left team half a gap
-    // left, everyone else half a gap right), so a side never reaches into the next one's column.
+    // left, everyone else half a gap right). A column shared by two sides has the left side in front
+    // and the next side behind it, so that back drone stands in the gap towards its own side.
     public static float TeamBackOffset(int column, bool leftTeam) => column + (leftTeam ? -.5f : .5f);
     // A pad's x in two rows (front gaps of 'gap'); back drones use 'backOffsets' (front-gap units)
     // when given, otherwise BackOffset. Both rows share one frame, centred on the whole formation.

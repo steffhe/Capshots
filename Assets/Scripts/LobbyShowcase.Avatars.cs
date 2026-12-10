@@ -109,8 +109,7 @@ public sealed partial class LobbyShowcase
                     localSlot = i;
                     break;
                 }
-        // Team modes stand each side together (BLUE left, RED right; RED left when only RED fills
-        // whole columns in two rows) instead of centring the local drone.
+        // Team modes stand each side together (BLUE left, RED right) instead of centring the local drone.
         bool teamSides = false;
         for (int i = 0; i < teamKeys.Length; i++)
         {
@@ -118,12 +117,8 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        // Three to six drones stand in two rows; team modes only when the sides fill whole columns.
-        int teamLeft = teamSides ? LobbyShowcaseRules.TeamRowsLeft(count, teamKeys) : -1;
-        bool twoRows = LobbyShowcaseRules.TwoRows(count) && (!teamSides || teamLeft >= 0);
-        if (teamLeft == 1)
-            for (int i = 0; i < count; i++)
-                if (teamKeys[i] < 2) teamKeys[i] = 1 - teamKeys[i]; // RED fills the left columns
+        // Three to six drones stand in two rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
+        bool twoRows = LobbyShowcaseRules.TwoRows(count);
         rowsActive = twoRows && immersive;
         if (twoRows)
         {
@@ -265,7 +260,7 @@ public sealed partial class LobbyShowcase
                 slot.ready = member.ready;
             }
             ApplyMemberPose(slot, member);
-            float scale = immersive ? LobbyShowcaseRules.FormationScale(local, count) : 1f;
+            float scale = immersive ? LobbyShowcaseRules.FormationScale(local && !rowsActive, count) : 1f;
             if (newArrival)
             {
                 slot.visualScale = scale;
