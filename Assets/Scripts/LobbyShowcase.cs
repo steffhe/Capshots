@@ -565,6 +565,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slots[i].borrowed && (i>=count || first+i>=state.members.Length || state.members[first+i].actor!=room.LocalActor))
                 ClearAvatar(slots[i]);
         localVisible = false;
+        bool localRebound = false;
         for (int i = 0; i < slots.Length; i++)
         {
             Slot slot = slots[i];
@@ -630,7 +631,10 @@ public sealed class LobbyShowcase : MonoBehaviour
             bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != hat || slot.face != face ||
                 slot.hatLocked != lockedHat || slot.faceLocked != lockedFace;
             if (slot.actor != member.actor || slot.avatar == null)
+            {
                 BindAvatar(slot, member, local, desiredColor);
+                if (local) localRebound = true;
+            }
             else if (slot.color != desiredColor || slot.teamMode != (member.team >= 0))
                 Recolor(slot, desiredColor, member.team >= 0);
             if (slot.hat != hat || slot.hatLocked != lockedHat)
@@ -669,6 +673,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
             if (remeasure || !slot.fitValid) Measure(slot);
             UpdatePad(slot, (slot.ready ? UITheme.Success : UITheme.Accent) * .75f, slot.ready ? UITheme.Success : UITheme.Accent);
+        }
+        if (previewing && localRebound)
+        {
+            PreviewWeaponForm(previewGun);
+            PreviewFaceReaction(previewMood);
         }
         SyncLaunchClock(state);
         if (launchCaption!=null)
@@ -749,15 +758,21 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!previewing || stageReleased) return;
         previewGun = index;
+        var weapon=Resources.Load<GameObject>("Player")?.GetComponent<Weapon>();
+        if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return;
+        int pick = index >= 0 && index < weapon.loadout.Length ? index : weapon.PreferredStartingSlot;
+        if (pick < 0 || pick >= weapon.loadout.Length) return;
+        Gun form = weapon.loadout[pick];
+        if (form == null || form.prefab == null) return;
         foreach (Slot slot in slots)
         {
-            if (!slot.local || slot.avatar == null || slot.gun == null) continue;
+            if (!slot.local || slot.avatar == null || slot.gun == null || (slot.shownForm == form && slot.satellites != null)) continue;
             if (slot.borrowed)
             {
                 if (slot.satellites != null) { slot.satellites.ResetDisplayShot(); slot.satellites.demoShots = slot.previousDemoShots; }
                 if (MenuScenery.PreviewLobbyWeapon(this, index, out DroneHands hands, out GunSatellites satellites))
                 {
-                    slot.hands=hands; slot.satellites=satellites;
+                    slot.hands=hands; slot.satellites=satellites; slot.shownForm=form;
                     if (satellites != null) { slot.previousDemoShots=satellites.demoShots; satellites.demoShots=false; satellites.SetColor(slot.color); }
                     hands?.SetColor(slot.color);
                     SetLayer(slot.avatar); Measure(slot);
@@ -766,11 +781,6 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             else
             {
-                var weapon=Resources.Load<GameObject>("Player")?.GetComponent<Weapon>();
-                if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) continue;
-                int pick = index >= 0 && index < weapon.loadout.Length ? index : weapon.PreferredStartingSlot;
-                Gun form = weapon.loadout[pick];
-                if (form == null || form.prefab == null || slot.shownForm == form) continue;
                 if (slot.weaponModel != null) { slot.weaponModel.SetActive(false); Destroy(slot.weaponModel); }
                 if (slot.hands != null) { slot.hands.gameObject.SetActive(false); Destroy(slot.hands.gameObject); }
                 if (slot.satellites != null) { slot.satellites.gameObject.SetActive(false); Destroy(slot.satellites.gameObject); }
