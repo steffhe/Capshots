@@ -113,6 +113,16 @@ public class GunSatellites : MonoBehaviour
         return satellites;
     }
 
+    internal float DisplayReach(Vector3 worldPivot)
+    {
+        if(weapon!=null || displayGun==null) return 0f;
+        if(shownGun!=displayGun) FitTo(displayGun);
+        if(design==null) return 0f;
+        Vector3 scale=design.lossyScale;
+        float largest=Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z));
+        return largest*(GunSatelliteLayout.DisplayReach(form,shape,design.InverseTransformPoint(worldPivot))+shape.body.size.x*MaxTrail);
+    }
+
     // The display model's pretend shots: a burst from the machine gun, a double tap from the
     // pistol, a single shot otherwise, every few seconds
     private void UpdateDemo(float now)

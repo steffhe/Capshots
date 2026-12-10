@@ -57,6 +57,102 @@ public static class LobbyPresentationRules
     public static float FitSize(float width, float height, float aspect, float regionWidth, float regionHeight) =>
         Math.Max(1.15f, Math.Max(width / (2f * Math.Max(.1f,aspect) * Math.Max(.1f,regionWidth)), height / (2f * Math.Max(.1f,regionHeight))));
 
+    // Swept radius of an off-centre rectangular silhouette around the avatar's yaw axis.
+    public static float SweptRadius(float centerX,float centerZ,float extentX,float extentZ)
+    {
+        float x=Math.Abs(centerX)+Math.Max(0f,extentX), z=Math.Abs(centerZ)+Math.Max(0f,extentZ);
+        return (float)Math.Sqrt(x*x+z*z);
+    }
+
+    // One exact frustum-axis constraint. At distance d, a point (p,z) is inside
+    // the viewport iff p-upper*(d+z) <= camera <= p-lower*(d+z).
+    // Intersect those intervals for every corner instead of adding worst-case
+    // depth padding to the entire squad.
+    public struct PerspectiveAxis
+    {
+        private float lower, upper, lowerConstant, upperConstant;
+        private bool hasPoints;
+        public PerspectiveAxis(float regionMin,float regionMax,float tangent)
+        {
+            lower=(2f*regionMin-1f)*tangent;
+            upper=(2f*regionMax-1f)*tangent;
+            lowerConstant=float.NegativeInfinity;
+            upperConstant=float.PositiveInfinity;
+            hasPoints=false;
+        }
+        public void Add(float position,float depth)
+        {
+            lowerConstant=Math.Max(lowerConstant,position-upper*depth);
+            upperConstant=Math.Min(upperConstant,position-lower*depth);
+            hasPoints=true;
+        }
+        public void AddSphere(float position,float depth,float radius)
+        {
+            // Support of a sphere against each frustum plane; unlike a cube
+            // this does not pay for nonexistent diagonal weapon corners.
+            float r=Math.Max(0f,radius);
+            lowerConstant=Math.Max(lowerConstant,position-upper*depth+r*(float)Math.Sqrt(1f+upper*upper));
+            upperConstant=Math.Min(upperConstant,position-lower*depth-r*(float)Math.Sqrt(1f+lower*lower));
+            hasPoints=true;
+        }
+        public float MinimumDistance => hasPoints ? Math.Max(0f,(lowerConstant-upperConstant)/Math.Max(.00001f,upper-lower)) : 0f;
+        public float Center(float distance)
+        {
+            if(!hasPoints) return 0f;
+            return ((lowerConstant-upper*distance)+(upperConstant-lower*distance))*.5f;
+        }
+        public float ClampCenter(float desired,float distance)
+        {
+            if(!hasPoints) return desired;
+            float min=lowerConstant-upper*distance,max=upperConstant-lower*distance;
+            return min>max ? (min+max)*.5f : Math.Max(min,Math.Min(max,desired));
+        }
+    }
+
+    // Horizontal silhouette of a sphere in a perspective image. Tangent rays
+    // give exact projected endpoints without treating the sphere as a cube.
+    public static void ProjectSphere(float x,float depth,float radius,float tangent,out float left,out float right)
+    {
+        float z=Math.Max(depth,radius+.0001f);
+        double den=(double)z*z-radius*radius;
+        double center=(double)x*z;
+        double spread=radius*Math.Sqrt(Math.Max(0d,(double)x*x+den));
+        left=.5f+(float)((center-spread)/den)/(2f*tangent);
+        right=.5f+(float)((center+spread)/den)/(2f*tangent);
+    }
+
+    public const float ArrivalCameraLeadSeconds=.42f, ArrivalCameraTolerance=.04f;
+    public static bool ArrivalCameraReady(float currentSize,float targetSize,float elapsed,bool immediate)
+        => immediate || elapsed>=ArrivalCameraLeadSeconds || currentSize>=targetSize-ArrivalCameraTolerance;
+
+    public const float DepartureHeight=1.55f, DepartureDepth=.55f, DepartureFinalScale=.28f;
+    public static float DepartureLift(float progress)
+    {
+        float t=Math.Max(0f,Math.Min(1f,progress));
+        return t*t;
+    }
+
+    // A bounded correction in world units; reproject after widening the gap,
+    // because a nearer hero can overlap a farther teammate even in separate bays.
+    public static float ProjectedGapAdjustment(float leftRight,float rightLeft,float gap,float depth,float tangent)
+        => Math.Max(0f,Math.Min(.65f,(leftRight+gap-rightLeft)*2f*Math.Max(.1f,depth)*Math.Max(.1f,tangent)));
+
+    // Tightly enclose one coordinate of a corner rotated over a limited yaw
+    // interval. Endpoints plus derivative-zero extrema give the exact range.
+    public static void YawRange(float x,float z,float minDegrees,float maxDegrees,out float min,out float max)
+    {
+        double a=minDegrees*Math.PI/180,b=maxDegrees*Math.PI/180;
+        double lo=x*Math.Cos(a)+z*Math.Sin(a), hi=x*Math.Cos(b)+z*Math.Sin(b);
+        double low=Math.Min(lo,hi),high=Math.Max(lo,hi);
+        double peak=Math.Atan2(z,x),radius=Math.Sqrt(x*x+z*z);
+        for(int k=-2;k<=2;k++)
+        {
+            double p=peak+k*Math.PI;
+            if(p>=a && p<=b) { double v=(k%2==0?1:-1)*radius;low=Math.Min(low,v);high=Math.Max(high,v); }
+        }
+        min=(float)low;max=(float)high;
+    }
+
     // A perspective lineup has depth: allow for the nearest geometry and the
     // off-centre viewport's parallax instead of assuming an orthographic plane.
     public static float PerspectiveDepthAllowance(float nearDepth, float farDepth, float centerX, float centerY, float width, float height)

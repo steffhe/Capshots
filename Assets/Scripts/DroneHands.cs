@@ -70,6 +70,20 @@ public class DroneHands : MonoBehaviour
         return hands;
     }
 
+    internal float DisplayReach(Vector3 worldPivot)
+    {
+        if(weapon!=null || displayGun==null || owner==null) return 0f;
+        if(shownGun!=displayGun) FitTo(displayGun);
+        if(gunDesign==null) return 0f;
+        Vector3 scale=owner.lossyScale;
+        float largest=Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z));
+        float reach=0f;
+        foreach(Vector3 grip in gunGrips)
+            reach=Mathf.Max(reach,Vector3.Distance(gunDesign.TransformPoint(grip),worldPivot));
+        // Orb, its illuminated band and the bob in owner's local coordinates.
+        return reach+largest*(Size*1.04f*.5f+.008f);
+    }
+
     public static DroneHands Attach(Player owner, Color color)
     {
         GameObject holder = new GameObject("Drone Hands");

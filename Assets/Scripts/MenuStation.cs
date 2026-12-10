@@ -25,6 +25,15 @@ public class MenuStation : SetDressing
     private static readonly Color Red = new Color(1f, 0.25f, 0.2f);
 
     private Vector3 origin, forward, right;
+    private readonly System.Collections.Generic.List<Renderer> nearEdgeLights = new System.Collections.Generic.List<Renderer>();
+
+    // The near edge was outside the original menu framing. Wide squad shots can put an
+    // amber beacon directly in the foreground; hide that row while the lobby owns the camera.
+    internal void SetLobbyFraming(bool lobby)
+    {
+        foreach (Renderer renderer in nearEdgeLights)
+            if (renderer != null) renderer.enabled = !lobby;
+    }
 
     // Builds the station for a menu camera looking at a model whose root is at modelRoot. False (and
     // the town left as it was) when there's nothing to build round.
@@ -129,6 +138,7 @@ public class MenuStation : SetDressing
         for (int i = 0; i < 10; i++)
         {
             Transform light = Part("Edge Light", PrimitiveType.Cube, new Vector3(-20f + i * 4.4f, 0.08f, -9.6f), new Vector3(0.3f, 0.12f, 0.3f), Vector3.zero, Amber, lit: true);
+            nearEdgeLights.Add(light.GetComponent<Renderer>());
             AddBeacon(light, Amber, 2.4f, i * 0.12f);
         }
     }
