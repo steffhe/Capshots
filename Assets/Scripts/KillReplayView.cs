@@ -561,7 +561,8 @@ internal sealed class KillReplayView : MonoBehaviour
         float begin = Mathf.Max(clip.ExtraStart(e), tick - (sliding ? 7.2f : 6f));
         Vector3 from = PositionAt(begin, out _), to = PositionAt(tick, out _);
         bool aftermath = elapsed > clip.LeadSeconds;
-        bool valid = TryReplayMotion(from, to, tick - begin, out Vector3 motion);
+        bool valid = TryReplayMotion(from, to, tick - begin, out Vector3 motion)
+            && (to - from).sqrMagnitude <= 25f;
         // Check the original sample segments as well: a short interpolated subsegment
         // could otherwise hide a teleport or a jump back across the ribbon window.
         int segmentStart = Mathf.Clamp(Mathf.FloorToInt(begin / KillReplayClip.SampleTicks), 0, clip.Samples - 2);
