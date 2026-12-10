@@ -103,7 +103,7 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 
 - The welcome `MenuDialog` asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch also shows a RECOMMENDED Shooting Range card if the tutorial is still incomplete; the player can start it or continue with LET'S PLAY. The offer is remembered in PlayerPrefs.
 - Buttons and toggles in the main menu, pause menu and results use the same soft hover and press cues. The press has a lower pitch and gentler attack. These cues and the range completion chime follow Effects Volume.
-- The Shooting Range plays the menu loop at 28% of its menu level and gives a chime once when the tutorial is completed. Music follows Music Volume and fades under loading.
+- The Shooting Range plays the menu loop at 28% of its menu level plays a short rising cue for each completed tutorial step, and a chime once when the tutorial is completed. Music follows Music Volume and fades under loading.
 - The menu scene's old buttons still have an `AudioSource` with the imported `Blip_Select27.wav` wired to their onClick; `MenuAudio` mutes it, so each press is heard once (MenuSoundHook's).
 
 ### Sound and music

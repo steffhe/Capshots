@@ -29,7 +29,9 @@ public partial class Manager
     private RectTransform rangePanel;
     private string rangeHintShown = "";
     private const float RangeHintWidth = 500f;
-    private bool playDrillComplete;
+    private bool playDrillComplete, playDrillStep;
+    // The input device the coaching text was written for (0 keyboard and mouse, 1 controller, 2 touch)
+    private int displayedDevice = -1;
     private PlayerRef targetAwaitingPickup;
     // The drill's steps, in order. Profiles only record which versions of the drill were finished.
     private enum RangeStep { None, FirstCap, AimMove, GunForms, LongShot, MovingTarget, CollectCap, SprintJump, Slide, SlideJump, Shove, Snatch, Grenade }
@@ -309,6 +311,7 @@ public partial class Manager
 
     private void AdvanceRange()
     {
+        playDrillStep = true;
         RangeStep next = NextRangeStep(rangeStep);
         if (next > LastStep) FinishRangeTutorial();
         else EnterRangeStep(next);
@@ -486,8 +489,10 @@ public partial class Manager
             total++;
             if (step <= rangeStep) number++;
         }
-        string grab = Bind(GameInput.Snatch, "R3", "GRAB");
-        string jump = Bind(GameInput.Jump, "A", "JUMP");
+        // "press" a key or button, "tap" a touch button
+        string Press(InputAction action, string padDefault, string touchLabel) => (touch ? "tap " : "press ") + Bind(action, padDefault, touchLabel);
+        string grab = Press(GameInput.Snatch, "R3", "GRAB");
+        string jump = Press(GameInput.Jump, "A", "JUMP");
         string title, body;
         switch (rangeStep)
         {
@@ -495,7 +500,7 @@ public partial class Manager
                 string move = touch ? "Use the left pad to move and drag on the right to look." : pad
                     ? "Move with the left stick and look with the right." : $"Move with {ControlsHint.MoveKeys()} and look with the mouse.";
                 title = "FIRST CAP";
-                body = $"{move}\nLine up the crosshair with the blue cap and press {Bind(GameInput.Fire, "RT", "FIRE")}.";
+                body = $"{move}\nLine up the crosshair with the blue cap and {Press(GameInput.Fire, "RT", "FIRE")}.";
                 break;
             case RangeStep.AimMove:
                 title = "AIM ON THE MOVE";
@@ -522,24 +527,24 @@ public partial class Manager
             case RangeStep.SprintJump:
                 string sprint = touch ? "Push the left pad past its ring" : pad ? $"Click {ControlsHint.PadKey(GameInput.Sprint, "L3")}" : $"Hold {ControlsHint.Key(GameInput.Sprint)}";
                 title = "SPRINT AND JUMP";
-                body = $"{sprint} to sprint, then press {jump} while running.\nA jump keeps your sprint speed in the air.";
+                body = $"{sprint} to sprint, then {jump} while running.\nA jump keeps your sprint speed in the air.";
                 break;
             case RangeStep.Slide:
-                string slide = pad ? $"{ControlsHint.PadKey(GameInput.Crouch, "B")} (or {ControlsHint.PadKey(GameInput.Slide, "D-pad right")})" : Bind(GameInput.Crouch, "B", "CROUCH");
+                string slide = pad ? $"press {ControlsHint.PadKey(GameInput.Crouch, "B")} (or {ControlsHint.PadKey(GameInput.Slide, "D-pad right")})" : Press(GameInput.Crouch, "B", "CROUCH");
                 title = "SLIDE";
-                body = $"While sprinting, press {slide} to slide.\nA slide is a quick burst with a lower hitbox: dodge shots or close in fast.";
+                body = $"While sprinting, {slide} to slide.\nA slide is a quick burst with a lower hitbox: dodge shots or close in fast.";
                 break;
             case RangeStep.SlideJump:
                 title = "SLIDE JUMP";
-                body = $"Slide, then press {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
+                body = $"Slide, then {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
                 break;
             case RangeStep.Shove:
                 title = "SHOVE";
-                body = $"Fly up to the drone and press {grab} to shove it from the front.\nA shove does a little damage and knocks enemies back.";
+                body = $"Fly up to the drone and {grab} to shove it from the front.\nA shove does a little damage and knocks enemies back.";
                 break;
             case RangeStep.Snatch:
                 title = "SNATCH";
-                body = $"Now it has turned away. Get behind it and press {grab} to snatch its cap.\nA snatch from behind is an instant kill, and scores at once in Cap Grab.";
+                body = $"Now it has turned away. Get behind it and {grab} to snatch its cap.\nA snatch from behind is an instant kill, and scores at once in Cap Grab.";
                 break;
             default:
                 title = "PLASMA GRENADE";
@@ -557,6 +562,8 @@ public partial class Manager
             playDrillComplete = false;
             MenuAudio.DrillCompleted();
         }
+        else if (playDrillStep) MenuAudio.DrillStep();
+        playDrillStep = false;
         TrackRangeMoves();
         if (rangeTitle == null)
         {
@@ -581,8 +588,10 @@ public partial class Manager
             UITheme.Place(rangeHint.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RangeHintWidth, 40f));
             UITheme.AddShadow(rangeHint);
         }
-        if (displayedCaps != rangeCaps || displayedDistance != targetDistance || displayedMotion != movingTarget)
+        int device = TouchControls.UsingTouch ? 2 : ControlsHint.UsingGamepad() ? 1 : 0;
+        if (displayedCaps != rangeCaps || displayedDistance != targetDistance || displayedMotion != movingTarget || displayedDevice != device)
         {
+            displayedDevice = device;
             displayedCaps = rangeCaps;
             displayedDistance = targetDistance;
             displayedMotion = movingTarget;
