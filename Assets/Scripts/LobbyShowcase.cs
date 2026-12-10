@@ -70,6 +70,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
+        // Another player's aim arrives quantized and a few times a second; the gun follows a
+        // smoothed copy so it glides between updates instead of stepping.
+        public Vector2 shownAim, shownAimVelocity;
         public Color color;
         public Color lastPadColor, lastRingColor;
         public float appliedStance = -1f;
@@ -140,6 +143,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool formationCachedOrtho;
     private readonly float[] formationLeft=new float[LobbyShowcaseRules.PageSize], formationRight=new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
+    private const float RemoteAimSmoothing = .16f;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
     private Vector2 desiredCenter, frameCenter,appliedCenter;
@@ -1275,6 +1279,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(newArrival) {slot.visualScale=scale;slot.avatar.localScale=Vector3.one*scale;}
             if (Mathf.Abs(slot.targetScale-scale)>.001f) {slot.targetScale=scale;remeasure=true;}
             slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
+            if(newArrival) {slot.shownAim=slot.aim;slot.shownAimVelocity=Vector2.zero;}
             if (remeasure || !slot.fitValid) Measure(slot);
             if(newArrival&&samePage&&framed&&!local&&!previewing&&!GameSettings.ReducedMotion&&state.countdown<0&&!state.deploying)
                 SetPendingArrival(slot,true);
@@ -2122,6 +2127,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
             if(!reduced || previewFiring) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
+            if(!slot.local&&(slot.shownAim-aim).sqrMagnitude>.00001f) moving=true;
+            if(!slot.local) aim=slot.shownAim;
             Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
                Mathf.Abs(slot.visualScale-slot.targetScale)>.001f ||
@@ -2228,10 +2235,15 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 Vector2 aim = deploymentAt>=0 ? Vector2.zero : slot.local ? localAim : slot.aim;
                 if(slot.local&&!previewing&&CanInteract) aim=ReadAim();
+                if(!slot.local)
+                {
+                    slot.shownAim=reduced?aim:Vector2.SmoothDamp(slot.shownAim,aim,ref slot.shownAimVelocity,RemoteAimSmoothing,Mathf.Infinity,Mathf.Max(dt,.0001f));
+                    aim=slot.shownAim;
+                }
                 slot.recoil=LobbyShowcaseRules.AdvanceRecoil(slot.recoil,dt);
                 Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim)*Quaternion.Euler(-slot.recoil,0,0);
                 bool pointerAim=slot.local&&!previewing&&CanInteract&&!TouchControls.UsingTouch&&!MenuNavigation.UsingGamepad&&Mouse.current!=null;
-                slot.gun.localRotation=pointerAim?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
+                slot.gun.localRotation=pointerAim||!slot.local?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
                 if(slot.tracePending){slot.tracePending=false;if(!previewing&&deploymentAt<0f) FireDisplayTracers(slot);}
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
