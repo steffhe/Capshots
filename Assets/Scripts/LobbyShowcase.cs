@@ -111,6 +111,12 @@ public sealed class LobbyShowcase : MonoBehaviour
     }
     private readonly FitSnapshot[] cachedSlots=new FitSnapshot[LobbyShowcaseRules.PageSize];
     private readonly float[] formationCenters=new float[LobbyShowcaseRules.PageSize];
+    private readonly Slot[] formationOrder=new Slot[LobbyShowcaseRules.PageSize];
+    private readonly FitSnapshot[] formationKeys=new FitSnapshot[LobbyShowcaseRules.PageSize];
+    private int formationCachedCount=-1;
+    private float formationCachedAspect;
+    private Rect formationCachedRegion;
+    private bool formationCachedOrtho;
     private readonly float[] formationLeft=new float[LobbyShowcaseRules.PageSize], formationRight=new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
@@ -532,10 +538,17 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void CompactFormation()
     {
-        if (!immersive || count<=1) return;
+        if (!immersive || count<=1) {formationCachedCount=-1;return;}
+        Rect region=DisplayRegion;
+        bool changed=formationCachedCount!=count||formationCachedAspect!=view.aspect||!formationCachedRegion.Equals(region)||formationCachedOrtho!=view.orthographic;
         for(int i=0;i<count;i++)
         {
             Slot slot=slots[i];
+            formationOrder[slot.formation]=slot;
+            if(slot.actor<0) slot.home.z=1.10f;
+            var key=new FitSnapshot{actor=slot.actor,valid=slot.fitValid,bodyValid=slot.bodyFitValid,bodyBounds=slot.bodyFitBounds,gunCenter=slot.gunFitCenter,gunRadius=slot.gunFitRadius,home=new Vector3(0,slot.home.y,slot.home.z)};
+            if(!key.Same(formationKeys[slot.formation])) changed=true;
+            formationKeys[slot.formation]=key;
             if(slot.actor>=0 && slot.fitValid)
             {
                 if(!slot.spacingValid)
@@ -559,9 +572,21 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             else formationLeft[slot.formation]=formationRight[slot.formation]=.64f;
         }
-        formationCenters[0]=0;
-        for(int i=1;i<count;i++)
-            formationCenters[i]=formationCenters[i-1]+Mathf.Max(Spacing-.38f,formationRight[i-1]+formationLeft[i]+.10f);
+        if(changed && !previewing)
+        {
+            formationCachedCount=count;formationCachedAspect=view.aspect;formationCachedRegion=region;formationCachedOrtho=view.orthographic;
+            formationCenters[0]=0;
+            for(int i=1;i<count;i++)
+                formationCenters[i]=formationCenters[i-1]+Mathf.Max(Spacing-.38f,formationRight[i-1]+formationLeft[i]+.10f);
+            RefineProjectedFormation(region);
+        }
+        else if(formationCachedCount!=count)
+        {
+            formationCachedCount=-1;
+            formationCenters[0]=0;
+            for(int i=1;i<count;i++) formationCenters[i]=formationCenters[i-1]+Mathf.Max(Spacing-.38f,formationRight[i-1]+formationLeft[i]+.10f);
+        }
+        if(previewing) formationCachedCount=-1;
         float middle=(formationCenters[0]+formationCenters[count-1])*.5f;
         for(int i=0;i<count;i++)
         {
@@ -571,6 +596,78 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(!slot.homeReady) {slot.displayHome=slot.home;slot.homeReady=true;}
             if(slot.actor<0) slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
         }
+    }
+
+    private void SetFormationTargets()
+    {
+        float middle=(formationCenters[0]+formationCenters[count-1])*.5f;
+        for(int i=0;i<count;i++) formationOrder[i].home.x=formationCenters[i]-middle;
+    }
+
+    private void ProjectAvatarInterval(Slot slot,Vector3 up,Vector3 forward,float distance,float cameraX,float tangent,out float left,out float right)
+    {
+        float low=float.PositiveInfinity,high=float.NegativeInfinity;
+        void Project(Bounds b,float radius)
+        {
+            for(int i=0;i<8;i++)
+            {
+                Vector3 p=slot.home+b.center+Vector3.Scale(b.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                float x=p.x-cameraX,z=distance+Vector3.Dot(p,forward);
+                float a,bx;
+                if(view.orthographic) {a=.5f+(x-radius)/(2f*distance*tangent);bx=.5f+(x+radius)/(2f*distance*tangent);}
+                else if(radius>0f) LobbyPresentationRules.ProjectSphere(x,z,radius,tangent,out a,out bx);
+                else a=bx=.5f+x/(2f*Mathf.Max(.01f,z)*tangent);
+                low=Mathf.Min(low,a);high=Mathf.Max(high,bx);
+            }
+        }
+        if(slot.bodyFitValid) Project(MotionEnvelope(slot,slot.bodyFitBounds,false),0f);
+        if(slot.gunFitRadius>0f) Project(MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),false),slot.gunFitRadius);
+        left=low;right=high;
+    }
+
+    private void RefineProjectedFormation(Rect region)
+    {
+        // A bounded, cached refinement on changes to geometry/viewport only. Fit the
+        // candidate squad, then expand only the gaps whose projected silhouettes overlap.
+        var oldX=fitX;var oldY=fitY;float oldTangent=fitTangent;
+        Vector3 up=cameraAngle*Vector3.up,forward=cameraAngle*Vector3.forward;
+        fitTangent=Mathf.Max(.1f,Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f));
+        float tangent=fitTangent*view.aspect;
+        for(int pass=0;pass<5;pass++)
+        {
+            SetFormationTargets();
+            fitX=new LobbyPresentationRules.PerspectiveAxis(region.xMin,region.xMax,tangent);
+            fitY=new LobbyPresentationRules.PerspectiveAxis(region.yMin,region.yMax,fitTangent);
+            float near=float.PositiveInfinity;
+            for(int i=0;i<count;i++)
+            {
+                Slot slot=formationOrder[i];
+                if(slot.actor>=0&&slot.fitValid&&slot.departingAt<0f)
+                    AddAvatarFit(slot,slot.home,up,forward,ref near);
+                AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),slot.actor<0?new Vector3(1.28f,.20f,1.18f):new Vector3(1.83f,.18f,1.65f)),slot.home,up,forward,ref near);
+            }
+            float distance=Mathf.Max(.85f/fitTangent,Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance));
+            if(!view.orthographic) distance=Mathf.Max(distance,view.nearClipPlane-near+.12f);
+            distance*=1.035f;
+            float cameraX=fitX.Center(distance),lastRight=float.NegativeInfinity;
+            int last=-1;bool adjusted=false;
+            // Read all intervals from the current candidate before mutating centers.
+            for(int i=0;i<count;i++)
+            {
+                Slot slot=formationOrder[i];
+                if(slot.actor<0||!slot.fitValid||slot.departingAt>=0f) continue;
+                ProjectAvatarInterval(slot,up,forward,distance,cameraX,tangent,out float left,out float right);
+                if(last>=0)
+                {
+                    float depth=view.orthographic?distance:distance+Mathf.Max(Vector3.Dot(slot.home,forward),Vector3.Dot(formationOrder[last].home,forward));
+                    float correction=LobbyPresentationRules.ProjectedGapAdjustment(lastRight,left,.008f,depth,tangent);
+                    if(correction>.01f) {for(int j=i;j<count;j++) formationCenters[j]+=correction;adjusted=true;}
+                }
+                last=i;lastRight=right;
+            }
+            if(!adjusted) break;
+        }
+        fitX=oldX;fitY=oldY;fitTangent=oldTangent;
     }
 
     private void AddFitBox(Bounds b,Vector3 home,Vector3 up,Vector3 forward,ref float nearDepth)
@@ -717,6 +814,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         Rect region=DisplayRegion;
         bool reduced=GameSettings.ReducedMotion;
         if((reduced||previewing||deploymentAt>=0f)&&cameraLeading) FinishCameraLead();
+        if(!previewing&&deploymentAt<0f) CompactFormation();
         float tangent=Mathf.Max(.1f,Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f));
         if(!FitChanged(region,tangent,reduced)) return;
         Vector3 up=cameraAngle*Vector3.up,forward=cameraAngle*Vector3.forward;
@@ -1456,26 +1554,27 @@ public sealed class LobbyShowcase : MonoBehaviour
         Rect rect=inputRect.rect;
         var uv=new Vector2((local.x-rect.xMin)/Mathf.Max(1,rect.width),(local.y-rect.yMin)/Mathf.Max(1,rect.height));
         if (!DisplayRegion.Contains(uv)) return false;
+        Ray ray=view.ViewportPointToRay(new Vector3(uv.x,uv.y,0));
         int nearest=-1;float best=float.PositiveInfinity;
-        for (int i=0;i<slots.Length;i++)
+        for(int i=0;i<slots.Length;i++)
         {
             Slot slot=slots[i];
-            if (slot.actor<0 || slot.local || !slot.fitValid || slot.avatar==null || !slot.avatar.gameObject.activeSelf) continue;
-            Bounds bounds=AvatarEnvelope(slot,false);
-            Vector2 min=new Vector2(float.PositiveInfinity,float.PositiveInfinity),max=new Vector2(float.NegativeInfinity,float.NegativeInfinity);
-            bool visible=true;
-            for(int c=0;c<8;c++)
+            if(slot.actor<0||slot.pendingArrival||slot.departingAt>=0f||slot.avatar==null||!slot.avatar.gameObject.activeInHierarchy) continue;
+            fitRenderers.Clear();slot.avatar.GetComponentsInChildren<Renderer>(false,fitRenderers);
+            foreach(Renderer renderer in fitRenderers)
             {
-                Vector3 corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((c&1)==0?-1:1,(c&2)==0?-1:1,(c&4)==0?-1:1));
-                Vector3 point=view.WorldToViewportPoint(slot.avatar.position+rig.TransformVector(corner));
-                if(point.z<=view.nearClipPlane){visible=false;break;}
-                min=Vector2.Min(min,new Vector2(point.x,point.y));max=Vector2.Max(max,new Vector2(point.x,point.y));
+                if(renderer==null||!renderer.enabled||renderer.forceRenderingOff||!(renderer is MeshRenderer||renderer is SkinnedMeshRenderer)) continue;
+                if(!renderer.bounds.IntersectRay(ray)) continue;
+                // Test local bounds of the actually displayed parts rather than the much
+                // larger animated envelope. Select the frontmost hit, even if it is local.
+                Transform t=renderer.transform;
+                Ray localRay=new Ray(t.InverseTransformPoint(ray.origin),t.InverseTransformVector(ray.direction));
+                if(!renderer.localBounds.IntersectRay(localRay,out float enter)) continue;
+                float distance=Vector3.Dot(t.TransformPoint(localRay.GetPoint(enter))-ray.origin,ray.direction);
+                if(distance>=0f&&distance<best){best=distance;nearest=i;}
             }
-            if(!visible || !Rect.MinMaxRect(min.x-.012f,min.y-.012f,max.x+.012f,max.y+.012f).Contains(uv)) continue;
-            float distance=(uv-(min+max)*.5f).sqrMagnitude;
-            if (distance<best) { best=distance;nearest=i; }
         }
-        if (nearest<0) return false;
+        if(nearest<0||slots[nearest].local) return false;
         Inspect(nearest);
         return true;
     }
