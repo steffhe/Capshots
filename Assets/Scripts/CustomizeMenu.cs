@@ -107,6 +107,8 @@ public class CustomizeMenu : MenuPanel
     private GridLayoutGroup weaponGrid;
     private RectTransform lobbyActions, inventoryArea, doneRect;
     private float lastActionHeight=-1f;
+    private bool compactLobbyFooter;
+    private Button turnLeftButton, turnRightButton;
     private readonly Text[] emptyFilters = new Text[2];
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
@@ -277,9 +279,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (lobbyModal != null)
         {
-            if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
-            OptionPicker.Close();
-            FinishLobbyPreview();
+            // All lobby exit paths use MenuDialog's guarded BeforeClose callback.
             lobbyModal.Close();
             return;
         }
@@ -311,14 +311,16 @@ public class CustomizeMenu : MenuPanel
     {
         if (lobbyPreviewEnded) return;
         lobbyPreviewEnded=true;
-        if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller=null; }
-        if (lobbyStage != null) lobbyStage.EndCosmeticPreview();
-        if (lobbyRoom != null && lobbyRoom.Active) lobbyRoom.GetComponent<LobbyRoomUI>()?.RestoreCosmeticPage();
-    }
-
-    private void OnDestroy()
-    {
-        if (lobbyModal != null || lobbyStage != null) FinishLobbyPreview();
+        try
+        {
+            OptionPicker.Close();
+            if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller=null; }
+            if (lobbyStage != null) lobbyStage.EndCosmeticPreview();
+        }
+        finally
+        {
+            if (lobbyRoom != null && lobbyRoom.Active) lobbyRoom.GetComponent<LobbyRoomUI>()?.RestoreCosmeticPage();
+        }
     }
 
     private void Update()
@@ -428,27 +430,36 @@ public class CustomizeMenu : MenuPanel
             }
             if(weaponGrid!=null && Mathf.Abs(weaponGrid.cellSize.x-gridWidth)>.5f) weaponGrid.cellSize=new Vector2(gridWidth,GunCardHeight);
             float actionHeight=LobbyPresentationRules.CosmeticActionHeight(parentScale*Browser.DisplayUnitsPerPixel,fit);
-            if (Mathf.Abs(actionHeight-lastActionHeight)>.5f)
+            bool compactFooter=LobbyPresentationRules.CompactCosmeticFooter(lobbyHeight,actionHeight);
+            if (Mathf.Abs(actionHeight-lastActionHeight)>.5f || compactLobbyFooter!=compactFooter)
             {
-                lastActionHeight=actionHeight;
+                lastActionHeight=actionHeight; compactLobbyFooter=compactFooter;
                 float doneHeight=Mathf.Max(52f,actionHeight);
-                doneRect.offsetMin=new Vector2(Margin,16);
+                // On short screens keep Done alongside the preview actions, rather than
+                // spending another entire row on it. Retain both information labels.
+                doneRect.anchorMin=new Vector2(compactFooter?.76f:0f,0);
+                doneRect.anchorMax=new Vector2(1,0);
+                doneRect.offsetMin=new Vector2(compactFooter?4f:Margin,16);
                 doneRect.offsetMax=new Vector2(-Margin,16+doneHeight);
-                float infoBottom=24+doneHeight;
+                float infoBottom=compactFooter?20+doneHeight:24+doneHeight;
                 infoText.rectTransform.offsetMin=new Vector2(Margin,infoBottom);
-                infoText.rectTransform.offsetMax=new Vector2(-Margin,infoBottom+28);
-                float actionBottom=infoBottom+32;
+                infoText.rectTransform.offsetMax=new Vector2(-Margin,infoBottom+(compactFooter?24:28));
+                float actionBottom=compactFooter?16:infoBottom+32;
+                float rowHeight=compactFooter?doneHeight:actionHeight;
+                lobbyActions.anchorMax=new Vector2(compactFooter?.76f:1f,0);
                 lobbyActions.offsetMin=new Vector2(Margin,actionBottom);
-                lobbyActions.offsetMax=new Vector2(-Margin,actionBottom+actionHeight);
+                lobbyActions.offsetMax=new Vector2(compactFooter?-4f:-Margin,actionBottom+rowHeight);
                 foreach (RectTransform action in lobbyActions)
                 {
                     var le=action.GetComponent<LayoutElement>();
-                    if (le!=null) { le.minHeight=actionHeight;le.preferredHeight=actionHeight; }
+                    if (le!=null) { le.minHeight=rowHeight;le.preferredHeight=rowHeight; }
                 }
-                float labelBottom=actionBottom+actionHeight+4;
+                UITheme.SetLabel(turnLeftButton,compactFooter?"LEFT":"TURN −");
+                UITheme.SetLabel(turnRightButton,compactFooter?"RIGHT":"TURN +");
+                float labelBottom=compactFooter?infoBottom+28:actionBottom+actionHeight+4;
                 previewLabel.rectTransform.offsetMin=new Vector2(Margin,labelBottom);
-                previewLabel.rectTransform.offsetMax=new Vector2(-Margin,labelBottom+30);
-                inventoryArea.offsetMin=new Vector2(Margin,labelBottom+34);
+                previewLabel.rectTransform.offsetMax=new Vector2(-Margin,labelBottom+(compactFooter?24:30));
+                inventoryArea.offsetMin=new Vector2(Margin,LobbyPresentationRules.CosmeticFooterHeight(actionHeight,compactFooter));
                 iconQueueTab=-1;
             }
             rect.localScale=new Vector3(fit,fit,1);
@@ -581,7 +592,7 @@ public class CustomizeMenu : MenuPanel
         inventoryArea=area;
         UITheme.Stretch(area);
         area.offsetMin = new Vector2(Margin, 138f);
-        area.offsetMax = new Vector2(-Margin, -190f);
+        area.offsetMax = new Vector2(-Margin, -LobbyPresentationRules.CosmeticInventoryTop);
         filterButton = UITheme.NewButton(rect, "SHOW: ALL", UITheme.ButtonStyle.Secondary, () =>
         {
             string[] options = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
@@ -639,8 +650,8 @@ public class CustomizeMenu : MenuPanel
             actions.anchorMin=new Vector2(0,0); actions.anchorMax=new Vector2(1,0);
             actions.offsetMin=new Vector2(Margin,132f); actions.offsetMax=new Vector2(-Margin,178f);
             UITheme.Columns(actions.gameObject, UITheme.Space2);
-            UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(-30), 17, 46);
-            UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(30), 17, 46);
+            turnLeftButton=UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(-30), 17, 46);
+            turnRightButton=UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(30), 17, 46);
             inspectButton=UITheme.NewButton(actions,"INSPECT",UITheme.ButtonStyle.Secondary,() => { closeup=!closeup; RefreshInspection(); },17,46);
             reactionButton=UITheme.NewButton(actions,"REACTION",UITheme.ButtonStyle.Secondary,() =>
             {
