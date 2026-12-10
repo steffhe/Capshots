@@ -1020,13 +1020,17 @@ public class Weapon : NetworkBehaviour
         if (drill) manager.RangeGrab(behind);
         bool wasProtected = best.IsProtected;
         int damage = behind ? best.maxHealth : drill ? 0 : SnatchRules.ShoveDamage;
-        bool killed = damage > 0 && best.TakeDamage(damage, player.Owner, behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
-            direction, Vector3.up * (behind ? 0.75f : 0.3f));
-        if (!behind && !killed && !wasProtected) best.Push(SnatchRules.ShoveVelocity(transform.position, best.transform.position));
+        int applied = 0;
+        bool killed = damage > 0 && best.TakeDamageReported(damage, player.Owner,
+            behind ? Manager.SnatchWeaponName : Manager.ShoveWeaponName, false,
+            direction, Vector3.up * (behind ? 0.75f : 0.3f), null, null, null, null, out applied, out _);
+        bool pushed = !behind && !killed && !wasProtected && (applied > 0 || drill);
+        if (pushed) best.Push(SnatchRules.ShoveVelocity(transform.position, best.transform.position));
 
         if (player.IsBot) return;
         if (wasProtected) RPC_ShieldHit();
-        else RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(damage, SnatchRules.ShoveDamage), best.maxHealth), behind && killed);
+        else if (applied > 0 || pushed)
+            RPC_HitConfirm(false, killed, ShotRules.HitWeightByte(Mathf.Max(applied, SnatchRules.ShoveDamage), best.maxHealth), behind && killed);
     }
 
     // A grab's looks and sound, on every client: the swing (restarted unless this is the grabber's own,
