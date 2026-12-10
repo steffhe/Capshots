@@ -55,6 +55,7 @@ public class MenuScenery : MonoBehaviour
         public GunSatellites satellites;
         public void SetActive(bool active)
         {
+            if (!active) satellites?.ResetDisplayShot();
             model.SetActive(active);
             hands.gameObject.SetActive(active);
             satellites.gameObject.SetActive(active);
