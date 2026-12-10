@@ -382,6 +382,13 @@ public class MenuScenery : MonoBehaviour
         if (scenery != null) scenery.ShowWeapon(slot);
     }
 
+    internal static void StopWeaponPreview()
+    {
+        MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
+        if (scenery != null && scenery.heldForm != null && scenery.previewModels.TryGetValue(scenery.heldForm, out PreviewModel preview))
+            preview.satellites.ResetDisplayShot();
+    }
+
     internal static void AnimateWeaponPreview()
     {
         MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
