@@ -1740,12 +1740,6 @@ public sealed class LobbyShowcase : MonoBehaviour
             float thrust=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchThrust(launchAge,stagger):0f;
             slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-.13f*blend:0f)+launch+(1-arrive)*.78f)
                 +Vector3.forward*((1-arrive)*.38f+launch*.11f);
-            SetLaunchEffects(slot,thrust,launchAge-stagger);
-            // The full lobby deployment keeps its own cinematic plume; interactive poses use
-            // the small nozzle effect. The borrowed menu shell must not retain this on return.
-            float jumpThrust = launchAge < 0 && jumpAge >= 0 && jumpAge <= 1
-                ? DroneBody.LiftThrust(Mathf.Cos(jumpAge * Mathf.PI) * 8f, false) : 0f;
-            slot.shell?.SetThrust(jumpThrust, 0f, detail:true, off:launchAge >= 0);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
             float yaw=deploymentAt>=0?0:Mathf.Clamp(slot.home.x*6f,-22,22)+(reduced?0:Mathf.Sin(now*.8f+i)*3f);
@@ -1758,6 +1752,13 @@ public sealed class LobbyShowcase : MonoBehaviour
                     slot.headPosition, slot.headScale, lowBody, lowHead.localPosition, blend, 0f);
                 slot.appliedStance = blend;
             }
+
+            // Resolve the outlet after this frame's stance and orientation are applied.
+            float jumpThrust = launchAge < 0 && jumpAge >= 0 && jumpAge <= 1
+                ? DroneBody.LiftThrust(Mathf.Cos(jumpAge * Mathf.PI) * 8f, false) : 0f;
+            slot.shell?.SetThrust(jumpThrust, 0f, detail:true, off:launchAge >= 0);
+            if (launchAge >= 0) slot.shell?.SetDeploymentThrust(thrust);
+            SetLaunchEffects(slot,thrust,launchAge-stagger);
 
             if (slot.gun != null)
             {
@@ -1795,10 +1796,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(!active && slot.launchTrail!=null && slot.launchTrail.emitting) {slot.launchTrail.emitting=false;slot.launchTrail.Clear();}
         if(slot.exhaust.gameObject.activeSelf!=active)slot.exhaust.gameObject.SetActive(active);
         if(slot.exhaustCore.gameObject.activeSelf!=active)slot.exhaustCore.gameObject.SetActive(active);
+        Vector3 nozzle = active && slot.shell != null
+            ? slot.exhaust.parent.InverseTransformPoint(slot.shell.LiftNozzle)
+            : slot.avatar != null ? slot.avatar.localPosition - Vector3.up * .82f : Vector3.zero;
         if(active)
         {
             float length=Mathf.Lerp(.24f,2.8f,thrust*thrust);
-            Vector3 nozzle=slot.avatar.localPosition-Vector3.up*.82f;
             slot.exhaust.localPosition=nozzle-Vector3.up*length*.47f;
             slot.exhaust.localScale=new Vector3(.24f+thrust*.14f,length,.24f+thrust*.14f);
             slot.exhaustCore.localPosition=nozzle-Vector3.up*length*.24f;
@@ -1819,7 +1822,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             bool motes=active && GameSettings.Quality>0;
             if(motes)
             {
-                slot.launchMotes.transform.localPosition=slot.avatar.localPosition-Vector3.up*.85f;
+                slot.launchMotes.transform.localPosition=nozzle;
                 var main=slot.launchMotes.main;main.startColor=Color.Lerp(slot.color,Color.white,.4f);
                 if(!slot.launchMotes.isPlaying)slot.launchMotes.Play();
             }

@@ -602,9 +602,8 @@ internal sealed class KillReplayView : MonoBehaviour
         motion.y = 0f;
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
         Vector3 local = root.InverseTransformDirection(motion);
-        if (shell != null) shell.SampleReplayThrust(lift, push,
-            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), tick / 40f);
-        return push;
+        return shell != null ? shell.SampleReplayThrust(lift, push,
+            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), tick / 40f, sliding) : push;
     }
 
     private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
@@ -1664,11 +1663,6 @@ internal sealed class KillReplayView : MonoBehaviour
                 playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, slideProgress));
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
-        if (!impactPlayed && victimVisible)
-        {
-            Vector3 motion = ReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart);
-            ReplayThrust(victimShell, victim, motion, sliding, defender, tickTime);
-        }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
@@ -1684,6 +1678,11 @@ internal sealed class KillReplayView : MonoBehaviour
             gunSounds.PlayReload(attacker.Clock.CellSwapTime);
         attackerReloading = reloading;
         SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
+        if (!impactPlayed && victimVisible)
+        {
+            Vector3 motion = ReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart);
+            ReplayThrust(victimShell, victim, motion, sliding, defender, tickTime);
+        }
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
         float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;
