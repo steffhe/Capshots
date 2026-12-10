@@ -30,6 +30,27 @@ public static class MenuRules
         return previous*(float)System.Math.Exp(-dt*3f);
     }
 
+    // Shared ray-plane aiming for the lobby and award-stage display gun. The
+    // plane must stay ahead of the near camera even in a tight hero close-up.
+    public static UnityEngine.Vector2 PreviewAim(UnityEngine.Ray ray,UnityEngine.Vector3 cameraPosition,
+        UnityEngine.Vector3 cameraForward,UnityEngine.Vector3 mountPosition,UnityEngine.Quaternion rest)
+    {
+        float depth=UnityEngine.Vector3.Dot(mountPosition-cameraPosition,cameraForward);
+        if(depth<=.08f) return UnityEngine.Vector2.zero;
+        float offset=UnityEngine.Mathf.Min(3f,depth*.65f);
+        var plane=new UnityEngine.Plane(-cameraForward,mountPosition-cameraForward*offset);
+        if(!plane.Raycast(ray,out float distance)) return UnityEngine.Vector2.zero;
+        var look=ray.GetPoint(distance)-mountPosition;
+        if(look.sqrMagnitude<.0001f) return UnityEngine.Vector2.zero;
+        var local=UnityEngine.Quaternion.Inverse(rest)*look.normalized;
+        float yaw=UnityEngine.Mathf.Atan2(local.x,local.z)*UnityEngine.Mathf.Rad2Deg;
+        float pitch=-UnityEngine.Mathf.Asin(UnityEngine.Mathf.Clamp(local.y,-1f,1f))*UnityEngine.Mathf.Rad2Deg;
+        return new UnityEngine.Vector2(UnityEngine.Mathf.Clamp(yaw/55f,-1f,1f),UnityEngine.Mathf.Clamp(-pitch/35f,-1f,1f));
+    }
+
+    public static UnityEngine.Quaternion PreviewAimRotation(UnityEngine.Vector2 normalized)
+        => UnityEngine.Quaternion.Euler(-normalized.y*35f,normalized.x*55f,0f);
+
     // Uniformly fit content into a bounded area without enlarging it.
     public static float FitScale(float width, float height, float availableWidth, float availableHeight)
     {
