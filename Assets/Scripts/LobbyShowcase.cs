@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-// Local hangar studio. Four reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
+// Local hangar studio. Six reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 // Split by topic: this file has the state, stage building and per-frame rendering (LateUpdate);

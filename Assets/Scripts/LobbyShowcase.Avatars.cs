@@ -892,7 +892,7 @@ public sealed partial class LobbyShowcase
         }
         slot.tracePending = false;
         if (slot.borrowed) ReturnBorrowedAvatar(slot);
-        // At most four constructed models, owned by their physical pad. Hide instead of
+        // At most six constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
         if (slot.avatar != null)
         {

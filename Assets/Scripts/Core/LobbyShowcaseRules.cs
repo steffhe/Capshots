@@ -27,8 +27,8 @@ public static class LobbyShowcaseRules
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
     }
-    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: rows of two fill before rows
-    // of three), so each one is framed larger. Formation indices are row-major: the front row first,
+    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: the front row takes the
+    // extra drone when the count is odd, so rows of two fill before rows of three), so each one is framed larger. Formation indices are row-major: the front row first,
     // each row left to right.
     public static bool TwoRows(int count) => count >= 3;
     public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
@@ -47,10 +47,12 @@ public static class LobbyShowcaseRules
         if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
         return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
     }
-    // Team modes keep two rows only when each side fills one column (two and two); otherwise the
-    // squad stands in one row, BLUE left and RED right.
+    // Team modes use two rows when the sides fill columns cleanly: two and two at four drones, and
+    // always at five or six (at most one middle column is shared). Otherwise the squad stands in one
+    // row, BLUE left and RED right.
     public static bool TeamColumns(int count, int[] keys)
     {
+        if (count >= 5) return true;
         if (count != 4 || keys == null || keys.Length < count) return false;
         int blue = 0, red = 0;
         for (int i = 0; i < count; i++)

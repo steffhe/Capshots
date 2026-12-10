@@ -293,17 +293,18 @@ public sealed partial class LobbyShowcase
         for (int i = 0; i < count; i++) formationOrder[i].home.x = formationCenters[i] - RowMiddle(i);
     }
 
-    // Packs each row left to right from its own origin; two-row formations (3-4 drones) pack the
-    // front and back rows separately and centre each one.
+    // Packs each row left to right from its own origin; two-row formations (3-6 drones) pack the
+    // front and back rows separately and centre each one (see RowMiddle for an odd equal back row).
     private void PackFormation()
     {
         for (int i = 0; i < count; i++)
             formationCenters[i] = RowStart(i) ? 0f
                 : formationCenters[i - 1] + Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f);
-        // A back row one shorter than the front centres into the front row's gaps. A back row as long
-        // as the front spreads wider so its drones show beside the front ones, not behind them.
-        if (rowsActive && count - FrontCount == FrontCount && FrontCount > 1)
-            for (int i = FrontCount; i < count; i++) formationCenters[i] *= FrontCount / (FrontCount - 1f);
+        // A back row one shorter than the front centres into the front row's gaps. A back pair behind a
+        // front pair spreads to twice the width; a back three behind a front three shifts half a gap
+        // (StaggeredBack), so every back drone shows beside the front ones rather than behind them.
+        if (rowsActive && count - FrontCount == 2 && FrontCount == 2)
+            for (int i = FrontCount; i < count; i++) formationCenters[i] *= 2f;
     }
 
     private int FrontCount => rowsActive ? LobbyShowcaseRules.FrontRowCount(count) : count;
@@ -311,10 +312,19 @@ public sealed partial class LobbyShowcase
     private bool RowStart(int formation) => formation == 0 || (rowsActive && formation == FrontCount);
     private int RowEnd(int formation) => RowOf(formation) == 0 ? FrontCount : count;
 
+    private bool StaggeredBack => rowsActive && FrontCount > 2 && count - FrontCount == FrontCount;
+
     private float RowMiddle(int formation)
     {
         int first = RowOf(formation) == 0 ? 0 : FrontCount;
-        return (formationCenters[first] + formationCenters[RowEnd(formation) - 1]) * .5f;
+        float middle = (formationCenters[first] + formationCenters[RowEnd(formation) - 1]) * .5f;
+        // Both rows of a staggered 3 + 3 shift a quarter gap apart: back right, front left.
+        if (StaggeredBack)
+        {
+            float quarter = (formationCenters[1] - formationCenters[0]) * .25f;
+            middle += first == 0 ? quarter : -quarter;
+        }
+        return middle;
     }
 
     private void ProjectAvatarInterval(Slot slot, Vector3 forward, float distance, float cameraX, float tangent, out float left, out float right)

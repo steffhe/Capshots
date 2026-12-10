@@ -920,17 +920,17 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(socialPreview.rectTransform, 18, YouY + touchHeight + 10, footerW - 36, 30);
         }
         LayoutPrimaryActions();
-        // Portrait roster rows: three across, so a full page of six fits in two lines.
-        float rowW = (stageControlsWidth - 16) / 3f;
+        // Portrait roster rows: two across and three lines, so a full page of six fits.
+        float rowW = (stageControlsWidth - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
-            Box(row.root, (i % 3) * (rowW + 8), (i / 3) * 55, rowW, 52);
-            Box(row.stripe.rectTransform, 0, 5, 4, 42);
-            Box(row.face.rectTransform, 6, 5, 42, 42);
-            Box(row.name.rectTransform, 53, 3, rowW - 112, 26);
-            Box(row.details.rectTransform, 53, 28, rowW - 112, 20);
-            Box(row.state.rectTransform, rowW - 58, 2, 54, 48);
+            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 42, rowW, 40);
+            Box(row.stripe.rectTransform, 0, 4, 4, 32);
+            Box(row.face.rectTransform, 6, 3, 34, 34);
+            Box(row.name.rectTransform, 45, 1, rowW - 112, 21);
+            Box(row.details.rectTransform, 45, 21, rowW - 112, 17);
+            Box(row.state.rectTransform, rowW - 64, 0, 60, 40);
         }
         if (!first) Refresh();
     }
@@ -1079,7 +1079,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageControlsY = controls + 43;
         Box(customizeButton.GetComponent<RectTransform>(), 16, stageControlsY, half, 38);
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, controls + 43, half, 38);
-        Box(rowsRoot, 16, controls + 86, width, 114);
+        Box(rowsRoot, 16, controls + 86, width, 126);
         if (stage != null) stage.SetAspect(width / height);
     }
 
