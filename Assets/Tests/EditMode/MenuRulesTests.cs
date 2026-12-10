@@ -114,6 +114,29 @@ public class MenuRulesTests
         Assert.IsFalse(MenuRules.IsNew(7, 4, 6));
     }
 
+    [TestCase(0, false, false, 1, true)]
+    [TestCase(1, false, false, 1, false)]
+    [TestCase(1, true, false, 1, true)]
+    [TestCase(2, false, false, 1, true)]
+    [TestCase(2, true, false, 1, false)]
+    [TestCase(3, false, true, 20, false)]
+    [TestCase(3, true, true, 20, true)]
+    [TestCase(3, true, false, 20, false)]
+    [TestCase(5, false, false, 20, true)]
+    [TestCase(5, true, false, 1, false)]
+    public void SharedCosmeticFilterMatchesOwnershipAndRarity(int filter, bool unlocked, bool isNew, int level, bool expected)
+    {
+        Assert.AreEqual(expected, MenuRules.CosmeticVisible(filter, unlocked, isNew, level));
+    }
+
+    [Test]
+    public void ExclusiveFilterWorksForLockedAndOwnedSecrets()
+    {
+        Assert.IsTrue(MenuRules.CosmeticVisible(4,false,false,Hats.Exclusive));
+        Assert.IsTrue(MenuRules.CosmeticVisible(4,true,true,Hats.Exclusive));
+        Assert.IsFalse(MenuRules.CosmeticVisible(4,true,false,20));
+    }
+
     [TestCase(0, -1, 4, 3)]
     [TestCase(3, 1, 4, 0)]
     [TestCase(1, 1, 4, 2)]
