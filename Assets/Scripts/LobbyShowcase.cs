@@ -57,7 +57,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Gun shownForm;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
-        public bool ready, crouched, local, hatLocked, faceLocked;
+        public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
@@ -847,6 +847,18 @@ public sealed class LobbyShowcase : MonoBehaviour
         visualDirty=true;
     }
 
+    internal void StopPreviewFire()
+    {
+        if (!previewing) return;
+        foreach (Slot slot in slots) if (slot.local)
+        {
+            slot.satellites?.ResetDisplayShot();
+            slot.shotAt=-100f;
+            if (slot.flash!=null) slot.flash.enabled=false;
+        }
+        visualDirty=true;
+    }
+
     internal void InspectCosmetic(int part)
     {
         if (!previewing || inspectionPart == part) return;
@@ -1239,7 +1251,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             if(slot.actor<0 || (previewing&&!slot.local)) continue;
             if((slot.displayHome-slot.home).sqrMagnitude>.0001f) moving=true;
-            if(!reduced || (previewing && slot.local && slot.satellites != null && slot.satellites.ExplicitPreviewActive)) moving=true;
+            bool previewFiring=previewing && slot.local && slot.satellites != null && slot.satellites.ExplicitPreviewActive;
+            if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
+            if(!reduced || previewFiring) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
             Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
