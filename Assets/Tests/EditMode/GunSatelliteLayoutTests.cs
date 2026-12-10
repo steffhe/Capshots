@@ -4,6 +4,15 @@ using Layout = GunSatelliteLayout;
 
 public class GunSatelliteLayoutTests
 {
+    [TestCase(Layout.Form.Tight,2)]
+    [TestCase(Layout.Form.Orbit,12)]
+    [TestCase(Layout.Form.Fan,1)]
+    [TestCase(Layout.Form.Rail,1)]
+    public void PreviewBurstMatchesGunForm(Layout.Form form,int expected)
+    {
+        Assert.AreEqual(expected,Layout.PreviewBurstSize(form));
+    }
+
     // The game's gun models' parts (Assets/Resources), in their own space
     private static Layout.Shape Pistol => new Layout.Shape
     {
