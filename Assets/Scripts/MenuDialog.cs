@@ -28,6 +28,7 @@ public class MenuDialog : MonoBehaviour
     public Button Cancel { get; private set; }
 
     private Action onCancel;
+    internal Action BeforeClose;
     private Selectable returnTo;
     private MenuDialog below;
     private bool closed;
@@ -51,9 +52,14 @@ public class MenuDialog : MonoBehaviour
     internal RectTransform UseCustomPanel(bool docked)
     {
         customPanel = true;
-        if (docked && dimmer != null) dimmer.color = new Color(0,0,0,.10f);
+        SetCustomPanelDocked(docked);
         Panel.gameObject.SetActive(false);
         return (RectTransform)Panel.parent;
+    }
+
+    internal void SetCustomPanelDocked(bool docked)
+    {
+        if (dimmer != null) dimmer.color = new Color(0,0,0,docked ? .10f : .72f);
     }
 
     // Opens a dialog. confirm / cancel labels of null leave that button out; with no cancel button
@@ -186,6 +192,8 @@ public class MenuDialog : MonoBehaviour
     {
         if (closed) return;
         closed = true;
+        Action cleanup = BeforeClose; BeforeClose = null;
+        cleanup?.Invoke();
         closedFrame = Time.frameCount;
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
@@ -195,6 +203,8 @@ public class MenuDialog : MonoBehaviour
 
     private void OnDestroy()
     {
+        Action cleanup = BeforeClose; BeforeClose = null;
+        cleanup?.Invoke();
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
     }
