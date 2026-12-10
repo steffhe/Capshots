@@ -19,6 +19,81 @@ public class LobbyPresentationRulesTests
         Assert.AreEqual(expected,LobbyPresentationRules.CosmeticActionHeight(display,fit),.01f);
     }
 
+    [TestCase(.42f,.97f,.22f,.95f,1.78f,1)]
+    [TestCase(.42f,.97f,.22f,.95f,1.78f,2)]
+    [TestCase(.42f,.97f,.22f,.95f,1.78f,3)]
+    [TestCase(.42f,.97f,.22f,.95f,1.78f,4)]
+    [TestCase(.045f,.955f,.15f,.92f,1.9f,4)]
+    [TestCase(.42f,.97f,.22f,.95f,2.4f,4)]
+    public void ExactPerspectiveFitKeepsAllCornersInsideOffCenterViewport(float left,float right,float bottom,float top,float aspect,int players)
+    {
+        const float tangent=.5773503f;
+        var points=new System.Collections.Generic.List<UnityEngine.Vector3>();
+        var x=new LobbyPresentationRules.PerspectiveAxis(left,right,tangent*aspect);
+        var y=new LobbyPresentationRules.PerspectiveAxis(bottom,top,tangent);
+        for(int i=0;i<players;i++)
+        {
+            float home=(i-(players-1)*.5f)*1.98f;
+            float depth=i==(players-1)/2?-.68f:.8f;
+            // Include the start and destination of a formation move, a tall cap and a jump.
+            foreach(float offset in new[]{-.38f,0f})
+            foreach(float dx in new[]{-.85f,.85f})
+            foreach(float dy in new[]{.08f,2.75f})
+            foreach(float dz in new[]{-.65f,.65f})
+            {
+                var p=new UnityEngine.Vector3(home+offset+dx,dy,depth+dz);
+                points.Add(p);x.Add(p.x,p.z);y.Add(p.y,p.z);
+            }
+        }
+        float distance=System.Math.Max(x.MinimumDistance,y.MinimumDistance)+.04f;
+        foreach(float extra in new[]{0f,1f,3f})
+        {
+            float d=distance+extra;
+            // Even a center inherited from a much earlier camera must be clamped.
+            float cx=x.ClampCenter(-100f,d),cy=y.ClampCenter(100f,d);
+            foreach(var p in points)
+            {
+                float z=d+p.z;
+                Assert.Greater(z,0f);
+                Assert.That(.5f+(p.x-cx)/(2*tangent*aspect*z),Is.InRange(left-.0001f,right+.0001f));
+                Assert.That(.5f+(p.y-cy)/(2*tangent*z),Is.InRange(bottom-.0001f,top+.0001f));
+            }
+        }
+    }
+
+    [Test]
+    public void SphereFitContainsWeaponSurfaceAndIsTighterThanBoundingCube()
+    {
+        const float tangent=.75f,left=.43f,right=.96f;
+        var sphere=new LobbyPresentationRules.PerspectiveAxis(left,right,tangent);
+        var cube=new LobbyPresentationRules.PerspectiveAxis(left,right,tangent);
+        sphere.AddSphere(.3f,-.2f,.8f);
+        foreach(float x in new[]{-.5f,1.1f})
+        foreach(float z in new[]{-1f,.6f}) cube.Add(x,z);
+        Assert.Less(sphere.MinimumDistance,cube.MinimumDistance);
+        float d=sphere.MinimumDistance+.05f,c=sphere.Center(d);
+        for(int i=0;i<360;i++)
+        {
+            double angle=i*System.Math.PI/180;
+            float x=.3f+.8f*(float)System.Math.Cos(angle),z=-.2f+.8f*(float)System.Math.Sin(angle);
+            Assert.That(.5f+(x-c)/(2*tangent*(d+z)),Is.InRange(left-.0001f,right+.0001f));
+        }
+    }
+
+    [TestCase(1f,.8f,-26f,26f)]
+    [TestCase(-.4f,-.9f,-4f,22f)]
+    [TestCase(.8f,0f,-3f,3f)]
+    public void LimitedYawEnvelopeContainsEveryIntermediateAngle(float x,float z,float start,float end)
+    {
+        LobbyPresentationRules.YawRange(x,z,start,end,out float min,out float max);
+        for(float angle=start;angle<=end;angle+=.1f)
+        {
+            double radians=angle*System.Math.PI/180;
+            double p=x*System.Math.Cos(radians)+z*System.Math.Sin(radians);
+            Assert.That(p,Is.InRange((double)min-.0001,(double)max+.0001));
+        }
+    }
+
     [TestCase(.4f,.8f,.6f,.2f)]
     [TestCase(-.4f,-.8f,.6f,.2f)]
     [TestCase(0f,0f,.8f,.75f)]
