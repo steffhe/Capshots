@@ -75,7 +75,6 @@ public class MenuScenery : MonoBehaviour
     // spinning a little after a flick, and turns back to face the camera when Customize closes.
     public static bool Turnable { get; set; }
     private const float DragTurn = 0.45f;     // degrees per pixel dragged
-    private const float StickTurn = 200f;     // degrees a second at full stick
     private float turnYaw, turnSpeed;
     private bool dragging;
     private float lastDragX;
@@ -826,21 +825,13 @@ public class MenuScenery : MonoBehaviour
             lastDragX = x;
             turnYaw += step;
             // Its speed, for the spin it keeps after letting go
-            turnSpeed = Mathf.Lerp(turnSpeed, step / dt, 1f - Mathf.Exp(-dt * 20f));
+            turnSpeed = MenuRules.PreviewSpinSpeed(turnSpeed,step,dt,true,0f);
             return;
         }
 
         Gamepad pad = Gamepad.current;
         float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
-        if (Mathf.Abs(stick) > 0.15f)
-        {
-            turnSpeed = MenuRules.PreviewTurnDegrees(stick, StickTurn);
-        }
-        else
-        {
-            // Let go: the spin dies away
-            turnSpeed = Mathf.Lerp(turnSpeed, 0f, 1f - Mathf.Exp(-dt * 3f));
-        }
+        turnSpeed = MenuRules.PreviewSpinSpeed(turnSpeed,0f,dt,false,stick);
         turnYaw = Mathf.Repeat(turnYaw + turnSpeed * dt + 180f, 360f) - 180f;
     }
 

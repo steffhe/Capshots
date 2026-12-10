@@ -47,9 +47,9 @@ public static class LobbyPresentationRules
     public static float CompactMatchHeight(float designHeight) => Math.Min(262f, Math.Max(230f, designHeight - 418f));
     public static float HostStatusY(float footerHeight) => footerHeight - 146f;
 
-    // The immersive solo view keeps its hero large; squads get one extra invitation bay.
+    // Immersive shots frame occupied bays only; compact previews can still show an invitation bay.
     public static int HangarPads(int capacity, int occupied, bool immersive) =>
-        immersive && occupied <= 1 ? Math.Min(capacity, 1) : VisiblePads(capacity, occupied);
+        immersive ? Math.Min(Math.Max(0,capacity),Math.Max(1,occupied)) : VisiblePads(capacity, occupied);
 
     public static float StageSize(int count, float aspect, float spacing) =>
         Math.Max(1.58f, (Math.Max(0, count - 1) * spacing + 2.65f) / (2f * Math.Max(1f, aspect)));
@@ -122,6 +122,16 @@ public static class LobbyPresentationRules
     }
 
     public const float ArrivalCameraLeadSeconds=.42f, ArrivalCameraTolerance=.04f;
+    public const float SquadTransitionSeconds=.60f;
+    public static float SquadTransitionProgress(float elapsed)
+    {
+        float t=Math.Max(0f,Math.Min(1f,elapsed/SquadTransitionSeconds));
+        return t*t*(3f-2f*t);
+    }
+    // A preferred vertical occupancy is subordinate to the hard silhouette fit.
+    public static float HeroOccupancy(int count)=>count<=1?.96f:count==2?.90f:count==3?.84f:.78f;
+    public static float PreferredHeroDistance(float projectedHeight,float centerDepth,float tangent,float regionHeight,int count)
+        => Math.Max(0f,projectedHeight/(2f*Math.Max(.01f,tangent)*Math.Max(.01f,regionHeight)*HeroOccupancy(count))-centerDepth);
     public static bool ArrivalCameraReady(float currentSize,float targetSize,float elapsed,bool immediate)
         => immediate || elapsed>=ArrivalCameraLeadSeconds || currentSize>=targetSize-ArrivalCameraTolerance;
 

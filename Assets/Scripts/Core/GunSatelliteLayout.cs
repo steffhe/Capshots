@@ -328,14 +328,22 @@ public static class GunSatelliteLayout
     // pump, breathing, spin and flare) rather than a fixed world-unit allowance.
     // Each piece's diagonal covers all rotations; the strip extends .16 of its thickness.
     public static float DisplayReach(Form form, Shape shape, Vector3 pivot)
+        => DisplayEnvelope(form,shape,pivot,out _);
+
+    public static float DisplayEnvelope(Form form,Shape shape,Vector3 pivot,out Bounds envelope)
     {
         float reach=0f;
+        Bounds bounds=default;
+        bool any=false;
         void Part(Vector3 center,Vector3 travel,Vector3 size)
         {
             Vector3 d=center-pivot;
             d=new Vector3(Mathf.Abs(d.x),Mathf.Abs(d.y),Mathf.Abs(d.z))+travel;
             size.y*=1.32f;
-            reach=Mathf.Max(reach,d.magnitude+size.magnitude*.5f);
+            float extent=size.magnitude*.5f;
+            reach=Mathf.Max(reach,d.magnitude+extent);
+            Bounds part=new Bounds(center,2f*(travel+Vector3.one*extent));
+            if(any) bounds.Encapsulate(part); else {bounds=part;any=true;}
         }
         Bounds body=shape.body;
         float w=body.size.x,h=body.size.y,l=body.size.z;
@@ -368,6 +376,7 @@ public static class GunSatelliteLayout
                 Part(new Vector3(body.center.x,body.min.y-w*.14f,body.max.z-l*.2f),new Vector3(0,w*.42f,0),new Vector3(w*.8f,w*.12f,l*.4f));
                 break;
         }
+        envelope=bounds;
         return reach;
     }
 

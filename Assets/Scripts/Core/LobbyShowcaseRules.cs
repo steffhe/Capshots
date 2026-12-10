@@ -20,12 +20,26 @@ public static class LobbyShowcaseRules
     public static float FormationDepth(int formation, int count, bool local)
     {
         if (count <= 1) return 0f;
-        if (local) return -.68f;
+        if (local) return -.32f;
         // Stagger the outer bays behind the hero, leaving clear silhouettes.
-        return count >= 3 && (formation == 0 || formation == count-1) ? .80f : .30f;
+        return count >= 3 && (formation == 0 || formation == count-1) ? .42f : .12f;
     }
-    public static float FormationScale(bool local, int occupied) => local && occupied > 1 ? 1.16f : occupied > 1 ? .94f : 1f;
+    public static float FormationScale(bool local, int occupied) => local && occupied > 1 ? 1.08f : occupied > 1 ? .98f : 1f;
 
+    public const float JumpSpeed=4.6f, JumpGravity=15f, RecoilDegrees=6f, RecoilReturn=36f, CrouchDrop=.13f;
+    public static float JumpDuration=>2f*JumpSpeed/JumpGravity;
+    public static float JumpVelocity(float age)=>age<0f||age>=JumpDuration?0f:JumpSpeed-JumpGravity*age;
+    public static float ShotInterval(float fireRate)=>System.Math.Max(.06f,fireRate);
+    public static float AdvanceRecoil(float recoil,float dt)=>System.Math.Max(0f,recoil-RecoilReturn*System.Math.Max(0f,dt));
+    public static float JumpHeight(float age) => age<0f?0f:System.Math.Max(0f,JumpSpeed*age-.5f*JumpGravity*age*age);
+    public static float JumpApex => JumpSpeed*JumpSpeed/(2f*JumpGravity);
+    public static float JumpTravel(float available) => System.Math.Max(0f,System.Math.Min(1f,available/JumpApex));
+    // Counters allow a snapshot to carry all kinds of action even if multiple
+    // requests were accepted between publication ticks. Skip old history on bind.
+    public static int PoseChanges(int oldJump,int oldFire,int oldCheer,int jump,int fire,int cheer)
+        => (jump>oldJump?1:0)|(fire>oldFire?2:0)|(cheer>oldCheer?4:0);
+
+    public static int PageForActor(int index) => System.Math.Max(0,index)/PageSize;
     public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
 
     public static bool NextCrouch(bool crouched, int action) =>

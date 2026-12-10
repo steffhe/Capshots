@@ -70,6 +70,23 @@ public class DroneHands : MonoBehaviour
         return hands;
     }
 
+    internal bool TryDisplayBounds(Transform space,out Bounds bounds)
+    {
+        bounds=default;
+        if(weapon!=null||displayGun==null||owner==null) return false;
+        if(shownGun!=displayGun) FitTo(displayGun);
+        if(gunDesign==null) return false;
+        float radius=Mathf.Max(Mathf.Abs(owner.lossyScale.x),Mathf.Abs(owner.lossyScale.y),Mathf.Abs(owner.lossyScale.z))*(Size*1.04f*.5f+.008f);
+        Vector3 scale=space.lossyScale;
+        Vector3 ext=new Vector3(radius/Mathf.Max(.0001f,Mathf.Abs(scale.x)),radius/Mathf.Max(.0001f,Mathf.Abs(scale.y)),radius/Mathf.Max(.0001f,Mathf.Abs(scale.z)));
+        for(int i=0;i<gunGrips.Length;i++)
+        {
+            Bounds b=new Bounds(space.InverseTransformPoint(gunDesign.TransformPoint(gunGrips[i])),ext*2f);
+            if(i==0) bounds=b;else bounds.Encapsulate(b);
+        }
+        return gunGrips.Length>0;
+    }
+
     internal float DisplayReach(Vector3 worldPivot)
     {
         if(weapon!=null || displayGun==null || owner==null) return 0f;

@@ -12,11 +12,16 @@ using System.Collections.Generic;
 public sealed class LobbyShowcase : MonoBehaviour
 {
     private const int Layer = Layers.IconRender;
-    private const float Spacing = 1.98f;
+    private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    private const float JumpDuration = .64f, JumpHeight = .32f;
+    private const float JumpSpeed=LobbyShowcaseRules.JumpSpeed, JumpGravity=LobbyShowcaseRules.JumpGravity;
+    private const float JumpDuration=2f*JumpSpeed/JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
     private readonly Slot[] slots = new Slot[LobbyShowcaseRules.PageSize];
+    private readonly Slot[] remappedSlots=new Slot[LobbyShowcaseRules.PageSize];
+    private readonly Button[] remappedPlates=new Button[LobbyShowcaseRules.PageSize];
+    private readonly Text[] remappedCallsigns=new Text[LobbyShowcaseRules.PageSize];
+    private readonly bool[] remapUsed=new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
     private sealed class PreviewWeapon
@@ -56,8 +61,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         public GunSatellites satellites;
         public GameObject weaponModel;
         public Gun shownForm;
+        public PlayerSounds sounds;
+        public bool tracePending;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
+        public int jumpRevision,fireRevision,cheerRevision,stanceRevision;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
@@ -66,7 +74,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Color lastPadColor, lastRingColor;
         public float appliedStance = -1f;
         public Vector2 aim;
-        public Bounds fitBounds, bodyFitBounds;
+        public Bounds fitBounds, bodyFitBounds, weaponFitBounds;
+        public bool weaponFitValid;
+        public readonly Bounds[] weaponAimClusters=new Bounds[9];
+        public readonly bool[] weaponAimValid=new bool[9];
+        public Bounds neutralWeaponBounds;
+        public Vector3 leadFromHome;
+        public float leadFromScale;
+        public float targetScale=1f,visualScale=1f,jumpTravel=1f,recoil;
         public Vector3 gunFitCenter;
         public float gunFitRadius, measuredScale=1f, departureScale=1f;
         public Vector3 departureOrigin;
@@ -75,6 +90,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public float leftClearance,rightClearance;
         public int formation;
         public bool fitValid;
+        public int geometryRevision;
     }
 
     private LobbyRoom room;
@@ -90,8 +106,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private float fitTangent=.5f;
     private bool formationTransition;
     private bool cameraLeading;
-    private float cameraLeadAt;
-    private LobbyPresentationRules.PerspectiveAxis leadX,leadY;
+    private float cameraLeadAt, leadStartSize, leadTargetSize;
+    private Vector2 leadStartCenter,leadTargetCenter;
     private bool fitCached;
     private Rect cachedRegion;
     private float cachedAspect,cachedTangent,cachedNear;
@@ -100,14 +116,14 @@ public sealed class LobbyShowcase : MonoBehaviour
     private struct FitSnapshot
     {
         public bool visible, valid, arriving, departing, pending;
-        public int actor;
-        public Bounds bounds, bodyBounds;
+        public int actor,geometryRevision;
+        public Bounds bounds, bodyBounds, weaponBounds;
         public Vector3 home, from, gunCenter;
         public float gunRadius;
         public bool bodyValid;
         public bool Same(FitSnapshot other) => visible==other.visible && valid==other.valid && arriving==other.arriving &&
-            departing==other.departing && pending==other.pending && actor==other.actor && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from) &&
-            bodyValid==other.bodyValid && bodyBounds.Equals(other.bodyBounds) && gunCenter.Equals(other.gunCenter) && gunRadius==other.gunRadius;
+            departing==other.departing && pending==other.pending && actor==other.actor && geometryRevision==other.geometryRevision && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from) &&
+            bodyValid==other.bodyValid && bodyBounds.Equals(other.bodyBounds) && weaponBounds.Equals(other.weaponBounds) && gunCenter.Equals(other.gunCenter) && gunRadius==other.gunRadius;
     }
     private readonly FitSnapshot[] cachedSlots=new FitSnapshot[LobbyShowcaseRules.PageSize];
     private readonly float[] formationCenters=new float[LobbyShowcaseRules.PageSize];
@@ -122,13 +138,23 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool handedOff;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
-    private Vector2 desiredCenter, frameCenter;
+    private Vector2 desiredCenter, frameCenter,appliedCenter;
+    private float minimumFrameSize;
     private readonly List<Renderer> fitRenderers = new List<Renderer>(48);
     private readonly List<UnityEngine.EventSystems.RaycastResult> pointerHits=new List<UnityEngine.EventSystems.RaycastResult>(16);
     private UnityEngine.EventSystems.PointerEventData pointerEvent;
     private UnityEngine.EventSystems.EventSystem pointerSystem;
     private Material lunarSky;
     private Vector2 localAim;
+    private float nextLocalShot, predictedCrouchUntil;
+    private int predictedActor=-1,predictedStanceRevision;
+    private bool mouseFireCaptured;
+    private int touchFirePointer=int.MinValue,touchFireEvent=int.MinValue,touchAimFinger=int.MinValue;
+    private Vector2 touchAim,touchAimStart;
+    private bool touchAimMoved;
+    private readonly BeamFade[] stageBeams=new BeamFade[12];
+    private readonly float[] stageBeamTimes=new float[12];
+    private int nextStageBeam;
     private RawImage previewOutput;
     private int previewHat=-1, previewFace=-1, previewGun=-1, inspectionPart;
     private float previewYaw;
@@ -312,8 +338,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             wave.transform.localPosition=Vector3.up*.15f;
             SetLaunchEffects(slot,0f,0f);
             slots[i] = slot;
-            int slotIndex = i;
-            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(slotIndex), 18, 44);
+            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots,slot)), 18, 44);
             nameplates[i] = plate;
             plate.gameObject.AddComponent<CanvasGroup>();
             slot.plateAccent = UITheme.NewImage("Callsign status", plate.transform, UITheme.Border, 2);
@@ -352,6 +377,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         launchCaption.raycastTarget=false;
         launchCaption.gameObject.SetActive(false);
         if(!sharedScene) SetAspect(aspect);
+        for(int i=0;i<stageBeams.Length;i++)
+        {
+            var go=new GameObject("Lobby display tracer",typeof(LineRenderer),typeof(BeamFade));
+            go.layer=Layer;go.transform.SetParent(rig,false);
+            stageBeams[i]=go.GetComponent<BeamFade>();stageBeams[i].enabled=false;stageBeams[i].Line.enabled=false;
+        }
         hasStage = true;
     }
 
@@ -415,29 +446,33 @@ public sealed class LobbyShowcase : MonoBehaviour
     // pad spacing. Leave a dedicated lower band for controls and nameplates. Refit only on
     // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
     private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Max(.44f,compositionRight-composition+.025f),.14f,compositionRight-.025f,.94f)
-        : previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.025f,count==1?.20f:.22f,compositionRight-.025f,.95f)
+        : previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.012f,count==1?.14f:.16f,compositionRight-.012f,.96f)
         : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
 
     private void Measure(Slot slot)
     {
-        slot.fitValid = slot.bodyFitValid = slot.spacingValid = false;
+        slot.geometryRevision++;
+        slot.fitValid = slot.bodyFitValid = slot.spacingValid = slot.weaponFitValid = false;
         slot.gunFitRadius=0f;slot.gunFitCenter=Vector3.zero;
+        System.Array.Clear(slot.weaponAimValid,0,slot.weaponAimValid.Length);
         if (slot.avatar == null) return;
-        slot.measuredScale=Mathf.Max(.01f,slot.avatar.localScale.x);
+        slot.measuredScale=Mathf.Max(.01f,slot.targetScale);
         // Temporarily evaluate the standing pose, then restore the live pose before rendering.
         // Bounds are relative to the avatar origin and include the current cosmetic/formation scale.
         Quaternion rotation=slot.avatar.localRotation, bodyRot=slot.body.localRotation;
+        Vector3 originalScale=slot.avatar.localScale;
         Vector3 bodyPos=slot.body.localPosition, bodyScale=slot.body.localScale;
         Vector3 headPos=slot.head.localPosition, headScale=slot.head.localScale;
         Vector3 gunPos=slot.gun!=null?slot.gun.localPosition:Vector3.zero;
         Quaternion gunRot=slot.gun!=null?slot.gun.localRotation:Quaternion.identity;
         try
         {
+            slot.avatar.localScale=Vector3.one*slot.measuredScale;
             slot.avatar.localRotation=avatarAngle;
             slot.body.localPosition=slot.bodyPosition; slot.body.localScale=slot.bodyScale; slot.body.localRotation=slot.bodyRotation;
             slot.head.localPosition=slot.headPosition; slot.head.localScale=slot.headScale;
             if (slot.gun!=null) { slot.gun.localPosition=slot.gunPosition; slot.gun.localRotation=slot.gunRotation; }
-            float gunRadius=0f;
+            Bounds mountBounds=default;bool hasMountBounds=false;
             Vector3 gunPivot=slot.gun!=null?rig.InverseTransformPoint(slot.gun.position)-slot.avatar.localPosition:Vector3.zero;
             fitRenderers.Clear();
             slot.avatar.GetComponentsInChildren<Renderer>(true,fitRenderers);
@@ -472,8 +507,8 @@ public sealed class LobbyShowcase : MonoBehaviour
                     for(int corner=0;corner<8;corner++)
                     {
                         Vector3 local=mesh.center+Vector3.Scale(mesh.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
-                        Vector3 point=matrix.MultiplyPoint3x4(local)-slot.avatar.localPosition;
-                        gunRadius=Mathf.Max(gunRadius,(point-gunPivot).magnitude);
+                        Vector3 localPoint=slot.gun.InverseTransformPoint(r.transform.TransformPoint(local));
+                        if(hasMountBounds) mountBounds.Encapsulate(localPoint);else {mountBounds=new Bounds(localPoint,Vector3.zero);hasMountBounds=true;}
                     }
                     continue;
                 }
@@ -481,20 +516,51 @@ public sealed class LobbyShowcase : MonoBehaviour
                 else { slot.fitBounds = b; slot.fitValid = true; }
             }
             slot.bodyFitValid=slot.fitValid;slot.bodyFitBounds=slot.fitBounds;
-            if (gunRadius>0f)
+            if(slot.gun!=null&&hasMountBounds)
             {
-                Vector3 worldPivot=rig.TransformPoint(slot.avatar.localPosition+gunPivot);
-                float companions=Mathf.Max(slot.hands!=null?slot.hands.DisplayReach(worldPivot):0f,
-                    slot.satellites!=null?slot.satellites.DisplayReach(worldPivot):0f);
-                float radius=Mathf.Max(gunRadius,companions)+.025f*slot.measuredScale;
-                slot.gunFitRadius=radius;slot.gunFitCenter=gunPivot;
-                Bounds weapon=new Bounds(gunPivot,Vector3.one*(2f*radius));
-                if(slot.fitValid) slot.fitBounds.Encapsulate(weapon);
-                else {slot.fitBounds=weapon;slot.fitValid=true;}
+                if(slot.hands!=null&&slot.hands.TryDisplayBounds(slot.gun,out Bounds hands)) mountBounds.Encapsulate(hands);
+                if(slot.satellites!=null&&slot.satellites.TryDisplayBounds(slot.gun,out Bounds satellites)) mountBounds.Encapsulate(satellites);
+                // Fit the limited aim arc instead of a full sphere around a long barrel.
+                Matrix4x4 neutral=rig.worldToLocalMatrix*slot.gun.localToWorldMatrix;
+                Vector3 mountScale=slot.gun.localScale;
+                Quaternion mountRotation=slot.gun.localRotation;
+                Matrix4x4 parentMatrix=rig.worldToLocalMatrix*slot.gun.parent.localToWorldMatrix;
+                float reach=0f;
+                for(int corner=0;corner<8;corner++)
+                {
+                    Vector3 p=mountBounds.center+Vector3.Scale(mountBounds.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
+                    Vector3 neutralPoint=neutral.MultiplyPoint3x4(p)-slot.avatar.localPosition;
+                    reach=Mathf.Max(reach,(neutralPoint-gunPivot).magnitude);
+                    if(corner==0) slot.neutralWeaponBounds=new Bounds(neutralPoint,Vector3.zero);
+                    else slot.neutralWeaponBounds.Encapsulate(neutralPoint);
+                    // Keep separate directional clusters. A single union box invents a
+                    // far corner which no gun orientation can actually occupy.
+                    for(int yaw=-55;yaw<=55;yaw+=10)
+                    for(int pitch=-45;pitch<=35;pitch+=10)
+                    {
+                        Vector3 point=parentMatrix.MultiplyPoint3x4(slot.gun.localPosition+mountRotation*Quaternion.Euler(pitch,yaw,0)*Vector3.Scale(mountScale,p))-slot.avatar.localPosition;
+                        int cluster=Mathf.Clamp((yaw+55)/40,0,2)*3+Mathf.Clamp((pitch+45)/30,0,2);
+                        if(slot.weaponAimValid[cluster]) slot.weaponAimClusters[cluster].Encapsulate(point);
+                        else {slot.weaponAimClusters[cluster]=new Bounds(point,Vector3.zero);slot.weaponAimValid[cluster]=true;}
+                    }
+                }
+                for(int i=0;i<slot.weaponAimClusters.Length;i++)
+                {
+                    if(!slot.weaponAimValid[i]) continue;
+                    Bounds cluster=slot.weaponAimClusters[i];
+                    cluster.Expand(2f*(reach*.18f+.015f));
+                    slot.weaponAimClusters[i]=cluster;
+                    if(slot.weaponFitValid) slot.weaponFitBounds.Encapsulate(cluster);
+                    else {slot.weaponFitBounds=cluster;slot.weaponFitValid=true;}
+                }
+                slot.gunFitRadius=reach;slot.gunFitCenter=gunPivot;
+                if(slot.fitValid) slot.fitBounds.Encapsulate(slot.weaponFitBounds);
+                else {slot.fitBounds=slot.weaponFitBounds;slot.fitValid=true;}
             }
         }
         finally
         {
+            slot.avatar.localScale=originalScale;
             slot.avatar.localRotation=rotation;
             slot.body.localPosition=bodyPos; slot.body.localScale=bodyScale; slot.body.localRotation=bodyRot;
             slot.head.localPosition=headPos; slot.head.localScale=headScale;
@@ -514,7 +580,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*(radius+fullRoll),b.size.y+2*fullRollY,2*(radius+fullRoll)));
         }
         float yaw=Mathf.Clamp(slot.home.x*6f,-22f,22f);
-        float lo=spacing?-26f:Mathf.Min(0,yaw)-4f,hi=spacing?26f:Mathf.Max(0,yaw)+4f;
+        float previousYaw=Mathf.Clamp(slot.displayHome.x*6f,-22f,22f);
+        float lo=spacing?-26f:Mathf.Min(0f,Mathf.Min(yaw,previousYaw))-4f;
+        float hi=spacing?26f:Mathf.Max(0f,Mathf.Max(yaw,previousYaw))+4f;
         float minX=float.PositiveInfinity,maxX=float.NegativeInfinity,minZ=float.PositiveInfinity,maxZ=float.NegativeInfinity;
         for(int i=0;i<4;i++)
         {
@@ -545,14 +613,14 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot=slots[i];
             formationOrder[slot.formation]=slot;
             if(slot.actor<0) slot.home.z=1.10f;
-            var key=new FitSnapshot{actor=slot.actor,valid=slot.fitValid,departing=slot.departingAt>=0f,bodyValid=slot.bodyFitValid,bodyBounds=slot.bodyFitBounds,gunCenter=slot.gunFitCenter,gunRadius=slot.gunFitRadius,home=new Vector3(0,slot.home.y,slot.home.z)};
+            var key=new FitSnapshot{actor=slot.actor,geometryRevision=slot.geometryRevision,valid=slot.fitValid,departing=slot.departingAt>=0f,bodyValid=slot.bodyFitValid,bodyBounds=slot.bodyFitBounds,weaponBounds=slot.weaponFitBounds,gunCenter=slot.gunFitCenter,gunRadius=slot.gunFitRadius,home=new Vector3(0,slot.home.y,slot.home.z)};
             if(!key.Same(formationKeys[slot.formation])) changed=true;
             formationKeys[slot.formation]=key;
             if(slot.actor>=0 && slot.fitValid)
             {
                 if(!slot.spacingValid)
                 {
-                    float left=.92f,right=.92f;
+                    float left=.72f,right=.72f;
                     if(slot.bodyFitValid)
                     {
                         Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,false,true);
@@ -560,9 +628,8 @@ public sealed class LobbyShowcase : MonoBehaviour
                     }
                     if(slot.gunFitRadius>0f)
                     {
-                        Bounds centers=MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),false,true);
-                        left=Mathf.Max(left,slot.gunFitRadius-centers.min.x);
-                        right=Mathf.Max(right,slot.gunFitRadius+centers.max.x);
+                        Bounds weapon=MotionEnvelope(slot,slot.neutralWeaponBounds,false,true);
+                        left=Mathf.Max(left,-weapon.min.x);right=Mathf.Max(right,weapon.max.x);
                     }
                     slot.leftClearance=left;slot.rightClearance=right;slot.spacingValid=true;
                 }
@@ -620,7 +687,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
         }
         if(slot.bodyFitValid) Project(MotionEnvelope(slot,slot.bodyFitBounds,false),0f);
-        if(slot.gunFitRadius>0f) Project(MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),false),slot.gunFitRadius);
+        if(slot.weaponFitValid) Project(MotionEnvelope(slot,slot.neutralWeaponBounds,false),0f);
         left=low;right=high;
     }
 
@@ -644,7 +711,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 Slot slot=formationOrder[i];
                 if(slot.actor>=0&&slot.fitValid&&slot.departingAt<0f)
                     AddAvatarFit(slot,slot.home,up,forward,ref near);
-                AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),slot.actor<0?new Vector3(1.28f,.20f,1.18f):new Vector3(1.83f,.18f,1.65f)),slot.home,up,forward,ref near);
+                if(slot.actor<0||!immersive) AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),slot.actor<0?new Vector3(1.28f,.20f,1.18f):new Vector3(1.83f,.18f,1.65f)),slot.home,up,forward,ref near);
             }
             float distance=Mathf.Max(.85f/fitTangent,Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance));
             if(!view.orthographic) distance=Mathf.Max(distance,view.nearClipPlane-near+.12f);
@@ -697,28 +764,18 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,fullTurn,slot.departingAt>=0f);
             body=new Bounds(body.center*scale,body.size*scale);
-            body.SetMinMax(body.min-new Vector3(.05f,.17f,.05f),body.max+new Vector3(.05f,.50f,.05f));
+            body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
             AddFitBox(body,home,up,forward,ref nearDepth);
         }
-        if(slot.gunFitRadius>0f)
+        if(slot.weaponFitValid)
         {
-            Bounds centers=MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),fullTurn,slot.departingAt>=0f);
-            centers=new Bounds(centers.center*scale,centers.size*scale);
-            centers.SetMinMax(centers.min-new Vector3(.05f,.43f,.05f),centers.max+new Vector3(.05f,.50f,.05f));
-            float radius=slot.gunFitRadius*scale;
-            for(int i=0;i<8;i++)
+            for(int i=0;i<slot.weaponAimClusters.Length;i++)
             {
-                Vector3 p=home+centers.center+Vector3.Scale(centers.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
-                float depth=Vector3.Dot(p,forward);
-                nearDepth=Mathf.Min(nearDepth,depth-radius);
-                float z=view.orthographic?0f:depth;
-                if(view.orthographic)
-                {
-                    fitX.Add(p.x-radius,z);fitX.Add(p.x+radius,z);
-                    float y=Vector3.Dot(p,up);
-                    fitY.Add(y-radius,z);fitY.Add(y+radius,z);
-                }
-                else {fitX.AddSphere(p.x,z,radius);fitY.AddSphere(Vector3.Dot(p,up),z,radius);}
+                if(!slot.weaponAimValid[i]) continue;
+                Bounds weapon=MotionEnvelope(slot,slot.weaponAimClusters[i],fullTurn,slot.departingAt>=0f);
+                weapon=new Bounds(weapon.center*scale,weapon.size*scale);
+                weapon.SetMinMax(weapon.min-new Vector3(.015f,.18f,.015f),weapon.max+new Vector3(.015f,.07f,.015f));
+                AddFitBox(weapon,home,up,forward,ref nearDepth);
             }
         }
     }
@@ -735,8 +792,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             FitSnapshot next=default;
             if(slot!=null && slot.pad.gameObject.activeSelf && (!previewing||slot.local))
             {
-                next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.bounds=slot.fitBounds;next.home=slot.home;
-                next.bodyValid=slot.bodyFitValid;next.bodyBounds=slot.bodyFitBounds;next.gunCenter=slot.gunFitCenter;next.gunRadius=slot.gunFitRadius;
+                next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.geometryRevision=slot.geometryRevision;next.bounds=slot.fitBounds;next.home=slot.home;
+                next.bodyValid=slot.bodyFitValid;next.bodyBounds=slot.bodyFitBounds;next.weaponBounds=slot.weaponFitBounds;next.gunCenter=slot.gunFitCenter;next.gunRadius=slot.gunFitRadius;
                 next.from=!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f?slot.displayHome:slot.home;
                 next.arriving=!reduced&&slot.actor>=0&&!slot.borrowed&&Time.unscaledTime-slot.arrived<ArrivalDuration;
                 next.departing=!reduced&&slot.departingAt>=0f;next.pending=slot.pendingArrival;
@@ -771,20 +828,20 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             Vector3 home=currentOnly?slot.displayHome:slot.home;
             if(empty) AddFitBox(emptyBounds,home,up,forward,ref nearDepth);
-            else AddAvatarFit(slot,home,up,forward,ref nearDepth);
-            if(!empty&&!previewing) AddFitBox(padBounds,home,up,forward,ref nearDepth);
-            if(!currentOnly&&!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f)
+            else AddAvatarFit(slot,home,up,forward,ref nearDepth,currentOnly?Mathf.Max(.001f,slot.avatar.localScale.x/slot.measuredScale):1f);
+            if(!empty&&!previewing&&!immersive) AddFitBox(padBounds,home,up,forward,ref nearDepth);
+            if(!currentOnly&&!reduced&&((slot.displayHome-slot.home).sqrMagnitude>.0004f||(!empty&&Mathf.Abs(slot.visualScale-slot.targetScale)>.002f)))
             {
                 formationTransition=true;
                 if(empty) AddFitBox(emptyBounds,slot.displayHome,up,forward,ref nearDepth);
-                else AddAvatarFit(slot,slot.displayHome,up,forward,ref nearDepth);
-                if(!empty&&!previewing) AddFitBox(padBounds,slot.displayHome,up,forward,ref nearDepth);
+                else AddAvatarFit(slot,slot.displayHome,up,forward,ref nearDepth,Mathf.Max(1f,slot.avatar.localScale.x/slot.measuredScale));
+                if(!empty&&!previewing&&!immersive) AddFitBox(padBounds,slot.displayHome,up,forward,ref nearDepth);
             }
             if(!empty&&!reduced&&!slot.borrowed&&(slot.pendingArrival||Time.unscaledTime-slot.arrived<ArrivalDuration))
             {
                 if(!currentOnly) formationTransition=true;
-                AddAvatarFit(slot,home+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
-                if(!currentOnly) AddAvatarFit(slot,slot.displayHome+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
+                AddAvatarFit(slot,home+new Vector3(0,.16f,.10f),up,forward,ref nearDepth);
+                if(!currentOnly) AddAvatarFit(slot,slot.displayHome+new Vector3(0,.16f,.10f),up,forward,ref nearDepth);
             }
         }
         if(float.IsInfinity(nearDepth))
@@ -797,7 +854,18 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.pendingArrival=pending;
         foreach(Renderer renderer in slot.pad.GetComponentsInChildren<Renderer>(true)) renderer.forceRenderingOff=pending;
         if(slot.avatar!=null && (pending||reveal)) slot.avatar.gameObject.SetActive(!pending);
-        if(!pending&&reveal) slot.arrived=Time.unscaledTime;
+        if(!pending&&reveal)
+        {
+            slot.arrived=Time.unscaledTime;
+            if(slot.avatar!=null&&!slot.borrowed)
+            {
+                slot.displayHome=slot.home;
+                slot.pad.localPosition=new Vector3(slot.home.x,0f,slot.home.z);
+                bool motion=!GameSettings.ReducedMotion;
+                slot.avatar.localPosition=slot.home+(motion?new Vector3(0,.16f,.10f):Vector3.zero);
+                slot.avatar.localScale=Vector3.one*slot.visualScale*(motion?.68f:1f);
+            }
+        }
         visualDirty=true;
     }
 
@@ -835,7 +903,20 @@ public sealed class LobbyShowcase : MonoBehaviour
         float distance=Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance);
         if(!view.orthographic) distance=Mathf.Max(distance,view.nearClipPlane-nearDepth+.12f);
         // A small breathing margin; the frustum fit already includes the safe viewport.
-        distance=Mathf.Max(.85f/fitTangent,distance)*1.035f;
+        minimumFrameSize=Mathf.Max(.65f/fitTangent,distance)*fitTangent;
+        distance=Mathf.Max(.65f/fitTangent,distance)*1.025f;
+        if(immersive&&!previewing)
+        {
+            Slot hero=LocalSlot();
+            if(hero==null) foreach(Slot slot in slots) if(slot.actor>=0&&slot.fitValid&&!slot.pendingArrival){hero=slot;break;}
+            if(hero!=null&&hero.bodyFitValid)
+            {
+                Bounds b=hero.bodyFitBounds;
+                float projectedHeight=2f*(Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*b.extents.z);
+                float preferred=LobbyPresentationRules.PreferredHeroDistance(projectedHeight,view.orthographic?0f:Vector3.Dot(hero.home+b.center,forward),fitTangent,region.height,count);
+                distance=Mathf.Max(distance,preferred);
+            }
+        }
         desiredSize=distance*fitTangent;
         desiredCenter=new Vector2(fitX.Center(distance),fitY.Center(distance));
         if(previewing&&inspectionPart>0)
@@ -847,45 +928,67 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool pending=false;
         foreach(Slot slot in slots) if(slot!=null&&slot.pendingArrival) {pending=true;break;}
         if(!framed){frameSize=desiredSize;frameCenter=desiredCenter;framed=true;}
-        if(pending&&!reduced&&!previewing&&deploymentAt<0f&&!LobbyPresentationRules.ArrivalCameraReady(frameSize,desiredSize,0f,false))
+        if(pending&&!reduced&&!previewing&&deploymentAt<0f)
         {
-            // Keep existing avatars in place until the camera can fit the entire new formation.
-            var targetX=fitX;var targetY=fitY;
-            fitX=new LobbyPresentationRules.PerspectiveAxis(region.xMin,region.xMax,fitTangent*view.aspect);
-            fitY=new LobbyPresentationRules.PerspectiveAxis(region.yMin,region.yMax,fitTangent);
-            float currentNear=float.PositiveInfinity;
-            AddFormationFit(true,up,forward,ref currentNear);
-            float safe=Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance);
-            if(!view.orthographic) safe=Mathf.Max(safe,view.nearClipPlane-currentNear+.12f);
-            frameSize=Mathf.Max(frameSize,safe*fitTangent);
-            leadX=fitX;leadY=fitY;fitX=targetX;fitY=targetY;
-            if(!cameraLeading) cameraLeadAt=Time.unscaledTime;
+            // Rebase only when the destination materially changes. A single eased
+            // timeline drives the current camera, existing avatars, and arrival reveal.
+            if(!cameraLeading||Mathf.Abs(leadTargetSize-desiredSize)>.035f||(leadTargetCenter-desiredCenter).sqrMagnitude>.0025f)
+            {
+                leadStartSize=frameSize;leadStartCenter=appliedCenter;
+                leadTargetSize=desiredSize;leadTargetCenter=desiredCenter;
+                cameraLeadAt=Time.unscaledTime;
+                foreach(Slot slot in slots)
+                {
+                    slot.leadFromHome=slot.displayHome;
+                    slot.leadFromScale=slot.visualScale;
+                }
+            }
             cameraLeading=true;
         }
         else
         {
             if(pending||cameraLeading) FinishCameraLead();
-            if(!previewing||inspectionPart==0) frameSize=Mathf.Max(frameSize,desiredSize);
+            if(reduced||!framed||previewing&&inspectionPart==0) frameSize=Mathf.Max(frameSize,desiredSize);
         }
         ApplyFrame();
     }
 
     private void ApplyFrame()
     {
-        if(view.orthographic) view.orthographicSize=frameSize;
         Vector3 up=cameraAngle*Vector3.up,forward=cameraAngle*Vector3.forward;
+        // During joins, departures and jumps, protect the current displayed pose,
+        // rather than snapping to the worst future pose. No renderer remeasurement.
+        var horizontal=fitX;var vertical=fitY;
+        if(!previewing&&deploymentAt<0f&&(cameraLeading||formationTransition||HasActiveJump()))
+        {
+            Rect region=DisplayRegion;
+            // The top of the stage is available for a brief interactive jump.
+            if(HasActiveJump()) region.yMax=.985f;
+            var targetX=fitX;var targetY=fitY;
+            fitX=new LobbyPresentationRules.PerspectiveAxis(region.xMin,region.xMax,fitTangent*view.aspect);
+            fitY=new LobbyPresentationRules.PerspectiveAxis(region.yMin,region.yMax,fitTangent);
+            float near=float.PositiveInfinity;
+            AddCurrentMotionFit(up,forward,ref near);
+            horizontal=fitX;vertical=fitY;fitX=targetX;fitY=targetY;
+            float safe=Mathf.Max(horizontal.MinimumDistance,vertical.MinimumDistance);
+            if(!view.orthographic&&!float.IsInfinity(near)) safe=Mathf.Max(safe,view.nearClipPlane-near+.08f);
+            frameSize=Mathf.Max(frameSize,safe*fitTangent);
+        }
+        else if(!previewing||inspectionPart==0)
+            frameSize=Mathf.Max(frameSize,minimumFrameSize);
+        if(view.orthographic) view.orthographicSize=frameSize;
         float fitDistance=frameSize/fitTangent;
         float distance=view.orthographic?10f:fitDistance;
         float x=frameCenter.x,y=frameCenter.y;
-        if(!GameSettings.ReducedMotion&&!previewing&&launchCount<0) x+=lastDrift;
+        if(!GameSettings.ReducedMotion&&!previewing&&!cameraLeading&&launchCount<0) x+=lastDrift;
         if(!previewing||inspectionPart==0)
         {
             // Easing the center cannot clip a corner during a roster/layout transition.
-            var horizontal=cameraLeading?leadX:fitX;var vertical=cameraLeading?leadY:fitY;
             x=horizontal.ClampCenter(x,fitDistance);y=vertical.ClampCenter(y,fitDistance);
         }
+        appliedCenter=new Vector2(x,y);
         Vector3 position=rig.TransformPoint(Vector3.right*x+up*y-forward*distance);
-        Quaternion rotation = rig.rotation*cameraAngle;
+         Quaternion rotation = rig.rotation*cameraAngle;
         if(count>1) handoffAt=-1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {
@@ -897,6 +1000,57 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         else if (GameSettings.ReducedMotion) handoffAt = -1f;
         view.transform.SetPositionAndRotation(position,rotation);
+    }
+
+    private bool HasActiveJump()
+    {
+        float now=Time.unscaledTime;
+        foreach(Slot slot in slots)
+            if(slot!=null&&slot.actor>=0&&!slot.pendingArrival&&slot.avatar!=null&&slot.avatar.gameObject.activeInHierarchy&&now-slot.jumpAt<JumpDuration)
+                return true;
+        return false;
+    }
+
+    private void AddCurrentMotionFit(Vector3 up,Vector3 forward,ref float near)
+    {
+        foreach(Slot slot in slots)
+        {
+            if(slot==null||!slot.pad.gameObject.activeSelf||slot.pendingArrival) continue;
+            if(slot.actor<0)
+            {
+                AddFitBox(new Bounds(new Vector3(0,-RootHeight+.1f,0),new Vector3(1.28f,.20f,1.18f)),slot.displayHome,up,forward,ref near);
+                continue;
+            }
+            if(!slot.fitValid||slot.avatar==null||!slot.avatar.gameObject.activeInHierarchy) continue;
+            float scale=slot.avatar.localScale.x/Mathf.Max(.01f,slot.measuredScale);
+            Quaternion turn=slot.avatar.localRotation*Quaternion.Inverse(avatarAngle);
+            Vector3 origin=slot.avatar.localPosition;
+            if(slot.bodyFitValid)
+            {
+                Bounds body=slot.bodyFitBounds;body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
+                AddLiveBox(body,origin,turn,scale,up,forward,ref near);
+            }
+            for(int i=0;i<slot.weaponAimClusters.Length;i++)
+                if(slot.weaponAimValid[i])
+                {
+                    Bounds b=slot.weaponAimClusters[i];
+                    b.SetMinMax(b.min-new Vector3(.015f,.28f,.015f),b.max+new Vector3(.015f,.035f,.015f));
+                    AddLiveBox(b,origin,turn,scale,up,forward,ref near);
+                }
+            if(!immersive) AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),new Vector3(1.83f,.18f,1.65f)),slot.displayHome,up,forward,ref near);
+        }
+    }
+
+    private void AddLiveBox(Bounds b,Vector3 origin,Quaternion turn,float scale,Vector3 up,Vector3 forward,ref float near)
+    {
+        for(int i=0;i<8;i++)
+        {
+            Vector3 p=origin+turn*(scale*(b.center+Vector3.Scale(b.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1))));
+            float depth=Vector3.Dot(p,forward);
+            near=Mathf.Min(near,depth);
+            float z=view.orthographic?0f:depth;
+            fitX.Add(p.x,z);fitY.Add(Vector3.Dot(p,up),z);
+        }
     }
 
     private void PositionCallsigns()
@@ -925,7 +1079,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             float normalizedWidth=LobbyPresentationRules.NameplateWidth(region.width,count,width/pixels,.008f);
             width=normalizedWidth*pixels;
             float x=LobbyPresentationRules.NameplateCenter(region.xMin,region.width,count,rank,normalizedWidth,viewport.x);
-            float y=Mathf.Clamp(viewport.y-.03f,immersive?.20f:.06f,immersive?.68f:.22f);
+            float y=Mathf.Clamp(viewport.y-.03f,immersive?.125f:.06f,immersive?.68f:.22f);
             rect.anchorMin=rect.anchorMax=new Vector2(x,y);
             rect.pivot=new Vector2(.5f,.5f);
             rect.anchoredPosition=Vector2.zero;
@@ -941,6 +1095,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Inspect(int index)
     {
+        if(index<0||index>=slots.Length) return;
         if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0 || stageReleased) return;
         int actor=slots[index].actor;
         if (actor < 0 && NetworkSession.RoomCode != null) { RoomInviteDialog.Open(NetworkSession.RoomCode); return; }
@@ -960,14 +1115,45 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
+    private void RemapVisibleActors(LobbyRoom.Roster state,int first,int visible)
+    {
+        // Keep a surviving actor's existing model, pad, callsign and transform when
+        // earlier members leave. Reordering roster indices must not respawn the squad.
+        System.Array.Clear(remapUsed,0,remapUsed.Length);
+        System.Array.Clear(remappedSlots,0,remappedSlots.Length);
+        void Assign(int destination,int source)
+        {
+            remapUsed[source]=true;
+            remappedSlots[destination]=slots[source];
+            remappedPlates[destination]=nameplates[source];
+            remappedCallsigns[destination]=callsigns[source];
+        }
+        for(int i=0;i<visible&&first+i<state.members.Length;i++)
+        {
+            int actor=state.members[first+i].actor;
+            for(int j=0;j<slots.Length;j++)
+                if(!remapUsed[j]&&slots[j].actor==actor){Assign(i,j);break;}
+        }
+        for(int i=0;i<slots.Length;i++)
+        {
+            if(remappedSlots[i]!=null) continue;
+            for(int j=0;j<slots.Length;j++) if(!remapUsed[j]){Assign(i,j);break;}
+        }
+        System.Array.Copy(remappedSlots,slots,slots.Length);
+        System.Array.Copy(remappedPlates,nameplates,slots.Length);
+        System.Array.Copy(remappedCallsigns,callsigns,slots.Length);
+    }
+
     public void Refresh(LobbyRoom.Roster state, int first, int capacity)
     {
         if (!hasStage || state == null) return;
         bool samePage = previousFirst == first;
+        if(!samePage){if(cameraLeading) FinishCameraLead();ResetPoseInput();ClearDisplayTracers();}
         previousFirst = first;
         int occupied = Mathf.Max(0, state.members.Length - first);
         int newCount = LobbyPresentationRules.HangarPads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied, immersive);
         count = newCount; // Fit after all visible slots have been updated.
+        if(samePage) RemapVisibleActors(state,first,count);
         int localSlot = -1;
         if (immersive)
             for (int i=0;i<count && first+i<state.members.Length;i++)
@@ -1071,21 +1257,10 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (member.ready) slot.shell.Celebrate(.9f);
                 slot.ready = member.ready;
             }
-            slot.crouched = member.crouched;
-            if (member.poseRevision != slot.poseRevision)
-            {
-                slot.poseRevision = member.poseRevision;
-                if (member.poseAction == LobbyShowcaseRules.Jump) slot.jumpAt = Time.unscaledTime;
-                if (member.poseAction == LobbyShowcaseRules.Cheer) { slot.cheerAt = Time.unscaledTime; slot.shell.Celebrate(1.2f); }
-                if (member.poseAction == LobbyShowcaseRules.Fire)
-                {
-                    slot.shotAt = Time.unscaledTime;
-                    slot.satellites?.FireDisplayShot();
-                    slot.shell.Celebrate(.35f);
-                }
-            }
+            ApplyMemberPose(slot,member);
             float scale = immersive ? LobbyShowcaseRules.FormationScale(local,count) : 1f;
-            if (Mathf.Abs(slot.avatar.localScale.x-scale)>.001f) { slot.avatar.localScale=Vector3.one*scale; remeasure=true; }
+            if(newArrival) {slot.visualScale=scale;slot.avatar.localScale=Vector3.one*scale;}
+            if (Mathf.Abs(slot.targetScale-scale)>.001f) {slot.targetScale=scale;remeasure=true;}
             slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
             if (remeasure || !slot.fitValid) Measure(slot);
             if(newArrival&&samePage&&framed&&!local&&!previewing&&!GameSettings.ReducedMotion&&state.countdown<0&&!state.deploying)
@@ -1127,6 +1302,47 @@ public sealed class LobbyShowcase : MonoBehaviour
             deploymentAt=deploymentAt<0?start:Mathf.Min(deploymentAt,start);
         }
 
+    }
+
+    private static void SeedPose(Slot slot,LobbyRoom.Member member)
+    {
+        slot.poseRevision=member.poseRevision;
+        slot.jumpRevision=member.jumpRevision;slot.fireRevision=member.fireRevision;
+        slot.cheerRevision=member.cheerRevision;slot.stanceRevision=member.stanceRevision;
+    }
+
+    private void ApplyMemberPose(Slot slot,LobbyRoom.Member member)
+    {
+        int changes=LobbyShowcaseRules.PoseChanges(slot.jumpRevision,slot.fireRevision,slot.cheerRevision,
+            member.jumpRevision,member.fireRevision,member.cheerRevision);
+        bool pending=slot.local&&predictedActor==slot.actor&&Time.unscaledTime<predictedCrouchUntil&&
+            member.stanceRevision<predictedStanceRevision;
+        if(!pending)
+        {
+            if(slot.crouched!=member.crouched)
+            {
+                visualDirty=true;
+                if(slot.local) GetComponent<LobbyRoomUI>()?.SetCrouchLabel(member.crouched);
+            }
+            slot.crouched=member.crouched;
+            if(slot.local) predictedCrouchUntil=0f;
+        }
+        SeedPose(slot,member);
+        if(slot.local||slot.pendingArrival||slot.departingAt>=0f||slot.avatar==null||!slot.avatar.gameObject.activeInHierarchy) return;
+        if((changes&1)!=0) PlayPose(slot,LobbyShowcaseRules.Jump);
+        if((changes&2)!=0) PlayPose(slot,LobbyShowcaseRules.Fire);
+        if((changes&4)!=0) PlayPose(slot,LobbyShowcaseRules.Cheer);
+    }
+
+    public void RefreshPose(LobbyRoom.Roster state)
+    {
+        RefreshAim(state);
+        foreach(Slot slot in slots)
+        {
+            if(slot==null||slot.actor<0) continue;
+            foreach(var member in state.members)
+                if(member.actor==slot.actor) {ApplyMemberPose(slot,member);break;}
+        }
     }
 
     public void RefreshAim(LobbyRoom.Roster state)
@@ -1191,7 +1407,8 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (slot.satellites != null) { slot.satellites.ResetDisplayShot(); slot.satellites.demoShots = slot.previousDemoShots; }
                 if (MenuScenery.PreviewLobbyWeapon(this, index, out DroneHands hands, out GunSatellites satellites))
                 {
-                    slot.hands=hands; slot.satellites=satellites; slot.shownForm=form;
+                    slot.hands=hands; slot.satellites=satellites; slot.shownForm=satellites!=null?satellites.DisplayForm:form;
+                    slot.recoil=0f;slot.tracePending=false;nextLocalShot=0f;
                     if (satellites != null) { slot.previousDemoShots=satellites.demoShots; satellites.demoShots=false; satellites.SetColor(slot.color); }
                     hands?.SetColor(slot.color);
                     SetLayer(slot.avatar); Measure(slot);
@@ -1247,7 +1464,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!previewing) return;
         foreach (Slot slot in slots) if (slot.local && slot.satellites != null)
-        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime; }
+        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime;slot.recoil=LobbyShowcaseRules.RecoilDegrees; }
         visualDirty=true;
     }
 
@@ -1271,7 +1488,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     internal void TurnCosmetic(float degrees)
     {
-        if (!previewing || Mathf.Abs(degrees)<.01f) return;
+        if (!previewing || Mathf.Abs(degrees)<.001f) return;
         previewYaw = Mathf.Repeat(previewYaw + degrees, 360f);
         visualDirty=true;
     }
@@ -1301,7 +1518,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         foreach (Slot slot in slots) if (slot.local)
         {
             slot.satellites?.ResetDisplayShot();
-            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;
+            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;slot.recoil=0f;slot.tracePending=false;
             if (slot.flash!=null) slot.flash.enabled=false;
         }
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
@@ -1336,8 +1553,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouched = member.crouched;
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1;
-        slot.poseRevision = member.poseRevision;
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        SeedPose(slot,member);
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
         slot.avatar.localRotation = avatarAngle;
@@ -1379,8 +1596,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouched = member.crouched;
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
-        slot.poseRevision = member.poseRevision; // don't replay old actions when changing pages
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        SeedPose(slot,member); // don't replay old actions when changing pages
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);
         slot.avatar.localPosition = slot.home;
@@ -1403,6 +1620,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot.hands!=null)slot.hands.SetColor(color);
             if(slot.satellites!=null)slot.satellites.SetColor(color);
             slot.flash=null;
+            slot.shownForm=slot.satellites!=null?slot.satellites.DisplayForm:displayForm;
             SetLayer(slot.avatar);
             return;
         }
@@ -1490,6 +1708,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         SetLaunchEffects(slot,0f,0f);
         slot.shell?.SetThrust(0f,0f,reset:true);
+        if(slot.local) {ResetPoseInput();ClearDisplayTracers();predictedCrouchUntil=0f;nextLocalShot=0f;}
+        slot.tracePending=false;
         if(slot.borrowed) ReturnBorrowedAvatar(slot);
         // At most four constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
@@ -1510,28 +1730,215 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
         room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !LobbyRoomUI.Typing && !GameInput.Blocked;
 
+    internal bool LocalCrouched=>LocalSlot()?.crouched??false;
+
+    private Slot LocalSlot()
+    {
+        foreach(Slot slot in slots) if(slot!=null&&slot.local&&slot.actor>=0&&slot.avatar!=null&&!slot.pendingArrival) return slot;
+        return null;
+    }
+
+    private float JumpTravel(Slot slot)
+    {
+        if(view==null||!slot.fitValid) return 1f;
+        if(!GameSettings.ReducedMotion) return 1f; // live pose projection keeps jumps safely in frame
+        // Fit the actual remaining headroom instead of reserving a full jump for every drone.
+        Vector3 vertical=view.transform.InverseTransformDirection(rig.up);
+        float topSlope=view.orthographic?0f:.98f*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
+        float room=float.PositiveInfinity;
+        Bounds b=MotionEnvelope(slot,slot.fitBounds,false);
+        for(int i=0;i<8;i++)
+        {
+            Vector3 p=slot.displayHome+b.center+Vector3.Scale(b.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+            Vector3 v=view.transform.InverseTransformPoint(rig.TransformPoint(p));
+            float ceiling=view.orthographic?view.orthographicSize*.98f:v.z*topSlope;
+            float perUnit=vertical.y-vertical.z*topSlope;
+            if(perUnit>.001f) room=Mathf.Min(room,(ceiling-v.y-.03f)/perUnit);
+        }
+        return LobbyShowcaseRules.JumpTravel(room);
+    }
+
+    private void PlayPose(Slot slot,int action)
+    {
+        if(slot==null||slot.avatar==null) return;
+        float now=Time.unscaledTime;
+        if(action==LobbyShowcaseRules.Jump)
+        {
+            slot.jumpTravel=JumpTravel(slot);
+            slot.jumpAt=now;
+        }
+        else if(action==LobbyShowcaseRules.Cheer)
+        {slot.cheerAt=now;slot.shell?.Celebrate(1.2f);}
+        else if(action==LobbyShowcaseRules.Fire)
+        {
+            slot.shotAt=now;slot.recoil=LobbyShowcaseRules.RecoilDegrees;
+            slot.satellites?.FireDisplayShot();slot.shell?.Celebrate(.35f);
+            if(slot.local)
+            {
+                slot.tracePending=true;
+                if(slot.sounds==null) slot.sounds=slot.avatar.GetComponent<PlayerSounds>()??slot.avatar.gameObject.AddComponent<PlayerSounds>();
+                Gun gun=HeldForm(slot);
+                if(gun!=null) slot.sounds.PlayShot(gun);
+            }
+        }
+        visualDirty=true;
+    }
+
+    private Gun HeldForm(Slot slot)
+        => (slot.satellites!=null?slot.satellites.DisplayForm:null)??slot.shownForm??displayForm;
+
+    private void FireDisplayTracers(Slot slot)
+    {
+        Gun form=HeldForm(slot);
+        LineRenderer muzzle=slot.satellites!=null?slot.satellites.DisplayMuzzle:null;
+        if(form==null||muzzle==null||slot.gun==null) return;
+        Vector3 start=muzzle.transform.position;
+        int pellets=Mathf.Clamp(form.pellets,1,stageBeams.Length);
+        for(int i=0;i<pellets;i++)
+        {
+            int index=nextStageBeam++%stageBeams.Length;
+            BeamFade beam=stageBeams[index];
+            if(beam==null) continue;
+            float angle=i*2.39996f,spread=pellets>1?.055f*Mathf.Sqrt(i/(float)pellets):0f;
+            Vector3 direction=(slot.gun.forward+slot.gun.right*(Mathf.Cos(angle)*spread)+slot.gun.up*(Mathf.Sin(angle)*spread)).normalized;
+            Weapon.StartTracer(beam,muzzle,form,start+direction*5f,Weapon.TracerColor(slot.color),start);
+            beam.enabled=false;stageBeamTimes[index]=Time.unscaledTime;
+        }
+    }
+
+    private void ClearDisplayTracers()
+    {
+        foreach(BeamFade beam in stageBeams) if(beam!=null) beam.Line.enabled=false;
+    }
+
+    internal void RequestLocalPose(int action)
+    {
+        if(!CanInteract) return;
+        Slot slot=LocalSlot();
+        if(slot==null) return;
+        float now=Time.unscaledTime;
+        bool inAir=now-slot.jumpAt<JumpDuration;
+        if((action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch)&&inAir) return;
+        if(action==LobbyShowcaseRules.Fire)
+        {
+            if(now<nextLocalShot) return;
+            Gun gun=HeldForm(slot);
+            if(gun==null) return;
+            nextLocalShot=now+LobbyShowcaseRules.ShotInterval(gun.fireRate);
+            PlayPose(slot,action);
+            room.RequestPose(action);
+            return;
+        }
+        bool stance=action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch;
+        bool nextStance=LobbyShowcaseRules.NextCrouch(slot.crouched,action);
+        int expected=predictedActor==slot.actor&&now<predictedCrouchUntil
+            ?Mathf.Max(predictedStanceRevision,slot.stanceRevision)+1:slot.stanceRevision+1;
+        if(!room.RequestPose(action)) return;
+        if(stance)
+        {
+            predictedActor=slot.actor;predictedStanceRevision=expected;
+            predictedCrouchUntil=now+.9f;slot.crouched=nextStance;
+            GetComponent<LobbyRoomUI>()?.SetCrouchLabel(nextStance);
+        }
+        PlayPose(slot,action);
+    }
+
     private void Update()
     {
-        if (!hasStage) return;
-        if (TryInspectPointer()) { localAim=Vector2.zero; if (room!=null) room.RequestAim(0,0); return; }
+        if(!hasStage) return;
+        if(!CanInteract) ResetPoseInput();
+        if(TryInspectPointer()) {mouseFireCaptured=false;touchAimFinger=int.MinValue;localAim=Vector2.zero;if(room!=null)room.RequestAim(0,0);return;}
+        if(CanInteract) UpdateTouchAim();
         Vector2 nextAim=CanInteract?ReadAim():Vector2.zero;
         if(nextAim!=localAim) visualDirty=true;
         localAim=nextAim;
-        if (room != null && room.Active) room.RequestAim(localAim.x,localAim.y);
-        if (!CanInteract) return;
-        // Gamepad south/east belong to menu navigation here; explicit buttons handle those devices.
-        // Keyboard bindings work without stealing controller UI selection; pointer firing only on stage.
-        if (!MenuNavigation.UsingGamepad && !TouchControls.UsingTouch)
+        if(room!=null&&room.Active) room.RequestAim(localAim.x,localAim.y);
+        if(!CanInteract) return;
+        Slot slot=LocalSlot();
+        if(slot!=null&&predictedActor==slot.actor&&predictedCrouchUntil>0f&&Time.unscaledTime>=predictedCrouchUntil)
         {
-            var mouse=Mouse.current;
-            var events=UnityEngine.EventSystems.EventSystem.current;
-            bool onStage=mouse!=null && RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue()) &&
-                (events==null || (!events.IsPointerOverGameObject() && (!GameInput.Pressed(GameInput.Fire) || !PointerHitsUi(mouse.position.ReadValue()))));
-            if (onStage && GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
-            if (onStage && GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
-            if (onStage && GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
+            predictedCrouchUntil=0f;
+            foreach(var member in room.State.members) if(member.actor==slot.actor)
+            {slot.crouched=member.crouched;GetComponent<LobbyRoomUI>()?.SetCrouchLabel(slot.crouched);visualDirty=true;break;}
         }
-        // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
+        // Keyboard actions are independent of pointer position; fire must originate on the stage.
+        if(TouchControls.UsingTouch)
+        {
+            mouseFireCaptured=false;
+            // An up/cancel can be lost if the UI closes; verify a live touch remains.
+            if(touchFirePointer!=int.MinValue)
+            {
+                bool held=false;
+                if(Touchscreen.current!=null) foreach(var finger in Touchscreen.current.touches)
+                    if(finger.press.isPressed&&finger.touchId.ReadValue()==touchFirePointer){held=true;break;}
+                if(held) RequestLocalPose(LobbyShowcaseRules.Fire);else touchFirePointer=touchFireEvent=int.MinValue;
+            }
+        }
+        else
+        {
+            if(GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
+            if(GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
+            var mouse=Mouse.current;
+            if(MenuNavigation.UsingGamepad)
+            {
+                mouseFireCaptured=false;
+                if(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire)) RequestLocalPose(LobbyShowcaseRules.Fire);
+            }
+            else
+            {
+                if(GameInput.Pressed(GameInput.Fire))
+                    mouseFireCaptured=mouse!=null&&RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue());
+                if(!GameInput.Held(GameInput.Fire)&&!GameInput.Pressed(GameInput.Fire)) mouseFireCaptured=false;
+                if(mouseFireCaptured&&mouse!=null&&!PointerHitsUi(mouse.position.ReadValue()))
+                    RequestLocalPose(LobbyShowcaseRules.Fire);
+            }
+        }
+    }
+
+    internal void SetTouchFire(int pointer,Vector2 screenPoint,bool held)
+    {
+        if(!held) {if(touchFireEvent==pointer){touchFireEvent=touchFirePointer=int.MinValue;}return;}
+        if(!CanInteract||touchFirePointer!=int.MinValue) return;
+        touchFireEvent=pointer;
+        // EventSystem pointer ids are not guaranteed to equal InputSystem touch ids.
+        if(Touchscreen.current!=null)
+        {
+            float best=float.PositiveInfinity;
+            foreach(var finger in Touchscreen.current.touches)
+            {
+                if(!finger.press.isPressed) continue;
+                float distance=(finger.position.ReadValue()-screenPoint).sqrMagnitude;
+                if(distance<best){best=distance;touchFirePointer=finger.touchId.ReadValue();}
+            }
+        }
+        RequestLocalPose(LobbyShowcaseRules.Fire);
+    }
+
+    private void ResetPoseInput()
+    {
+        mouseFireCaptured=false;touchFirePointer=touchFireEvent=touchAimFinger=int.MinValue;touchAim=Vector2.zero;touchAimMoved=false;
+    }
+
+    private void UpdateTouchAim()
+    {
+        if(!TouchControls.UsingTouch||Touchscreen.current==null){touchAimFinger=int.MinValue;touchAim=Vector2.zero;return;}
+        bool found=false;
+        foreach(var finger in Touchscreen.current.touches)
+        {
+            if(!finger.press.isPressed) continue;
+            Vector2 point=finger.position.ReadValue();
+            if(touchAimFinger==int.MinValue&&finger.press.wasPressedThisFrame&&
+                RectTransformUtility.RectangleContainsScreenPoint(aimRect,point)&&!PointerHitsUi(point))
+                {touchAimFinger=finger.touchId.ReadValue();touchAimStart=point;touchAimMoved=false;}
+            if(finger.touchId.ReadValue()!=touchAimFinger) continue;
+            if((point-touchAimStart).sqrMagnitude>64f) touchAimMoved=true;
+            Vector2 delta=finger.delta.ReadValue();
+            float units=180f/Mathf.Max(240f,Screen.height);
+            touchAim.x=Mathf.Clamp(touchAim.x-delta.x*units/55f,-1f,1f);
+            touchAim.y=Mathf.Clamp(touchAim.y+delta.y*units/35f,-1f,1f);
+            found=true;break;
+        }
+        if(!found) touchAimFinger=int.MinValue;
     }
 
     // Raycast at the actual mouse/touch position. InputSystem's cached generic pointer can
@@ -1553,8 +1960,15 @@ public sealed class LobbyShowcase : MonoBehaviour
             !StageVisible || MenuNavigation.UsingGamepad) return false;
         Vector2 position;
         var touch=Touchscreen.current;
-        if (TouchControls.UsingTouch && touch!=null && touch.primaryTouch.press.wasPressedThisFrame)
-            position=touch.primaryTouch.position.ReadValue();
+        if(TouchControls.UsingTouch&&touch!=null)
+        {
+            if(touchAimFinger==int.MinValue||touchAimMoved) return false;
+            bool released=false;position=Vector2.zero;
+            foreach(var finger in touch.touches)
+                if(finger.touchId.ReadValue()==touchAimFinger&&finger.press.wasReleasedThisFrame)
+                {position=finger.position.ReadValue();released=true;break;}
+            if(!released||(position-touchAimStart).sqrMagnitude>64f) return false;
+        }
         else if (!TouchControls.UsingTouch && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
             position=Mouse.current.position.ReadValue();
         else return false;
@@ -1595,27 +2009,37 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private Vector2 ReadAim()
     {
-        if (MenuNavigation.UsingGamepad)
+        if(TouchControls.UsingTouch) return touchAim;
+        if(MenuNavigation.UsingGamepad)
         {
-            var selection=MenuNavigation.Current;
-            if (selection==null || (!selection.transform.IsChildOf(navigationRect) && !selection.transform.IsChildOf(inputRect))) return Vector2.zero;
-            return Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
+            var stick=Gamepad.current!=null?Gamepad.current.rightStick.ReadValue():Vector2.zero;
+            return new Vector2(-stick.x,stick.y);
         }
-        var mouse=Mouse.current;
-        var events=UnityEngine.EventSystems.EventSystem.current;
-        if (mouse==null || TouchControls.UsingTouch || (events!=null && events.IsPointerOverGameObject()) ||
-            !RectTransformUtility.ScreenPointToLocalPointInRectangle(aimRect,mouse.position.ReadValue(),null,out Vector2 point)) return Vector2.zero;
-        Rect rect=aimRect.rect;
-        return rect.Contains(point) ? new Vector2(Mathf.Clamp((point.x-rect.center.x)/Mathf.Max(1,rect.width*.5f),-1,1),Mathf.Clamp((point.y-rect.center.y)/Mathf.Max(1,rect.height*.5f),-1,1)) : Vector2.zero;
+        var mouse=Mouse.current;Slot slot=LocalSlot();
+        if(mouse==null||TouchControls.UsingTouch||slot==null||slot.gun==null||view==null) return Vector2.zero;
+        Ray ray;
+        Vector2 point=mouse.position.ReadValue();
+        if(direct) ray=view.ScreenPointToRay(point);
+        else
+        {
+            if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(inputRect,point,null,out Vector2 local)) return Vector2.zero;
+            Rect rect=inputRect.rect;
+            ray=view.ViewportPointToRay(new Vector3((local.x-rect.xMin)/Mathf.Max(1f,rect.width),(local.y-rect.yMin)/Mathf.Max(1f,rect.height),0));
+        }
+        Quaternion rest=slot.gun.parent.rotation*slot.gunRotation;
+        return MenuRules.PreviewAim(ray,view.transform.position,view.transform.forward,slot.gun.position,rest);
     }
 
     private void LateUpdate()
     {
         if (!hasStage || view == null) return;
         float now = Time.unscaledTime;
+        for(int i=0;i<stageBeams.Length;i++)
+            if(stageBeams[i]!=null&&stageBeams[i].Line.enabled&&stageBeams[i].SampleAge(now-stageBeamTimes[i])) stageBeams[i].Line.enabled=false;
         bool obscured = room == null || !room.isActiveAndEnabled || (MenuDialog.IsOpen && !previewing) || LoadingScreen.Visible || (!StageVisible && !previewing);
         if (obscured)
         {
+            ClearDisplayTracers();
             if(direct) {view.enabled=true;renderedFrames++;return;}
             view.enabled = false;
             if (!wasObscured && rig != null) rig.gameObject.SetActive(false);
@@ -1674,8 +2098,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
             if(!reduced || previewFiring) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
-            Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
+            Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
+               Mathf.Abs(slot.visualScale-slot.targetScale)>.001f ||
                Mathf.Abs(slot.crouch-(slot.crouched?1:0))>.001f || (slot.gun!=null && Quaternion.Angle(slot.gun.localRotation,wanted)>.4f)) moving=true;
         }
         if(!moving && !visualDirty) {view.enabled=direct;if(direct) renderedFrames++;else skippedFrames++;return;}
@@ -1685,17 +2110,20 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (now < nextRender && !direct) { view.enabled = false; skippedFrames++; return; }
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
-        frameSize = reduced ? desiredSize : Mathf.Lerp(frameSize, desiredSize, 1f - Mathf.Exp(-dt * (cameraLeading?12f:7f)));
-        if(cameraLeading&&LobbyPresentationRules.ArrivalCameraReady(frameSize,desiredSize,now-cameraLeadAt,reduced||deploymentAt>=0f))
+        float leadProgress=cameraLeading?LobbyPresentationRules.SquadTransitionProgress(now-cameraLeadAt):1f;
+        if(cameraLeading)
         {
-            frameSize=Mathf.Max(frameSize,desiredSize);FinishCameraLead();Frame();
+            frameSize=Mathf.Lerp(leadStartSize,leadTargetSize,leadProgress);
+            frameCenter=Vector2.Lerp(leadStartCenter,leadTargetCenter,leadProgress);
         }
-        frameCenter = reduced ? desiredCenter : Vector2.Lerp(frameCenter,desiredCenter,1-Mathf.Exp(-dt*(cameraLeading?12f:7f)));
+        else
+        {
+            frameSize=reduced?desiredSize:Mathf.Lerp(frameSize,desiredSize,1-Mathf.Exp(-dt*7f));
+            frameCenter=reduced?desiredCenter:Vector2.Lerp(frameCenter,desiredCenter,1-Mathf.Exp(-dt*7f));
+        }
         lastDrift=reduced?0:Mathf.Sin(now*.16f)*.035f;
         if(dish!=null) dish.localRotation=dishRest*Quaternion.Euler(0,reduced?0:Mathf.Sin(now*.12f)*18f,0);
-        ApplyFrame();
-        // Preserve the sampling cadence instead of rounding every interval up to a main
-        // frame; do not catch up with bursts after a hitch or a closed modal.
+        // Pose first, then fit the displayed motion before drawing. Do not catch up with bursts after a hitch.
         nextRender = Mathf.Max(now, nextRender + interval);
         if (nextRender <= now) nextRender = now + interval;
         for (int i = 0; i < slots.Length; i++)
@@ -1704,7 +2132,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(!slot.pad.gameObject.activeSelf||slot.pendingArrival) continue;
             if(slot.actor<0)
             {
-                if(!cameraLeading) slot.displayHome=reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
+                slot.displayHome=cameraLeading?Vector3.Lerp(slot.leadFromHome,slot.home,leadProgress):reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
                 slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
                 continue;
             }
@@ -1727,22 +2155,24 @@ public sealed class LobbyShowcase : MonoBehaviour
                 slot.avatar.localScale=Vector3.one*Mathf.Lerp(slot.departureScale,LobbyPresentationRules.DepartureFinalScale,lift);
                 continue;
             }
-            if(!cameraLeading) slot.displayHome=reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
+            slot.displayHome=cameraLeading?Vector3.Lerp(slot.leadFromHome,slot.home,leadProgress):reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
             slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
             float arrive = reduced || slot.borrowed ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - slot.arrived) / ArrivalDuration));
+            slot.visualScale=cameraLeading?Mathf.Lerp(slot.leadFromScale,slot.targetScale,leadProgress):Mathf.Lerp(slot.visualScale,slot.targetScale,reduced?1f:1-Mathf.Exp(-dt*9f));
+            slot.avatar.localScale=Vector3.one*slot.visualScale*Mathf.Lerp(.68f,1f,arrive);
             float jumpAge = (now - slot.jumpAt) / JumpDuration;
-            float jump = jumpAge >= 0 && jumpAge <= 1 ? Mathf.Sin(jumpAge * Mathf.PI) * JumpHeight * 1.35f : 0;
-            slot.crouch = Mathf.MoveTowards(slot.crouch, slot.crouched ? 1 : 0, dt * 6);
+            float jump=LobbyShowcaseRules.JumpHeight(now-slot.jumpAt)*slot.jumpTravel;
+            float slide=0f;Player.AdvanceStance(ref slot.crouch,ref slide,slot.crouched,false,dt);
             float blend = Mathf.SmoothStep(0, 1, slot.crouch);
-            float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f;
+            float bob = reduced ? 0 : Mathf.Sin(now * 2.15f + i * 1.7f) * .045f*(1f-Mathf.Clamp01(jump*4f));
             float stagger=LobbyPresentationRules.LaunchStagger(slot.actor);
             float launch=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchHeight(launchAge,stagger):0f;
             float thrust=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchThrust(launchAge,stagger):0f;
-            slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-.13f*blend:0f)+launch+(1-arrive)*.78f)
-                +Vector3.forward*((1-arrive)*.38f+launch*.11f);
+            slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-LobbyShowcaseRules.CrouchDrop*blend:0f)+launch+(1-arrive)*.16f)
+                +Vector3.forward*((1-arrive)*.10f+launch*.11f);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
-            float yaw=deploymentAt>=0?0:Mathf.Clamp(slot.home.x*6f,-22,22)+(reduced?0:Mathf.Sin(now*.8f+i)*3f);
+            float yaw=deploymentAt>=0?0:Mathf.Clamp(slot.displayHome.x*6f,-22,22)+(reduced?0:Mathf.Sin(now*.8f+i)*3f);
             if (previewing && slot.local) yaw += previewYaw;
             slot.avatar.localRotation=Quaternion.Euler(0,yaw,cheer)*avatarAngle;
 
@@ -1753,20 +2183,32 @@ public sealed class LobbyShowcase : MonoBehaviour
                 slot.appliedStance = blend;
             }
 
-            // Resolve the outlet after this frame's stance and orientation are applied.
+            // Resolve the physical outlet after applying the current scale, stance and orientation.
             float jumpThrust = launchAge < 0 && jumpAge >= 0 && jumpAge <= 1
-                ? DroneBody.LiftThrust(Mathf.Cos(jumpAge * Mathf.PI) * 8f, false) : 0f;
+                ? DroneBody.LiftThrust(LobbyShowcaseRules.JumpVelocity(now-slot.jumpAt)*2f, false) : 0f;
             slot.shell?.SetThrust(jumpThrust, 0f, detail:true, off:launchAge >= 0);
             if (launchAge >= 0) slot.shell?.SetDeploymentThrust(thrust);
             SetLaunchEffects(slot,thrust,launchAge-stagger);
 
+            if(slot.gun!=null) slot.gun.localPosition=slot.gunPosition+Vector3.down*(.25f*blend);
+        }
+        if(cameraLeading&&leadProgress>=1f)
+        {
+            FinishCameraLead();Frame();
+        }
+        ApplyFrame();
+        foreach(Slot slot in slots)
+        {
+            if(slot==null||slot.actor<0||slot.pendingArrival||slot.departingAt>=0f||slot.avatar==null||!slot.avatar.gameObject.activeInHierarchy) continue;
             if (slot.gun != null)
             {
-                slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
                 Vector2 aim = deploymentAt>=0 ? Vector2.zero : slot.local ? localAim : slot.aim;
-                float shot = Mathf.Clamp01(1 - (now - slot.shotAt) / .16f);
-                Quaternion wanted = slot.gunRotation * Quaternion.Euler(-aim.y * 22 - 7 * shot, aim.x * -36, 0);
-                slot.gun.localRotation = Quaternion.Slerp(slot.gun.localRotation, wanted, 1 - Mathf.Exp(-dt * 13));
+                if(slot.local&&!previewing&&CanInteract) aim=ReadAim();
+                slot.recoil=LobbyShowcaseRules.AdvanceRecoil(slot.recoil,dt);
+                Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim)*Quaternion.Euler(-slot.recoil,0,0);
+                bool pointerAim=slot.local&&!previewing&&CanInteract&&!TouchControls.UsingTouch&&!MenuNavigation.UsingGamepad&&Mouse.current!=null;
+                slot.gun.localRotation=pointerAim?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
+                if(slot.tracePending){slot.tracePending=false;if(!previewing&&deploymentAt<0f) FireDisplayTracers(slot);}
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
         }
@@ -1776,7 +2218,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach(Slot slot in slots)
             {
                 if(slot==null||!slot.pad.gameObject.activeSelf||(previewing&&!slot.local)) continue;
-                if(!reduced && ((slot.displayHome-slot.home).sqrMagnitude>.0004f || slot.departingAt>=0f ||
+                if(!reduced && ((slot.displayHome-slot.home).sqrMagnitude>.0004f || Mathf.Abs(slot.visualScale-slot.targetScale)>.002f || slot.departingAt>=0f ||
                     (slot.actor>=0&&!slot.borrowed&&now-slot.arrived<ArrivalDuration))) {stillMoving=true;break;}
             }
             if(!stillMoving) {fitCached=false;Frame();visualDirty=true;}
@@ -1925,6 +2367,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (stageReleased) return;
         stageReleased = true;
+        ClearDisplayTracers();ResetPoseInput();
         if(engineAudio!=null)engineAudio.Stop();
         foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,
