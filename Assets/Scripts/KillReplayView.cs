@@ -51,6 +51,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
     }
     private Transform victim, body, head;
+    private DroneBody victimShell;
     private Player playerTemplate;
     private float stanceProgress, slideProgress;
     private Camera gunCamera;
@@ -349,6 +350,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private void BuildVictim(Color color, bool teamMode, int hat, int face)
     {
         victim = BuildDrone("Replay Victim", color, teamMode, hat, face, out body, out head);
+        victimShell = body.GetComponent<DroneBody>();
         victimColor = color;
         this.teamMode = teamMode;
         victimHat = hat;
@@ -418,6 +420,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private sealed class ExtraDrone
     {
         public Transform Root, Body, Head;
+        public DroneBody Shell;
         public HeldGun Gun;
         public Color CapColor;
         public bool Gone, Teams, PrimaryAttacker;
@@ -447,6 +450,7 @@ internal sealed class KillReplayView : MonoBehaviour
             var extra = new ExtraDrone { CapColor = PlayerCap.ColorFor(actor), Teams = teams, Hat = hat,
                 Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
             extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
+            extra.Shell = extra.Body.GetComponent<DroneBody>();
             extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
             extra.PrimaryAttacker = !contextOnly && actor == clip.Killer && clip.ExtraDeathTick(e) < 0;
             if (extra.PrimaryAttacker) worldAttacker = extra;
@@ -556,8 +560,9 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         float begin = Mathf.Max(clip.ExtraStart(e), tick - (sliding ? 7.2f : 6f));
         Vector3 from = PositionAt(begin, out _), to = PositionAt(tick, out _);
-        bool show = !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin &&
-            (to-from).sqrMagnitude < 9f && (sliding || (to-from).magnitude * 40f / (tick-begin) > 7f);
+        Vector3 motion = ReplayMotion(from, to, tick - begin);
+        float thrust = ReplayThrust(extra.Shell, extra.Root, motion, sliding, extra.Gun, tick);
+        bool show = !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin && thrust > .3f;
         for (int side = 0; side < extra.Trails.Length; side++)
         {
             TrailRenderer trail = extra.Trails[side];
@@ -570,9 +575,36 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 float at = Mathf.Lerp(begin,tick,i/6f);
                 Vector3 pos = PositionAt(at,out float yaw);
-                trail.AddPosition(pos + Quaternion.Euler(0f,yaw,0f) * new Vector3(side == 0 ? -.17f : .17f,-.59f,-.25f));
+                Vector3 nozzle = extra.Shell != null
+                    ? extra.Root.InverseTransformPoint(extra.Shell.RearNozzle(side == 0 ? -1 : 1))
+                    : new Vector3(side == 0 ? -.115f : .115f, -.59f, -.35f);
+                trail.AddPosition(pos + Quaternion.Euler(0f,yaw,0f) * nozzle);
             }
         }
+    }
+
+    // Derive cosmetic thrust from the recorded positions; reject discontinuities and do not
+    // add network fields. Replay samples are sparse, so vertical take-off is an approximation.
+    private static Vector3 ReplayMotion(Vector3 from, Vector3 to, float ticks)
+    {
+        if (ticks <= .001f || (to - from).sqrMagnitude > 25f) return Vector3.zero;
+        Vector3 motion = (to - from) * (40f / ticks);
+        return motion.sqrMagnitude <= 45f * 45f ? motion : Vector3.zero;
+    }
+
+    private float ReplayThrust(DroneBody shell, Transform root, Vector3 motion, bool sliding, HeldGun gun, float tick)
+    {
+        float scale = gun != null && gun.Form != null
+            ? gun.Form.moveSpeedMultiplier * (gun.Clock.Aiming ? gun.Form.aimMoveSpeedMultiplier : 1f) : 1f;
+        float walk = (playerTemplate != null ? playerTemplate.WalkSpeed : 10f) * scale;
+        float sprint = (playerTemplate != null ? playerTemplate.SprintSpeed : 15f) * scale;
+        float lift = Mathf.InverseLerp(1.5f, 7f, motion.y);
+        motion.y = 0f;
+        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
+        Vector3 local = root.InverseTransformDirection(motion);
+        if (shell != null) shell.SampleReplayThrust(lift, push,
+            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), tick / 40f);
+        return push;
     }
 
     private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
@@ -1631,6 +1663,11 @@ internal sealed class KillReplayView : MonoBehaviour
                 standingHead.localPosition, standingHead.localScale, playerTemplate.crouchingCollider.transform,
                 playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, slideProgress));
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
+        }
+        if (!impactPlayed && victimVisible)
+        {
+            Vector3 motion = ReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart);
+            ReplayThrust(victimShell, victim, motion, sliding, defender, tickTime);
         }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);

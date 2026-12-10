@@ -64,6 +64,7 @@ public class AwardStage : MonoBehaviour
         public Transform weapon, head, prop, body, pedestal, spot;
         public Vector3 spotOffset;
         public Gun form;
+        public DroneBody shell;
         public LineRenderer muzzle;
         public Color color;
         public GunSatellites satellites;
@@ -696,6 +697,7 @@ public class AwardStage : MonoBehaviour
         head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
 
         DroneBody dressed = DroneBody.Dress(body, head, entry.color, entry.teamMode, false, entry.face);
+        drone.shell = dressed;
         // The punching bag has taken a beating: its lights flicker and its collar sparks
         if (dressed != null && entry.titles.Contains("PUNCHING BAG")) dressed.SetHealth(0.2f);
         // The match's winners beam; everyone else is pleased with their award
@@ -1203,6 +1205,8 @@ public class AwardStage : MonoBehaviour
                 myDrone.headPosition,myDrone.headScale,lowBody,lowHead.localPosition,blend,0f);
             if (myGun != null) myGun.localPosition = myDrone.gunPosition + Vector3.down * (.25f * blend);
         }
+        if (myDrone.shell != null)
+            myDrone.shell.SetThrust(DroneBody.LiftThrust(myRise * 2f, myHeight <= 0f), 0f, detail: true);
         return myHeight * myDrone.jumpTravel - CrouchDrop * blend;
     }
 

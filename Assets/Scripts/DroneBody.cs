@@ -202,7 +202,7 @@ public class DroneBody : MonoBehaviour
         UpdateDamage(time);
         UpdateScorches();
         UpdateCapPulse(time);
-        UpdateJets(time, Time.deltaTime);
+        if (!replayJets) UpdateJets(time, Time.deltaTime);
 
         UpdateFace(time);
 
@@ -329,8 +329,10 @@ public class DroneBody : MonoBehaviour
         Renderer chest = Part(root, "Chest Light", PrimitiveType.Sphere, GlowMaterial, new Vector3(0f, chestY, chestZ - 0.01f), new Vector3(0.12f, 0.12f, 0.05f), false);
 
         // Thruster: a dark cap under the shell with a glowing nozzle and the flame below it
-        Renderer housing = Part(root, "Thruster", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, shellBottom + 0.03f, 0f), new Vector3(0.3f, 0.035f, 0.3f));
-        thruster = Part(root, "Nozzle", PrimitiveType.Cylinder, GlowMaterial, new Vector3(0f, shellBottom - 0.005f, 0f), new Vector3(0.2f, 0.012f, 0.2f), false);
+        Renderer housing = Part(root, "Thruster housing", PrimitiveType.Cylinder, TrimMaterial,
+            new Vector3(0f, shellBottom + 0.025f, 0f), new Vector3(0.31f, 0.04f, 0.31f));
+        thruster = MeshPart(root, "Lift ion ring", NozzleRing(), GlowMaterial,
+            new Vector3(0f, shellBottom - 0.045f, 0f), Quaternion.identity, new Vector3(0.20f, 0.019f, 0.20f), false);
 
         // A glowing collar where the body meets the head (an empty marker keeps its place for sparks
         // once its mesh is merged with the chest light)
@@ -348,8 +350,13 @@ public class DroneBody : MonoBehaviour
         // Mechanical details are merged with the existing trim, keeping the drone silhouette intact.
         trim.Add(Part(root, "Chest Bezel", PrimitiveType.Sphere, TrimMaterial,
             new Vector3(0f, chestY, chestZ - 0.023f), new Vector3(0.155f, 0.155f, 0.055f)));
-        trim.Add(Part(root, "Lower Nozzle Collar", PrimitiveType.Cylinder, TrimMaterial,
-            new Vector3(0f, shellBottom + 0.005f, 0f), new Vector3(0.34f, 0.012f, 0.34f)));
+        // Layered annular engine bell: an armoured lip, recessed ion ring and dark throat.
+        trim.Add(MeshPart(root, "Lift bell", NozzleRing(), TrimMaterial,
+            new Vector3(0f, shellBottom - 0.025f, 0f), Quaternion.identity, new Vector3(0.31f, 0.075f, 0.31f)));
+        trim.Add(MeshPart(root, "Lift rim", NozzleRing(), TrimMaterial,
+            new Vector3(0f, shellBottom - 0.060f, 0f), Quaternion.identity, new Vector3(0.255f, 0.024f, 0.255f)));
+        trim.Add(Part(root, "Lift throat", PrimitiveType.Cylinder, TrimMaterial,
+            new Vector3(0f, shellBottom - 0.018f, 0f), new Vector3(0.15f, 0.013f, 0.15f)));
         for (int i = 0; i < 6; i++)
         {
             Quaternion turn = Quaternion.Euler(0f, i * 60f + 30f, 0f);
@@ -367,15 +374,31 @@ public class DroneBody : MonoBehaviour
         BuildArmor(root, R, shellBottom, shellTop, cylinderTop, beltY, headBottom, shellList, trim);
         BuildStabilizers(root, R, shellBottom, trim);
 
+        // Twin gimballed-looking ion drives with a ceramic shroud, metal bevel and recessed
+        // coloured exhaust ring. Keep the same hardware on ragdolls, but not the live exhaust.
+        float podY = shellBottom + R * 0.8f;
+        float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
+        Quaternion rear = Quaternion.Euler(90f, 0f, 0f);
+        var rearLights = new List<Renderer>();
+        foreach (float x in new[] { -RearSpread, RearSpread })
+        {
+            Vector3 at = new Vector3(x, podY, podZ);
+            trim.Add(MeshPart(root, "Drive mount", GunParts.MeshOf(GunDesign.Shape.Chamfer), TrimMaterial,
+                at + Vector3.forward * 0.018f, Quaternion.identity, new Vector3(0.15f, 0.15f, 0.13f)));
+            shellList.Add(Part(root, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
+                at + Vector3.back * 0.028f, new Vector3(0.142f, 0.045f, 0.142f), true, rear.eulerAngles));
+            trim.Add(MeshPart(root, "Drive bell", NozzleRing(), TrimMaterial,
+                at + Vector3.back * 0.068f, rear, new Vector3(0.15f, 0.060f, 0.15f)));
+            trim.Add(Part(root, "Drive throat", PrimitiveType.Cylinder, TrimMaterial,
+                at + Vector3.back * 0.048f, new Vector3(0.085f, 0.012f, 0.085f), true, rear.eulerAngles));
+            rearLights.Add(MeshPart(root, "Drive ion ring", NozzleRing(), GlowMaterial,
+                at + Vector3.back * 0.086f, rear, new Vector3(0.105f, 0.018f, 0.105f), false));
+        }
+        lightList.Add(Merge(root, "Rear drive lights", GlowMaterial, rearLights, false));
         if (!dead)
         {
-            // Jets: the flame under the nozzle, and two small jets low on the back with theirs
-            downFlame = Flame(root, "Lift Flame", new Vector3(0f, shellBottom - 0.01f, 0f), Vector3.down, 0.11f);
-            float podY = shellBottom + R * 0.8f;
-            float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
-            foreach (float x in new[] { -0.11f, 0.11f })
-                trim.Add(Part(root, "Jet Pod", PrimitiveType.Cylinder, TrimMaterial, new Vector3(x, podY, podZ), new Vector3(0.095f, 0.032f, 0.095f), true, new Vector3(90f, 0f, 0f)));
-            backFlame = Flame(root, "Push Flames", new Vector3(0f, podY, podZ - 0.03f), Vector3.back, 0.05f, 0.11f);
+            downFlame = Flame(root, "Lift Flame", new Vector3(0f, shellBottom - 0.067f, 0f), Vector3.down, 0.11f);
+            backFlame = Flame(root, "Push Flames", new Vector3(0f, podY, podZ - 0.098f), Vector3.back, 0.062f, RearSpread);
             BuildScorches(root, R, skirtBottom + skirtHeight + 0.03f, cylinderTop, head);
         }
 
@@ -544,11 +567,78 @@ public class DroneBody : MonoBehaviour
 
     #region Jets
 
+    private const float RearSpread = 0.115f;
+    private static Mesh nozzleRing;
+    // One shared, bevelled annular mesh for all engine bells and illuminated ion rings.
+    private static Mesh NozzleRing()
+    {
+        if (nozzleRing != null) return nozzleRing;
+        const int segments = 20;
+        Vector2[] profile = { new Vector2(.43f,-.5f), new Vector2(.5f,-.25f),
+            new Vector2(.5f,.25f), new Vector2(.43f,.5f), new Vector2(.33f,.5f),
+            new Vector2(.30f,.22f), new Vector2(.30f,-.22f), new Vector2(.33f,-.5f) };
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        for (int row = 0; row < profile.Length; row++)
+        {
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = 2f * Mathf.PI * i / segments;
+                vertices.Add(new Vector3(Mathf.Sin(angle) * profile[row].x, profile[row].y,
+                    Mathf.Cos(angle) * profile[row].x));
+                int first = row * segments + i;
+                int next = row * segments + (i + 1) % segments;
+                int upper = ((row + 1) % profile.Length) * segments;
+                triangles.Add(first); triangles.Add(next); triangles.Add(upper + i);
+                triangles.Add(next); triangles.Add(upper + (i + 1) % segments); triangles.Add(upper + i);
+            }
+        }
+        nozzleRing = new Mesh { name = "Bevelled ion nozzle" };
+        nozzleRing.SetVertices(vertices);
+        nozzleRing.SetTriangles(triangles, 0);
+        nozzleRing.RecalculateNormals();
+        nozzleRing.RecalculateBounds();
+        return nozzleRing;
+    }
+
     // Miniature lobby-launch exhaust: a coloured, tapered plume and a short white-hot core.
     // Both back pods share a mesh per layer; all layers are built once and scale from the nozzle.
     private Transform downFlame, backFlame;
-    private Renderer downFlameRenderer, backFlameRenderer, downCoreRenderer, backCoreRenderer;
-    private float liftWanted, pushWanted, liftNow, pushNow;
+    private Renderer downFlameRenderer, backFlameRenderer, downCoreRenderer, backCoreRenderer, downMotes, backMotes;
+    private float liftWanted, pushWanted, liftNow, pushNow, ignition, liftIgnition;
+    private bool gameplayJets, detailedJets, replayJets, jetsOff;
+    private static int jetSettingsFrame = -1;
+    private static int jetQuality;
+    private static bool jetReduced, jetMotes;
+    private static Camera jetCamera;
+
+    private static void RefreshJetSettings()
+    {
+        if (jetSettingsFrame == Time.frameCount) return;
+        jetSettingsFrame = Time.frameCount;
+        jetQuality = GameSettings.Quality;
+        jetReduced = GameSettings.ReducedMotion;
+        jetMotes = jetQuality >= 2 && GameSettings.CosmeticDensity >= .75f && !jetReduced;
+        jetCamera = Camera.main;
+    }
+
+    // Identical intensity curve for live motion, trails and recorded motion.
+    internal static float RearThrust(float speed, float walk, float sprint, float sliding)
+    {
+        float fast = .78f * Mathf.InverseLerp(walk * 1.06f, Mathf.Max(walk * 1.07f, sprint * .96f), speed);
+        float slide = Mathf.Clamp01(sliding) * Mathf.InverseLerp(walk * .25f, Mathf.Max(walk * .3f, sprint), speed);
+        return Mathf.Max(fast, slide);
+    }
+
+    internal static float LiftThrust(float verticalSpeed, bool grounded)
+        => grounded ? 0f : Mathf.Max(.12f, Mathf.InverseLerp(1.5f, 7f, verticalSpeed));
+
+    internal Vector3 RearNozzle(int side)
+        => backFlame != null ? backFlame.TransformPoint(new Vector3(side * RearSpread, 0f, 0f)) : transform.position;
+
+    internal bool IsJetEffect(Renderer renderer)
+        => renderer == downFlameRenderer || renderer == backFlameRenderer || renderer == downCoreRenderer
+            || renderer == backCoreRenderer || renderer == downMotes || renderer == backMotes;
     private Vector2 steerWanted, steerNow;
     private float brakeWanted, brakeNow;
     private const float IdleLift = 0.05f, MaxLiftFlame = 0.46f, MaxPushFlame = 0.46f;
@@ -562,42 +652,66 @@ public class DroneBody : MonoBehaviour
         holder.localRotation = Quaternion.FromToRotation(Vector3.down, direction);
         var flames = new List<Renderer>();
         var cores = new List<Renderer>();
+        var motes = new List<Renderer>();
         foreach (float x in spread > 0f ? new[] { -spread, spread } : new[] { 0f })
         {
-            // The short core stays visible at the nozzle, in front of the longer coloured plume.
-            flames.Add(Part(holder, "Plume", PrimitiveType.Sphere, GlowMaterial,
+            // Keep the white-hot core exposed at the front of the opaque coloured plume;
+            // their overlapping tapered ends avoid a visible gap without nesting the core inside it.
+            flames.Add(Part(holder, "Flame plume", PrimitiveType.Sphere, GlowMaterial,
                 new Vector3(x, -0.51f, 0f), new Vector3(width, 0.98f, width), false));
-            cores.Add(Part(holder, "Hot core", PrimitiveType.Sphere, GlowMaterial,
-                new Vector3(x, -0.19f, 0f), new Vector3(width * 0.79f, 0.46f, width * 0.79f), false));
+            cores.Add(Part(holder, "Flame core", PrimitiveType.Sphere, GlowMaterial,
+                new Vector3(x, -0.17f, 0f), new Vector3(width * 1.02f, 0.36f, width * 1.02f), false));
+            // Three small, merged geometric energy motes per nozzle; no particle simulation.
+            for (int i = 0; i < 3; i++)
+                motes.Add(Part(holder, "Flame mote", PrimitiveType.Cube, GlowMaterial,
+                    new Vector3(x + (i - 1) * width * .48f, -1.08f - i * .16f, (i % 2 == 0 ? 1f : -1f) * width * .45f),
+                    new Vector3(width * .12f, .065f, width * .12f), false, new Vector3(0f, 45f, 0f)));
         }
         Renderer plume = Merge(holder, name, GlowMaterial, flames, false);
         Renderer core = Merge(holder, name + " cores", GlowMaterial, cores, false);
+        Renderer sparks = Merge(holder, name + " motes", GlowMaterial, motes, false);
         bool isLift = direction == Vector3.down;
         if (isLift)
         {
             downFlameRenderer = plume;
             downCoreRenderer = core;
+            downMotes = sparks;
         }
         else
         {
             backFlameRenderer = plume;
             backCoreRenderer = core;
+            backMotes = sparks;
         }
         plume.enabled = isLift;
-        core.enabled = false;
+        core.enabled = sparks.enabled = false;
         holder.localScale = new Vector3(1f, 0.001f, 1f);
         return holder;
     }
 
     // How hard the jets work (0 to 1), from how this drone moves (HoverVisuals): lift for leaving the
     // ground or rising, push for going faster than walking
-    public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f, bool reset = false)
+    public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f,
+        bool reset = false, bool gameplay = false, bool detail = false, bool off = false)
     {
-        if (reset)
+        gameplayJets = gameplay;
+        detailedJets = detail;
+        jetsOff = off;
+        if (reset || off)
         {
-            liftNow = pushNow = 0f;
+            liftNow = pushNow = ignition = liftIgnition = 0f;
             steerNow = Vector2.zero;
             brakeNow = 0f;
+            if (downCoreRenderer != null) downCoreRenderer.enabled = downMotes.enabled = false;
+            if (backFlameRenderer != null) backFlameRenderer.enabled = backCoreRenderer.enabled = backMotes.enabled = false;
+            if (downFlameRenderer != null) downFlameRenderer.enabled = !off;
+            if (downFlame != null) downFlame.localScale = new Vector3(1f, .025f, 1f);
+        }
+        else
+        {
+            if (push > .48f && pushWanted <= .48f) ignition = 1f;
+            if (lift > .45f && liftWanted <= .45f) liftIgnition = 1f;
+            if (push > .9f && pushWanted < .9f) ignition = 1f;
         }
         liftWanted = Mathf.Clamp01(lift);
         pushWanted = Mathf.Clamp01(push);
@@ -605,18 +719,31 @@ public class DroneBody : MonoBehaviour
         brakeWanted = Mathf.Clamp01(braking);
     }
 
+    // Replay reconstructs the effect on its own clock, including slow motion and seeks.
+    internal void SampleReplayThrust(float lift, float push, Vector2 steering, float clock)
+    {
+        replayJets = true;
+        SetThrust(lift, push, steering, detail: true);
+        liftNow = liftWanted;
+        pushNow = pushWanted;
+        steerNow = steerWanted;
+        ignition = liftIgnition = 0f;
+        UpdateJets(clock, 0f);
+    }
+
     private void UpdateJets(float time, float dt)
     {
-        if (downFlame == null) return;
+        if (downFlame == null || jetsOff) return;
+        RefreshJetSettings();
         liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 15f : 4.5f));
         pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 10f : 4f));
+        ignition = Mathf.MoveTowards(ignition, 0f, dt * 5f);
+        liftIgnition = Mathf.MoveTowards(liftIgnition, 0f, dt * 5f);
         steerNow = Vector2.Lerp(steerNow, steerWanted, 1f - Mathf.Exp(-dt * 9f));
         brakeNow = Mathf.MoveTowards(brakeNow, brakeWanted, dt * 6f);
-        float motion = GameSettings.ReducedMotion ? 0.35f : 1f;
-        // The nozzle vectors opposite lateral movement. The back jets remain on their pods.
+        float motion = jetReduced ? 0.35f : 1f;
         downFlame.localRotation = Quaternion.Euler(-steerNow.y * 10f * motion, 0f, steerNow.x * 15f * motion);
-        backFlame.localRotation = Quaternion.FromToRotation(Vector3.down, Vector3.back) *
-            Quaternion.Euler(0f, 0f, -steerNow.x * 12f * motion);
+        // Keep the two outlets registered to their fixed housings during turns.
         float flourish = Mathf.Sin(Mathf.Clamp01((time - capPulseAt) / 0.8f) * Mathf.PI) * motion;
         for (int i = 0; i < stabilizers.Length; i++)
         {
@@ -627,32 +754,39 @@ public class DroneBody : MonoBehaviour
             pivot.localRotation = Quaternion.Euler((liftNow * 12f - brakeNow * 19f) * motion,
                 side * 12f + steerNow.x * 13f * motion, -side * spread * motion);
         }
-        float flicker = GameSettings.ReducedMotion ? 1f : 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
+        float flicker = jetReduced ? 1f : 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
         if (flickering) flicker *= damageFlicker;
-        float lift = Mathf.Max(IdleLift, liftNow);
-        DrawJet(downFlame, downFlameRenderer, downCoreRenderer, lift, MaxLiftFlame, flicker, true);
-        DrawJet(backFlame, backFlameRenderer, backCoreRenderer, pushNow, MaxPushFlame, flicker, false);
+        float distance = gameplayJets && jetCamera != null ? (transform.position - jetCamera.transform.position).sqrMagnitude : 0f;
+        bool coreDetail = jetQuality > 0 && !jetReduced && distance < 24f * 24f;
+        bool moteDetail = jetMotes && detailedJets && distance < 14f * 14f;
+        DrawJet(downFlame, downFlameRenderer, downCoreRenderer, downMotes, Mathf.Max(IdleLift, liftNow), MaxLiftFlame,
+            flicker, true, coreDetail, moteDetail, liftIgnition);
+        DrawJet(backFlame, backFlameRenderer, backCoreRenderer, backMotes, pushNow, MaxPushFlame,
+            flicker, false, coreDetail, moteDetail, ignition);
     }
 
-    private void DrawJet(Transform holder, Renderer plume, Renderer core, float thrust, float maxLength, float flicker, bool idle)
+    private void DrawJet(Transform holder, Renderer plume, Renderer core, Renderer motes, float thrust,
+        float maxLength, float flicker, bool idle, bool coreDetail, bool moteDetail, float pulse)
     {
-        bool active = idle || thrust > 0.025f;
-        bool hotCore = active && thrust > 0.12f && GameSettings.Quality > 0 && !GameSettings.ReducedMotion;
+        bool active = idle || thrust > .055f;
+        bool hotCore = active && thrust > .22f && coreDetail;
+        bool sparks = active && thrust > .62f && moteDetail;
         if (plume.enabled != active) plume.enabled = active;
         if (core.enabled != hotCore) core.enabled = hotCore;
+        if (motes.enabled != sparks) motes.enabled = sparks;
         if (!active) return;
 
-        // Stretch length only: changing the holder's width would move the paired jets off their pods.
-        float motion = GameSettings.ReducedMotion ? 0.72f : 1f;
-        float length = Mathf.Lerp(0.02f, maxLength, thrust * thrust) * flicker * motion;
-        holder.localScale = new Vector3(1f, Mathf.Max(0.001f, length), 1f);
-        Color hot = Color.Lerp(accent, Color.white, 0.28f);
-        Paint(plume, hot, hot * ((1.4f + 2.5f * thrust) * flicker));
+        float boost = jetReduced ? 0f : pulse * .18f;
+        float length = Mathf.Lerp(.024f, maxLength, Mathf.Clamp01(thrust * thrust + boost)) * flicker * (jetReduced ? .72f : 1f);
+        holder.localScale = new Vector3(1f, Mathf.Max(.001f, length), 1f);
+        Color hot = Color.Lerp(accent, Color.white, .28f);
+        Paint(plume, hot, hot * ((1.4f + 2.5f * thrust + boost) * flicker));
         if (hotCore)
         {
-            Color whiteHot = Color.Lerp(accent, Color.white, 0.88f);
+            Color whiteHot = Color.Lerp(accent, Color.white, .88f);
             Paint(core, whiteHot, whiteHot * ((2.5f + 2f * thrust) * flicker));
         }
+        if (sparks) Paint(motes, hot, hot * (2.2f * flicker));
     }
 
     #endregion
@@ -883,7 +1017,11 @@ public class DroneBody : MonoBehaviour
         if (!living.Contains(this)) living.Add(this);
     }
 
-    private void OnDisable() => living.Remove(this);
+    private void OnDisable()
+    {
+        living.Remove(this);
+        if (downFlame != null) SetThrust(0f, 0f, reset: true);
+    }
 
     // Shows a different face (see Faces). A dead drone keeps its X-es. lockedPreview: a locked face
     // being looked at in Customize, drawn as a dim grey hologram (PaintFaceInk).

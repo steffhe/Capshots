@@ -155,7 +155,8 @@ public partial class Player
     // body itself through them with NetworkTransform). The newest values are ahead of the drawn body:
     // for another player by the interpolation delay, about 100 ms, so they'd crouch visibly before
     // getting there, and before the hitboxes the shooter's shots are checked against do.
-    private PropertyReader<NetworkBool> crouchedReader, slidingReader;
+    private PropertyReader<NetworkBool> crouchedReader, slidingReader, groundedReader;
+    private PropertyReader<Vector3> velocityReader;
     private PropertyReader<float> pitchReader;
     private bool readersReady;
 
@@ -163,6 +164,8 @@ public partial class Player
     {
         crouchedReader = GetPropertyReader<NetworkBool>(nameof(Crouched));
         slidingReader = GetPropertyReader<NetworkBool>(nameof(Sliding));
+        groundedReader = GetPropertyReader<NetworkBool>(nameof(Grounded));
+        velocityReader = GetPropertyReader<Vector3>(nameof(Velocity));
         pitchReader = GetPropertyReader<float>(nameof(Pitch));
         readersReady = true;
     }
@@ -179,6 +182,21 @@ public partial class Player
         crouched = alpha < 0.5f ? before : after;
         (NetworkBool slideBefore, NetworkBool slideAfter) = slidingReader.Read(from, to);
         sliding = alpha < 0.5f ? slideBefore : slideAfter;
+    }
+
+    // Use the same snapshot pair as the drawn stance; local prediction uses the current state.
+    internal void RenderedPropulsion(out Vector3 velocity, out bool grounded, out bool sliding)
+    {
+        velocity = Velocity;
+        grounded = Grounded;
+        sliding = Sliding;
+        if (IsLocal || !readersReady || !TryGetSnapshotsBuffers(out NetworkBehaviourBuffer from, out NetworkBehaviourBuffer to, out float alpha)) return;
+        (Vector3 before, Vector3 after) = velocityReader.Read(from, to);
+        velocity = Vector3.Lerp(before, after, alpha);
+        (NetworkBool groundBefore, NetworkBool groundAfter) = groundedReader.Read(from, to);
+        (NetworkBool slideBefore, NetworkBool slideAfter) = slidingReader.Read(from, to);
+        grounded = alpha < .5f ? groundBefore : groundAfter;
+        sliding = alpha < .5f ? slideBefore : slideAfter;
     }
 
     // Where another body's gun points up or down at the drawn moment

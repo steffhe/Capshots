@@ -79,7 +79,13 @@ public class HoverVisuals : MonoBehaviour
     private static int litFrame = -1;
 
     private void OnEnable() => all.Add(this);
-    private void OnDisable() => all.Remove(this);
+    private void OnDisable()
+    {
+        all.Remove(this);
+        if (movementTrails == null) return;
+        foreach (TrailRenderer trail in movementTrails)
+            if (trail != null) { trail.emitting = false; trail.Clear(); }
+    }
 
     private bool IsLit()
     {
@@ -186,7 +192,7 @@ public class HoverVisuals : MonoBehaviour
         foreach (TrailRenderer trail in movementTrails) TintRibbon(trail, tint);
     }
 
-    private void UpdateMovementTrails(bool snapped)
+    private void UpdateMovementTrails(bool snapped, float thrust)
     {
         if (movementTrails == null) return;
         bool clear = snapped || player.IsDead || player.IsDowned || GameSettings.ReducedMotion;
@@ -195,10 +201,15 @@ public class HoverVisuals : MonoBehaviour
         bool sliding = !clear && player.RenderedSlideAmount > (trailSliding ? 0.25f : 0.4f);
         bool styleChanged = sliding != trailSliding;
         trailSliding = sliding;
-        float threshold = Mathf.Lerp(player.WalkSpeed, player.SprintSpeed, 0.65f);
-        bool emit = !clear && (velocity.sqrMagnitude > threshold * threshold || sliding);
-        foreach (TrailRenderer trail in movementTrails)
+        bool emit = !clear && thrust > .3f;
+        DroneBody visible = null;
+        if (drones != null)
+            foreach (DroneBody drone in drones)
+                if (drone != null && drone.isActiveAndEnabled) { visible = drone; break; }
+        for (int i = 0; i < movementTrails.Length; i++)
         {
+            TrailRenderer trail = movementTrails[i];
+            if (visible != null) trail.transform.position = visible.RearNozzle(i == 0 ? -1 : 1);
             if (styleChanged)
             {
                 trail.widthMultiplier = sliding ? 0.15f : 0.12f;
@@ -407,24 +418,25 @@ public class HoverVisuals : MonoBehaviour
     // the air, the back jets for going faster than walking (sprinting, sliding)
     private DroneBody[] drones;
 
-    private void DriveJets(float verticalSpeed, Vector3 acceleration, bool snapped)
+    private float DriveJets(Vector3 acceleration, bool snapped)
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
-        if (drones.Length == 0) return;
-        if (snapped || player.IsDead || player.IsDowned)
+        if (drones.Length == 0) return 0f;
+        bool off = player.IsDead || player.IsDowned;
+        if (snapped || off)
         {
-            foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(0f, 0f, reset: true);
-            return;
+            foreach (DroneBody drone in drones)
+                if (drone != null) drone.SetThrust(0f, 0f, reset: true, gameplay: true, off: off);
+            return 0f;
         }
 
-        // A stair step is not a jump. Burn strongly on takeoff, then settle while airborne.
-        float lift = player.IsGrounded ? 0f : Mathf.Max(0.12f, Mathf.InverseLerp(1.5f, 7f, verticalSpeed));
+        player.RenderedPropulsion(out Vector3 motion, out bool grounded, out bool sliding);
+        float lift = DroneBody.LiftThrust(motion.y, grounded);
+        motion.y = 0f;
         float speedScale = player.ThrusterSpeedScale;
         float walk = player.WalkSpeed * speedScale;
         float sprint = player.SprintSpeed * speedScale;
-        float push = 0.78f * Mathf.InverseLerp(walk * 1.06f, sprint * 0.96f, velocity.magnitude);
-        // Sliding burns hotter than sprinting, then eases off with the rendered slide pose.
-        push = Mathf.Max(push, player.RenderedSlideAmount * Mathf.Lerp(0.50f, 1f, Mathf.InverseLerp(walk * 0.5f, sprint, velocity.magnitude)));
+        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : player.RenderedSlideAmount);
         lift *= 1f - downed;
         push *= 1f - downed;
         Vector3 local = transform.InverseTransformDirection(velocity);
@@ -432,7 +444,11 @@ public class HoverVisuals : MonoBehaviour
         Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
-        foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(lift, push, steer, brake);
+        // Reuse the existing nearest-drone budget for optional energy motes.
+        bool detail = !player.IsLocal && IsLit();
+        foreach (DroneBody drone in drones)
+            if (drone != null) drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail);
+        return push;
     }
 
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
@@ -466,8 +482,7 @@ public class HoverVisuals : MonoBehaviour
         velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         Vector3 acceleration = snapped ? Vector3.zero : Vector3.ClampMagnitude((velocity - beforeVelocity) / dt, 30f);
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
-        DriveJets(verticalSpeed, acceleration, snapped);
-        UpdateMovementTrails(snapped);
+        float thrust = DriveJets(acceleration, snapped);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it
@@ -513,6 +528,9 @@ public class HoverVisuals : MonoBehaviour
             body.localRotation = bodyRotation * upright;
             body.localPosition = bodyPosition + hover;
         }
+
+        // Anchor ribbons to the actual nozzles after the body pose has been applied.
+        UpdateMovementTrails(snapped, thrust);
 
         // Brighter while moving, and a little smaller and fainter at the top of each bob
         float strength = Mathf.Lerp(0.55f, 1f, moving) * (1f - 0.15f * bob);

@@ -1066,7 +1066,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             if(slot.cap!=null)slot.cap.SetColor(PlayerCap.LogoColor);
         }
-        if(slot.shell!=null) {slot.shell.SetColor(PlayerCap.LogoColor,false);slot.shell.SetFace(GameSettings.Face);slot.shell.ResetDisplayReaction();}
+        if(slot.shell!=null) {slot.shell.SetThrust(0f,0f,reset:true);slot.shell.SetColor(PlayerCap.LogoColor,false);slot.shell.SetFace(GameSettings.Face);slot.shell.ResetDisplayReaction();}
         if(slot.gun!=null) {slot.gun.localPosition=slot.gunPosition;slot.gun.localRotation=slot.gunRotation;}
         if(slot.hands!=null)slot.hands.SetColor(PlayerCap.LogoColor);
         if(slot.satellites!=null) {slot.satellites.ResetDisplayShot();slot.satellites.SetColor(PlayerCap.LogoColor);slot.satellites.demoShots=slot.previousDemoShots;}
@@ -1085,6 +1085,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void ClearAvatar(Slot slot)
     {
         SetLaunchEffects(slot,0f,0f);
+        slot.shell?.SetThrust(0f,0f,reset:true);
         if(slot.borrowed) ReturnBorrowedAvatar(slot);
         // At most four constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
@@ -1283,6 +1284,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.departingAt >= 0)
             {
                 SetLaunchEffects(slot,0f,0f);
+                slot.shell?.SetThrust(0f,0f,reset:true);
                 float leave = Mathf.Clamp01((now - slot.departingAt) / DepartureDuration);
                 if (leave >= 1 || reduced) { ClearAvatar(slot); if(i>=count) slot.pad.gameObject.SetActive(false); continue; }
                 float lift = leave*leave;
@@ -1304,6 +1306,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-.13f*blend:0f)+launch+(1-arrive)*.78f)
                 +Vector3.forward*((1-arrive)*.38f+launch*.11f);
             SetLaunchEffects(slot,thrust,launchAge-stagger);
+            // The full lobby deployment keeps its own cinematic plume; interactive poses use
+            // the small nozzle effect. The borrowed menu shell must not retain this on return.
+            float jumpThrust = launchAge < 0 && jumpAge >= 0 && jumpAge <= 1
+                ? DroneBody.LiftThrust(Mathf.Cos(jumpAge * Mathf.PI) * 8f, false) : 0f;
+            slot.shell?.SetThrust(jumpThrust, 0f, detail:true, off:launchAge >= 0);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
             float yaw=deploymentAt>=0?0:Mathf.Clamp(slot.home.x*6f,-22,22)+(reduced?0:Mathf.Sin(now*.8f+i)*3f);
