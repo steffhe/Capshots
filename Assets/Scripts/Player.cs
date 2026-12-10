@@ -366,8 +366,18 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // The hitboxes sit under the body parts in the prefab, but the crouching parts start switched
         // off, and a switched-off hitbox is never initialised. Move them to the player itself (same
         // place in the world) so they're always active; the host turns each set on or off instead.
-        foreach (Hitbox h in standingHitboxes) h.transform.SetParent(transform, true);
-        foreach (Hitbox h in crouchingHitboxes) h.transform.SetParent(transform, true);
+        foreach (Hitbox h in standingHitboxes)
+        {
+            h.transform.SetParent(transform, true);
+            h.gameObject.layer = Layers.Hitbox;
+            h.gameObject.SetActive(true);
+        }
+        foreach (Hitbox h in crouchingHitboxes)
+        {
+            h.transform.SetParent(transform, true);
+            h.gameObject.layer = Layers.Hitbox;
+            h.gameObject.SetActive(true);
+        }
         // Moving them changes their order, so the root has to list them again
         if (hitboxRoot != null) hitboxRoot.InitHitboxes();
     }
@@ -392,6 +402,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
             // Bots aren't Fusion players, so they have no player object
             if (!IsBot) Runner.SetPlayerObject(Object.InputAuthority, Object);
             SetHitboxes(false);
+            if (hitboxRoot == null || standingHitboxes.Length == 0 || crouchingHitboxes.Length == 0)
+                Debug.LogError($"Combat hitbox registration incomplete: actor={ActorId}, standing={standingHitboxes.Length}, crouched={crouchingHitboxes.Length}");
 
             if (IsBot && manager != null && manager.InRange) ProtectionTimer = TickTimer.None;
             else if (IsBot)
