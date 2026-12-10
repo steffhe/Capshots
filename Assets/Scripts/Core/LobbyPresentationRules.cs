@@ -122,6 +122,16 @@ public static class LobbyPresentationRules
     }
 
     public const float ArrivalCameraLeadSeconds=.42f, ArrivalCameraTolerance=.04f;
+    public const float SquadTransitionSeconds=.60f;
+    public static float SquadTransitionProgress(float elapsed)
+    {
+        float t=Math.Max(0f,Math.Min(1f,elapsed/SquadTransitionSeconds));
+        return t*t*(3f-2f*t);
+    }
+    // A preferred vertical occupancy is subordinate to the hard silhouette fit.
+    public static float HeroOccupancy(int count)=>count<=1?.96f:count==2?.90f:count==3?.84f:.78f;
+    public static float PreferredHeroDistance(float projectedHeight,float centerDepth,float tangent,float regionHeight,int count)
+        => Math.Max(0f,projectedHeight/(2f*Math.Max(.01f,tangent)*Math.Max(.01f,regionHeight)*HeroOccupancy(count))-centerDepth);
     public static bool ArrivalCameraReady(float currentSize,float targetSize,float elapsed,bool immediate)
         => immediate || elapsed>=ArrivalCameraLeadSeconds || currentSize>=targetSize-ArrivalCameraTolerance;
 
