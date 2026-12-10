@@ -2,6 +2,40 @@ using NUnit.Framework;
 
 public class LobbySetupRulesTests
 {
+    [TestCase(0)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(7)]
+    public void SoloModesIgnoreRetainedTeamAssignments(int mode)
+    {
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 100, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 100, 101, 1, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 0, -1, -1));
+    }
+
+    [TestCase(1)]
+    [TestCase(4)]
+    [TestCase(5)]
+    [TestCase(8)]
+    public void TeamModesPreserveFriendlyFireProtection(int mode)
+    {
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 1));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, -1, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 0, 0, 1));
+    }
+
+    [Test]
+    public void OutbreakSurvivorsAreNeverEnemies()
+    {
+        Assert.IsFalse(LobbySetupRules.AreEnemies(6, 0, 1, 0, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(6, 0, 100, -1, -1));
+    }
+
+    [TestCase(0, false)]
+    [TestCase(2, false)]
+    [TestCase(3, false)]
     [TestCase(1, true)]
     [TestCase(4, true)]
     [TestCase(5, true)]
