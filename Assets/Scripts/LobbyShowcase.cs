@@ -69,7 +69,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Bounds fitBounds, bodyFitBounds;
         public Vector3 gunFitCenter;
         public float gunFitRadius;
-        public bool bodyFitValid;
+        public bool bodyFitValid, spacingValid;
+        public float leftClearance,rightClearance;
         public int formation;
         public bool fitValid;
     }
@@ -407,7 +408,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Measure(Slot slot)
     {
-        slot.fitValid = slot.bodyFitValid = false;
+        slot.fitValid = slot.bodyFitValid = slot.spacingValid = false;
         slot.gunFitRadius=0f;slot.gunFitCenter=Vector3.zero;
         if (slot.avatar == null) return;
         // Temporarily evaluate the standing pose, then restore the live pose before rendering.
@@ -528,9 +529,24 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot=slots[i];
             if(slot.actor>=0 && slot.fitValid)
             {
-                Bounds envelope=AvatarEnvelope(slot,false,true);
-                formationLeft[slot.formation]=Mathf.Max(.92f,-envelope.min.x);
-                formationRight[slot.formation]=Mathf.Max(.92f,envelope.max.x);
+                if(!slot.spacingValid)
+                {
+                    float left=.92f,right=.92f;
+                    if(slot.bodyFitValid)
+                    {
+                        Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,false,true);
+                        left=Mathf.Max(left,-body.min.x);right=Mathf.Max(right,body.max.x);
+                    }
+                    if(slot.gunFitRadius>0f)
+                    {
+                        Bounds centers=MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),false,true);
+                        left=Mathf.Max(left,slot.gunFitRadius-centers.min.x);
+                        right=Mathf.Max(right,slot.gunFitRadius+centers.max.x);
+                    }
+                    slot.leftClearance=left;slot.rightClearance=right;slot.spacingValid=true;
+                }
+                formationLeft[slot.formation]=slot.leftClearance;
+                formationRight[slot.formation]=slot.rightClearance;
             }
             else formationLeft[slot.formation]=formationRight[slot.formation]=.64f;
         }
@@ -1482,7 +1498,6 @@ public sealed class LobbyShowcase : MonoBehaviour
         lastDrift=reduced?0:Mathf.Sin(now*.16f)*.035f;
         if(dish!=null) dish.localRotation=dishRest*Quaternion.Euler(0,reduced?0:Mathf.Sin(now*.12f)*18f,0);
         ApplyFrame();
-        PositionCallsigns();
         // Preserve the sampling cadence instead of rounding every interval up to a main
         // frame; do not catch up with bursts after a hitch or a closed modal.
         nextRender = Mathf.Max(now, nextRender + interval);
@@ -1563,6 +1578,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             if(!stillMoving) {fitCached=false;Frame();visualDirty=true;}
         }
+        PositionCallsigns();
         // Rendering is independent of networking and the main canvas. Cap preview refresh to
         // 30 Hz on WebGL and 45 Hz native; reduced-motion still supports explicit interactions.
         view.enabled = direct || moving || visualDirty;
