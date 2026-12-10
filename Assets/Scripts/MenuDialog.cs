@@ -188,12 +188,19 @@ public class MenuDialog : MonoBehaviour
         }
     }
 
+    private void RunCloseCleanup()
+    {
+        Action cleanup=BeforeClose; BeforeClose=null;
+        if (cleanup==null) return;
+        try { cleanup(); }
+        catch (Exception error) { Debug.LogException(error); }
+    }
+
     public void Close()
     {
         if (closed) return;
         closed = true;
-        Action cleanup = BeforeClose; BeforeClose = null;
-        cleanup?.Invoke();
+        RunCloseCleanup();
         closedFrame = Time.frameCount;
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
@@ -203,8 +210,7 @@ public class MenuDialog : MonoBehaviour
 
     private void OnDestroy()
     {
-        Action cleanup = BeforeClose; BeforeClose = null;
-        cleanup?.Invoke();
+        RunCloseCleanup();
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
     }
