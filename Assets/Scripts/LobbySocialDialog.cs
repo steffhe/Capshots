@@ -31,6 +31,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
         bool compact = compactOverride || Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
         var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
+        modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
         if (compact) panel.lines = new Text[3];
@@ -174,6 +175,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var modal = MenuDialog.Open("Squad management", room.IsHost ?
             "Mute chat locally or remove a player from this room." : "Mute a player's chat locally. Other players are unaffected.",
             "DONE", UITheme.ButtonStyle.Primary, null, "CLOSE", null, 660);
+        modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal;
         panel.BuildPlayers();

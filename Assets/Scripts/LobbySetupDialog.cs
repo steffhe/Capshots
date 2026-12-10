@@ -43,6 +43,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
                         UITheme.ButtonStyle.Primary, null, null);
                 else if (!editor.draft.coop) room.RememberEditorLimits(editor.scoreLimit, editor.timeLimit);
             }, editable ? "CANCEL" : null, null, width);
+        modal.gameObject.AddComponent<LobbyHideBehind>();
         editor = modal.gameObject.AddComponent<LobbySetupDialog>();
         editor.Build(room, modal, editable, width);
     }
