@@ -402,8 +402,29 @@ public partial class Launcher : MonoBehaviour
         starting = false;
         if (!result.Ok)
         {
-            Debug.LogWarning("Quick play failed: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T FIND A MATCH");
+            Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage);
+            LoadingScreen.Fail("COULDN'T START A MATCH / " + ConnectionFailure(result.ShutdownReason));
+        }
+    }
+
+    // A short reason for a failed start, so a player (or a bug report) can tell the cases apart
+    private static string ConnectionFailure(ShutdownReason reason)
+    {
+        switch (reason)
+        {
+            case ShutdownReason.GameIsFull: return "THE MATCH IS FULL";
+            case ShutdownReason.GameClosed: return "THE MATCH IS CLOSED";
+            case ShutdownReason.GameNotFound: return "NO MATCH FOUND";
+            case ShutdownReason.ConnectionTimeout:
+            case ShutdownReason.PhotonCloudTimeout:
+            case ShutdownReason.OperationTimeout: return "CONNECTION TIMED OUT";
+            case ShutdownReason.ConnectionRefused: return "CONNECTION REFUSED";
+            case ShutdownReason.InvalidAuthentication:
+            case ShutdownReason.CustomAuthenticationFailed: return "SIGN-IN FAILED";
+            case ShutdownReason.MaxCcuReached: return "SERVERS ARE FULL / TRY AGAIN LATER";
+            case ShutdownReason.InvalidRegion: return "REGION UNAVAILABLE";
+            case ShutdownReason.InvalidArguments: return "INVALID MATCH SETTINGS";
+            default: return "ERROR " + reason.ToString().ToUpperInvariant();
         }
     }
 

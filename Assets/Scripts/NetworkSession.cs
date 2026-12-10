@@ -397,16 +397,32 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the same map, mode, bots and limits would be found.)
     public static async Task<StartGameResult> JoinRandomOrHost(int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
+        // Let a room list that is still arriving finish first, so the choice below sees it
+        NetworkSession session = Instance;
+        float began = Time.realtimeSinceStartup;
+        float discoveryDeadline = began + 15f;
+        while (session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline) await Task.Yield();
+        bool listKnown = session.runner != null && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
         // The best matches the room list knows of first (Windows hosts, then the fullest), at most two tries
         List<string> best = QuickPlayRules.Order(QuickPlayRooms());
+        Debug.Log($"Quick play: {best.Count} open match(es) listed (room list {(listKnown ? "ready" : "unavailable")}, {Time.realtimeSinceStartup - began:0.0}s)");
         for (int i = 0; i < best.Count && i < 2; i++)
         {
+            float attemptAt = Time.realtimeSinceStartup;
             StartGameResult picked = await Start(GameMode.Client, best[i], 0, null, -1, false);
             if (picked.Ok) return picked;
+            Debug.Log($"Quick play: joining {best[i]} failed ({picked.ShutdownReason}) after {Time.realtimeSinceStartup - attemptAt:0.0}s");
         }
-        StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
-        if (joined.Ok) return joined;
-        Debug.Log($"No open match to join ({joined.ShutdownReason}): hosting one");
+        // A connected room list with nothing open: Photon's random join would only find the same
+        // nothing after a full connection, so host straight away
+        if (!listKnown || best.Count > 0)
+        {
+            float attemptAt = Time.realtimeSinceStartup;
+            StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
+            if (joined.Ok) return joined;
+            Debug.Log($"Quick play: random join failed ({joined.ShutdownReason}) after {Time.realtimeSinceStartup - attemptAt:0.0}s");
+        }
+        Debug.Log($"Quick play: hosting a match ({Time.realtimeSinceStartup - began:0.0}s spent looking)");
         return await Host(maxPlayers, properties, sceneIndex);
     }
 

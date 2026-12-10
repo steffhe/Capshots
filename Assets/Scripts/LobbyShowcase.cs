@@ -2153,7 +2153,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, GameSettings.Quality, moving);
         // Update poses at the same rate as the rendered view. The main canvas and network tick
         // are independent. A new snapshot makes the next scheduled frame dirty, not extra frames.
-        if (now < nextRender && !direct) { view.enabled = false; skippedFrames++; return; }
+        // Customize's close-up is one small drone the player is turning and dressing: draw it every
+        // frame (it still sleeps when nothing moves) so it never looks slower than the game.
+        if (now < nextRender && !direct && !previewing) { view.enabled = false; skippedFrames++; return; }
         float dt = Mathf.Clamp(now - lastAnimation, 0f, .1f);
         lastAnimation = now;
         float leadProgress=cameraLeading?LobbyPresentationRules.SquadTransitionProgress(now-cameraLeadAt):1f;
@@ -2275,8 +2277,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(!stillMoving) {fitCached=false;Frame();visualDirty=true;}
         }
         PositionCallsigns();
-        // Rendering is independent of networking and the main canvas. Cap preview refresh to
-        // 30 Hz on WebGL and 45 Hz native; reduced-motion still supports explicit interactions.
+        // Rendering is independent of networking and the main canvas. Squad preview refresh is capped
+        // (LobbyTrafficRules.PreviewHz), Customize's close-up is not; reduced-motion still supports explicit interactions.
         view.enabled = direct || moving || visualDirty;
         visualDirty = false;
         if (view.enabled) renderedFrames++; else skippedFrames++;
