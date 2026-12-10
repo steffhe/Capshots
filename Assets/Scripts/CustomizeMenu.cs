@@ -104,6 +104,7 @@ public class CustomizeMenu : MenuPanel
     private bool closeup;
     private int cosmeticFilter;
     private readonly List<GridLayoutGroup> cosmeticGrids = new List<GridLayoutGroup>();
+    private GridLayoutGroup weaponGrid;
     private readonly Text[] emptyFilters = new Text[2];
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
@@ -406,25 +407,24 @@ public class CustomizeMenu : MenuPanel
             float margin=12f*parentScale;
             float usableHeight=safe.height*(docked?1f:.74f)-2f*margin;
             float usableWidth=safe.width*(docked?.42f:1f)-2f*margin;
-            float width=Mathf.Clamp(usableWidth/parentScale, 480f, PanelWidth);
-            float height=Mathf.Clamp(usableHeight/parentScale, 550f, PanelHeight);
-            float fit=Mathf.Max(.01f, MenuRules.FitScale(width,height,usableWidth/parentScale,usableHeight/parentScale));
-            Vector2 dimensions=new Vector2(width,height);
+            float lobbyWidth=Mathf.Clamp(usableWidth/parentScale, 480f, PanelWidth);
+            float lobbyHeight=Mathf.Clamp(usableHeight/parentScale, 550f, PanelHeight);
+            float fit=Mathf.Max(.01f, MenuRules.FitScale(lobbyWidth,lobbyHeight,usableWidth/parentScale,usableHeight/parentScale));
+            Vector2 dimensions=new Vector2(lobbyWidth,lobbyHeight);
             if ((rect.sizeDelta-dimensions).sqrMagnitude>.5f)
             {
                 rect.sizeDelta=dimensions;
                 iconQueueTab=-1;
             }
-            float gridWidth=width-Margin*2f-18f;
-            int lobbyColumns=UITheme.IsPhone || width<600f?2:3;
+            float gridWidth=lobbyWidth-Margin*2f-18f;
+            int lobbyColumns=UITheme.IsPhone || lobbyWidth<600f?2:3;
             foreach (GridLayoutGroup grid in cosmeticGrids)
             {
                 Vector2 cell=new Vector2((gridWidth-(lobbyColumns-1)*UITheme.Space2)/lobbyColumns,CardHeight);
                 if(grid.constraintCount!=lobbyColumns || (grid.cellSize-cell).sqrMagnitude>.5f)
                 {grid.constraintCount=lobbyColumns;grid.cellSize=cell;}
             }
-            GridLayoutGroup guns=pageScrolls[WeaponTab].content.GetComponentInChildren<GridLayoutGroup>(true);
-            if(guns!=null && Mathf.Abs(guns.cellSize.x-gridWidth)>.5f) guns.cellSize=new Vector2(gridWidth,GunCardHeight);
+            if(weaponGrid!=null && Mathf.Abs(weaponGrid.cellSize.x-gridWidth)>.5f) weaponGrid.cellSize=new Vector2(gridWidth,GunCardHeight);
             rect.localScale=new Vector3(fit,fit,1);
             rect.pivot=docked?new Vector2(0,.5f):new Vector2(.5f,.5f);
             Vector2 center=new Vector2(docked?safe.xMin+margin:safe.center.x,
@@ -582,6 +582,7 @@ public class CustomizeMenu : MenuPanel
         emptyFilters[FacesTab] = UITheme.NewLabel(faces.parent, "No faces match this filter.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 64f);
         foreach (Text empty in emptyFilters) empty.gameObject.SetActive(false);
         RectTransform guns = NewGrid(NewPage(area, "Weapon"), 1, GunCardHeight);
+        weaponGrid=guns.GetComponent<GridLayoutGroup>();
         Weapon weapon = PlayerWeapon();
         if (weapon != null)
         {
