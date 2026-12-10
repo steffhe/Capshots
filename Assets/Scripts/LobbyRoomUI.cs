@@ -793,6 +793,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void LayoutStage(float width, float height)
     {
+        rosterHeadingText.gameObject.SetActive(true);
+        Box(rosterHeadingText.rectTransform,16,8,Mathf.Max(1,width-160),44);
         Box(stageFrame, 16, 56, width, height);
         Box(stageHint.rectTransform, 16, 59 + height, width, 22);
         Box(ownDroneButton.GetComponent<RectTransform>(),16,57+height,width,26);
@@ -821,7 +823,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float end=width-chatWidth-18;
         float pagerWidth=paged?Mathf.Min(140f,Mathf.Max(90f,end-16f)):0f;
         float arrow=Mathf.Min(38f,pagerWidth*.28f);
-        Box(rosterHeadingText.rectTransform,16,8,Mathf.Max(1,end-pagerWidth-24),44);
+        float headingWidth=Mathf.Max(1,end-pagerWidth-24);
+        rosterHeadingText.gameObject.SetActive(headingWidth>=96f);
+        Box(rosterHeadingText.rectTransform,16,8,headingWidth,44);
         Box(prevPage.GetComponent<RectTransform>(),end-pagerWidth,12,arrow,36);
         Box(pageLabel.rectTransform,end-pagerWidth+arrow,12,Mathf.Max(1,pagerWidth-2*arrow),36);
         Box(nextPage.GetComponent<RectTransform>(),end-arrow,12,arrow,36);
