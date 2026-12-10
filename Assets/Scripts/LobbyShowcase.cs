@@ -1795,9 +1795,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             slot.shotAt=now;slot.recoil=LobbyShowcaseRules.RecoilDegrees;
             slot.satellites?.FireDisplayShot();slot.shell?.Celebrate(.35f);
+            // Every drone's display shot draws its tracers; only your own plays the sound.
+            slot.tracePending=true;
             if(slot.local)
             {
-                slot.tracePending=true;
                 if(slot.sounds==null) slot.sounds=slot.avatar.GetComponent<PlayerSounds>()??slot.avatar.gameObject.AddComponent<PlayerSounds>();
                 Gun gun=HeldForm(slot);
                 if(gun!=null) slot.sounds.PlayShot(gun);
