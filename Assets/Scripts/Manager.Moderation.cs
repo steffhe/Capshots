@@ -75,9 +75,10 @@ public partial class Manager
     {
         get
         {
-            if (Runner == null || !Runner.IsRunning || Runner.IsSinglePlayer || Object == null || !Object.IsValid) return false;
+            if (Runner == null || !Runner.IsRunning || Object == null || !Object.IsValid) return false;
+            // Bots chat too (Manager.BotChat), so they can be muted, practice included
             foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
-                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && !IsBot(entry.Key)) return true;
+                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && (IsBot(entry.Key) || !Runner.IsSinglePlayer)) return true;
             return false;
         }
     }
@@ -102,7 +103,8 @@ public partial class Manager
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
             PlayerRef player = entry.Key;
-            if (!player.IsRealPlayer || player == Runner.LocalPlayer || IsBot(player)) continue;
+            if (!player.IsRealPlayer || player == Runner.LocalPlayer) continue;
+            bool bot = IsBot(player);
             string name = entry.Value.Username.ToString();
             string shown = TextRules.Escape(name);
             // One row per player: MUTE, and for the host REMOVE beside it
@@ -111,12 +113,12 @@ public partial class Manager
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
             UITheme.NewButton(row, (IsActorMuted(Runner, player.PlayerId) ? "UNMUTE " : "MUTE ") + shown, UITheme.ButtonStyle.Secondary, () =>
             {
-                if (Runner == null || !Runner.IsPlayerCommitted(player)) { dialog.Close(); return; }
+                if (Runner == null || (bot ? !Stats.ContainsKey(player) : !Runner.IsPlayerCommitted(player))) { dialog.Close(); return; }
                 ToggleActorMute(Runner, player.PlayerId);
                 dialog.Close();
                 ShowMessage((IsActorMuted(Runner, player.PlayerId) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
             }, UITheme.MenuBodySize, 48f);
-            if (host)
+            if (host && !bot)
             {
                 UITheme.NewButton(row, "REMOVE", UITheme.ButtonStyle.Ghost, () =>
                 {

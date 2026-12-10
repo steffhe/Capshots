@@ -85,12 +85,12 @@ public partial class Launcher
         // A new player's primary card leads them in: the tutorial, then an easy match vs bots, then Quick Play
         LifetimeStats lifetime = myProfile.stats ?? new LifetimeStats();
         bool drilled = myProfile.completedRangeDrill;
-        MenuRules.FirstSession stage = MenuRules.FirstSessionStage(drilled, lifetime.matches, lifetime.wins, lifetime.secondsPlayed);
-        if (stage == MenuRules.FirstSession.Bots && !myProfile.sawBotsStep)
+        if (!myProfile.newPlayerFlow && lifetime.matches == 0)
         {
-            myProfile.sawBotsStep = true;
+            myProfile.newPlayerFlow = true;
             Data.SaveProfile(myProfile);
         }
+        MenuRules.FirstSession stage = MenuRules.FirstSessionStage(myProfile.newPlayerFlow, drilled, lifetime.matches, lifetime.wins, lifetime.secondsPlayed);
         if (stage == MenuRules.FirstSession.Tutorial)
             quickPlayButton = rangeButton = HomeCard(anchor, ref index, "Range Tutorial", "Start here: shoot, move and grab caps",
                 UITheme.ButtonStyle.Primary, () => StartPractice(true), QuickPlayHeight, 30);
@@ -350,9 +350,9 @@ public partial class Launcher
     // Once, after a new player's warm-up vs bots (MenuRules.FirstSession): suggest playing people
     private IEnumerator OfferQuickPlay()
     {
-        if (myProfile.offeredQuickPlay || !myProfile.sawBotsStep) yield break;
+        if (myProfile.offeredQuickPlay || !myProfile.newPlayerFlow) yield break;
         LifetimeStats lifetime = myProfile.stats ?? new LifetimeStats();
-        if (MenuRules.FirstSessionStage(myProfile.completedRangeDrill, lifetime.matches, lifetime.wins, lifetime.secondsPlayed) != MenuRules.FirstSession.Ready) yield break;
+        if (lifetime.matches == 0 || MenuRules.FirstSessionStage(true, myProfile.completedRangeDrill, lifetime.matches, lifetime.wins, lifetime.secondsPlayed) != MenuRules.FirstSession.Ready) yield break;
         yield return new WaitForSecondsRealtime(0.8f);
         while (this != null && (MenuDialog.IsOpen || LoadingScreen.Visible || starting || !tabMain.activeInHierarchy)) yield return null;
         if (this == null || myProfile.offeredQuickPlay) yield break;

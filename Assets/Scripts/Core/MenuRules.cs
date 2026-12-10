@@ -6,12 +6,14 @@ public static class MenuRules
 {
     // Where a new player is on their way into online play: the range tutorial first, then easy
     // offline matches vs bots until they've won one, finished three or played ten minutes, then
-    // Quick Play. Someone who already played matches (an older profile) is never sent back.
+    // Quick Play. newPlayer: the profile started this flow with no matches played; an older profile
+    // that already has matches is never sent back to it.
     public enum FirstSession { Tutorial = 0, Bots = 1, Ready = 2 }
     public const int FirstSessionMatches = 3, FirstSessionSeconds = 600;
 
-    public static FirstSession FirstSessionStage(bool completedTutorial, int matches, int wins, int secondsPlayed)
+    public static FirstSession FirstSessionStage(bool newPlayer, bool completedTutorial, int matches, int wins, int secondsPlayed)
     {
+        if (!newPlayer && matches > 0) return FirstSession.Ready;
         if (wins > 0 || matches >= FirstSessionMatches || secondsPlayed >= FirstSessionSeconds) return FirstSession.Ready;
         return completedTutorial || matches > 0 ? FirstSession.Bots : FirstSession.Tutorial;
     }

@@ -72,7 +72,7 @@ public partial class Manager
         int level = BotLogic.BotLevel(BotSkill, Random.value);
         PlayerStats stats = new PlayerStats
         {
-            Username = BotLogic.BotName(botNameStart + botsAdded++),
+            Username = UnusedBotName(),
             Level = level,
             Team = ChooseTeamForNewPlayer(),
             Ping = 0,
@@ -86,9 +86,24 @@ public partial class Manager
         return true;
     }
 
+    // The next callsign nobody in the match has (bots restored after a host migration keep theirs)
+    private string UnusedBotName()
+    {
+        for (int tries = 0; tries < 64; tries++)
+        {
+            string name = BotLogic.BotName(botsAdded++, botNameStart);
+            bool taken = false;
+            foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+                if (entry.Value.Username.ToString() == name) { taken = true; break; }
+            if (!taken) return name;
+        }
+        return BotLogic.BotName(botsAdded++, botNameStart);
+    }
+
     private void RemoveBot(PlayerRef bot)
     {
         bots.Remove(bot);
+        ForgetBotChat(bot);
         Stats.Remove(bot);
         pendingSpawns.Remove(bot);
         Player body = Player.FindPlayer(bot);

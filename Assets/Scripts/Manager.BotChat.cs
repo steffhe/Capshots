@@ -5,7 +5,8 @@ using Fusion;
 // Bots' small talk (host only): now and then a bot says hello when the match starts, "gg" when it
 // ends, and reacts to a capshot it took or landed (BotLogic.ChatLine). Lines go out through the
 // ordinary chat RPC under the bot's actor, so everyone sees them like anyone's chat and can mute
-// them. Cosmetic: not in Outbreak or the range, rate-limited, and not carried through host migration.
+// them in the pause menu's PLAYERS list. Cosmetic: not in Outbreak or the range, rate-limited (late
+// lines are dropped), and not carried through host migration.
 public partial class Manager
 {
     private struct BotChatLine
@@ -15,7 +16,8 @@ public partial class Manager
         public string line;
     }
 
-    private const float BotChatGap = 6f, BotChatOwnGap = 25f;
+    // Seconds between any two bot lines, one bot's lines, and how late a line may still go out
+    private const float BotChatGap = 6f, BotChatOwnGap = 25f, BotChatStale = 5f;
     private readonly List<BotChatLine> botChatQueue = new List<BotChatLine>();
     private readonly Dictionary<PlayerRef, float> botChatNext = new Dictionary<PlayerRef, float>();
     private float botChatReady;
@@ -36,11 +38,11 @@ public partial class Manager
     private void BotsSay(BotLogic.ChatMoment moment, int most)
     {
         if (!BotChatAllowed) return;
-        int said = 0;
+        int said = 0, first = Random.Range(0, Mathf.Max(1, bots.Count));
         for (int i = 0; i < bots.Count && said < most; i++)
         {
             int before = botChatQueue.Count;
-            BotSay(bots[(i + Random.Range(0, bots.Count)) % bots.Count], moment, Random.Range(1.2f, 4.5f) + said * 1.5f);
+            BotSay(bots[(first + i) % bots.Count], moment, Random.Range(1.2f, 4.5f) + said * 1.5f);
             if (botChatQueue.Count > before) said++;
         }
     }
@@ -51,6 +53,13 @@ public partial class Manager
         if (!capshot || killer == victim || !killer.IsRealPlayer) return;
         if (IsBot(victim) && !IsBot(killer)) BotSay(victim, BotLogic.ChatMoment.WasCapshot, Random.Range(1.5f, 3f));
         else if (IsBot(killer) && !IsBot(victim)) BotSay(killer, BotLogic.ChatMoment.LandedCapshot, Random.Range(1f, 2.5f));
+    }
+
+    // Host: a removed bot's slot may be reused by a new bot, which mustn't inherit its lines or pause
+    private void ForgetBotChat(PlayerRef bot)
+    {
+        botChatNext.Remove(bot);
+        botChatQueue.RemoveAll(entry => entry.bot == bot);
     }
 
     // Host, every tick: send lines that are due, spaced out so the chat never floods
@@ -64,7 +73,8 @@ public partial class Manager
             BotChatLine entry = botChatQueue[i];
             if (entry.at > now) continue;
             botChatQueue.RemoveAt(i);
-            if (!Stats.ContainsKey(entry.bot)) return;
+            // A reaction that waited too long behind others no longer fits the moment
+            if (!Stats.ContainsKey(entry.bot) || now - entry.at > BotChatStale) return;
             RPC_Chat(entry.bot.PlayerId, entry.line);
             botChatReady = now + BotChatGap * Random.Range(.5f, 1f);
             return;

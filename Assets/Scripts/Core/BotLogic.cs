@@ -180,11 +180,12 @@ public static class BotLogic
 
     public static int BotNameCount => Names.Length;
 
-    // A name for the nth bot added to a match (Manager starts n at a random point each match)
-    public static string BotName(int n)
+    // A name for the nth bot added to a match, the list read from start (Manager picks a random
+    // start each match); a number is added only once every name is taken
+    public static string BotName(int n, int start = 0)
     {
         if (n < 0) n = -n;
-        string name = Names[n % Names.Length];
+        string name = Names[((n + start) % Names.Length + Names.Length) % Names.Length];
         int round = n / Names.Length;
         return "BOT " + name + (round > 0 ? " " + (round + 1) : "");
     }
