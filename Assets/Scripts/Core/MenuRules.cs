@@ -22,6 +22,13 @@ public static class MenuRules
     // Both menu previews use a camera-facing drone: screen-right input turns its front
     // to screen-right, which is negative rotation about the scene's up axis.
     public static float PreviewTurnDegrees(float horizontalInput, float sensitivity) => -horizontalInput * sensitivity;
+    public static float PreviewSpinSpeed(float previous,float step,float dt,bool dragging,float stick)
+    {
+        if(dt<=0f) return previous;
+        if(dragging) return previous+(step/dt-previous)*(1f-(float)System.Math.Exp(-dt*20f));
+        if(System.Math.Abs(stick)>.15f) return PreviewTurnDegrees(stick,200f);
+        return previous*(float)System.Math.Exp(-dt*3f);
+    }
 
     // Uniformly fit content into a bounded area without enlarging it.
     public static float FitScale(float width, float height, float availableWidth, float availableHeight)
