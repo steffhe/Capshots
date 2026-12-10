@@ -116,6 +116,19 @@ public static class MenuRules
     // A cosmetic unlocked since the player last looked (CustomizeMenu's NEW tag)
     public static bool IsNew(int unlockLevel, int seenLevel, int level) => unlockLevel > seenLevel && unlockLevel <= level;
 
+    public static bool CosmeticVisible(int filter, bool unlocked, bool isNew, int unlockLevel)
+    {
+        switch (filter)
+        {
+            case 1: return unlocked;
+            case 2: return !unlocked;
+            case 3: return unlocked && isNew;
+            case 4: return unlockLevel == Hats.Exclusive;
+            case 5: return (int)Rarity(unlockLevel) >= (int)CosmeticTier.Rare;
+            default: return true;
+        }
+    }
+
     // Moving between tabs with the shoulder buttons wraps round
     public static int StepTab(int current, int delta, int count)
     {
