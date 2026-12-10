@@ -75,6 +75,14 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, float> nextPose = new Dictionary<PlayerRef, float>();
     private float nextLocalPose, nextTeamRequest;
     private LobbyMatchSetup hostSetup;
+    private int rememberedScoreLimit=20, rememberedTimeLimit=5;
+    internal int RememberedScoreLimit => rememberedScoreLimit;
+    internal int RememberedTimeLimit => rememberedTimeLimit;
+    internal void RememberEditorLimits(int score, int minutes)
+    {
+        rememberedScoreLimit=LobbySetupRules.ClampLimit(score,false);
+        rememberedTimeLimit=LobbySetupRules.ClampLimit(minutes,true);
+    }
     private int settingsRevision;
     private int generation;
     private readonly Dictionary<PlayerRef, float> registrationSince = new Dictionary<PlayerRef, float>();
