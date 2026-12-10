@@ -154,7 +154,8 @@ public partial class Player
     private void RefreshMultiplayerState()
     {
         // Already smooth (interpolated like the body), so no extra easing that would trail behind it
-        Quaternion aim = Quaternion.AngleAxis(-RenderedPitch(), Vector3.right);
+        float pitch = RenderedPitch();
+        Quaternion aim = Quaternion.AngleAxis(-pitch, Vector3.right);
 
         float want = 0f;
         Transform mount = weaponParent.parent;
@@ -171,7 +172,7 @@ public partial class Player
         }
         gunTuck = Mathf.Lerp(gunTuck, want, LookRules.Ease(want > gunTuck ? 20f : 8f, Time.deltaTime));
 
-        weaponParent.localRotation = Quaternion.AngleAxis(-RenderedPitch() - GunTuckTilt * gunTuck / GunTuckMax, Vector3.right);
+        weaponParent.localRotation = Quaternion.AngleAxis(-pitch - GunTuckTilt * gunTuck / GunTuckMax, Vector3.right);
         weaponParent.localPosition = weaponParentorigin - aim * Vector3.forward * gunTuck;
     }
 
