@@ -49,7 +49,7 @@ public static class LobbyPresentationRules
 
     // The immersive solo view keeps its hero large; squads get one extra invitation bay.
     public static int HangarPads(int capacity, int occupied, bool immersive) =>
-        immersive && occupied <= 1 ? Math.Min(capacity, 1) : VisiblePads(capacity, occupied);
+        immersive ? Math.Min(Math.Max(0,capacity),Math.Max(1,occupied)) : VisiblePads(capacity, occupied);
 
     public static float StageSize(int count, float aspect, float spacing) =>
         Math.Max(1.58f, (Math.Max(0, count - 1) * spacing + 2.65f) / (2f * Math.Max(1f, aspect)));
