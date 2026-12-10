@@ -623,8 +623,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
             slot.plateAccent.color = member.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : local && sharedScene ? PlayerCap.LogoColor : PlayerCap.ColorFor(member.actor);
-            int hat=previewing&&local? (previewHat>=0?previewHat:GameSettings.Hat):member.hat;
-            int face=previewing&&local? (previewFace>=0?previewFace:GameSettings.Face):member.face;
+            int hat=local? (previewing&&previewHat>=0?previewHat:GameSettings.Hat):member.hat;
+            int face=local? (previewing&&previewFace>=0?previewFace:GameSettings.Face):member.face;
             bool lockedHat = previewing && local && previewHatLocked;
             bool lockedFace = previewing && local && previewFaceLocked;
             bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != hat || slot.face != face ||
@@ -719,12 +719,14 @@ public sealed class LobbyShowcase : MonoBehaviour
     public void BeginCosmeticPreview(RawImage output, bool docked=false)
     {
         if(previewing || (output==null && !docked)) return;
+        if (stageReleased || room == null || !room.Active) return;
         previewing=true;dockedPreview=docked;previewOutput=output;normalAspect=aspect;
         // Only the local drone is visible in the close-up. Existing avatars are retained.
         previewHat=previewFace=previewGun=-1; previewHatLocked=previewFaceLocked=false;
         previewMood=FaceMood.Normal; previewYaw=0; inspectionPart=0;
         if(!dockedPreview)framed=false;
         SetAspect(normalAspect);Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
+        PreviewWeaponForm(-1);
     }
 
     public void PreviewCosmetic(bool hat, int id, bool locked = false)
@@ -822,9 +824,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(!previewing) return;
         if(previewOutput!=null) previewOutput.texture=null;
         if (stageReleased) { previewOutput = null; previewing = dockedPreview = false; return; }
-        PreviewCosmetic(true, -1);
-        PreviewWeaponForm(-1);
-        PreviewFaceReaction(FaceMood.Normal);
+        if (room != null && room.Active)
+        {
+            PreviewCosmetic(true, -1);
+            PreviewWeaponForm(-1);
+            PreviewFaceReaction(FaceMood.Normal);
+        }
         bool wasDocked=dockedPreview;
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
         previewHatLocked=previewFaceLocked=false; previewYaw=0; inspectionPart=0;
@@ -1146,7 +1151,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         // Keep the same camera/texture and pooled avatars; just suppress nonlocal models in
         // the close-up. They are reactivated and remeasured when the dialog closes.
-        if(previewing && !dockedPreview) foreach(Slot slot in slots)
+        if(previewing) foreach(Slot slot in slots)
             if(slot.avatar!=null && !slot.local && slot.avatar.gameObject.activeSelf) slot.avatar.gameObject.SetActive(false);
         bool reduced = GameSettings.ReducedMotion;
         if(reduced!=reducedLast) {reducedLast=reduced;Frame();visualDirty=true;}
