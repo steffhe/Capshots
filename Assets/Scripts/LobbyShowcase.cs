@@ -12,7 +12,7 @@ using System.Collections.Generic;
 public sealed class LobbyShowcase : MonoBehaviour
 {
     private const int Layer = Layers.IconRender;
-    private const float Spacing = 1.98f;
+    private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
     private const float JumpSpeed=LobbyShowcaseRules.JumpSpeed, JumpGravity=LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration=2f*JumpSpeed/JumpGravity;
@@ -71,6 +71,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Vector2 aim;
         public Bounds fitBounds, bodyFitBounds, weaponFitBounds;
         public bool weaponFitValid;
+        public readonly Bounds[] weaponAimClusters=new Bounds[9];
+        public readonly bool[] weaponAimValid=new bool[9];
+        public Bounds neutralWeaponBounds;
+        public Vector3 leadFromHome;
+        public float leadFromScale;
         public float targetScale=1f,visualScale=1f,jumpTravel=1f,recoil;
         public Vector3 gunFitCenter;
         public float gunFitRadius, measuredScale=1f, departureScale=1f;
@@ -95,7 +100,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private float fitTangent=.5f;
     private bool formationTransition;
     private bool cameraLeading;
-    private float cameraLeadAt;
+    private float cameraLeadAt, leadStartSize, leadTargetSize;
+    private Vector2 leadStartCenter,leadTargetCenter;
     private LobbyPresentationRules.PerspectiveAxis leadX,leadY;
     private bool fitCached;
     private Rect cachedRegion;
@@ -433,6 +439,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         slot.fitValid = slot.bodyFitValid = slot.spacingValid = slot.weaponFitValid = false;
         slot.gunFitRadius=0f;slot.gunFitCenter=Vector3.zero;
+        System.Array.Clear(slot.weaponAimValid,0,slot.weaponAimValid.Length);
         if (slot.avatar == null) return;
         slot.measuredScale=Mathf.Max(.01f,slot.targetScale);
         // Temporarily evaluate the standing pose, then restore the live pose before rendering.
@@ -507,16 +514,30 @@ public sealed class LobbyShowcase : MonoBehaviour
                 for(int corner=0;corner<8;corner++)
                 {
                     Vector3 p=mountBounds.center+Vector3.Scale(mountBounds.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
-                    reach=Mathf.Max(reach,(neutral.MultiplyPoint3x4(p)-slot.avatar.localPosition-gunPivot).magnitude);
+                    Vector3 neutralPoint=neutral.MultiplyPoint3x4(p)-slot.avatar.localPosition;
+                    reach=Mathf.Max(reach,(neutralPoint-gunPivot).magnitude);
+                    if(corner==0) slot.neutralWeaponBounds=new Bounds(neutralPoint,Vector3.zero);
+                    else slot.neutralWeaponBounds.Encapsulate(neutralPoint);
+                    // Keep separate directional clusters. A single union box invents a
+                    // far corner which no gun orientation can actually occupy.
                     for(int yaw=-55;yaw<=55;yaw+=10)
                     for(int pitch=-45;pitch<=35;pitch+=10)
                     {
                         Vector3 point=parentMatrix.MultiplyPoint3x4(slot.gun.localPosition+mountRotation*Quaternion.Euler(pitch,yaw,0)*Vector3.Scale(mountScale,p))-slot.avatar.localPosition;
-                        if(slot.weaponFitValid) slot.weaponFitBounds.Encapsulate(point);
-                        else {slot.weaponFitBounds=new Bounds(point,Vector3.zero);slot.weaponFitValid=true;}
+                        int cluster=Mathf.Clamp((yaw+55)/40,0,2)*3+Mathf.Clamp((pitch+45)/30,0,2);
+                        if(slot.weaponAimValid[cluster]) slot.weaponAimClusters[cluster].Encapsulate(point);
+                        else {slot.weaponAimClusters[cluster]=new Bounds(point,Vector3.zero);slot.weaponAimValid[cluster]=true;}
                     }
                 }
-                slot.weaponFitBounds.Expand(2f*(reach*.18f+.015f));
+                for(int i=0;i<slot.weaponAimClusters.Length;i++)
+                {
+                    if(!slot.weaponAimValid[i]) continue;
+                    Bounds cluster=slot.weaponAimClusters[i];
+                    cluster.Expand(2f*(reach*.18f+.015f));
+                    slot.weaponAimClusters[i]=cluster;
+                    if(slot.weaponFitValid) slot.weaponFitBounds.Encapsulate(cluster);
+                    else {slot.weaponFitBounds=cluster;slot.weaponFitValid=true;}
+                }
                 slot.gunFitRadius=reach;slot.gunFitCenter=gunPivot;
                 if(slot.fitValid) slot.fitBounds.Encapsulate(slot.weaponFitBounds);
                 else {slot.fitBounds=slot.weaponFitBounds;slot.fitValid=true;}
@@ -584,7 +605,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 if(!slot.spacingValid)
                 {
-                    float left=.92f,right=.92f;
+                    float left=.72f,right=.72f;
                     if(slot.bodyFitValid)
                     {
                         Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,false,true);
@@ -592,7 +613,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                     }
                     if(slot.gunFitRadius>0f)
                     {
-                        Bounds weapon=MotionEnvelope(slot,slot.weaponFitBounds,false,true);
+                        Bounds weapon=MotionEnvelope(slot,slot.neutralWeaponBounds,false,true);
                         left=Mathf.Max(left,-weapon.min.x);right=Mathf.Max(right,weapon.max.x);
                     }
                     slot.leftClearance=left;slot.rightClearance=right;slot.spacingValid=true;
@@ -651,7 +672,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
         }
         if(slot.bodyFitValid) Project(MotionEnvelope(slot,slot.bodyFitBounds,false),0f);
-        if(slot.weaponFitValid) Project(MotionEnvelope(slot,slot.weaponFitBounds,false),0f);
+        if(slot.weaponFitValid) Project(MotionEnvelope(slot,slot.neutralWeaponBounds,false),0f);
         left=low;right=high;
     }
 
@@ -733,10 +754,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         if(slot.weaponFitValid)
         {
-            Bounds weapon=MotionEnvelope(slot,slot.weaponFitBounds,fullTurn,slot.departingAt>=0f);
-            weapon=new Bounds(weapon.center*scale,weapon.size*scale);
-            weapon.SetMinMax(weapon.min-new Vector3(.015f,.18f,.015f),weapon.max+new Vector3(.015f,.07f,.015f));
-            AddFitBox(weapon,home,up,forward,ref nearDepth);
+            for(int i=0;i<slot.weaponAimClusters.Length;i++)
+            {
+                if(!slot.weaponAimValid[i]) continue;
+                Bounds weapon=MotionEnvelope(slot,slot.weaponAimClusters[i],fullTurn,slot.departingAt>=0f);
+                weapon=new Bounds(weapon.center*scale,weapon.size*scale);
+                weapon.SetMinMax(weapon.min-new Vector3(.015f,.18f,.015f),weapon.max+new Vector3(.015f,.07f,.015f));
+                AddFitBox(weapon,home,up,forward,ref nearDepth);
+            }
         }
     }
 
@@ -857,7 +882,19 @@ public sealed class LobbyShowcase : MonoBehaviour
         float distance=Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance);
         if(!view.orthographic) distance=Mathf.Max(distance,view.nearClipPlane-nearDepth+.12f);
         // A small breathing margin; the frustum fit already includes the safe viewport.
-        distance=Mathf.Max(.85f/fitTangent,distance)*1.035f;
+        distance=Mathf.Max(.65f/fitTangent,distance)*1.025f;
+        if(immersive&&!previewing)
+        {
+            Slot hero=LocalSlot();
+            if(hero==null) foreach(Slot slot in slots) if(slot.actor>=0&&slot.fitValid&&!slot.pendingArrival){hero=slot;break;}
+            if(hero!=null&&hero.bodyFitValid)
+            {
+                Bounds b=hero.bodyFitBounds;
+                float projectedHeight=2f*(Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*b.extents.z);
+                float preferred=LobbyPresentationRules.PreferredHeroDistance(projectedHeight,view.orthographic?0f:Vector3.Dot(hero.home+b.center,forward),fitTangent,region.height,count);
+                distance=Mathf.Max(distance,preferred);
+            }
+        }
         desiredSize=distance*fitTangent;
         desiredCenter=new Vector2(fitX.Center(distance),fitY.Center(distance));
         if(previewing&&inspectionPart>0)
