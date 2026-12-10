@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,18 +17,20 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     private LobbyShowcase showcase;
     private int page, selected;
     private int[] hats, faces;
-    private Button hatsButton, facesButton, prev, next, equip;
-    private Text pageLabel, detail, equipLabel;
+    private Button hatsButton, facesButton, prev, next, filterButton;
+    private int filter;
+    private int[] filtered = Array.Empty<int>();
+    private Text pageLabel, detail;
     private readonly Button[] cards = new Button[PageSize];
-    private readonly Image[] artwork = new Image[PageSize];
+    private readonly Image[] artwork = new Image[PageSize], rarityRails = new Image[PageSize];
     private readonly Text[] names = new Text[PageSize], states = new Text[PageSize];
     private Coroutine icons;
-    private int[] Catalog => hatsTab ? hats : faces;
+    private int[] Catalog => filtered;
 
     public static void Open(LobbyRoom room)
     {
         if (room == null || !room.CanEditPersonal || MenuDialog.IsOpen) return;
-        var modal = MenuDialog.Open("Customize your drone", "Browse your collection and equip unlocked cosmetics.", "DONE",
+        var modal = MenuDialog.Open("Customize your drone", "Select to equip. Locked items can be previewed.", "DONE",
             UITheme.ButtonStyle.Primary, null, null, null, 720f);
         var picker = modal.gameObject.AddComponent<LobbyCosmeticsDialog>();
         picker.Build(room, modal);
@@ -55,6 +58,8 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         UITheme.Columns(tabs.gameObject, UITheme.Space2); UITheme.Size(tabs, 44f);
         hatsButton = UITheme.NewButton(tabs, "HATS", UITheme.ButtonStyle.Primary, () => SelectTab(true), 21, 44);
         facesButton = UITheme.NewButton(tabs, "FACES", UITheme.ButtonStyle.Secondary, () => SelectTab(false), 21, 44);
+        filterButton = UITheme.NewButton(modal.Content, "FILTER / ALL", UITheme.ButtonStyle.Secondary,
+            () => { filter = (filter + 1) % 3; SelectTab(hatsTab); }, 18, 40);
         for (int row = 0; row < 2; row++)
         {
             var grid = UITheme.NewRect("Collection row", modal.Content);
@@ -63,7 +68,10 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
             {
                 int i = row * 3 + col;
                 cards[i] = UITheme.NewButton(grid, "", UITheme.ButtonStyle.Secondary, () =>
-                { selected = page * PageSize + i; Refresh(false); }, 18, 136);
+                { SelectCard(page * PageSize + i); }, 18, 136);
+                var rail = UITheme.NewImage("Rarity rail", cards[i].transform, Color.white, 0);
+                Place(rail.rectTransform, 0f, .04f, .018f, .96f);
+                rail.raycastTarget = false; rarityRails[i] = rail;
                 var art = UITheme.NewImage("Cosmetic art", cards[i].transform, Color.white, 0f);
                 art.preserveAspect = true; art.raycastTarget = false;
                 Place(art.rectTransform, .12f, .35f, .88f, .95f); artwork[i] = art;
@@ -82,8 +90,6 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         next = UITheme.NewButton(nav, "NEXT", UITheme.ButtonStyle.Secondary, () => MovePage(1), 18, 42);
         detail = UITheme.NewLabel(modal.Content, "", 18, UITheme.TextColor, TextAnchor.MiddleCenter, 56);
         detail.horizontalOverflow = HorizontalWrapMode.Wrap;
-        equip = UITheme.NewButton(modal.Content, "EQUIP", UITheme.ButtonStyle.Primary, Equip, 22, 48);
-        equipLabel = equip.GetComponentInChildren<Text>();
         SelectTab(lastHatsTab);
     }
 
@@ -96,8 +102,13 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     private void SelectTab(bool hat)
     {
         hatsTab = lastHatsTab = hat;
-        selected = Mathf.Max(0, Array.IndexOf(Catalog, hat ? GameSettings.Hat : GameSettings.Face));
-        page = selected / PageSize;
+        var list = new List<int>();
+        foreach (int id in hat ? hats : faces)
+            if (filter == 0 || (filter == 1 && Unlocked(id)) || (filter == 2 && !Unlocked(id))) list.Add(id);
+        filtered = list.ToArray();
+        UITheme.SetLabel(filterButton, filter == 1 ? "FILTER / UNLOCKED" : filter == 2 ? "FILTER / LOCKED" : "FILTER / ALL");
+        selected = filtered.Length == 0 ? -1 : Mathf.Max(0, Array.IndexOf(Catalog, hat ? GameSettings.Hat : GameSettings.Face));
+        page = Mathf.Max(0, selected / PageSize);
         UITheme.StyleButton(hatsButton, hat ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 21);
         UITheme.StyleButton(facesButton, hat ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, 21);
         Refresh(true);
@@ -107,7 +118,7 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
     {
         int pages = Mathf.Max(1, (Catalog.Length + PageSize - 1) / PageSize);
         page = Mathf.Clamp(page + direction, 0, pages - 1);
-        selected = page * PageSize;
+        selected = Catalog.Length == 0 ? -1 : page * PageSize;
         Refresh(true);
     }
 
@@ -124,12 +135,18 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
         ? (Hats.IsExclusive(id) ? Hats.Requirement(id) : "UNLOCKS AT LEVEL " + Hats.UnlockLevel(id))
         : (Faces.IsExclusive(id) ? Faces.Requirement(id) : "UNLOCKS AT LEVEL " + Faces.UnlockLevel(id));
 
-    private void Equip()
+    private int UnlockLevel(int id) => hatsTab ? Hats.UnlockLevel(id) : Faces.UnlockLevel(id);
+
+    private void SelectCard(int index)
     {
-        if (room == null || !room.CanEditPersonal || selected < 0 || selected >= Catalog.Length) return;
+        if (room == null || !room.CanEditPersonal || index < 0 || index >= Catalog.Length) return;
+        selected = index;
         int id = Catalog[selected];
-        if (!Unlocked(id)) return;
-        if (hatsTab) GameSettings.Hat = id; else GameSettings.Face = id;
+        // Same as the main menu: unlocked cards equip immediately; locked cards are local previews.
+        if (MenuRules.CanEquip(Unlocked(id)))
+        {
+            if (hatsTab) GameSettings.Hat = id; else GameSettings.Face = id;
+        }
         Refresh(false);
     }
 
@@ -148,12 +165,15 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
             if (!exists) continue;
             int id = catalog[index];
             bool unlocked = Unlocked(id);
-            UITheme.StyleButtonBackground(cards[i], index == selected ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary);
+            UITheme.SetSelected(cards[i], Equipped(id) || index == selected);
+            Color rarity = UITheme.CosmeticRarityColor(UnlockLevel(id));
+            rarityRails[i].color = new Color(rarity.r, rarity.g, rarity.b, unlocked ? .85f : .4f);
             names[i].text = NameOf(id);
-            names[i].color = index == selected ? UITheme.AccentInk : UITheme.TextColor;
-            states[i].text = Equipped(id) ? "EQUIPPED" : unlocked ? "UNLOCKED" : "LOCKED";
-            states[i].color = index == selected ? UITheme.AccentInk : Equipped(id) ? UITheme.Success : UITheme.MutedText;
-            artwork[i].color = unlocked ? Color.white : new Color(.6f,.6f,.6f);
+            names[i].color = unlocked || index == selected ? UITheme.TextColor : UITheme.MutedText;
+            states[i].text = Equipped(id) ? "EQUIPPED" : unlocked ? MenuRules.RarityName(UnlockLevel(id)) :
+                index == selected ? "PREVIEW / LOCKED" : "LOCKED";
+            states[i].color = Equipped(id) ? UITheme.Success : rarity;
+            artwork[i].color = unlocked ? Color.white : new Color(.78f,.80f,.84f,.68f);
             if (refreshArt) { artwork[i].sprite = null; artwork[i].enabled = false; }
         }
         if (refreshArt)
@@ -161,13 +181,17 @@ public sealed class LobbyCosmeticsDialog : MonoBehaviour
             if (icons != null) StopCoroutine(icons);
             icons = StartCoroutine(LoadIcons());
         }
-        if (selected >= catalog.Length) { equip.interactable = false; detail.text = ""; return; }
+        if (selected < 0 || selected >= catalog.Length)
+        {
+            detail.text = "NO COSMETICS MATCH THIS FILTER";
+            if (showcase != null) showcase.PreviewCosmetic(hatsTab, hatsTab ? GameSettings.Hat : GameSettings.Face);
+            return;
+        }
         int chosen = catalog[selected];
         if(showcase!=null) showcase.PreviewCosmetic(hatsTab,chosen);
         bool available = Unlocked(chosen), equipped = Equipped(chosen);
-        detail.text = NameOf(chosen).ToUpperInvariant() + "\n" + (equipped ? "CURRENTLY EQUIPPED" : available ? "AVAILABLE TO EQUIP" : Requirement(chosen));
-        equip.interactable = room.CanEditPersonal && available && !equipped;
-        equipLabel.text = equipped ? "EQUIPPED" : available ? "EQUIP" : "LOCKED";
+        detail.text = NameOf(chosen).ToUpperInvariant() + "  /  " + MenuRules.RarityName(UnlockLevel(chosen)) + "\n" +
+            (equipped ? "CURRENTLY EQUIPPED" : available ? "SELECT TO EQUIP" : "PREVIEW  /  " + Requirement(chosen));
     }
 
     private IEnumerator LoadIcons()
