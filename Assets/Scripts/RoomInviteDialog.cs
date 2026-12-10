@@ -28,6 +28,12 @@ public class RoomInviteDialog : MonoBehaviour
         {
             UITheme.SetFont(UITheme.NewLabel(dialog.Content, code, 40, UITheme.AccentText, TextAnchor.MiddleCenter, 48f), UITheme.FontRole.Data);
             if (owner.texture != null) NewQr(dialog.Content, owner.texture, 640f);
+            RectTransform copies = UITheme.NewRect("Copy actions", dialog.Content);
+            UITheme.Columns(copies.gameObject, UITheme.Space2);
+            UITheme.Size(copies, 52f);
+            Button link = null, room = null;
+            link = UITheme.NewButton(copies, "COPY LINK", UITheme.ButtonStyle.Secondary, () => { Browser.CopyText(url); SetLabel(link, "LINK COPIED"); }, 19, 52f);
+            room = UITheme.NewButton(copies, "COPY CODE", UITheme.ButtonStyle.Secondary, () => { Browser.CopyText(code); SetLabel(room, "CODE COPIED"); }, 19, 52f);
             return;
         }
 
@@ -45,7 +51,7 @@ public class RoomInviteDialog : MonoBehaviour
         UITheme.SetFont(UITheme.NewLabel(side, code, 44, UITheme.AccentText, TextAnchor.MiddleLeft, 54f), UITheme.FontRole.Data);
         if (owner.texture == null)
             UITheme.NewLabel(side, "QR UNAVAILABLE FOR THIS URL", 15, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
-        Button share = UITheme.NewButton(side, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE" : "SHARE LINK (COPY)",
+        Button share = UITheme.NewButton(side, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE / COPY LINK" : "SHARE LINK (COPY)",
             UITheme.ButtonStyle.Primary, () => Browser.ShareInvite(url), 21, 56f);
         UITheme.AddCardIcon(share, "share", UITheme.AccentInk, true);
         RectTransform actions = UITheme.NewRect("Copy actions", side);

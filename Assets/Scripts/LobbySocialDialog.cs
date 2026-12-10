@@ -301,6 +301,12 @@ public sealed class LobbySocialDialog : MonoBehaviour
         previous.interactable = firstPlayer > 0;
         next.interactable = firstPlayer + PlayerRows < listed.Count;
         playerPage.text = pages > 1 ? (firstPlayer / PlayerRows + 1) + " / " + pages : listed.Count + (listed.Count == 1 ? " PLAYER" : " PLAYERS");
+        // A controller's selection may sit on a row or pager button that just went away.
+        var events = UnityEngine.EventSystems.EventSystem.current;
+        var selected = events != null ? events.currentSelectedGameObject : null;
+        if (selected != null && !selected.activeInHierarchy)
+            foreach (PlayerRow row in playerRows)
+                if (row.mute.gameObject.activeInHierarchy && row.mute.interactable) { MenuNavigation.Focus(row.mute); break; }
     }
 
     internal static void ConfirmRemoveMember(LobbyRoom room, LobbyRoom.Member member, MenuDialog previousDialog)
