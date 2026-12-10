@@ -659,8 +659,19 @@ public partial class Manager
             settings.Remove("replaydrill");
             settings["bots"] = settings["practicebots"];
             settings.Remove("practicebots");
-            settings["mode"] = (int)MatchMode.CapGrab;
-            LoadingScreen.Show("PRACTICE VS BOTS", "COLLECT 10 CAPS TO WIN", "EASY");
+            int mode = settings.TryGetValue("practicemode", out var practiceMode) ? (int)practiceMode : (int)MatchMode.CapGrab;
+            settings.Remove("practicemode");
+            settings["mode"] = mode;
+            settings.Remove("killcount");
+            settings.Remove("matchlength");
+            if (settings.TryGetValue("practicelength", out var length)) settings["matchlength"] = length;
+            else settings["killcount"] = settings.TryGetValue("practicekills", out var kills) ? (int)kills : 10;
+            settings.Remove("practicelength");
+            settings.Remove("practicekills");
+            int skill = settings.TryGetValue("botskill", out var botSkill) ? (int)botSkill : BotLogic.Easy;
+            string goal = mode == (int)MatchMode.CapGrab && settings.ContainsKey("killcount")
+                ? $"COLLECT {(int)settings["killcount"]} CAPS TO WIN" : LoadingScreen.ModeName(mode);
+            LoadingScreen.Show("PRACTICE VS BOTS", goal, BotLogic.SkillNames[Mathf.Clamp(skill, 0, BotLogic.SkillNames.Length - 1)]);
         }
         NetworkSession.UpdateMatchProperties(Runner, settings);
         StartCoroutine(LoadMapAfter(sceneIndex, 0.6f));

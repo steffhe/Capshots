@@ -23,6 +23,8 @@ public class ProfileData
     // First session (MenuRules.FirstSession): began it with no matches played, and was offered Quick Play after it
     public bool newPlayerFlow;
     public bool offeredQuickPlay;
+    // Won an offline Practice match: from then on Practice bots use the create tab's bot skill, not Easy
+    public bool wonPractice;
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();
