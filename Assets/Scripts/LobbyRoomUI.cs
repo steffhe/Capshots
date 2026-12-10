@@ -67,7 +67,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host&&crouched==m.crouched;
     }
     private Image mapImage, progressFill;
-    private Text title, subtitle, population, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
+    private Text title, subtitle, population, botPopulation, readyPopulation, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
+    private readonly Image[] populationSlots = new Image[16];
+    private RectTransform occupancyBar;
     private Button readyButton, startButton, inviteButton, leaveButton, setupButton, customizeButton, teamButton;
     private Text setupButtonText, teamButtonText;
     private Button visibilityButton;
@@ -133,7 +135,15 @@ public sealed class LobbyRoomUI : MonoBehaviour
         header = UITheme.NewRect("Heading", shell);
         title = Label(header, "LOBBY", 34, UITheme.TextColor, UITheme.FontRole.Display);
         subtitle = Label(header, "CAPSHOTS  /  MULTIPLAYER", 17, UITheme.AccentText, UITheme.FontRole.Data);
-        population = Label(header, "CONNECTING", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleRight, fit: true);
+        population = Label(header, "—\nPLAYERS", 18, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
+        botPopulation = Label(header, "—\nBOTS", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
+        readyPopulation = Label(header, "—\nREADY", 18, UITheme.Success, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
+        occupancyBar=UITheme.NewRect("Match occupancy",header);
+        for(int i=0;i<populationSlots.Length;i++)
+        {
+            populationSlots[i]=UITheme.NewImage("Slot "+(i+1),occupancyBar,UITheme.Track,2f);
+            populationSlots[i].raycastTarget=false;
+        }
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
         rosterPlate = Panel("Squad panel", rosterPanel);
@@ -665,10 +675,27 @@ public sealed class LobbyRoomUI : MonoBehaviour
         // Role and population share a concise line; no competing overline on small displays.
         subtitle.gameObject.SetActive(!compactLayout && !portrait);
         Box(subtitle.rectTransform, 120, 46, width - 124, 28);
-        Box(visibilityButton.GetComponent<RectTransform>(), 4, infoY, 172, 46);
-        Box(guestVisibility.rectTransform, 4, infoY, 172, 46);
-        Box(population.rectTransform, 188, infoY, width - 192, 46);
-        population.alignment = TextAnchor.MiddleLeft;
+        float visibilityWidth=Mathf.Clamp(width*.30f,104f,172f);
+        Box(visibilityButton.GetComponent<RectTransform>(),4,infoY,visibilityWidth,46);
+        Box(guestVisibility.rectTransform,4,infoY,visibilityWidth,46);
+        float left=visibilityWidth+12f, available=Mathf.Max(1f,width-left-4f), cell=available/3f;
+        Box(population.rectTransform,left,infoY,cell,37);
+        Box(botPopulation.rectTransform,left+cell,infoY,cell,37);
+        Box(readyPopulation.rectTransform,left+2*cell,infoY,cell,37);
+        Box(occupancyBar,left,infoY+39,available,5);
+        LayoutPopulationSlots(available);
+    }
+
+    private void LayoutPopulationSlots(float width)
+    {
+        int capacity = room != null ? Mathf.Clamp(room.Capacity,1,populationSlots.Length) : populationSlots.Length;
+        float gap = width < 220f ? 2f : 3f;
+        float cell=Mathf.Max(1f,(width-(capacity-1)*gap)/capacity);
+        for(int i=0;i<populationSlots.Length;i++)
+        {
+            populationSlots[i].gameObject.SetActive(i<capacity);
+            if(i<capacity) Box(populationSlots[i].rectTransform,i*(cell+gap),0,cell,5);
+        }
     }
 
     private void LayoutPrimaryActions()
@@ -897,8 +924,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
         var setup = room.Setup;
         int botCapacity = setup != null && setup.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
         int expectedBots = setup == null ? 0 : BotLogic.DesiredBotCount(setup.bots, count, botCapacity);
-        population.text = count + "/" + room.Capacity + " PLAYERS  ·  " +
-            (setup == null ? "—" : expectedBots.ToString()) + " BOTS";
+        population.text = count + "/" + room.Capacity + "\nPLAYERS";
+        botPopulation.text = (setup == null ? "—" : expectedBots.ToString()) + "\nBOTS";
+        readyPopulation.text = ready + "/" + count + "\nREADY";
+        readyPopulation.color = count > 0 && ready == count ? UITheme.Success : UITheme.MutedText;
+        LayoutPopulationSlots(occupancyBar.rect.width);
+        for(int i=0;i<populationSlots.Length;i++)
+        {
+            int kind=LobbyPresentationRules.PopulationSlot(i,count,expectedBots,room.Capacity);
+            populationSlots[i].color=kind==2?UITheme.Accent:kind==1?UITheme.MutedText:UITheme.Track;
+        }
         socialPreview.text = rulesChangedUntil > 0f ? "MATCH RULES UPDATED / READY UP AGAIN" : room.LatestSocial();
         chatButton.GetComponentInChildren<Text>().text = chatExpanded ? "CLOSE COMMS" : room.UnreadChat > 0 ? "CHAT (" + room.UnreadChat + ")" : "SQUAD CHAT";
         RefreshInlineChat();
