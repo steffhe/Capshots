@@ -19,6 +19,12 @@ public static class LobbyPresentationRules
         return index < humans ? 2 : index < humans + bots ? 1 : 0;
     }
 
+    // Adapt logical panel dimensions before scaling; preserve at least a usable scroll area.
+    public static float CosmeticPanelWidth(float available) => Math.Max(480f, Math.Min(680f, available));
+    public static float CosmeticPanelHeight(float available) => Math.Max(550f, Math.Min(860f, available));
+    public static float CosmeticActionHeight(float displayScale, float fit) =>
+        Math.Max(46f, Math.Min(88f, 44f/Math.Max(.01f,displayScale*fit)));
+
     // On narrow displays use tabs instead of compressing the two-column hangar.
     public static bool UseLobbyTabs(float width, float height) => width < Math.Max(1f, height) * 1.18f;
     public static bool UseCompactHangar(bool tabs, bool phone, int pixelHeight) => !tabs && (phone || pixelHeight < 700);
