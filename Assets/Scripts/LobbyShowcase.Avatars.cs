@@ -117,7 +117,8 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        bool twoRows = immersive && LobbyShowcaseRules.TwoRows(count);
+        bool twoRows = immersive && LobbyShowcaseRules.TwoRows(count) && (!teamSides || LobbyShowcaseRules.TeamColumns(count, teamKeys));
+        rowsActive = twoRows;
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
         for (int i = 0; i < slots.Length; i++)
@@ -151,7 +152,7 @@ public sealed partial class LobbyShowcase
             int formation;
             if (twoRows)
                 formation = LobbyShowcaseRules.RowFormation(teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys)
-                                                                      : LobbyShowcaseRules.LocalFirstRank(i, localSlot), count);
+                                                                      : LobbyShowcaseRules.LocalFirstRank(i, count, localSlot), count);
             else
                 formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
@@ -166,7 +167,7 @@ public sealed partial class LobbyShowcase
                 slot.displayHome = slot.home;
                 slot.homeReady = true;
             }
-            slot.pad.localPosition = PadPosition(slot.displayHome);
+            slot.pad.localPosition = new Vector3(slot.displayHome.x, 0, slot.displayHome.z);
             slot.pad.localScale = member == null ? Vector3.one * .70f : Vector3.one;
             if (member == null || !member.registered)
             {

@@ -32,7 +32,6 @@ public static class LobbyShowcaseRules
     public static bool TwoRows(int count) => count >= 3;
     public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
     public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;
-    public static bool RowStart(int formation, int count) => formation == 0 || (TwoRows(count) && formation == FrontRowCount(count));
     // Place ranked drones column by column (front, then back), so rank 0 is front left and a team
     // ordered BLUE first keeps its own column.
     public static int RowFormation(int rank, int count)
@@ -42,8 +41,24 @@ public static class LobbyShowcaseRules
         return rank % 2 == 0 ? column : FrontRowCount(count) + column;
     }
     // Local player first, then the others in roster order.
-    public static int LocalFirstRank(int slot, int localSlot) =>
-        localSlot < 0 || slot == localSlot ? (localSlot < 0 ? slot : 0) : slot < localSlot ? slot + 1 : slot;
+    public static int LocalFirstRank(int slot, int count, int localSlot)
+    {
+        if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
+        return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
+    }
+    // Team modes keep two rows only when each side fills one column (two and two); otherwise the
+    // squad stands in one row, BLUE left and RED right.
+    public static bool TeamColumns(int count, int[] keys)
+    {
+        if (count != 4 || keys == null || keys.Length < count) return false;
+        int blue = 0, red = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (keys[i] == 0) blue++;
+            else if (keys[i] == 1) red++;
+        }
+        return blue == 2 && red == 2;
+    }
     public static float FormationDepth(int formation, int count, bool local)
     {
         if (count <= 1) return 0f;

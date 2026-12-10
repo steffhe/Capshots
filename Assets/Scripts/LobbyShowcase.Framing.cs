@@ -227,7 +227,7 @@ public sealed partial class LobbyShowcase
         {
             Slot slot = slots[i];
             formationOrder[slot.formation] = slot;
-            if (slot.actor < 0) slot.home.z = 1.10f;
+            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             var key = new FitSnapshot { actor = slot.actor, geometryRevision = slot.geometryRevision, valid = slot.fitValid, departing = slot.departingAt >= 0f, bodyValid = slot.bodyFitValid, bodyBounds = slot.bodyFitBounds, weaponBounds = slot.weaponFitBounds, gunCenter = slot.gunFitCenter, gunRadius = slot.gunFitRadius, home = new Vector3(0, slot.home.y, slot.home.z) };
             if (!key.Same(formationKeys[slot.formation])) changed = true;
             formationKeys[slot.formation] = key;
@@ -278,13 +278,13 @@ public sealed partial class LobbyShowcase
         {
             Slot slot = slots[i];
             slot.home.x = formationCenters[slot.formation] - RowMiddle(slot.formation);
-            if (slot.actor < 0) slot.home.z = 1.10f;
+            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;
                 slot.homeReady = true;
             }
-            if (slot.actor < 0) slot.pad.localPosition = PadPosition(slot.displayHome);
+            if (slot.actor < 0) slot.pad.localPosition = new Vector3(slot.displayHome.x, 0, slot.displayHome.z);
         }
     }
 
@@ -298,16 +298,21 @@ public sealed partial class LobbyShowcase
     private void PackFormation()
     {
         for (int i = 0; i < count; i++)
-            formationCenters[i] = LobbyShowcaseRules.RowStart(i, count) ? 0f
+            formationCenters[i] = RowStart(i) ? 0f
                 : formationCenters[i - 1] + Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f);
+        // A back row of two spreads wider so its drones show beside the front pair, not behind it.
+        if (rowsActive)
+            for (int i = FrontCount; i < count; i++) formationCenters[i] *= BackRowSpread;
     }
 
-    private int RowEnd(int formation) =>
-        LobbyShowcaseRules.FormationRow(formation, count) == 0 ? LobbyShowcaseRules.FrontRowCount(count) : count;
+    private int FrontCount => rowsActive ? LobbyShowcaseRules.FrontRowCount(count) : count;
+    private int RowOf(int formation) => rowsActive ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
+    private bool RowStart(int formation) => formation == 0 || (rowsActive && formation == FrontCount);
+    private int RowEnd(int formation) => RowOf(formation) == 0 ? FrontCount : count;
 
     private float RowMiddle(int formation)
     {
-        int first = LobbyShowcaseRules.FormationRow(formation, count) == 0 ? 0 : LobbyShowcaseRules.FrontRowCount(count);
+        int first = RowOf(formation) == 0 ? 0 : FrontCount;
         return (formationCenters[first] + formationCenters[RowEnd(formation) - 1]) * .5f;
     }
 
@@ -375,7 +380,7 @@ public sealed partial class LobbyShowcase
             {
                 Slot slot = formationOrder[i];
                 // Only neighbours in the same row can overlap; each row starts afresh.
-                if (LobbyShowcaseRules.RowStart(i, count)) last = -1;
+                if (RowStart(i)) last = -1;
                 if (slot.actor < 0 || !slot.fitValid || slot.departingAt >= 0f) continue;
                 ProjectAvatarInterval(slot, forward, distance, cameraX, tangent, out float left, out float right);
                 if (last >= 0)
@@ -544,7 +549,7 @@ public sealed partial class LobbyShowcase
             if (slot.avatar != null && !slot.borrowed)
             {
                 slot.displayHome = slot.home;
-                slot.pad.localPosition = PadPosition(slot.home);
+                slot.pad.localPosition = new Vector3(slot.home.x, 0f, slot.home.z);
                 bool motion = !GameSettings.ReducedMotion;
                 slot.avatar.localPosition = slot.home + (motion ? new Vector3(0, .16f, .10f) : Vector3.zero);
                 slot.avatar.localScale = Vector3.one * slot.visualScale * (motion ? .68f : 1f);
@@ -819,7 +824,8 @@ public sealed partial class LobbyShowcase
             float x = LobbyPresentationRules.NameplateCenter(region.xMin, region.width, inRow, rank, normalizedWidth, viewport.x);
             float y = Mathf.Clamp(viewport.y - .03f, immersive ? .125f : .06f, immersive ? .68f : .22f);
             // The back row's plates sit above its drones, clear of the front row.
-            if (slots[i].row == 1) y = Mathf.Min(BackPlateY(slots[i]), region.yMax - .04f);
+            if (slots[i].row == 1)
+                y = Mathf.Clamp(BackPlateY(slots[i]), .125f, region.yMax - 30f / Mathf.Max(1f, inputRect.rect.height));
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;

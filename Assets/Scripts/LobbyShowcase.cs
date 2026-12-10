@@ -16,9 +16,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    // Two-row formations: the back row stands this far behind the front row and this much higher,
-    // so its drones show over the front row's heads.
-    private const float BackRowDepth = 1.25f, BackRowLift = .42f;
+    // Two-row formations: the back row stands this far behind the front row and hovers this much
+    // higher over its floor pad, and a back row of two spreads to twice the front row's spacing so
+    // its drones show beside the front ones instead of behind them.
+    private const float BackRowDepth = 1.25f, BackRowLift = .30f, BackRowSpread = 2f;
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
@@ -30,6 +31,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
+    private bool rowsActive;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
@@ -705,7 +707,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             {
                 slot.displayHome = cameraLeading ? Vector3.Lerp(slot.leadFromHome, slot.home, leadProgress) : reduced ? slot.home
                                                                                                                       : Vector3.Lerp(slot.displayHome, slot.home, 1 - Mathf.Exp(-dt * 9f));
-                slot.pad.localPosition = PadPosition(slot.displayHome);
+                slot.pad.localPosition = new Vector3(slot.displayHome.x, 0, slot.displayHome.z);
                 continue;
             }
             if (slot.avatar == null || !slot.avatar.gameObject.activeSelf) continue;
@@ -737,7 +739,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             }
             slot.displayHome = cameraLeading ? Vector3.Lerp(slot.leadFromHome, slot.home, leadProgress) : reduced ? slot.home
                                                                                                                   : Vector3.Lerp(slot.displayHome, slot.home, 1 - Mathf.Exp(-dt * 9f));
-            slot.pad.localPosition = PadPosition(slot.displayHome);
+            slot.pad.localPosition = new Vector3(slot.displayHome.x, 0, slot.displayHome.z);
             float arrive = reduced || slot.borrowed ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - slot.arrived) / ArrivalDuration));
             slot.visualScale = cameraLeading ? Mathf.Lerp(slot.leadFromScale, slot.targetScale, leadProgress) : Mathf.Lerp(slot.visualScale, slot.targetScale, reduced ? 1f : 1 - Mathf.Exp(-dt * 9f));
             slot.avatar.localScale = Vector3.one * slot.visualScale * Mathf.Lerp(.68f, 1f, arrive);
@@ -1047,7 +1049,4 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         text.text = label;
         return badge;
     }
-
-    // A pad sits under its drone; a raised back-row drone gets a raised pad.
-    private static Vector3 PadPosition(Vector3 home) => new Vector3(home.x, home.y - RootHeight, home.z);
 }
