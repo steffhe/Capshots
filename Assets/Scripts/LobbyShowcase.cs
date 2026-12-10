@@ -882,10 +882,16 @@ public sealed class LobbyShowcase : MonoBehaviour
             PreviewWeaponForm(-1);
             PreviewFaceReaction(FaceMood.Normal);
         }
+        foreach (Slot slot in slots) if (slot.local)
+        {
+            slot.satellites?.ResetDisplayShot();
+            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;
+            if (slot.flash!=null) slot.flash.enabled=false;
+        }
         bool wasDocked=dockedPreview;
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
         previewHatLocked=previewFaceLocked=false; previewYaw=0; inspectionPart=0;
-        if(!wasDocked)framed=false;
+        framed=false;
         foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
         {slot.avatar.gameObject.SetActive(true);slot.fitValid=false;}
         SetAspect(normalAspect);
