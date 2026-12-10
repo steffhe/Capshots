@@ -86,6 +86,17 @@ public partial class Manager
             IsTeamMode ? GetTeam(actorA) : -1, IsTeamMode ? GetTeam(actorB) : -1);
     }
 
+    // Bounded, host-only traces help distinguish missing lag-compensated contacts from rejected
+    // damage in the reported lobby FFA regression, without allocating on normal shots.
+    private int combatTraceBudget = 24;
+    internal bool TryTraceLobbyCombat()
+    {
+        if (!HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
+            State != GameState.Playing || combatTraceBudget <= 0) return false;
+        combatTraceBudget--;
+        return true;
+    }
+
     // The team's score: its kills (caps in Team Cap Grab), or the points it has earned in Domination
     public int TeamKills(int team)
     {
