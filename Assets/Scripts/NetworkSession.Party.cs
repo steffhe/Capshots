@@ -51,6 +51,10 @@ public partial class NetworkSession
         var original = new Dictionary<string, SessionProperty>();
         foreach (var p in previous) original[p.Key] = p.Value;
         var target = new Dictionary<string, SessionProperty>(desired);
+        // The validated host draft is the source of truth, including mode and both win limits.
+        // Do not rely on a copied session-property dictionary that can be one update behind.
+        setup.Write(target);
+        if (target.Count > 10) return false;
         int flags = LobbyRules.WithTransition((int)rawFlags, true);
         target["lobby"] = flags;
         instance.partyRunner = source;
