@@ -89,7 +89,17 @@ public partial class Manager
     // Independent per-shooter budgets keep later failures visible even after an early burst.
     private readonly Dictionary<int, int> combatTraceNormal = new Dictionary<int, int>();
     private readonly Dictionary<int, float> combatTraceNextFailure = new Dictionary<int, float>();
-    private int combatTraceFailureBudget = 96;
+    private int combatTraceFailureBudget = 96, combatTraceMissBudget = 32;
+    private readonly Dictionary<int, float> combatTraceNextMiss = new Dictionary<int, float>();
+    internal bool TryTraceLobbyMiss(int actor)
+    {
+        if (Object == null || !Object.IsValid || !HasStateAuthority || mode != MatchMode.FreeForAll ||
+            !fromDedicatedLobby || State != GameState.Playing || combatTraceMissBudget <= 0 ||
+            (combatTraceNextMiss.TryGetValue(actor, out float next) && Time.realtimeSinceStartup < next)) return false;
+        combatTraceNextMiss[actor] = Time.realtimeSinceStartup + 5f;
+        combatTraceMissBudget--;
+        return true;
+    }
     internal bool TryTraceLobbyCombat(int actor, bool unexpected)
     {
         if (Object == null || !Object.IsValid || !HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
