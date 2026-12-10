@@ -234,12 +234,12 @@ public class LobbyPresentationRulesTests
         => Assert.AreEqual(expected, LobbyPresentationRules.VisiblePads(capacity, occupied));
 
     [TestCase(4, 1, true, 1)]
-    [TestCase(4, 2, true, 3)]
-    [TestCase(4, 3, true, 4)]
+    [TestCase(4, 2, true, 2)]
+    [TestCase(4, 3, true, 3)]
     [TestCase(4, 4, true, 4)]
     [TestCase(4, 1, false, 2)]
     [TestCase(2, 2, true, 2)]
-    public void HangarRetainsHeroAndBoundedInvitationBay(int capacity, int occupied, bool immersive, int expected)
+    public void HangarFramesOccupiedBaysInImmersiveView(int capacity, int occupied, bool immersive, int expected)
         => Assert.AreEqual(expected, LobbyPresentationRules.HangarPads(capacity, occupied, immersive));
 
     [TestCase(660f, 1020f, true)]
