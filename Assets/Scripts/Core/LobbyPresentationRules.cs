@@ -47,7 +47,7 @@ public static class LobbyPresentationRules
     public static float CompactMatchHeight(float designHeight) => Math.Min(262f, Math.Max(230f, designHeight - 418f));
     public static float HostStatusY(float footerHeight) => footerHeight - 146f;
 
-    // The immersive solo view keeps its hero large; squads get one extra invitation bay.
+    // Immersive shots frame occupied bays only; compact previews can still show an invitation bay.
     public static int HangarPads(int capacity, int occupied, bool immersive) =>
         immersive ? Math.Min(Math.Max(0,capacity),Math.Max(1,occupied)) : VisiblePads(capacity, occupied);
 
