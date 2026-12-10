@@ -13,7 +13,10 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private Text mode, map, win, limit, bots, skill, difficulty, length, note;
     private Button limitDown, limitUp;
     private Image thumbnail;
-    private Button mapPicker, capPicker, classicPicker;
+    private Button mapPicker;
+    private readonly Dictionary<int, Button> modeCards = new Dictionary<int, Button>();
+    private Slider botSlider, limitSlider;
+    private RectTransform skillRow;
     private int shownScene = -2;
 
     public static void Open(LobbyRoom room)
@@ -26,7 +29,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
             editable ? "APPLY SETTINGS" : "CLOSE", UITheme.ButtonStyle.Primary, () =>
             {
                 if (editable && editor != null && room != null && room.CanManage) room.ApplySetup(editor.draft);
-            }, editable ? "CANCEL" : null, null, 720f);
+            }, editable ? "CANCEL" : null, null, 960f);
         editor = modal.gameObject.AddComponent<LobbySetupDialog>();
         editor.Build(room, modal, editable);
     }
@@ -54,18 +57,28 @@ public sealed class LobbySetupDialog : MonoBehaviour
         {
             if (edit)
             {
-                var groups = UITheme.NewRect("Mode groups", modal.Content);
-                UITheme.Columns(groups.gameObject, UITheme.Space2);
-                UITheme.Size(groups, 46);
-                capPicker = UITheme.NewButton(groups, "CAP MODES", UITheme.ButtonStyle.Secondary, () => PickMode(true), 19, 46);
-                classicPicker = UITheme.NewButton(groups, "CLASSIC MODES", UITheme.ButtonStyle.Secondary, () => PickMode(false), 19, 46);
+                BuildModeGroup("CAP MODES", MatchMode.CapGrab, MatchMode.TeamCapGrab, MatchMode.GoldenCap, MatchMode.CapHeist);
+                BuildModeGroup("CLASSIC MODES", MatchMode.FreeForAll, MatchMode.TeamDeathmatch, MatchMode.Domination, MatchMode.GunGame);
             }
-            mode = UITheme.NewLabel(modal.Content, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
+            else mode = UITheme.NewLabel(modal.Content, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
             win = Cycle("WIN BY", () => ChangeWin(), () => ChangeWin());
-            limit = Cycle("LIMIT", () => ChangeLimit(-1), () => ChangeLimit(1), out limitDown, out limitUp);
+            if (edit)
+            {
+                var slot = UITheme.NewSettingRow(modal.Content, "LIMIT", null, 48, 460);
+                limitSlider = UITheme.NewSlider(slot, 1, LobbySetupRules.TargetLimit(draft.timed), true,
+                    draft.limit, v => Mathf.RoundToInt(v).ToString(), v => { draft.limit = Mathf.RoundToInt(v); Refresh(); });
+            }
+            else limit = Cycle("LIMIT", () => ChangeLimit(-1), () => ChangeLimit(1), out limitDown, out limitUp);
             skill = Cycle("BOT SKILL", () => draft.skill = Wrap(draft.skill - 1, 3), () => draft.skill = Wrap(draft.skill + 1, 3));
+            skillRow = (RectTransform)skill.transform.parent;
         }
-        bots = Cycle("BOT FILL", () => CycleBots(-1), () => CycleBots(1));
+        if (edit)
+        {
+            var slot = UITheme.NewSettingRow(modal.Content, "BOT FILL", null, 48, 460);
+            botSlider = UITheme.NewSlider(slot, 0, LobbySetupRules.BotLimit(draft.coop, room.Capacity), true,
+                draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { draft.bots = Mathf.RoundToInt(v); Refresh(); });
+        }
+        else bots = Cycle("BOT FILL", () => CycleBots(-1), () => CycleBots(1));
         note = UITheme.NewLabel(modal.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
         note.horizontalOverflow = HorizontalWrapMode.Wrap;
         Refresh();
@@ -126,18 +139,23 @@ public sealed class LobbySetupDialog : MonoBehaviour
         OptionPicker.Open(mapPicker, names.ToArray(), indices.IndexOf(draft.map), i => { draft.map = indices[i]; Refresh(); }, null, images.ToArray());
     }
 
-    private void PickMode(bool cap)
+    private void BuildModeGroup(string title, params MatchMode[] choices)
     {
-        if (!edit || !room.CanManage) return;
-        int[] choices = cap ? new[] { (int)MatchMode.CapGrab, (int)MatchMode.TeamCapGrab, (int)MatchMode.GoldenCap, (int)MatchMode.CapHeist }
-            : new[] { (int)MatchMode.FreeForAll, (int)MatchMode.TeamDeathmatch, (int)MatchMode.Domination, (int)MatchMode.GunGame };
-        var labels = Array.ConvertAll(choices, value => LoadingScreen.ModeName(value));
-        OptionPicker.Open(cap ? capPicker : classicPicker, labels, Array.IndexOf(choices, draft.mode), i =>
+        UITheme.NewLabel(dialog.Content, title, 17, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
+        var row = UITheme.NewRect(title + " cards", dialog.Content);
+        UITheme.Columns(row.gameObject, UITheme.Space2);
+        UITheme.Size(row, 68);
+        foreach (MatchMode choice in choices)
         {
-            draft.mode = choices[i];
-            if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
-            Refresh();
-        });
+            int selected = (int)choice;
+            modeCards[selected] = Launcher.NewMatchModeCard(row, choice, () =>
+            {
+                if (!room.CanManage || draft.mode == selected) return;
+                draft.mode = selected;
+                if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
+                Refresh();
+            }, 68);
+        }
     }
 
     private void CycleDifficulty(int direction)
@@ -163,11 +181,29 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (win != null) win.text = draft.timed ? "TIME" : draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE";
         if (limit != null) limit.text = draft.WinRule;
         bool fixedLimit = !draft.timed && draft.FixedTarget > 0;
+        foreach (var card in modeCards) UITheme.SetSelected(card.Value, card.Key == draft.mode);
+        if (limitSlider != null)
+        {
+            // Set the maximum before the value, without firing the draft change listener.
+            float max = LobbySetupRules.TargetLimit(draft.timed);
+            if (limitSlider.maxValue != max)
+            {
+                // Clamp the draft first; a slider may notify on range changes.
+                draft.limit = LobbySetupRules.ClampLimit(draft.limit, draft.timed);
+                limitSlider.SetValueWithoutNotify(draft.limit);
+                limitSlider.maxValue = max;
+            }
+            limitSlider.interactable = !fixedLimit;
+            UITheme.SetSlider(limitSlider, fixedLimit ? draft.FixedTarget : draft.limit,
+                v => fixedLimit ? draft.FixedTarget.ToString() : Mathf.RoundToInt(v).ToString());
+        }
         if (limitDown != null) limitDown.interactable = limitUp.interactable = !fixedLimit;
         if (skill != null) skill.text = draft.skill == BotLogic.Easy ? "EASY" : draft.skill == BotLogic.Hard ? "HARD" : "NORMAL";
         if (difficulty != null) difficulty.text = ((CoopDifficulty)draft.difficulty).ToString().ToUpperInvariant();
         if (length != null) length.text = draft.endless ? "ENDLESS" : WaveRules.FinalWaveFor(draft.MapName) + " WAVES";
-        bots.text = draft.bots == 0 ? "OFF" : draft.bots.ToString();
+        if (bots != null) bots.text = draft.bots == 0 ? "OFF" : draft.bots.ToString();
+        if (botSlider != null) UITheme.SetSlider(botSlider, draft.bots, v => Mathf.RoundToInt(v).ToString());
+        if (skillRow != null) skillRow.gameObject.SetActive(draft.bots > 0);
         int free = Mathf.Max(0, room.Capacity - room.State.members.Length);
         note.text = (draft.coop ? "SURVIVOR SLOTS: " : "PLAYER SLOTS: ") + room.Capacity + "  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / UP TO " + Mathf.Min(free, draft.bots) + " AVAILABLE";
         if (edit)
