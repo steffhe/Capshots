@@ -15,6 +15,12 @@ public static class LobbySetupRules
     public static int TargetLimit(bool timed) => timed ? 20 : 50;
     public static int ClampLimit(int value, bool timed) => System.Math.Max(1, System.Math.Min(TargetLimit(timed), value));
 
+    // Independent score/time values survive toggles and fixed-objective mode changes.
+    public static int DraftLimit(bool timed, int score, int minutes, int fixedTarget)
+        => timed ? ClampLimit(minutes, true) : fixedTarget > 0 ? fixedTarget : ClampLimit(score, false);
+
+    public static int ModeColumns(bool phone, float width) => phone || width < 780f ? 2 : 4;
+
     // Give explicit preferences priority, with deterministic tie-breaking (input sorted by actor).
     // Both teams differ by at most one human. Auto/overflow picks fill remaining capacity.
     public static int[] AssignTeams(int[] preferences)
