@@ -98,7 +98,11 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Camera view;
     private RawImage image;
     private RectTransform inputRect, aimRect, navigationRect;
-    private float composition = 1f, compositionRight = 1f;
+    private float composition = 1f, compositionRight = 1f, dockedPreviewLeft = .42f;
+    // Squad shots fit the gun's aim envelope (with its hands and floating pieces) at this share of
+    // its size about the mount, so the drones fill the stage; bodies still fit exactly and squad
+    // spacing still uses the full gun. Customize previews keep the full envelope.
+    private const float SquadWeaponFit = .55f;
     private Vector3 handoffPosition;
     private Quaternion handoffRotation;
     private float handoffAt = -1f;
@@ -445,7 +449,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     // Fit the cached conservative renderer bounds in camera-plane coordinates, not fixed
     // pad spacing. Leave a dedicated lower band for controls and nameplates. Refit only on
     // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
-    private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Max(.44f,compositionRight-composition+.025f),.14f,compositionRight-.025f,.94f)
+    // Docked Customize frames the local drone across all the screen right of the Customize panel,
+    // as the main menu's Customize does, rather than only inside the roster column.
+    private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Clamp(dockedPreviewLeft+.02f,.30f,.60f),.14f,.975f,.94f)
         : previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.012f,count==1?.14f:.16f,compositionRight-.012f,.96f)
         : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
 
@@ -757,6 +763,13 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
+    private Bounds SquadWeaponBounds(Slot slot,Bounds b)
+    {
+        if(previewing||!immersive) return b;
+        Vector3 pivot=slot.gunFitCenter;
+        return new Bounds(pivot+(b.center-pivot)*SquadWeaponFit,b.size*SquadWeaponFit);
+    }
+
     private void AddAvatarFit(Slot slot,Vector3 home,Vector3 up,Vector3 forward,ref float nearDepth,float scale=1f)
     {
         bool fullTurn=previewing&&slot.local;
@@ -772,7 +785,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             for(int i=0;i<slot.weaponAimClusters.Length;i++)
             {
                 if(!slot.weaponAimValid[i]) continue;
-                Bounds weapon=MotionEnvelope(slot,slot.weaponAimClusters[i],fullTurn,slot.departingAt>=0f);
+                Bounds weapon=MotionEnvelope(slot,SquadWeaponBounds(slot,slot.weaponAimClusters[i]),fullTurn,slot.departingAt>=0f);
                 weapon=new Bounds(weapon.center*scale,weapon.size*scale);
                 weapon.SetMinMax(weapon.min-new Vector3(.015f,.18f,.015f),weapon.max+new Vector3(.015f,.07f,.015f));
                 AddFitBox(weapon,home,up,forward,ref nearDepth);
@@ -1033,7 +1046,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             for(int i=0;i<slot.weaponAimClusters.Length;i++)
                 if(slot.weaponAimValid[i])
                 {
-                    Bounds b=slot.weaponAimClusters[i];
+                    Bounds b=SquadWeaponBounds(slot,slot.weaponAimClusters[i]);
                     b.SetMinMax(b.min-new Vector3(.015f,.28f,.015f),b.max+new Vector3(.015f,.035f,.015f));
                     AddLiveBox(b,origin,turn,scale,up,forward,ref near);
                 }
@@ -1491,6 +1504,15 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (!previewing || Mathf.Abs(degrees)<.001f) return;
         previewYaw = Mathf.Repeat(previewYaw + degrees, 360f);
         visualDirty=true;
+    }
+
+    // The docked Customize panel's right edge, as a share of the screen width.
+    internal void SetDockedPreviewLeft(float edge)
+    {
+        if (Mathf.Abs(edge - dockedPreviewLeft) < .005f) return;
+        dockedPreviewLeft = edge;
+        if (!dockedPreview) return;
+        Frame(); visualDirty = true;
     }
 
     internal void SetCosmeticPreviewLayout(RawImage output, bool docked)

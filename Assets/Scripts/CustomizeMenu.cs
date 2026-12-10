@@ -430,6 +430,7 @@ public class CustomizeMenu : MenuPanel
                 rect.sizeDelta=dimensions;
                 iconQueueTab=-1;
             }
+            if (docked) lobbyStage.SetDockedPreviewLeft(Launcher.ScreenBounds(rect).xMax/Mathf.Max(1f,Screen.width));
             float gridWidth=lobbyWidth-Margin*2f-18f;
             int lobbyColumns=UITheme.IsPhone || lobbyWidth<600f?2:3;
             foreach (GridLayoutGroup grid in cosmeticGrids)
