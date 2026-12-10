@@ -31,9 +31,9 @@ public class RoomInviteDialog : MonoBehaviour
             RectTransform copies = UITheme.NewRect("Copy actions", dialog.Content);
             UITheme.Columns(copies.gameObject, UITheme.Space2);
             UITheme.Size(copies, 52f);
-            Button link = null, room = null;
+            Button link = null, codeCopy = null;
             link = UITheme.NewButton(copies, "COPY LINK", UITheme.ButtonStyle.Secondary, () => { Browser.CopyText(url); SetLabel(link, "LINK COPIED"); }, 19, 52f);
-            room = UITheme.NewButton(copies, "COPY CODE", UITheme.ButtonStyle.Secondary, () => { Browser.CopyText(code); SetLabel(room, "CODE COPIED"); }, 19, 52f);
+            codeCopy = UITheme.NewButton(copies, "COPY CODE", UITheme.ButtonStyle.Secondary, () => { Browser.CopyText(code); SetLabel(codeCopy, "CODE COPIED"); }, 19, 52f);
             return;
         }
 
