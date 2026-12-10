@@ -17,6 +17,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private readonly Dictionary<int, Button> modeCards = new Dictionary<int, Button>();
     private Slider botSlider, limitSlider;
     private RectTransform skillRow;
+    private bool updatingControls;
+    private int openedRevision;
     private int shownScene = -2;
 
     public static void Open(LobbyRoom room)
@@ -40,6 +42,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         dialog = modal;
         edit = editable;
         draft = source.Setup.Copy();
+        openedRevision = source.State.settingsRevision;
         var art = UITheme.NewRect("Selected map artwork", modal.Content);
         UITheme.Size(art, 116);
         thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
@@ -66,7 +69,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
             {
                 var slot = UITheme.NewSettingRow(modal.Content, "LIMIT", null, 48, 460);
                 limitSlider = UITheme.NewSlider(slot, 1, LobbySetupRules.TargetLimit(draft.timed), true,
-                    draft.limit, v => Mathf.RoundToInt(v).ToString(), v => { draft.limit = Mathf.RoundToInt(v); Refresh(); });
+                    draft.limit, v => Mathf.RoundToInt(v).ToString(), v => { if (!updatingControls) { draft.limit = Mathf.RoundToInt(v); Refresh(); } });
             }
             else limit = Cycle("LIMIT", () => ChangeLimit(-1), () => ChangeLimit(1), out limitDown, out limitUp);
             skill = Cycle("BOT SKILL", () => draft.skill = Wrap(draft.skill - 1, 3), () => draft.skill = Wrap(draft.skill + 1, 3));
@@ -76,7 +79,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         {
             var slot = UITheme.NewSettingRow(modal.Content, "BOT FILL", null, 48, 460);
             botSlider = UITheme.NewSlider(slot, 0, LobbySetupRules.BotLimit(draft.coop, room.Capacity), true,
-                draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { draft.bots = Mathf.RoundToInt(v); Refresh(); });
+                draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { if (!updatingControls) { draft.bots = Mathf.RoundToInt(v); Refresh(); } });
         }
         else bots = Cycle("BOT FILL", () => CycleBots(-1), () => CycleBots(1));
         note = UITheme.NewLabel(modal.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
@@ -188,10 +191,11 @@ public sealed class LobbySetupDialog : MonoBehaviour
             float max = LobbySetupRules.TargetLimit(draft.timed);
             if (limitSlider.maxValue != max)
             {
-                // Clamp the draft first; a slider may notify on range changes.
+                // Changing the range can raise a slider event. Keep that from overwriting the draft.
+                updatingControls = true;
                 draft.limit = LobbySetupRules.ClampLimit(draft.limit, draft.timed);
-                limitSlider.SetValueWithoutNotify(draft.limit);
                 limitSlider.maxValue = max;
+                updatingControls = false;
             }
             limitSlider.interactable = !fixedLimit;
             UITheme.SetSlider(limitSlider, fixedLimit ? draft.FixedTarget : draft.limit,
@@ -216,7 +220,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private float nextRefresh;
     private void Update()
     {
-        if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0)
+        if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0 ||
+            (edit && (!room.CanManage || room.State.settingsRevision != openedRevision)))
         { OptionPicker.Close(); if (dialog != null) dialog.Close(); return; }
         if (!edit && Time.unscaledTime >= nextRefresh)
         { nextRefresh = Time.unscaledTime + .5f; Refresh(); }
