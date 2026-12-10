@@ -185,10 +185,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         population = populationButton.GetComponentInChildren<Text>();
         UITheme.SetFont(population, UITheme.FontRole.Data);
         population.color = UITheme.AccentText;
+        UITheme.AddCardIcon(populationButton, "team", UITheme.AccentText, true);
         population.resizeTextForBestFit = true;
         population.resizeTextMinSize = 12;
         population.resizeTextMaxSize = 18;
-        UITheme.AddCardIcon(populationButton, "team", UITheme.AccentText, true);
         botPopulation = Label(header, "— BOTS", 18, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
@@ -257,6 +257,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         visibilityText.resizeTextMaxSize = 18;
         // A lock, PRIVATE and an on/off switch: the button reads as a setting, not a label.
         UITheme.AddCardIcon(visibilityButton, "lock", UITheme.AccentText, true);
+        visibilityText.resizeTextMinSize = 12;
         visibilityText.alignment = TextAnchor.MiddleLeft;
         visibilityText.rectTransform.offsetMin = new Vector2(34, visibilityText.rectTransform.offsetMin.y);
         visibilityText.rectTransform.offsetMax = new Vector2(-50, visibilityText.rectTransform.offsetMax.y);
@@ -1320,7 +1321,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         int expectedBots = setup == null ? 0 : BotLogic.DesiredBotCount(setup.bots, count, botCapacity);
         population.text = count + "/" + botCapacity + "  PLAYERS";
         botPopulation.text = setup == null ? "—" : expectedBots == 0 ? "NO BOTS" : expectedBots + (expectedBots == 1 ? " BOT" : " BOTS");
-        socialPreview.text = rulesChangedUntil > 0f ? "MATCH RULES UPDATED / READY UP AGAIN" : room.LatestSocial();
+        socialPreview.text = rulesChangedUntil > 0f ? (room.IsHost ? "MATCH RULES UPDATED" : "MATCH RULES UPDATED / READY UP AGAIN") : room.LatestSocial();
         chatButton.GetComponentInChildren<Text>().text = ChatButtonLabel();
         RefreshInlineChat();
         socialPreview.color = rulesChangedUntil > 0f || room.UnreadChat > 0 ? UITheme.AccentText : UITheme.MutedText;
@@ -1349,7 +1350,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (!string.IsNullOrEmpty(state.settingsNotice))
                 status.text = state.settingsNotice;
             else if (rulesChangedUntil > 0f && !socialPreview.gameObject.activeSelf)
-                status.text = "RULES UPDATED / READY AGAIN";
+                status.text = room.IsHost ? "RULES UPDATED / SQUAD READIES AGAIN" : "RULES UPDATED / READY AGAIN";
         }
         status.color = launching ? UITheme.AccentText : count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success
                                                                                                                                   : UITheme.TextColor;
@@ -1375,7 +1376,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             {
                 ColorBlock colors = readyButton.colors;
                 colors.normalColor = UITheme.Success;
-                colors.highlightedColor = colors.selectedColor = Color.Lerp(UITheme.Success, Color.white, .18f);
+                colors.selectedColor = UITheme.Success;
+                colors.highlightedColor = Color.Lerp(UITheme.Success, Color.white, .18f);
                 colors.pressedColor = Color.Lerp(UITheme.Success, Color.black, .18f);
                 readyButton.colors = colors;
             }
