@@ -825,7 +825,11 @@ public class CustomizeMenu : MenuPanel
     {
         if (pages.Count == 0) return;
         int nextTab = (index % pages.Count + pages.Count) % pages.Count;
-        if (inMainMenu && currentTab == WeaponTab && nextTab != WeaponTab) MenuScenery.StopWeaponPreview();
+        if (currentTab == WeaponTab && nextTab != WeaponTab)
+        {
+            if (lobbyStage != null) lobbyStage.StopPreviewFire();
+            else if (inMainMenu) MenuScenery.StopWeaponPreview();
+        }
         currentTab = nextTab;
         if (lobbyModal != null) ResetLobbyCosmeticPreview();
         RefreshInspection();
