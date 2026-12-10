@@ -23,6 +23,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Slot[] remappedSlots = new Slot[LobbyShowcaseRules.PageSize];
     private readonly Button[] remappedPlates = new Button[LobbyShowcaseRules.PageSize];
     private readonly Text[] remappedCallsigns = new Text[LobbyShowcaseRules.PageSize];
+    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize];
+    private readonly Text[] teamHeadings = new Text[2];
+    private readonly Image[] teamRules = new Image[2];
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
@@ -54,8 +57,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public Vector3 displayHome;
         public bool previousDemoShots;
         public Renderer padInk, ringInk;
-        public Image plateAccent;
-        public RectTransform hostCrown;
+        public Image plateAccent, hostBadge, stateBadge;
+        public Text stateText, plateDetail;
+        public int team = -1;
         public DroneBody shell;
         public PlayerCap cap;
         public DroneHands hands;
@@ -396,17 +400,25 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             stripe.anchoredPosition = new Vector2(3, 0);
             stripe.sizeDelta = new Vector2(3, 0);
             Text tag = plate.GetComponentInChildren<Text>();
-            UITheme.SetFont(tag, UITheme.FontRole.Data);
+            UITheme.SetFont(tag, UITheme.FontRole.Body);
             tag.supportRichText = false;
             tag.raycastTarget = false;
             tag.horizontalOverflow = HorizontalWrapMode.Wrap;
             tag.verticalOverflow = VerticalWrapMode.Truncate;
             tag.resizeTextForBestFit = true;
-            tag.resizeTextMinSize = 11;
-            tag.resizeTextMaxSize = 18;
-            UITheme.AddCardIcon(plate, "crown", UITheme.Reward, true);
-            slot.hostCrown = plate.transform.Find("Pictogram") as RectTransform;
-            if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(false);
+            tag.resizeTextMinSize = 12;
+            tag.resizeTextMaxSize = 19;
+            // Name on top, then a row of small badges: HOST, READY / WAITING and the level (or YOU).
+            tag.rectTransform.anchorMin = new Vector2(0, .46f);
+            tag.rectTransform.anchorMax = Vector2.one;
+            tag.rectTransform.offsetMin = new Vector2(8, 0);
+            tag.rectTransform.offsetMax = new Vector2(-6, -2);
+            slot.hostBadge = PlateBadge(plate.transform, "HOST", UITheme.Reward, out _);
+            slot.stateBadge = PlateBadge(plate.transform, "WAITING", UITheme.Border, out slot.stateText);
+            slot.plateDetail = UITheme.NewText("Level", plate.transform, 13, UITheme.MutedText, TextAnchor.MiddleLeft);
+            UITheme.SetFont(slot.plateDetail, UITheme.FontRole.Data);
+            slot.plateDetail.fontSize = 13;
+            slot.plateDetail.supportRichText = false;
             plate.gameObject.SetActive(false);
             callsigns[i] = tag;
         }
@@ -422,6 +434,21 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Part(PrimitiveType.Cube, "Shuttle wings", distantCraft, Vector3.zero, new Vector3(.9f, .05f, .27f), new Color(.26f, .34f, .40f));
             Part(PrimitiveType.Cube, "Shuttle engine", distantCraft, new Vector3(0, -.55f, 0), new Vector3(.10f, .30f, .10f), accent, true);
             distantCraft.gameObject.SetActive(false);
+        }
+        for (int t = 0; t < teamHeadings.Length; t++)
+        {
+            teamHeadings[t] = UITheme.NewText("Team side", inputRect, 22, Color.white, TextAnchor.LowerCenter);
+            UITheme.SetFont(teamHeadings[t], UITheme.FontRole.Display);
+            teamHeadings[t].fontSize = 22;
+            teamHeadings[t].supportRichText = false;
+            UITheme.AddShadow(teamHeadings[t], .8f);
+            teamRules[t] = UITheme.NewImage("Team rule", teamHeadings[t].transform, Color.white, 1f);
+            teamRules[t].rectTransform.anchorMin = Vector2.zero;
+            teamRules[t].rectTransform.anchorMax = new Vector2(1, 0);
+            teamRules[t].rectTransform.pivot = new Vector2(.5f, 1f);
+            teamRules[t].rectTransform.anchoredPosition = new Vector2(0, -2);
+            teamRules[t].rectTransform.sizeDelta = new Vector2(0, 3);
+            teamHeadings[t].gameObject.SetActive(false);
         }
         launchCaption = UITheme.NewText("Launch sequence", inputRect, 32, UITheme.AccentText, TextAnchor.MiddleCenter);
         UITheme.SetFont(launchCaption, UITheme.FontRole.Data);
@@ -1000,5 +1027,18 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         if (lunarSky != null) Destroy(lunarSky);
         if (rig != null) Destroy(rig.gameObject);
+    }
+
+    // A small filled tag on a nameplate (HOST, READY): an anchored rect with centred dark text.
+    private static Image PlateBadge(Transform plate, string label, Color color, out Text text)
+    {
+        Image badge = UITheme.NewImage("Badge " + label, plate, color, 3f);
+        badge.raycastTarget = false;
+        text = UITheme.NewText("Label", badge.transform, 12, UITheme.AccentInk, TextAnchor.MiddleCenter);
+        UITheme.SetFont(text, UITheme.FontRole.Data);
+        text.fontSize = 12;
+        text.supportRichText = false;
+        text.text = label;
+        return badge;
     }
 }

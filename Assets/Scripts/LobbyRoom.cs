@@ -561,6 +561,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
     public void RequestStart()
     {
         if (!CanManage || !CanDeploy(true) || MenuDialog.IsOpen) return;
+        // Deploying is the host's ready: the lobby shows the host no separate ready toggle.
+        if (members.TryGetValue(runner.LocalPlayer, out Member self) && self.registered && !self.ready)
+        {
+            self.ready = true;
+            dirty = true;
+        }
         if (CanDeploy(false)) BeginCountdown(false);
         else MenuDialog.Open("Deploy before everyone is ready?", "Everyone will load the selected map. Players still connecting must finish joining first.",
             "DEPLOY", UITheme.ButtonStyle.Primary, () => BeginCountdown(true), "WAIT");

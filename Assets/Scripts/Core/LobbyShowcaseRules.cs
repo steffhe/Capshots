@@ -17,6 +17,16 @@ public static class LobbyShowcaseRules
         int order = slot < localSlot ? slot : slot - 1;
         return order >= center ? order + 1 : order;
     }
+    // Team sides: order pads by key (team 0, team 1, then 2 for no team or an open pad), keeping
+    // roster order within a key, so each team stands together.
+    public static int TeamFormationIndex(int slot, int count, int[] keys)
+    {
+        if (keys == null || slot < 0 || slot >= count || slot >= keys.Length) return slot;
+        int rank = 0;
+        for (int j = 0; j < count && j < keys.Length; j++)
+            if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
+        return rank;
+    }
     public static float FormationDepth(int formation, int count, bool local)
     {
         if (count <= 1) return 0f;

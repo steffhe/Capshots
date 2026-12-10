@@ -101,6 +101,9 @@ public sealed partial class LobbyShowcase
             if (beam != null) beam.Line.enabled = false;
     }
 
+    // Set once the player has used an action, so the lobby can retire its key hint.
+    internal static bool PoseUsed;
+
     internal void RequestLocalPose(int action)
     {
         if (!CanInteract) return;
@@ -117,6 +120,7 @@ public sealed partial class LobbyShowcase
             nextLocalShot = now + LobbyShowcaseRules.ShotInterval(gun.fireRate);
             PlayPose(slot, action);
             room.RequestPose(action);
+            PoseUsed = true;
             return;
         }
         bool stance = action == LobbyShowcaseRules.Jump || action == LobbyShowcaseRules.Crouch;
@@ -134,6 +138,7 @@ public sealed partial class LobbyShowcase
             GetComponent<LobbyRoomUI>()?.SetCrouchLabel(nextStance);
         }
         PlayPose(slot, action);
+        PoseUsed = true;
     }
 
     private void Update()
