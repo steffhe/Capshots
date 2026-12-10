@@ -127,7 +127,7 @@ public class GunSatellites : MonoBehaviour
         if (demoShotsLeft == 0)
         {
             GunSatelliteLayout.Form f = GunSatelliteLayout.FormOf(displayForm);
-            demoShotsLeft = f == GunSatelliteLayout.Form.Orbit ? 12 : f == GunSatelliteLayout.Form.Tight ? 2 : 1;
+            demoShotsLeft = GunSatelliteLayout.PreviewBurstSize(f);
         }
         displayShotTime = now;
         demoShotsLeft--;
@@ -139,7 +139,7 @@ public class GunSatellites : MonoBehaviour
         if (displayForm == null || weapon != null) return;
         demoShotsLeft = 0;
         var form = GunSatelliteLayout.FormOf(displayForm);
-        manualShotsLeft = form == GunSatelliteLayout.Form.Orbit ? 12 : form == GunSatelliteLayout.Form.Tight ? 2 : 1;
+        manualShotsLeft = GunSatelliteLayout.PreviewBurstSize(form);
         nextDemoAt = Time.time;
         previewFxUntil = Time.time + Mathf.Max(1.8f, manualShotsLeft * Mathf.Max(displayForm.fireRate, .07f) + .2f);
     }
