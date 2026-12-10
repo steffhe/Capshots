@@ -802,8 +802,9 @@ public sealed partial class LobbyShowcase
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(width, immersive ? 44f : 36f);
+            rect.sizeDelta = new Vector2(width, immersive ? 56f : 44f);
         }
+        PositionTeamHeadings(region);
         if (launchCaption != null)
         {
             var r = launchCaption.rectTransform;
@@ -811,6 +812,42 @@ public sealed partial class LobbyShowcase
             r.pivot = new Vector2(.5f, .5f);
             r.anchoredPosition = Vector2.zero;
             r.sizeDelta = new Vector2(inputRect.rect.width * region.width, 48f);
+        }
+    }
+    // The corner chat's area in the stage's normalized coordinates (zero width: nothing to avoid).
+    internal void SetHeadingAvoid(Rect normalized) => headingAvoid = normalized;
+
+    // BLUE / RED over each side's drones in team modes, spanning that side's nameplates.
+    private void PositionTeamHeadings(Rect region)
+    {
+        for (int t = 0; t < teamHeadings.Length; t++)
+        {
+            float xMin = 2f, xMax = -1f, top = 0f;
+            for (int i = 0; i < count && i < slots.Length; i++)
+            {
+                if (slots[i].team != t || !nameplates[i].gameObject.activeSelf) continue;
+                RectTransform plate = (RectTransform)nameplates[i].transform;
+                float half = plate.sizeDelta.x * .5f / Mathf.Max(1f, inputRect.rect.width);
+                xMin = Mathf.Min(xMin, plate.anchorMin.x - half);
+                xMax = Mathf.Max(xMax, plate.anchorMin.x + half);
+                top = Mathf.Max(top, view.WorldToViewportPoint(slots[i].pad.position + rig.up * 2.55f).y);
+            }
+            bool show = xMax > xMin && immersive && !previewing && deploymentAt < 0f;
+            Text heading = teamHeadings[t];
+            if (heading.gameObject.activeSelf != show) heading.gameObject.SetActive(show);
+            if (!show) continue;
+            heading.text = Manager.TeamNames[t];
+            heading.color = teamRules[t].color = Manager.TeamColors[t];
+            float y = Mathf.Clamp(top, .3f, region.yMax - .04f);
+            // Drop a heading under the corner chat rather than draw over it.
+            float height = 30f / Mathf.Max(1f, inputRect.rect.height);
+            if (headingAvoid.width > 0f && xMax > headingAvoid.xMin && xMin < headingAvoid.xMax && y + height > headingAvoid.yMin)
+                y = Mathf.Max(.3f, headingAvoid.yMin - height - .01f);
+            RectTransform r = heading.rectTransform;
+            r.anchorMin = r.anchorMax = new Vector2((xMin + xMax) * .5f, y);
+            r.pivot = new Vector2(.5f, 0f);
+            r.anchoredPosition = Vector2.zero;
+            r.sizeDelta = new Vector2((xMax - xMin) * inputRect.rect.width, 30f);
         }
     }
 }

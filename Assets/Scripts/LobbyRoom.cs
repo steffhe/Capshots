@@ -224,7 +224,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
         if (IsHost) ProcessRemovals(now);
-        if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && GameInput.Pressed(GameInput.Ready)) ToggleReady();
+        // The host has no ready toggle: its Ready key deploys, which readies it.
+        if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && GameInput.Pressed(GameInput.Ready))
+        {
+            if (!IsHost) ToggleReady();
+            else if (countdownUntil < 0f) RequestStart();
+        }
         if (profileDirty && now >= nextRegister)
         {
             nextRegister = now + .5f;
@@ -561,9 +566,23 @@ public sealed partial class LobbyRoom : MonoBehaviour
     public void RequestStart()
     {
         if (!CanManage || !CanDeploy(true) || MenuDialog.IsOpen) return;
-        if (CanDeploy(false)) BeginCountdown(false);
+        // Deploying is the host's ready: the lobby shows the host no separate ready toggle. Check the
+        // others as if the host were ready, and mark it ready only when a countdown really starts.
+        bool hasSelf = members.TryGetValue(runner.LocalPlayer, out Member self) && self.registered;
+        bool wasReady = hasSelf && self.ready;
+        if (hasSelf) self.ready = true;
+        bool othersReady = CanDeploy(false);
+        if (hasSelf) self.ready = wasReady;
+        if (othersReady) DeployAsHost(false);
         else MenuDialog.Open("Deploy before everyone is ready?", "Everyone will load the selected map. Players still connecting must finish joining first.",
-            "DEPLOY", UITheme.ButtonStyle.Primary, () => BeginCountdown(true), "WAIT");
+            "DEPLOY", UITheme.ButtonStyle.Primary, () => DeployAsHost(true), "WAIT");
+    }
+
+    private void DeployAsHost(bool allowUnready)
+    {
+        if (!CanManage || runner == null) return;
+        ApplyReady(runner.LocalPlayer, true, settingsRevision);
+        BeginCountdown(allowUnready);
     }
 
     private void BeginCountdown(bool allowUnready)

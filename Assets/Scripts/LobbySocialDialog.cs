@@ -3,7 +3,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// A modal keeps controller navigation and keyboard input isolated from the hangar controls.
+// Lobby Squad comms (one merged chat and activity log, compose line and quick-reply chips) and
+// Squad management (a paged player list with per-row Mute and host Remove). Local presentation;
+// a modal keeps controller navigation and keyboard input isolated from the hangar controls.
 public sealed class LobbySocialDialog : MonoBehaviour
 {
     private LobbyRoom room;
@@ -13,18 +15,29 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private int PageSize => lines.Length;
     private Text[] lines = new Text[6];
     private readonly System.Collections.Generic.List<LobbyRoom.SocialLine> visible = new System.Collections.Generic.List<LobbyRoom.SocialLine>(LobbySocialRules.LocalChatLimit);
-    private bool activity;
     private int page;
     private Text historyPosition;
-    private Button messagesTab, activityTab, older, newer;
+    private Button older, newer;
     private int lastRevision = -1;
     private bool chat, composing;
     // The full chat log is showing (it owns read state while open)
     internal static bool ChatOpen { get; private set; }
-    private RectTransform chatTabs, chatHistory, chatQuick, chatLog;
-    private int selectedActor = -1, selectedConnection = -1;
-    private Text playerLabel, muteLabel;
-    private Button mute, remove, previous, next;
+    private RectTransform chatHistory, chatQuick, chatLog;
+    private const int PlayerRows = 5;
+    private PlayerRow[] playerRows;
+    private readonly System.Collections.Generic.List<LobbyRoom.Member> listed = new System.Collections.Generic.List<LobbyRoom.Member>(16);
+    private Button previous, next;
+    private Text playerPage;
+    private int firstPlayer;
+
+    private sealed class PlayerRow
+    {
+        public RectTransform root;
+        public Image face, stripe;
+        public Text name, detail, muteLabel;
+        public Button mute, remove;
+        public int actor = -1, connection = -1, shownFace = -1;
+    }
 
     public static void OpenChat(LobbyRoom room, bool compactOverride = false)
     {
@@ -40,10 +53,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
 
     private void BuildChat()
     {
-        var tabs = chatTabs = UITheme.NewRect("Comms tabs", dialog.Content);
-        UITheme.Columns(tabs.gameObject, UITheme.Space2); UITheme.Size(tabs, 44);
-        messagesTab = UITheme.NewButton(tabs, "CHAT", UITheme.ButtonStyle.Primary, () => SelectHistory(false), 20, 44);
-        activityTab = UITheme.NewButton(tabs, "SQUAD ACTIVITY", UITheme.ButtonStyle.Secondary, () => SelectHistory(true), 20, 44);
+        // One log, as in the corner chat: messages in white, squad activity muted, newest at the bottom.
         var log = UITheme.NewImage("Recent messages", dialog.Content, UITheme.Field, UITheme.ControlRadius);
         chatLog = log.rectTransform;
         UITheme.Size(log, lines.Length * 52 + 14);
@@ -85,17 +95,17 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var send = UITheme.NewButton(entry, "SEND", UITheme.ButtonStyle.Primary, SendInput, 20, 52);
         var size = send.gameObject.GetComponent<LayoutElement>() ?? send.gameObject.AddComponent<LayoutElement>();
         size.preferredWidth = 116; size.flexibleWidth = 0;
-        feedback = UITheme.NewLabel(dialog.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
+        // Quick replies are small chips right under the compose line.
         var quick = chatQuick = UITheme.NewRect("Quick messages", dialog.Content);
-        UITheme.Columns(quick.gameObject, UITheme.Space2);
-        UITheme.Size(quick, 44);
+        UITheme.Columns(quick.gameObject, UITheme.Space1);
+        UITheme.Size(quick, 34);
         foreach (string message in new[] { "Hello!", "Ready!", "One more?", "Good game!" })
         {
             string value = message;
-            UITheme.NewButton(quick, message, UITheme.ButtonStyle.Secondary, () => Send(value), 17, 44);
+            UITheme.NewButton(quick, message, UITheme.ButtonStyle.Ghost, () => Send(value), 16, 34);
         }
+        feedback = UITheme.NewLabel(dialog.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
         ChatOpen = true;
-        room.SetChatReading(true);
         RefreshChat();
         MenuNavigation.Focus(send);
     }
@@ -120,27 +130,27 @@ public sealed class LobbySocialDialog : MonoBehaviour
         return sent;
     }
 
-    private void SelectHistory(bool showActivity)
-    {
-        activity = showActivity;
-        page = 0;
-        room.SetChatReading(!activity && page == 0);
-        UITheme.StyleButton(messagesTab, activity ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, 20);
-        UITheme.StyleButton(activityTab, activity ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 20);
-        RefreshChat();
-    }
-
     private void RefreshChat()
     {
         lastRevision = room.State.revision;
         visible.Clear();
-        foreach (var line in room.History(!activity))
+        // Merge messages and activity by id (both are oldest first).
+        var messages = room.History(true);
+        var events = room.History(false);
+        int m = 0, a = 0;
+        while (m < messages.Count || a < events.Count)
+        {
+            LobbyRoom.SocialLine line = a >= events.Count || (m < messages.Count && messages[m].id < events[a].id) ? messages[m++] : events[a++];
             if (room.VisibleSocial(line)) visible.Add(line);
+        }
         int pages = Mathf.Max(1, (visible.Count + PageSize - 1) / PageSize);
         page = Mathf.Clamp(page, 0, pages - 1);
-        room.SetChatReading(!activity && page == 0);
         int end = Mathf.Max(0, visible.Count - page * PageSize);
         int begin = Mathf.Max(0, end - PageSize);
+        // Chat counts as read only while its newest message is on screen, not when squad
+        // activity has pushed it onto an older page.
+        int newestMessage = visible.FindLastIndex(line => line.kind == LobbySocialRules.Message);
+        room.SetChatReading(newestMessage < 0 || (newestMessage >= begin && newestMessage < end));
         int index = 0;
         for (int i = begin; i < end; i++)
         {
@@ -152,15 +162,14 @@ public sealed class LobbySocialDialog : MonoBehaviour
         }
         if (index == 0)
         {
-            lines[0].text = activity ? "Squad activity will appear here." : "No messages yet. Say hello!";
+            lines[0].text = "No messages yet. Say hello!";
             lines[0].color = UITheme.MutedText;
             index = 1;
         }
         for (; index < lines.Length; index++) lines[index].text = "";
         older.interactable = page + 1 < pages;
         newer.interactable = page > 0;
-        historyPosition.text = (page == 0 ? "LATEST" : "PAGE " + (page + 1)) + " / " + visible.Count + (activity ? " EVENTS" : " MESSAGES");
-        messagesTab.GetComponentInChildren<Text>().text = room.UnreadChat > 0 ? "CHAT (" + room.UnreadChat + ")" : "CHAT";
+        historyPosition.text = page == 0 ? "LATEST" : "PAGE " + (page + 1) + " / " + pages;
     }
 
     private void OnDestroy()
@@ -183,65 +192,123 @@ public sealed class LobbySocialDialog : MonoBehaviour
 
     private void BuildPlayers()
     {
-        var selection = UITheme.NewRect("Player selector", dialog.Content);
-        UITheme.Columns(selection.gameObject, UITheme.Space2);
-        UITheme.Size(selection, 60);
-        previous = UITheme.NewButton(selection, "<", UITheme.ButtonStyle.Secondary, () => Step(-1), 20, 56);
-        playerLabel = UITheme.NewLabel(selection, "", 23, UITheme.TextColor, TextAnchor.MiddleCenter, 56);
-        playerLabel.supportRichText = false;
-        next = UITheme.NewButton(selection, ">", UITheme.ButtonStyle.Secondary, () => Step(1), 20, 56);
-        mute = UITheme.NewButton(dialog.Content, "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
+        playerRows = new PlayerRow[PlayerRows];
+        for (int i = 0; i < playerRows.Length; i++) playerRows[i] = MakePlayerRow();
+        var pager = UITheme.NewRect("Player pages", dialog.Content);
+        UITheme.Columns(pager.gameObject, UITheme.Space2);
+        UITheme.Size(pager, 40);
+        previous = UITheme.NewButton(pager, "<", UITheme.ButtonStyle.Secondary, () => { firstPlayer -= PlayerRows; RefreshPlayers(); }, 20, 40);
+        playerPage = UITheme.NewLabel(pager, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
+        next = UITheme.NewButton(pager, ">", UITheme.ButtonStyle.Secondary, () => { firstPlayer += PlayerRows; RefreshPlayers(); }, 20, 40);
+        feedback = UITheme.NewLabel(dialog.Content, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 28);
+        RefreshPlayers();
+        foreach (PlayerRow row in playerRows)
+            if (row.mute.gameObject.activeInHierarchy && row.mute.interactable) { MenuNavigation.Focus(row.mute); break; }
+    }
+
+    // A row: face, name with HOST / LV / READY under it, then MUTE and (host only) REMOVE.
+    private PlayerRow MakePlayerRow()
+    {
+        var row = new PlayerRow();
+        Image plate = UITheme.NewImage("Player", dialog.Content, UITheme.Surface, UITheme.ControlRadius);
+        row.root = plate.rectTransform;
+        UITheme.Size(plate, 60);
+        var columns = UITheme.Columns(plate.gameObject, UITheme.Space2);
+        columns.padding = new RectOffset(10, 8, 6, 6);
+        columns.childForceExpandWidth = false;
+        columns.childAlignment = TextAnchor.MiddleLeft;
+        row.stripe = UITheme.NewImage("Team", plate.transform, UITheme.Border, 2);
+        UITheme.Size(row.stripe, 40, 4);
+        row.face = UITheme.NewImage("Face", plate.transform, Color.white, 0);
+        row.face.preserveAspect = true;
+        UITheme.Size(row.face, 46, 46);
+        var info = UITheme.NewRect("Info", plate.transform);
+        UITheme.Stack(info.gameObject, 0);
+        UITheme.Size(info, 48).flexibleWidth = 1;
+        row.name = UITheme.NewLabel(info, "", 20, UITheme.TextColor, TextAnchor.MiddleLeft, 26);
+        row.name.supportRichText = false;
+        row.detail = UITheme.NewLabel(info, "", 15, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
+        row.detail.supportRichText = false;
+        row.mute = UITheme.NewButton(plate.transform, "MUTE", UITheme.ButtonStyle.Secondary, () =>
         {
-            var member = FindSelected();
+            var member = FindMember(row);
             if (member == null) return;
             room.ToggleMute(member);
             RefreshPlayers();
-        }, 20, 52);
-        muteLabel = mute.GetComponentInChildren<Text>();
+        }, 17, 44);
+        UITheme.Size(row.mute, 44, 112);
+        row.muteLabel = row.mute.GetComponentInChildren<Text>();
         if (room.IsHost)
-            remove = UITheme.NewButton(dialog.Content, "REMOVE FROM ROOM", UITheme.ButtonStyle.Danger, ConfirmRemove, 20, 52);
-        feedback = UITheme.NewLabel(dialog.Content, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
-        Step(1);
+        {
+            row.remove = UITheme.NewButton(plate.transform, "REMOVE", UITheme.ButtonStyle.Danger, () =>
+            {
+                var member = FindMember(row);
+                if (member != null && room.CanManage) ConfirmRemoveMember(room, member, dialog);
+            }, 17, 44);
+            UITheme.Size(row.remove, 44, 112);
+        }
+        return row;
     }
 
-    private LobbyRoom.Member FindSelected()
+    private LobbyRoom.Member FindMember(PlayerRow row)
     {
         foreach (var member in room.State.members)
-            if ((member.registered || room.IsHost) && LobbySocialRules.SameConnection(member.actor, member.connection, selectedActor, selectedConnection) && member.actor != room.LocalActor) return member;
+            if ((member.registered || room.IsHost) && member.actor != room.LocalActor &&
+                LobbySocialRules.SameConnection(member.actor, member.connection, row.actor, row.connection)) return member;
         return null;
-    }
-
-    private void Step(int direction)
-    {
-        var entries = room.State.members;
-        int index = Array.FindIndex(entries, m => LobbySocialRules.SameConnection(m.actor, m.connection, selectedActor, selectedConnection));
-        if (index < 0 && direction < 0) index = 0;
-        for (int i = 0; i < entries.Length; i++)
-        {
-            index = (index + direction + entries.Length) % entries.Length;
-            if ((entries[index].registered || room.IsHost) && entries[index].actor != room.LocalActor) { selectedActor = entries[index].actor; selectedConnection = entries[index].connection; break; }
-        }
-        RefreshPlayers();
     }
 
     private void RefreshPlayers()
     {
         lastRevision = room.State.revision;
-        var member = FindSelected();
-        playerLabel.text = member == null ? "NO OTHER PLAYERS" : member.name + " / LV " + member.level;
-        mute.interactable = member != null && member.registered;
-        muteLabel.text = member != null && room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT";
-        if (remove != null) remove.interactable = member != null && room.CanManage;
-        int others = 0;
-        foreach (var entry in room.State.members) if ((entry.registered || room.IsHost) && entry.actor != room.LocalActor) others++;
-        previous.interactable = next.interactable = others > 1;
-    }
-
-    private void ConfirmRemove()
-    {
-        var member = FindSelected();
-        if (member == null || !room.CanManage) return;
-        ConfirmRemoveMember(room, member, dialog);
+        listed.Clear();
+        foreach (var member in room.State.members)
+            if (member.registered || room.IsHost) listed.Add(member);
+        int pages = Mathf.Max(1, (listed.Count + PlayerRows - 1) / PlayerRows);
+        firstPlayer = Mathf.Clamp(firstPlayer / PlayerRows, 0, pages - 1) * PlayerRows;
+        for (int i = 0; i < playerRows.Length; i++)
+        {
+            PlayerRow row = playerRows[i];
+            int index = firstPlayer + i;
+            var member = index < listed.Count ? listed[index] : null;
+            row.root.gameObject.SetActive(member != null);
+            if (member == null) { row.actor = row.connection = -1; continue; }
+            bool me = member.actor == room.LocalActor;
+            row.actor = member.actor;
+            row.connection = member.connection;
+            row.name.text = TextRules.Truncate(member.name, 22) + (me ? "  (YOU)" : "");
+            row.name.color = me ? UITheme.AccentText : UITheme.TextColor;
+            row.detail.text = !member.registered ? "CONNECTING" : (member.host ? "HOST  /  " : "") + "LV " + member.level +
+                (member.host ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
+                (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
+            row.stripe.color = member.team >= 0 && member.team <= 1 ? Manager.TeamColors[member.team] : me ? UITheme.Accent : UITheme.Border;
+            row.face.enabled = member.registered;
+            if (member.registered && row.shownFace != member.face)
+            {
+                row.shownFace = member.face;
+                row.face.sprite = CosmeticIcons.Face(member.face);
+            }
+            row.mute.gameObject.SetActive(!me);
+            row.mute.interactable = member.registered;
+            bool muted = room.IsMuted(member);
+            row.muteLabel.text = muted ? "UNMUTE" : "MUTE";
+            if (row.remove != null)
+            {
+                row.remove.gameObject.SetActive(!me);
+                row.remove.interactable = room.CanManage;
+            }
+        }
+        previous.gameObject.SetActive(pages > 1);
+        next.gameObject.SetActive(pages > 1);
+        previous.interactable = firstPlayer > 0;
+        next.interactable = firstPlayer + PlayerRows < listed.Count;
+        playerPage.text = pages > 1 ? (firstPlayer / PlayerRows + 1) + " / " + pages : listed.Count + (listed.Count == 1 ? " PLAYER" : " PLAYERS");
+        // A controller's selection may sit on a row or pager button that just went away.
+        var events = UnityEngine.EventSystems.EventSystem.current;
+        var selected = events != null ? events.currentSelectedGameObject : null;
+        if (selected != null && !selected.activeInHierarchy)
+            foreach (PlayerRow row in playerRows)
+                if (row.mute.gameObject.activeInHierarchy && row.mute.interactable) { MenuNavigation.Focus(row.mute); break; }
     }
 
     internal static void ConfirmRemoveMember(LobbyRoom room, LobbyRoom.Member member, MenuDialog previousDialog)
@@ -274,14 +341,13 @@ public sealed class LobbySocialDialog : MonoBehaviour
             if (compactCompose != composing)
             {
                 composing = compactCompose;
-                foreach (RectTransform part in new[] { chatTabs, chatHistory, chatQuick, chatLog })
+                foreach (RectTransform part in new[] { chatHistory, chatQuick, chatLog })
                     if (part != null) part.gameObject.SetActive(!composing);
                 UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(dialog.Panel);
             }
         }
         if (room.State.revision == lastRevision) return;
         if (chat) RefreshChat();
-        else if (FindSelected() == null) Step(1);
         else RefreshPlayers();
     }
 }

@@ -22,16 +22,27 @@ public sealed partial class LobbyShowcase
         foreach (LobbyRoom.Member member in room.State.members)
         {
             if (member.actor != actor || !member.registered) continue;
-            var modal = MenuDialog.Open(TextRules.Escape(member.name), (member.host ? "HOST / " : "") + "LEVEL " + member.level + " / " + (member.ready ? "READY" : "WAITING"), "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, 520f);
-            UITheme.NewLabel(modal.Content, "HAT / " + Hats.Name(member.hat), 20, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
-            UITheme.NewLabel(modal.Content, "FACE / " + Faces.Name(member.face), 20, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
+            // Player card: face and hat pictures with their names, then small MUTE / REMOVE actions.
+            string state = (member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
+                           (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
+            var modal = MenuDialog.Open(TextRules.Escape(member.name), state, "CLOSE", UITheme.ButtonStyle.Secondary, null, null, null, 560f);
+            var looks = UITheme.NewRect("Cosmetics", modal.Content);
+            UITheme.Columns(looks.gameObject, UITheme.Space3);
+            UITheme.Size(looks, 150f);
+            CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
+            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "HAT", Hats.Name(member.hat));
             if (member.actor != room.LocalActor)
             {
-                UITheme.NewButton(modal.Content, room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
-                                                                                                                                    {room.ToggleMute(member);modal.Close(); },
-                                  18, 44f);
+                var actions = UITheme.NewRect("Actions", modal.Content);
+                UITheme.Columns(actions.gameObject, UITheme.Space2);
+                UITheme.Size(actions, 44f);
+                UITheme.NewButton(actions, room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
+                {
+                    room.ToggleMute(member);
+                    modal.Close();
+                }, 17, 44f);
                 if (room.CanManage)
-                    UITheme.NewButton(modal.Content, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 18, 44f);
+                    UITheme.NewButton(actions, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 17, 44f);
             }
             break;
         }
@@ -98,6 +109,14 @@ public sealed partial class LobbyShowcase
                     localSlot = i;
                     break;
                 }
+        // Team modes stand each side together (BLUE left, RED right) instead of centring the local drone.
+        bool teamSides = false;
+        for (int i = 0; i < teamKeys.Length; i++)
+        {
+            LobbyRoom.Member member = i < count && first + i < state.members.Length ? state.members[first + i] : null;
+            teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
+            if (teamKeys[i] < 2) teamSides = immersive;
+        }
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
         for (int i = 0; i < slots.Length; i++)
@@ -127,8 +146,8 @@ public sealed partial class LobbyShowcase
             }
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
-            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1;
-            int formation = LobbyShowcaseRules.FormationIndex(i, count, localSlot);
+            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides;
+            int formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
             slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation, count, Spacing), RootHeight, immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f);
             if (!slot.homeReady)
@@ -152,10 +171,9 @@ public sealed partial class LobbyShowcase
                 else if (slot.actor >= 0)
                     ClearAvatar(slot);
                 nameplates[i].interactable = member == null && state.countdown < 0 && !state.deploying;
-                if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(false);
-                callsigns[i].rectTransform.offsetMin = new Vector2(6, callsigns[i].rectTransform.offsetMin.y);
-                callsigns[i].text = member == null ? "OPEN BAY\nINVITE" : "CONNECTING";
-                callsigns[i].color = UITheme.MutedText;
+                slot.team = -1;
+                SetPlate(slot, callsigns[i], member == null ? "OPEN BAY" : "CONNECTING", UITheme.MutedText, false,
+                         member == null ? "INVITE" : null, UITheme.Border, "");
                 slot.plateAccent.color = UITheme.Border;
                 UpdatePad(slot, UITheme.Border, UITheme.Border);
                 continue;
@@ -164,13 +182,14 @@ public sealed partial class LobbyShowcase
             bool local = member.actor == room.LocalActor;
             if (local) localVisible = true;
             nameplates[i].interactable = state.countdown < 0 && !state.deploying;
-            if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(member.host);
-            callsigns[i].rectTransform.offsetMin = new Vector2(member.host ? 28 : 6, callsigns[i].rectTransform.offsetMin.y);
-            callsigns[i].text = (local ? "YOU" : TextRules.Truncate(member.name, 18)) + (member.host ? " / HOST" : "") + "\nLV " + member.level + "  /  " + (member.ready ? "READY" : "WAITING");
-            callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText
-                                                                        : UITheme.TextColor;
-            slot.plateAccent.color = member.ready ? UITheme.Success : local ? UITheme.Accent
-                                                                            : UITheme.Border;
+            // The host deploys instead of readying up, so its plate carries HOST and no ready state.
+            bool team = member.team >= 0 && member.team < Manager.TeamColors.Length;
+            slot.team = team ? member.team : -1;
+            SetPlate(slot, callsigns[i], TextRules.Truncate(member.name, 18), local ? UITheme.AccentText : UITheme.TextColor, member.host,
+                     member.host ? null : member.ready ? "READY" : "WAITING", member.ready ? UITheme.Success : UITheme.Border,
+                     local ? "YOU" : "LV " + member.level);
+            slot.plateAccent.color = team ? Manager.TeamColors[member.team] : local ? UITheme.Accent
+                                                                                   : UITheme.Border;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : local && sharedScene ? PlayerCap.LogoColor
                                                                                                                                                       : PlayerCap.ColorFor(member.actor);
             int hat = local ? (previewing && previewHat >= 0 ? previewHat : GameSettings.Hat) : member.hat;
@@ -875,5 +894,58 @@ public sealed partial class LobbyShowcase
         slot.fitValid = false;
         slot.departingAt = -1;
         slot.local = slot.ready = slot.crouched = false;
+    }
+
+    // Nameplate content: the name, then left-aligned HOST / state badges and a muted detail (level or YOU).
+    private void SetPlate(Slot slot, Text name, string label, Color color, bool host, string state, Color stateColor, string detail)
+    {
+        name.text = label;
+        name.color = color;
+        name.alignment = TextAnchor.MiddleLeft;
+        float x = 8f, y = immersive ? 5f : 3f, h = immersive ? 16f : 14f;
+        slot.hostBadge.gameObject.SetActive(host);
+        if (host)
+        {
+            PlaceBadge(slot.hostBadge.rectTransform, x, y, 42f, h);
+            x += 46f;
+        }
+        slot.stateBadge.gameObject.SetActive(state != null);
+        if (state != null)
+        {
+            slot.stateText.text = state;
+            slot.stateBadge.color = stateColor;
+            slot.stateText.color = stateColor == UITheme.Border ? UITheme.TextColor : UITheme.AccentInk;
+            float width = 12f + 8f * state.Length;
+            PlaceBadge(slot.stateBadge.rectTransform, x, y, width, h);
+            x += width + 4f;
+        }
+        slot.plateDetail.text = detail;
+        slot.plateDetail.color = detail == "YOU" ? UITheme.AccentText : UITheme.MutedText;
+        PlaceBadge(slot.plateDetail.rectTransform, x + 2f, y, 60f, h);
+    }
+
+    private static void PlaceBadge(RectTransform rect, float x, float y, float w, float h)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+        rect.anchoredPosition = new Vector2(x, y);
+        rect.sizeDelta = new Vector2(w, h);
+    }
+    private static void CosmeticTile(Transform parent, Sprite icon, string kind, string name)
+    {
+        Image tile = UITheme.NewImage(kind, parent, UITheme.Surface, UITheme.ControlRadius);
+        Image picture = UITheme.NewImage("Icon", tile.transform, Color.white, 0f);
+        picture.sprite = icon;
+        picture.enabled = icon != null;
+        picture.preserveAspect = true;
+        picture.rectTransform.anchorMin = new Vector2(0f, .34f);
+        picture.rectTransform.anchorMax = Vector2.one;
+        picture.rectTransform.offsetMin = new Vector2(10f, 0f);
+        picture.rectTransform.offsetMax = new Vector2(-10f, -8f);
+        Text label = UITheme.NewText("Name", tile.transform, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
+        label.supportRichText = false;
+        label.text = kind + "  /  " + name;
+        label.rectTransform.anchorMax = new Vector2(1f, .34f);
+        label.rectTransform.offsetMin = new Vector2(6f, 4f);
+        label.rectTransform.offsetMax = new Vector2(-6f, 0f);
     }
 }

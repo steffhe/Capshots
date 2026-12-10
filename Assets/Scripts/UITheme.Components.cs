@@ -393,6 +393,8 @@ public static partial class UITheme
             case "crouch": Bar(0,1,3,19); Bar(-5,-6,14,3,-45); Bar(5,-6,14,3,45); Bar(0,12,18,2); break;
             case "fire": Bar(-2,0,19,6); Bar(-5,-5,4,9); Bar(12,0,5,2); Bar(11,6,6,2,35); Bar(11,-6,6,2,-35); break;
             case "cheer": Bar(0,0,3,25); Bar(0,0,25,3); Bar(0,0,17,2,45); Bar(0,0,17,2,-45); break;
+            case "lock": Bar(0f, -4f, 18f, 13f); Bar(-6f, 6f, 3f, 9f); Bar(6f, 6f, 3f, 9f); Bar(0f, 10f, 15f, 3f); break;
+            case "check": Bar(-6f, -2f, 11f, 3f, -45f); Bar(3f, 1f, 19f, 3f, 50f); break;
             case "crown": Bar(0,-7,24,3); Bar(-10,0,3,14,-18); Bar(10,0,3,14,18); Bar(-5,2,11,3,-45); Bar(5,2,11,3,45); Dot(0,8,4); break;
             case "play": Bar(0f, 5f, 19f, 3f, -32f); Bar(0f, -5f, 19f, 3f, 32f); Bar(-8f, 0f, 3f, 20f); break;
             case "create": Bar(0f, 0f, 23f, 3f); Bar(0f, 0f, 3f, 23f); break;

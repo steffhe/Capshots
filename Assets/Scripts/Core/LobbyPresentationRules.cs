@@ -10,15 +10,6 @@ public static class LobbyPresentationRules
         return Math.Min(capacity, Math.Max(1, Math.Min(capacity, Math.Max(0, occupied) + 1)));
     }
 
-    // The bar depicts slots in the eventual match, not additional connected lobby members.
-    public static int PopulationSlot(int index, int humans, int bots, int capacity)
-    {
-        if (index < 0 || index >= capacity) return -1;
-        humans = Math.Max(0, Math.Min(capacity, humans));
-        bots = Math.Max(0, Math.Min(capacity - humans, bots));
-        return index < humans ? 2 : index < humans + bots ? 1 : 0;
-    }
-
     // Adapt logical panel dimensions before scaling; preserve at least a usable scroll area.
     public static float CosmeticPanelWidth(float available) => Math.Max(480f, Math.Min(680f, available));
     public static float CosmeticPanelHeight(float available) => Math.Max(550f, Math.Min(860f, available));
@@ -42,10 +33,7 @@ public static class LobbyPresentationRules
     // Physical/CSS display units per layout unit, including CanvasScaler and panel fit.
     public static float TouchHeight(float displayScale, float fit) =>
         Math.Max(48f, Math.Min(60f, 44f / Math.Max(.01f, displayScale * fit)));
-    public static float FooterHeight(float designHeight, bool compact) =>
-        designHeight - (compact ? 118f + CompactMatchHeight(designHeight) : 452f);
     public static float CompactMatchHeight(float designHeight) => Math.Min(262f, Math.Max(230f, designHeight - 418f));
-    public static float HostStatusY(float footerHeight) => footerHeight - 146f;
 
     // Immersive shots frame occupied bays only; compact previews can still show an invitation bay.
     public static int HangarPads(int capacity, int occupied, bool immersive) =>
