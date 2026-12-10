@@ -1900,6 +1900,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             if(GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
             if(GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
+            if(GameInput.Pressed(GameInput.Emote)) RequestLocalPose(LobbyShowcaseRules.Cheer);
             var mouse=Mouse.current;
             if(MenuNavigation.UsingGamepad)
             {

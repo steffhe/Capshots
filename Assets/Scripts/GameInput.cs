@@ -20,7 +20,7 @@ public static class GameInput
 
     public static InputAction Move, Look, LookStick, Fire, Aim, Jump, Sprint, Crouch, Slide, Reload, Grenade, Snatch;
     public static InputAction Weapon1, Weapon2, Weapon3, Weapon4, WeaponNext, WeaponPrev, WeaponScroll;
-    public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping;
+    public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping, Emote;
 
     // Actions shown in the settings menu for rebinding, with their display names
     public static readonly List<KeyValuePair<string, InputAction>> Rebindable = new List<KeyValuePair<string, InputAction>>();
@@ -87,6 +87,8 @@ public static class GameInput
         // Outbreak and team modes: mark what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
+        // In the lobby hangar: the local drone cheers (LobbyShowcase). Local only, not match input.
+        Emote = Button("Emote", "<Keyboard>/b", "<Gamepad>/dpad/down");
 
         Rebindable.Add(new KeyValuePair<string, InputAction>("FIRE", Fire));
         Rebindable.Add(new KeyValuePair<string, InputAction>("AIM", Aim));
@@ -104,6 +106,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
         Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("EMOTE (LOBBY)", Emote));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {

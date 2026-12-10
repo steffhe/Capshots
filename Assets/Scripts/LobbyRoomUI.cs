@@ -166,7 +166,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         raw.raycastTarget = false;
         stage = gameObject.AddComponent<LobbyShowcase>();
         stage.Build(room, raw, stageFrame);
-        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data);
+        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
         ownDroneButton=UITheme.NewButton(rosterPanel,"RETURN TO YOUR DRONE",UITheme.ButtonStyle.Secondary,ReturnToOwnDrone,16,32);
         ownDroneButton.gameObject.SetActive(false);
         prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), 21, 34);
@@ -856,14 +856,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (stage != null) stage.SetAspect(width / height);
     }
 
-    // Jump, crouch and fire have game keys and controller buttons, so only touch shows them on
-    // screen; cheer has no key, so it stays for everyone. Relaid when the input device changes.
+    // Jump, crouch, fire and cheer (Emote) have game keys and controller buttons, so only touch
+    // shows them on screen. Relaid when the input device changes.
     private void LayoutStageActions(float x, float y, float width, float height)
     {
         actionsX = x; actionsY = y; actionsWidth = width; actionsHeight = height;
         bool touch = TouchControls.UsingTouch;
         actionsTouch = touch ? 1 : 0;
-        foreach (Button action in new[] { jumpButton, crouchButton, fireButton }) action.gameObject.SetActive(touch);
+        foreach (Button action in new[] { jumpButton, crouchButton, fireButton, cheerButton }) action.gameObject.SetActive(touch);
         if (touch)
         {
             float quarter = (width - 18) / 4;
@@ -871,11 +871,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, y, quarter, height);
             Box(fireButton.GetComponent<RectTransform>(), x + 2 * (quarter + 6), y, quarter, height);
             Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), y, quarter, height);
-        }
-        else
-        {
-            float cheerWidth = Mathf.Min(width, 180f);
-            Box(cheerButton.GetComponent<RectTransform>(), x + (width - cheerWidth) * .5f, y, cheerWidth, height);
         }
     }
 
@@ -1013,7 +1008,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         bool touch = TouchControls.UsingTouch;
         stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM" :
-            Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE";
+            Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
         bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
         // Without the touch buttons the hint names the keys; on touch in landscape the YOU nameplate
         // under the drone already marks it, so only the status copy shows.
