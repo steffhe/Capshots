@@ -66,7 +66,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Color lastPadColor, lastRingColor;
         public float appliedStance = -1f;
         public Vector2 aim;
-        public Bounds fitBounds;
+        public Bounds fitBounds, bodyFitBounds;
+        public Vector3 gunFitCenter;
+        public float gunFitRadius;
+        public bool bodyFitValid;
         public int formation;
         public bool fitValid;
     }
@@ -92,14 +95,17 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         public bool visible, valid, arriving, departing;
         public int actor;
-        public Bounds bounds;
-        public Vector3 home, from;
+        public Bounds bounds, bodyBounds;
+        public Vector3 home, from, gunCenter;
+        public float gunRadius;
+        public bool bodyValid;
         public bool Same(FitSnapshot other) => visible==other.visible && valid==other.valid && arriving==other.arriving &&
-            departing==other.departing && actor==other.actor && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from);
+            departing==other.departing && actor==other.actor && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from) &&
+            bodyValid==other.bodyValid && bodyBounds.Equals(other.bodyBounds) && gunCenter.Equals(other.gunCenter) && gunRadius==other.gunRadius;
     }
     private readonly FitSnapshot[] cachedSlots=new FitSnapshot[LobbyShowcaseRules.PageSize];
     private readonly float[] formationCenters=new float[LobbyShowcaseRules.PageSize];
-    private readonly float[] formationHalfWidths=new float[LobbyShowcaseRules.PageSize];
+    private readonly float[] formationLeft=new float[LobbyShowcaseRules.PageSize], formationRight=new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
@@ -401,7 +407,8 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Measure(Slot slot)
     {
-        slot.fitValid = false;
+        slot.fitValid = slot.bodyFitValid = false;
+        slot.gunFitRadius=0f;slot.gunFitCenter=Vector3.zero;
         if (slot.avatar == null) return;
         // Temporarily evaluate the standing pose, then restore the live pose before rendering.
         // Bounds are relative to the avatar origin and include the current cosmetic/formation scale.
@@ -458,9 +465,11 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (slot.fitValid) slot.fitBounds.Encapsulate(b);
                 else { slot.fitBounds = b; slot.fitValid = true; }
             }
+            slot.bodyFitValid=slot.fitValid;slot.bodyFitBounds=slot.fitBounds;
             if (gunRadius>0f)
             {
                 float radius=gunRadius+.20f*slot.avatar.localScale.x;
+                slot.gunFitRadius=radius;slot.gunFitCenter=gunPivot;
                 Bounds weapon=new Bounds(gunPivot,Vector3.one*(2f*radius));
                 if(slot.fitValid) slot.fitBounds.Encapsulate(weapon);
                 else {slot.fitBounds=weapon;slot.fitValid=true;}
@@ -478,14 +487,16 @@ public sealed class LobbyShowcase : MonoBehaviour
     // The squad only yaws a few degrees around its formation heading. Reserve a full
     // rotation envelope exclusively for the interactive customization preview.
     private Bounds AvatarEnvelope(Slot slot, bool fullTurn, bool spacing=false)
+        => MotionEnvelope(slot,slot.fitBounds,fullTurn,spacing);
+
+    private Bounds MotionEnvelope(Slot slot, Bounds b, bool fullTurn, bool spacing=false)
     {
-        Bounds b=slot.fitBounds;
         if(fullTurn)
         {
             float radius=LobbyPresentationRules.SweptRadius(b.center.x,b.center.z,b.extents.x,b.extents.z);
-            float roll=.21f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y))+.023f*radius;
-            float rollY=.21f*radius+.023f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y));
-            return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*(radius+roll),b.size.y+2*rollY,2*(radius+roll)));
+            float fullRoll=.21f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y))+.023f*radius;
+            float fullRollY=.21f*radius+.023f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y));
+            return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*(radius+fullRoll),b.size.y+2*fullRollY,2*(radius+fullRoll)));
         }
         float yaw=Mathf.Clamp(slot.home.x*6f,-22f,22f);
         float lo=spacing?-26f:Mathf.Min(0,yaw)-4f,hi=spacing?26f:Mathf.Max(0,yaw)+4f;
@@ -518,13 +529,14 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot.actor>=0 && slot.fitValid)
             {
                 Bounds envelope=AvatarEnvelope(slot,false,true);
-                formationHalfWidths[slot.formation]=Mathf.Max(.92f,Mathf.Max(Mathf.Abs(envelope.min.x),Mathf.Abs(envelope.max.x)));
+                formationLeft[slot.formation]=Mathf.Max(.92f,-envelope.min.x);
+                formationRight[slot.formation]=Mathf.Max(.92f,envelope.max.x);
             }
-            else formationHalfWidths[slot.formation]=.64f;
+            else formationLeft[slot.formation]=formationRight[slot.formation]=.64f;
         }
         formationCenters[0]=0;
         for(int i=1;i<count;i++)
-            formationCenters[i]=formationCenters[i-1]+Mathf.Max(Spacing-.38f,formationHalfWidths[i-1]+formationHalfWidths[i]+.10f);
+            formationCenters[i]=formationCenters[i-1]+Mathf.Max(Spacing-.38f,formationRight[i-1]+formationLeft[i]+.10f);
         float middle=(formationCenters[0]+formationCenters[count-1])*.5f;
         for(int i=0;i<count;i++)
         {
@@ -548,6 +560,37 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
+    private void AddAvatarFit(Slot slot,Vector3 home,Vector3 up,Vector3 forward,ref float nearDepth)
+    {
+        bool fullTurn=previewing&&slot.local;
+        if(slot.bodyFitValid)
+        {
+            Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,fullTurn);
+            body.SetMinMax(body.min-new Vector3(.05f,.17f,.05f),body.max+new Vector3(.05f,.50f,.05f));
+            AddFitBox(body,home,up,forward,ref nearDepth);
+        }
+        if(slot.gunFitRadius>0f)
+        {
+            Bounds centers=MotionEnvelope(slot,new Bounds(slot.gunFitCenter,Vector3.zero),fullTurn);
+            centers.SetMinMax(centers.min-new Vector3(.05f,.43f,.05f),centers.max+new Vector3(.05f,.50f,.05f));
+            float radius=slot.gunFitRadius;
+            for(int i=0;i<8;i++)
+            {
+                Vector3 p=home+centers.center+Vector3.Scale(centers.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+                float depth=Vector3.Dot(p,forward);
+                nearDepth=Mathf.Min(nearDepth,depth-radius);
+                float z=view.orthographic?0f:depth;
+                if(view.orthographic)
+                {
+                    fitX.Add(p.x-radius,z);fitX.Add(p.x+radius,z);
+                    float y=Vector3.Dot(p,up);
+                    fitY.Add(y-radius,z);fitY.Add(y+radius,z);
+                }
+                else {fitX.AddSphere(p.x,z,radius);fitY.AddSphere(Vector3.Dot(p,up),z,radius);}
+            }
+        }
+    }
+
     private bool FitChanged(Rect region,float tangent,bool reduced)
     {
         bool changed=!fitCached||!framed||!cachedRegion.Equals(region)||cachedAspect!=view.aspect||cachedTangent!=tangent||
@@ -561,6 +604,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot!=null && slot.pad.gameObject.activeSelf && (!previewing||slot.local))
             {
                 next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.bounds=slot.fitBounds;next.home=slot.home;
+                next.bodyValid=slot.bodyFitValid;next.bodyBounds=slot.bodyFitBounds;next.gunCenter=slot.gunFitCenter;next.gunRadius=slot.gunFitRadius;
                 next.from=!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f?slot.displayHome:slot.home;
                 next.arriving=!reduced&&slot.actor>=0&&!slot.borrowed&&Time.unscaledTime-slot.arrived<ArrivalDuration;
                 next.departing=!reduced&&slot.departingAt>=0f;
@@ -590,20 +634,17 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot==null || !slot.pad.gameObject.activeSelf || (previewing&&!slot.local)) continue;
             bool empty=slot.actor<0;
             if(!empty&&!slot.fitValid) continue;
-            Bounds b=empty?new Bounds(new Vector3(0,-RootHeight+.10f,0),new Vector3(1.28f,.20f,1.18f)):AvatarEnvelope(slot,previewing&&slot.local);
-            if(!empty)
-            {
-                // The stable idle envelope also reserves jump/crouch/recoil clearance.
-                b.SetMinMax(b.min-new Vector3(.05f,.17f,.05f),b.max+new Vector3(.05f,.50f,.05f));
-            }
-            AddFitBox(b,slot.home,up,forward,ref nearDepth);
+            Bounds emptyBounds=new Bounds(new Vector3(0,-RootHeight+.10f,0),new Vector3(1.28f,.20f,1.18f));
+            if(empty) AddFitBox(emptyBounds,slot.home,up,forward,ref nearDepth);
+            else AddAvatarFit(slot,slot.home,up,forward,ref nearDepth);
             // Keep the pad in shot, but don't assign an empty invitation the volume of a drone.
             if(!empty&&!previewing)
                 AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),new Vector3(1.83f,.18f,1.65f)),slot.home,up,forward,ref nearDepth);
             if(!reduced && (slot.displayHome-slot.home).sqrMagnitude>.0004f)
             {
                 formationTransition=true;
-                AddFitBox(b,slot.displayHome,up,forward,ref nearDepth);
+                if(empty) AddFitBox(emptyBounds,slot.displayHome,up,forward,ref nearDepth);
+                else AddAvatarFit(slot,slot.displayHome,up,forward,ref nearDepth);
                 if(!empty&&!previewing)
                     AddFitBox(new Bounds(new Vector3(0,-RootHeight+.08f,0),new Vector3(1.83f,.18f,1.65f)),slot.displayHome,up,forward,ref nearDepth);
             }
@@ -611,8 +652,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(!empty&&!reduced&&!slot.borrowed&&Time.unscaledTime-slot.arrived<ArrivalDuration)
             {
                 formationTransition=true;
-                AddFitBox(b,slot.home+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
-                AddFitBox(b,slot.displayHome+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
+                AddAvatarFit(slot,slot.home+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
+                AddAvatarFit(slot,slot.displayHome+new Vector3(0,.78f,.38f),up,forward,ref nearDepth);
             }
         }
         if(float.IsInfinity(nearDepth))
@@ -1466,7 +1507,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                     ClearAvatar(slot);
                     if(i>=count) slot.pad.gameObject.SetActive(false);
                     else {slot.pad.localScale=Vector3.one*.70f;slot.displayHome=slot.home;slot.homeReady=true;}
-                    CompactFormation();formationTransition=true;
+                    CompactFormation();fitCached=false;Frame();
                     continue;
                 }
                 float lift = leave*leave;
