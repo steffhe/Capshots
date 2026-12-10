@@ -96,6 +96,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private float chatActivityAt;
     private const float ChatLineSeconds = 30f;
     private float rulesChangedUntil;
+    private float actionsX, actionsY, actionsWidth, actionsHeight;
+    private int actionsTouch = -1;
     private float lastWidth, lastHeight;
     private Rect lastSafeArea;
     private int lastScreenWidth, lastScreenHeight;
@@ -549,6 +551,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         UpdateLaunchUI();
         FadeChatLog();
+        if (actionsTouch >= 0 && actionsTouch != (TouchControls.UsingTouch ? 1 : 0))
+        {
+            LayoutStageActions(actionsX, actionsY, actionsWidth, actionsHeight);
+            Refresh();
+        }
         if (rulesChangedUntil > 0f && Time.unscaledTime >= rulesChangedUntil)
         {
             rulesChangedUntil = 0f;
@@ -673,11 +680,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float x = (right - controls) * .5f;
             Box(stageHint.rectTransform,x,h-touchHeight-56,controls,32);
             Box(ownDroneButton.GetComponent<RectTransform>(),x,h-touchHeight-56,controls,32);
-            float quarter = (controls - 18) / 4;
-            Box(jumpButton.GetComponent<RectTransform>(), x, h - touchHeight - 14, quarter, touchHeight);
-            Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, h - touchHeight - 14, quarter, touchHeight);
-            Box(fireButton.GetComponent<RectTransform>(), x + 2 * (quarter + 6), h - touchHeight - 14, quarter, touchHeight);
-            Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), h - touchHeight - 14, quarter, touchHeight);
+            LayoutStageActions(x, h - touchHeight - 14, controls, touchHeight);
             stageControlsWidth = controls;
             stageControlsY = 65;
             // Match the stage to the real safe-area roster, including ultrawide margins.
@@ -842,12 +845,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
         Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
-        float quarter = (width - 18) / 4;
         float controls = 84 + height;
-        Box(jumpButton.GetComponent<RectTransform>(), 16, controls, quarter, 38);
-        Box(crouchButton.GetComponent<RectTransform>(), 22 + quarter, controls, quarter, 38);
-        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * quarter, controls, quarter, 38);
-        Box(cheerButton.GetComponent<RectTransform>(), 34 + 3 * quarter, controls, quarter, 38);
+        LayoutStageActions(16, controls, width, 38);
         float half = (width - 8) / 2;
         stageControlsWidth = width;
         stageControlsY = controls + 43;
@@ -855,6 +854,29 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, controls + 43, half, 38);
         Box(rowsRoot, 16, controls + 86, width, 114);
         if (stage != null) stage.SetAspect(width / height);
+    }
+
+    // Jump, crouch and fire have game keys and controller buttons, so only touch shows them on
+    // screen; cheer has no key, so it stays for everyone. Relaid when the input device changes.
+    private void LayoutStageActions(float x, float y, float width, float height)
+    {
+        actionsX = x; actionsY = y; actionsWidth = width; actionsHeight = height;
+        bool touch = TouchControls.UsingTouch;
+        actionsTouch = touch ? 1 : 0;
+        foreach (Button action in new[] { jumpButton, crouchButton, fireButton }) action.gameObject.SetActive(touch);
+        if (touch)
+        {
+            float quarter = (width - 18) / 4;
+            Box(jumpButton.GetComponent<RectTransform>(), x, y, quarter, height);
+            Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, y, quarter, height);
+            Box(fireButton.GetComponent<RectTransform>(), x + 2 * (quarter + 6), y, quarter, height);
+            Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), y, quarter, height);
+        }
+        else
+        {
+            float cheerWidth = Mathf.Min(width, 180f);
+            Box(cheerButton.GetComponent<RectTransform>(), x + (width - cheerWidth) * .5f, y, cheerWidth, height);
+        }
     }
 
     private void LayoutSquadHeader(float width,bool paged)
@@ -989,10 +1011,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
         SetCrouchLabel(localVisible&&stage!=null?stage.LocalCrouched:localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-        stageHint.text = localVisible ? (TouchControls.UsingTouch?"YOUR DRONE  /  DRAG TO AIM":"YOUR DRONE  /  AIM, JUMP OR CHEER") : "CONNECTING TO SQUAD";
+        bool touch = TouchControls.UsingTouch;
+        stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM" :
+            Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE";
         bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
-        // In landscape the YOU nameplate under the drone already marks it; keep only the status copy.
-        stageHint.gameObject.SetActive(!returnToDrone && (portrait || !localVisible));
+        // Without the touch buttons the hint names the keys; on touch in landscape the YOU nameplate
+        // under the drone already marks it, so only the status copy shows.
+        stageHint.gameObject.SetActive(!returnToDrone && (portrait || !localVisible || !touch));
         ownDroneButton.gameObject.SetActive(returnToDrone);
         ownDroneButton.interactable=!launching&&returnToDrone;
         // Nameplates are the desktop roster. Avoid generating face thumbnails for hidden rows.
