@@ -83,6 +83,21 @@ public sealed class LobbyShowcase : MonoBehaviour
     private LobbyPresentationRules.PerspectiveAxis fitX, fitY;
     private float fitTangent=.5f;
     private bool formationTransition;
+    private bool fitCached;
+    private Rect cachedRegion;
+    private float cachedAspect,cachedTangent,cachedNear;
+    private bool cachedOrtho,cachedPreview,cachedReduced;
+    private int cachedInspection;
+    private struct FitSnapshot
+    {
+        public bool visible, valid, arriving, departing;
+        public int actor;
+        public Bounds bounds;
+        public Vector3 home, from;
+        public bool Same(FitSnapshot other) => visible==other.visible && valid==other.valid && arriving==other.arriving &&
+            departing==other.departing && actor==other.actor && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from);
+    }
+    private readonly FitSnapshot[] cachedSlots=new FitSnapshot[LobbyShowcaseRules.PageSize];
     private readonly float[] formationCenters=new float[LobbyShowcaseRules.PageSize];
     private readonly float[] formationHalfWidths=new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
@@ -462,16 +477,18 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     // The squad only yaws a few degrees around its formation heading. Reserve a full
     // rotation envelope exclusively for the interactive customization preview.
-    private Bounds AvatarEnvelope(Slot slot, bool fullTurn)
+    private Bounds AvatarEnvelope(Slot slot, bool fullTurn, bool spacing=false)
     {
         Bounds b=slot.fitBounds;
         if(fullTurn)
         {
             float radius=LobbyPresentationRules.SweptRadius(b.center.x,b.center.z,b.extents.x,b.extents.z);
-            return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*radius,b.size.y,2*radius));
+            float roll=.21f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y))+.023f*radius;
+            float rollY=.21f*radius+.023f*Mathf.Max(Mathf.Abs(b.min.y),Mathf.Abs(b.max.y));
+            return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*(radius+roll),b.size.y+2*rollY,2*(radius+roll)));
         }
         float yaw=Mathf.Clamp(slot.home.x*6f,-22f,22f);
-        float lo=Mathf.Min(0,yaw)-4f,hi=Mathf.Max(0,yaw)+4f;
+        float lo=spacing?-26f:Mathf.Min(0,yaw)-4f,hi=spacing?26f:Mathf.Max(0,yaw)+4f;
         float minX=float.PositiveInfinity,maxX=float.NegativeInfinity,minZ=float.PositiveInfinity,maxZ=float.NegativeInfinity;
         for(int i=0;i<4;i++)
         {
@@ -500,7 +517,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot=slots[i];
             if(slot.actor>=0 && slot.fitValid)
             {
-                Bounds envelope=AvatarEnvelope(slot,false);
+                Bounds envelope=AvatarEnvelope(slot,false,true);
                 formationHalfWidths[slot.formation]=Mathf.Max(.92f,Mathf.Max(Mathf.Abs(envelope.min.x),Mathf.Abs(envelope.max.x)));
             }
             else formationHalfWidths[slot.formation]=.64f;
@@ -531,16 +548,42 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
+    private bool FitChanged(Rect region,float tangent,bool reduced)
+    {
+        bool changed=!fitCached||!framed||!cachedRegion.Equals(region)||cachedAspect!=view.aspect||cachedTangent!=tangent||
+            cachedNear!=view.nearClipPlane||cachedOrtho!=view.orthographic||cachedPreview!=previewing||cachedInspection!=inspectionPart||cachedReduced!=reduced;
+        cachedRegion=region;cachedAspect=view.aspect;cachedTangent=tangent;cachedNear=view.nearClipPlane;cachedOrtho=view.orthographic;
+        cachedPreview=previewing;cachedInspection=inspectionPart;cachedReduced=reduced;
+        for(int i=0;i<slots.Length;i++)
+        {
+            Slot slot=slots[i];
+            FitSnapshot next=default;
+            if(slot!=null && slot.pad.gameObject.activeSelf && (!previewing||slot.local))
+            {
+                next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.bounds=slot.fitBounds;next.home=slot.home;
+                next.from=!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f?slot.displayHome:slot.home;
+                next.arriving=!reduced&&slot.actor>=0&&!slot.borrowed&&Time.unscaledTime-slot.arrived<ArrivalDuration;
+                next.departing=!reduced&&slot.departingAt>=0f;
+            }
+            if(!next.Same(cachedSlots[i])) changed=true;
+            cachedSlots[i]=next;
+        }
+        fitCached=true;
+        return changed;
+    }
+
     private void Frame()
     {
         if (view==null) return;
         Rect region=DisplayRegion;
+        bool reduced=GameSettings.ReducedMotion;
+        float tangent=Mathf.Max(.1f,Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f));
+        if(!FitChanged(region,tangent,reduced)) return;
         Vector3 up=cameraAngle*Vector3.up,forward=cameraAngle*Vector3.forward;
-        fitTangent=Mathf.Max(.1f,Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f));
+        fitTangent=tangent;
         fitX=new LobbyPresentationRules.PerspectiveAxis(region.xMin,region.xMax,fitTangent*view.aspect);
         fitY=new LobbyPresentationRules.PerspectiveAxis(region.yMin,region.yMax,fitTangent);
         float nearDepth=float.PositiveInfinity;
-        bool reduced=GameSettings.ReducedMotion;
         formationTransition=false;
         foreach(Slot slot in slots)
         {
@@ -606,6 +649,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         Vector3 position=rig.TransformPoint(Vector3.right*x+up*y-forward*distance);
         Quaternion rotation = rig.rotation*cameraAngle;
+        if(count>1) handoffAt=-1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {
             float t = Mathf.Clamp01((Time.unscaledTime-handoffAt)/HandoffDuration);
@@ -1417,7 +1461,14 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 SetLaunchEffects(slot,0f,0f);
                 float leave = Mathf.Clamp01((now - slot.departingAt) / DepartureDuration);
-                if (leave >= 1 || reduced) { ClearAvatar(slot); if(i>=count) slot.pad.gameObject.SetActive(false); continue; }
+                if (leave >= 1 || reduced)
+                {
+                    ClearAvatar(slot);
+                    if(i>=count) slot.pad.gameObject.SetActive(false);
+                    else {slot.pad.localScale=Vector3.one*.70f;slot.displayHome=slot.home;slot.homeReady=true;}
+                    CompactFormation();formationTransition=true;
+                    continue;
+                }
                 float lift = leave*leave;
                 slot.avatar.localPosition = slot.displayHome + Vector3.up * (1.55f*lift) + Vector3.forward * (.55f*lift);
                 slot.avatar.localScale = Vector3.one * Mathf.Lerp(.94f, .28f, lift);
@@ -1469,7 +1520,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if(!reduced && ((slot.displayHome-slot.home).sqrMagnitude>.0004f || slot.departingAt>=0f ||
                     (slot.actor>=0&&!slot.borrowed&&now-slot.arrived<ArrivalDuration))) {stillMoving=true;break;}
             }
-            if(!stillMoving) {Frame();visualDirty=true;}
+            if(!stillMoving) {fitCached=false;Frame();visualDirty=true;}
         }
         // Rendering is independent of networking and the main canvas. Cap preview refresh to
         // 30 Hz on WebGL and 45 Hz native; reduced-motion still supports explicit interactions.
