@@ -940,8 +940,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         desiredCenter=new Vector2(fitX.Center(distance),fitY.Center(distance));
         if(dockedPreview&&inspectionPart==0)
         {
-            if(previewFrameLocked&&previewLockedRegion.Equals(region)) {desiredSize=previewLockedSize;desiredCenter=previewLockedCenter;minimumFrameSize=Mathf.Min(minimumFrameSize,desiredSize);}
-            else {previewFrameLocked=true;previewLockedRegion=region;previewLockedSize=desiredSize;previewLockedCenter=desiredCenter;}
+            // Hold the framing while it still fits; a taller hat (or a larger fit) widens it once.
+            Slot local=LocalSlot();
+            bool measured=local!=null&&local.bodyFitValid&&local.departingAt<0f&&Time.unscaledTime-local.arrived>=ArrivalDuration;
+            if(previewFrameLocked&&previewLockedRegion.Equals(region)&&desiredSize<=previewLockedSize+.001f) {desiredSize=previewLockedSize;desiredCenter=previewLockedCenter;minimumFrameSize=Mathf.Min(minimumFrameSize,desiredSize);}
+            else if(measured) {previewFrameLocked=true;previewLockedRegion=region;previewLockedSize=desiredSize;previewLockedCenter=desiredCenter;}
         }
         if(previewing&&inspectionPart>0)
         {

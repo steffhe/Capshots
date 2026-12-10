@@ -422,7 +422,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         chatEntry.characterLimit=LobbySocialRules.MaxLength;chatEntry.lineType=InputField.LineType.SingleLine;
         chatEntry.onEndEdit.AddListener(value=>{
             var keyboard=UnityEngine.InputSystem.Keyboard.current;
-            if(keyboard!=null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)) {SendInlineChat();refocusChat=true;}
+            // Enter with a message keeps the entry for the next one; Enter on an empty entry leaves it.
+            if(keyboard!=null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)) {bool hadText=!string.IsNullOrWhiteSpace(chatEntry.text);TrySendInlineChat();refocusChat=hadText;}
         });
         chatSend=UITheme.NewButton(inlineChat,"SEND",UITheme.ButtonStyle.Primary,SendInlineChat,18,40);
         chatFeedback=Label(inlineChat,"",15,UITheme.MutedText,UITheme.FontRole.Body);
@@ -481,11 +482,15 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private string ChatButtonLabel()=>chatExpanded?"CHAT LOG":room.UnreadChat>0?"CHAT ("+room.UnreadChat+")":"SQUAD CHAT";
 
-    private void SendInlineChat()
+    private void SendInlineChat() => TrySendInlineChat();
+
+    private bool TrySendInlineChat()
     {
-        if(!chatExpanded || room==null || !room.Active || room.State.countdown>=0) return;
-        if(room.SendChat(chatEntry.text,out string reason)) chatEntry.text="";
+        if(!chatExpanded || room==null || !room.Active || room.State.countdown>=0 || string.IsNullOrWhiteSpace(chatEntry.text)) return false;
+        bool sent=room.SendChat(chatEntry.text,out string reason);
+        if(sent) chatEntry.text="";
         chatFeedback.text=reason;
+        return sent;
     }
 
     private void RefreshInlineChat()
@@ -700,7 +705,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
             // Corner chat at the very top right: CHAT LOG, entry and SEND on one line, lines below.
-            float dockWidth=chatDockWidth=compact?0f:Mathf.Min(right-16,560f),dockHeight=Mathf.Min(260f,h*.34f);
+            // Narrower screens keep room for the pager left of the chat line.
+            float dockWidth=chatDockWidth=compact?0f:Mathf.Clamp(right-280f,300f,560f),dockHeight=Mathf.Min(260f,h*.34f);
             LayoutSquadHeader(right,LobbyShowcaseRules.PageCount(Mathf.Max(1,room.State.members.Length))>1);
             if(!compact)
             {
@@ -910,7 +916,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void LayoutSquadHeader(float width,bool paged)
     {
         float end;
-        if(chatDockWidth>0f)
+        if(chatDockWidth>0f && chatExpanded)
         {
             // CHAT LOG sits on the corner chat's entry line, to the left of the field.
             Box(chatButton.GetComponent<RectTransform>(),width-chatDockWidth,4,ChatLogButtonWidth-8,42);
