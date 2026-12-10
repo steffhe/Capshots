@@ -109,6 +109,23 @@ public static class LobbyPresentationRules
         }
     }
 
+    // Horizontal silhouette of a sphere in a perspective image. Tangent rays
+    // give exact projected endpoints without treating the sphere as a cube.
+    public static void ProjectSphere(float x,float depth,float radius,float tangent,out float left,out float right)
+    {
+        float z=Math.Max(depth,radius+.0001f);
+        double den=(double)z*z-radius*radius;
+        double center=(double)x*z;
+        double spread=radius*Math.Sqrt(Math.Max(0d,(double)x*x+den));
+        left=.5f+(float)((center-spread)/den)/(2f*tangent);
+        right=.5f+(float)((center+spread)/den)/(2f*tangent);
+    }
+
+    // A bounded correction in world units; reproject after widening the gap,
+    // because a nearer hero can overlap a farther teammate even in separate bays.
+    public static float ProjectedGapAdjustment(float leftRight,float rightLeft,float gap,float depth,float tangent)
+        => Math.Max(0f,Math.Min(.65f,(leftRight+gap-rightLeft)*2f*Math.Max(.1f,depth)*Math.Max(.1f,tangent)));
+
     // Tightly enclose one coordinate of a corner rotated over a limited yaw
     // interval. Endpoints plus derivative-zero extrema give the exact range.
     public static void YawRange(float x,float z,float minDegrees,float maxDegrees,out float min,out float max)
