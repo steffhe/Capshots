@@ -96,3 +96,11 @@ These are acceptance checks, not observed live results. Do not mark them passed 
 - Verify Outbreak occupancy uses the four-survivor gameplay capacity. Check responsive segment geometry and readiness counts.
 - Check grenade confirmation only on accepted authoritative damage, including spawn protection and a stuck target whose team changed. Ordinary misses sample independently (32 extra per match, five seconds per shooter); suspicious rejected/unresolved contacts retain the 96-report budget. Initial FFA traces report self-root fallback counts and sampled elapsed fallback query milliseconds; compare host and guest fire rates and WebGL performance in a live match. The timing field is sampled for the initial trigger budget only.
 - Additional EditMode tests cover responsive customization dimensions/action sizing and the four preview burst counts. These are rule-level tests, not a substitute for live animation/UI/Photon acceptance.
+
+#### Final targeted preview checks
+
+- Enable reduced motion and use a stacked/render-texture preview. Fire the machine gun; the full 12-shot sequence and recovery must remain visible, including the final resting frame. Repeat after a simulated frame hitch; no accumulated shots should discharge together.
+- Start a burst and immediately switch forms, return to the original form, switch tabs, or close customization. Verify no pending explicit shots resume on cached weapons in either the main menu or lobby.
+- At a logical panel height of 550 with maximum 88-unit action sizing, the compact footer shares the Done row with preview actions and leaves a 196-unit inventory viewport. Verify real device labels and touch targets, all tabs, and resizing between compact and full footers.
+- Done, Back/Esc, deployment and destruction use the same guarded cleanup callback. The preview must stop and restore its local page and camera lease.
+- EditMode tests exercise the actual explicit burst state across shot cadence, hitches, cancellation, restart and recovery, plus compact footer geometry. Live animation, device layout and multiplayer remain separate acceptance checks.
