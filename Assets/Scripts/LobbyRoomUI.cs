@@ -31,7 +31,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Text chatFeedback;
     private readonly Text[] chatLines = new Text[5];
     private bool chatExpanded;
-    private CanvasGroup entrance;
+    private CanvasGroup entrance, customizeHide;
+    private bool customizeOpen;
     private float entranceAt;
     public static bool Typing
     {
@@ -163,6 +164,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         UITheme.Stretch(backdrop.rectTransform);
         backdrop.raycastTarget = false;
         safe = UITheme.NewSafeArea(root.transform);
+        // Hides the lobby panels while Customize is open, so the drone and its menu stand alone.
+        customizeHide = safe.gameObject.AddComponent<CanvasGroup>();
         shell = UITheme.NewRect("Lobby layout", safe);
         shell.anchorMin = shell.anchorMax = shell.pivot = new Vector2(.5f, .5f);
         entrance = shell.gameObject.AddComponent<CanvasGroup>();
@@ -436,7 +439,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 break;
             }
         Refresh();
-        if (!CustomizeMenu.OpenForLobby(room)) RestoreCosmeticPage();
+        customizeOpen = CustomizeMenu.OpenForLobby(room);
+        if (!customizeOpen) RestoreCosmeticPage();
     }
 
     internal void RestoreCosmeticPage()
@@ -655,6 +659,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (safe == null) return;
         if (entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
+        // Customize (opened from here) and the large lobby windows (LobbyHideBehind) hide the lobby
+        // behind them until they close; small confirmations keep it visible under their dim.
+        if (customizeOpen && !MenuDialog.IsOpen) customizeOpen = false;
+        bool hidden = customizeOpen || LobbyHideBehind.Open > 0;
+        float shown = hidden ? 0f : 1f;
+        if (customizeHide.alpha != shown)
+            customizeHide.alpha = GameSettings.ReducedMotion ? shown : Mathf.MoveTowards(customizeHide.alpha, shown, Time.unscaledDeltaTime * 8f);
+        if (customizeHide.interactable == hidden) customizeHide.interactable = customizeHide.blocksRaycasts = !hidden;
         if (resetCopyAt > 0 && Time.unscaledTime >= resetCopyAt)
         {
             resetCopyAt = 0;
@@ -1346,4 +1358,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (chatExpanded && room != null) room.SetChatReading(false);
         if (qr != null) Destroy(qr);
     }
+}
+
+// Put on a large lobby dialog (match settings, chat log, squad management) to hide the lobby
+// panels behind it while it is open (LobbyRoomUI.LateUpdate).
+internal sealed class LobbyHideBehind : MonoBehaviour
+{
+    internal static int Open { get; private set; }
+    private void OnEnable() => Open++;
+    private void OnDisable() => Open = Mathf.Max(0, Open - 1);
 }
