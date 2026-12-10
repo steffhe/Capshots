@@ -27,8 +27,8 @@ public class MenuScenery : MonoBehaviour
     private const float MaxPullBack = 0.5f;
     // On roomy desktop Home screens, make the drone a focal point rather than a distant prop.
     // Reserve the outer part of the measured display region for drift and the gun silhouette.
-    private const float HomeOccupancy = 0.92f;
-    private const float HomeClosestFactor = 0.68f;
+    private const float HomeOccupancy = 0.96f;
+    private const float HomeClosestFactor = 0.48f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -93,6 +93,9 @@ public class MenuScenery : MonoBehaviour
     private RenderTexture savedTarget;
     private MenuBattle savedBattle;
     private bool savedBattleActive, savedModelActive;
+    private RotateTowards savedGunAim;
+    private bool savedGunAimEnabled;
+    private MenuStation savedStation;
     private Transform borrowedParent;
     private Vector3 borrowedPosition, borrowedScale;
     private Quaternion borrowedRotation;
@@ -223,8 +226,17 @@ public class MenuScenery : MonoBehaviour
         orientation=Quaternion.LookRotation(forward.sqrMagnitude>.001f?forward.normalized:Vector3.forward,Vector3.up);
         authoredAngle=Quaternion.Inverse(orientation)*scenery.camRotation;
         floor=scenery.modelPosition-Vector3.up*.97f;
-        var station=FindFirstObjectByType<MenuStation>();
-        if(station!=null) floor.y=station.transform.position.y;
+        scenery.savedStation=FindFirstObjectByType<MenuStation>();
+        if(scenery.savedStation!=null)
+        {
+            floor.y=scenery.savedStation.transform.position.y;
+            scenery.savedStation.SetLobbyFraming(true);
+        }
+        // The original scene's RotateTowards lives on the weapon mount, not MenuScenery.
+        // Suspend it before measuring or borrowing the model, and derive the squad mount
+        // from its authored neutral pose rather than the pointer's last world-space aim.
+        scenery.savedGunAim=scenery.gunHolder!=null?scenery.gunHolder.GetComponent<RotateTowards>():null;
+        if(scenery.savedGunAim!=null) scenery.savedGunAimEnabled=scenery.savedGunAim.SuspendForLobby();
         modelAngle=Quaternion.Inverse(orientation)*scenery.modelRotation;
         if(scenery.heldGun!=null)
         {
@@ -296,6 +308,10 @@ public class MenuScenery : MonoBehaviour
         if (scenery.savedBattle != null) scenery.savedBattle.gameObject.SetActive(scenery.savedBattleActive);
         scenery.savedBattle = null;
         scenery.savedTarget = null;
+        if(scenery.savedStation!=null) scenery.savedStation.SetLobbyFraming(false);
+        scenery.savedStation=null;
+        if(scenery.savedGunAim!=null) scenery.savedGunAim.ResumeFromLobby(scenery.savedGunAimEnabled);
+        scenery.savedGunAim=null;
         scenery.enabled = true;
         GameSettings.StartingGunChanged -= scenery.HoldStartingGun;
         GameSettings.StartingGunChanged += scenery.HoldStartingGun;
@@ -611,17 +627,17 @@ public class MenuScenery : MonoBehaviour
         unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
 
         Vector3 start = cam.position;
-        // On small screens retain the authored distance. Larger Home screens may zoom in a
-        // bounded amount; Customize inspection retains its own framing. On a cramped screen,
-        // pull back at most half as far again and pan parallel to the image plane.
+        // Home should show a hero close-up when the measured free region permits it.
+        // Small touch screens keep their authored distance; all fits retain the near-plane
+        // and free-region safeguards below.
         float depthAtStart = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
         float maxPull = depthAtStart * MaxPullBack, pulled = 0f;
         Rect safe = Screen.safeArea;
         // Blend by viewport dimensions, not aspect ratio alone: a small landscape browser or
         // phone should keep its original framing even when it has the same aspect as a monitor.
         float homeZoom = home && !Turnable && !UITheme.IsPhone
-            ? Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.InverseLerp(720f, 1080f, safe.height),
-                Mathf.InverseLerp(1280f, 1920f, safe.width)))
+            ? Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.InverseLerp(540f, 900f, safe.height),
+                Mathf.InverseLerp(900f, 1440f, safe.width)))
             : 0f;
         if (inspect && ProjectBounds(local, out Rect initial, out _))
         {
@@ -806,7 +822,7 @@ public class MenuScenery : MonoBehaviour
         if (dragging)
         {
             float x = pointer.position.ReadValue().x;
-            float step = -(x - lastDragX) * DragTurn;
+            float step = MenuRules.PreviewTurnDegrees(x - lastDragX, DragTurn);
             lastDragX = x;
             turnYaw += step;
             // Its speed, for the spin it keeps after letting go
@@ -818,7 +834,7 @@ public class MenuScenery : MonoBehaviour
         float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
         if (Mathf.Abs(stick) > 0.15f)
         {
-            turnSpeed = -stick * StickTurn;
+            turnSpeed = MenuRules.PreviewTurnDegrees(stick, StickTurn);
         }
         else
         {

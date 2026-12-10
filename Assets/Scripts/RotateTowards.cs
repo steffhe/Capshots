@@ -24,6 +24,11 @@ public class RotateTowards : MonoBehaviour
     private void Awake()
     {
         restingRotation = transform.localRotation;
+        // The plane is a mathematical aiming reference, not scenery. Leave its transform
+        // available for ray/plane intersection but never draw the helper in a wide camera.
+        if (plane != null)
+            foreach (Renderer renderer in plane.GetComponentsInChildren<Renderer>(true))
+                renderer.enabled = false;
         MeshFilter filter = GetComponent<MeshFilter>();
         Mesh mesh = filter != null ? filter.sharedMesh : null;
         if (mesh != null && mesh.vertexCount > 0 && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal))
@@ -31,6 +36,25 @@ public class RotateTowards : MonoBehaviour
             meshNormal = mesh.normals[0];
             hasMeshNormal = true;
         }
+    }
+
+    // The lobby owns the mount pose while it borrows the authored menu drone. Do not
+    // compete with its aim, crouch or recoil by following the main-menu pointer as well.
+    internal bool SuspendForLobby()
+    {
+        bool wasEnabled=enabled;
+        enabled=false;
+        transform.localRotation=restingRotation;
+        return wasEnabled;
+    }
+
+    internal void ResumeFromLobby(bool wasEnabled)
+    {
+        transform.localRotation=restingRotation;
+        transitionFrom=restingRotation;
+        transitionAge=0f;
+        customizing=MenuScenery.Turnable;
+        enabled=wasEnabled;
     }
 
     void Update()
