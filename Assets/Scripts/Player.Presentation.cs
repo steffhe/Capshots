@@ -7,7 +7,7 @@ using TMPro;
 using UnityEngine.Rendering.Universal;
 
 // Player presentation, local only: camera, rendered stance and pose, name tag, gun drift and hover,
-// damage and downed overlays. Runs in Update on every machine.
+// other players' guns pulling back from walls, damage and downed overlays. Runs in Update on every machine.
 public partial class Player
 {
     private void Update()
@@ -144,11 +144,35 @@ public partial class Player
         }
     }
 
-    // Other players' guns tilt up and down with where they look
+    // How far another drone's gun can be pulled back from a wall, and how much it tips up when fully back
+    private const float GunTuckMax = 0.6f, GunTuckTilt = 25f, GunTuckRadius = 0.05f;
+    private float gunTuck;
+
+    // Other players' guns tilt up and down with where they look, and pull back (tipping up) when the
+    // barrel would poke through a wall: a sphere cast from the drone's middle to where the muzzle
+    // would be. Local only, so it needs no network traffic and doesn't touch hit detection.
     private void RefreshMultiplayerState()
     {
         // Already smooth (interpolated like the body), so no extra easing that would trail behind it
-        weaponParent.localRotation = Quaternion.AngleAxis(-RenderedPitch(), Vector3.right);
+        Quaternion aim = Quaternion.AngleAxis(-RenderedPitch(), Vector3.right);
+
+        float want = 0f;
+        Transform mount = weaponParent.parent;
+        if (mount != null && weapon != null && weapon.lineRend != null && !Dead)
+        {
+            Vector3 muzzle = weaponParent.InverseTransformPoint(weapon.lineRend.transform.position);
+            Vector3 from = mount.TransformPoint(new Vector3(0f, weaponParentorigin.y, 0f));
+            Vector3 to = mount.TransformPoint(weaponParentorigin + aim * muzzle);
+            Vector3 path = to - from;
+            float reach = path.magnitude;
+            if (reach > 0.01f && Physics.SphereCast(from, GunTuckRadius, path / reach, out RaycastHit hit, reach,
+                WorldMask, QueryTriggerInteraction.Ignore))
+                want = Mathf.Min(reach - hit.distance, GunTuckMax);
+        }
+        gunTuck = Mathf.Lerp(gunTuck, want, LookRules.Ease(want > gunTuck ? 20f : 8f, Time.deltaTime));
+
+        weaponParent.localRotation = Quaternion.AngleAxis(-RenderedPitch() - GunTuckTilt * gunTuck / GunTuckMax, Vector3.right);
+        weaponParent.localPosition = weaponParentorigin - aim * Vector3.forward * gunTuck;
     }
 
     // Reads Crouched and Pitch from the two snapshots the body is being drawn between (Fusion moves the
