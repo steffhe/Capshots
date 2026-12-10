@@ -25,6 +25,8 @@ public partial class Manager
     // Host only: the bots in the match, oldest first
     private readonly List<PlayerRef> bots = new List<PlayerRef>();
     private int botsAdded;
+    // Where this match's bot callsigns start in BotLogic's list, so matches don't all open with the same names
+    private int botNameStart = -1;
 
     public static bool IsBot(PlayerRef player) => player.RawEncoded >= BotRawBase;
     public static bool IsBotActor(int actor) => actor >= BotActorBase;
@@ -66,10 +68,12 @@ public partial class Manager
         }
         if (bot == PlayerRef.None) return false;
 
+        if (botNameStart < 0) botNameStart = Random.Range(0, BotLogic.BotNameCount);
+        int level = BotLogic.BotLevel(BotSkill, Random.value);
         PlayerStats stats = new PlayerStats
         {
-            Username = BotLogic.BotName(botsAdded++),
-            Level = 1,
+            Username = UnusedBotName(),
+            Level = level,
             Team = ChooseTeamForNewPlayer(),
             Ping = 0,
             // One of the first few hats, so bots look like people who've played a little
@@ -82,9 +86,33 @@ public partial class Manager
         return true;
     }
 
+    // The next callsign nobody in the match has (bots restored after a host migration keep theirs):
+    // a plain one while any is free, numbered only once all are in use
+    private string UnusedBotName()
+    {
+        int count = BotLogic.BotNameCount;
+        for (int n = 0; n < count * 3; n++)
+        {
+            int index = n < count ? (botsAdded + n) % count : n;
+            string name = BotLogic.BotName(index, botNameStart);
+            if (BotNameTaken(name)) continue;
+            botsAdded++;
+            return name;
+        }
+        return BotLogic.BotName(count * 3 + botsAdded++, botNameStart);
+    }
+
+    private bool BotNameTaken(string name)
+    {
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            if (entry.Value.Username.ToString() == name) return true;
+        return false;
+    }
+
     private void RemoveBot(PlayerRef bot)
     {
         bots.Remove(bot);
+        ForgetBotChat(bot);
         Stats.Remove(bot);
         pendingSpawns.Remove(bot);
         Player body = Player.FindPlayer(bot);

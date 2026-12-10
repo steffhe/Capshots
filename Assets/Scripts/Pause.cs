@@ -376,7 +376,7 @@ public class Pause : MonoBehaviour
             resume.GetComponentInChildren<UnityEngine.UI.Text>(true).text = "KEEP SHOOTING";
             int index = resume.GetSiblingIndex() + 1;
             rangeMatch = CopyMenuButton(buttons, "Try a match", index++, out var label);
-            label.text = "TRY A MATCH  ·  FIRST TO 10 CAPS";
+            label.text = Launcher.myProfile != null && Launcher.myProfile.wonPractice ? "TRY A MATCH" : "TRY A MATCH  ·  FIRST TO 10 CAPS";
             rangeMatch.onClick.AddListener(range.StartRangeMatch);
             rangeDistance = CopyMenuButton(buttons, "Distance", index++, out distanceLabel);
             rangeDistance.onClick.AddListener(range.CycleRangeDistance);

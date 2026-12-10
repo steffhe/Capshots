@@ -15,6 +15,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 ## Behaviour
 
 - Bots produce the same input a person sends, so `Player` and `Weapon` treat them identically (movement, gun rules, damage, spawn protection).
+- Names, levels and chat: callsigns like BOT Anna or BOT Milo (`BotLogic.BotName`, starting at a random point in the list each match), a scoreboard level from their skill (`BotLogic.BotLevel`: Easy 2–8, Normal 5–15, Hard 10–25), one of the first ten hats and six faces. Now and then a bot says hello at the start, gg at the end, or reacts to a capshot it took or landed (`Manager.BotChat`, host only, through the normal chat RPC, muted by callsign from the PLAYERS list; lines that wait too long are dropped; rate-limited; not in Outbreak or the range).
 - Count: up to 7 (`Launcher.MaxBots`); quick play fills an empty room with 5. A bot leaves when a person joins a full room and returns when they leave. Teams are filled evenly.
 - Skill (`BotLogic.Easy/Normal/Hard`): reaction time, aim error and sight range. Bots fire when their aim, error included, is on the target, so the error makes them miss rather than just wait. Normal and Hard retreat to heal when badly hurt. Outbreak squadmates use their own, sharper table (`BotLogic.SquadmateSkill`).
 - Personality by bot slot: Balanced, Rusher, Sniper, Grenadier (`BotLogic.Personality`).

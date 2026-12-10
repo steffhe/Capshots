@@ -724,6 +724,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
 
         SpawnWaitingPlayers();
+        UpdateBotChat();
         CheckCaps();
         TickCapObjectives();
         if (!InRange) DominationCapture();
@@ -798,6 +799,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     zoneSteps.Clear();
                     MatchTime = IsLobby ? DeploymentSeconds : matchlength;
                     State = IsLobby ? GameState.Deploying : GameState.Playing;
+                    if (!IsLobby) BotsSay(BotLogic.ChatMoment.MatchStart, 2);
                     forceStart = false;
                     if (IsLobby)
                     {
@@ -818,6 +820,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 {
                     MatchTime = matchlength;
                     State = GameState.Playing;
+                    BotsSay(BotLogic.ChatMoment.MatchStart, 2);
                 }
                 break;
 
@@ -910,6 +913,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (killer.IsRealPlayer && killer != victim && headshot) CountCapshot(killer);
             if (killer.IsRealPlayer && killer != victim && weaponName == SnatchWeaponName) CountModeStat(killer, ModeStat.Snatches);
             CountStreaks(victim, killer, out multiKill, out streak, out endedStreak);
+            BotChatOnKill(victim, killer, headshot);
             CountForAwards(killer, victim, weaponName, streak, multiKill, endedStreak, (extras & KillStreaks.PaybackFlag) != 0, (extras & KillStreaks.FirstBloodFlag) != 0);
             if (scores && killer.IsRealPlayer && killer != victim) lastKillReplay = replay;
             if (replay != null)
@@ -1054,6 +1058,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         PublishFinalReplay();
         State = GameState.Ending;
         pendingSpawns.Clear();
+        BotsSay(BotLogic.ChatMoment.MatchEnd, 2);
 
         NetworkSession.SetOpen(Runner, false);
         ChooseVoteMaps();
@@ -1087,7 +1092,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool timeUp = HasTimeLimit && MatchTime <= 0;
 
         CaptureAwardWeapons();
-        TrackMatchFinished(AwardMatchXp());
+        bool won = AwardMatchXp();
+        // The results banner's winner (sole top scorer by mode score, or the winning team) unlocks
+        // Practice's own settings; TrackMatchFinished saves the profile
+        if (PracticePvp && !InRange && IsMatchWinner(LocalActor)) Launcher.myProfile.wonPractice = true;
+        TrackMatchFinished(won);
         ShowWinnerFaces();
 
         // Show the authoritative final clock during the last play.
