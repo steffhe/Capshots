@@ -179,7 +179,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         FireEvent(EventTriggerType.PointerDown,e=>{if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,true);});
         FireEvent(EventTriggerType.PointerUp,e=>stage.SetTouchFire(e.pointerId,false));
-        FireEvent(EventTriggerType.Cancel,e=>stage.SetTouchFire(e.pointerId,false));
+        // Pointer cancellation is also checked against live touches by the stage.
         cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), 18, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
@@ -867,7 +867,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if(structural) {Refresh();return;}
         if(stage!=null)
         {
-            if(pose) {poseRefreshes++;stage.Refresh(state,page*LobbyShowcaseRules.PageSize,room.Capacity);}
+            if(pose) {poseRefreshes++;stage.RefreshPose(state);}
             else {aimRefreshes++;stage.RefreshAim(state);}
         }
         if(pose) for(int i=0;i<state.members.Length;i++) shownMembers[i].pose=state.members[i].poseRevision;
