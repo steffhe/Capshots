@@ -95,7 +95,7 @@ public class GunSatelliteLayoutTests
     {
         Layout.Shape shape=form==Layout.Form.Tight?Pistol:form==Layout.Form.Orbit?MachineGun:form==Layout.Form.Fan?Shotgun:Sniper;
         Vector3 pivot=Vector3.zero;
-        float reach=Layout.DisplayReach(form,shape,pivot);
+        float reach=Layout.DisplayReach(form,shape,pivot),largest=0f;
         foreach(float shot in new[]{0f,.035f,.063f,.091f,.119f,.147f,.175f,.203f,.231f,.27f,.46f,100f})
         foreach(float aim in new[]{0f,.5f,1f})
         for(int phase=0;phase<16;phase++)
@@ -107,9 +107,10 @@ public class GunSatelliteLayoutTests
                 // Also enclose the illuminated strip protruding beyond the plate.
                 Vector3 d=Vector3.Scale(pose.size*.5f,new Vector3((corner&1)==0?-1f:1f,(corner&2)==0?-1.32f:1.32f,(corner&4)==0?-1f:1f));
                 float distance=(pose.position+pose.rotation*d-pivot).magnitude;
-                Assert.LessOrEqual(distance,reach+.0001f);
+                largest=Mathf.Max(largest,distance);
             }
         }
+        Assert.LessOrEqual(largest,reach+.0001f);
     }
 
     private static Layout.Motion At(float shotAge, float time = 0f, float spin = 0f, float aim = 0f)
