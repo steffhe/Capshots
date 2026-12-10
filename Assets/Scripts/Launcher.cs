@@ -258,6 +258,7 @@ public partial class Launcher : MonoBehaviour
             PlayerPrefs.GetInt(RangeWelcomeSeenKey) == 0;
         if ((needsName || offerRange) && ShowWelcome(needsName, offerRange, inviteCode)) return;
         if (inviteCode != null) StartCoroutine(JoinInvite(inviteCode));
+        else StartCoroutine(OfferQuickPlay());
     }
 
     private IEnumerator JoinInvite(string code)

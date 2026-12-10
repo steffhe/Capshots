@@ -4,6 +4,18 @@
 // unlock, and a cosmetic card's state. Used by UITheme.Components, the Launcher and CustomizeMenu.
 public static class MenuRules
 {
+    // Where a new player is on their way into online play: the range tutorial first, then easy
+    // offline matches vs bots until they've won one, finished three or played ten minutes, then
+    // Quick Play. Someone who already played matches (an older profile) is never sent back.
+    public enum FirstSession { Tutorial = 0, Bots = 1, Ready = 2 }
+    public const int FirstSessionMatches = 3, FirstSessionSeconds = 600;
+
+    public static FirstSession FirstSessionStage(bool completedTutorial, int matches, int wins, int secondsPlayed)
+    {
+        if (wins > 0 || matches >= FirstSessionMatches || secondsPlayed >= FirstSessionSeconds) return FirstSession.Ready;
+        return completedTutorial || matches > 0 ? FirstSession.Bots : FirstSession.Tutorial;
+    }
+
     // The design is laid out for 1920x1080; narrower or shorter screens get the compact layout
     public const float ReferenceWidth = 1920f, ReferenceHeight = 1080f;
     public const float CompactAspect = 1.5f;

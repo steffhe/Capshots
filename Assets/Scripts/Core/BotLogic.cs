@@ -170,19 +170,61 @@ public static class BotLogic
         return Mathf.Clamp(maxPlayers - humans, 0, botSetting);
     }
 
+    // Callsigns that read like people's, still marked BOT so nobody is misled
     private static readonly string[] Names =
     {
-        "Volt", "Sprocket", "Rivet", "Gizmo", "Ratchet", "Piston", "Dynamo", "Servo",
-        "Cog", "Flux", "Torque", "Pixel", "Widget", "Bolt", "Diode", "Gauge",
+        "Anna", "Milo", "Juno", "Kai", "Nova", "Remy", "Sasha", "Theo",
+        "Ivy", "Felix", "Luna", "Oskar", "Mira", "Jonas", "Freya", "Leo",
+        "Ada", "Nils", "Zara", "Emil", "Volt", "Pixel", "Rivet", "Dynamo",
     };
 
-    // A name for the nth bot added to a match
+    public static int BotNameCount => Names.Length;
+
+    // A name for the nth bot added to a match (Manager starts n at a random point each match)
     public static string BotName(int n)
     {
         if (n < 0) n = -n;
         string name = Names[n % Names.Length];
         int round = n / Names.Length;
         return "BOT " + name + (round > 0 ? " " + (round + 1) : "");
+    }
+
+    // The level a bot shows on the scoreboard, from its skill (roll 0-1): Easy 2-8, Normal 5-15, Hard 10-25
+    public static int BotLevel(int skill, float roll)
+    {
+        int low = skill <= Easy ? 2 : skill >= Hard ? 10 : 5;
+        int high = skill <= Easy ? 8 : skill >= Hard ? 25 : 15;
+        return low + Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp01(roll) * (high - low + 1)), 0, high - low);
+    }
+
+    #endregion
+
+    #region Chat
+
+    // Moments a bot may say something in chat (Manager.BotChat, host only)
+    public enum ChatMoment { MatchStart = 0, MatchEnd = 1, WasCapshot = 2, LandedCapshot = 3 }
+
+    private static readonly string[][] ChatLines =
+    {
+        new[] { "glhf", "gl hf", "let's go", "good luck all", "hi :)" },
+        new[] { "gg", "gg wp", "ggs", "good games", "gg, again?" },
+        new[] { "nice shot", "wow", "how?!", "my cap :(", "ouch", "ok that was clean" },
+        new[] { "cap secured", "got it", "sorry!", "heads up :)", "nice hat" },
+    };
+
+    // How likely one bot is to say something at this moment
+    public static float ChatChance(ChatMoment moment) => moment switch
+    {
+        ChatMoment.MatchStart => .5f,
+        ChatMoment.MatchEnd => .8f,
+        ChatMoment.WasCapshot => .2f,
+        _ => .12f,
+    };
+
+    public static string ChatLine(ChatMoment moment, int pick)
+    {
+        string[] lines = ChatLines[(int)moment];
+        return lines[((pick % lines.Length) + lines.Length) % lines.Length];
     }
 
     #endregion

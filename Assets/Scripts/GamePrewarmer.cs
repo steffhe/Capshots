@@ -201,7 +201,8 @@ public sealed class GamePrewarmer : MonoBehaviour
         // Keep the default/bot hats and current cosmetic ready without building every rare
         // cosmetic on low-memory devices. All shared meshes remain in their existing caches.
         var hats = new HashSet<int> { GameSettings.Hat, Hats.GoldenCap };
-        for (int hat = 0; hat < Hats.BotHatCount; hat++) hats.Add(hat);
+        int[] hatOrder = Hats.DisplayOrder();
+        for (int i = 0; i < Hats.BotHatCount; i++) hats.Add(hatOrder[i]);
         foreach (int hat in hats)
         {
             Step(() =>

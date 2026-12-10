@@ -20,6 +20,9 @@ public class ProfileData
     // The gun form, movement and grenade steps, added after those: a player who finished the drill before
     // them gets just the new steps next time in the range
     public bool completedMovesDrill;
+    // First session (MenuRules.FirstSession): shown the vs-bots step, and offered Quick Play after it
+    public bool sawBotsStep;
+    public bool offeredQuickPlay;
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();
