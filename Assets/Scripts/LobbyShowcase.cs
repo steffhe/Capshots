@@ -786,7 +786,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(empty) AddFitBox(emptyBounds,home,up,forward,ref nearDepth);
             else AddAvatarFit(slot,home,up,forward,ref nearDepth,currentOnly?Mathf.Max(.001f,slot.avatar.localScale.x/slot.measuredScale):1f);
             if(!empty&&!previewing&&!immersive) AddFitBox(padBounds,home,up,forward,ref nearDepth);
-            if(!currentOnly&&!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f)
+            if(!currentOnly&&!reduced&&((slot.displayHome-slot.home).sqrMagnitude>.0004f||(!empty&&Mathf.Abs(slot.visualScale-slot.targetScale)>.002f)))
             {
                 formationTransition=true;
                 if(empty) AddFitBox(emptyBounds,slot.displayHome,up,forward,ref nearDepth);
@@ -1719,7 +1719,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         Quaternion rest=slot.gun.parent.rotation*slot.gunRotation;
         // Use the cursor's intersection with a plane in front of the actual gun,
         // as on the award screen. Camera distance and aspect no longer bias aim.
-        Plane plane=new Plane(-view.transform.forward,slot.gun.position-view.transform.forward*3f);
+        float cameraDepth=Vector3.Dot(slot.gun.position-view.transform.position,view.transform.forward);
+        float planeOffset=Mathf.Min(3f,Mathf.Max(.08f,cameraDepth*.65f));
+        Plane plane=new Plane(-view.transform.forward,slot.gun.position-view.transform.forward*planeOffset);
         if(!plane.Raycast(ray,out float distance)) return Vector2.zero;
         Vector3 look=ray.GetPoint(distance)-slot.gun.position;
         if(look.sqrMagnitude<.0001f) return Vector2.zero;
@@ -1796,6 +1798,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
             Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
+               Mathf.Abs(slot.visualScale-slot.targetScale)>.001f ||
                Mathf.Abs(slot.crouch-(slot.crouched?1:0))>.001f || (slot.gun!=null && Quaternion.Angle(slot.gun.localRotation,wanted)>.4f)) moving=true;
         }
         if(!moving && !visualDirty) {view.enabled=direct;if(direct) renderedFrames++;else skippedFrames++;return;}
@@ -1888,7 +1891,8 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if(slot.local&&!previewing&&CanInteract) aim=ReadAim();
                 slot.recoil=Mathf.MoveTowards(slot.recoil,0f,dt*36f);
                 Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0)*Quaternion.Euler(-slot.recoil,0,0);
-                slot.gun.localRotation=Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*(slot.local?25f:12f)));
+                bool pointerAim=slot.local&&!previewing&&CanInteract&&!TouchControls.UsingTouch&&!MenuNavigation.UsingGamepad&&Mouse.current!=null;
+                slot.gun.localRotation=pointerAim?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
         }
@@ -1898,7 +1902,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach(Slot slot in slots)
             {
                 if(slot==null||!slot.pad.gameObject.activeSelf||(previewing&&!slot.local)) continue;
-                if(!reduced && ((slot.displayHome-slot.home).sqrMagnitude>.0004f || slot.departingAt>=0f ||
+                if(!reduced && ((slot.displayHome-slot.home).sqrMagnitude>.0004f || Mathf.Abs(slot.visualScale-slot.targetScale)>.002f || slot.departingAt>=0f ||
                     (slot.actor>=0&&!slot.borrowed&&now-slot.arrived<ArrivalDuration))) {stillMoving=true;break;}
             }
             if(!stillMoving) {fitCached=false;Frame();visualDirty=true;}
