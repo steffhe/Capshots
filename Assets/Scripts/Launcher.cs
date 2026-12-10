@@ -171,7 +171,8 @@ public partial class Launcher : MonoBehaviour
     // The order the mode list shows them in (ModeOrder: Team Cap Grab right under Cap Grab)
     private static int[] modeOrder => ModeOrder.Menu;
     private static readonly string[] modeShortNames = { "FFA", "TDM", "CAP", "GUN", "TEAM CAP", "DOM", "OUTBREAK", "GOLD", "HEIST" };
-    private int currentmode = 0;
+    // Cap Grab unless another mode was saved: the mode the range tutorial and first Practice teach
+    private int currentmode = (int)MatchMode.CapGrab;
     private Text modeValue;
 
     // Bots to fill the room with (they make way as people join). 0 = none.
@@ -434,8 +435,9 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
-    // Practice: an offline Cap Grab match against bots, first to 10 caps, with the create tab's map, bots
-    // (5 unless a number was picked there) and bot skill (Easy until the player has won a Practice match). Nothing to connect to, so it starts at once and works with nobody online.
+    // Practice: an offline match against bots on the create tab's map, with its bots (5 unless a number
+    // was picked there). Until the player has won a Practice match it is Easy Cap Grab, first to 10 caps
+    // with no clock; after that it uses the create tab's mode, bot skill and win condition. Nothing to connect to, so it starts at once and works with nobody online.
     public void Practice() => StartPractice(false);
 
     private async void StartPractice(bool range)
@@ -446,15 +448,25 @@ public partial class Launcher : MonoBehaviour
         if (!maps[currentmap].enabled) currentmap = NextEnabledMap(0);
         Dictionary<string, SessionProperty> properties = RoomProperties();
         if (currentbots == 0) properties["bots"] = QuickPlayBots;
-        const int capshotMode = 2;
-        properties["mode"] = capshotMode;
-        if (!myProfile.wonPractice) properties["botskill"] = BotLogic.Easy;
-        properties.Remove("matchlength");
-        properties["killcount"] = 10;
+        if (!myProfile.wonPractice)
+        {
+            properties["mode"] = (int)MatchMode.CapGrab;
+            properties["botskill"] = BotLogic.Easy;
+            properties.Remove("matchlength");
+            properties["killcount"] = 10;
+        }
+        int practiceMode = (int)properties["mode"];
         int sceneIndex = maps[currentmap].scene;
         if (range)
         {
+            // The range itself is a free-for-all with one bot, no clock and the old kill limit. The match
+            // it starts (Manager.ReloadRangeMap) restores the Practice settings kept under these keys.
             properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
+            properties["practicemode"] = practiceMode;
+            if (properties.TryGetValue("matchlength", out var length)) properties["practicelength"] = length;
+            else properties["practicekills"] = properties["killcount"];
+            properties.Remove("matchlength");
+            properties["killcount"] = 10;
             properties["bots"] = 1;
             properties["mode"] = (int)MatchMode.FreeForAll;
             properties["mapname"] = Manager.RangeMapName;
@@ -467,7 +479,7 @@ public partial class Launcher : MonoBehaviour
                 return;
             }
         }
-        else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(capshotMode));
+        else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(practiceMode));
         StartGameResult result;
         try { result = await NetworkSession.Practice(properties, sceneIndex); }
         catch (System.OperationCanceledException) { return; }
@@ -893,8 +905,8 @@ public partial class Launcher : MonoBehaviour
         int savedMap = Read("map", -1);
         for (int i = 0; i < maps.Length; i++)
             if (maps[i].enabled && maps[i].scene == savedMap) { currentmap = i; break; }
-        int savedMode = Read("mode", 0);
-        currentmode = System.Array.IndexOf(modeOrder, savedMode) >= 0 ? savedMode : 0;
+        int savedMode = Read("mode", (int)MatchMode.CapGrab);
+        currentmode = System.Array.IndexOf(modeOrder, savedMode) >= 0 ? savedMode : (int)MatchMode.CapGrab;
         currentbots = Mathf.Clamp(Read("bots", 0), 0, MaxBots);
         currentBotSkill = Mathf.Clamp(Read("skill", BotLogic.Normal), 0, BotLogic.SkillNames.Length - 1);
         currentWinBy = Mathf.Clamp(Read("win", WinByKills), WinByKills, WinByTime);
