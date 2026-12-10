@@ -1,6 +1,24 @@
 using NUnit.Framework;
 public class LobbyPresentationRulesTests
 {
+    [TestCase(16, 2, 3, 2, 3, 11)]
+    [TestCase(4, 3, 3, 3, 1, 0)]
+    [TestCase(4, 4, 7, 4, 0, 0)]
+    [TestCase(4, 0, 0, 0, 0, 4)]
+    public void PopulationSegmentsSeparateHumansBotsAndOpenSlots(int capacity, int humans, int bots, int expectedHumans, int expectedBots, int expectedOpen)
+    {
+        int humanSlots=0, botSlots=0, openSlots=0;
+        for (int i=0;i<capacity;i++)
+        {
+            int kind=LobbyPresentationRules.PopulationSlot(i, humans, bots, capacity);
+            if (kind==2) humanSlots++; else if (kind==1) botSlots++; else if (kind==0) openSlots++;
+        }
+        Assert.AreEqual(expectedHumans,humanSlots);
+        Assert.AreEqual(expectedBots,botSlots);
+        Assert.AreEqual(expectedOpen,openSlots);
+        Assert.AreEqual(-1,LobbyPresentationRules.PopulationSlot(capacity,humans,bots,capacity));
+    }
+
     [TestCase(1f, 1f, 48f)]
     [TestCase(.8f, 1f, 55f)]
     [TestCase(1f, .8f, 55f)]
