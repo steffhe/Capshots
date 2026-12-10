@@ -687,7 +687,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             desiredCenter=new Vector2(fitX.Center(closeDistance),fitY.Center(closeDistance)+(inspectionPart==3?-.18f:.40f));
         }
         if(!framed){frameSize=desiredSize;frameCenter=desiredCenter;framed=true;}
-        else frameSize=Mathf.Max(frameSize,desiredSize);
+        else if(!previewing||inspectionPart==0) frameSize=Mathf.Max(frameSize,desiredSize);
         ApplyFrame();
     }
 
@@ -838,7 +838,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                     if (slot.departingAt < 0) slot.departingAt = Time.unscaledTime;
                     slot.local = false;
                 }
-                else ClearAvatar(slot);
+                else if(slot.actor>=0) ClearAvatar(slot);
                 nameplates[i].interactable = member == null && state.countdown < 0 && !state.deploying;
                 if (slot.hostCrown != null) slot.hostCrown.gameObject.SetActive(false);
                 callsigns[i].rectTransform.offsetMin = new Vector2(6, callsigns[i].rectTransform.offsetMin.y);
