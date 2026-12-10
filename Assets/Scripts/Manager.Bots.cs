@@ -86,18 +86,27 @@ public partial class Manager
         return true;
     }
 
-    // The next callsign nobody in the match has (bots restored after a host migration keep theirs)
+    // The next callsign nobody in the match has (bots restored after a host migration keep theirs):
+    // a plain one while any is free, numbered only once all are in use
     private string UnusedBotName()
     {
-        for (int tries = 0; tries < 64; tries++)
+        int count = BotLogic.BotNameCount;
+        for (int n = 0; n < count * 3; n++)
         {
-            string name = BotLogic.BotName(botsAdded++, botNameStart);
-            bool taken = false;
-            foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
-                if (entry.Value.Username.ToString() == name) { taken = true; break; }
-            if (!taken) return name;
+            int index = n < count ? (botsAdded + n) % count : n;
+            string name = BotLogic.BotName(index, botNameStart);
+            if (BotNameTaken(name)) continue;
+            botsAdded++;
+            return name;
         }
-        return BotLogic.BotName(botsAdded++, botNameStart);
+        return BotLogic.BotName(count * 3 + botsAdded++, botNameStart);
+    }
+
+    private bool BotNameTaken(string name)
+    {
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            if (entry.Value.Username.ToString() == name) return true;
+        return false;
     }
 
     private void RemoveBot(PlayerRef bot)

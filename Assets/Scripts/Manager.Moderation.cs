@@ -28,6 +28,9 @@ public partial class Manager
         muteRunner = source;
     }
     internal static void ResetActorMutes() { mutedActors.Clear(); muteRunner = null; }
+    // Bots are muted by callsign, not actor: a bot's slot (and actor) is reused by the next bot to join
+    private static readonly HashSet<string> mutedBotNames = new HashSet<string>();
+    private bool IsChatMuted(int actor, string name) => IsBotActor(actor) ? mutedBotNames.Contains(name) : IsActorMuted(Runner, actor);
     internal static void ForgetActorMute(NetworkRunner source, int actor)
     {
         if (source == muteRunner) mutedActors.Remove(actor);
@@ -70,7 +73,8 @@ public partial class Manager
     internal static void MarkLobbyRemoved() { RemovedByHost = true; }
     internal static void ResetLobbyRemoved() { RemovedByHost = false; }
 
-    // Online only, with at least one other person in the room
+    // Online with at least one other person in the room, or with bots that chat (Manager.BotChat;
+    // offline practice included)
     public bool CanOpenPlayers
     {
         get
@@ -78,7 +82,7 @@ public partial class Manager
             if (Runner == null || !Runner.IsRunning || Object == null || !Object.IsValid) return false;
             // Bots chat too (Manager.BotChat), so they can be muted, practice included
             foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
-                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && (IsBot(entry.Key) || !Runner.IsSinglePlayer)) return true;
+                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && (IsBot(entry.Key) ? BotChatAllowed : !Runner.IsSinglePlayer)) return true;
             return false;
         }
     }
@@ -97,26 +101,27 @@ public partial class Manager
     public void OpenPlayers()
     {
         if (!CanOpenPlayers || MenuDialog.IsOpen) return;
-        bool host = HasStateAuthority;
+        bool host = HasStateAuthority && !Runner.IsSinglePlayer;
         var dialog = MenuDialog.Open("PLAYERS", host ? "Mute someone's chat, or remove them from your room." : "Mute someone's chat. Only you stop seeing it.",
             null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
             PlayerRef player = entry.Key;
-            if (!player.IsRealPlayer || player == Runner.LocalPlayer) continue;
             bool bot = IsBot(player);
+            if (!player.IsRealPlayer || player == Runner.LocalPlayer || (bot && !BotChatAllowed)) continue;
             string name = entry.Value.Username.ToString();
             string shown = TextRules.Escape(name);
             // One row per player: MUTE, and for the host REMOVE beside it
             RectTransform row = UITheme.NewRect(name, dialog.Content);
             UITheme.Columns(row.gameObject, UITheme.Space3);
             row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
-            UITheme.NewButton(row, (IsActorMuted(Runner, player.PlayerId) ? "UNMUTE " : "MUTE ") + shown, UITheme.ButtonStyle.Secondary, () =>
+            UITheme.NewButton(row, (IsChatMuted(player.PlayerId, name) ? "UNMUTE " : "MUTE ") + shown, UITheme.ButtonStyle.Secondary, () =>
             {
                 if (Runner == null || (bot ? !Stats.ContainsKey(player) : !Runner.IsPlayerCommitted(player))) { dialog.Close(); return; }
-                ToggleActorMute(Runner, player.PlayerId);
+                if (bot) { if (!mutedBotNames.Remove(name)) mutedBotNames.Add(name); }
+                else ToggleActorMute(Runner, player.PlayerId);
                 dialog.Close();
-                ShowMessage((IsActorMuted(Runner, player.PlayerId) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
+                ShowMessage((IsChatMuted(player.PlayerId, name) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
             }, UITheme.MenuBodySize, 48f);
             if (host && !bot)
             {

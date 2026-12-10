@@ -390,6 +390,12 @@ public partial class Launcher : MonoBehaviour
     {
         if (starting) return;
         starting = true;
+        // Someone who found Quick Play on their own needn't be offered it after the first session
+        if (myProfile != null && myProfile.newPlayerFlow && !myProfile.offeredQuickPlay)
+        {
+            myProfile.offeredQuickPlay = true;
+            Data.SaveProfile(myProfile);
+        }
         PrepareProfile();
         // Quick play from the main tab never opened the create tab, so make sure the map is a playable one
         if (!maps[currentmap].enabled) currentmap = NextEnabledMap(0);

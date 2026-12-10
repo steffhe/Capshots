@@ -354,8 +354,8 @@ public partial class Launcher
         LifetimeStats lifetime = myProfile.stats ?? new LifetimeStats();
         if (lifetime.matches == 0 || MenuRules.FirstSessionStage(true, myProfile.completedRangeDrill, lifetime.matches, lifetime.wins, lifetime.secondsPlayed) != MenuRules.FirstSession.Ready) yield break;
         yield return new WaitForSecondsRealtime(0.8f);
-        while (this != null && (MenuDialog.IsOpen || LoadingScreen.Visible || starting || !tabMain.activeInHierarchy)) yield return null;
-        if (this == null || myProfile.offeredQuickPlay) yield break;
+        while (this != null && tabMain != null && (MenuDialog.IsOpen || LoadingScreen.Visible || starting || !tabMain.activeInHierarchy)) yield return null;
+        if (this == null || tabMain == null || myProfile.offeredQuickPlay) yield break;
         myProfile.offeredQuickPlay = true;
         Data.SaveProfile(myProfile);
         MenuDialog.Open(lifetime.wins > 0 ? "Nice win!" : "Warmed up?",

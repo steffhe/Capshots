@@ -1,7 +1,8 @@
 // Pure rules behind the menus' layout and cosmetic cards, kept out of the uGUI code so they can be
 // tested: the safe area as canvas anchors, how many cards fit across a grid, when a screen counts
 // as compact (small browser windows, 4:3, phones in landscape), XP progress, the next cosmetic
-// unlock, and a cosmetic card's state. Used by UITheme.Components, the Launcher and CustomizeMenu.
+// unlock, a cosmetic card's state, and a new player's first-session stage (which card leads the home
+// page). Used by UITheme.Components, the Launcher and CustomizeMenu.
 public static class MenuRules
 {
     // Where a new player is on their way into online play: the range tutorial first, then easy

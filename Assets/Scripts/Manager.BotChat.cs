@@ -5,8 +5,9 @@ using Fusion;
 // Bots' small talk (host only): now and then a bot says hello when the match starts, "gg" when it
 // ends, and reacts to a capshot it took or landed (BotLogic.ChatLine). Lines go out through the
 // ordinary chat RPC under the bot's actor, so everyone sees them like anyone's chat and can mute
-// them in the pause menu's PLAYERS list. Cosmetic: not in Outbreak or the range, rate-limited (late
-// lines are dropped), and not carried through host migration.
+// them in the pause menu's PLAYERS list (by callsign). Cosmetic: not in Outbreak or the range,
+// rate-limited (late lines are dropped), and not carried through host migration. It is host-only
+// presentation, not simulation, so it is timed with unscaled time rather than ticks.
 public partial class Manager
 {
     private struct BotChatLine

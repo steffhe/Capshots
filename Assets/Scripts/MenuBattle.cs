@@ -195,7 +195,7 @@ public class MenuBattle : MonoBehaviour
         int face;
         do face = Random.Range(0, Faces.Count); while (Faces.IsExclusive(face));
         bot.drone = DroneBody.Dress(body, head, bot.color, false, false, face);
-        PlayerCap.Attach(head, bot.color, false, Random.Range(0, Hats.BotHatCount));
+        PlayerCap.Attach(head, bot.color, false, Hats.DisplayOrder()[Random.Range(0, Hats.BotHatCount)]);
 
         bot.holder = new GameObject("Weapon").transform;
         bot.holder.SetParent(bot.root, false);

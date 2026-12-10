@@ -1,8 +1,9 @@
 using UnityEngine;
 
 // The parts of the bots' thinking that don't need a match running: how many bots to fill a room
-// with, which gun form suits a distance, and the aiming and steering maths. BotBrain uses these
-// every tick on the host; they're kept here so the EditMode tests can check them.
+// with, which gun form suits a distance, and the aiming and steering maths, plus a bot's callsign,
+// shown level and chat lines (Manager.Bots, Manager.BotChat). BotBrain uses these every tick on the
+// host; they're kept here so the EditMode tests can check them.
 public static class BotLogic
 {
     #region Skill
