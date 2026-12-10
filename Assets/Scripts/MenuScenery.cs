@@ -87,6 +87,11 @@ public class MenuScenery : MonoBehaviour
     private Volume volume;
     private bool lobbyStageReady;
     private static MenuScenery activeScenery;
+    // The menu scene is being unloaded (a map is loading over it). Anything built now, from OnDisable or
+    // OnDestroy, would outlive the menu and turn up in the map, so restoring the display drone is skipped.
+    internal static bool MenuTearingDown => activeScenery == null || !activeScenery.gameObject.scene.isLoaded ||
+        activeScenery.gameObject.scene != UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+    private bool TearingDown => !gameObject.scene.isLoaded || gameObject.scene != UnityEngine.SceneManagement.SceneManager.GetActiveScene();
     private LobbyShowcase stageOwner;
     private Vector3 savedCameraPosition;
     private Quaternion savedCameraRotation;
@@ -417,7 +422,7 @@ public class MenuScenery : MonoBehaviour
 
     private void ShowWeapon(int previewSlot)
     {
-        if (gunHolder == null) return;
+        if (gunHolder == null || TearingDown) return;
         GameObject prefab = Resources.Load<GameObject>("Player");
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return;

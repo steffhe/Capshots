@@ -1716,6 +1716,14 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(!slot.borrowed) return;
         slot.borrowed=false;
+        // Loading a map over the menu destroys the borrowed drone with it. Rebuilding its cap or gun
+        // from here would leave them behind in the map, so only drop the references.
+        if(MenuScenery.MenuTearingDown)
+        {
+            slot.avatar=slot.body=slot.head=slot.gun=null;slot.shell=null;slot.cap=null;slot.hands=null;slot.satellites=null;slot.flash=null;
+            slot.hat=slot.face=-1; slot.hatLocked=slot.faceLocked=false; slot.weaponModel=null; slot.shownForm=null; slot.weaponCache.Clear();
+            return;
+        }
         if(slot.body!=null)
         {
             slot.body.localPosition=slot.bodyPosition;slot.body.localRotation=slot.bodyRotation;slot.body.localScale=slot.bodyScale;
