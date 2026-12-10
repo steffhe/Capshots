@@ -224,7 +224,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
         if (IsHost) ProcessRemovals(now);
-        if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && GameInput.Pressed(GameInput.Ready)) ToggleReady();
+        // The host has no ready toggle (DEPLOY readies it), so its Ready key does nothing.
+        if (!IsHost && !MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && GameInput.Pressed(GameInput.Ready)) ToggleReady();
         if (profileDirty && now >= nextRegister)
         {
             nextRegister = now + .5f;

@@ -258,6 +258,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         // A lock, PRIVATE and an on/off switch: the button reads as a setting, not a label.
         UITheme.AddCardIcon(visibilityButton, "lock", UITheme.AccentText, true);
         visibilityText.alignment = TextAnchor.MiddleLeft;
+        visibilityText.rectTransform.offsetMin = new Vector2(34, visibilityText.rectTransform.offsetMin.y);
         visibilityText.rectTransform.offsetMax = new Vector2(-50, visibilityText.rectTransform.offsetMax.y);
         visibilitySwitch = UITheme.NewImage("Switch", visibilityButton.transform, UITheme.Track, 10f);
         visibilitySwitch.rectTransform.anchorMin = visibilitySwitch.rectTransform.anchorMax = visibilitySwitch.rectTransform.pivot = new Vector2(1f, .5f);
@@ -816,7 +817,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
             stageFrame.SetSiblingIndex(1);
             UITheme.Stretch(stageFrame);
             stageFrame.gameObject.SetActive(true);
-            float matchHeight = compact ? LobbyPresentationRules.CompactMatchHeight(h) : 308f;
+            // Rows under the mode: map, rules and the setup button; the invite row needs room below it.
+            float setupY = compact ? 122f : 140f;
+            float matchHeight = Mathf.Max(compact ? LobbyPresentationRules.CompactMatchHeight(h) : 308f, setupY + 2f * touchHeight + 40f);
             float matchY = compact ? 100f : 112f;
             Box(invitePanel, 0, matchY, left, matchHeight);
             Box(inviteHeading.rectTransform, 18, 8, left - 36, 26);
@@ -828,10 +831,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float detailX = artW + 30;
             float detailW = left - detailX - 18;
             // Mode first and big, then the map and a short rules line.
-            Box(modeLabel.rectTransform, detailX, 34, detailW, 44);
-            Box(mapLabel.rectTransform, detailX, 78, detailW, 28);
-            Box(settingsLabel.rectTransform, detailX, 106, detailW, 30);
-            Box(setupButton.GetComponent<RectTransform>(), detailX, 140, detailW, touchHeight);
+            Box(modeLabel.rectTransform, detailX, 34, detailW, compact ? 36 : 44);
+            Box(mapLabel.rectTransform, detailX, compact ? 70 : 78, detailW, compact ? 24 : 28);
+            Box(settingsLabel.rectTransform, detailX, compact ? 94 : 106, detailW, compact ? 24 : 30);
+            Box(setupButton.GetComponent<RectTransform>(), detailX, setupY, detailW, touchHeight);
             float inviteY = matchHeight - touchHeight - 32;
             float codeW = Mathf.Min(152, (left - 36) * .29f);
             Box(inviteCaption.rectTransform, 18, inviteY, codeW, 24);
@@ -965,7 +968,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void OpenPlayers()
     {
-        if (room == null || !room.Active || launching || MenuDialog.IsOpen) return;
+        if (room == null || !room.Active || launching || MenuDialog.IsOpen || room.State.members.Length < 2) return;
         LobbySocialDialog.OpenPlayers(room);
     }
 
@@ -1322,7 +1325,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         RefreshInlineChat();
         socialPreview.color = rulesChangedUntil > 0f || room.UnreadChat > 0 ? UITheme.AccentText : UITheme.MutedText;
         chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;
-        populationButton.interactable = room.Active && !state.deploying && state.countdown < 0;
+        populationButton.interactable = room.Active && count > 1 && !state.deploying && state.countdown < 0;
         // Chat stays anchored at the top right in both layouts; roster refreshes never move it.
         string policy = state.unlisted ? "PRIVATE" : "PUBLIC";
         visibilityText.text = "PRIVATE";

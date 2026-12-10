@@ -135,7 +135,7 @@ public sealed partial class LobbyShowcase
             }
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
-            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1;
+            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides;
             int formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
             slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation, count, Spacing), RootHeight, immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f);

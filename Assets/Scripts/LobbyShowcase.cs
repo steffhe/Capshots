@@ -221,6 +221,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
 
     public void Build(LobbyRoom source, RawImage output, RectTransform input)
     {
+        PoseUsed = false; // Each lobby shows the key hint until its first action.
         stageStarted = Time.unscaledTime;
         room = source;
         outbreak = source.Setup != null && source.Setup.coop;
@@ -391,6 +392,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots, slot)), 18, 44);
             nameplates[i] = plate;
             plate.gameObject.AddComponent<CanvasGroup>();
+            plate.gameObject.AddComponent<RectMask2D>(); // Narrow plates clip their badges.
             slot.plateAccent = UITheme.NewImage("Callsign status", plate.transform, UITheme.Border, 2);
             slot.plateAccent.raycastTarget = false;
             var stripe = slot.plateAccent.rectTransform;
