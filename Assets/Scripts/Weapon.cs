@@ -351,7 +351,7 @@ public class Weapon : NetworkBehaviour
         {
             GrenadeRecharge = TickTimer.None;
             if (Grenades < PlasmaGrenadeRules.MaxCarried) Grenades++;
-            if (Grenades < PlasmaGrenadeRules.MaxCarried) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades));
+            if (Grenades < PlasmaGrenadeRules.MaxCarried) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, GrenadeRechargeTime);
         }
 
         if (downed)
@@ -588,6 +588,9 @@ public class Weapon : NetworkBehaviour
     // How full the energy is, 0 to 1 (bots use it to decide when to swap the cell)
     public float EnergyFraction => Object != null && Object.IsValid && MaxEnergyNow > 0f ? Energy / MaxEnergyNow : 1f;
 
+    // The shooting range hands a thrown grenade back quickly, so its grenade drill keeps moving
+    private float GrenadeRechargeTime => PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades)
+        * (Manager.Instance != null && Manager.Instance.InRange ? 0.1f : 1f);
     // Plasma grenades carried
     public int GrenadeCount => Object != null && Object.IsValid ? Grenades : 0;
     // Gun Game: past the last form, the player has no gun and can only snatch (GunGameRules.Unarmed)
@@ -598,7 +601,7 @@ public class Weapon : NetworkBehaviour
 
     // How far the next grenade has recharged, 0 to 1 (1 when there's nothing recharging)
     public float GrenadeRechargeProgress => Object != null && Object.IsValid && GrenadeRecharge.IsRunning
-        ? PlasmaGrenadeRules.RechargeProgress(GrenadeRecharge.RemainingTime(Runner) ?? 0f) : 1f;
+        ? PlasmaGrenadeRules.RechargeProgress((GrenadeRecharge.RemainingTime(Runner) ?? 0f) * PlasmaGrenadeRules.RechargeTime / GrenadeRechargeTime) : 1f;
 
     // Seconds until the next grenade is back (0 when there's nothing recharging)
     public float GrenadeRechargeSeconds => Object != null && Object.IsValid && GrenadeRecharge.IsRunning
@@ -671,7 +674,7 @@ public class Weapon : NetworkBehaviour
     {
         Grenades--;
         GrenadesThrown++;
-        if (!GrenadeRecharge.IsRunning) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.RechargeTime * CoopRules.GrenadeRechargeScale(CoopUpgrades));
+        if (!GrenadeRecharge.IsRunning) GrenadeRecharge = TickTimer.CreateFromSeconds(Runner, GrenadeRechargeTime);
         BurstLeft = 0;
         CookTimer = TickTimer.CreateFromSeconds(Runner, PlasmaGrenadeRules.FreeFuse);
         // Pulling a grenade gives up spawn protection, like shooting

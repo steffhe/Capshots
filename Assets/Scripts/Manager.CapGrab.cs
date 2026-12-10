@@ -165,7 +165,7 @@ public partial class Manager
             if (done == null) done = new List<int>();
             done.Add(id);
             RPC_CapTaken(id, taker.ActorId, cap.OwnerActor, denied, counts, aerial, assist, run);
-            if (InRange && !freeRange && rangeGrabStep == 0 && !denied && taker.IsLocal) StartGrabDrill();
+            if (InRange && !freeRange && rangeStep == RangeStep.CollectCap && !denied && taker.IsLocal) RangeCapCollected();
             if (counts && !denied)
             {
                 // A winning pickup should replay the shot which actually created that cap, not an unrelated later kill.

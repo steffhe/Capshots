@@ -87,7 +87,7 @@ public partial class Launcher
 
         bool drilled = myProfile.completedRangeDrill;
         rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
-            drilled ? "Warm up offline" : "Learn aiming and capshots", UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight);
+            drilled ? "Warm up offline" : "Learn to shoot, move and grab caps", UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight);
         HomeCard(anchor, ref index, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight);
 
         if (quit != null)
@@ -334,7 +334,7 @@ public partial class Launcher
 
         string message = needsName
             ? $"Choose the name other players will see (up to {TextRules.MaxNameLength} characters). You can change it later from your profile."
-            : "Learn aiming, capshots and cap pickups in the offline tutorial before your first match.";
+            : "Learn aiming, gun forms, movement, grenades and cap pickups in the offline tutorial before your first match.";
         welcome = MenuDialog.Open(needsName ? "Welcome to Capshots" : "Try the shooting range", message,
             null, UITheme.ButtonStyle.Primary, null, null, null, 620f, false);
         Transform content = welcome.Content;
