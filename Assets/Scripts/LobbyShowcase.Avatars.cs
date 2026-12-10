@@ -22,16 +22,27 @@ public sealed partial class LobbyShowcase
         foreach (LobbyRoom.Member member in room.State.members)
         {
             if (member.actor != actor || !member.registered) continue;
-            var modal = MenuDialog.Open(TextRules.Escape(member.name), (member.host ? "HOST / " : "") + "LEVEL " + member.level + " / " + (member.ready ? "READY" : "WAITING"), "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, 520f);
-            UITheme.NewLabel(modal.Content, "HAT / " + Hats.Name(member.hat), 20, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
-            UITheme.NewLabel(modal.Content, "FACE / " + Faces.Name(member.face), 20, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
+            // Player card: face and hat pictures with their names, then small MUTE / REMOVE actions.
+            string state = (member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
+                           (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
+            var modal = MenuDialog.Open(TextRules.Escape(member.name), state, "CLOSE", UITheme.ButtonStyle.Secondary, null, null, null, 560f);
+            var looks = UITheme.NewRect("Cosmetics", modal.Content);
+            UITheme.Columns(looks.gameObject, UITheme.Space3);
+            UITheme.Size(looks, 150f);
+            CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
+            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "HAT", Hats.Name(member.hat));
             if (member.actor != room.LocalActor)
             {
-                UITheme.NewButton(modal.Content, room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
-                                                                                                                                    {room.ToggleMute(member);modal.Close(); },
-                                  18, 44f);
+                var actions = UITheme.NewRect("Actions", modal.Content);
+                UITheme.Columns(actions.gameObject, UITheme.Space2);
+                UITheme.Size(actions, 44f);
+                UITheme.NewButton(actions, room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
+                {
+                    room.ToggleMute(member);
+                    modal.Close();
+                }, 17, 44f);
                 if (room.CanManage)
-                    UITheme.NewButton(modal.Content, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 18, 44f);
+                    UITheme.NewButton(actions, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 17, 44f);
             }
             break;
         }
@@ -918,5 +929,23 @@ public sealed partial class LobbyShowcase
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
         rect.anchoredPosition = new Vector2(x, y);
         rect.sizeDelta = new Vector2(w, h);
+    }
+    private static void CosmeticTile(Transform parent, Sprite icon, string kind, string name)
+    {
+        Image tile = UITheme.NewImage(kind, parent, UITheme.Surface, UITheme.ControlRadius);
+        Image picture = UITheme.NewImage("Icon", tile.transform, Color.white, 0f);
+        picture.sprite = icon;
+        picture.enabled = icon != null;
+        picture.preserveAspect = true;
+        picture.rectTransform.anchorMin = new Vector2(0f, .34f);
+        picture.rectTransform.anchorMax = Vector2.one;
+        picture.rectTransform.offsetMin = new Vector2(10f, 0f);
+        picture.rectTransform.offsetMax = new Vector2(-10f, -8f);
+        Text label = UITheme.NewText("Name", tile.transform, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
+        label.supportRichText = false;
+        label.text = kind + "  /  " + name;
+        label.rectTransform.anchorMax = new Vector2(1f, .34f);
+        label.rectTransform.offsetMin = new Vector2(6f, 4f);
+        label.rectTransform.offsetMax = new Vector2(-6f, 0f);
     }
 }

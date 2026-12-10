@@ -61,16 +61,10 @@ public sealed class LobbySetupDialog : MonoBehaviour
         UITheme.Size(scrollHost, 520);
         UITheme.NewScroll(scrollHost, out body, UITheme.Space2, true);
 
-        var art = UITheme.NewRect("Selected map artwork", body);
-        UITheme.Size(art, 116);
-        thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
-        UITheme.Stretch(thumbnail.rectTransform);
-        thumbnail.preserveAspect = true;
-        mapPicker = UITheme.NewButton(body, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 46);
-        map = mapPicker.GetComponentInChildren<Text>();
-        mapPicker.interactable = edit;
+        // Mode first (PvP), then the map as one row: its picture beside the picker, then the rules.
         if (draft.coop)
         {
+            BuildMapRow();
             difficulty = Selector("DIFFICULTY", out difficultyPicker, PickDifficulty);
             length = Selector("RUN", out runPicker, () => Pick(runPicker, new[] { "STANDARD", "ENDLESS" },
                 draft.endless ? 1 : 0, i => draft.endless = i == 1));
@@ -82,7 +76,12 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 BuildModeGroup("CAP MODES", MatchMode.CapGrab, MatchMode.TeamCapGrab, MatchMode.GoldenCap, MatchMode.CapHeist);
                 BuildModeGroup("CLASSIC MODES", MatchMode.FreeForAll, MatchMode.TeamDeathmatch, MatchMode.Domination, MatchMode.GunGame);
             }
-            else mode = UITheme.NewLabel(body, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
+            else
+            {
+                mode = UITheme.NewLabel(body, "", 30, UITheme.TextColor, TextAnchor.MiddleLeft, 40);
+                UITheme.SetFont(mode, UITheme.FontRole.Display);
+            }
+            BuildMapRow();
             win = Selector("WIN BY", out winPicker, () => Pick(winPicker, new[] { draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE", "TIME" },
                 draft.timed ? 1 : 0, i => { draft.timed = i == 1; SyncLimit(); }));
             if (edit)
@@ -115,6 +114,23 @@ public sealed class LobbySetupDialog : MonoBehaviour
         note.horizontalOverflow = HorizontalWrapMode.Wrap;
         if (edit) SyncLimit();
         Refresh();
+    }
+
+    private void BuildMapRow()
+    {
+        var row = UITheme.NewRect("Map", body);
+        UITheme.Size(row, 108);
+        var columns = UITheme.Columns(row.gameObject, UITheme.Space3);
+        columns.childForceExpandWidth = columns.childForceExpandHeight = false;
+        var art = UITheme.NewRect("Selected map artwork", row);
+        UITheme.Size(art, 108, 192);
+        thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
+        UITheme.Stretch(thumbnail.rectTransform);
+        thumbnail.preserveAspect = true;
+        mapPicker = UITheme.NewButton(row, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 52);
+        UITheme.Size(mapPicker, 52).flexibleWidth = 1;
+        map = mapPicker.GetComponentInChildren<Text>();
+        mapPicker.interactable = edit;
     }
 
     private RectTransform NewControlSlot(string caption)
@@ -319,24 +335,50 @@ public sealed class LobbySetupDialog : MonoBehaviour
         int choice = room.LocalTeamPreference;
         int assigned = -1;
         foreach (var member in room.State.members) if (member.actor == room.LocalActor) assigned = member.team;
-        var modal = MenuDialog.Open("Choose your team", "Your preference is respected where possible. Teams are balanced before deployment; changing a preference resets readiness.",
+        var modal = MenuDialog.Open("Choose your team", "Pick a side. Teams are balanced before deployment, and changing your pick resets readiness.",
             "CONFIRM", UITheme.ButtonStyle.Primary, () => { if (room != null) room.RequestTeam(choice); }, "CANCEL", null, 640);
-        var label = UITheme.NewLabel(modal.Content, "", 24, UITheme.TextColor, TextAnchor.MiddleCenter, 46);
-        UITheme.NewLabel(modal.Content, "CURRENT ASSIGNMENT / " + (assigned >= 0 && assigned <= 1 ? Manager.TeamNames[assigned] : "AUTO"), 18, UITheme.MutedText, TextAnchor.MiddleCenter, 32);
+        // Two team cards side by side, each listing who is on that side now, and AUTO BALANCE below.
+        var sides = UITheme.NewRect("Team cards", modal.Content);
+        UITheme.Columns(sides.gameObject, UITheme.Space3);
+        UITheme.Size(sides, 190);
         Button[] buttons = new Button[3];
-        Action refresh = () =>
+        Action refresh = null;
+        for (int t = 0; t < 2; t++)
         {
-            label.text = choice < 0 ? "AUTO BALANCE" : Manager.TeamNames[choice];
-            label.color = choice < 0 ? UITheme.AccentText : Manager.TeamColors[choice];
-            for (int i = 0; i < buttons.Length; i++)
-                if (buttons[i] != null) buttons[i].interactable = i - 1 != choice;
-        };
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            int pick = i - 1;
-            buttons[i] = UITheme.NewButton(modal.Content, pick < 0 ? "AUTO BALANCE" : Manager.TeamNames[pick], UITheme.ButtonStyle.Secondary,
-                () => { choice = pick; refresh(); }, 21, 52);
+            int pick = t;
+            Button card = UITheme.NewButton(sides, "", UITheme.ButtonStyle.Secondary, () => { choice = pick; refresh(); }, 20, 190);
+            buttons[t + 1] = card;
+            Text heading = card.GetComponentInChildren<Text>();
+            UITheme.SetFont(heading, UITheme.FontRole.Display);
+            heading.fontSize = 30;
+            heading.text = Manager.TeamNames[t];
+            heading.color = Manager.TeamColors[t];
+            heading.alignment = TextAnchor.UpperCenter;
+            heading.rectTransform.offsetMax = new Vector2(heading.rectTransform.offsetMax.x, -14);
+            var names = new System.Text.StringBuilder();
+            int members = 0;
+            foreach (var member in room.State.members)
+            {
+                if (member.team != t || !member.registered) continue;
+                if (members < 5) names.Append(members > 0 ? "\n" : "").Append(TextRules.Truncate(member.name, 16)).Append(member.actor == room.LocalActor ? " (YOU)" : "");
+                members++;
+            }
+            if (members > 5) names.Append("\n+" + (members - 5) + " MORE");
+            Text list = UITheme.NewText("Members", card.transform, 16, UITheme.MutedText, TextAnchor.UpperCenter);
+            list.supportRichText = false;
+            list.rectTransform.offsetMin = new Vector2(10, 8);
+            list.rectTransform.offsetMax = new Vector2(-10, -56);
+            list.text = members == 0 ? "NO PLAYERS YET" : names.ToString();
         }
+        buttons[0] = UITheme.NewButton(modal.Content, "AUTO BALANCE", UITheme.ButtonStyle.Secondary, () => { choice = -1; refresh(); }, 20, 48);
+        var label = UITheme.NewLabel(modal.Content, "", 18, UITheme.MutedText, TextAnchor.MiddleCenter, 30);
+        refresh = () =>
+        {
+            label.text = "YOUR PICK / " + (choice < 0 ? "AUTO BALANCE" : Manager.TeamNames[choice]) +
+                "    NOW ON / " + (assigned >= 0 && assigned <= 1 ? Manager.TeamNames[assigned] : "AUTO");
+            for (int i = 0; i < buttons.Length; i++)
+                UITheme.SetSelected(buttons[i], i - 1 == choice, i == 0 ? UITheme.Accent : Manager.TeamColors[i - 1]);
+        };
         refresh();
     }
 }

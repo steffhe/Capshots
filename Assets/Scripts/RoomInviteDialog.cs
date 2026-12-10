@@ -18,37 +18,39 @@ public class RoomInviteDialog : MonoBehaviour
     {
         if (!RoomCodes.IsValid(code) || NetworkSession.RoomCode != code) return;
         string url = Browser.InviteLink(code);
-        var dialog = MenuDialog.Open(projector ? "Scan to join Capshots" : "Invite players", projector ? null : "SCAN WITH YOUR PHONE CAMERA OR SHARE YOUR INVITE",
-            "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, projector ? 910f : 680f);
+        var dialog = MenuDialog.Open(projector ? "Scan to join Capshots" : "Invite players", projector ? null : "Share the invite, or have friends scan the code with a phone camera.",
+            "CLOSE", projector ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, null, null, null, projector ? 910f : 720f);
         var owner = dialog.gameObject.AddComponent<RoomInviteDialog>();
-
-        Text caption = UITheme.NewLabel(dialog.Content, "ROOM CODE", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24f);
-        UITheme.SetFont(caption, UITheme.FontRole.Body);
-        Text label = UITheme.NewLabel(dialog.Content, code, 40, UITheme.AccentText, TextAnchor.MiddleCenter, 48f);
-        UITheme.SetFont(label, UITheme.FontRole.Data);
-
         owner.texture = cached != null ? cached : CreateTexture(url);
         owner.ownsTexture = cached == null;
-        if (owner.texture != null)
+
+        if (projector)
         {
-            RectTransform frame = UITheme.NewRect("Scan panel", dialog.Content);
-            float qrSize = projector ? 640f : 300f;
-            UITheme.Size(frame, qrSize);
-            var qr = new GameObject("Join QR", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            qr.transform.SetParent(frame, false);
-            UITheme.Place(qr.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(qrSize, qrSize));
-            qr.texture = owner.texture;
-            qr.raycastTarget = false;
-        }
-        else
-        {
-            UITheme.NewLabel(dialog.Content, "QR UNAVAILABLE FOR THIS URL  /  COPY THE LINK OR CODE",
-                16, UITheme.MutedText, TextAnchor.MiddleCenter, 42f);
+            UITheme.SetFont(UITheme.NewLabel(dialog.Content, code, 40, UITheme.AccentText, TextAnchor.MiddleCenter, 48f), UITheme.FontRole.Data);
+            if (owner.texture != null) NewQr(dialog.Content, owner.texture, 640f);
+            return;
         }
 
-        RectTransform actions = UITheme.NewRect("Invite actions", dialog.Content);
+        // QR on the left; the code, SHARE (the main action) and the copy buttons on the right.
+        RectTransform top = UITheme.NewRect("Invite", dialog.Content);
+        var columns = UITheme.Columns(top.gameObject, UITheme.Space4);
+        columns.childForceExpandWidth = false;
+        const float qrSize = 260f;
+        UITheme.Size(top, qrSize);
+        if (owner.texture != null) UITheme.Size(NewQr(top, owner.texture, qrSize), qrSize, qrSize);
+        RectTransform side = UITheme.NewRect("Share", top);
+        UITheme.Stack(side.gameObject, UITheme.Space2);
+        UITheme.Size(side, qrSize).flexibleWidth = 1;
+        UITheme.SetFont(UITheme.NewLabel(side, "ROOM CODE", 16, UITheme.MutedText, TextAnchor.MiddleLeft, 24f), UITheme.FontRole.Body);
+        UITheme.SetFont(UITheme.NewLabel(side, code, 44, UITheme.AccentText, TextAnchor.MiddleLeft, 54f), UITheme.FontRole.Data);
+        if (owner.texture == null)
+            UITheme.NewLabel(side, "QR UNAVAILABLE FOR THIS URL", 15, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
+        Button share = UITheme.NewButton(side, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE" : "SHARE LINK (COPY)",
+            UITheme.ButtonStyle.Primary, () => Browser.ShareInvite(url), 21, 56f);
+        UITheme.AddCardIcon(share, "share", UITheme.AccentInk, true);
+        RectTransform actions = UITheme.NewRect("Copy actions", side);
         UITheme.Columns(actions.gameObject, UITheme.Space2);
-        UITheme.Size(actions, 52f);
+        UITheme.Size(actions, 46f);
         Button copyLink = null;
         Button copyCode = null;
         copyLink = UITheme.NewButton(actions, "COPY LINK", UITheme.ButtonStyle.Secondary, () =>
@@ -56,37 +58,56 @@ public class RoomInviteDialog : MonoBehaviour
             Browser.CopyText(url);
             SetLabel(copyLink, "LINK COPIED");
             SetLabel(copyCode, "COPY CODE");
-        }, 19, 52f);
+        }, 18, 46f);
         copyCode = UITheme.NewButton(actions, "COPY CODE", UITheme.ButtonStyle.Secondary, () =>
         {
             Browser.CopyText(code);
             SetLabel(copyCode, "CODE COPIED");
             SetLabel(copyLink, "COPY LINK");
-        }, 19, 52f);
-
-        if (!projector)
-            UITheme.NewButton(dialog.Content, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE / COPY LINK" : "SHARE LINK (COPY)",
-                UITheme.ButtonStyle.Secondary, () => Browser.ShareInvite(url), 19, 46f);
-        if (!projector && owner.texture != null)
-            UITheme.NewButton(dialog.Content, "PROJECTOR / LARGE QR", UITheme.ButtonStyle.Secondary, () =>
+        }, 18, 46f);
+        UITheme.AddCardIcon(copyLink, "copy", UITheme.AccentText, true);
+        UITheme.AddCardIcon(copyCode, "copy", UITheme.AccentText, true);
+        if (owner.texture != null)
+            UITheme.NewButton(side, "PROJECTOR / LARGE QR", UITheme.ButtonStyle.Ghost, () =>
             {
                 dialog.Close();
                 OpenInternal(code, cached, true);
-            }, 19, 48f);
-        if (!projector && NetworkSession.CanManageLobby)
+            }, 16, 36f);
+        MenuNavigation.Focus(share);
+
+        if (NetworkSession.CanManageLobby)
         {
+            // Privacy as one line: what it means now and a small switch-style action.
             bool unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(NetworkSession.Runner));
-            Text policy = UITheme.NewLabel(dialog.Content, PolicyText(unlisted), 16, UITheme.MutedText, TextAnchor.MiddleCenter, 36f);
+            RectTransform privacy = UITheme.NewRect("Privacy", dialog.Content);
+            var line = UITheme.Columns(privacy.gameObject, UITheme.Space2);
+            line.childForceExpandWidth = false;
+            UITheme.Size(privacy, 40f);
+            Text policy = UITheme.NewLabel(privacy, PolicyText(unlisted), 15, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+            UITheme.Size(policy, 40f).flexibleWidth = 1;
             Button toggle = null;
-            toggle = UITheme.NewButton(dialog.Content, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE", UITheme.ButtonStyle.Secondary, () =>
+            toggle = UITheme.NewButton(privacy, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE", UITheme.ButtonStyle.Ghost, () =>
             {
                 bool next = !unlisted;
                 if (!NetworkSession.SetLobbyUnlisted(next)) return;
                 unlisted = next;
                 policy.text = PolicyText(unlisted);
                 SetLabel(toggle, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE");
-            }, 18, 48f);
+            }, 16, 40f);
+            UITheme.Size(toggle, 40f, 170f);
         }
+    }
+
+    private static RectTransform NewQr(Transform parent, Texture2D texture, float size)
+    {
+        RectTransform frame = UITheme.NewRect("Scan panel", parent);
+        UITheme.Size(frame, size);
+        var qr = new GameObject("Join QR", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        qr.transform.SetParent(frame, false);
+        UITheme.Place(qr.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(size, size));
+        qr.texture = texture;
+        qr.raycastTarget = false;
+        return frame;
     }
 
     // Shared by the full invitation dialog and the standalone lobby's inline invitation card.
