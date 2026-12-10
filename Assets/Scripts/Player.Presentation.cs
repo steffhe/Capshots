@@ -84,6 +84,12 @@ public partial class Player
     // The field of view being eased towards its target, before a shot's punch is added
     private float smoothedFov;
 
+    // Cosmetic speed reference for propulsion, accounting for weapon weight and co-op speed upgrades.
+    // Reading existing state only; no change to movement simulation or network schema.
+    internal float ThrusterSpeedScale => Mathf.Max(0.1f,
+        (weapon != null && weapon.Object != null && weapon.Object.IsValid ? weapon.MoveSpeedMultiplier() : 1f)
+        * CoopRules.SpeedScale(Upgrades) * StationRules.SpeedScale(Mods));
+
     // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
     private void UpdateCamera(bool isSprinting)
     {

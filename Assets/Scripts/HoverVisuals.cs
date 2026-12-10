@@ -407,13 +407,24 @@ public class HoverVisuals : MonoBehaviour
     // the air, the back jets for going faster than walking (sprinting, sliding)
     private DroneBody[] drones;
 
-    private void DriveJets(float verticalSpeed, Vector3 acceleration)
+    private void DriveJets(float verticalSpeed, Vector3 acceleration, bool snapped)
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return;
-        float lift = Mathf.Max(Mathf.Clamp01((verticalSpeed - 1f) / 6f), player.IsGrounded ? 0f : 0.25f);
-        float push = Mathf.Max(Mathf.InverseLerp(player.WalkSpeed * 1.05f, player.SprintSpeed, velocity.magnitude), player.RenderedSlideAmount * 0.85f);
-        // A downed drone's jets are out
+        if (snapped || player.IsDead || player.IsDowned)
+        {
+            foreach (DroneBody drone in drones) if (drone != null) drone.SetThrust(0f, 0f, reset: true);
+            return;
+        }
+
+        // A stair step is not a jump. Burn strongly on takeoff, then settle while airborne.
+        float lift = player.IsGrounded ? 0f : Mathf.Max(0.12f, Mathf.InverseLerp(1.5f, 7f, verticalSpeed));
+        float speedScale = player.ThrusterSpeedScale;
+        float walk = player.WalkSpeed * speedScale;
+        float sprint = player.SprintSpeed * speedScale;
+        float push = 0.78f * Mathf.InverseLerp(walk * 1.06f, sprint * 0.96f, velocity.magnitude);
+        // Sliding burns hotter than sprinting, then eases off with the rendered slide pose.
+        push = Mathf.Max(push, player.RenderedSlideAmount * Mathf.Lerp(0.50f, 1f, Mathf.InverseLerp(walk * 0.5f, sprint, velocity.magnitude)));
         lift *= 1f - downed;
         push *= 1f - downed;
         Vector3 local = transform.InverseTransformDirection(velocity);
@@ -440,7 +451,7 @@ public class HoverVisuals : MonoBehaviour
     private void LateUpdate()
     {
         float dt = Time.deltaTime;
-        if (dt <= 0f || player == null) return;
+        if (dt <= 0f || player == null || player.Object == null || !player.Object.IsValid) return;
         if (colorVersion != Manager.TeamsVersion) RefreshColor();
 
         // Velocity from how this player moved here, evened out a little; the springs below smooth the rest
@@ -455,7 +466,7 @@ public class HoverVisuals : MonoBehaviour
         velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         Vector3 acceleration = snapped ? Vector3.zero : Vector3.ClampMagnitude((velocity - beforeVelocity) / dt, 30f);
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
-        DriveJets(snapped ? 0f : verticalSpeed, acceleration);
+        DriveJets(verticalSpeed, acceleration, snapped);
         UpdateMovementTrails(snapped);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other

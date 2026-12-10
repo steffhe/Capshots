@@ -544,15 +544,14 @@ public class DroneBody : MonoBehaviour
 
     #region Jets
 
-    // The jets' flames: a lift flame under the nozzle and the push flames out of the back pods. Each is
-    // a glowing capsule of length 1 from its object's origin along its direction, so scaling the object
-    // along that direction sets the flame's length (two flames side by side share one mesh).
+    // Miniature lobby-launch exhaust: a coloured, tapered plume and a short white-hot core.
+    // Both back pods share a mesh per layer; all layers are built once and scale from the nozzle.
     private Transform downFlame, backFlame;
-    private Renderer downFlameRenderer, backFlameRenderer;
+    private Renderer downFlameRenderer, backFlameRenderer, downCoreRenderer, backCoreRenderer;
     private float liftWanted, pushWanted, liftNow, pushNow;
     private Vector2 steerWanted, steerNow;
     private float brakeWanted, brakeNow;
-    private const float IdleLift = 0.05f, MaxLiftFlame = 0.32f, MaxPushFlame = 0.34f;
+    private const float IdleLift = 0.05f, MaxLiftFlame = 0.46f, MaxPushFlame = 0.46f;
 
     private Transform Flame(Transform root, string name, Vector3 at, Vector3 direction, float width, float spread = 0f)
     {
@@ -562,19 +561,44 @@ public class DroneBody : MonoBehaviour
         holder.localPosition = at;
         holder.localRotation = Quaternion.FromToRotation(Vector3.down, direction);
         var flames = new List<Renderer>();
+        var cores = new List<Renderer>();
         foreach (float x in spread > 0f ? new[] { -spread, spread } : new[] { 0f })
-            flames.Add(Part(holder, "Flame", PrimitiveType.Capsule, GlowMaterial, new Vector3(x, -0.5f, 0f), new Vector3(width, 0.5f, width), false));
-        Renderer merged = Merge(holder, name, GlowMaterial, flames, false);
-        if (direction == Vector3.down) downFlameRenderer = merged;
-        else backFlameRenderer = merged;
+        {
+            // The short core stays visible at the nozzle, in front of the longer coloured plume.
+            flames.Add(Part(holder, "Plume", PrimitiveType.Sphere, GlowMaterial,
+                new Vector3(x, -0.51f, 0f), new Vector3(width, 0.98f, width), false));
+            cores.Add(Part(holder, "Hot core", PrimitiveType.Sphere, GlowMaterial,
+                new Vector3(x, -0.19f, 0f), new Vector3(width * 0.79f, 0.46f, width * 0.79f), false));
+        }
+        Renderer plume = Merge(holder, name, GlowMaterial, flames, false);
+        Renderer core = Merge(holder, name + " cores", GlowMaterial, cores, false);
+        bool isLift = direction == Vector3.down;
+        if (isLift)
+        {
+            downFlameRenderer = plume;
+            downCoreRenderer = core;
+        }
+        else
+        {
+            backFlameRenderer = plume;
+            backCoreRenderer = core;
+        }
+        plume.enabled = isLift;
+        core.enabled = false;
         holder.localScale = new Vector3(1f, 0.001f, 1f);
         return holder;
     }
 
     // How hard the jets work (0 to 1), from how this drone moves (HoverVisuals): lift for leaving the
     // ground or rising, push for going faster than walking
-    public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f)
+    public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f, bool reset = false)
     {
+        if (reset)
+        {
+            liftNow = pushNow = 0f;
+            steerNow = Vector2.zero;
+            brakeNow = 0f;
+        }
         liftWanted = Mathf.Clamp01(lift);
         pushWanted = Mathf.Clamp01(push);
         steerWanted = Vector2.ClampMagnitude(steering, 1f);
@@ -584,8 +608,8 @@ public class DroneBody : MonoBehaviour
     private void UpdateJets(float time, float dt)
     {
         if (downFlame == null) return;
-        liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 10f : 3f));
-        pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 8f : 3f));
+        liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 15f : 4.5f));
+        pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 10f : 4f));
         steerNow = Vector2.Lerp(steerNow, steerWanted, 1f - Mathf.Exp(-dt * 9f));
         brakeNow = Mathf.MoveTowards(brakeNow, brakeWanted, dt * 6f);
         float motion = GameSettings.ReducedMotion ? 0.35f : 1f;
@@ -603,21 +627,32 @@ public class DroneBody : MonoBehaviour
             pivot.localRotation = Quaternion.Euler((liftNow * 12f - brakeNow * 19f) * motion,
                 side * 12f + steerNow.x * 13f * motion, -side * spread * motion);
         }
-        float flicker = 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
+        float flicker = GameSettings.ReducedMotion ? 1f : 0.85f + 0.15f * Mathf.PerlinNoise(flickerSeed + 3f, time * 14f);
         if (flickering) flicker *= damageFlicker;
-        Color hot = Color.Lerp(accent, Color.white, 0.4f);
-
         float lift = Mathf.Max(IdleLift, liftNow);
-        float liftWidth = Mathf.Lerp(0.8f, 1.18f, lift);
-        downFlame.localScale = new Vector3(liftWidth, MaxLiftFlame * lift * flicker, liftWidth);
-        Paint(downFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * lift) * flicker));
+        DrawJet(downFlame, downFlameRenderer, downCoreRenderer, lift, MaxLiftFlame, flicker, true);
+        DrawJet(backFlame, backFlameRenderer, backCoreRenderer, pushNow, MaxPushFlame, flicker, false);
+    }
 
-        bool pushing = pushNow > 0.02f;
-        if (backFlameRenderer.enabled != pushing) backFlameRenderer.enabled = pushing;
-        if (!pushing) return;
-        float pushWidth = Mathf.Lerp(0.8f, 1.15f, pushNow);
-        backFlame.localScale = new Vector3(pushWidth, MaxPushFlame * pushNow * flicker, pushWidth);
-        Paint(backFlameRenderer, hot, hot * (LightGlow * (0.6f + 1.2f * pushNow) * flicker));
+    private void DrawJet(Transform holder, Renderer plume, Renderer core, float thrust, float maxLength, float flicker, bool idle)
+    {
+        bool active = idle || thrust > 0.025f;
+        bool hotCore = active && thrust > 0.12f && GameSettings.Quality > 0 && !GameSettings.ReducedMotion;
+        if (plume.enabled != active) plume.enabled = active;
+        if (core.enabled != hotCore) core.enabled = hotCore;
+        if (!active) return;
+
+        // Stretch length only: changing the holder's width would move the paired jets off their pods.
+        float motion = GameSettings.ReducedMotion ? 0.72f : 1f;
+        float length = Mathf.Lerp(0.02f, maxLength, thrust * thrust) * flicker * motion;
+        holder.localScale = new Vector3(1f, Mathf.Max(0.001f, length), 1f);
+        Color hot = Color.Lerp(accent, Color.white, 0.28f);
+        Paint(plume, hot, hot * ((1.4f + 2.5f * thrust) * flicker));
+        if (hotCore)
+        {
+            Color whiteHot = Color.Lerp(accent, Color.white, 0.88f);
+            Paint(core, whiteHot, whiteHot * ((2.5f + 2f * thrust) * flicker));
+        }
     }
 
     #endregion
