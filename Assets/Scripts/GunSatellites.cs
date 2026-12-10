@@ -113,6 +113,17 @@ public class GunSatellites : MonoBehaviour
         return satellites;
     }
 
+    internal Gun DisplayForm => weapon==null?displayForm:null;
+    internal LineRenderer DisplayMuzzle
+    {
+        get
+        {
+            if(weapon!=null||displayGun==null) return null;
+            if(shownGun!=displayGun) FitTo(displayGun);
+            return previewMuzzle!=null?previewMuzzle.GetComponent<LineRenderer>():null;
+        }
+    }
+
     internal bool TryDisplayBounds(Transform space,out Bounds bounds)
     {
         bounds=default;
