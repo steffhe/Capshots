@@ -800,6 +800,8 @@ public class Weapon : NetworkBehaviour
         Manager shotManager = Manager.Instance;
         bool traceCombat = dealDamage && !player.IsBot && shotManager != null && shotManager.TryTraceLobbyCombat(player.ActorId, false);
         int contactCount = 0, worldCount = 0, friendlyCount = 0, unresolvedCount = 0;
+        int selfFallbacks = 0;
+        long fallbackTicks = 0;
         bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.IsCoop && !Manager.Instance.InRange;
         if (recordReplay)
             player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
@@ -829,7 +831,7 @@ public class Weapon : NetworkBehaviour
             LagCompensatedHit hit;
             bool hitSomething = player.IsBot
                 ? BotRaycast(origin, bloom, mask, out hit)
-                : HumanRaycast(origin, bloom, mask, options, out hit);
+                : HumanRaycast(origin, bloom, mask, options, traceCombat, out hit, ref selfFallbacks, ref fallbackTicks);
             if (hitSomething)
             {
                 endPoint = hit.Point;
@@ -938,7 +940,7 @@ public class Weapon : NetworkBehaviour
         if (traceCombat || (dealDamage && !player.IsBot && shotManager != null &&
             (unresolvedCount > 0 ? shotManager.TryTraceLobbyCombat(player.ActorId, true) :
                 contactCount == 0 && shotManager.TryTraceLobbyMiss(player.ActorId))))
-            Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count}");
+            Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count} selfFallbacks={selfFallbacks} sampledFallbackMs={(double)fallbackTicks*1000/System.Diagnostics.Stopwatch.Frequency:F3}");
         pelletHits.Clear();
         if (trackBalance)
         {
@@ -1139,11 +1141,14 @@ public class Weapon : NetworkBehaviour
     // than relying on the lag-compensation input-authority filter. A stale ownership association
     // after a scene transition must not make another body invisible to this ray.
     // Usually the closest result is not our own hitbox; only then is the full query needed.
-    private bool HumanRaycast(Vector3 origin, Vector3 direction, int mask, HitOptions options, out LagCompensatedHit nearest)
+    private bool HumanRaycast(Vector3 origin, Vector3 direction, int mask, HitOptions options, bool sampleTime,
+        out LagCompensatedHit nearest, ref int selfFallbacks, ref long fallbackTicks)
     {
         if (!Runner.LagCompensation.Raycast(origin, direction, 1000f, Object.InputAuthority,
             out nearest, mask, options, QueryTriggerInteraction.Ignore)) return false;
         if (nearest.Hitbox == null || nearest.Hitbox.Root != hitboxRoot) return true;
+        selfFallbacks++;
+        long started=sampleTime?System.Diagnostics.Stopwatch.GetTimestamp():0;
         botHits.Clear();
         Runner.LagCompensation.RaycastAll(origin, direction, 1000f, Object.InputAuthority, botHits, mask, true,
             options, QueryTriggerInteraction.Ignore);
@@ -1156,6 +1161,7 @@ public class Weapon : NetworkBehaviour
             found = true;
         }
         botHits.Clear();
+        if (sampleTime) fallbackTicks+=System.Diagnostics.Stopwatch.GetTimestamp()-started;
         return found;
     }
 
