@@ -13,6 +13,19 @@ public class MenuRulesTests
     }
 
     [Test]
+    public void PreviewMomentumContinuesAfterReleaseThenDecays()
+    {
+        float speed=MenuRules.PreviewSpinSpeed(0f,-9f,.02f,true,0f);
+        Assert.Less(speed,0f);
+        float released=MenuRules.PreviewSpinSpeed(speed,0f,.02f,false,0f);
+        Assert.Less(released,0f);
+        Assert.Greater(released,speed);
+        for(int i=0;i<200;i++) released=MenuRules.PreviewSpinSpeed(released,0f,.02f,false,0f);
+        Assert.Less(System.Math.Abs(released),.01f);
+        Assert.AreEqual(-200f,MenuRules.PreviewSpinSpeed(0f,0f,.02f,false,1f));
+    }
+
+    [Test]
     public void SafeAnchors_MapTheSafeAreaToAnchors()
     {
         MenuRules.SafeAnchors(100f, 0f, 1720f, 1000f, 1920f, 1080f, out float minX, out float minY, out float maxX, out float maxY);
