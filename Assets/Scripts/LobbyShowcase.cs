@@ -70,7 +70,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Vector2 aim;
         public Bounds fitBounds, bodyFitBounds, weaponFitBounds;
         public bool weaponFitValid;
-        public float targetScale=1f,jumpTravel=1f,recoil;
+        public float targetScale=1f,visualScale=1f,jumpTravel=1f,recoil;
         public Vector3 gunFitCenter;
         public float gunFitRadius, measuredScale=1f, departureScale=1f;
         public Vector3 departureOrigin;
@@ -540,7 +540,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             return new Bounds(new Vector3(0,b.center.y,0),new Vector3(2*(radius+fullRoll),b.size.y+2*fullRollY,2*(radius+fullRoll)));
         }
         float yaw=Mathf.Clamp(slot.home.x*6f,-22f,22f);
-        float lo=spacing?-26f:Mathf.Min(0,yaw)-4f,hi=spacing?26f:Mathf.Max(0,yaw)+4f;
+        float previousYaw=Mathf.Clamp(slot.displayHome.x*6f,-22f,22f);
+        float lo=spacing?-26f:Mathf.Min(0f,Mathf.Min(yaw,previousYaw))-4f;
+        float hi=spacing?26f:Mathf.Max(0f,Mathf.Max(yaw,previousYaw))+4f;
         float minX=float.PositiveInfinity,maxX=float.NegativeInfinity,minZ=float.PositiveInfinity,maxZ=float.NegativeInfinity;
         for(int i=0;i<4;i++)
         {
@@ -782,13 +784,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             Vector3 home=currentOnly?slot.displayHome:slot.home;
             if(empty) AddFitBox(emptyBounds,home,up,forward,ref nearDepth);
-            else AddAvatarFit(slot,home,up,forward,ref nearDepth);
+            else AddAvatarFit(slot,home,up,forward,ref nearDepth,currentOnly?Mathf.Max(.001f,slot.avatar.localScale.x/slot.measuredScale):1f);
             if(!empty&&!previewing&&!immersive) AddFitBox(padBounds,home,up,forward,ref nearDepth);
             if(!currentOnly&&!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f)
             {
                 formationTransition=true;
                 if(empty) AddFitBox(emptyBounds,slot.displayHome,up,forward,ref nearDepth);
-                else AddAvatarFit(slot,slot.displayHome,up,forward,ref nearDepth);
+                else AddAvatarFit(slot,slot.displayHome,up,forward,ref nearDepth,Mathf.Max(1f,slot.avatar.localScale.x/slot.measuredScale));
                 if(!empty&&!previewing&&!immersive) AddFitBox(padBounds,slot.displayHome,up,forward,ref nearDepth);
             }
             if(!empty&&!reduced&&!slot.borrowed&&(slot.pendingArrival||Time.unscaledTime-slot.arrived<ArrivalDuration))
@@ -808,7 +810,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.pendingArrival=pending;
         foreach(Renderer renderer in slot.pad.GetComponentsInChildren<Renderer>(true)) renderer.forceRenderingOff=pending;
         if(slot.avatar!=null && (pending||reveal)) slot.avatar.gameObject.SetActive(!pending);
-        if(!pending&&reveal) slot.arrived=Time.unscaledTime;
+        if(!pending&&reveal)
+        {
+            slot.arrived=Time.unscaledTime;
+            if(slot.avatar!=null&&!slot.borrowed&&!GameSettings.ReducedMotion)
+                slot.avatar.localScale=Vector3.one*slot.visualScale*.68f;
+        }
         visualDirty=true;
     }
 
@@ -941,7 +948,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             float normalizedWidth=LobbyPresentationRules.NameplateWidth(region.width,count,width/pixels,.008f);
             width=normalizedWidth*pixels;
             float x=LobbyPresentationRules.NameplateCenter(region.xMin,region.width,count,rank,normalizedWidth,viewport.x);
-            float y=Mathf.Clamp(viewport.y-.03f,immersive?.20f:.06f,immersive?.68f:.22f);
+            float y=Mathf.Clamp(viewport.y-.03f,immersive?.125f:.06f,immersive?.68f:.22f);
             rect.anchorMin=rect.anchorMax=new Vector2(x,y);
             rect.pivot=new Vector2(.5f,.5f);
             rect.anchoredPosition=Vector2.zero;
@@ -1100,7 +1107,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if(!local) PlayPose(slot,member.poseAction);
             }
             float scale = immersive ? LobbyShowcaseRules.FormationScale(local,count) : 1f;
-            if(newArrival) slot.avatar.localScale=Vector3.one*scale;
+            if(newArrival) {slot.visualScale=scale;slot.avatar.localScale=Vector3.one*scale;}
             if (Mathf.Abs(slot.targetScale-scale)>.001f) {slot.targetScale=scale;remeasure=true;}
             slot.aim=new Vector2(member.aimX/8f,member.aimY/8f);
             if (remeasure || !slot.fitValid) Measure(slot);
@@ -1626,8 +1633,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
             if(GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
             var mouse=Mouse.current;
-            bool onStage=mouse!=null&&RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue());
-            if(onStage&&(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire))) RequestLocalPose(LobbyShowcaseRules.Fire);
+            if(mouse!=null&&(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire))&&
+                RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue()))
+                RequestLocalPose(LobbyShowcaseRules.Fire);
         }
     }
 
@@ -1842,7 +1850,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(!cameraLeading) slot.displayHome=reduced?slot.home:Vector3.Lerp(slot.displayHome,slot.home,1-Mathf.Exp(-dt*9f));
             slot.pad.localPosition=new Vector3(slot.displayHome.x,0,slot.displayHome.z);
             float arrive = reduced || slot.borrowed ? 1 : Mathf.SmoothStep(0, 1, Mathf.Clamp01((now - slot.arrived) / ArrivalDuration));
-            if(!cameraLeading) slot.avatar.localScale=Vector3.one*Mathf.Lerp(slot.avatar.localScale.x,slot.targetScale,reduced?1f:1-Mathf.Exp(-dt*9f));
+            if(!cameraLeading) slot.visualScale=Mathf.Lerp(slot.visualScale,slot.targetScale,reduced?1f:1-Mathf.Exp(-dt*9f));
+            slot.avatar.localScale=Vector3.one*slot.visualScale*Mathf.Lerp(.68f,1f,arrive);
             float jumpAge = (now - slot.jumpAt) / JumpDuration;
             float jump=LobbyShowcaseRules.JumpHeight(now-slot.jumpAt)*slot.jumpTravel;
             float slide=0f;Player.AdvanceStance(ref slot.crouch,ref slide,slot.crouched,false,dt);
