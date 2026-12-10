@@ -334,7 +334,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         pageBeforeCustomize = page;
         for(int i=0;i<room.State.members.Length;i++) if(room.State.members[i].actor==room.LocalActor)
         {page=i/LobbyShowcaseRules.PageSize;choseInitialPage=true;break;}
-        Refresh();LobbyCosmeticsDialog.Open(room);
+        Refresh();
+        if (!CustomizeMenu.OpenForLobby(room)) RestoreCosmeticPage();
     }
 
     internal void RestoreCosmeticPage()
