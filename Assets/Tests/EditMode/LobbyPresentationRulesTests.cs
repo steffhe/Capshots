@@ -19,6 +19,20 @@ public class LobbyPresentationRulesTests
         Assert.AreEqual(expected,LobbyPresentationRules.CosmeticActionHeight(display,fit),.01f);
     }
 
+    [TestCase(550f,46f,true)]
+    [TestCase(550f,88f,true)]
+    [TestCase(600f,88f,true)]
+    [TestCase(680f,88f,false)]
+    [TestCase(860f,46f,false)]
+    public void FooterKeepsMinimumInventoryAndSelectsCompactLayout(float height,float actionHeight,bool expectedCompact)
+    {
+        bool compact=LobbyPresentationRules.CompactCosmeticFooter(height,actionHeight);
+        Assert.AreEqual(expectedCompact,compact);
+        float inventory=height-LobbyPresentationRules.CosmeticInventoryTop-
+            LobbyPresentationRules.CosmeticFooterHeight(actionHeight,compact);
+        Assert.GreaterOrEqual(inventory,LobbyPresentationRules.CosmeticMinimumInventory);
+    }
+
     [TestCase(16, 2, 3, 2, 3, 11)]
     [TestCase(4, 3, 3, 3, 1, 0)]
     [TestCase(4, 4, 7, 4, 0, 0)]
