@@ -32,6 +32,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private readonly Text[] chatLines = new Text[5];
     private bool chatExpanded;
     private CanvasGroup entrance, customizeHide;
+    private bool customizeOpen;
     private float entranceAt;
     public static bool Typing
     {
@@ -438,7 +439,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 break;
             }
         Refresh();
-        if (!CustomizeMenu.OpenForLobby(room)) RestoreCosmeticPage();
+        customizeOpen = CustomizeMenu.OpenForLobby(room);
+        if (!customizeOpen) RestoreCosmeticPage();
     }
 
     internal void RestoreCosmeticPage()
@@ -657,12 +659,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (safe == null) return;
         if (entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
-        // Customize (opened from here; RestoreCosmeticPage runs when it closes) hides the lobby behind it.
-        bool customizing = pageBeforeCustomize >= 0 && MenuDialog.IsOpen;
-        float shown = customizing ? 0f : 1f;
+        // Customize (opened from here) hides the lobby behind it until its dialog closes.
+        if (customizeOpen && !MenuDialog.IsOpen) customizeOpen = false;
+        float shown = customizeOpen ? 0f : 1f;
         if (customizeHide.alpha != shown)
             customizeHide.alpha = GameSettings.ReducedMotion ? shown : Mathf.MoveTowards(customizeHide.alpha, shown, Time.unscaledDeltaTime * 8f);
-        customizeHide.interactable = customizeHide.blocksRaycasts = !customizing;
+        if (customizeHide.interactable == customizeOpen) customizeHide.interactable = customizeHide.blocksRaycasts = !customizeOpen;
         if (resetCopyAt > 0 && Time.unscaledTime >= resetCopyAt)
         {
             resetCopyAt = 0;
