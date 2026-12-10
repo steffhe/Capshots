@@ -77,7 +77,7 @@ public class GunSatellites : MonoBehaviour
     private GameObject displayGun;
     private Gun displayForm;
     private float displayShotTime = -1f, nextDemoAt;
-    private int demoShotsLeft;
+    private int demoShotsLeft, manualShotsLeft;
     private float previewFxUntil = -1f;
     private GunFlash previewFlash;
     private Transform previewMuzzle;
@@ -116,6 +116,14 @@ public class GunSatellites : MonoBehaviour
     private void UpdateDemo(float now)
     {
         if (displayForm == null || now < nextDemoAt) return;
+        if (manualShotsLeft > 0)
+        {
+            displayShotTime = now;
+            manualShotsLeft--;
+            nextDemoAt = now + (manualShotsLeft > 0 ? Mathf.Max(displayForm.fireRate, .07f) : 3.5f);
+            return;
+        }
+        if (!demoShots) return;
         if (demoShotsLeft == 0)
         {
             GunSatelliteLayout.Form f = GunSatelliteLayout.FormOf(displayForm);
@@ -130,8 +138,10 @@ public class GunSatellites : MonoBehaviour
     {
         if (displayForm == null || weapon != null) return;
         demoShotsLeft = 0;
+        var form = GunSatelliteLayout.FormOf(displayForm);
+        manualShotsLeft = form == GunSatelliteLayout.Form.Orbit ? 12 : form == GunSatelliteLayout.Form.Tight ? 2 : 1;
         nextDemoAt = Time.time;
-        previewFxUntil = Time.time + 1.8f;
+        previewFxUntil = Time.time + Mathf.Max(1.8f, manualShotsLeft * Mathf.Max(displayForm.fireRate, .07f) + .2f);
     }
 
     // A display gun fired: the pieces react as to a real shot
@@ -143,6 +153,8 @@ public class GunSatellites : MonoBehaviour
     internal void ResetDisplayShot()
     {
         if (weapon != null) return;
+        manualShotsLeft = demoShotsLeft = 0;
+        nextDemoAt = Time.time + 2f;
         displayShotTime = previewFxUntil = seenShotTime = -1f;
         spinDrive = 0f;
         previewFlash?.Sample(Time.time, null, Vector3.zero);
@@ -379,7 +391,7 @@ public class GunSatellites : MonoBehaviour
     private void LateUpdate()
     {
         if ((player == null || weapon == null) && displayGun == null) return;
-        if (weapon == null && demoShots) UpdateDemo(Time.time);
+        if (weapon == null && (demoShots || manualShotsLeft > 0)) UpdateDemo(Time.time);
         GameObject gun = CurrentGunModel;
         if (gun != shownGun) FitTo(gun);
 
