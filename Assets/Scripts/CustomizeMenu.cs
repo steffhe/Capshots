@@ -954,9 +954,7 @@ public class CustomizeMenu : MenuPanel
         card.title.color = state == MenuRules.CardState.Locked && !previewingThis ? UITheme.MutedText : UITheme.TextColor;
         if (card.icon != null)
         {
-            bool visible = cosmeticFilter == 0 || (cosmeticFilter == 1 && unlocked) || (cosmeticFilter == 2 && !unlocked) ||
-                (cosmeticFilter == 3 && unlocked && isNew) || (cosmeticFilter == 4 && unlockLevel == Hats.Exclusive) ||
-                (cosmeticFilter == 5 && (int)MenuRules.Rarity(unlockLevel) >= (int)MenuRules.CosmeticTier.Rare);
+            bool visible = MenuRules.CosmeticVisible(cosmeticFilter, unlocked, isNew, unlockLevel);
             card.button.gameObject.SetActive(visible);
             if (card.rarityRail != null) card.rarityRail.color = new Color(rarity.r, rarity.g, rarity.b, unlocked ? 0.85f : 0.4f);
             if (card.detail != null)
