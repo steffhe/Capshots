@@ -58,6 +58,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public GameObject weaponModel;
         public Gun shownForm;
         public PlayerSounds sounds;
+        public bool tracePending;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public int jumpRevision,fireRevision,cheerRevision,stanceRevision;
@@ -140,11 +141,14 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Material lunarSky;
     private Vector2 localAim;
     private float nextLocalShot, predictedCrouchUntil;
-    private bool predictedCrouch;
     private int predictedActor=-1,predictedStanceRevision;
     private bool mouseFireCaptured;
-    private int touchFirePointer=int.MinValue, touchAimFinger=int.MinValue;
-    private Vector2 touchAim;
+    private int touchFirePointer=int.MinValue,touchFireEvent=int.MinValue,touchAimFinger=int.MinValue;
+    private Vector2 touchAim,touchAimStart;
+    private bool touchAimMoved;
+    private readonly BeamFade[] stageBeams=new BeamFade[12];
+    private readonly float[] stageBeamTimes=new float[12];
+    private int nextStageBeam;
     private RawImage previewOutput;
     private int previewHat=-1, previewFace=-1, previewGun=-1, inspectionPart;
     private float previewYaw;
@@ -368,6 +372,12 @@ public sealed class LobbyShowcase : MonoBehaviour
         launchCaption.raycastTarget=false;
         launchCaption.gameObject.SetActive(false);
         if(!sharedScene) SetAspect(aspect);
+        for(int i=0;i<stageBeams.Length;i++)
+        {
+            var go=new GameObject("Lobby display tracer",typeof(LineRenderer),typeof(BeamFade));
+            go.layer=Layer;go.transform.SetParent(rig,false);
+            stageBeams[i]=go.GetComponent<BeamFade>();stageBeams[i].enabled=false;stageBeams[i].Line.enabled=false;
+        }
         hasStage = true;
     }
 
@@ -841,8 +851,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(!pending&&reveal)
         {
             slot.arrived=Time.unscaledTime;
-            if(slot.avatar!=null&&!slot.borrowed&&!GameSettings.ReducedMotion)
-                slot.avatar.localScale=Vector3.one*slot.visualScale*.68f;
+            if(slot.avatar!=null&&!slot.borrowed)
+            {
+                slot.displayHome=slot.home;
+                slot.pad.localPosition=new Vector3(slot.home.x,0f,slot.home.z);
+                bool motion=!GameSettings.ReducedMotion;
+                slot.avatar.localPosition=slot.home+(motion?new Vector3(0,.16f,.10f):Vector3.zero);
+                slot.avatar.localScale=Vector3.one*slot.visualScale*(motion?.68f:1f);
+            }
         }
         visualDirty=true;
     }
@@ -1001,7 +1017,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             float scale=slot.avatar.localScale.x/Mathf.Max(.01f,slot.measuredScale);
             Quaternion turn=slot.avatar.localRotation*Quaternion.Inverse(avatarAngle);
             Vector3 origin=slot.avatar.localPosition;
-            if(slot.bodyFitValid) AddLiveBox(slot.bodyFitBounds,origin,turn,scale,up,forward,ref near);
+            if(slot.bodyFitValid)
+            {
+                Bounds body=slot.bodyFitBounds;body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
+                AddLiveBox(body,origin,turn,scale,up,forward,ref near);
+            }
             for(int i=0;i<slot.weaponAimClusters.Length;i++)
                 if(slot.weaponAimValid[i])
                 {
@@ -1344,7 +1364,8 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (slot.satellites != null) { slot.satellites.ResetDisplayShot(); slot.satellites.demoShots = slot.previousDemoShots; }
                 if (MenuScenery.PreviewLobbyWeapon(this, index, out DroneHands hands, out GunSatellites satellites))
                 {
-                    slot.hands=hands; slot.satellites=satellites; slot.shownForm=form;
+                    slot.hands=hands; slot.satellites=satellites; slot.shownForm=satellites!=null?satellites.DisplayForm:form;
+                    slot.recoil=0f;slot.tracePending=false;nextLocalShot=0f;
                     if (satellites != null) { slot.previousDemoShots=satellites.demoShots; satellites.demoShots=false; satellites.SetColor(slot.color); }
                     hands?.SetColor(slot.color);
                     SetLayer(slot.avatar); Measure(slot);
@@ -1400,7 +1421,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!previewing) return;
         foreach (Slot slot in slots) if (slot.local && slot.satellites != null)
-        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime;slot.recoil=6f; }
+        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime;slot.recoil=LobbyShowcaseRules.RecoilDegrees; }
         visualDirty=true;
     }
 
@@ -1454,7 +1475,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         foreach (Slot slot in slots) if (slot.local)
         {
             slot.satellites?.ResetDisplayShot();
-            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;slot.recoil=0f;
+            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;slot.recoil=0f;slot.tracePending=false;
             if (slot.flash!=null) slot.flash.enabled=false;
         }
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
@@ -1556,7 +1577,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot.hands!=null)slot.hands.SetColor(color);
             if(slot.satellites!=null)slot.satellites.SetColor(color);
             slot.flash=null;
-            slot.shownForm=displayForm;
+            slot.shownForm=slot.satellites!=null?slot.satellites.DisplayForm:displayForm;
             SetLayer(slot.avatar);
             return;
         }
@@ -1644,6 +1665,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         SetLaunchEffects(slot,0f,0f);
         slot.shell?.SetThrust(0f,0f,reset:true);
+        if(slot.local) {ResetPoseInput();ClearDisplayTracers();predictedCrouchUntil=0f;nextLocalShot=0f;}
+        slot.tracePending=false;
         if(slot.borrowed) ReturnBorrowedAvatar(slot);
         // At most four constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
@@ -1703,16 +1726,44 @@ public sealed class LobbyShowcase : MonoBehaviour
         {slot.cheerAt=now;slot.shell?.Celebrate(1.2f);}
         else if(action==LobbyShowcaseRules.Fire)
         {
-            slot.shotAt=now;slot.recoil=6f;
+            slot.shotAt=now;slot.recoil=LobbyShowcaseRules.RecoilDegrees;
             slot.satellites?.FireDisplayShot();slot.shell?.Celebrate(.35f);
             if(slot.local)
             {
+                slot.tracePending=true;
                 if(slot.sounds==null) slot.sounds=slot.avatar.GetComponent<PlayerSounds>()??slot.avatar.gameObject.AddComponent<PlayerSounds>();
-                Gun gun=slot.shownForm??displayForm;
+                Gun gun=HeldForm(slot);
                 if(gun!=null) slot.sounds.PlayShot(gun);
             }
         }
         visualDirty=true;
+    }
+
+    private Gun HeldForm(Slot slot)
+        => (slot.satellites!=null?slot.satellites.DisplayForm:null)??slot.shownForm??displayForm;
+
+    private void FireDisplayTracers(Slot slot)
+    {
+        Gun form=HeldForm(slot);
+        LineRenderer muzzle=slot.satellites!=null?slot.satellites.DisplayMuzzle:null;
+        if(form==null||muzzle==null||slot.gun==null) return;
+        Vector3 start=muzzle.transform.position;
+        int pellets=Mathf.Clamp(form.pellets,1,stageBeams.Length);
+        for(int i=0;i<pellets;i++)
+        {
+            int index=nextStageBeam++%stageBeams.Length;
+            BeamFade beam=stageBeams[index];
+            if(beam==null) continue;
+            float angle=i*2.39996f,spread=pellets>1?.055f*Mathf.Sqrt(i/(float)pellets):0f;
+            Vector3 direction=(slot.gun.forward+slot.gun.right*(Mathf.Cos(angle)*spread)+slot.gun.up*(Mathf.Sin(angle)*spread)).normalized;
+            Weapon.StartTracer(beam,muzzle,form,start+direction*5f,Weapon.TracerColor(slot.color),start);
+            beam.enabled=false;stageBeamTimes[index]=Time.unscaledTime;
+        }
+    }
+
+    private void ClearDisplayTracers()
+    {
+        foreach(BeamFade beam in stageBeams) if(beam!=null) beam.Line.enabled=false;
     }
 
     internal void RequestLocalPose(int action)
@@ -1726,8 +1777,9 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(action==LobbyShowcaseRules.Fire)
         {
             if(now<nextLocalShot) return;
-            Gun gun=slot.shownForm??displayForm;
-            nextLocalShot=now+Mathf.Max(.06f,gun!=null?gun.fireRate:.2f);
+            Gun gun=HeldForm(slot);
+            if(gun==null) return;
+            nextLocalShot=now+LobbyShowcaseRules.ShotInterval(gun.fireRate);
             PlayPose(slot,action);
             room.RequestPose(action);
             return;
@@ -1740,7 +1792,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(stance)
         {
             predictedActor=slot.actor;predictedStanceRevision=expected;
-            predictedCrouch=nextStance;predictedCrouchUntil=now+.9f;slot.crouched=nextStance;
+            predictedCrouchUntil=now+.9f;slot.crouched=nextStance;
         }
         PlayPose(slot,action);
     }
@@ -1772,7 +1824,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 bool held=false;
                 if(Touchscreen.current!=null) foreach(var finger in Touchscreen.current.touches)
                     if(finger.press.isPressed&&finger.touchId.ReadValue()==touchFirePointer){held=true;break;}
-                if(held) RequestLocalPose(LobbyShowcaseRules.Fire);else touchFirePointer=int.MinValue;
+                if(held) RequestLocalPose(LobbyShowcaseRules.Fire);else touchFirePointer=touchFireEvent=int.MinValue;
             }
         }
         else
@@ -1796,10 +1848,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
-    internal void SetTouchFire(int pointer,bool held)
+    internal void SetTouchFire(int pointer,Vector2 screenPoint,bool held)
     {
-        if(!held) {touchFirePointer=int.MinValue;return;}
+        if(!held) {if(touchFireEvent==pointer){touchFireEvent=touchFirePointer=int.MinValue;}return;}
         if(!CanInteract||touchFirePointer!=int.MinValue) return;
+        touchFireEvent=pointer;
         // EventSystem pointer ids are not guaranteed to equal InputSystem touch ids.
         if(Touchscreen.current!=null)
         {
@@ -1807,8 +1860,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach(var finger in Touchscreen.current.touches)
             {
                 if(!finger.press.isPressed) continue;
-                float distance=(finger.position.ReadValue()-Touchscreen.current.primaryTouch.position.ReadValue()).sqrMagnitude;
-                if(finger.press.wasPressedThisFrame) distance-=1e9f;
+                float distance=(finger.position.ReadValue()-screenPoint).sqrMagnitude;
                 if(distance<best){best=distance;touchFirePointer=finger.touchId.ReadValue();}
             }
         }
@@ -1817,7 +1869,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void ResetPoseInput()
     {
-        mouseFireCaptured=false;touchFirePointer=touchAimFinger=int.MinValue;touchAim=Vector2.zero;
+        mouseFireCaptured=false;touchFirePointer=touchFireEvent=touchAimFinger=int.MinValue;touchAim=Vector2.zero;touchAimMoved=false;
     }
 
     private void UpdateTouchAim()
@@ -1830,8 +1882,9 @@ public sealed class LobbyShowcase : MonoBehaviour
             Vector2 point=finger.position.ReadValue();
             if(touchAimFinger==int.MinValue&&finger.press.wasPressedThisFrame&&
                 RectTransformUtility.RectangleContainsScreenPoint(aimRect,point)&&!PointerHitsUi(point))
-                touchAimFinger=finger.touchId.ReadValue();
+                {touchAimFinger=finger.touchId.ReadValue();touchAimStart=point;touchAimMoved=false;}
             if(finger.touchId.ReadValue()!=touchAimFinger) continue;
+            if((point-touchAimStart).sqrMagnitude>64f) touchAimMoved=true;
             Vector2 delta=finger.delta.ReadValue();
             float units=180f/Mathf.Max(240f,Screen.height);
             touchAim.x=Mathf.Clamp(touchAim.x-delta.x*units/55f,-1f,1f);
@@ -1860,8 +1913,15 @@ public sealed class LobbyShowcase : MonoBehaviour
             !StageVisible || MenuNavigation.UsingGamepad) return false;
         Vector2 position;
         var touch=Touchscreen.current;
-        if (TouchControls.UsingTouch && touch!=null && touch.primaryTouch.press.wasPressedThisFrame)
-            position=touch.primaryTouch.position.ReadValue();
+        if(TouchControls.UsingTouch&&touch!=null)
+        {
+            if(touchAimFinger==int.MinValue||touchAimMoved) return false;
+            bool released=false;position=Vector2.zero;
+            foreach(var finger in touch.touches)
+                if(finger.touchId.ReadValue()==touchAimFinger&&finger.press.wasReleasedThisFrame)
+                {position=finger.position.ReadValue();released=true;break;}
+            if(!released||(position-touchAimStart).sqrMagnitude>64f) return false;
+        }
         else if (!TouchControls.UsingTouch && Mouse.current!=null && Mouse.current.leftButton.wasPressedThisFrame)
             position=Mouse.current.position.ReadValue();
         else return false;
@@ -1920,27 +1980,19 @@ public sealed class LobbyShowcase : MonoBehaviour
             ray=view.ViewportPointToRay(new Vector3((local.x-rect.xMin)/Mathf.Max(1f,rect.width),(local.y-rect.yMin)/Mathf.Max(1f,rect.height),0));
         }
         Quaternion rest=slot.gun.parent.rotation*slot.gunRotation;
-        // Use the cursor's intersection with a plane in front of the actual gun,
-        // as on the award screen. Camera distance and aspect no longer bias aim.
-        float cameraDepth=Vector3.Dot(slot.gun.position-view.transform.position,view.transform.forward);
-        float planeOffset=Mathf.Min(3f,Mathf.Max(.08f,cameraDepth*.65f));
-        Plane plane=new Plane(-view.transform.forward,slot.gun.position-view.transform.forward*planeOffset);
-        if(!plane.Raycast(ray,out float distance)) return Vector2.zero;
-        Vector3 look=ray.GetPoint(distance)-slot.gun.position;
-        if(look.sqrMagnitude<.0001f) return Vector2.zero;
-        Vector3 direction=Quaternion.Inverse(rest)*look.normalized;
-        float yaw=Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
-        float pitch=-Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f))*Mathf.Rad2Deg;
-        return new Vector2(Mathf.Clamp(yaw/55f,-1f,1f),Mathf.Clamp(-pitch/35f,-1f,1f));
+        return MenuRules.PreviewAim(ray,view.transform.position,view.transform.forward,slot.gun.position,rest);
     }
 
     private void LateUpdate()
     {
         if (!hasStage || view == null) return;
         float now = Time.unscaledTime;
+        for(int i=0;i<stageBeams.Length;i++)
+            if(stageBeams[i]!=null&&stageBeams[i].Line.enabled&&stageBeams[i].SampleAge(now-stageBeamTimes[i])) stageBeams[i].Line.enabled=false;
         bool obscured = room == null || !room.isActiveAndEnabled || (MenuDialog.IsOpen && !previewing) || LoadingScreen.Visible || (!StageVisible && !previewing);
         if (obscured)
         {
+            ClearDisplayTracers();
             if(direct) {view.enabled=true;renderedFrames++;return;}
             view.enabled = false;
             if (!wasObscured && rig != null) rig.gameObject.SetActive(false);
@@ -1999,7 +2051,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
             if(!reduced || previewFiring) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
-            Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0);
+            Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
                Mathf.Abs(slot.visualScale-slot.targetScale)>.001f ||
                Mathf.Abs(slot.crouch-(slot.crouched?1:0))>.001f || (slot.gun!=null && Quaternion.Angle(slot.gun.localRotation,wanted)>.4f)) moving=true;
@@ -2069,13 +2121,13 @@ public sealed class LobbyShowcase : MonoBehaviour
             float stagger=LobbyPresentationRules.LaunchStagger(slot.actor);
             float launch=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchHeight(launchAge,stagger):0f;
             float thrust=launchAge>=0&&!reduced?LobbyPresentationRules.LaunchThrust(launchAge,stagger):0f;
-            slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-.13f*blend:0f)+launch+(1-arrive)*.16f)
+            slot.avatar.localPosition=slot.displayHome+Vector3.up*((launchAge<0?jump+bob-LobbyShowcaseRules.CrouchDrop*blend:0f)+launch+(1-arrive)*.16f)
                 +Vector3.forward*((1-arrive)*.10f+launch*.11f);
             SetLaunchEffects(slot,thrust,launchAge-stagger);
             // The full lobby deployment keeps its own cinematic plume; interactive poses use
             // the small nozzle effect. The borrowed menu shell must not retain this on return.
             float jumpThrust = launchAge < 0 && jumpAge >= 0 && jumpAge <= 1
-                ? DroneBody.LiftThrust((JumpSpeed-JumpGravity*(now-slot.jumpAt))*2f, false) : 0f;
+                ? DroneBody.LiftThrust(LobbyShowcaseRules.JumpVelocity(now-slot.jumpAt)*2f, false) : 0f;
             slot.shell?.SetThrust(jumpThrust, 0f, detail:true, off:launchAge >= 0);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
@@ -2104,10 +2156,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 Vector2 aim = deploymentAt>=0 ? Vector2.zero : slot.local ? localAim : slot.aim;
                 if(slot.local&&!previewing&&CanInteract) aim=ReadAim();
-                slot.recoil=Mathf.MoveTowards(slot.recoil,0f,dt*36f);
-                Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0)*Quaternion.Euler(-slot.recoil,0,0);
+                slot.recoil=LobbyShowcaseRules.AdvanceRecoil(slot.recoil,dt);
+                Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim)*Quaternion.Euler(-slot.recoil,0,0);
                 bool pointerAim=slot.local&&!previewing&&CanInteract&&!TouchControls.UsingTouch&&!MenuNavigation.UsingGamepad&&Mouse.current!=null;
                 slot.gun.localRotation=pointerAim?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
+                if(slot.tracePending){slot.tracePending=false;if(!previewing&&deploymentAt<0f) FireDisplayTracers(slot);}
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
         }
@@ -2264,6 +2317,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (stageReleased) return;
         stageReleased = true;
+        ClearDisplayTracers();ResetPoseInput();
         if(engineAudio!=null)engineAudio.Stop();
         foreach(var slot in slots)SetLaunchEffects(slot,0f,0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,
