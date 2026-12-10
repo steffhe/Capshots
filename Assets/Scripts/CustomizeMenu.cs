@@ -29,6 +29,12 @@ public class CustomizeMenu : MenuPanel
     private MenuDialog lobbyModal;
     private bool lobbyDocked, lobbyPreviewEnded, turning;
     private RectTransform lobbyPreviewRegion;
+    private RawImage lobbyPreviewImage;
+    private int turnTouchId = -1;
+    private readonly List<ScrollRect> pageScrolls = new List<ScrollRect>();
+    private readonly List<Card> visibleIconQueue = new List<Card>();
+    private int iconQueueTab = -1, iconQueueFilter = -1, iconQueueIndex;
+    private Vector2 iconQueuePosition, iconQueueSize;
     private bool HasLivePreview => inMainMenu || lobbyStage != null;
     private bool CanChangeSelection => !lobbyPreviewEnded && (lobbyModal == null || (lobbyRoom != null && lobbyRoom.CanEditPersonal));
 
@@ -134,21 +140,20 @@ public class CustomizeMenu : MenuPanel
         var menu = modal.gameObject.AddComponent<CustomizeMenu>();
         menu.lobbyRoom=room; menu.lobbyStage=stage; menu.lobbyModal=modal; menu.lobbyDocked=docked;
         menu.Setup(safe, null, null, null);
-        if (docked) stage.BeginCosmeticPreview(null, true);
-        else
-        {
-            menu.lobbyPreviewRegion = UITheme.NewRect("Drone preview area", safe);
-            menu.lobbyPreviewRegion.anchorMin = new Vector2(0, .74f);
-            menu.lobbyPreviewRegion.anchorMax = Vector2.one;
-            menu.lobbyPreviewRegion.offsetMin = new Vector2(12, 4);
-            menu.lobbyPreviewRegion.offsetMax = new Vector2(-12, -8);
-            var raw = new GameObject("Existing lobby camera", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            raw.transform.SetParent(menu.lobbyPreviewRegion, false);
-            UITheme.Stretch(raw.rectTransform); raw.raycastTarget=false;
-            var fit = raw.gameObject.AddComponent<AspectRatioFitter>();
-            fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent; fit.aspectRatio=2.9f;
-            stage.BeginCosmeticPreview(raw);
-        }
+        menu.lobbyPreviewRegion = UITheme.NewRect("Drone preview area", safe);
+        menu.lobbyPreviewRegion.anchorMin = new Vector2(0, .74f);
+        menu.lobbyPreviewRegion.anchorMax = Vector2.one;
+        menu.lobbyPreviewRegion.offsetMin = new Vector2(12, 4);
+        menu.lobbyPreviewRegion.offsetMax = new Vector2(-12, -8);
+        var raw = new GameObject("Existing lobby camera", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        raw.transform.SetParent(menu.lobbyPreviewRegion, false);
+        UITheme.Stretch(raw.rectTransform); raw.raycastTarget=false;
+        var fit = raw.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode=AspectRatioFitter.AspectMode.FitInParent; fit.aspectRatio=2.9f;
+        menu.lobbyPreviewImage=raw;
+        menu.lobbyPreviewRegion.gameObject.SetActive(!docked);
+        modal.BeforeClose=menu.FinishLobbyPreview;
+        stage.BeginCosmeticPreview(docked?null:raw, docked);
         menu.Open();
         return true;
     }
@@ -220,19 +225,27 @@ public class CustomizeMenu : MenuPanel
             {
                 if (currentTab == WeaponTab) { yield return idle; continue; }
                 var cards = currentTab == FacesTab ? faceCards : hatCards;
-                ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+                ScrollRect scroll = pageScrolls[currentTab];
                 RectTransform viewport = scroll != null ? scroll.viewport : null;
-                Card next = null;
-                if (viewport != null)
+                if (viewport == null) { yield return idle; continue; }
+                Vector2 position=scroll.content.anchoredPosition, size=viewport.rect.size;
+                if (iconQueueTab != currentTab || iconQueueFilter != cosmeticFilter ||
+                    (iconQueuePosition-position).sqrMagnitude > 4f || (iconQueueSize-size).sqrMagnitude > 1f)
+                {
+                    visibleIconQueue.Clear(); iconQueueIndex=0;
+                    iconQueueTab=currentTab; iconQueueFilter=cosmeticFilter;
+                    iconQueuePosition=position; iconQueueSize=size;
                     foreach (Card card in cards)
                     {
                         if (card.icon == null || card.icon.sprite != null || card.iconAttempted || !card.button.gameObject.activeInHierarchy) continue;
-                        Vector3 point = viewport.InverseTransformPoint(card.button.transform.position);
-                        if (point.y < viewport.rect.yMin - CardHeight || point.y > viewport.rect.yMax + CardHeight) continue;
-                        next = card;
-                        break;
+                        Vector3 point=viewport.InverseTransformPoint(card.button.transform.position);
+                        if (point.y >= viewport.rect.yMin-CardHeight && point.y <= viewport.rect.yMax+CardHeight)
+                            visibleIconQueue.Add(card);
                     }
-                if (next == null) { yield return idle; continue; }
+                }
+                if (iconQueueIndex >= visibleIconQueue.Count) { yield return idle; continue; }
+                Card next=visibleIconQueue[iconQueueIndex++];
+                if (!next.button.gameObject.activeInHierarchy || next.iconAttempted || next.icon.sprite != null) continue;
                 next.iconAttempted = true;
                 Sprite sprite = currentTab == FacesTab ? CosmeticIcons.Face(next.index) : CosmeticIcons.Hat(next.index);
                 next.icon.sprite = sprite;
@@ -295,6 +308,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (lobbyPreviewEnded) return;
         lobbyPreviewEnded=true;
+        if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller=null; }
         if (lobbyStage != null) lobbyStage.EndCosmeticPreview();
         if (lobbyRoom != null && lobbyRoom.Active) lobbyRoom.GetComponent<LobbyRoomUI>()?.RestoreCosmeticPage();
     }
@@ -307,8 +321,7 @@ public class CustomizeMenu : MenuPanel
     private void Update()
     {
         if (panel == null || !panel.activeSelf) return;
-        if (lobbyModal != null && (!CanChangeSelection || lobbyStage == null ||
-            (lobbyDocked && Screen.width < Screen.height * 1.3f))) { Close(); return; }
+        if (lobbyModal != null && (!CanChangeSelection || lobbyStage == null)) { Close(); return; }
         FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
@@ -338,16 +351,30 @@ public class CustomizeMenu : MenuPanel
         if (lobbyStage == null) return;
         if (MenuNavigation.UsingGamepad && Gamepad.current != null)
             lobbyStage.TurnCosmetic(Gamepad.current.rightStick.ReadValue().x * 110f * Time.unscaledDeltaTime);
-        var mouse = Mouse.current;
-        if (mouse == null || TouchControls.UsingTouch) { turning=false; return; }
-        if (mouse.leftButton.wasPressedThisFrame)
+        bool InPreview(Vector2 point) => lobbyDocked
+            ? Screen.safeArea.Contains(point) && !Launcher.ScreenBounds((RectTransform)panel.transform).Contains(point)
+            : lobbyPreviewRegion != null && Launcher.ScreenBounds(lobbyPreviewRegion).Contains(point);
+        var touch = Touchscreen.current;
+        if (touch != null)
         {
-            Vector2 point=mouse.position.ReadValue();
-            turning=lobbyDocked ? Screen.safeArea.Contains(point) && !Launcher.ScreenBounds((RectTransform)panel.transform).Contains(point)
-                : lobbyPreviewRegion != null && Launcher.ScreenBounds(lobbyPreviewRegion).Contains(point);
+            bool found=false;
+            foreach (var finger in touch.touches)
+            {
+                if (finger.press.wasPressedThisFrame && turnTouchId < 0 && InPreview(finger.position.ReadValue()))
+                    turnTouchId=finger.touchId.ReadValue();
+                if (turnTouchId < 0 || finger.touchId.ReadValue()!=turnTouchId || !finger.press.isPressed) continue;
+                found=true;
+                lobbyStage.TurnCosmetic(finger.delta.ReadValue().x*.35f);
+                break;
+            }
+            if (!found) turnTouchId=-1;
+            if (found || TouchControls.UsingTouch) { turning=false; return; }
         }
+        var mouse = Mouse.current;
+        if (mouse == null) { turning=false; return; }
+        if (mouse.leftButton.wasPressedThisFrame) turning=InPreview(mouse.position.ReadValue());
         if (!mouse.leftButton.isPressed) turning=false;
-        if (turning) lobbyStage.TurnCosmetic(mouse.delta.ReadValue().x * .35f);
+        if (turning) lobbyStage.TurnCosmetic(mouse.delta.ReadValue().x*.35f);
     }
 
     #region Layout
@@ -358,7 +385,7 @@ public class CustomizeMenu : MenuPanel
         if (parentScale <= 0f) return;
         Rect safe = Screen.safeArea;
         int columns = UITheme.IsPhone || MenuRules.IsCompact(safe.width, safe.height) ? 2 : 3;
-        foreach (GridLayoutGroup grid in cosmeticGrids)
+        if (lobbyModal == null) foreach (GridLayoutGroup grid in cosmeticGrids)
         {
             if (grid.constraintCount == columns) continue;
             grid.constraintCount = columns;
@@ -367,15 +394,41 @@ public class CustomizeMenu : MenuPanel
         }
         if (lobbyModal != null)
         {
+            bool docked=lobbyStage.CanDockCosmetics;
+            if (docked!=lobbyDocked)
+            {
+                lobbyDocked=docked; turning=false; turnTouchId=-1;
+                lobbyPreviewRegion.gameObject.SetActive(!docked);
+                lobbyModal.SetCustomPanelDocked(docked);
+                lobbyStage.SetCosmeticPreviewLayout(lobbyPreviewImage,docked);
+            }
             var rect=(RectTransform)panel.transform;
             float margin=12f*parentScale;
-            float usableHeight=safe.height*(lobbyDocked?1f:.74f)-2f*margin;
-            float usableWidth=safe.width*(lobbyDocked?.42f:1f)-2f*margin;
-            float fit=Mathf.Max(.01f, MenuRules.FitScale(PanelWidth, PanelHeight, usableWidth/parentScale, usableHeight/parentScale));
+            float usableHeight=safe.height*(docked?1f:.74f)-2f*margin;
+            float usableWidth=safe.width*(docked?.42f:1f)-2f*margin;
+            float width=Mathf.Clamp(usableWidth/parentScale, 480f, PanelWidth);
+            float height=Mathf.Clamp(usableHeight/parentScale, 550f, PanelHeight);
+            float fit=Mathf.Max(.01f, MenuRules.FitScale(width,height,usableWidth/parentScale,usableHeight/parentScale));
+            Vector2 dimensions=new Vector2(width,height);
+            if ((rect.sizeDelta-dimensions).sqrMagnitude>.5f)
+            {
+                rect.sizeDelta=dimensions;
+                iconQueueTab=-1;
+            }
+            float gridWidth=width-Margin*2f-18f;
+            int lobbyColumns=UITheme.IsPhone || width<600f?2:3;
+            foreach (GridLayoutGroup grid in cosmeticGrids)
+            {
+                Vector2 cell=new Vector2((gridWidth-(lobbyColumns-1)*UITheme.Space2)/lobbyColumns,CardHeight);
+                if(grid.constraintCount!=lobbyColumns || (grid.cellSize-cell).sqrMagnitude>.5f)
+                {grid.constraintCount=lobbyColumns;grid.cellSize=cell;}
+            }
+            GridLayoutGroup guns=pageScrolls[WeaponTab].content.GetComponentInChildren<GridLayoutGroup>(true);
+            if(guns!=null && Mathf.Abs(guns.cellSize.x-gridWidth)>.5f) guns.cellSize=new Vector2(gridWidth,GunCardHeight);
             rect.localScale=new Vector3(fit,fit,1);
-            rect.pivot=lobbyDocked?new Vector2(0,.5f):new Vector2(.5f,.5f);
-            Vector2 center=new Vector2(lobbyDocked?safe.xMin+margin:safe.center.x,
-                lobbyDocked?safe.center.y:safe.yMin+safe.height*.37f);
+            rect.pivot=docked?new Vector2(0,.5f):new Vector2(.5f,.5f);
+            Vector2 center=new Vector2(docked?safe.xMin+margin:safe.center.x,
+                docked?safe.center.y:safe.yMin+safe.height*.37f);
             if(RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,center,null,out Vector3 world))
                 rect.position=world;
             return;
@@ -509,7 +562,8 @@ public class CustomizeMenu : MenuPanel
             {
                 cosmeticFilter = i;
                 Refresh();
-                ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+                iconQueueTab=-1;
+                ScrollRect scroll = pageScrolls[currentTab];
                 if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
                 if (lobbyModal != null) { ResetLobbyCosmeticPreview(); if (MenuNavigation.UsingGamepad) FocusEquipped(); }
             });
@@ -607,7 +661,7 @@ public class CustomizeMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, area);
         UITheme.Stretch(page);
         pages.Add(page.gameObject);
-        UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
+        pageScrolls.Add(UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true));
         // Room round the cards for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 2, 2, 8);
         return content;
