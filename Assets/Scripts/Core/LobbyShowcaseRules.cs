@@ -26,6 +26,10 @@ public static class LobbyShowcaseRules
     }
     public static float FormationScale(bool local, int occupied) => local && occupied > 1 ? 1.16f : occupied > 1 ? .94f : 1f;
 
+    public const float JumpSpeed=4.6f, JumpGravity=15f;
+    public static float JumpHeight(float age) => age<0f?0f:System.Math.Max(0f,JumpSpeed*age-.5f*JumpGravity*age*age);
+    public static float JumpApex => JumpSpeed*JumpSpeed/(2f*JumpGravity);
+    public static float JumpTravel(float available) => System.Math.Max(0f,System.Math.Min(1f,available/JumpApex));
     public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
 
     public static bool NextCrouch(bool crouched, int action) =>
