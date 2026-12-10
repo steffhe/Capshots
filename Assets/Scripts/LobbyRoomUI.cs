@@ -613,6 +613,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(copyLink.GetComponent<RectTransform>(), 280 + (w - 298) / 2, 464, (w - 298) / 2, 48);
             Box(inviteButton.GetComponent<RectTransform>(), 270, 520, (w - 298) / 2, 48);
             Box(shareButton.GetComponent<RectTransform>(), 280 + (w - 298) / 2, 520, (w - 298) / 2, 48);
+            copyCode.gameObject.SetActive(true);
+            shareButton.gameObject.SetActive(true);
+            inviteButton.GetComponentInChildren<Text>().text = "QR";
             LayoutStage(w - 32, 314);
         }
         else
@@ -642,8 +645,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float codeW = Mathf.Min(152, (left - 36) * .29f);
             Box(inviteCaption.rectTransform, 18, inviteY, codeW, 24);
             Box(codeLabel.rectTransform, 18, inviteY + 24, codeW, touchHeight);
-            float inviteW = (left - codeW - 60f) / 3f;
+            // One INVITE button beside the code: its dialog holds the QR, copy and share actions.
+            float inviteW = left - codeW - 44f;
             float inviteX = codeW + 26;
+            copyCode.gameObject.SetActive(false);
+            shareButton.gameObject.SetActive(false);
+            inviteButton.GetComponentInChildren<Text>().text = "INVITE";
             foreach (Button inviteAction in new[] { copyCode, inviteButton, shareButton })
             {
                 Text label = inviteAction.GetComponentInChildren<Text>();
@@ -651,9 +658,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 label.resizeTextMinSize = 13;
                 label.resizeTextMaxSize = 18;
             }
-            Box(copyCode.GetComponent<RectTransform>(), inviteX, inviteY + 24, inviteW, touchHeight);
-            Box(inviteButton.GetComponent<RectTransform>(), inviteX + inviteW + 8, inviteY + 24, inviteW, touchHeight);
-            Box(shareButton.GetComponent<RectTransform>(), inviteX + 2 * (inviteW + 8), inviteY + 24, inviteW, touchHeight);
+            Box(inviteButton.GetComponent<RectTransform>(), inviteX, inviteY + 24, inviteW, touchHeight);
             float footerY = matchY + matchHeight + 10;
             Box(footer, 0, footerY, left, LobbyPresentationRules.FooterHeight(h, compact));
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
@@ -662,7 +667,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float dockWidth=Mathf.Min(right-16,380f),dockHeight=Mathf.Min(250f,h*.34f);
             Box(inlineChat,w-dockWidth-8,60,dockWidth,dockHeight);
             LayoutInlineChat(dockWidth,dockHeight);
-            float controls = Mathf.Min(compact ? 580 : 480, right - 32);
+            float controls = Mathf.Min(compact ? 520 : 420, right - 32);
             float x = (right - controls) * .5f;
             Box(stageHint.rectTransform,x,h-touchHeight-56,controls,32);
             Box(ownDroneButton.GetComponent<RectTransform>(),x,h-touchHeight-56,controls,32);
@@ -857,9 +862,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float end=width-chatWidth-18;
         float pagerWidth=paged?Mathf.Min(140f,Mathf.Max(90f,end-16f)):0f;
         float arrow=Mathf.Min(38f,pagerWidth*.28f);
-        float headingWidth=Mathf.Max(1,end-pagerWidth-24);
-        rosterHeadingText.gameObject.SetActive(headingWidth>=96f);
-        Box(rosterHeadingText.rectTransform,16,8,headingWidth,44);
+        // Landscape: the scene speaks for itself; the lobby header already names the room.
+        rosterHeadingText.gameObject.SetActive(false);
         Box(prevPage.GetComponent<RectTransform>(),end-pagerWidth,12,arrow,36);
         Box(pageLabel.rectTransform,end-pagerWidth+arrow,12,Mathf.Max(1,pagerWidth-2*arrow),36);
         Box(nextPage.GetComponent<RectTransform>(),end-arrow,12,arrow,36);
@@ -985,7 +989,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         stageHint.text = localVisible ? (TouchControls.UsingTouch?"YOUR DRONE  /  DRAG TO AIM":"YOUR DRONE  /  AIM, JUMP OR CHEER") : "CONNECTING TO SQUAD";
         bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
-        stageHint.gameObject.SetActive(!returnToDrone);
+        // In landscape the YOU nameplate under the drone already marks it; keep only the status copy.
+        stageHint.gameObject.SetActive(!returnToDrone && (portrait || !localVisible));
         ownDroneButton.gameObject.SetActive(returnToDrone);
         ownDroneButton.interactable=!launching&&returnToDrone;
         // Nameplates are the desktop roster. Avoid generating face thumbnails for hidden rows.
