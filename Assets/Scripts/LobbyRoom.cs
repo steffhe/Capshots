@@ -461,13 +461,14 @@ public sealed partial class LobbyRoom : MonoBehaviour
     }
 
     // A bounded, host-validated cosmetic action. No hit detection, projectiles or XP.
-    public void RequestPose(int action)
+    public bool RequestPose(int action)
     {
         if (!Active || roster.deploying || roster.countdown >= 0 || !LocalRegistered ||
-            !LobbyShowcaseRules.ValidAction(action) || Time.realtimeSinceStartup < nextLocalPose) return;
+            !LobbyShowcaseRules.ValidAction(action) || Time.realtimeSinceStartup < nextLocalPose) return false;
         nextLocalPose = Time.realtimeSinceStartup + LobbyShowcaseRules.ActionInterval;
         if (IsHost) ApplyPose(runner.LocalPlayer, action);
         else SendToHost(Pose, new[] { (byte)action });
+        return true;
     }
 
     // Quantized, rate-limited orientation only. No simulation or gameplay input is sent.
