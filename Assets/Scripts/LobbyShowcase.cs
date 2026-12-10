@@ -1148,7 +1148,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!hasStage || state == null) return;
         bool samePage = previousFirst == first;
-        if(!samePage&&cameraLeading) FinishCameraLead();
+        if(!samePage){if(cameraLeading) FinishCameraLead();ResetPoseInput();ClearDisplayTracers();}
         previousFirst = first;
         int occupied = Mathf.Max(0, state.members.Length - first);
         int newCount = LobbyPresentationRules.HangarPads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied, immersive);
@@ -1319,7 +1319,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             member.stanceRevision<predictedStanceRevision;
         if(!pending)
         {
-            if(slot.crouched!=member.crouched) visualDirty=true;
+            if(slot.crouched!=member.crouched)
+            {
+                visualDirty=true;
+                if(slot.local) GetComponent<LobbyRoomUI>()?.SetCrouchLabel(member.crouched);
+            }
             slot.crouched=member.crouched;
             if(slot.local) predictedCrouchUntil=0f;
         }
@@ -1726,6 +1730,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
         room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !LobbyRoomUI.Typing && !GameInput.Blocked;
 
+    internal bool LocalCrouched=>LocalSlot()?.crouched??false;
+
     private Slot LocalSlot()
     {
         foreach(Slot slot in slots) if(slot!=null&&slot.local&&slot.actor>=0&&slot.avatar!=null&&!slot.pendingArrival) return slot;
@@ -1832,6 +1838,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             predictedActor=slot.actor;predictedStanceRevision=expected;
             predictedCrouchUntil=now+.9f;slot.crouched=nextStance;
+            GetComponent<LobbyRoomUI>()?.SetCrouchLabel(nextStance);
         }
         PlayPose(slot,action);
     }
@@ -1851,7 +1858,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(slot!=null&&predictedActor==slot.actor&&predictedCrouchUntil>0f&&Time.unscaledTime>=predictedCrouchUntil)
         {
             predictedCrouchUntil=0f;
-            foreach(var member in room.State.members) if(member.actor==slot.actor){slot.crouched=member.crouched;break;}
+            foreach(var member in room.State.members) if(member.actor==slot.actor)
+            {slot.crouched=member.crouched;GetComponent<LobbyRoomUI>()?.SetCrouchLabel(slot.crouched);visualDirty=true;break;}
         }
         // Keyboard actions are independent of pointer position; fire must originate on the stage.
         if(TouchControls.UsingTouch)
