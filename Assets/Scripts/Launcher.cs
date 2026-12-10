@@ -190,8 +190,9 @@ public partial class Launcher : MonoBehaviour
     // How the match is won: the first to a number of kills, or the most kills when the time runs out.
     // The kills slider row sets whichever it is, and each keeps its own value.
     private const int WinByKills = 0, WinByTime = 1;
-    // Cap Grab modes start at 10 caps (as Practice does), kill modes at 20, unless a value was saved
-    private const int MaxKillsToWin = 50, DefaultKillsToWin = 20, DefaultCapsToWin = 10;
+    // Unless a value was saved: Cap Grab modes start at 10 caps (as Practice does), Free For All at 15
+    // kills, Team Deathmatch at 20 team kills
+    private const int MaxKillsToWin = 50, DefaultKillsToWin = 20, DefaultCapsToWin = 10, DefaultFreeForAllKills = 15;
     private const int MaxMatchMinutes = 20, DefaultMatchMinutes = 5;
     private int currentWinBy = WinByKills;
     private int killsToWin = DefaultCapsToWin;
@@ -913,7 +914,8 @@ public partial class Launcher : MonoBehaviour
         currentBotSkill = Mathf.Clamp(Read("skill", BotLogic.Normal), 0, BotLogic.SkillNames.Length - 1);
         currentWinBy = Mathf.Clamp(Read("win", WinByKills), WinByKills, WinByTime);
         bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
-        killsToWin = Mathf.Clamp(Read("kills", caps ? DefaultCapsToWin : DefaultKillsToWin), 1, MaxKillsToWin);
+        int defaultTarget = caps ? DefaultCapsToWin : currentmode == (int)MatchMode.FreeForAll ? DefaultFreeForAllKills : DefaultKillsToWin;
+        killsToWin = Mathf.Clamp(Read("kills", defaultTarget), 1, MaxKillsToWin);
         matchMinutes = Mathf.Clamp(Read("minutes", DefaultMatchMinutes), 1, MaxMatchMinutes);
         roomnameField.text = defaults ? "" : TextRules.CleanName(PlayerPrefs.GetString(SetupPrefs + "title", ""), TextRules.MaxTitleLength);
         maxPlayersSlider.SetValueWithoutNotify(Mathf.Clamp(Read("players", Mathf.RoundToInt(maxPlayersSlider.maxValue)), maxPlayersSlider.minValue, maxPlayersSlider.maxValue));

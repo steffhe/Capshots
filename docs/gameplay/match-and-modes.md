@@ -216,7 +216,7 @@ Values are sent in room properties and read by older builds: **never renumber**.
 
 ## Room properties
 
-Set in `Launcher` and read by `Manager` on spawn (e.g. `map`, `mapname`, mode, bots, bot skill, win condition). Quick play joins any open competitive room regardless of its competitive rules; it filters out co-op. The create tab's mode defaults to Cap Grab (a saved choice wins), so a Quick Play that finds no room hosts Cap Grab unless another mode was picked. With no saved target, Cap Grab and Team Cap Grab start at 10 caps and kill modes at 20. Practice uses the same properties offline.
+Set in `Launcher` and read by `Manager` on spawn (e.g. `map`, `mapname`, mode, bots, bot skill, win condition). Quick play joins any open competitive room regardless of its competitive rules; it filters out co-op. The create tab's mode defaults to Cap Grab (a saved choice wins), so a Quick Play that finds no room hosts Cap Grab unless another mode was picked. With no saved target, Cap Grab and Team Cap Grab start at 10 caps, Free For All at 15 kills and Team Deathmatch at 20 team kills (the other modes have fixed targets). Practice uses the same properties offline.
 
 ### Shooting range
 
