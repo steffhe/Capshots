@@ -47,9 +47,9 @@ public static class LobbyShowcaseRules
         if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
         return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
     }
-    // Team modes use two rows only when one side has an even count, so it fills whole columns and
-    // the sides never share one. Returns the team that stands on the left (BLUE unless only RED is
-    // even), or -1 for a single row (BLUE left, RED right), e.g. 3 v 3 or an unassigned drone.
+    // Team modes use two rows only when the sides never share a column: every group except the
+    // rightmost one (BLUE, RED, then not-yet-assigned drones) must fill whole columns. Returns the
+    // team that stands on the left (BLUE unless only RED is even), or -1 for a single row.
     public static int TeamRowsLeft(int count, int[] keys)
     {
         if (!TwoRows(count) || keys == null || keys.Length < count) return -1;
@@ -59,30 +59,38 @@ public static class LobbyShowcaseRules
             if (keys[i] == 0) blue++;
             else if (keys[i] == 1) red++;
         }
-        if (blue + red != count) return -1;
-        return blue % 2 == 0 ? 0 : red % 2 == 0 ? 1 : -1;
+        bool open = blue + red == count;
+        if (blue % 2 == 0 && (red % 2 == 0 || open)) return 0;
+        if (red % 2 == 0 && open) return 1;
+        return -1;
     }
     // Front-row spacing in two rows: wide enough for back drones to show in its gaps.
     public const float RowGap = 2.0f;
-    // A pad's x in two rows (front gaps of 'gap'): a back row one shorter sits in the front gaps; a
-    // back pair spreads half a gap outside the front pair; a back three sits half a gap right of the
-    // front three. Both rows share one frame, centred on the whole formation.
-    public static float RowSlotX(int formation, int count, float gap)
+    // A back drone's position in front-gap units from the first front drone: a back row one
+    // shorter sits in the front gaps, a back pair half a gap outside the front pair, a back three
+    // half a gap right of each front drone. Back drone k stands behind front column k.
+    public static float BackOffset(int index, int front, int back) =>
+        front == 2 && back == 2 ? (index == 0 ? -.5f : 1.5f) : index + .5f;
+    // Team two rows: each back drone stays on its own side of its column (the left team half a gap
+    // left, everyone else half a gap right), so a side never reaches into the next one's column.
+    public static float TeamBackOffset(int column, bool leftTeam) => column + (leftTeam ? -.5f : .5f);
+    // A pad's x in two rows (front gaps of 'gap'); back drones use 'backOffsets' (front-gap units)
+    // when given, otherwise BackOffset. Both rows share one frame, centred on the whole formation.
+    public static float RowSlotX(int formation, int count, float gap, float[] backOffsets = null)
     {
         if (!TwoRows(count)) return SlotX(formation, count, gap);
         int front = FrontRowCount(count), back = count - front;
-        float x = formation < front ? formation * gap : BackOffset(formation - front, front, back) * gap;
+        float x = formation < front ? formation * gap : Back(formation - front) * gap;
         float min = 0f, max = (front - 1) * gap;
         for (int k = 0; k < back; k++)
         {
-            min = System.Math.Min(min, BackOffset(k, front, back) * gap);
-            max = System.Math.Max(max, BackOffset(k, front, back) * gap);
+            min = System.Math.Min(min, Back(k) * gap);
+            max = System.Math.Max(max, Back(k) * gap);
         }
         return x - (min + max) * .5f;
+
+        float Back(int k) => backOffsets != null && k < backOffsets.Length ? backOffsets[k] : BackOffset(k, front, back);
     }
-    // A back drone's position in front-gap units, measured from the first front drone.
-    public static float BackOffset(int index, int front, int back) =>
-        back == front - 1 ? index + .5f : front == 2 ? (index == 0 ? -.5f : 1.5f) : index + .5f;
     public static float FormationDepth(int formation, int count, bool local)
     {
         if (count <= 1) return 0f;

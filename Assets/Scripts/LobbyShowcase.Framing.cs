@@ -299,7 +299,7 @@ public sealed partial class LobbyShowcase
     private void PackFormation()
     {
         // Two rows widen the front gaps so back drones show in them, then place the back row
-        // from the front row (LobbyShowcaseRules.BackOffset): in its gaps, outside a pair, or staggered.
+        // from the front row (backOffsets): in its gaps, outside a pair, staggered, or by team side.
         for (int i = 0; i < FrontCount; i++)
             formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + Mathf.Max(rowsActive ? LobbyShowcaseRules.RowGap : Spacing - .38f,
                                                                                         formationRight[i - 1] + formationLeft[i] + .10f);
@@ -311,10 +311,13 @@ public sealed partial class LobbyShowcase
         int back = count - FrontCount;
         for (int k = 0; k < back; k++)
         {
-            float offset = LobbyShowcaseRules.BackOffset(k, FrontCount, back);
+            float offset = k < backOffsets.Length ? backOffsets[k] : k + .5f;
             int left = Mathf.Clamp(Mathf.FloorToInt(offset), 0, FrontCount - 1);
             int right = Mathf.Clamp(left + 1, 0, FrontCount - 1);
-            float gap = right > left ? formationCenters[right] - formationCenters[left] : FrontCount > 1 ? formationCenters[1] - formationCenters[0] : LobbyShowcaseRules.RowGap;
+            // Outside the front row, extend the nearest front gap.
+            float gap = right > left ? formationCenters[right] - formationCenters[left]
+                      : left > 0 ? formationCenters[left] - formationCenters[left - 1]
+                      : FrontCount > 1 ? formationCenters[1] - formationCenters[0] : LobbyShowcaseRules.RowGap;
             formationCenters[FrontCount + k] = formationCenters[left] + (offset - left) * gap;
         }
     }
@@ -844,9 +847,11 @@ public sealed partial class LobbyShowcase
             width = normalizedWidth * pixels;
             float x = LobbyPresentationRules.NameplateCenter(region.xMin, region.width, inRow, rank, normalizedWidth, viewport.x);
             float y = Mathf.Clamp(viewport.y - .03f, immersive ? .125f : .06f, immersive ? .68f : .22f);
-            // The back row's plates sit above its drones, clear of the front row.
+            // The back row's plates sit above its drones (immersive) or one plate line above the
+            // front row's band (portrait strip), clear of the front row.
+            float h = Mathf.Max(1f, inputRect.rect.height);
             if (slots[i].row == 1)
-                y = Mathf.Clamp(BackPlateY(slots[i]), .125f, region.yMax - 62f / Mathf.Max(1f, inputRect.rect.height));
+                y = immersive ? Mathf.Clamp(BackPlateY(slots[i]), .125f, Mathf.Max(.125f, region.yMax - 62f / h)) : y + 48f / h;
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;

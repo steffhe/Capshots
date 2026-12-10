@@ -19,6 +19,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // Two-row formations: the back row stands this far behind the front row, so neighbouring
     // pads never overlap.
     private const float BackRowDepth = 1.5f;
+    // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
+    private readonly float[] backOffsets = new float[3];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
