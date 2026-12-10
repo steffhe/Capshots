@@ -18,6 +18,10 @@ public sealed class LobbyShowcase : MonoBehaviour
     private const float JumpDuration=2f*JumpSpeed/JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
     private readonly Slot[] slots = new Slot[LobbyShowcaseRules.PageSize];
+    private readonly Slot[] remappedSlots=new Slot[LobbyShowcaseRules.PageSize];
+    private readonly Button[] remappedPlates=new Button[LobbyShowcaseRules.PageSize];
+    private readonly Text[] remappedCallsigns=new Text[LobbyShowcaseRules.PageSize];
+    private readonly bool[] remapUsed=new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
     private sealed class PreviewWeapon
@@ -86,6 +90,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public float leftClearance,rightClearance;
         public int formation;
         public bool fitValid;
+        public int geometryRevision;
     }
 
     private LobbyRoom room;
@@ -111,13 +116,13 @@ public sealed class LobbyShowcase : MonoBehaviour
     private struct FitSnapshot
     {
         public bool visible, valid, arriving, departing, pending;
-        public int actor;
+        public int actor,geometryRevision;
         public Bounds bounds, bodyBounds, weaponBounds;
         public Vector3 home, from, gunCenter;
         public float gunRadius;
         public bool bodyValid;
         public bool Same(FitSnapshot other) => visible==other.visible && valid==other.valid && arriving==other.arriving &&
-            departing==other.departing && pending==other.pending && actor==other.actor && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from) &&
+            departing==other.departing && pending==other.pending && actor==other.actor && geometryRevision==other.geometryRevision && bounds.Equals(other.bounds) && home.Equals(other.home) && from.Equals(other.from) &&
             bodyValid==other.bodyValid && bodyBounds.Equals(other.bodyBounds) && weaponBounds.Equals(other.weaponBounds) && gunCenter.Equals(other.gunCenter) && gunRadius==other.gunRadius;
     }
     private readonly FitSnapshot[] cachedSlots=new FitSnapshot[LobbyShowcaseRules.PageSize];
@@ -133,7 +138,8 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool handedOff;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
-    private Vector2 desiredCenter, frameCenter;
+    private Vector2 desiredCenter, frameCenter,appliedCenter;
+    private float minimumFrameSize;
     private readonly List<Renderer> fitRenderers = new List<Renderer>(48);
     private readonly List<UnityEngine.EventSystems.RaycastResult> pointerHits=new List<UnityEngine.EventSystems.RaycastResult>(16);
     private UnityEngine.EventSystems.PointerEventData pointerEvent;
@@ -332,8 +338,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             wave.transform.localPosition=Vector3.up*.15f;
             SetLaunchEffects(slot,0f,0f);
             slots[i] = slot;
-            int slotIndex = i;
-            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(slotIndex), 18, 44);
+            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots,slot)), 18, 44);
             nameplates[i] = plate;
             plate.gameObject.AddComponent<CanvasGroup>();
             slot.plateAccent = UITheme.NewImage("Callsign status", plate.transform, UITheme.Border, 2);
@@ -446,6 +451,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Measure(Slot slot)
     {
+        slot.geometryRevision++;
         slot.fitValid = slot.bodyFitValid = slot.spacingValid = slot.weaponFitValid = false;
         slot.gunFitRadius=0f;slot.gunFitCenter=Vector3.zero;
         System.Array.Clear(slot.weaponAimValid,0,slot.weaponAimValid.Length);
@@ -607,7 +613,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Slot slot=slots[i];
             formationOrder[slot.formation]=slot;
             if(slot.actor<0) slot.home.z=1.10f;
-            var key=new FitSnapshot{actor=slot.actor,valid=slot.fitValid,departing=slot.departingAt>=0f,bodyValid=slot.bodyFitValid,bodyBounds=slot.bodyFitBounds,weaponBounds=slot.weaponFitBounds,gunCenter=slot.gunFitCenter,gunRadius=slot.gunFitRadius,home=new Vector3(0,slot.home.y,slot.home.z)};
+            var key=new FitSnapshot{actor=slot.actor,geometryRevision=slot.geometryRevision,valid=slot.fitValid,departing=slot.departingAt>=0f,bodyValid=slot.bodyFitValid,bodyBounds=slot.bodyFitBounds,weaponBounds=slot.weaponFitBounds,gunCenter=slot.gunFitCenter,gunRadius=slot.gunFitRadius,home=new Vector3(0,slot.home.y,slot.home.z)};
             if(!key.Same(formationKeys[slot.formation])) changed=true;
             formationKeys[slot.formation]=key;
             if(slot.actor>=0 && slot.fitValid)
@@ -786,7 +792,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             FitSnapshot next=default;
             if(slot!=null && slot.pad.gameObject.activeSelf && (!previewing||slot.local))
             {
-                next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.bounds=slot.fitBounds;next.home=slot.home;
+                next.visible=true;next.valid=slot.fitValid;next.actor=slot.actor;next.geometryRevision=slot.geometryRevision;next.bounds=slot.fitBounds;next.home=slot.home;
                 next.bodyValid=slot.bodyFitValid;next.bodyBounds=slot.bodyFitBounds;next.weaponBounds=slot.weaponFitBounds;next.gunCenter=slot.gunFitCenter;next.gunRadius=slot.gunFitRadius;
                 next.from=!reduced&&(slot.displayHome-slot.home).sqrMagnitude>.0004f?slot.displayHome:slot.home;
                 next.arriving=!reduced&&slot.actor>=0&&!slot.borrowed&&Time.unscaledTime-slot.arrived<ArrivalDuration;
@@ -897,6 +903,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         float distance=Mathf.Max(fitX.MinimumDistance,fitY.MinimumDistance);
         if(!view.orthographic) distance=Mathf.Max(distance,view.nearClipPlane-nearDepth+.12f);
         // A small breathing margin; the frustum fit already includes the safe viewport.
+        minimumFrameSize=Mathf.Max(.65f/fitTangent,distance)*fitTangent;
         distance=Mathf.Max(.65f/fitTangent,distance)*1.025f;
         if(immersive&&!previewing)
         {
@@ -927,7 +934,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             // timeline drives the current camera, existing avatars, and arrival reveal.
             if(!cameraLeading||Mathf.Abs(leadTargetSize-desiredSize)>.035f||(leadTargetCenter-desiredCenter).sqrMagnitude>.0025f)
             {
-                leadStartSize=frameSize;leadStartCenter=frameCenter;
+                leadStartSize=frameSize;leadStartCenter=appliedCenter;
                 leadTargetSize=desiredSize;leadTargetCenter=desiredCenter;
                 cameraLeadAt=Time.unscaledTime;
                 foreach(Slot slot in slots)
@@ -968,17 +975,18 @@ public sealed class LobbyShowcase : MonoBehaviour
             frameSize=Mathf.Max(frameSize,safe*fitTangent);
         }
         else if(!previewing||inspectionPart==0)
-            frameSize=Mathf.Max(frameSize,Mathf.Max(horizontal.MinimumDistance,vertical.MinimumDistance)*fitTangent);
+            frameSize=Mathf.Max(frameSize,minimumFrameSize);
         if(view.orthographic) view.orthographicSize=frameSize;
         float fitDistance=frameSize/fitTangent;
         float distance=view.orthographic?10f:fitDistance;
         float x=frameCenter.x,y=frameCenter.y;
-        if(!GameSettings.ReducedMotion&&!previewing&&launchCount<0) x+=lastDrift;
+        if(!GameSettings.ReducedMotion&&!previewing&&!cameraLeading&&launchCount<0) x+=lastDrift;
         if(!previewing||inspectionPart==0)
         {
             // Easing the center cannot clip a corner during a roster/layout transition.
             x=horizontal.ClampCenter(x,fitDistance);y=vertical.ClampCenter(y,fitDistance);
         }
+        appliedCenter=new Vector2(x,y);
         Vector3 position=rig.TransformPoint(Vector3.right*x+up*y-forward*distance);
          Quaternion rotation = rig.rotation*cameraAngle;
         if(count>1) handoffAt=-1f;
@@ -1087,6 +1095,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private void Inspect(int index)
     {
+        if(index<0||index>=slots.Length) return;
         if (room == null || !room.Active || MenuDialog.IsOpen || room.State.countdown >= 0 || stageReleased) return;
         int actor=slots[index].actor;
         if (actor < 0 && NetworkSession.RoomCode != null) { RoomInviteDialog.Open(NetworkSession.RoomCode); return; }
@@ -1106,6 +1115,35 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
+    private void RemapVisibleActors(LobbyRoom.Roster state,int first,int visible)
+    {
+        // Keep a surviving actor's existing model, pad, callsign and transform when
+        // earlier members leave. Reordering roster indices must not respawn the squad.
+        System.Array.Clear(remapUsed,0,remapUsed.Length);
+        System.Array.Clear(remappedSlots,0,remappedSlots.Length);
+        void Assign(int destination,int source)
+        {
+            remapUsed[source]=true;
+            remappedSlots[destination]=slots[source];
+            remappedPlates[destination]=nameplates[source];
+            remappedCallsigns[destination]=callsigns[source];
+        }
+        for(int i=0;i<visible&&first+i<state.members.Length;i++)
+        {
+            int actor=state.members[first+i].actor;
+            for(int j=0;j<slots.Length;j++)
+                if(!remapUsed[j]&&slots[j].actor==actor){Assign(i,j);break;}
+        }
+        for(int i=0;i<slots.Length;i++)
+        {
+            if(remappedSlots[i]!=null) continue;
+            for(int j=0;j<slots.Length;j++) if(!remapUsed[j]){Assign(i,j);break;}
+        }
+        System.Array.Copy(remappedSlots,slots,slots.Length);
+        System.Array.Copy(remappedPlates,nameplates,slots.Length);
+        System.Array.Copy(remappedCallsigns,callsigns,slots.Length);
+    }
+
     public void Refresh(LobbyRoom.Roster state, int first, int capacity)
     {
         if (!hasStage || state == null) return;
@@ -1115,6 +1153,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         int occupied = Mathf.Max(0, state.members.Length - first);
         int newCount = LobbyPresentationRules.HangarPads(LobbyShowcaseRules.SlotsOnPage(first, capacity), occupied, immersive);
         count = newCount; // Fit after all visible slots have been updated.
+        if(samePage) RemapVisibleActors(state,first,count);
         int localSlot = -1;
         if (immersive)
             for (int i=0;i<count && first+i<state.members.Length;i++)
