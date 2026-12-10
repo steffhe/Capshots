@@ -133,7 +133,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         header = UITheme.NewRect("Heading", shell);
         title = Label(header, "LOBBY", 34, UITheme.TextColor, UITheme.FontRole.Display);
         subtitle = Label(header, "CAPSHOTS  /  MULTIPLAYER", 17, UITheme.AccentText, UITheme.FontRole.Data);
-        population = Label(header, "CONNECTING", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleRight);
+        population = Label(header, "CONNECTING", 18, UITheme.TextColor, UITheme.FontRole.Data, TextAnchor.MiddleRight, fit: true);
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
         rosterPlate = Panel("Squad panel", rosterPanel);
@@ -893,7 +893,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
             }
 
         }
-        population.text = count + " / " + room.Capacity + " PLAYERS";
+        var setup = room.Setup;
+        int botCapacity = setup != null && setup.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
+        int expectedBots = setup == null ? 0 : BotLogic.DesiredBotCount(setup.bots, count, botCapacity);
+        population.text = count + "/" + room.Capacity + " PLAYERS  ·  " +
+            (setup == null ? "—" : expectedBots.ToString()) + " BOTS";
         socialPreview.text = rulesChangedUntil > 0f ? "MATCH RULES UPDATED / READY UP AGAIN" : room.LatestSocial();
         chatButton.GetComponentInChildren<Text>().text = chatExpanded ? "CLOSE COMMS" : room.UnreadChat > 0 ? "CHAT (" + room.UnreadChat + ")" : "SQUAD CHAT";
         RefreshInlineChat();
