@@ -2,6 +2,13 @@
 public static class LobbySetupRules
 {
     public static bool IsTeamMode(int mode) => mode == 1 || mode == 4 || mode == 5 || mode == 8;
+    // Actor identity and live match mode, never a retained lobby preference, determine hostility.
+    public static bool AreEnemies(int mode, int actorA, int actorB, int teamA, int teamB)
+    {
+        if (actorA == actorB || mode == 6) return false;
+        if (!IsTeamMode(mode)) return true;
+        return teamA < 0 || teamB < 0 || teamA != teamB;
+    }
     public static bool ValidPvP(int mode) => mode >= 0 && mode <= 8 && mode != 6;
     public static bool ValidTeam(int team) => team >= -1 && team <= 1;
     public static int BotLimit(bool coop, int capacity) => System.Math.Max(0, System.Math.Min(coop ? 3 : 7, capacity - 1));
