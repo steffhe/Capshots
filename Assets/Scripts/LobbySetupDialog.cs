@@ -93,7 +93,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
             else limit = UITheme.NewLabel(body, "", 20, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
             skill = Selector("BOT SKILL", out skillPicker, () => Pick(skillPicker, new[] { "EASY", "NORMAL", "HARD" },
                 draft.skill, i => draft.skill = i));
-            skillRow = (RectTransform)skill.transform.parent.parent.parent;
+            skillRow = (RectTransform)skillPicker.transform.parent.parent;
         }
         if (edit)
         {
@@ -195,7 +195,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
         thumbnail.enabled = thumbnail.sprite != null;
         if (mode != null) mode.text = LoadingScreen.ModeName(draft.mode);
         if (win != null) win.text = draft.timed ? "TIME" : draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE";
-        string rule = draft.timed ? draft.limit + " MIN" : draft.mode == (int)MatchMode.GunGame ? "WEAPON LADDER" : draft.limit + " " + ScoreUnit;
+        string rule = draft.timed ? draft.limit + " MIN" : draft.mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :
+            (draft.FixedTarget > 0 ? draft.FixedTarget : draft.limit) + " " + ScoreUnit;
         if (limit != null) limit.text = rule;
         bool fixedLimit = !draft.timed && draft.FixedTarget > 0;
         foreach (var card in modeCards) UITheme.SetSelected(card.Value, card.Key == draft.mode);
@@ -221,9 +222,10 @@ public sealed class LobbySetupDialog : MonoBehaviour
             updatingControls = false;
         }
         if (skillRow != null) skillRow.gameObject.SetActive(draft.bots > 0);
-        int free = Mathf.Max(0, room.Capacity - room.State.members.Length);
-        note.text = room.Capacity + " SLOTS  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / " +
-            BotLogic.DesiredBotCount(draft.bots, room.State.members.Length, room.Capacity) + " EXPECTED";
+        int capacity = draft.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
+        int free = Mathf.Max(0, capacity - room.State.members.Length);
+        note.text = capacity + " SLOTS  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / " +
+            BotLogic.DesiredBotCount(draft.bots, room.State.members.Length, capacity) + " EXPECTED";
         if (edit)
         {
             var check = draft.Copy();
