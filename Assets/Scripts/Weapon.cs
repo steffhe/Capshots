@@ -798,8 +798,8 @@ public class Weapon : NetworkBehaviour
         int pellets = Mathf.Max(1, gun.pellets);
         bool dealDamage = HasStateAuthority && Runner.IsForward;
         Manager shotManager = Manager.Instance;
-        bool traceCombat = dealDamage && !player.IsBot && shotManager != null && shotManager.TryTraceLobbyCombat();
-        string traceContact = "MISS";
+        bool traceCombat = dealDamage && !player.IsBot && shotManager != null && shotManager.TryTraceLobbyCombat(player.ActorId, false);
+        int contactCount = 0, worldCount = 0, friendlyCount = 0, unresolvedCount = 0;
         bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.IsCoop && !Manager.Instance.InRange;
         if (recordReplay)
             player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
@@ -808,7 +808,7 @@ public class Weapon : NetworkBehaviour
         // Scenery is hit with normal physics; players with their hitboxes, rewound to where they were
         // on the shooter's screen. Player bodies' own colliders are left out.
         int mask = (canBeShot.value & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer))) | (1 << Layers.Hitbox);
-        HitOptions options = HitOptions.IncludePhysX | HitOptions.IgnoreInputAuthority | HitOptions.SubtickAccuracy;
+        HitOptions options = HitOptions.IncludePhysX | HitOptions.SubtickAccuracy;
 
         pelletHits.Clear();
         // The shooter's own count for the results screen (once per shot, not on resimulation)
@@ -829,25 +829,30 @@ public class Weapon : NetworkBehaviour
             LagCompensatedHit hit;
             bool hitSomething = player.IsBot
                 ? BotRaycast(origin, bloom, mask, out hit)
-                : Runner.LagCompensation.Raycast(origin, bloom, 1000f, Object.InputAuthority, out hit, mask, options, QueryTriggerInteraction.Ignore);
+                : HumanRaycast(origin, bloom, mask, options, out hit);
             if (hitSomething)
             {
                 endPoint = hit.Point;
                 hitNormal = hit.Normal;
                 hitDistance = hit.Distance;
 
-                // Resolve the concrete PvP component first; other damage targets (infected) use
-                // the shared interface. Never treat an unresolved hitbox as a teammate.
+                // One lookup per contact. The lag-compensated root identifies the actual body.
                 var hitRoot = hit.Hitbox != null ? hit.Hitbox.Root : null;
-                Player survivor = hitRoot != null ? hitRoot.GetComponent<Player>() : null;
-                IDamageTarget target = survivor != null ? survivor : hitRoot != null ? hitRoot.GetComponent<IDamageTarget>() : null;
+                IDamageTarget target = hitRoot != null ? hitRoot.GetComponent<IDamageTarget>() : null;
+                Player survivor = target as Player;
                 if (target != null)
                 {
                     // No friendly fire: teammates are hit like scenery, minus the bullet hole
                     bool friendly = survivor != null && (survivor == player ||
                         (shotManager != null && !shotManager.AreEnemies(player.ActorId, survivor.ActorId)));
-                    if (traceCombat) traceContact = survivor == null ? "OTHER TARGET" :
-                        $"actor={survivor.ActorId} owner={survivor.Owner.RawEncoded} friendly={friendly} protected={survivor.IsProtected}";
+                    contactCount++;
+                    if (friendly)
+                    {
+                        friendlyCount++;
+                        if (dealDamage && !player.IsBot && shotManager != null &&
+                            shotManager.TryTraceLobbyCombat(player.ActorId, true))
+                            Debug.LogWarning($"FFA combat: rejected contact shooter={player.ActorId}/{player.Owner.RawEncoded} target={survivor.ActorId}/{survivor.Owner.RawEncoded} sameBody={survivor == player} mode={shotManager.mode}");
+                    }
                     if (!friendly && dealDamage)
                     {
                         bool headshot = IsHead(hit.Hitbox.transform, hit.Hitbox.Root.transform);
@@ -860,8 +865,8 @@ public class Weapon : NetworkBehaviour
                 else
                 {
                     hitWorld = true;
-                    if (traceCombat) traceContact = hitRoot != null ? "UNRESOLVED HITBOX " + hitRoot.name :
-                        "WORLD " + (hit.Collider != null ? hit.Collider.name : "unknown");
+                    worldCount++;
+                    if (hit.Hitbox != null) unresolvedCount++;
                     surface = ShotEffects.SurfaceAt(hit.Collider, endPoint);
                 }
             }
@@ -898,17 +903,22 @@ public class Weapon : NetworkBehaviour
             Vector3 offset = h.point - h.target.CombatTransform.position;
             // Read before the hit: a killed infected is despawned inside TakeDamage
             int targetMaxHealth = h.target.CombatMaxHealth;
-            Player balanceVictim = trackBalance || traceCombat ? h.target as Player : null;
-            int healthBefore = balanceVictim != null ? balanceVictim.Health : 0;
-            bool killed = h.target is Player victim
-                ? victim.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
-                    null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim)
-                : h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset);
-            if (traceCombat && balanceVictim != null)
-                traceContact += $" damage={h.damage} hp={healthBefore}->{balanceVictim.Health} killed={killed}";
-            if (trackBalance && balanceVictim != null && !wasProtected)
+            Player victim = h.target as Player;
+            int healthBefore = victim != null ? victim.Health : 0;
+            int applied = 0;
+            string rejection = null;
+            bool killed;
+            if (victim != null)
             {
-                int applied = Mathf.Max(0, healthBefore - balanceVictim.Health);
+                killed = victim.TakeDamageReported(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
+                    null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim, out applied, out rejection);
+                if (traceCombat || (!player.IsBot && applied == 0 && !wasProtected && shotManager != null &&
+                    shotManager.TryTraceLobbyCombat(player.ActorId, true)))
+                    Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} target={victim.ActorId}/{victim.Owner.RawEncoded} mode={shotManager.mode} hp={healthBefore}->{victim.Health} applied={applied} reason={rejection ?? "accepted"} killed={killed}");
+            }
+            else killed = h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset);
+            if (trackBalance && victim != null && !wasProtected)
+            {
                 if (applied > 0)
                 {
                     balanceDamage += applied;
@@ -922,10 +932,12 @@ public class Weapon : NetworkBehaviour
             if (player.IsBot) continue;
             if (wasProtected) RPC_ShieldHit();
             // How hard the hit landed (its share of the target's health), for the marker and sound
-            else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, targetMaxHealth), false);
+            else if (victim == null || applied > 0 || rejection == "range body drill")
+                RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(victim != null && applied > 0 ? applied : h.damage, targetMaxHealth), false);
         }
-        if (traceCombat)
-            Debug.Log($"FFA combat: shooter={player.ActorId} owner={player.Owner.RawEncoded} mode={shotManager.mode} targets={pelletHits.Count} {traceContact}");
+        if (traceCombat || (dealDamage && !player.IsBot && shotManager != null && (unresolvedCount > 0 || contactCount == 0) &&
+            shotManager.TryTraceLobbyCombat(player.ActorId, true)))
+            Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count}");
         pelletHits.Clear();
         if (trackBalance)
         {
@@ -956,7 +968,7 @@ public class Weapon : NetworkBehaviour
         int mask = 1 << Layers.Hitbox;
         // Bots live on the host and need no rewinding; their own hitboxes are skipped below
         if (player.IsBot) Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, PlayerRef.None, snatchHits, mask, HitOptions.None, true, QueryTriggerInteraction.Ignore);
-        else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.IgnoreInputAuthority, true, QueryTriggerInteraction.Ignore);
+        else Runner.LagCompensation.OverlapSphere(eye, SnatchRules.Reach + 1f, Object.InputAuthority, snatchHits, mask, HitOptions.None, true, QueryTriggerInteraction.Ignore);
 
         HitboxRoot own = hitboxRoot;
         if (manager.IsCoop)
@@ -1116,6 +1128,30 @@ public class Weapon : NetworkBehaviour
         float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(gun.scopeFov / GameSettings.Fov) : 1f;
         look.FireKick(gun.shake * zoom, gun.fovPunch * zoom);
         Rumble.Shot(gun);
+    }
+
+    // Rewind to the human shooter's view as before, but exclude the actual firing body rather
+    // than relying on the lag-compensation input-authority filter. A stale ownership association
+    // after a scene transition must not make another body invisible to this ray.
+    // Usually the closest result is not our own hitbox; only then is the full query needed.
+    private bool HumanRaycast(Vector3 origin, Vector3 direction, int mask, HitOptions options, out LagCompensatedHit nearest)
+    {
+        if (!Runner.LagCompensation.Raycast(origin, direction, 1000f, Object.InputAuthority,
+            out nearest, mask, options, QueryTriggerInteraction.Ignore)) return false;
+        if (nearest.Hitbox == null || nearest.Hitbox.Root != hitboxRoot) return true;
+        botHits.Clear();
+        Runner.LagCompensation.RaycastAll(origin, direction, 1000f, Object.InputAuthority, botHits, mask, true,
+            options, QueryTriggerInteraction.Ignore);
+        bool found = false;
+        foreach (LagCompensatedHit hit in botHits)
+        {
+            if (hit.Hitbox != null && hit.Hitbox.Root == hitboxRoot) continue;
+            if (found && hit.Distance >= nearest.Distance) continue;
+            nearest = hit;
+            found = true;
+        }
+        botHits.Clear();
+        return found;
     }
 
     // A bot's shot, on the host. Bots have no input authority, so the usual "skip the shooter's own
