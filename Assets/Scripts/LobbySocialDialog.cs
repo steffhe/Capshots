@@ -10,45 +10,49 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private MenuDialog dialog;
     private InputField input;
     private Text feedback;
-    private const int PageSize = 6;
-    private readonly Text[] lines = new Text[PageSize];
+    private int PageSize => lines.Length;
+    private Text[] lines = new Text[6];
     private readonly System.Collections.Generic.List<LobbyRoom.SocialLine> visible = new System.Collections.Generic.List<LobbyRoom.SocialLine>(LobbySocialRules.LocalChatLimit);
     private bool activity;
     private int page;
     private Text historyPosition;
     private Button messagesTab, activityTab, older, newer;
     private int lastRevision = -1;
-    private bool chat;
+    private bool chat, composing;
+    private RectTransform chatTabs, chatHistory, chatQuick, chatLog;
     private int selectedActor = -1, selectedConnection = -1;
     private Text playerLabel, muteLabel;
     private Button mute, remove, previous, next;
 
-    public static void OpenChat(LobbyRoom room)
+    public static void OpenChat(LobbyRoom room, bool compactOverride = false)
     {
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
-        var modal = MenuDialog.Open("Squad comms", "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, 720);
+        bool compact = compactOverride || Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
+        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
+        if (compact) panel.lines = new Text[3];
         panel.BuildChat();
     }
 
     private void BuildChat()
     {
-        var tabs = UITheme.NewRect("Comms tabs", dialog.Content);
+        var tabs = chatTabs = UITheme.NewRect("Comms tabs", dialog.Content);
         UITheme.Columns(tabs.gameObject, UITheme.Space2); UITheme.Size(tabs, 44);
         messagesTab = UITheme.NewButton(tabs, "CHAT", UITheme.ButtonStyle.Primary, () => SelectHistory(false), 20, 44);
         activityTab = UITheme.NewButton(tabs, "SQUAD ACTIVITY", UITheme.ButtonStyle.Secondary, () => SelectHistory(true), 20, 44);
         var log = UITheme.NewImage("Recent messages", dialog.Content, UITheme.Field, UITheme.ControlRadius);
-        UITheme.Size(log, 326);
+        chatLog = log.rectTransform;
+        UITheme.Size(log, lines.Length * 52 + 14);
         UITheme.Stack(log.gameObject, 2, new RectOffset(12, 12, 6, 6));
         for (int i = 0; i < lines.Length; i++)
         {
-            lines[i] = UITheme.NewLabel(log.transform, "", 17, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
+            lines[i] = UITheme.NewLabel(log.transform, "", 20, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
             lines[i].supportRichText = false;
             lines[i].horizontalOverflow = HorizontalWrapMode.Wrap;
             lines[i].verticalOverflow = VerticalWrapMode.Truncate;
         }
-        var nav = UITheme.NewRect("History pages", dialog.Content);
+        var nav = chatHistory = UITheme.NewRect("History pages", dialog.Content);
         UITheme.Columns(nav.gameObject, UITheme.Space2); UITheme.Size(nav, 40);
         older = UITheme.NewButton(nav, "OLDER", UITheme.ButtonStyle.Secondary, () => { page++; RefreshChat(); }, 18, 40);
         historyPosition = UITheme.NewLabel(nav, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
@@ -79,7 +83,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var size = send.gameObject.GetComponent<LayoutElement>() ?? send.gameObject.AddComponent<LayoutElement>();
         size.preferredWidth = 116; size.flexibleWidth = 0;
         feedback = UITheme.NewLabel(dialog.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
-        var quick = UITheme.NewRect("Quick messages", dialog.Content);
+        var quick = chatQuick = UITheme.NewRect("Quick messages", dialog.Content);
         UITheme.Columns(quick.gameObject, UITheme.Space2);
         UITheme.Size(quick, 44);
         foreach (string message in new[] { "Hello!", "Ready!", "One more?", "Good game!" })
@@ -256,6 +260,19 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0)
         { if (dialog != null) dialog.Close(); return; }
+        if (chat && input != null && dialog != null)
+        {
+            float occlusion = input.isFocused ? Browser.KeyboardOcclusion : 0f;
+            dialog.SetKeyboardOcclusion(occlusion);
+            bool compactCompose = input.isFocused && (occlusion > .12f || TouchScreenKeyboard.visible);
+            if (compactCompose != composing)
+            {
+                composing = compactCompose;
+                foreach (RectTransform part in new[] { chatTabs, chatHistory, chatQuick, chatLog })
+                    if (part != null) part.gameObject.SetActive(!composing);
+                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(dialog.Panel);
+            }
+        }
         if (room.State.revision == lastRevision) return;
         if (chat) RefreshChat();
         else if (FindSelected() == null) Step(1);

@@ -68,7 +68,8 @@ public class LoadingScreen : MonoBehaviour
     private RectTransform sweep;
     private string statusText = "";
     // Showing a failure (Fail) until it's dismissed, and when it goes on its own
-    private bool failed;
+    private bool failed, networkHeld, restartRequired;
+    private Button restartButton;
     private float failShownAt;
     private Text failHint;
     private const float FailTime = 8f;
@@ -86,9 +87,14 @@ public class LoadingScreen : MonoBehaviour
     public static void Show(string status, string map = null, string mode = null)
     {
         LoadingScreen screen = Instance;
+        if (screen.restartRequired) return;
         screen.SetMatchText(map, mode);
         screen.statusText = status ?? "";
         screen.SetFailed(false);
+        screen.networkHeld = false;
+        screen.restartRequired = false;
+        screen.group.interactable = false;
+        if (screen.restartButton != null) screen.restartButton.gameObject.SetActive(false);
         screen.RefreshTip();
         screen.shownAt = Time.unscaledTime;
         screen.FadeTo(1f, FadeInTime);
@@ -102,9 +108,37 @@ public class LoadingScreen : MonoBehaviour
         _ = GameSfx.LoadingLoop;
     }
 
+    public static void HoldForNetwork(string status, bool restart = false)
+    {
+        LoadingScreen screen = Instance;
+        if (screen.restartRequired && !restart) return;
+        if (!Visible) Show(status);
+        screen.networkHeld = true;
+        screen.restartRequired = restart;
+        screen.group.interactable = restart;
+        screen.statusText = status;
+        screen.SetFailed(false);
+        if (screen.restartButton != null)
+        {
+            screen.restartButton.gameObject.SetActive(restart);
+            if (restart)
+            {
+                MenuNavigation.PushModal(screen.transform);
+                MenuNavigation.Focus(screen.restartButton);
+            }
+        }
+        if (restart)
+        {
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            if (screen.status != null) screen.status.color = UITheme.DangerText;
+            if (screen.spinner != null) screen.spinner.gameObject.SetActive(false);
+            if (screen.sweep != null) screen.sweep.gameObject.SetActive(false);
+        }
+    }
+
     public static void SetStatus(string status)
     {
-        if (instance != null) instance.statusText = status ?? "";
+        if (instance != null && !instance.restartRequired) instance.statusText = status ?? "";
     }
 
     // Fills in the map and mode from the session's properties (set by whoever created the match)
@@ -127,7 +161,10 @@ public class LoadingScreen : MonoBehaviour
 
     public static void Hide(float delay = 0f)
     {
-        if (instance == null || !instance.gameObject.activeSelf) return;
+        if (instance == null || !instance.gameObject.activeSelf || instance.restartRequired) return;
+        instance.networkHeld = false;
+        instance.restartRequired = false;
+        if (instance.restartButton != null) instance.restartButton.gameObject.SetActive(false);
         instance.FadeTo(0f, FadeOutTime, delay);
     }
 
@@ -135,7 +172,10 @@ public class LoadingScreen : MonoBehaviour
     // click, tap or controller button, or FailTime seconds. Then fades out to the menu.
     public static void Fail(string message)
     {
-        if (instance == null) return;
+        if (instance == null || instance.restartRequired) return;
+        instance.networkHeld = false;
+        instance.restartRequired = false;
+        if (instance.restartButton != null) instance.restartButton.gameObject.SetActive(false);
         instance.statusText = message;
         instance.failShownAt = Time.unscaledTime;
         instance.SetFailed(true);
@@ -266,6 +306,8 @@ public class LoadingScreen : MonoBehaviour
             return;
         }
 
+        if (restartRequired) { status.text = statusText; return; }
+
         // Rebuilt only when the dots or the status change (no new strings every frame)
         int dots = (int)(time * 3f) % 4;
         if (dots != shownDots || !ReferenceEquals(statusText, shownStatus))
@@ -275,7 +317,7 @@ public class LoadingScreen : MonoBehaviour
             status.text = statusText.Length > 0 ? statusText + Dots[dots] : "";
         }
 
-        if (group.blocksRaycasts && fade == null && time - shownAt > Timeout) Hide();
+        if (!networkHeld && group.blocksRaycasts && fade == null && time - shownAt > Timeout) Hide();
     }
 
     private void UpdateMusic()
@@ -424,6 +466,13 @@ public class LoadingScreen : MonoBehaviour
         BottomLine(screen.failHint.rectTransform, Margin, 32f, 24f);
         screen.failHint.text = "PRESS ANY KEY TO CONTINUE";
         screen.failHint.gameObject.SetActive(false);
+        screen.restartButton = UITheme.NewButton(ui, Browser.IsBrowser ? "RELOAD GAME" : "QUIT / REOPEN GAME", UITheme.ButtonStyle.Primary, Browser.RestartAfterNetworkFailure, 24, 64);
+        RectTransform restartRect = (RectTransform)screen.restartButton.transform;
+        restartRect.anchorMin = restartRect.anchorMax = new Vector2(.5f, .5f);
+        restartRect.pivot = new Vector2(.5f, .5f);
+        restartRect.anchoredPosition = Vector2.zero;
+        restartRect.sizeDelta = new Vector2(380, 64);
+        screen.restartButton.gameObject.SetActive(false);
 
         Image track = UITheme.NewImage("Progress", ui, UITheme.Track, 3f);
         track.rectTransform.anchorMin = Vector2.zero;

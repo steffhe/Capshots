@@ -32,6 +32,9 @@ public class MenuDialog : MonoBehaviour
     private MenuDialog below;
     private bool closed;
     private bool dockLeft;
+    private float keyboardOcclusion;
+
+    internal void SetKeyboardOcclusion(float fraction) => keyboardOcclusion = Mathf.Clamp(fraction, 0f, .8f);
     private Image dimmer;
 
     // Keep the modal input/navigation scope, but expose the live world on the right.
@@ -136,8 +139,10 @@ public class MenuDialog : MonoBehaviour
     private void LateUpdate()
     {
         if (Panel == null || !(Panel.parent is RectTransform safe)) return;
+        float inset = keyboardOcclusion * safe.rect.height;
         float fit = Mathf.Max(0.01f, MenuRules.FitScale(Panel.rect.width, Panel.rect.height,
-            Mathf.Max(1f, safe.rect.width - 24f), Mathf.Max(1f, safe.rect.height - 24f)));
+            Mathf.Max(1f, safe.rect.width - 24f), Mathf.Max(1f, safe.rect.height - inset - 24f)));
+        if (!dockLeft) Panel.anchoredPosition = new Vector2(0f, inset * .5f);
         if(dockLeft) fit=Mathf.Min(fit, Mathf.Max(.01f,(safe.rect.width*.42f-24f)/Mathf.Max(1f,Panel.rect.width)));
         Panel.localScale = new Vector3(fit, fit, 1f);
     }

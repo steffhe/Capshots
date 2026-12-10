@@ -1,6 +1,27 @@
 using NUnit.Framework;
 public class LobbyPresentationRulesTests
 {
+    [TestCase(1f, 1f, 48f)]
+    [TestCase(.8f, 1f, 55f)]
+    [TestCase(1f, .8f, 55f)]
+    [TestCase(.5f, .8f, 60f)]
+    public void TouchHeightUsesCanvasAndPanelScale(float canvas, float fit, float expected)
+        => Assert.AreEqual(expected, LobbyPresentationRules.TouchHeight(canvas, fit), .001f);
+
+    [TestCase(680f, true)]
+    [TestCase(700f, true)]
+    [TestCase(720f, true)]
+    [TestCase(800f, false)]
+    public void HostFooterKeepsUtilityRowsAndDeploySeparated(float height, bool compact)
+    {
+        float footer = LobbyPresentationRules.FooterHeight(height, compact);
+        float statusY = LobbyPresentationRules.HostStatusY(footer);
+        const float maxTouchHeight = 60f;
+        Assert.GreaterOrEqual(statusY, 18f + 2 * maxTouchHeight);
+        Assert.LessOrEqual(statusY + maxTouchHeight, footer - 86f);
+        Assert.LessOrEqual(footer - 76f + 64f, footer);
+    }
+
     [TestCase(4, 0, 1)]
     [TestCase(4, 1, 2)]
     [TestCase(4, 2, 3)]
