@@ -352,7 +352,10 @@ public partial class Player
         List<Hitbox> found = new List<Hitbox>();
         foreach (GameObject part in parts)
         {
-            if (part != null) found.AddRange(part.GetComponentsInChildren<Hitbox>(true));
+            if (part == null) continue;
+            // A head can be nested below the body; don't register/activate it twice.
+            foreach (Hitbox hitbox in part.GetComponentsInChildren<Hitbox>(true))
+                if (hitbox != null && !found.Contains(hitbox)) found.Add(hitbox);
         }
         return found.ToArray();
     }
