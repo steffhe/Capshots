@@ -1491,11 +1491,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(slot.borrowed) ReturnBorrowedAvatar(slot);
         // At most four constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
-        if (slot.avatar != null && slot.avatar.gameObject.activeSelf)
+        if (slot.avatar != null)
         {
             if (slot.flash != null) slot.flash.enabled = false;
             slot.satellites?.ResetDisplayShot();
-            slot.avatar.gameObject.SetActive(false);
+            if(slot.avatar.gameObject.activeSelf) slot.avatar.gameObject.SetActive(false);
         }
         SetPendingArrival(slot,false,false);
         slot.actor = -1;
@@ -1571,6 +1571,10 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach(Renderer renderer in fitRenderers)
             {
                 if(renderer==null||!renderer.enabled||renderer.forceRenderingOff||!(renderer is MeshRenderer||renderer is SkinnedMeshRenderer)) continue;
+                string name=renderer.name;
+                if(name.IndexOf("flash",System.StringComparison.OrdinalIgnoreCase)>=0 ||
+                    name.IndexOf("spark",System.StringComparison.OrdinalIgnoreCase)>=0 ||
+                    name.IndexOf("flame",System.StringComparison.OrdinalIgnoreCase)>=0) continue;
                 if(!renderer.bounds.IntersectRay(ray)) continue;
                 // Test local bounds of the actually displayed parts rather than the much
                 // larger animated envelope. Select the frontmost hit, even if it is local.
