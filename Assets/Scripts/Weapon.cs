@@ -807,7 +807,7 @@ public class Weapon : NetworkBehaviour
         long fallbackTicks = 0;
         bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.IsCoop && !Manager.Instance.InRange;
         if (recordReplay)
-            player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
+            player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? player.UntuckedGunPoint(lineRend.transform.position) : origin,
                 input.Pitch, input.Yaw, isAiming);
 
         // Scenery is hit with normal physics; players with their hitboxes, rewound to where they were

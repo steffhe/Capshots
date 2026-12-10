@@ -144,36 +144,51 @@ public partial class Player
         }
     }
 
-    // How far another drone's gun can be pulled back from a wall, and how much it tips up when fully back
+    // How far a third-person gun can be pulled back from a wall, and how much it tips up when fully back
     private const float GunTuckMax = 0.6f, GunTuckTilt = 25f, GunTuckRadius = 0.05f;
     private float gunTuck;
+    private Quaternion gunAim = Quaternion.identity;
 
-    // Other players' guns tilt up and down with where they look, and pull back (tipping up) when the
-    // barrel would poke through a wall: a sphere cast from the drone's middle to where the muzzle
-    // would be. Local only, so it needs no network traffic and doesn't touch hit detection.
+    // Other players' guns tilt up and down with where they look, and pull back from walls (PoseGunAgainstWalls)
     private void RefreshMultiplayerState()
     {
         // Already smooth (interpolated like the body), so no extra easing that would trail behind it
         float pitch = RenderedPitch();
-        Quaternion aim = Quaternion.AngleAxis(-pitch, Vector3.right);
+        gunAim = Quaternion.AngleAxis(-pitch, Vector3.right);
+        PoseGunAgainstWalls(weaponParent, weaponParentorigin, pitch,
+            !Dead && weapon != null && weapon.lineRend != null ? weapon.lineRend.transform : null, ref gunTuck, Time.deltaTime);
+    }
 
+    // Aims a third-person gun mount (another player's, or a drone's in a kill replay) and pulls it back,
+    // tipping up, when the barrel would poke through a wall: a sphere cast from the drone's middle to
+    // where the muzzle would be. Local only, so it needs no network traffic and doesn't touch hit detection.
+    internal static void PoseGunAgainstWalls(Transform gunMount, Vector3 rest, float pitch, Transform muzzle, ref float tuck, float dt)
+    {
+        Quaternion aim = Quaternion.AngleAxis(-pitch, Vector3.right);
         float want = 0f;
-        Transform mount = weaponParent.parent;
-        if (mount != null && weapon != null && weapon.lineRend != null && !Dead)
+        Transform body = gunMount.parent;
+        if (body != null && muzzle != null)
         {
-            Vector3 muzzle = weaponParent.InverseTransformPoint(weapon.lineRend.transform.position);
-            Vector3 from = mount.TransformPoint(new Vector3(0f, weaponParentorigin.y, 0f));
-            Vector3 to = mount.TransformPoint(weaponParentorigin + aim * muzzle);
+            Vector3 from = body.TransformPoint(new Vector3(0f, rest.y, 0f));
+            Vector3 to = body.TransformPoint(rest + aim * gunMount.InverseTransformPoint(muzzle.position));
             Vector3 path = to - from;
             float reach = path.magnitude;
             if (reach > 0.01f && Physics.SphereCast(from, GunTuckRadius, path / reach, out RaycastHit hit, reach,
                 WorldMask, QueryTriggerInteraction.Ignore))
                 want = Mathf.Min(reach - hit.distance, GunTuckMax);
         }
-        gunTuck = Mathf.Lerp(gunTuck, want, LookRules.Ease(want > gunTuck ? 20f : 8f, Time.deltaTime));
+        tuck = Mathf.Lerp(tuck, want, LookRules.Ease(want > tuck ? 20f : 8f, dt));
 
-        weaponParent.localRotation = Quaternion.AngleAxis(-pitch - GunTuckTilt * gunTuck / GunTuckMax, Vector3.right);
-        weaponParent.localPosition = weaponParentorigin - aim * Vector3.forward * gunTuck;
+        gunMount.localRotation = Quaternion.AngleAxis(-pitch - GunTuckTilt * tuck / GunTuckMax, Vector3.right);
+        gunMount.localPosition = rest - aim * Vector3.forward * tuck;
+    }
+
+    // Where a point on this player's gun would be without the wall pull-back, so the kill replay
+    // (which draws the gun without it) starts the beam at its drawn muzzle
+    internal Vector3 UntuckedGunPoint(Vector3 point)
+    {
+        if (IsLocal || gunTuck <= 0f || weaponParent.parent == null) return point;
+        return weaponParent.parent.TransformPoint(weaponParentorigin + gunAim * weaponParent.InverseTransformPoint(point));
     }
 
     // Reads Crouched and Pitch from the two snapshots the body is being drawn between (Fusion moves the

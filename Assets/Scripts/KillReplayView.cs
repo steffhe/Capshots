@@ -65,6 +65,8 @@ internal sealed class KillReplayView : MonoBehaviour
         public Gun Form;
         public GunMorph Morph;
         public float RecoveryTime, SwayRecovery;
+        // How far the gun is pulled back from a wall (Player.PoseGunAgainstWalls)
+        public float Tuck;
         public Vector3 Muzzle => BeamTemplate != null ? BeamTemplate.transform.position : Mount.position;
         public readonly GunFlash Flash = new GunFlash();
         public int Layer;
@@ -527,7 +529,9 @@ internal sealed class KillReplayView : MonoBehaviour
                 extra.Gun.Mount.localPosition = victimMountPosition + Vector3.down *
                     Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, extra.Slide);
             }
-            extra.Gun.Mount.localRotation = Quaternion.Euler(-Mathf.LerpAngle(clip.ExtraPitch(e, first), clip.ExtraPitch(e, first + 1), blend), 0f, 0f);
+            Player.PoseGunAgainstWalls(extra.Gun.Mount, playerTemplate != null ? extra.Gun.Mount.localPosition : victimMountPosition,
+                Mathf.LerpAngle(clip.ExtraPitch(e, first), clip.ExtraPitch(e, first + 1), blend),
+                extra.Gun.BeamTemplate != null ? extra.Gun.BeamTemplate.transform : null, ref extra.Gun.Tuck, extra.Gun.Clock.Delta);
             int anim = clip.ExtraAnimation(e, sample), action = clip.ExtraActions(e, sample);
             extra.Gun.Clock.Energy = (anim & 127) / 127f;
             extra.Gun.Clock.Reload = KillReplayClip.Phase(anim, 7);
@@ -1680,7 +1684,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, slideProgress));
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
-        defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
+        Player.PoseGunAgainstWalls(defender.Mount, playerTemplate != null ? defender.Mount.localPosition : victimMountPosition, victimPitch,
+            defender.BeamTemplate != null ? defender.BeamTemplate.transform : null, ref defender.Tuck, attacker.Clock.Delta);
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
         PositionReturnFire();
