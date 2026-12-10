@@ -797,6 +797,9 @@ public class Weapon : NetworkBehaviour
         float spread = CurrentBloom();
         int pellets = Mathf.Max(1, gun.pellets);
         bool dealDamage = HasStateAuthority && Runner.IsForward;
+        Manager shotManager = Manager.Instance;
+        bool traceCombat = dealDamage && !player.IsBot && shotManager != null && shotManager.TryTraceLobbyCombat();
+        string traceContact = "MISS";
         bool recordReplay = dealDamage && Manager.Instance != null && !Manager.Instance.IsCoop && !Manager.Instance.InRange;
         if (recordReplay)
             player.ReplayHistory.RecordTrigger(Runner.Tick.Raw, origin, lineRend != null ? lineRend.transform.position : origin,
@@ -833,12 +836,18 @@ public class Weapon : NetworkBehaviour
                 hitNormal = hit.Normal;
                 hitDistance = hit.Distance;
 
-                IDamageTarget target = hit.Hitbox != null ? hit.Hitbox.Root.GetComponent<IDamageTarget>() : null;
+                // Resolve the concrete PvP component first; other damage targets (infected) use
+                // the shared interface. Never treat an unresolved hitbox as a teammate.
+                var hitRoot = hit.Hitbox != null ? hit.Hitbox.Root : null;
+                Player survivor = hitRoot != null ? hitRoot.GetComponent<Player>() : null;
+                IDamageTarget target = survivor != null ? survivor : hitRoot != null ? hitRoot.GetComponent<IDamageTarget>() : null;
                 if (target != null)
                 {
                     // No friendly fire: teammates are hit like scenery, minus the bullet hole
-                    Player survivor = target as Player;
-                    bool friendly = survivor != null && Manager.Instance != null && !Manager.Instance.AreEnemies(player.ActorId, survivor.ActorId);
+                    bool friendly = survivor != null && (survivor == player ||
+                        (shotManager != null && !shotManager.AreEnemies(player.ActorId, survivor.ActorId)));
+                    if (traceCombat) traceContact = survivor == null ? "OTHER TARGET" :
+                        $"actor={survivor.ActorId} owner={survivor.Owner.RawEncoded} friendly={friendly} protected={survivor.IsProtected}";
                     if (!friendly && dealDamage)
                     {
                         bool headshot = IsHead(hit.Hitbox.transform, hit.Hitbox.Root.transform);
@@ -851,6 +860,8 @@ public class Weapon : NetworkBehaviour
                 else
                 {
                     hitWorld = true;
+                    if (traceCombat) traceContact = hitRoot != null ? "UNRESOLVED HITBOX " + hitRoot.name :
+                        "WORLD " + (hit.Collider != null ? hit.Collider.name : "unknown");
                     surface = ShotEffects.SurfaceAt(hit.Collider, endPoint);
                 }
             }
@@ -887,13 +898,15 @@ public class Weapon : NetworkBehaviour
             Vector3 offset = h.point - h.target.CombatTransform.position;
             // Read before the hit: a killed infected is despawned inside TakeDamage
             int targetMaxHealth = h.target.CombatMaxHealth;
-            Player balanceVictim = trackBalance ? h.target as Player : null;
+            Player balanceVictim = trackBalance || traceCombat ? h.target as Player : null;
             int healthBefore = balanceVictim != null ? balanceVictim.Health : 0;
             bool killed = h.target is Player victim
                 ? victim.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset,
                     null, new Vector3(input.Pitch, input.Yaw, 0f), origin, h.replayVictim)
                 : h.target.TakeDamage(h.damage, player.Owner, gun.gunName, capshot, h.direction, offset);
-            if (balanceVictim != null && !wasProtected)
+            if (traceCombat && balanceVictim != null)
+                traceContact += $" damage={h.damage} hp={healthBefore}->{balanceVictim.Health} killed={killed}";
+            if (trackBalance && balanceVictim != null && !wasProtected)
             {
                 int applied = Mathf.Max(0, healthBefore - balanceVictim.Health);
                 if (applied > 0)
@@ -911,6 +924,8 @@ public class Weapon : NetworkBehaviour
             // How hard the hit landed (its share of the target's health), for the marker and sound
             else RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(h.damage, targetMaxHealth), false);
         }
+        if (traceCombat)
+            Debug.Log($"FFA combat: shooter={player.ActorId} owner={player.Owner.RawEncoded} mode={shotManager.mode} targets={pelletHits.Count} {traceContact}");
         pelletHits.Clear();
         if (trackBalance)
         {
