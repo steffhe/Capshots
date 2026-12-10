@@ -552,7 +552,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (!value && chatFeedback != null) chatFeedback.text = "";
         inlineChat.gameObject.SetActive(value);
         // While the corner is shown its lines are being read, so nothing counts as unread.
-        if (room != null) room.SetChatReading(value);
+        if (room != null && (value || !LobbySocialDialog.ChatOpen)) room.SetChatReading(value);
         if (chatButton != null) chatButton.GetComponentInChildren<Text>().text = ChatButtonLabel();
         if (value)
         {

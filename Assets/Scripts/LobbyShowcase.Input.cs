@@ -192,7 +192,9 @@ public sealed partial class LobbyShowcase
         {
             if (GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
             if (GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
-            if (GameInput.Pressed(GameInput.Emote)) RequestLocalPose(LobbyShowcaseRules.Cheer);
+            // The controller's cheer is the right stick press, which also aims: a press while the stick
+            // is pushed over is a slip while aiming, not a cheer
+            if (GameInput.Pressed(GameInput.Emote) && !RightStickAiming()) RequestLocalPose(LobbyShowcaseRules.Cheer);
             var mouse = Mouse.current;
             if (MenuNavigation.UsingGamepad)
             {
@@ -208,6 +210,12 @@ public sealed partial class LobbyShowcase
                     RequestLocalPose(LobbyShowcaseRules.Fire);
             }
         }
+    }
+
+    private static bool RightStickAiming()
+    {
+        Gamepad pad = Gamepad.current;
+        return pad != null && MenuNavigation.UsingGamepad && pad.rightStickButton.isPressed && pad.rightStick.ReadValue().sqrMagnitude > .35f * .35f;
     }
 
     internal void SetTouchFire(int pointer, Vector2 screenPoint, bool held)

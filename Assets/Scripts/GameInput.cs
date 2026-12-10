@@ -108,7 +108,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
         Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("EMOTE (LOBBY)", Emote));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("CHEER (LOBBY)", Emote));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {
