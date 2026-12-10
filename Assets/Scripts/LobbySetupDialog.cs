@@ -275,10 +275,21 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (body == null || dialog == null) return;
         if (settingsRoot.parent is RectTransform safeArea)
         {
-            float aspect=Screen.width/Mathf.Max(1f,Screen.height);
+            float aspect=safeArea.rect.width/Mathf.Max(1f,safeArea.rect.height);
             float desiredWidth=aspect<1.18f?660f:960f;
             if (Mathf.Abs(settingsRoot.sizeDelta.x-desiredWidth)>.5f)
                 settingsRoot.sizeDelta=new Vector2(desiredWidth,settingsRoot.sizeDelta.y);
+            float desiredControl=desiredWidth>=900f?460f:280f;
+            if (Mathf.Abs(controlWidth-desiredControl)>.5f)
+            {
+                controlWidth=desiredControl;
+                foreach (RectTransform slot in controlSlots)
+                {
+                    slot.offsetMin=new Vector2(-controlWidth-UITheme.Space4,slot.offsetMin.y);
+                    var label=slot.parent.Find("Name") as RectTransform;
+                    if (label!=null) label.offsetMax=new Vector2(-controlWidth-UITheme.Space5,label.offsetMax.y);
+                }
+            }
         }
         // Grid uses the actual scroll width; the fixed-height viewport keeps actions visible.
         foreach (GridLayoutGroup grid in modeGrids)
