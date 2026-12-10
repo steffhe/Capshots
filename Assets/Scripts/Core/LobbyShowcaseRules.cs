@@ -30,6 +30,12 @@ public static class LobbyShowcaseRules
     public static float JumpHeight(float age) => age<0f?0f:System.Math.Max(0f,JumpSpeed*age-.5f*JumpGravity*age*age);
     public static float JumpApex => JumpSpeed*JumpSpeed/(2f*JumpGravity);
     public static float JumpTravel(float available) => System.Math.Max(0f,System.Math.Min(1f,available/JumpApex));
+    // Counters allow a snapshot to carry all kinds of action even if multiple
+    // requests were accepted between publication ticks. Skip old history on bind.
+    public static int PoseChanges(int oldJump,int oldFire,int oldCheer,int jump,int fire,int cheer)
+        => (jump>oldJump?1:0)|(fire>oldFire?2:0)|(cheer>oldCheer?4:0);
+
+    public static int PageForActor(int index) => System.Math.Max(0,index)/PageSize;
     public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
 
     public static bool NextCrouch(bool crouched, int action) =>
