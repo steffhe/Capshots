@@ -59,7 +59,7 @@ Keyboard and mouse bindings can be changed in **Settings** (main menu or pause m
 | Pause | `Esc` | Menu / Start |
 | Ready up (in a lobby) | `F` | D-pad up |
 | Ping (Outbreak) | `Q` / middle mouse | D-pad left |
-| Cheer (in a lobby) | `B` | D-pad down |
+| Cheer (in a lobby) | `B` | Right stick press |
 
 **Touch (phones and tablets, held sideways):** drag on the lower left to move (push far forward to sprint), drag anywhere else to look. On-screen buttons: FIRE, AIM (toggle), JUMP, CROUCH (slides while sprinting), RELOAD, NADE, SWAP, SCORE and pause, plus PING in Outbreak. A connected keyboard and mouse also work.
 

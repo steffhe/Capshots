@@ -88,7 +88,9 @@ public static class GameInput
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
         // In the lobby hangar: the local drone cheers (LobbyShowcase). Local only, not match input.
-        Emote = Button("Emote", "<Keyboard>/b", "<Gamepad>/dpad/down");
+        // On a controller it shares the right stick press with Snatch (unused in the lobby), as the
+        // d-pad also moves between the lobby's buttons.
+        Emote = Button("Emote", "<Keyboard>/b", "<Gamepad>/rightStickPress");
 
         Rebindable.Add(new KeyValuePair<string, InputAction>("FIRE", Fire));
         Rebindable.Add(new KeyValuePair<string, InputAction>("AIM", Aim));
