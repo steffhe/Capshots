@@ -177,8 +177,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
             entry.callback.AddListener(e=>callback((PointerEventData)e));
             fireTrigger.triggers.Add(entry);
         }
-        FireEvent(EventTriggerType.PointerDown,e=>{if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,true);});
-        FireEvent(EventTriggerType.PointerUp,e=>stage.SetTouchFire(e.pointerId,false));
+        FireEvent(EventTriggerType.PointerDown,e=>{if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,e.position,true);});
+        FireEvent(EventTriggerType.PointerUp,e=>stage.SetTouchFire(e.pointerId,e.position,false));
         // Pointer cancellation is also checked against live touches by the stage.
         cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), 18, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
