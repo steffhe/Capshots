@@ -25,6 +25,20 @@ public class LobbyShowcaseRulesTests
     }
 
     [Test]
+    public void BallisticJumpUsesAwardTimingAndReturnsToGround()
+    {
+        float apexTime=LobbyShowcaseRules.JumpSpeed/LobbyShowcaseRules.JumpGravity;
+        Assert.AreEqual(0f,LobbyShowcaseRules.JumpHeight(-1f));
+        Assert.AreEqual(0f,LobbyShowcaseRules.JumpHeight(0f));
+        Assert.AreEqual(LobbyShowcaseRules.JumpApex,LobbyShowcaseRules.JumpHeight(apexTime),.0001f);
+        Assert.AreEqual(LobbyShowcaseRules.JumpHeight(apexTime*.5f),LobbyShowcaseRules.JumpHeight(apexTime*1.5f),.0001f);
+        Assert.AreEqual(0f,LobbyShowcaseRules.JumpHeight(apexTime*2f+.001f),.0001f);
+        Assert.AreEqual(.5f,LobbyShowcaseRules.JumpTravel(LobbyShowcaseRules.JumpApex*.5f),.0001f);
+        Assert.AreEqual(0f,LobbyShowcaseRules.JumpTravel(-1f));
+        Assert.AreEqual(1f,LobbyShowcaseRules.JumpTravel(100f));
+    }
+
+    [Test]
     public void CosmeticActionsDoNotAcceptUnknownValues()
     {
         Assert.IsFalse(LobbyShowcaseRules.ValidAction(0));
