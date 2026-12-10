@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -9,7 +10,9 @@ using UnityEngine.UI;
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
-//  - QUICK PLAY first, the only primary (cyan) card. Under it Create Match and Join Match with
+//  - QUICK PLAY first, the only primary (cyan) card; for a new player (MenuRules.FirstSession) the
+//    primary card is the Range Tutorial, then Play vs Bots, with Quick Play as an ordinary card, and
+//    once they're past that a one-time dialog offers Quick Play. Under it Create Match and Join Match with
 //    short descriptions, then the offline Shooting Range and Practice vs Bots, then Quit (hidden in
 //    a browser by MainMenu). Co-op / Outbreak isn't on this page: it has its own CO-OP tab in the top
 //    bar (tagged IN DEVELOPMENT), so the front page stays about PvP for new players.
@@ -79,16 +82,35 @@ public partial class Launcher
         UITheme.SetFont(playTitle, UITheme.FontRole.Display);
 
         AddRejoinCard(anchor, ref index);
-        quickPlayButton = HomeCard(anchor, ref index, "Quick Play", "Jump into a match, or start one with bots",
-            UITheme.ButtonStyle.Primary, Join, QuickPlayHeight, 30);
+        // A new player's primary card leads them in: the tutorial, then an easy match vs bots, then Quick Play
+        LifetimeStats lifetime = myProfile.stats ?? new LifetimeStats();
+        bool drilled = myProfile.completedRangeDrill;
+        if (!myProfile.newPlayerFlow && lifetime.matches == 0)
+        {
+            myProfile.newPlayerFlow = true;
+            Data.SaveProfile(myProfile);
+        }
+        MenuRules.FirstSession stage = MenuRules.FirstSessionStage(myProfile.newPlayerFlow, drilled, lifetime.matches, lifetime.wins, lifetime.secondsPlayed);
+        if (stage == MenuRules.FirstSession.Tutorial)
+            quickPlayButton = rangeButton = HomeCard(anchor, ref index, "Range Tutorial", "Start here: shoot, move and grab caps",
+                UITheme.ButtonStyle.Primary, () => StartPractice(true), QuickPlayHeight, 30);
+        else if (stage == MenuRules.FirstSession.Bots)
+            quickPlayButton = HomeCard(anchor, ref index, "Play vs Bots", "An easy warm-up match, offline",
+                UITheme.ButtonStyle.Primary, Practice, QuickPlayHeight, 30);
+        else
+            quickPlayButton = HomeCard(anchor, ref index, "Quick Play", "Jump into a match, or start one with bots",
+                UITheme.ButtonStyle.Primary, Join, QuickPlayHeight, 30);
+        if (stage != MenuRules.FirstSession.Ready)
+            HomeCard(anchor, ref index, "Quick Play", "Jump into a match with other players", UITheme.ButtonStyle.Secondary, Join, HomeCardHeight);
 
         HomeCard(anchor, ref index, "Create Match", "Host a lobby with your own rules", UITheme.ButtonStyle.Secondary, TabOpenCreate, HomeCardHeight);
         HomeCard(anchor, ref index, "Join Match", "Browse open matches or enter a room code", UITheme.ButtonStyle.Secondary, TabOpenRooms, HomeCardHeight);
 
-        bool drilled = myProfile.completedRangeDrill;
-        rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
-            drilled ? "Warm up offline" : "Learn to shoot, move and grab caps", UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight);
-        HomeCard(anchor, ref index, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight);
+        if (stage != MenuRules.FirstSession.Tutorial)
+            rangeButton = HomeCard(anchor, ref index, drilled ? "Shooting Range" : "Range Tutorial",
+                drilled ? "Warm up offline" : "Learn to shoot, move and grab caps", UITheme.ButtonStyle.Secondary, () => StartPractice(true), HomeCardHeight);
+        if (stage != MenuRules.FirstSession.Bots)
+            HomeCard(anchor, ref index, "Practice", "Offline match vs bots", UITheme.ButtonStyle.Secondary, Practice, HomeCardHeight);
 
         if (quit != null)
         {
@@ -114,7 +136,7 @@ public partial class Launcher
             height = style == UITheme.ButtonStyle.Primary ? 82f : 60f;
         }
         Button card = UITheme.NewCard(anchor, title, description, style, onClick, height, null, true, titleSize);
-        string kind = style == UITheme.ButtonStyle.Primary ? "play" :
+        string kind = style == UITheme.ButtonStyle.Primary || title == "Quick Play" ? "play" :
             title == "Create Match" ? "create" : title == "Join Match" || title == "Rejoin Match" ? "join" :
             title == "Practice" ? "practice" : "target";
         UITheme.AddCardIcon(card, kind, style == UITheme.ButtonStyle.Primary ? UITheme.AccentInk : UITheme.AccentText);
@@ -324,6 +346,22 @@ public partial class Launcher
     }
 
     #endregion
+
+    // Once, after a new player's warm-up vs bots (MenuRules.FirstSession): suggest playing people
+    private IEnumerator OfferQuickPlay()
+    {
+        if (myProfile.offeredQuickPlay || !myProfile.newPlayerFlow) yield break;
+        LifetimeStats lifetime = myProfile.stats ?? new LifetimeStats();
+        if (lifetime.matches == 0 || MenuRules.FirstSessionStage(true, myProfile.completedRangeDrill, lifetime.matches, lifetime.wins, lifetime.secondsPlayed) != MenuRules.FirstSession.Ready) yield break;
+        yield return new WaitForSecondsRealtime(0.8f);
+        while (this != null && tabMain != null && (MenuDialog.IsOpen || LoadingScreen.Visible || starting || !tabMain.activeInHierarchy)) yield return null;
+        if (this == null || tabMain == null || myProfile.offeredQuickPlay) yield break;
+        myProfile.offeredQuickPlay = true;
+        Data.SaveProfile(myProfile);
+        MenuDialog.Open(lifetime.wins > 0 ? "Nice win!" : "Warmed up?",
+            "You've got the basics. Quick Play puts you in a match with other players, with bots filling any empty places.",
+            "QUICK PLAY", UITheme.ButtonStyle.Primary, Join, "LATER");
+    }
 
     // First visit: a welcome dialog to choose a username and/or a recommendation to try the shooting
     // range first. A MenuDialog with its own buttons (it closes only once the name is valid); the

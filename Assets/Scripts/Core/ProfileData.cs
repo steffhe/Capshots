@@ -20,6 +20,9 @@ public class ProfileData
     // The gun form, movement and grenade steps, added after those: a player who finished the drill before
     // them gets just the new steps next time in the range
     public bool completedMovesDrill;
+    // First session (MenuRules.FirstSession): began it with no matches played, and was offered Quick Play after it
+    public bool newPlayerFlow;
+    public bool offeredQuickPlay;
     // Won an offline Practice match: from then on Practice bots use the create tab's bot skill, not Easy
     public bool wonPractice;
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
