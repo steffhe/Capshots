@@ -30,6 +30,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public bool registered, ready, host;
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
+        public int jumpRevision, fireRevision, cheerRevision;
         public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
@@ -513,6 +514,9 @@ public sealed partial class LobbyRoom : MonoBehaviour
         cooldowns[player]=now+LobbyShowcaseRules.ActionInterval;
         member.poseAction = action;
         member.poseRevision++;
+        if(action==LobbyShowcaseRules.Jump) member.jumpRevision++;
+        if(action==LobbyShowcaseRules.Fire) member.fireRevision++;
+        if(action==LobbyShowcaseRules.Cheer) member.cheerRevision++;
         member.crouched = LobbyShowcaseRules.NextCrouch(member.crouched, action);
         dirty = true;
     }
