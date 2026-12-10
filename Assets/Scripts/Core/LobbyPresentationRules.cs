@@ -10,6 +10,15 @@ public static class LobbyPresentationRules
         return Math.Min(capacity, Math.Max(1, Math.Min(capacity, Math.Max(0, occupied) + 1)));
     }
 
+    // The bar depicts slots in the eventual match, not additional connected lobby members.
+    public static int PopulationSlot(int index, int humans, int bots, int capacity)
+    {
+        if (index < 0 || index >= capacity) return -1;
+        humans = Math.Max(0, Math.Min(capacity, humans));
+        bots = Math.Max(0, Math.Min(capacity - humans, bots));
+        return index < humans ? 2 : index < humans + bots ? 1 : 0;
+    }
+
     // On narrow displays use tabs instead of compressing the two-column hangar.
     public static bool UseLobbyTabs(float width, float height) => width < Math.Max(1f, height) * 1.18f;
     public static bool UseCompactHangar(bool tabs, bool phone, int pixelHeight) => !tabs && (phone || pixelHeight < 700);
