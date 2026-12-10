@@ -19,6 +19,64 @@ public class LobbyPresentationRulesTests
         Assert.AreEqual(expected,LobbyPresentationRules.CosmeticActionHeight(display,fit),.01f);
     }
 
+    [TestCase(0f,0f)]
+    [TestCase(.5f,.25f)]
+    [TestCase(1f,1f)]
+    [TestCase(2f,1f)]
+    public void DepartureLiftIsBoundedAndAccelerates(float progress,float expected)
+        => Assert.AreEqual(expected,LobbyPresentationRules.DepartureLift(progress),.0001f);
+
+    [Test]
+    public void DepartureEndpointsEncloseEveryScaledIntermediateCorner()
+    {
+        const float tangent=.65f;
+        var y=new LobbyPresentationRules.PerspectiveAxis(.22f,.95f,tangent);
+        foreach(float lift in new[]{0f,1f})
+        foreach(float cornerY in new[]{-.9f,1.4f})
+        foreach(float cornerZ in new[]{-.8f,.8f})
+        {
+            float scale=1.16f+(LobbyPresentationRules.DepartureFinalScale-1.16f)*lift;
+            y.Add(1.08f+cornerY*scale+LobbyPresentationRules.DepartureHeight*lift,
+                -.68f+cornerZ*scale+LobbyPresentationRules.DepartureDepth*lift);
+        }
+        float d=y.MinimumDistance+.1f,cy=y.Center(d);
+        for(int i=0;i<=100;i++)
+        foreach(float cornerY in new[]{-.9f,1.4f})
+        foreach(float cornerZ in new[]{-.8f,.8f})
+        {
+            float lift=LobbyPresentationRules.DepartureLift(i/100f);
+            float scale=1.16f+(LobbyPresentationRules.DepartureFinalScale-1.16f)*lift;
+            float p=1.08f+cornerY*scale+LobbyPresentationRules.DepartureHeight*lift;
+            float z=-.68f+cornerZ*scale+LobbyPresentationRules.DepartureDepth*lift;
+            Assert.That(.5f+(p-cy)/(2*tangent*(d+z)),Is.InRange(.2199f,.9501f));
+        }
+    }
+
+    [TestCase(1f,2f,.10f,false,false)]
+    [TestCase(1.98f,2f,.10f,false,true)]
+    [TestCase(1f,2f,.43f,false,true)]
+    [TestCase(1f,2f,0f,true,true)]
+    public void ArrivalRevealWaitsForCameraOrBoundedDeadline(float current,float target,float elapsed,bool immediate,bool expected)
+        => Assert.AreEqual(expected,LobbyPresentationRules.ArrivalCameraReady(current,target,elapsed,immediate));
+
+    [Test]
+    public void PerspectiveSphereIntervalContainsRotatedSurface()
+    {
+        LobbyPresentationRules.ProjectSphere(.8f,3.1f,.7f,.9f,out float left,out float right);
+        for(int i=0;i<360;i++)
+        {
+            double t=i*System.Math.PI/180;
+            float x=.8f+.7f*(float)System.Math.Cos(t),z=3.1f+.7f*(float)System.Math.Sin(t);
+            Assert.That(.5f+x/(2f*.9f*z),Is.InRange(left-.0001f,right+.0001f));
+        }
+    }
+
+    [TestCase(.40f,.48f,0f)]
+    [TestCase(.50f,.49f,.144f)]
+    [TestCase(.70f,.30f,.65f)]
+    public void ProjectedGapCorrectionOnlyWidensOverlappingNeighbors(float leftRight,float rightLeft,float expected)
+        => Assert.AreEqual(expected,LobbyPresentationRules.ProjectedGapAdjustment(leftRight,rightLeft,.008f,5f,.8f),.0001f);
+
     [TestCase(.42f,.97f,.22f,.95f,1.78f,1)]
     [TestCase(.42f,.97f,.22f,.95f,1.78f,2)]
     [TestCase(.42f,.97f,.22f,.95f,1.78f,3)]
