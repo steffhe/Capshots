@@ -2,6 +2,25 @@ using NUnit.Framework;
 
 public class LobbySetupRulesTests
 {
+    [TestCase(false, 37, 12, 0, 37)]
+    [TestCase(true, 37, 12, 0, 12)]
+    [TestCase(false, 37, 12, 200, 200)]
+    [TestCase(true, 37, 12, 200, 12)]
+    [TestCase(false, 99, 12, 0, 50)]
+    [TestCase(true, 37, 99, 0, 20)]
+    public void DraftLimitPreservesIndependentValuesAndFixedObjectives(bool timed, int score, int minutes, int fixedTarget, int expected)
+    {
+        Assert.AreEqual(expected, LobbySetupRules.DraftLimit(timed, score, minutes, fixedTarget));
+    }
+
+    [TestCase(true, 1000f, 2)]
+    [TestCase(false, 600f, 2)]
+    [TestCase(false, 860f, 4)]
+    public void ModeGridAdaptsToPhoneAndAvailableWidth(bool phone, float width, int expected)
+    {
+        Assert.AreEqual(expected, LobbySetupRules.ModeColumns(phone, width));
+    }
+
     [TestCase(0)]
     [TestCase(2)]
     [TestCase(3)]
