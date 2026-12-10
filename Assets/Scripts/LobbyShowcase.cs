@@ -17,9 +17,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
     // Two-row formations: the back row stands this far behind the front row and hovers this much
-    // higher over its floor pad, and a back row of two spreads to twice the front row's spacing so
-    // its drones show beside the front ones instead of behind them.
-    private const float BackRowDepth = 1.25f, BackRowLift = .30f, BackRowSpread = 2f;
+    // higher over its floor pad.
+    private const float BackRowDepth = 1.25f, BackRowLift = .30f;
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);

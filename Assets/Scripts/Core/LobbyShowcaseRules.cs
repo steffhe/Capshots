@@ -1,8 +1,8 @@
 // Pure presentation rules shared by the lobby protocol and the hangar. Actions are never input
-// to gameplay simulation. Four visible drones keep the rendering cost bounded in large rooms.
+// to gameplay simulation. Six visible drones per page keep the rendering cost bounded in large rooms.
 public static class LobbyShowcaseRules
 {
-    public const int PageSize = 4;
+    public const int PageSize = 6;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f, AimInterval = .25f;
     public static bool ValidAim(int value) => value >= -8 && value <= 8;
@@ -27,8 +27,9 @@ public static class LobbyShowcaseRules
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
     }
-    // Three or four drones stand in two rows (2 + 1, 2 + 2), so each one is framed larger. Formation
-    // indices are row-major: the front row first, each row left to right.
+    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: rows of two fill before rows
+    // of three), so each one is framed larger. Formation indices are row-major: the front row first,
+    // each row left to right.
     public static bool TwoRows(int count) => count >= 3;
     public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
     public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;

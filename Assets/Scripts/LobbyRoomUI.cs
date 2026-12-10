@@ -415,7 +415,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(row.face.rectTransform, 9, 6, 65, 48);
         row.name = Label(row.root, "", 21, UITheme.TextColor, UITheme.FontRole.Body, fit: true);
         row.details = Label(row.root, "", 15, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
-        row.state = Label(row.root, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight);
+        row.state = Label(row.root, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight, fit: true);
         return row;
     }
 
@@ -920,16 +920,17 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(socialPreview.rectTransform, 18, YouY + touchHeight + 10, footerW - 36, 30);
         }
         LayoutPrimaryActions();
-        float rowW = (stageControlsWidth - 8) * .5f;
+        // Portrait roster rows: three across, so a full page of six fits in two lines.
+        float rowW = (stageControlsWidth - 16) / 3f;
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
-            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 55, rowW, 52);
+            Box(row.root, (i % 3) * (rowW + 8), (i / 3) * 55, rowW, 52);
             Box(row.stripe.rectTransform, 0, 5, 4, 42);
             Box(row.face.rectTransform, 6, 5, 42, 42);
-            Box(row.name.rectTransform, 53, 3, rowW - 120, 26);
-            Box(row.details.rectTransform, 53, 28, rowW - 120, 20);
-            Box(row.state.rectTransform, rowW - 67, 2, 62, 48);
+            Box(row.name.rectTransform, 53, 3, rowW - 112, 26);
+            Box(row.details.rectTransform, 53, 28, rowW - 112, 20);
+            Box(row.state.rectTransform, rowW - 58, 2, 54, 48);
         }
         if (!first) Refresh();
     }

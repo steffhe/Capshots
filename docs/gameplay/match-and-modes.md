@@ -7,7 +7,7 @@ The match is one `NetworkBehaviour`, `Manager`, split into partial files by topi
 | File | Responsibility |
 | --- | --- |
 | `Manager.cs` | Room settings (kill limit, match length), `GameState` machine, timer, `Stats` dictionary, registration, `PlayerKilled`, end of match |
-| `LobbyRoom.cs`, `LobbyRoomUI.cs`, `LobbyShowcase.cs` (+ `.Framing`, `.Avatars`, `.Input`), `Core/LobbyRules` | Standalone lobby with a paged 3D drone hangar, cosmetic actions and cheer emotes, QR invites, bounded squad chat, player moderation, guest ready-up, host deployment (Deploy also readies the host, which has no ready toggle) and return after results; three or four drones on a page stand in two rows (2 + 1, 2 + 2) so each is framed larger; team modes group the hangar into BLUE and RED sides (columns in two rows); legacy map warmup fallback in `Manager.Lobby.cs` |
+| `LobbyRoom.cs`, `LobbyRoomUI.cs`, `LobbyShowcase.cs` (+ `.Framing`, `.Avatars`, `.Input`), `Core/LobbyRules` | Standalone lobby with a paged 3D drone hangar, cosmetic actions and cheer emotes, QR invites, bounded squad chat, player moderation, guest ready-up, host deployment (Deploy also readies the host, which has no ready toggle) and return after results; up to six drones per page; three to six stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3) so each is framed larger; team modes group the hangar into BLUE and RED sides (columns in two rows); legacy map warmup fallback in `Manager.Lobby.cs` |
 | `Manager.Spawning.cs` | Spawn timers, spawn point choice, ragdolls |
 | `Manager.Teams.cs` | Teams, balancing, team score and colours |
 | `Manager.TeamPings.cs` | Team pings in team modes |

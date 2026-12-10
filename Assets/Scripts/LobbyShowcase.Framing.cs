@@ -300,9 +300,10 @@ public sealed partial class LobbyShowcase
         for (int i = 0; i < count; i++)
             formationCenters[i] = RowStart(i) ? 0f
                 : formationCenters[i - 1] + Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f);
-        // A back row of two spreads wider so its drones show beside the front pair, not behind it.
-        if (rowsActive)
-            for (int i = FrontCount; i < count; i++) formationCenters[i] *= BackRowSpread;
+        // A back row one shorter than the front centres into the front row's gaps. A back row as long
+        // as the front spreads wider so its drones show beside the front ones, not behind them.
+        if (rowsActive && count - FrontCount == FrontCount && FrontCount > 1)
+            for (int i = FrontCount; i < count; i++) formationCenters[i] *= FrontCount / (FrontCount - 1f);
     }
 
     private int FrontCount => rowsActive ? LobbyShowcaseRules.FrontRowCount(count) : count;
