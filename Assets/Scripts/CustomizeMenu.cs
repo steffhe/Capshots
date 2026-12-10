@@ -478,6 +478,7 @@ public class CustomizeMenu : MenuPanel
                 docked?safe.center.y:safe.yMin+safe.height*.37f);
             if(RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,center,null,out Vector3 world))
                 rect.position=world;
+            if (docked) lobbyStage.SetDockedPreviewLeft(Launcher.ScreenBounds(rect).xMax/Mathf.Max(1f,Screen.width));
             return;
         }
         if (inMainMenu)

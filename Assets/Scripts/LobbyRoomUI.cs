@@ -89,10 +89,15 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private bool portrait, compactLayout;
     private float columnWidth = 540f, touchHeight = 48f;
     private int visibleChatLines = 5;
-    private Text chatHeading;
-    private Button chatClose, chatSend, chatHistory;
-    private RectTransform chatField;
+    private Button chatSend;
+    private RectTransform chatField, chatLog;
+    private CanvasGroup chatLogGroup;
+    private int shownChatId;
+    private float chatActivityAt;
+    private const float ChatLineSeconds = 30f;
     private float rulesChangedUntil;
+    private int actionsTouch = -1;
+    private bool hintGamepad;
     private float lastWidth, lastHeight;
     private Rect lastSafeArea;
     private int lastScreenWidth, lastScreenHeight;
@@ -161,7 +166,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         raw.raycastTarget = false;
         stage = gameObject.AddComponent<LobbyShowcase>();
         stage.Build(room, raw, stageFrame);
-        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data);
+        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
         ownDroneButton=UITheme.NewButton(rosterPanel,"RETURN TO YOUR DRONE",UITheme.ButtonStyle.Secondary,ReturnToOwnDrone,16,32);
         ownDroneButton.gameObject.SetActive(false);
         prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), 21, 34);
@@ -259,7 +264,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
         socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", 18, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
         socialPreview.supportRichText=false;
-        chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, ToggleInlineChat, 18, 40);
+        chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, OpenChatLog, 18, 40);
         playersButton = UITheme.NewButton(footer, "PLAYERS", UITheme.ButtonStyle.Secondary, () => LobbySocialDialog.OpenPlayers(room), 18, 40);
         UITheme.AddCardIcon(copyCode, "copy", UITheme.AccentText, true);
         UITheme.AddCardIcon(copyLink, "copy", UITheme.AccentText, true);
@@ -379,24 +384,28 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (room != null && room.Active) Refresh();
     }
 
+    // Landscape chat, like the in-match chat: the latest lines and an entry field sit in the
+    // top-right corner over the hangar, without a panel. Old lines fade (all return while typing);
+    // the CHAT LOG button above opens the full history (LobbySocialDialog).
     private void BuildInlineChat()
     {
-        inlineChat=Panel("Squad comms dock",shell);
-        chatHeading=Label(inlineChat,"SQUAD COMMS",26,UITheme.TextColor,UITheme.FontRole.Display);
-        chatClose=UITheme.NewButton(inlineChat,"CLOSE",UITheme.ButtonStyle.Ghost,()=>SetInlineChat(false),20,46);
+        inlineChat=UITheme.NewRect("Squad chat corner",shell);
+        chatLog=UITheme.NewRect("Recent chat",inlineChat);
+        chatLogGroup=chatLog.gameObject.AddComponent<CanvasGroup>();
+        chatLogGroup.interactable=chatLogGroup.blocksRaycasts=false;
         for(int i=0;i<chatLines.Length;i++)
         {
-            chatLines[i]=Label(inlineChat,"",20,UITheme.TextColor,UITheme.FontRole.Body, fit: true);
+            chatLines[i]=Label(chatLog,"",19,UITheme.TextColor,UITheme.FontRole.Body);
             chatLines[i].supportRichText=false;chatLines[i].horizontalOverflow=HorizontalWrapMode.Wrap;
-            chatLines[i].verticalOverflow=VerticalWrapMode.Truncate;
-            Box(chatLines[i].rectTransform,18,58+i*38,460,36);
+            chatLines[i].verticalOverflow=VerticalWrapMode.Truncate;chatLines[i].alignment=TextAnchor.LowerLeft;
+            UITheme.AddShadow(chatLines[i],.8f);
         }
-        var field=UITheme.NewImage("Chat entry",inlineChat,UITheme.Field,UITheme.ControlRadius);
+        var field=UITheme.NewImage("Chat entry",inlineChat,new Color(0f,0f,0f,.55f),UITheme.ControlRadius);
         chatField = field.rectTransform;
         field.raycastTarget=true;
         chatEntry=field.gameObject.AddComponent<InputField>();chatEntry.targetGraphic=field;
         var entryText=Label(field.rectTransform,"",18,UITheme.TextColor,UITheme.FontRole.Body);
-        var hint=Label(field.rectTransform,"Write a message…",18,UITheme.MutedText,UITheme.FontRole.Body);
+        var hint=Label(field.rectTransform,"Say something… (Enter to send)",18,UITheme.MutedText,UITheme.FontRole.Body);
         foreach(var label in new[]{entryText,hint})
         {
             UITheme.Stretch(label.rectTransform);label.rectTransform.offsetMin=new Vector2(10,2);
@@ -408,39 +417,45 @@ public sealed class LobbyRoomUI : MonoBehaviour
             var keyboard=UnityEngine.InputSystem.Keyboard.current;
             if(keyboard!=null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)) SendInlineChat();
         });
-        chatSend=UITheme.NewButton(inlineChat,"SEND",UITheme.ButtonStyle.Primary,SendInlineChat,20,48);
+        chatSend=UITheme.NewButton(inlineChat,"SEND",UITheme.ButtonStyle.Primary,SendInlineChat,18,40);
         chatFeedback=Label(inlineChat,"",15,UITheme.MutedText,UITheme.FontRole.Body);
-        Box(chatFeedback.rectTransform,18,300,290,32);
-        chatHistory=UITheme.NewButton(inlineChat,"HISTORY",UITheme.ButtonStyle.Secondary,()=>{
-            SetInlineChat(false);LobbySocialDialog.OpenChat(room);
-        },18,36);
-        LayoutInlineChat(columnWidth, 330);
+        UITheme.AddShadow(chatFeedback,.8f);
+        LayoutInlineChat(400, 250);
         inlineChat.gameObject.SetActive(false);
     }
 
     private void LayoutInlineChat(float width, float height)
     {
-        Box(chatHeading.rectTransform, 18, 10, width - 172, 42);
-        Box(chatClose.GetComponent<RectTransform>(), width - 144, 10, 126, 44);
-        visibleChatLines=height<250?2:height<300?3:height<340?4:5;
-        float lineHeight=Mathf.Max(12f,(height-166)/visibleChatLines);
+        const float entryHeight=42f, feedbackHeight=24f;
+        float logHeight=Mathf.Max(40f,height-entryHeight-feedbackHeight-8f);
+        Box(chatLog,0,0,width,logHeight);
+        visibleChatLines=Mathf.Clamp(Mathf.FloorToInt(logHeight/26f),2,chatLines.Length);
+        float lineHeight=logHeight/visibleChatLines;
         for (int i = 0; i < chatLines.Length; i++)
         {
             bool visible = i >= chatLines.Length - visibleChatLines;
             chatLines[i].gameObject.SetActive(visible);
-            if (visible) Box(chatLines[i].rectTransform, 18, 57 + (i - (chatLines.Length - visibleChatLines)) * lineHeight, width - 36, lineHeight - 2);
+            if (visible) Box(chatLines[i].rectTransform, 4, (i - (chatLines.Length - visibleChatLines)) * lineHeight, width - 8, lineHeight);
         }
-        Box(chatField, 18, height - 104, width - 156, 48);
-        Box(chatSend.GetComponent<RectTransform>(), width - 130, height - 104, 112, 48);
-        Box(chatFeedback.rectTransform, 18, height - 48, width - 164, 38);
-        Box(chatHistory.GetComponent<RectTransform>(), width - 144, height - 48, 126, 38);
+        Box(chatField, 0, logHeight + 6, width - 98, entryHeight);
+        Box(chatSend.GetComponent<RectTransform>(), width - 90, logHeight + 6, 90, entryHeight);
+        Box(chatFeedback.rectTransform, 4, logHeight + entryHeight + 8, width - 8, feedbackHeight);
     }
 
-    private void ToggleInlineChat()
+    // The header's chat button always opens the full history; the corner holds the recent lines.
+    private void OpenChatLog()
     {
         if(!room.Active || !room.LocalRegistered || room.State.countdown>=0 || MenuDialog.IsOpen) return;
-        if(portrait || compactLayout) {LobbySocialDialog.OpenChat(room, compactLayout);return;}
-        SetInlineChat(!chatExpanded);
+        if(chatEntry!=null) chatEntry.DeactivateInputField();
+        LobbySocialDialog.OpenChat(room, compactLayout);
+    }
+
+    // The corner chat shows on roomy landscape layouts whenever chatting is possible.
+    private void UpdateChatDock()
+    {
+        if(room==null) return;
+        var state=room.State;
+        SetInlineChat(!portrait && !compactLayout && room.Active && room.LocalRegistered && state.countdown<0 && !state.deploying);
     }
 
     private void SetInlineChat(bool value)
@@ -448,13 +463,15 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if(inlineChat==null || chatExpanded==value) return;
         chatExpanded=value;
         if(!value && chatEntry!=null) chatEntry.DeactivateInputField();
+        if(!value && chatFeedback!=null) chatFeedback.text="";
         inlineChat.gameObject.SetActive(value);
-        // Chat is a separate top-right dock. Match settings stay visible.
+        // While the corner is shown its lines are being read, so nothing counts as unread.
         if(room!=null) room.SetChatReading(value);
-        if(chatButton!=null) chatButton.GetComponentInChildren<Text>().text=value?"CLOSE COMMS":room.UnreadChat>0?"CHAT ("+room.UnreadChat+")":"SQUAD CHAT";
-        if(value) {inlineChat.SetAsLastSibling();RefreshInlineChat();MenuNavigation.Focus(chatEntry);}
-        else if(!launching && chatButton!=null && chatButton.IsInteractable()) MenuNavigation.Focus(chatButton);
+        if(chatButton!=null) chatButton.GetComponentInChildren<Text>().text=ChatButtonLabel();
+        if(value) {inlineChat.SetAsLastSibling();chatActivityAt=Time.unscaledTime;RefreshInlineChat();}
     }
+
+    private string ChatButtonLabel()=>chatExpanded?"CHAT LOG":room.UnreadChat>0?"CHAT ("+room.UnreadChat+")":"SQUAD CHAT";
 
     private void SendInlineChat()
     {
@@ -467,17 +484,39 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if(!chatExpanded) return;
         var messages=room.History(true);var activity=room.History(false);
-        int m=messages.Count-1,a=activity.Count-1;
+        int m=messages.Count-1,a=activity.Count-1,newest=0;
         for(int i=chatLines.Length-1;i>=0;i--)
         {
             while(m>=0 && !room.VisibleSocial(messages[m]))m--;
             LobbyRoom.SocialLine line=null;
             if(m>=0 && (a<0 || messages[m].id>activity[a].id)) line=messages[m--];
             else if(a>=0) line=activity[a--];
+            if(line!=null && i==chatLines.Length-1) newest=line.id;
             chatLines[i].text=line==null?"":LobbyRoom.FormatSocial(line);
             chatLines[i].color=line==null || line.kind==LobbySocialRules.Message?UITheme.TextColor:UITheme.MutedText;
         }
         if(messages.Count==0 && activity.Count==0) chatLines[chatLines.Length-1].text="Say hello to your squad!";
+        if(newest!=shownChatId) {shownChatId=newest;chatActivityAt=Time.unscaledTime;}
+    }
+
+    // As in a match: the recent lines fade after a while without new ones, and return while typing.
+    private void FadeChatLog()
+    {
+        if(inlineChat==null || chatLogGroup==null) return;
+        // Dialogs (Customize, the full log, settings) get the screen to themselves.
+        bool show=chatExpanded && !MenuDialog.IsOpen;
+        if(inlineChat.gameObject.activeSelf!=show)
+        {
+            if(!show) chatEntry.DeactivateInputField();
+            inlineChat.gameObject.SetActive(show);
+            // Lines that arrive under another dialog count as unread; the full log owns read
+            // state while it is open and clears it when it closes.
+            if(room!=null && (show || !LobbySocialDialog.ChatOpen)) room.SetChatReading(show);
+        }
+        if(!show) return;
+        bool typing=chatEntry!=null && chatEntry.isFocused;
+        float alpha=typing?1f:Mathf.Clamp01(1f-(Time.unscaledTime-chatActivityAt-ChatLineSeconds)/1f);
+        if(!Mathf.Approximately(chatLogGroup.alpha,alpha)) chatLogGroup.alpha=alpha;
     }
 
     private void RequestLeave()
@@ -497,8 +536,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (room.IsHost && !room.State.deploying) room.CancelCountdown();
             return;
         }
-        if (chatExpanded) SetInlineChat(false);
-        else if (portrait && matchPage) SelectPage(false);
+        if (portrait && matchPage) SelectPage(false);
         else RequestLeave();
     }
 
@@ -513,6 +551,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
             copyLink.GetComponentInChildren<Text>().text = "COPY LINK";
         }
         UpdateLaunchUI();
+        FadeChatLog();
+        // Touch shows the action buttons; keyboard / controller changes the keys in the hint.
+        if (actionsTouch >= 0 && (actionsTouch != (TouchControls.UsingTouch ? 1 : 0) || hintGamepad != MenuNavigation.UsingGamepad))
+        {
+            hintGamepad = MenuNavigation.UsingGamepad;
+            Layout(false);
+        }
         if (rulesChangedUntil > 0f && Time.unscaledTime >= rulesChangedUntil)
         {
             rulesChangedUntil = 0f;
@@ -532,7 +577,6 @@ public sealed class LobbyRoomUI : MonoBehaviour
         portrait = LobbyPresentationRules.UseLobbyTabs(lastWidth, lastHeight);
         compactLayout = LobbyPresentationRules.UseCompactHangar(portrait, UITheme.IsPhone, Screen.height) || (!portrait && lastHeight < 790f);
         bool compact = compactLayout;
-        if ((portrait || compact) && chatExpanded) SetInlineChat(false);
         // Adapt the logical design budget to the actual safe rect before applying any fit.
         float h = portrait ? 1020 : compact ? Mathf.Clamp(lastHeight - 28, 680, 720) : 800;
         columnWidth = compact ? 620f : 550f;
@@ -580,6 +624,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(copyLink.GetComponent<RectTransform>(), 280 + (w - 298) / 2, 464, (w - 298) / 2, 48);
             Box(inviteButton.GetComponent<RectTransform>(), 270, 520, (w - 298) / 2, 48);
             Box(shareButton.GetComponent<RectTransform>(), 280 + (w - 298) / 2, 520, (w - 298) / 2, 48);
+            copyCode.gameObject.SetActive(true);
+            shareButton.gameObject.SetActive(true);
+            inviteButton.GetComponentInChildren<Text>().text = "QR";
             LayoutStage(w - 32, 314);
         }
         else
@@ -609,8 +656,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float codeW = Mathf.Min(152, (left - 36) * .29f);
             Box(inviteCaption.rectTransform, 18, inviteY, codeW, 24);
             Box(codeLabel.rectTransform, 18, inviteY + 24, codeW, touchHeight);
-            float inviteW = (left - codeW - 60f) / 3f;
+            // One INVITE button beside the code: its dialog holds the QR, copy and share actions.
+            float inviteW = left - codeW - 44f;
             float inviteX = codeW + 26;
+            copyCode.gameObject.SetActive(false);
+            shareButton.gameObject.SetActive(false);
+            inviteButton.GetComponentInChildren<Text>().text = "INVITE";
             foreach (Button inviteAction in new[] { copyCode, inviteButton, shareButton })
             {
                 Text label = inviteAction.GetComponentInChildren<Text>();
@@ -618,26 +669,20 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 label.resizeTextMinSize = 13;
                 label.resizeTextMaxSize = 18;
             }
-            Box(copyCode.GetComponent<RectTransform>(), inviteX, inviteY + 24, inviteW, touchHeight);
-            Box(inviteButton.GetComponent<RectTransform>(), inviteX + inviteW + 8, inviteY + 24, inviteW, touchHeight);
-            Box(shareButton.GetComponent<RectTransform>(), inviteX + 2 * (inviteW + 8), inviteY + 24, inviteW, touchHeight);
+            Box(inviteButton.GetComponent<RectTransform>(), inviteX, inviteY + 24, inviteW, touchHeight);
             float footerY = matchY + matchHeight + 10;
             Box(footer, 0, footerY, left, LobbyPresentationRules.FooterHeight(h, compact));
             Box(rosterPanel, left + 24, 0, w - left - 24, h);
             float right = w - left - 24;
             LayoutSquadHeader(right,LobbyShowcaseRules.PageCount(Mathf.Max(1,room.State.members.Length))>1);
-            float dockWidth=Mathf.Min(right-16,400f),dockHeight=Mathf.Min(330f,h*.46f);
+            float dockWidth=Mathf.Min(right-16,380f),dockHeight=Mathf.Min(250f,h*.34f);
             Box(inlineChat,w-dockWidth-8,60,dockWidth,dockHeight);
             LayoutInlineChat(dockWidth,dockHeight);
-            float controls = Mathf.Min(compact ? 580 : 480, right - 32);
+            float controls = Mathf.Min(compact ? 520 : 420, right - 32);
             float x = (right - controls) * .5f;
             Box(stageHint.rectTransform,x,h-touchHeight-56,controls,32);
             Box(ownDroneButton.GetComponent<RectTransform>(),x,h-touchHeight-56,controls,32);
-            float quarter = (controls - 18) / 4;
-            Box(jumpButton.GetComponent<RectTransform>(), x, h - touchHeight - 14, quarter, touchHeight);
-            Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, h - touchHeight - 14, quarter, touchHeight);
-            Box(fireButton.GetComponent<RectTransform>(), x + 2 * (quarter + 6), h - touchHeight - 14, quarter, touchHeight);
-            Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), h - touchHeight - 14, quarter, touchHeight);
+            LayoutStageActions(x, h - touchHeight - 14, controls, touchHeight);
             stageControlsWidth = controls;
             stageControlsY = 65;
             // Match the stage to the real safe-area roster, including ultrawide margins.
@@ -665,10 +710,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(customizeButton.GetComponent<RectTransform>(),18,10,bw,touchHeight);
             Box(teamButton.GetComponent<RectTransform>(),26+bw,10,bw,touchHeight);
             Box(playersButton.GetComponent<RectTransform>(),18,18+touchHeight,footerW-36,touchHeight);
-            // Hide nonessential activity copy when the safe-area budget is tight.
+            // Hide nonessential activity copy when the safe-area budget is tight, and when
+            // the corner chat already shows the latest lines.
             float previewY = 24 + 2 * touchHeight;
             float statusY = LobbyPresentationRules.HostStatusY(footer.rect.height);
-            socialPreview.gameObject.SetActive(statusY - previewY >= 34);
+            socialPreview.gameObject.SetActive(compact && statusY - previewY >= 34);
             Box(socialPreview.rectTransform,18,previewY,footerW-36,32);
         }
         LayoutPrimaryActions();
@@ -801,12 +847,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(prevPage.GetComponent<RectTransform>(), width - 113, 15, 38, 36);
         Box(pageLabel.rectTransform, width - 72, 15, 60, 36);
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
-        float quarter = (width - 18) / 4;
         float controls = 84 + height;
-        Box(jumpButton.GetComponent<RectTransform>(), 16, controls, quarter, 38);
-        Box(crouchButton.GetComponent<RectTransform>(), 22 + quarter, controls, quarter, 38);
-        Box(fireButton.GetComponent<RectTransform>(), 28 + 2 * quarter, controls, quarter, 38);
-        Box(cheerButton.GetComponent<RectTransform>(), 34 + 3 * quarter, controls, quarter, 38);
+        LayoutStageActions(16, controls, width, 38);
+        // Without the touch action row, the buttons below move up into its place.
+        if (!TouchControls.UsingTouch) controls -= 43;
         float half = (width - 8) / 2;
         stageControlsWidth = width;
         stageControlsY = controls + 43;
@@ -816,6 +860,24 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (stage != null) stage.SetAspect(width / height);
     }
 
+    // Jump, crouch, fire and cheer (Emote) have game keys and controller buttons, so only touch
+    // shows them on screen. Relaid when the input device changes.
+    private void LayoutStageActions(float x, float y, float width, float height)
+    {
+        hintGamepad = MenuNavigation.UsingGamepad;
+        bool touch = TouchControls.UsingTouch;
+        actionsTouch = touch ? 1 : 0;
+        foreach (Button action in new[] { jumpButton, crouchButton, fireButton, cheerButton }) action.gameObject.SetActive(touch);
+        if (touch)
+        {
+            float quarter = (width - 18) / 4;
+            Box(jumpButton.GetComponent<RectTransform>(), x, y, quarter, height);
+            Box(crouchButton.GetComponent<RectTransform>(), x + quarter + 6, y, quarter, height);
+            Box(fireButton.GetComponent<RectTransform>(), x + 2 * (quarter + 6), y, quarter, height);
+            Box(cheerButton.GetComponent<RectTransform>(), x + 3 * (quarter + 6), y, quarter, height);
+        }
+    }
+
     private void LayoutSquadHeader(float width,bool paged)
     {
         float chatWidth=Mathf.Min(160f,Mathf.Max(104f,width*.30f));
@@ -823,9 +885,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         float end=width-chatWidth-18;
         float pagerWidth=paged?Mathf.Min(140f,Mathf.Max(90f,end-16f)):0f;
         float arrow=Mathf.Min(38f,pagerWidth*.28f);
-        float headingWidth=Mathf.Max(1,end-pagerWidth-24);
-        rosterHeadingText.gameObject.SetActive(headingWidth>=96f);
-        Box(rosterHeadingText.rectTransform,16,8,headingWidth,44);
+        // Landscape: the scene speaks for itself; the lobby header already names the room.
+        rosterHeadingText.gameObject.SetActive(false);
         Box(prevPage.GetComponent<RectTransform>(),end-pagerWidth,12,arrow,36);
         Box(pageLabel.rectTransform,end-pagerWidth+arrow,12,Mathf.Max(1,pagerWidth-2*arrow),36);
         Box(nextPage.GetComponent<RectTransform>(),end-arrow,12,arrow,36);
@@ -890,7 +951,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (room == null || title == null) return;
         var state = room.State;
         SetLaunching(state.countdown >= 0 || state.deploying);
-        if(chatExpanded && (!room.Active || state.countdown>=0 || state.deploying))SetInlineChat(false);
+        UpdateChatDock();
         fullUiRefreshes++;
         if (displayed != null && displayed.settingsRevision != state.settingsRevision &&
             shownSetup != null && state.settings != null && !shownSetup.Same(state.settings))
@@ -949,9 +1010,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
         SetCrouchLabel(localVisible&&stage!=null?stage.LocalCrouched:localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-        stageHint.text = localVisible ? (TouchControls.UsingTouch?"YOUR DRONE  /  DRAG TO AIM":"YOUR DRONE  /  AIM, JUMP OR CHEER") : "CONNECTING TO SQUAD";
+        bool touch = TouchControls.UsingTouch;
+        stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM" :
+            Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
         bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
-        stageHint.gameObject.SetActive(!returnToDrone);
+        // Without the touch buttons the hint names the keys; on touch in landscape the YOU nameplate
+        // under the drone already marks it, so only the status copy shows.
+        stageHint.gameObject.SetActive(!returnToDrone && (portrait || !localVisible || !touch));
         ownDroneButton.gameObject.SetActive(returnToDrone);
         ownDroneButton.interactable=!launching&&returnToDrone;
         // Nameplates are the desktop roster. Avoid generating face thumbnails for hidden rows.
@@ -997,7 +1062,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             populationSlots[i].color=kind==2?UITheme.Accent:kind==1?UITheme.MutedText:UITheme.Track;
         }
         socialPreview.text = rulesChangedUntil > 0f ? "MATCH RULES UPDATED / READY UP AGAIN" : room.LatestSocial();
-        chatButton.GetComponentInChildren<Text>().text = chatExpanded ? "CLOSE COMMS" : room.UnreadChat > 0 ? "CHAT (" + room.UnreadChat + ")" : "SQUAD CHAT";
+        chatButton.GetComponentInChildren<Text>().text = ChatButtonLabel();
         RefreshInlineChat();
         socialPreview.color = rulesChangedUntil > 0f || room.UnreadChat > 0 ? UITheme.AccentText : UITheme.MutedText;
         chatButton.interactable = room.Active && room.LocalRegistered && !state.deploying && state.countdown < 0;

@@ -25,10 +25,14 @@ public class MenuScenery : MonoBehaviour
     private const float ParallaxTurn = 1.5f;
     // How far the fit may pull the camera back, as a share of its distance to the drone
     private const float MaxPullBack = 0.5f;
-    // On roomy desktop Home screens, make the drone a focal point rather than a distant prop.
+    // On roomy desktop Home, Create/Join and Co-op screens, make the drone a focal point rather than a distant prop.
     // Reserve the outer part of the measured display region for drift and the gun silhouette.
     private const float HomeOccupancy = 0.96f;
-    private const float HomeClosestFactor = 0.48f;
+    private const float HomeClosestFactor = 0.40f;
+    // Outside Customize the gun's sphere counts at this share of its radius: the gun only swings
+    // through a limited arc, so the full sphere left the drone itself small. It may overlap the
+    // region's inset margin a little at extreme aims.
+    private const float HeroGunReach = 0.6f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -612,10 +616,10 @@ public class MenuScenery : MonoBehaviour
     {
         fitted = false;
         Launcher launcher = Launcher.Instance;
-        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region, out bool home)) return Vector3.zero;
+        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
-        if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local)) return Vector3.zero;
+        if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local, 0, Turnable ? 1f : HeroGunReach)) return Vector3.zero;
         Bounds focus = default;
         bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, InspectionPart);
         if (inspect) local = focus;
@@ -626,7 +630,7 @@ public class MenuScenery : MonoBehaviour
         unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
 
         Vector3 start = cam.position;
-        // Home should show a hero close-up when the measured free region permits it.
+        // Home, Create/Join and Co-op show a hero close-up when the measured free region permits it.
         // Small touch screens keep their authored distance; all fits retain the near-plane
         // and free-region safeguards below.
         float depthAtStart = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
@@ -634,7 +638,7 @@ public class MenuScenery : MonoBehaviour
         Rect safe = Screen.safeArea;
         // Blend by viewport dimensions, not aspect ratio alone: a small landscape browser or
         // phone should keep its original framing even when it has the same aspect as a monitor.
-        float homeZoom = home && !Turnable && !UITheme.IsPhone
+        float homeZoom = !Turnable && !UITheme.IsPhone
             ? Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.InverseLerp(540f, 900f, safe.height),
                 Mathf.InverseLerp(900f, 1440f, safe.width)))
             : 0f;
@@ -701,7 +705,7 @@ public class MenuScenery : MonoBehaviour
     }
 
     // The drone's framing volume in the model's own space
-    private bool MeasureModel(out Bounds local, int part = 0)
+    private bool MeasureModel(out Bounds local, int part = 0, float gunReach = 1f)
     {
         local = default;
         bool found = false;
@@ -742,7 +746,7 @@ public class MenuScenery : MonoBehaviour
         if (gunRadius > 0f)
         {
             Vector3 pivot = model.InverseTransformPoint(gunHolder.position);
-            Bounds sphere = new Bounds(pivot, Vector3.one * (2f * gunRadius / Mathf.Max(0.0001f, model.lossyScale.x)));
+            Bounds sphere = new Bounds(pivot, Vector3.one * (2f * gunRadius * gunReach / Mathf.Max(0.0001f, model.lossyScale.x)));
             if (!found) { local = sphere; found = true; }
             else local.Encapsulate(sphere);
         }
