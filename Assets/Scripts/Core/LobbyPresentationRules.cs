@@ -86,6 +86,15 @@ public static class LobbyPresentationRules
             upperConstant=Math.Min(upperConstant,position-lower*depth);
             hasPoints=true;
         }
+        public void AddSphere(float position,float depth,float radius)
+        {
+            // Support of a sphere against each frustum plane; unlike a cube
+            // this does not pay for nonexistent diagonal weapon corners.
+            float r=Math.Max(0f,radius);
+            lowerConstant=Math.Max(lowerConstant,position-upper*depth+r*(float)Math.Sqrt(1f+upper*upper));
+            upperConstant=Math.Min(upperConstant,position-lower*depth-r*(float)Math.Sqrt(1f+lower*lower));
+            hasPoints=true;
+        }
         public float MinimumDistance => hasPoints ? Math.Max(0f,(lowerConstant-upperConstant)/Math.Max(.00001f,upper-lower)) : 0f;
         public float Center(float distance)
         {
