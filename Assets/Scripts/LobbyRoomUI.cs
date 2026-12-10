@@ -70,6 +70,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Text title, subtitle, population, botPopulation, readyPopulation, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
     private readonly Image[] populationSlots = new Image[16];
     private RectTransform occupancyBar;
+    private float occupancyWidth=-1;
+    private int occupancyCapacity=-1;
+    private int MatchCapacity => room == null ? populationSlots.Length :
+        Mathf.Clamp(room.Setup != null && room.Setup.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity,1,populationSlots.Length);
     private Button readyButton, startButton, inviteButton, leaveButton, setupButton, customizeButton, teamButton;
     private Text setupButtonText, teamButtonText;
     private Button visibilityButton;
@@ -691,8 +695,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void LayoutPopulationSlots(float width)
     {
-        int capacity = room != null ? Mathf.Clamp(room.Capacity,1,populationSlots.Length) : populationSlots.Length;
-        float gap = width < 220f ? 2f : 3f;
+        int capacity = MatchCapacity;
+        if (capacity == occupancyCapacity && Mathf.Abs(width-occupancyWidth)<.5f) return;
+        occupancyCapacity=capacity; occupancyWidth=width;
+        float gap = Mathf.Min(width<220f?2f:3f, width/Mathf.Max(1,capacity*2));
         float cell=Mathf.Max(1f,(width-(capacity-1)*gap)/capacity);
         for(int i=0;i<populationSlots.Length;i++)
         {
@@ -925,16 +931,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
         }
         var setup = room.Setup;
-        int botCapacity = setup != null && setup.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
+        int botCapacity = MatchCapacity;
         int expectedBots = setup == null ? 0 : BotLogic.DesiredBotCount(setup.bots, count, botCapacity);
-        population.text = count + "/" + room.Capacity + "\nPLAYERS";
+        population.text = count + "/" + botCapacity + "\nPLAYERS";
         botPopulation.text = (setup == null ? "—" : expectedBots.ToString()) + "\nBOTS";
         readyPopulation.text = ready + "/" + count + "\nREADY";
         readyPopulation.color = count > 0 && ready == count ? UITheme.Success : UITheme.MutedText;
         LayoutPopulationSlots(occupancyBar.rect.width);
         for(int i=0;i<populationSlots.Length;i++)
         {
-            int kind=LobbyPresentationRules.PopulationSlot(i,count,expectedBots,room.Capacity);
+            int kind=LobbyPresentationRules.PopulationSlot(i,count,expectedBots,botCapacity);
             populationSlots[i].color=kind==2?UITheme.Accent:kind==1?UITheme.MutedText:UITheme.Track;
         }
         socialPreview.text = rulesChangedUntil > 0f ? "MATCH RULES UPDATED / READY UP AGAIN" : room.LatestSocial();
