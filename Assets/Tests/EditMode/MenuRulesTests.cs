@@ -2,6 +2,16 @@ using NUnit.Framework;
 
 public class MenuRulesTests
 {
+    [TestCase(20f,.35f,-7f)]
+    [TestCase(-20f,.35f,7f)]
+    [TestCase(1f,30f,-30f)]
+    [TestCase(-1f,30f,30f)]
+    [TestCase(0f,110f,0f)]
+    public void PreviewTurnMatchesScreenRelativeDirection(float input,float sensitivity,float expected)
+    {
+        Assert.AreEqual(expected,MenuRules.PreviewTurnDegrees(input,sensitivity),.001f);
+    }
+
     [Test]
     public void SafeAnchors_MapTheSafeAreaToAnchors()
     {
