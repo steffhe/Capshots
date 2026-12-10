@@ -20,7 +20,12 @@ public sealed class LobbySetupDialog : MonoBehaviour
     private readonly Dictionary<int, Button> modeCards = new Dictionary<int, Button>();
     private readonly List<GridLayoutGroup> modeGrids = new List<GridLayoutGroup>();
     private int scoreLimit = 20, timeLimit = 5, shownScene = -2;
-    private float controlWidth, nextRefresh;
+    private float controlWidth;
+    private int observedRevision=-1, observedMembers=-1, observedCapacity=-1;
+    private bool observedCanManage, observedCurrent;
+    private LobbyMatchSetup observedSetup;
+    private RectTransform settingsRoot;
+    private readonly List<RectTransform> controlSlots=new List<RectTransform>();
 
     public static void Open(LobbyRoom room)
     {
@@ -36,6 +41,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 if (!room.ApplySetup(editor.draft, editor.original))
                     MenuDialog.Open("Settings not applied", "The lobby changed or the host no longer has permission. Open match settings again.", "CLOSE",
                         UITheme.ButtonStyle.Primary, null, null);
+                else if (!editor.draft.coop) room.RememberEditorLimits(editor.scoreLimit, editor.timeLimit);
             }, editable ? "CANCEL" : null, null, width);
         editor = modal.gameObject.AddComponent<LobbySetupDialog>();
         editor.Build(room, modal, editable, width);
@@ -45,6 +51,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
     {
         room = source; dialog = modal; edit = editable;
         original = source.Setup.Copy(); draft = original.Copy();
+        scoreLimit=source.RememberedScoreLimit; timeLimit=source.RememberedTimeLimit;
+        settingsRoot=modal.Panel;
         if (draft.timed) timeLimit = LobbySetupRules.ClampLimit(draft.limit, true);
         else if (draft.FixedTarget == 0) scoreLimit = LobbySetupRules.ClampLimit(draft.limit, false);
         controlWidth = width >= 900f ? 460f : 280f;
@@ -78,7 +86,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 draft.timed ? 1 : 0, i => { draft.timed = i == 1; SyncLimit(); }));
             if (edit)
             {
-                var slot = UITheme.NewSettingRow(body, "LIMIT", null, 48, controlWidth);
+                var slot = NewControlSlot("LIMIT");
                 limitRow = (RectTransform)slot.parent;
                 limitCaption = limitRow.Find("Name")?.GetComponent<Text>();
                 limitSlider = UITheme.NewSlider(slot, 1, LobbySetupRules.TargetLimit(draft.timed), true,
@@ -97,7 +105,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         }
         if (edit)
         {
-            var slot = UITheme.NewSettingRow(body, "BOT FILL", null, 48, controlWidth);
+            var slot = NewControlSlot("BOT FILL");
             botSlider = UITheme.NewSlider(slot, 0, LobbySetupRules.BotLimit(draft.coop, room.Capacity), true,
                 draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { if (!updatingControls) { draft.bots = Mathf.RoundToInt(v); Refresh(); } });
         }
@@ -108,9 +116,16 @@ public sealed class LobbySetupDialog : MonoBehaviour
         Refresh();
     }
 
+    private RectTransform NewControlSlot(string caption)
+    {
+        var slot=UITheme.NewSettingRow(body,caption,null,48,controlWidth);
+        controlSlots.Add(slot);
+        return slot;
+    }
+
     private Text Selector(string caption, out Button button, Action click)
     {
-        var slot = UITheme.NewSettingRow(body, caption, null, 48, controlWidth);
+        var slot = NewControlSlot(caption);
         button = UITheme.NewSelector(slot, "", () => { if (edit && room.CanManage) click(); });
         button.interactable = edit;
         return button.GetComponentInChildren<Text>();
@@ -239,13 +254,32 @@ public sealed class LobbySetupDialog : MonoBehaviour
     {
         if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0 || (edit && !room.IsHost))
         { OptionPicker.Close(); if (dialog != null) dialog.Close(); return; }
-        if (Time.unscaledTime >= nextRefresh)
-        { nextRefresh = Time.unscaledTime + .25f; Refresh(); }
+        var state=room.State;
+        var setup=room.Setup;
+        bool current=setup!=null && setup.Same(original);
+        bool canManage=room.CanManage;
+        // Update UI on meaningful changes, not on aim/pose traffic or a periodic redraw.
+        if (observedRevision!=state.settingsRevision || observedMembers!=state.members.Length ||
+            observedCapacity!=room.Capacity || observedCanManage!=canManage || observedCurrent!=current ||
+            (setup!=null && (observedSetup==null || !setup.Same(observedSetup))))
+        {
+            observedRevision=state.settingsRevision; observedMembers=state.members.Length;
+            observedCapacity=room.Capacity; observedCanManage=canManage; observedCurrent=current;
+            observedSetup=setup?.Copy();
+            Refresh();
+        }
     }
 
     private void LateUpdate()
     {
         if (body == null || dialog == null) return;
+        if (settingsRoot.parent is RectTransform safeArea)
+        {
+            float aspect=Screen.width/Mathf.Max(1f,Screen.height);
+            float desiredWidth=aspect<1.18f?660f:960f;
+            if (Mathf.Abs(settingsRoot.sizeDelta.x-desiredWidth)>.5f)
+                settingsRoot.sizeDelta=new Vector2(desiredWidth,settingsRoot.sizeDelta.y);
+        }
         // Grid uses the actual scroll width; the fixed-height viewport keeps actions visible.
         foreach (GridLayoutGroup grid in modeGrids)
         {
