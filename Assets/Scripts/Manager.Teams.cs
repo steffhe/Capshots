@@ -92,7 +92,7 @@ public partial class Manager
     private int combatTraceFailureBudget = 96;
     internal bool TryTraceLobbyCombat(int actor, bool unexpected)
     {
-        if (!HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
+        if (Object == null || !Object.IsValid || !HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
             State != GameState.Playing) return false;
         if (unexpected)
         {
