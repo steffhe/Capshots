@@ -77,6 +77,36 @@ public class LobbyPresentationRulesTests
     public void ProjectedGapCorrectionOnlyWidensOverlappingNeighbors(float leftRight,float rightLeft,float expected)
         => Assert.AreEqual(expected,LobbyPresentationRules.ProjectedGapAdjustment(leftRight,rightLeft,.008f,5f,.8f),.0001f);
 
+    [Test]
+    public void SquadTimelineIsContinuousAndRetargetableWithoutEndpointSnap()
+    {
+        float duration=LobbyPresentationRules.SquadTransitionSeconds;
+        Assert.AreEqual(0f,LobbyPresentationRules.SquadTransitionProgress(0f));
+        Assert.AreEqual(.5f,LobbyPresentationRules.SquadTransitionProgress(duration*.5f),.0001f);
+        Assert.AreEqual(1f,LobbyPresentationRules.SquadTransitionProgress(duration));
+        Assert.AreEqual(1f,LobbyPresentationRules.SquadTransitionProgress(duration*2f));
+        float previous=0f;
+        for(int i=1;i<=120;i++)
+        {
+            float progress=LobbyPresentationRules.SquadTransitionProgress(i*duration/120f);
+            Assert.GreaterOrEqual(progress,previous);
+            Assert.Less(progress-previous,.013f);
+            previous=progress;
+        }
+    }
+
+    [Test]
+    public void HeroOccupancyTargetsDoNotForceTheSoloCameraToSquadDistance()
+    {
+        float previous=0f;
+        for(int count=1;count<=4;count++)
+        {
+            float preferred=LobbyPresentationRules.PreferredHeroDistance(2f,.2f,.6f,.8f,count);
+            Assert.Greater(preferred,previous);
+            previous=preferred;
+        }
+    }
+
     [TestCase(.42f,.97f,.22f,.95f,1.78f,1)]
     [TestCase(.42f,.97f,.22f,.95f,1.78f,2)]
     [TestCase(.42f,.97f,.22f,.95f,1.78f,3)]
