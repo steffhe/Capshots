@@ -256,6 +256,7 @@ public class AwardStage : MonoBehaviour
     private static Bounds MeasureHighlightBounds(Transform root, Transform subject)
     {
         Renderer[] renderers = subject.GetComponentsInChildren<Renderer>();
+        DroneBody shell = subject.GetComponentInChildren<DroneBody>();
         Quaternion rest = root.rotation;
         Bounds bounds = new Bounds(subject.position, Vector3.zero);
         bool found = false;
@@ -266,7 +267,8 @@ public class AwardStage : MonoBehaviour
             root.rotation = Quaternion.Euler(0f, yaw, 0f);
             foreach (Renderer renderer in renderers)
             {
-                if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer) continue;
+                if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer
+                    || (shell != null && shell.IsJetEffect(renderer))) continue;
                 Bounds sample = renderer.bounds;
                 sample.center -= root.position;
                 if (found) bounds.Encapsulate(sample);
@@ -869,9 +871,11 @@ public class AwardStage : MonoBehaviour
     private static float MeasureTop(Transform root)
     {
         float highest = float.NegativeInfinity;
+        DroneBody shell = root.GetComponentInChildren<DroneBody>();
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
         {
-            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer
+                || (shell != null && shell.IsJetEffect(r))) continue;
             highest = Mathf.Max(highest, r.bounds.max.y);
         }
         if (float.IsInfinity(highest)) return DroneTop;

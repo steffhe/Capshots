@@ -398,7 +398,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.avatar.GetComponentsInChildren<Renderer>(true,fitRenderers);
             foreach (Renderer r in fitRenderers)
             {
-                if (r == null || !r.enabled || r.forceRenderingOff || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+                if (r == null || !r.enabled || r.forceRenderingOff || !(r is MeshRenderer || r is SkinnedMeshRenderer)
+                    || (slot.shell != null && slot.shell.IsJetEffect(r))) continue;
                 bool visible=true;
                 for (Transform t=r.transform;t!=null&&t!=slot.avatar;t=t.parent)
                     if (!t.gameObject.activeSelf) { visible=false; break; }

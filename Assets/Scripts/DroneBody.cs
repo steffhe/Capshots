@@ -202,7 +202,7 @@ public class DroneBody : MonoBehaviour
         UpdateDamage(time);
         UpdateScorches();
         UpdateCapPulse(time);
-        if (!replayJets) UpdateJets(time, Time.deltaTime);
+        if (!replayJets && !gameplayJets) UpdateJets(time, Time.deltaTime);
 
         UpdateFace(time);
 
@@ -380,12 +380,13 @@ public class DroneBody : MonoBehaviour
         float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
         Quaternion rear = Quaternion.Euler(90f, 0f, 0f);
         var rearLights = new List<Renderer>();
+        var rearShrouds = new List<Renderer>();
         foreach (float x in new[] { -RearSpread, RearSpread })
         {
             Vector3 at = new Vector3(x, podY, podZ);
             trim.Add(MeshPart(root, "Drive mount", GunParts.MeshOf(GunDesign.Shape.Chamfer), TrimMaterial,
                 at + Vector3.forward * 0.018f, Quaternion.identity, new Vector3(0.15f, 0.15f, 0.13f)));
-            shellList.Add(Part(root, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
+            rearShrouds.Add(Part(root, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
                 at + Vector3.back * 0.028f, new Vector3(0.142f, 0.045f, 0.142f), true, rear.eulerAngles));
             trim.Add(MeshPart(root, "Drive bell", NozzleRing(), TrimMaterial,
                 at + Vector3.back * 0.068f, rear, new Vector3(0.15f, 0.060f, 0.15f)));
@@ -394,6 +395,7 @@ public class DroneBody : MonoBehaviour
             rearLights.Add(MeshPart(root, "Drive ion ring", NozzleRing(), GlowMaterial,
                 at + Vector3.back * 0.086f, rear, new Vector3(0.105f, 0.018f, 0.105f), false));
         }
+        shellList.Add(Merge(root, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
         lightList.Add(Merge(root, "Rear drive lights", GlowMaterial, rearLights, false));
         if (!dead)
         {
@@ -655,8 +657,8 @@ public class DroneBody : MonoBehaviour
         var motes = new List<Renderer>();
         foreach (float x in spread > 0f ? new[] { -spread, spread } : new[] { 0f })
         {
-            // Keep the white-hot core exposed at the front of the opaque coloured plume;
-            // their overlapping tapered ends avoid a visible gap without nesting the core inside it.
+            // The opaque core is wider near the nozzle than the tapered plume at that point;
+            // its silhouette stays exposed, while the longer plume remains continuous on low quality.
             flames.Add(Part(holder, "Flame plume", PrimitiveType.Sphere, GlowMaterial,
                 new Vector3(x, -0.51f, 0f), new Vector3(width, 0.98f, width), false));
             cores.Add(Part(holder, "Flame core", PrimitiveType.Sphere, GlowMaterial,
@@ -702,8 +704,11 @@ public class DroneBody : MonoBehaviour
             liftNow = pushNow = ignition = liftIgnition = 0f;
             steerNow = Vector2.zero;
             brakeNow = 0f;
-            if (downCoreRenderer != null) downCoreRenderer.enabled = downMotes.enabled = false;
-            if (backFlameRenderer != null) backFlameRenderer.enabled = backCoreRenderer.enabled = backMotes.enabled = false;
+            if (downCoreRenderer != null) downCoreRenderer.enabled = false;
+            if (downMotes != null) downMotes.enabled = false;
+            if (backFlameRenderer != null) backFlameRenderer.enabled = false;
+            if (backCoreRenderer != null) backCoreRenderer.enabled = false;
+            if (backMotes != null) backMotes.enabled = false;
             if (downFlameRenderer != null) downFlameRenderer.enabled = !off;
             if (downFlame != null) downFlame.localScale = new Vector3(1f, .025f, 1f);
         }
@@ -717,6 +722,13 @@ public class DroneBody : MonoBehaviour
         pushWanted = Mathf.Clamp01(push);
         steerWanted = Vector2.ClampMagnitude(steering, 1f);
         brakeWanted = Mathf.Clamp01(braking);
+    }
+
+    // Gameplay already sampled the rendered movement in LateUpdate. Apply it now, rather
+    // than waiting for the next DroneBody.Update or updating an inactive crouch shell.
+    internal void AdvanceGameplayThrust(float dt)
+    {
+        if (isActiveAndEnabled) UpdateJets(Time.time, dt);
     }
 
     // Replay reconstructs the effect on its own clock, including slow motion and seeks.

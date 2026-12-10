@@ -571,13 +571,13 @@ internal sealed class KillReplayView : MonoBehaviour
             if (!show) continue;
             trail.widthMultiplier = sliding ? .15f : .12f;
             trail.time = sliding ? .18f : .15f;
+            Vector3 nozzle = extra.Shell != null
+                ? extra.Root.InverseTransformPoint(extra.Shell.RearNozzle(side == 0 ? -1 : 1))
+                : new Vector3(side == 0 ? -.115f : .115f, -.59f, -.35f);
             for (int i = 0; i <= 6; i++)
             {
                 float at = Mathf.Lerp(begin,tick,i/6f);
                 Vector3 pos = PositionAt(at,out float yaw);
-                Vector3 nozzle = extra.Shell != null
-                    ? extra.Root.InverseTransformPoint(extra.Shell.RearNozzle(side == 0 ? -1 : 1))
-                    : new Vector3(side == 0 ? -.115f : .115f, -.59f, -.35f);
                 trail.AddPosition(pos + Quaternion.Euler(0f,yaw,0f) * nozzle);
             }
         }

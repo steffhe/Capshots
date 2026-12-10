@@ -215,8 +215,8 @@ public class HoverVisuals : MonoBehaviour
                 trail.widthMultiplier = sliding ? 0.15f : 0.12f;
                 trail.time = sliding ? 0.18f : 0.15f;
             }
-            trail.emitting = emit;
-            if (clear && trail.positionCount > 0) trail.Clear();
+            trail.emitting = emit && visible != null;
+            if ((clear || visible == null) && trail.positionCount > 0) trail.Clear();
         }
     }
 
@@ -418,7 +418,7 @@ public class HoverVisuals : MonoBehaviour
     // the air, the back jets for going faster than walking (sprinting, sliding)
     private DroneBody[] drones;
 
-    private float DriveJets(Vector3 acceleration, bool snapped)
+    private float DriveJets(Vector3 acceleration, bool snapped, float dt)
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return 0f;
@@ -439,15 +439,19 @@ public class HoverVisuals : MonoBehaviour
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : player.RenderedSlideAmount);
         lift *= 1f - downed;
         push *= 1f - downed;
-        Vector3 local = transform.InverseTransformDirection(velocity);
-        float speed = Mathf.Max(1f, player.SprintSpeed);
+        Vector3 local = transform.InverseTransformDirection(motion);
+        float speed = Mathf.Max(1f, sprint);
         Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
         bool detail = !player.IsLocal && IsLit();
         foreach (DroneBody drone in drones)
-            if (drone != null) drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail);
+        {
+            if (drone == null) continue;
+            drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail);
+            drone.AdvanceGameplayThrust(dt);
+        }
         return push;
     }
 
@@ -482,7 +486,7 @@ public class HoverVisuals : MonoBehaviour
         velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         Vector3 acceleration = snapped ? Vector3.zero : Vector3.ClampMagnitude((velocity - beforeVelocity) / dt, 30f);
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
-        float thrust = DriveJets(acceleration, snapped);
+        float thrust = DriveJets(acceleration, snapped, dt);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it
