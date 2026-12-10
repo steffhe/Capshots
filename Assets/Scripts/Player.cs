@@ -244,7 +244,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public int currentHealth => Object != null && Object.IsValid ? Health : MaxHealthNow;
     public bool IsCrouched => Object != null && Object.IsValid && Crouched;
     public bool IsSliding => Object != null && Object.IsValid && Sliding;
-    public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
+    public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning &&
+        !ProtectionTimer.Expired(Runner);
     public bool IsDead => Object != null && Object.IsValid && Dead;
     public bool IsDowned => Object != null && Object.IsValid && Downed;
     public float DownedTimeLeft => IsDowned && Runner != null ? Mathf.Max(0f, (DownedTimer.RemainingTime(Runner) ?? 0f) - (manager != null ? manager.CoopMigrationGraceLeft : 0f)) : 0f;
