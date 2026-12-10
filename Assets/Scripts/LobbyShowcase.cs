@@ -446,8 +446,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             Bounds b = emptyBay ? new Bounds(new Vector3(0, -RootHeight + .12f, 0), new Vector3(1.6f, .24f, 1.5f)) : slot.fitBounds;
             // Use a turn-invariant envelope around the drone's own vertical axis rather
             // than the offset gun's centre. The camera must not follow the weapon around.
-            float radius=Mathf.Sqrt(Mathf.Pow(Mathf.Abs(b.center.x)+b.extents.x,2f)+
-                Mathf.Pow(Mathf.Abs(b.center.z)+b.extents.z,2f));
+            float radius=LobbyPresentationRules.SweptRadius(b.center.x,b.center.z,b.extents.x,b.extents.z);
             Vector3 center=slot.home+new Vector3(0,b.center.y,0);
             float x=radius+.16f;
             float y=Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*radius+.25f;
