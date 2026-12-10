@@ -567,9 +567,10 @@ public sealed partial class LobbyRoom : MonoBehaviour
     // Only the host can apply a complete, validated draft. Keep the room kind and capacity
     // fixed; the existing session property budget is ten. Both PvP limits are written with
     // the inactive one zeroed, avoiding reliance on Photon deleting omitted properties.
-    public bool ApplySetup(LobbyMatchSetup draft)
+    public bool ApplySetup(LobbyMatchSetup draft, LobbyMatchSetup expected = null)
     {
-        if (!CanManage || draft == null || hostSetup == null || draft.coop != hostSetup.coop) return false;
+        if (!CanManage || draft == null || hostSetup == null || draft.coop != hostSetup.coop ||
+            (expected != null && !hostSetup.Same(expected))) return false;
         LobbyMatchSetup next = draft.Copy();
         if (!next.Validate(Capacity)) return false;
         if (next.Same(hostSetup)) return true;
