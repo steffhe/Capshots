@@ -96,8 +96,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private float chatActivityAt;
     private const float ChatLineSeconds = 30f;
     private float rulesChangedUntil;
-    private float actionsX, actionsY, actionsWidth, actionsHeight;
     private int actionsTouch = -1;
+    private bool hintGamepad;
     private float lastWidth, lastHeight;
     private Rect lastSafeArea;
     private int lastScreenWidth, lastScreenHeight;
@@ -509,8 +509,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         {
             if(!show) chatEntry.DeactivateInputField();
             inlineChat.gameObject.SetActive(show);
-            // The full log clears reading when it closes; the visible corner is read again.
-            if(show && room!=null) room.SetChatReading(true);
+            // Lines that arrive under another dialog count as unread; the full log owns read
+            // state while it is open and clears it when it closes.
+            if(room!=null && (show || !LobbySocialDialog.ChatOpen)) room.SetChatReading(show);
         }
         if(!show) return;
         bool typing=chatEntry!=null && chatEntry.isFocused;
@@ -551,10 +552,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         UpdateLaunchUI();
         FadeChatLog();
-        if (actionsTouch >= 0 && actionsTouch != (TouchControls.UsingTouch ? 1 : 0))
+        // Touch shows the action buttons; keyboard / controller changes the keys in the hint.
+        if (actionsTouch >= 0 && (actionsTouch != (TouchControls.UsingTouch ? 1 : 0) || hintGamepad != MenuNavigation.UsingGamepad))
         {
-            LayoutStageActions(actionsX, actionsY, actionsWidth, actionsHeight);
-            Refresh();
+            hintGamepad = MenuNavigation.UsingGamepad;
+            Layout(false);
         }
         if (rulesChangedUntil > 0f && Time.unscaledTime >= rulesChangedUntil)
         {
@@ -847,6 +849,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(nextPage.GetComponent<RectTransform>(), width - 9, 15, 38, 36);
         float controls = 84 + height;
         LayoutStageActions(16, controls, width, 38);
+        // Without the touch action row, the buttons below move up into its place.
+        if (!TouchControls.UsingTouch) controls -= 43;
         float half = (width - 8) / 2;
         stageControlsWidth = width;
         stageControlsY = controls + 43;
@@ -860,7 +864,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     // shows them on screen. Relaid when the input device changes.
     private void LayoutStageActions(float x, float y, float width, float height)
     {
-        actionsX = x; actionsY = y; actionsWidth = width; actionsHeight = height;
+        hintGamepad = MenuNavigation.UsingGamepad;
         bool touch = TouchControls.UsingTouch;
         actionsTouch = touch ? 1 : 0;
         foreach (Button action in new[] { jumpButton, crouchButton, fireButton, cheerButton }) action.gameObject.SetActive(touch);

@@ -19,6 +19,8 @@ public sealed class LobbySocialDialog : MonoBehaviour
     private Button messagesTab, activityTab, older, newer;
     private int lastRevision = -1;
     private bool chat, composing;
+    // The full chat log is showing (it owns read state while open)
+    internal static bool ChatOpen { get; private set; }
     private RectTransform chatTabs, chatHistory, chatQuick, chatLog;
     private int selectedActor = -1, selectedConnection = -1;
     private Text playerLabel, muteLabel;
@@ -91,6 +93,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
             string value = message;
             UITheme.NewButton(quick, message, UITheme.ButtonStyle.Secondary, () => Send(value), 17, 44);
         }
+        ChatOpen = true;
         room.SetChatReading(true);
         RefreshChat();
         MenuNavigation.Focus(send);
@@ -161,6 +164,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (chat) ChatOpen = false;
         if (chat && room != null) room.SetChatReading(false);
     }
 
