@@ -86,14 +86,25 @@ public partial class Manager
             IsTeamMode ? GetTeam(actorA) : -1, IsTeamMode ? GetTeam(actorB) : -1);
     }
 
-    // Bounded, host-only traces help distinguish missing lag-compensated contacts from rejected
-    // damage in the reported lobby FFA regression, without allocating on normal shots.
-    private int combatTraceBudget = 24;
-    internal bool TryTraceLobbyCombat()
+    // Independent per-shooter budgets keep later failures visible even after an early burst.
+    private readonly Dictionary<int, int> combatTraceNormal = new Dictionary<int, int>();
+    private readonly Dictionary<int, float> combatTraceNextFailure = new Dictionary<int, float>();
+    private int combatTraceFailureBudget = 96;
+    internal bool TryTraceLobbyCombat(int actor, bool unexpected)
     {
         if (!HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
-            State != GameState.Playing || combatTraceBudget <= 0) return false;
-        combatTraceBudget--;
+            State != GameState.Playing) return false;
+        if (unexpected)
+        {
+            if (combatTraceFailureBudget <= 0 || (combatTraceNextFailure.TryGetValue(actor, out float next) &&
+                Time.realtimeSinceStartup < next)) return false;
+            combatTraceNextFailure[actor] = Time.realtimeSinceStartup + 2f;
+            combatTraceFailureBudget--;
+            return true;
+        }
+        combatTraceNormal.TryGetValue(actor, out int count);
+        if (count >= 12) return false;
+        combatTraceNormal[actor] = count + 1;
         return true;
     }
 
