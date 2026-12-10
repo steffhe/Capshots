@@ -23,6 +23,8 @@ public static class GunSatelliteLayout
         Rail,  // sniper rifle
     }
 
+    public static int PreviewBurstSize(Form form) => form == Form.Orbit ? 12 : form == Form.Tight ? 2 : 1;
+
     // The parts of the gun model the pieces are fitted to, in its space
     public struct Shape
     {
