@@ -105,6 +105,8 @@ public class CustomizeMenu : MenuPanel
     private int cosmeticFilter;
     private readonly List<GridLayoutGroup> cosmeticGrids = new List<GridLayoutGroup>();
     private GridLayoutGroup weaponGrid;
+    private RectTransform lobbyActions, inventoryArea, doneRect;
+    private float lastActionHeight=-1f;
     private readonly Text[] emptyFilters = new Text[2];
     private const float GunCardHeight = 112f;
     // Gap between the screen's left edge and the panel, in the main menu
@@ -407,8 +409,8 @@ public class CustomizeMenu : MenuPanel
             float margin=12f*parentScale;
             float usableHeight=safe.height*(docked?1f:.74f)-2f*margin;
             float usableWidth=safe.width*(docked?.42f:1f)-2f*margin;
-            float lobbyWidth=Mathf.Clamp(usableWidth/parentScale, 480f, PanelWidth);
-            float lobbyHeight=Mathf.Clamp(usableHeight/parentScale, 550f, PanelHeight);
+            float lobbyWidth=LobbyPresentationRules.CosmeticPanelWidth(usableWidth/parentScale);
+            float lobbyHeight=LobbyPresentationRules.CosmeticPanelHeight(usableHeight/parentScale);
             float fit=Mathf.Max(.01f, MenuRules.FitScale(lobbyWidth,lobbyHeight,usableWidth/parentScale,usableHeight/parentScale));
             Vector2 dimensions=new Vector2(lobbyWidth,lobbyHeight);
             if ((rect.sizeDelta-dimensions).sqrMagnitude>.5f)
@@ -425,6 +427,30 @@ public class CustomizeMenu : MenuPanel
                 {grid.constraintCount=lobbyColumns;grid.cellSize=cell;}
             }
             if(weaponGrid!=null && Mathf.Abs(weaponGrid.cellSize.x-gridWidth)>.5f) weaponGrid.cellSize=new Vector2(gridWidth,GunCardHeight);
+            float actionHeight=LobbyPresentationRules.CosmeticActionHeight(parentScale*Browser.DisplayUnitsPerPixel,fit);
+            if (Mathf.Abs(actionHeight-lastActionHeight)>.5f)
+            {
+                lastActionHeight=actionHeight;
+                float doneHeight=Mathf.Max(52f,actionHeight);
+                doneRect.offsetMin=new Vector2(Margin,16);
+                doneRect.offsetMax=new Vector2(-Margin,16+doneHeight);
+                float infoBottom=24+doneHeight;
+                infoText.rectTransform.offsetMin=new Vector2(Margin,infoBottom);
+                infoText.rectTransform.offsetMax=new Vector2(-Margin,infoBottom+28);
+                float actionBottom=infoBottom+32;
+                lobbyActions.offsetMin=new Vector2(Margin,actionBottom);
+                lobbyActions.offsetMax=new Vector2(-Margin,actionBottom+actionHeight);
+                foreach (RectTransform action in lobbyActions)
+                {
+                    var le=action.GetComponent<LayoutElement>();
+                    if (le!=null) { le.minHeight=actionHeight;le.preferredHeight=actionHeight; }
+                }
+                float labelBottom=actionBottom+actionHeight+4;
+                previewLabel.rectTransform.offsetMin=new Vector2(Margin,labelBottom);
+                previewLabel.rectTransform.offsetMax=new Vector2(-Margin,labelBottom+30);
+                inventoryArea.offsetMin=new Vector2(Margin,labelBottom+34);
+                iconQueueTab=-1;
+            }
             rect.localScale=new Vector3(fit,fit,1);
             rect.pivot=docked?new Vector2(0,.5f):new Vector2(.5f,.5f);
             Vector2 center=new Vector2(docked?safe.xMin+margin:safe.center.x,
@@ -552,6 +578,7 @@ public class CustomizeMenu : MenuPanel
         infoText.rectTransform.offsetMax = new Vector2(-Margin, 126f);
 
         RectTransform area = UITheme.NewRect("Pages", rect);
+        inventoryArea=area;
         UITheme.Stretch(area);
         area.offsetMin = new Vector2(Margin, 138f);
         area.offsetMax = new Vector2(-Margin, -190f);
@@ -591,6 +618,7 @@ public class CustomizeMenu : MenuPanel
 
         Button done = UITheme.NewButton(rect, "DONE", UITheme.ButtonStyle.Primary, Close, UITheme.MenuBodySize, 52f);
         RectTransform d = (RectTransform)done.transform;
+        doneRect=d;
         d.anchorMin = new Vector2(0f, 0f);
         d.anchorMax = new Vector2(1f, 0f);
         d.pivot = new Vector2(0.5f, 0f);
@@ -607,6 +635,7 @@ public class CustomizeMenu : MenuPanel
             previewLabel.rectTransform.offsetMin = new Vector2(Margin,186f); previewLabel.rectTransform.offsetMax = new Vector2(-Margin,218f);
             previewLabel.resizeTextForBestFit=true; previewLabel.resizeTextMinSize=12; previewLabel.resizeTextMaxSize=UITheme.MenuLabelSize;
             var actions=UITheme.NewRect("Preview actions", rect);
+            lobbyActions=actions;
             actions.anchorMin=new Vector2(0,0); actions.anchorMax=new Vector2(1,0);
             actions.offsetMin=new Vector2(Margin,132f); actions.offsetMax=new Vector2(-Margin,178f);
             UITheme.Columns(actions.gameObject, UITheme.Space2);
