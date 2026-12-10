@@ -38,6 +38,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         public DroneHands hands;
         public bool teamMode;
         public GunSatellites satellites;
+        public GameObject weaponModel;
+        public Gun shownForm;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public bool ready, crouched, local;
@@ -72,7 +74,10 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Material lunarSky;
     private Vector2 localAim;
     private RawImage previewOutput;
-    private int previewHat=-1, previewFace=-1;
+    private int previewHat=-1, previewFace=-1, previewGun=-1, inspectionPart;
+    private float previewYaw;
+    private bool previewHatLocked, previewFaceLocked;
+    private FaceMood previewMood;
     private bool previewing, dockedPreview;
     public bool CanDockCosmetics=>sharedScene && immersive && Screen.width>=Screen.height*1.3f && localVisible;
     private float normalAspect;
@@ -437,6 +442,11 @@ public sealed class LobbyShowcase : MonoBehaviour
         depthAllowance = LobbyPresentationRules.PerspectiveDepthAllowance(minDepth, maxDepth, region.center.x, region.center.y, region.width, region.height);
         desiredSize=LobbyPresentationRules.FitSize(maxX-minX,maxY-minY,view.aspect,region.width,region.height);
         desiredCenter=new Vector2((minX+maxX)*.5f,(minY+maxY)*.5f);
+        if (previewing && inspectionPart > 0)
+        {
+            desiredSize *= .72f;
+            desiredCenter.y += inspectionPart == 3 ? -.18f : .40f;
+        }
         // Keep launch framing fixed to the pad; do not chase the departing drones.
         if (!framed) { frameSize=desiredSize;frameCenter=desiredCenter;framed=true; }
         else if(frameSize<desiredSize || Mathf.Abs(frameCenter.x-desiredCenter.x)>.6f || Mathf.Abs(frameCenter.y-desiredCenter.y)>.6f)
@@ -613,8 +623,8 @@ public sealed class LobbyShowcase : MonoBehaviour
             callsigns[i].color = member.ready ? UITheme.Success : local ? UITheme.AccentText : UITheme.TextColor;
             slot.plateAccent.color = member.ready ? UITheme.Success : local ? UITheme.Accent : UITheme.Border;
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : local && sharedScene ? PlayerCap.LogoColor : PlayerCap.ColorFor(member.actor);
-            int hat=previewing&&local&&previewHat>=0?previewHat:member.hat;
-            int face=previewing&&local&&previewFace>=0?previewFace:member.face;
+            int hat=previewing&&local? (previewHat>=0?previewHat:GameSettings.Hat):member.hat;
+            int face=previewing&&local? (previewFace>=0?previewFace:GameSettings.Face):member.face;
             bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != hat || slot.face != face;
             if (slot.actor != member.actor || slot.avatar == null)
                 BindAvatar(slot, member, local, desiredColor);
@@ -627,9 +637,11 @@ public sealed class LobbyShowcase : MonoBehaviour
                 slot.hat = hat;
                 if (slot.cap != null) SetLayer(slot.cap.transform);
             }
+            if (previewing && local && slot.cap != null && previewHatLocked)
+                slot.cap.SetPreview(true);
             if (slot.face != face)
             {
-                slot.shell.SetFace(face);
+                slot.shell.SetFace(face, previewing && local && previewFaceLocked);
                 slot.face = face;
                 SetLayer(slot.body);
             }
@@ -708,16 +720,102 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(previewing || (output==null && !docked)) return;
         previewing=true;dockedPreview=docked;previewOutput=output;normalAspect=aspect;
         // Only the local drone is visible in the close-up. Existing avatars are retained.
-        previewHat=GameSettings.Hat;previewFace=GameSettings.Face;
+        previewHat=previewFace=previewGun=-1; previewHatLocked=previewFaceLocked=false;
+        previewMood=FaceMood.Normal; previewYaw=0; inspectionPart=0;
         if(!dockedPreview)framed=false;
         SetAspect(normalAspect);Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
     }
 
-    public void PreviewCosmetic(bool hat,int id)
+    public void PreviewCosmetic(bool hat, int id, bool locked = false)
     {
-        if(!previewing) return;
-        previewHat=hat?id:GameSettings.Hat;previewFace=hat?GameSettings.Face:id;
-        Refresh(room.State,Mathf.Max(0,previousFirst),room.Capacity);
+        if (!previewing || room == null || stageReleased) return;
+        int nextHat = hat ? id : -1, nextFace = hat ? -1 : id;
+        bool nextHatLocked = hat && locked, nextFaceLocked = !hat && locked;
+        if (nextHat == previewHat && nextFace == previewFace && nextHatLocked == previewHatLocked && nextFaceLocked == previewFaceLocked) return;
+        previewHat=nextHat; previewFace=nextFace;
+        previewHatLocked=nextHatLocked; previewFaceLocked=nextFaceLocked;
+        Refresh(room.State, Mathf.Max(0,previousFirst), room.Capacity);
+        foreach (Slot slot in slots) if (slot.local && slot.avatar != null)
+        {
+            if (slot.cap != null) slot.cap.SetPreview(previewHatLocked);
+            slot.shell?.SetFace(previewFace >= 0 ? previewFace : GameSettings.Face, previewFaceLocked);
+            slot.shell?.PreviewReaction(previewMood);
+        }
+        visualDirty = true;
+    }
+
+    internal void PreviewWeaponForm(int index)
+    {
+        if (!previewing || stageReleased) return;
+        previewGun = index;
+        foreach (Slot slot in slots)
+        {
+            if (!slot.local || slot.avatar == null || slot.gun == null) continue;
+            if (slot.borrowed)
+            {
+                if (slot.satellites != null) { slot.satellites.ResetDisplayShot(); slot.satellites.demoShots = slot.previousDemoShots; }
+                if (MenuScenery.PreviewLobbyWeapon(this, index, out DroneHands hands, out GunSatellites satellites))
+                {
+                    slot.hands=hands; slot.satellites=satellites;
+                    if (satellites != null) { slot.previousDemoShots=satellites.demoShots; satellites.demoShots=false; satellites.SetColor(slot.color); }
+                    hands?.SetColor(slot.color);
+                    SetLayer(slot.avatar); Measure(slot);
+                }
+                else if (slot.satellites != null) slot.satellites.demoShots=false;
+            }
+            else
+            {
+                var weapon=Resources.Load<GameObject>("Player")?.GetComponent<Weapon>();
+                if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) continue;
+                int pick = index >= 0 && index < weapon.loadout.Length ? index : weapon.PreferredStartingSlot;
+                Gun form = weapon.loadout[pick];
+                if (form == null || form.prefab == null || slot.shownForm == form) continue;
+                if (slot.weaponModel != null) { slot.weaponModel.SetActive(false); Destroy(slot.weaponModel); }
+                if (slot.hands != null) { slot.hands.gameObject.SetActive(false); Destroy(slot.hands.gameObject); }
+                if (slot.satellites != null) { slot.satellites.gameObject.SetActive(false); Destroy(slot.satellites.gameObject); }
+                GameObject model = Instantiate(form.prefab, slot.gun, false);
+                if(sharedScene) { model.transform.localPosition=Vector3.zero; model.transform.localRotation=Quaternion.identity; model.transform.localScale=Vector3.one; }
+                GunModel.Build(model, form);
+                foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled=false;
+                foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled=false;
+                foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled=false;
+                slot.weaponModel=model; slot.shownForm=form;
+                slot.hands=DroneHands.AttachToDisplay(slot.avatar, model, slot.color);
+                slot.satellites=GunSatellites.AttachToDisplay(slot.avatar, model, form, slot.color);
+                if (slot.satellites != null) slot.satellites.demoShots=false;
+                SetLayer(slot.avatar); Measure(slot);
+            }
+        }
+        Frame(); visualDirty=true;
+    }
+
+    internal void PreviewFaceReaction(FaceMood mood)
+    {
+        if (!previewing) return;
+        previewMood=mood;
+        foreach (Slot slot in slots) if (slot.local && slot.shell != null) slot.shell.PreviewReaction(mood);
+        visualDirty=true;
+    }
+
+    internal void PreviewFire()
+    {
+        if (!previewing) return;
+        foreach (Slot slot in slots) if (slot.local && slot.satellites != null)
+        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime; }
+        visualDirty=true;
+    }
+
+    internal void InspectCosmetic(int part)
+    {
+        if (!previewing || inspectionPart == part) return;
+        inspectionPart=part; Frame(); visualDirty=true;
+    }
+
+    internal void TurnCosmetic(float degrees)
+    {
+        if (!previewing || Mathf.Abs(degrees)<.01f) return;
+        previewYaw = Mathf.Repeat(previewYaw + degrees, 360f);
+        visualDirty=true;
     }
 
     public void EndCosmeticPreview()
@@ -725,8 +823,13 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(!previewing) return;
         if(previewOutput!=null) previewOutput.texture=null;
         if (stageReleased) { previewOutput = null; previewing = dockedPreview = false; return; }
+        PreviewCosmetic(true, -1);
+        PreviewWeaponForm(-1);
+        PreviewFaceReaction(FaceMood.Normal);
         bool wasDocked=dockedPreview;
-        previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=-1;if(!wasDocked)framed=false;
+        previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
+        previewHatLocked=previewFaceLocked=false; previewYaw=0; inspectionPart=0;
+        if(!wasDocked)framed=false;
         foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
         {slot.avatar.gameObject.SetActive(true);slot.fitValid=false;}
         SetAspect(normalAspect);
@@ -851,6 +954,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.gunPosition = slot.gun.localPosition;
             slot.gunRotation = slot.gun.localRotation;
             GameObject model = Instantiate(displayForm.prefab, slot.gun, false);
+            slot.weaponModel = model; slot.shownForm = displayForm;
             if(sharedScene) {model.transform.localPosition=Vector3.zero;model.transform.localRotation=Quaternion.identity;model.transform.localScale=Vector3.one;}
             GunModel.Build(model, displayForm);
             foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
@@ -1129,6 +1233,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
             float yaw=deploymentAt>=0?0:Mathf.Clamp(slot.home.x*6f,-22,22)+(reduced?0:Mathf.Sin(now*.8f+i)*3f);
+            if (previewing && slot.local) yaw += previewYaw;
             slot.avatar.localRotation=Quaternion.Euler(0,yaw,cheer)*avatarAngle;
 
             if (lowBody != null && lowHead != null && Mathf.Abs(slot.appliedStance - blend) > .001f)
