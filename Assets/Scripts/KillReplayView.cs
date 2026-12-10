@@ -543,12 +543,12 @@ internal sealed class KillReplayView : MonoBehaviour
             }
             RecoverKick(extra.Gun, elapsed);
             if (!extra.PrimaryAttacker) PlayExtraShots(extra, e, tick, elapsed);
-            SampleMovementTrail(extra, e, tickTime, sliding);
+            SampleMovementTrail(extra, e, tickTime, elapsed, sliding);
             extra.Gun.Flash.Sample(elapsed, extra.Gun.Model, extra.Gun.Muzzle);
         }
     }
 
-    private void SampleMovementTrail(ExtraDrone extra, int e, float tick, bool sliding)
+    private void SampleMovementTrail(ExtraDrone extra, int e, float tick, float elapsed, bool sliding)
     {
         Vector3 PositionAt(float at, out float yaw)
         {
@@ -560,9 +560,22 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         float begin = Mathf.Max(clip.ExtraStart(e), tick - (sliding ? 7.2f : 6f));
         Vector3 from = PositionAt(begin, out _), to = PositionAt(tick, out _);
-        Vector3 motion = ReplayMotion(from, to, tick - begin);
-        float thrust = ReplayThrust(extra.Shell, extra.Root, motion, sliding, extra.Gun, tick);
-        bool show = !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin && thrust > .3f;
+        bool aftermath = elapsed > clip.LeadSeconds;
+        bool valid = TryReplayMotion(from, to, tick - begin, out Vector3 motion)
+            && (to - from).sqrMagnitude <= 25f;
+        // Check the original sample segments as well: a short interpolated subsegment
+        // could otherwise hide a teleport or a jump back across the ribbon window.
+        int segmentStart = Mathf.Clamp(Mathf.FloorToInt(begin / KillReplayClip.SampleTicks), 0, clip.Samples - 2);
+        int segmentEnd = Mathf.Clamp(Mathf.CeilToInt(tick / KillReplayClip.SampleTicks) - 1, segmentStart, clip.Samples - 2);
+        for (int segment = segmentStart; valid && segment <= segmentEnd && tick > begin; segment++)
+        {
+            float start = Mathf.Max(segment * KillReplayClip.SampleTicks, clip.ExtraStart(e));
+            float span = (segment + 1) * KillReplayClip.SampleTicks - start;
+            valid = TryReplayMotion(clip.ExtraPosition(e, segment), clip.ExtraPosition(e, segment + 1), span, out _);
+        }
+        float thrust = ReplayThrust(extra.Shell, extra.Root, valid && !aftermath ? motion : Vector3.zero,
+            valid && !aftermath && sliding, extra.Gun, elapsed, reset: !valid);
+        bool show = valid && !aftermath && !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin && thrust > .3f;
         for (int side = 0; side < extra.Trails.Length; side++)
         {
             TrailRenderer trail = extra.Trails[side];
@@ -585,14 +598,18 @@ internal sealed class KillReplayView : MonoBehaviour
 
     // Derive cosmetic thrust from the recorded positions; reject discontinuities and do not
     // add network fields. Replay samples are sparse, so vertical take-off is an approximation.
-    private static Vector3 ReplayMotion(Vector3 from, Vector3 to, float ticks)
+    private static bool TryReplayMotion(Vector3 from, Vector3 to, float ticks, out Vector3 motion)
     {
-        if (ticks <= .001f || (to - from).sqrMagnitude > 25f) return Vector3.zero;
-        Vector3 motion = (to - from) * (40f / ticks);
-        return motion.sqrMagnitude <= 45f * 45f ? motion : Vector3.zero;
+        motion = Vector3.zero;
+        if (ticks <= .001f) return (to - from).sqrMagnitude < .0001f;
+        Vector3 measured = (to - from) * (40f / ticks);
+        if (measured.sqrMagnitude > 45f * 45f) return false;
+        motion = measured;
+        return true;
     }
 
-    private float ReplayThrust(DroneBody shell, Transform root, Vector3 motion, bool sliding, HeldGun gun, float tick)
+    private float ReplayThrust(DroneBody shell, Transform root, Vector3 motion, bool sliding, HeldGun gun, float clock,
+        bool reset = false)
     {
         float scale = gun != null && gun.Form != null
             ? gun.Form.moveSpeedMultiplier * (gun.Clock.Aiming ? gun.Form.aimMoveSpeedMultiplier : 1f) : 1f;
@@ -602,9 +619,8 @@ internal sealed class KillReplayView : MonoBehaviour
         motion.y = 0f;
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
         Vector3 local = root.InverseTransformDirection(motion);
-        if (shell != null) shell.SampleReplayThrust(lift, push,
-            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), tick / 40f);
-        return push;
+        return shell != null ? shell.SampleReplayThrust(lift, push,
+            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset) : push;
     }
 
     private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
@@ -1664,11 +1680,6 @@ internal sealed class KillReplayView : MonoBehaviour
                 playerTemplate.crouchingColliderHead.transform.localPosition, crouch, Mathf.SmoothStep(0f, 1f, slideProgress));
             defender.Mount.localPosition = victimMountPosition + Vector3.down * Mathf.Lerp(playerTemplate.crouchAmount * crouch, playerTemplate.slideAmount, slideProgress);
         }
-        if (!impactPlayed && victimVisible)
-        {
-            Vector3 motion = ReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart);
-            ReplayThrust(victimShell, victim, motion, sliding, defender, tickTime);
-        }
         defender.Mount.localRotation = Quaternion.Euler(-victimPitch, 0f, 0f);
         replayCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         bool chasing = clip.Grenade && DrawGrenade(tickTime, elapsed, viewAngles.y);
@@ -1684,6 +1695,11 @@ internal sealed class KillReplayView : MonoBehaviour
             gunSounds.PlayReload(attacker.Clock.CellSwapTime);
         attackerReloading = reloading;
         SampleWeapon(defender, true, tick, nextTick, tickTime - tick);
+        if (!impactPlayed && victimVisible)
+        {
+            bool valid = TryReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart, out Vector3 motion);
+            ReplayThrust(victimShell, victim, motion, valid && sliding, defender, elapsed, reset: !valid);
+        }
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
         float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;

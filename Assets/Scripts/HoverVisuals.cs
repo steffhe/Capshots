@@ -82,6 +82,9 @@ public class HoverVisuals : MonoBehaviour
     private void OnDisable()
     {
         all.Remove(this);
+        if (drones != null)
+            foreach (DroneBody drone in drones)
+                if (drone != null) drone.SetThrust(0f, 0f, reset: true, gameplay: true, off: true);
         if (movementTrails == null) return;
         foreach (TrailRenderer trail in movementTrails)
             if (trail != null) { trail.emitting = false; trail.Clear(); }
@@ -201,7 +204,8 @@ public class HoverVisuals : MonoBehaviour
         bool sliding = !clear && player.RenderedSlideAmount > (trailSliding ? 0.25f : 0.4f);
         bool styleChanged = sliding != trailSliding;
         trailSliding = sliding;
-        bool emit = !clear && thrust > .3f;
+        // Hysteresis prevents the ribbons from flickering at the shared smoothed threshold.
+        bool emit = !clear && thrust > (movementTrails[0].emitting ? .25f : .30f);
         DroneBody visible = null;
         if (drones != null)
             foreach (DroneBody drone in drones)
@@ -422,7 +426,11 @@ public class HoverVisuals : MonoBehaviour
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return 0f;
-        bool off = player.IsDead || player.IsDowned;
+        // The first-person camera excludes the local shell; skip its jet rendering work.
+        // If another view takes over, resume normally.
+        bool hidden = player.IsLocal && player.normalCam != null && player.normalCam.isActiveAndEnabled
+            && (player.normalCam.cullingMask & (1 << Layers.LocalPlayer)) == 0;
+        bool off = player.IsDead || player.IsDowned || hidden;
         if (snapped || off)
         {
             foreach (DroneBody drone in drones)
@@ -436,7 +444,8 @@ public class HoverVisuals : MonoBehaviour
         float speedScale = player.ThrusterSpeedScale;
         float walk = player.WalkSpeed * speedScale;
         float sprint = player.SprintSpeed * speedScale;
-        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : player.RenderedSlideAmount);
+        float slide = sliding ? 1f : player.RenderedSlideAmount;
+        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, slide);
         lift *= 1f - downed;
         push *= 1f - downed;
         Vector3 local = transform.InverseTransformDirection(motion);
@@ -446,13 +455,15 @@ public class HoverVisuals : MonoBehaviour
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
         bool detail = !player.IsLocal && IsLit();
+        float rendered = 0f;
         foreach (DroneBody drone in drones)
         {
-            if (drone == null) continue;
-            drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail);
+            if (drone == null || !drone.isActiveAndEnabled) continue;
+            drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail, sliding: slide);
             drone.AdvanceGameplayThrust(dt);
+            rendered = Mathf.Max(rendered, drone.RenderedRearThrust);
         }
-        return push;
+        return rendered;
     }
 
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
