@@ -437,7 +437,8 @@ public partial class Launcher : MonoBehaviour
 
     // Practice: an offline match against bots on the create tab's map, with its bots (5 unless a number
     // was picked there). Until the player has won a Practice match it is Easy Cap Grab, first to 10 caps
-    // with no clock; after that it uses the create tab's mode, bot skill and win condition. Nothing to connect to, so it starts at once and works with nobody online.
+    // with no clock; after that it uses the create tab's mode, bot skill and win condition. Nothing to
+    // connect to, so it starts at once and works with nobody online.
     public void Practice() => StartPractice(false);
 
     private async void StartPractice(bool range)

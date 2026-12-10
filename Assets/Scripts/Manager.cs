@@ -1088,12 +1088,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         CaptureAwardWeapons();
         bool won = AwardMatchXp();
+        // The results banner's winner (sole top scorer by mode score, or the winning team) unlocks
+        // Practice's own settings; TrackMatchFinished saves the profile
+        if (PracticePvp && !InRange && IsMatchWinner(LocalActor)) Launcher.myProfile.wonPractice = true;
         TrackMatchFinished(won);
-        if (won && PracticePvp && !InRange && !Launcher.myProfile.wonPractice)
-        {
-            Launcher.myProfile.wonPractice = true;
-            Data.SaveProfile(Launcher.myProfile);
-        }
         ShowWinnerFaces();
 
         // Show the authoritative final clock during the last play.
