@@ -79,16 +79,17 @@ public partial class Player
             return false;
         }
 
-        // The range target takes capshots only; a snatch takes its cap like anywhere else
+        // The range target takes capshots and plasma blasts only; a snatch takes its cap like anywhere else
         if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
         {
-            if (!headshot)
+            if (weaponName == Manager.PlasmaWeaponName) manager.RangeGrenadeHit(damage >= Health);
+            else if (!headshot)
             {
                 manager.RangeBodyHit();
                 rejection = "range body drill";
                 return false;
             }
-            damage = maxHealth;
+            else damage = maxHealth;
         }
         RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay * StationRules.RegenDelayScale(Mods));
         RegenBuffer = 0f;

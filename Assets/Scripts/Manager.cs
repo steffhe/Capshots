@@ -873,10 +873,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (InRange)
         {
+            if (IsBot(victim) && !headshot && killer == Runner.LocalPlayer && weaponName == PlasmaWeaponName) RangeGrenadeKill();
             if (IsBot(victim) && headshot && killer == Runner.LocalPlayer)
             {
                 bool waitForPickup = NeedsTutorialPickup;
-                CountRangeCap();
+                CountRangeCap(weaponName);
                 if (waitForPickup)
                 {
                     targetAwaitingPickup = victim;

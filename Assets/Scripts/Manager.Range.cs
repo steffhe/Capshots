@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // The offline firing lane, built at runtime in its own scene. The target is a real player prefab driven by
 // range input, so weapon spread, pellet aggregation, hit markers and the flying hat are shared.
-// The drill: four capshots, collecting the last cap, then a shove from the front and a cap snatched from
-// behind (RangeGrab: the target turns its back for that one).
+// The drill (RangeStep): capshots, trying every gun form, a sniper long shot, collecting a dropped cap,
+// sprint jumps and slides, a shove and a cap snatched from behind (RangeGrab: the target turns its back
+// for that one), and a stuck plasma grenade to finish. Players who finished an older drill get the new steps.
 public partial class Manager
 {
     internal const string RangeMapName = "Shooting Range";
@@ -27,14 +29,25 @@ public partial class Manager
     private RectTransform rangePanel;
     private string rangeHintShown = "";
     private const float RangeHintWidth = 500f;
-    private bool playDrillComplete;
+    private bool playDrillComplete, playDrillStep;
+    // The input device the coaching text was written for (0 keyboard and mouse, 1 controller, 2 touch)
+    private int displayedDevice = -1;
     private PlayerRef targetAwaitingPickup;
-    private const int TutorialShots = 4;
-    private const int TutorialSteps = 7;
-    // The drill's grab steps: 0 not reached, 1 shove the target, 2 snatch its cap from behind
-    private int rangeGrabStep;
+    // The drill's steps, in order. Profiles only record which versions of the drill were finished.
+    private enum RangeStep { None, FirstCap, AimMove, GunForms, LongShot, MovingTarget, CollectCap, SprintJump, Slide, SlideJump, Shove, Snatch, Grenade }
+    private const RangeStep LastStep = RangeStep.Grenade;
+    private const string LongShotForm = "Sniper Rifle";
+    private RangeStep rangeStep;
+    // Finished an older drill: only the steps added since (catchUpGrab: the grab steps as well)
+    private bool catchUpDrill, catchUpGrab;
+    // Gun forms step: the loadout slots the player has held, as bits
+    private int formsTried;
+    private Weapon rangeWeapon;
+    // Movement steps, from the local body each frame
+    private float lastSlideAt = -10f;
+    private bool rangeWasSliding, rangeWasAirborne, rangeWasCrouched;
     private string rangeHintText = "";
-    public bool NeedsTutorialPickup => InRange && !freeRange && rangeGrabStep == 0 && rangeCaps == TutorialShots - 1;
+    public bool NeedsTutorialPickup => InRange && !freeRange && rangeStep == RangeStep.MovingTarget;
     public bool InRange => lane != null;
     public bool FreeRange => freeRange;
     public bool MovingTarget => movingTarget;
@@ -112,13 +125,13 @@ public partial class Manager
         targetSpawn.SetParent(lane, false);
         targetSpawn.localRotation = Quaternion.Euler(0, 180, 0);
         bool replay = NetworkSession.MatchProperties(Runner).ContainsKey("replaydrill");
-        freeRange = Launcher.myProfile.completedRangeDrill && !replay;
-        // Finished the drill before it had the grab steps: just those
-        if (freeRange && !Launcher.myProfile.completedGrabDrill)
-        {
-            freeRange = false;
-            rangeGrabStep = 1;
-        }
+        ProfileData profile = Launcher.myProfile;
+        freeRange = profile.completedRangeDrill && profile.completedGrabDrill && profile.completedMovesDrill && !replay;
+        if (freeRange) return;
+        // Finished an older drill: just the steps it didn't have
+        catchUpDrill = profile.completedRangeDrill && !replay;
+        catchUpGrab = catchUpDrill && !profile.completedGrabDrill;
+        EnterRangeStep(NextRangeStep(RangeStep.None));
     }
 
     private void BuildStationCeiling(Color hull)
@@ -260,7 +273,7 @@ public partial class Manager
     public void ToggleRangeMotion() => movingTarget = !movingTarget;
     public void RangeBodyHit()
     {
-        if (freeRange || rangeGrabStep > 0) return;
+        if (freeRange || rangeStep > RangeStep.MovingTarget) return;
         ShowRangeHint("BODY HIT   ·   AIM UP AT THE HAT", 2f);
     }
 
@@ -279,95 +292,267 @@ public partial class Manager
         rangePanel.sizeDelta = new Vector2(rangePanel.sizeDelta.x, height);
     }
 
-    private bool SnatchStep => !freeRange && rangeGrabStep == 2;
+    private bool SnatchStep => !freeRange && rangeStep == RangeStep.Snatch;
+
+    // Steps a returning player already learned in an older drill
+    private bool SkipsRangeStep(RangeStep step)
+    {
+        if (!catchUpDrill) return false;
+        if (step == RangeStep.Shove || step == RangeStep.Snatch) return !catchUpGrab;
+        return step == RangeStep.FirstCap || step == RangeStep.AimMove || step == RangeStep.MovingTarget || step == RangeStep.CollectCap;
+    }
+
+    // The step after 'step' this player gets, or past LastStep when the drill is done
+    private RangeStep NextRangeStep(RangeStep step)
+    {
+        do step++; while (step <= LastStep && SkipsRangeStep(step));
+        return step;
+    }
+
+    private void AdvanceRange()
+    {
+        playDrillStep = true;
+        RangeStep next = NextRangeStep(rangeStep);
+        if (next > LastStep) FinishRangeTutorial();
+        else EnterRangeStep(next);
+    }
+
+    // Sets the target up for a step: where it stands (it walks there, or spawns there) and whether it strafes
+    private void EnterRangeStep(RangeStep step)
+    {
+        rangeStep = step;
+        hintUntil = 0f;
+        displayedCaps = -1;
+        movingTarget = step == RangeStep.MovingTarget;
+        targetDistance = step == RangeStep.LongShot ? 18
+            : step == RangeStep.GunForms || step == RangeStep.MovingTarget || step == RangeStep.Grenade ? 13 : 8;
+        formsTried = 0;
+        lastSlideAt = -10f;
+    }
 
     // Host (the range is offline): the local player grabbed the range target, from behind or not
     public void RangeGrab(bool behind)
     {
-        if (freeRange || rangeGrabStep == 0) return;
-        if (rangeGrabStep == 1)
+        if (freeRange) return;
+        if (rangeStep == RangeStep.Shove)
         {
-            if (behind)
-            {
-                ShowRangeHint("THAT WAS A SNATCH   ·   SHOVE IT FROM THE FRONT", 2.5f);
-                return;
-            }
-            rangeGrabStep = 2;
-            hintUntil = 0f;
-            displayedCaps = -1;
+            if (behind) ShowRangeHint("THAT WAS A SNATCH   ·   SHOVE IT FROM THE FRONT", 2.5f);
+            else AdvanceRange();
             return;
         }
-        if (!behind)
-        {
-            ShowRangeHint("SHOVED   ·   GET BEHIND IT TO TAKE THE CAP", 2.5f);
-            return;
-        }
-        FinishRangeTutorial();
+        if (rangeStep != RangeStep.Snatch) return;
+        if (!behind) ShowRangeHint("SHOVED   ·   GET BEHIND IT TO TAKE THE CAP", 2.5f);
+        else AdvanceRange();
     }
 
-    // The cap was collected: on to the grab steps, the target back at the first mark and standing still
-    private void StartGrabDrill()
+    // The dropped cap was collected: the target comes back for the next step
+    private void RangeCapCollected()
     {
         ScheduleSpawn(targetAwaitingPickup);
         targetAwaitingPickup = PlayerRef.None;
-        rangeGrabStep = 1;
-        movingTarget = false;
-        targetDistance = 8;
-        hintUntil = 0f;
-        displayedCaps = -1;
+        AdvanceRange();
     }
 
-    private void CountRangeCap()
+    private void CountRangeCap(string weaponName)
     {
         rangeCaps++;
         hintUntil = 0f;
-        if (freeRange || rangeGrabStep > 0) return;
-        if (rangeCaps == 2) targetDistance = 13;
-        if (rangeCaps == 3) movingTarget = true;
+        if (freeRange) return;
+        if (rangeStep == RangeStep.FirstCap || rangeStep == RangeStep.AimMove || rangeStep == RangeStep.MovingTarget)
+            AdvanceRange();
+        else if (rangeStep == RangeStep.LongShot)
+        {
+            if (weaponName == LongShotForm) AdvanceRange();
+            else ShowRangeHint("CAPSHOT   ·   NOW LAND ONE WITH THE SNIPER RIFLE", 2.5f);
+        }
+    }
+
+    // Host: a plasma blast hurt the range target (the drill's grenade step counts a kill)
+    public void RangeGrenadeHit(bool lethal)
+    {
+        if (!freeRange && rangeStep == RangeStep.Grenade && !lethal)
+            ShowRangeHint("CLOSE   ·   STICK IT TO THE DRONE FOR A SURE KILL", 2.5f);
+    }
+
+    private void RangeGrenadeKill()
+    {
+        if (!freeRange && rangeStep == RangeStep.Grenade) AdvanceRange();
+    }
+
+    // The gun form and movement steps, read from the local body (the range is offline, so it's the host's own)
+    private void TrackRangeMoves()
+    {
+        Player body = Player.Local;
+        if (freeRange || body == null) return;
+        if (rangeStep == RangeStep.GunForms) TrackGunForms(body);
+        bool sliding = body.IsSliding, airborne = !body.IsGrounded, crouched = body.IsCrouched;
+        bool takeOff = airborne && !rangeWasAirborne && body.CurrentVelocity.y > 1f;
+        if (sliding) lastSlideAt = Time.unscaledTime;
+        switch (rangeStep)
+        {
+            case RangeStep.SprintJump:
+                if (!takeOff) break;
+                if (body.HorizontalSpeed > body.WalkSpeed * 1.1f) AdvanceRange();
+                else ShowRangeHint("JUMPED   ·   SPRINT FIRST, THEN JUMP", 2.5f);
+                break;
+            case RangeStep.Slide:
+                if (sliding) AdvanceRange();
+                else if (crouched && !rangeWasCrouched && !airborne) ShowRangeHint("CROUCHED   ·   SPRINT FIRST, THEN CROUCH TO SLIDE", 2.5f);
+                break;
+            case RangeStep.SlideJump:
+                if (takeOff && Time.unscaledTime - lastSlideAt < 0.3f) AdvanceRange();
+                else if (rangeWasSliding && !sliding && !airborne) ShowRangeHint("SLIDING   ·   JUMP BEFORE THE SLIDE ENDS", 2.5f);
+                break;
+        }
+        rangeWasSliding = sliding;
+        rangeWasAirborne = airborne;
+        rangeWasCrouched = crouched;
+    }
+
+    private void TrackGunForms(Player body)
+    {
+        if (rangeWeapon == null || rangeWeapon.gameObject != body.gameObject) rangeWeapon = body.GetComponent<Weapon>();
+        Gun gun = rangeWeapon != null ? rangeWeapon.CurrentGun : null;
+        if (gun == null) return;
+        int bit = 1 << rangeWeapon.EquippedIndex;
+        if ((formsTried & bit) != 0) return;
+        bool first = formsTried == 0;
+        formsTried |= bit;
+        displayedCaps = -1;
+        int all = (1 << rangeWeapon.loadout.Length) - 1;
+        if ((formsTried & all) == all) AdvanceRange();
+        // The form held when the step starts is the one they know already
+        if (!first) ShowRangeHint(FormTip(gun.gunName), 3f);
+    }
+
+    private static string FormTip(string form)
+    {
+        switch (form)
+        {
+            case "Shotgun": return "SHOTGUN   ·   DEVASTATING UP CLOSE, WEAK AT RANGE";
+            case "Machine Gun": return "MACHINE GUN   ·   HOLD FIRE, BEST AT MID RANGE";
+            case "Pistol": return "PISTOL   ·   ACCURATE ALL-ROUNDER";
+            case LongShotForm: return "SNIPER RIFLE   ·   AIM TO SCOPE IN, CAPSHOTS AT ANY RANGE";
+            default: return form.ToUpperInvariant();
+        }
     }
 
     private void FinishRangeTutorial()
     {
         freeRange = true;
-        rangeGrabStep = 0;
+        rangeStep = RangeStep.None;
+        movingTarget = false;
+        targetDistance = 8;
         hintUntil = 0f;
         displayedCaps = -1;
         Launcher.myProfile.completedRangeDrill = true;
         Launcher.myProfile.completedGrabDrill = true;
+        Launcher.myProfile.completedMovesDrill = true;
         Data.SaveProfile(Launcher.myProfile);
         playDrillComplete = true;
         offerMatch = true;
         offerAfter = Time.unscaledTime + 4f;
     }
 
+    // The backstop sign during the drill, or null for the capshot count
+    private string RangeSign()
+    {
+        switch (rangeStep)
+        {
+            case RangeStep.GunForms:
+                int total = rangeWeapon != null && rangeWeapon.loadout != null ? rangeWeapon.loadout.Length : 4, tried = 0;
+                for (int i = 0; i < total; i++) if ((formsTried & (1 << i)) != 0) tried++;
+                return $"FORMS TRIED  {tried} / {total}";
+            case RangeStep.LongShot: return "18 m   ·   SNIPER";
+            case RangeStep.CollectCap: return "COLLECT THE CAP";
+            case RangeStep.SprintJump:
+            case RangeStep.Slide:
+            case RangeStep.SlideJump: return "MOVEMENT";
+            case RangeStep.Shove: return "SHOVE IT";
+            case RangeStep.Snatch: return "SNATCH ITS CAP";
+            case RangeStep.Grenade: return "STICK A GRENADE";
+            default: return null;
+        }
+    }
+
     private string TutorialPrompt()
     {
         bool touch = TouchControls.UsingTouch;
         bool pad = !touch && ControlsHint.UsingGamepad();
-        string grab = touch ? "tap GRAB" : pad ? "press D-pad right" : $"press {ControlsHint.Key(GameInput.Snatch)}";
-        if (rangeGrabStep == 1)
-            return $"SHOVE   ·   6 / {TutorialSteps}\n<size=19>Fly up to the drone and {grab} to shove it from the front.\nA shove does a little damage and knocks enemies back.</size>";
-        if (rangeGrabStep == 2)
-            return $"SNATCH   ·   7 / {TutorialSteps}\n<size=19>Now it has turned away. Get behind it and {grab} to snatch its cap.\nA snatch from behind is an instant kill, and scores at once in Cap Grab.</size>";
-        switch (rangeCaps)
+        // The button for an action on the device in use: the touch button's label, the controller's or the key
+        string Bind(InputAction action, string padDefault, string touchLabel) =>
+            touch ? touchLabel : pad ? ControlsHint.PadKey(action, padDefault) : ControlsHint.Key(action);
+        int number = 0, total = 0;
+        for (RangeStep step = RangeStep.FirstCap; step <= LastStep; step++)
         {
-            case 0:
+            if (SkipsRangeStep(step)) continue;
+            total++;
+            if (step <= rangeStep) number++;
+        }
+        // "press" a key or button, "tap" a touch button
+        string Press(InputAction action, string padDefault, string touchLabel) => (touch ? "tap " : "press ") + Bind(action, padDefault, touchLabel);
+        string grab = Press(GameInput.Snatch, "R3", "GRAB");
+        string jump = Press(GameInput.Jump, "A", "JUMP");
+        string title, body;
+        switch (rangeStep)
+        {
+            case RangeStep.FirstCap:
                 string move = touch ? "Use the left pad to move and drag on the right to look." : pad
                     ? "Move with the left stick and look with the right." : $"Move with {ControlsHint.MoveKeys()} and look with the mouse.";
-                string fire = touch ? "tap FIRE" : pad ? "press RT" : $"press {ControlsHint.Key(GameInput.Fire)}";
-                return $"FIRST CAP   ·   1 / {TutorialSteps}\n<size=19>{move}\nLine up the crosshair with the blue cap and {fire}.</size>";
-            case 1:
-                string aim = touch ? "Tap AIM" : pad ? "Hold LT" : $"Hold {ControlsHint.Key(GameInput.Aim)}";
-                return $"AIM ON THE MOVE   ·   2 / {TutorialSteps}\n<size=19>{aim} and step sideways. Keep the cap in your sights.\nLand another capshot while you practice tracking.</size>";
-            case 2:
-                string reload = touch ? "RELOAD" : pad ? "X" : ControlsHint.Key(GameInput.Reload);
-                string swap = touch ? "SWAP" : pad ? "a bumper" : "the mouse wheel";
-                return $"GUN FORMS   ·   3 / {TutorialSteps}\n<size=19>Use {reload} to swap your energy cell, or try another gun with {swap}.\nTake a capshot at the 13 m mark.</size>";
-            case 3:
-                return $"MOVING TARGET   ·   4 / {TutorialSteps}\n<size=19>Follow the drone as it strafes. Fire when your crosshair meets its cap.\nThis cap will drop for you to collect.</size>";
+                title = "FIRST CAP";
+                body = $"{move}\nLine up the crosshair with the blue cap and {Press(GameInput.Fire, "RT", "FIRE")}.";
+                break;
+            case RangeStep.AimMove:
+                title = "AIM ON THE MOVE";
+                body = $"{(touch ? "Tap" : "Hold")} {Bind(GameInput.Aim, "LT", "AIM")} and step sideways. Keep the cap in your sights.\nLand another capshot while you practice tracking.";
+                break;
+            case RangeStep.GunForms:
+                string swap = touch ? "SWAP" : pad ? $"{ControlsHint.PadKey(GameInput.WeaponPrev, "LB")} and {ControlsHint.PadKey(GameInput.WeaponNext, "RB")}"
+                    : $"{ControlsHint.Key(GameInput.Weapon1)}-{ControlsHint.Key(GameInput.Weapon4)} or the mouse wheel";
+                title = "GUN FORMS";
+                body = $"Your gun transforms. Change its form with {swap} and try all four.\nEach form fits a different range. They share one energy cell: {Bind(GameInput.Reload, "X", "RELOAD")} swaps in a fresh one.";
+                break;
+            case RangeStep.LongShot:
+                title = "LONG SHOT";
+                body = $"The drone has backed off to 18 m. Switch to the sniper rifle and {(touch ? "tap" : "hold")} {Bind(GameInput.Aim, "LT", "AIM")} to scope in.\nPick the form for the distance: land a capshot with the sniper.";
+                break;
+            case RangeStep.MovingTarget:
+                title = "MOVING TARGET";
+                body = "Follow the drone as it strafes. The pistol or machine gun make tracking easier.\nThis cap will drop for you to collect.";
+                break;
+            case RangeStep.CollectCap:
+                title = "CAP GRAB";
+                body = "Walk into the glowing ring under the fallen cap to score.\nIn a match, reclaim your own cap to deny the enemy that point.";
+                break;
+            case RangeStep.SprintJump:
+                string sprint = touch ? "Push the left pad past its ring" : pad ? $"Click {ControlsHint.PadKey(GameInput.Sprint, "L3")}" : $"Hold {ControlsHint.Key(GameInput.Sprint)}";
+                title = "SPRINT AND JUMP";
+                body = $"{sprint} to sprint, then {jump} while running.\nA jump keeps your sprint speed in the air.";
+                break;
+            case RangeStep.Slide:
+                string slide = pad ? $"press {ControlsHint.PadKey(GameInput.Crouch, "B")} (or {ControlsHint.PadKey(GameInput.Slide, "D-pad right")})" : Press(GameInput.Crouch, "B", "CROUCH");
+                title = "SLIDE";
+                body = $"While sprinting, {slide} to slide.\nA slide is a quick burst with a lower hitbox: dodge shots or close in fast.";
+                break;
+            case RangeStep.SlideJump:
+                title = "SLIDE JUMP";
+                body = $"Slide, then {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
+                break;
+            case RangeStep.Shove:
+                title = "SHOVE";
+                body = $"Fly up to the drone and {grab} to shove it from the front.\nA shove does a little damage and knocks enemies back.";
+                break;
+            case RangeStep.Snatch:
+                title = "SNATCH";
+                body = $"Now it has turned away. Get behind it and {grab} to snatch its cap.\nA snatch from behind is an instant kill, and scores at once in Cap Grab.";
+                break;
             default:
-                return $"CAP GRAB   ·   5 / {TutorialSteps}\n<size=19>Walk into the glowing ring under the fallen cap to score.\nIn a match, reclaim your own cap to deny the enemy that point.</size>";
+                title = "PLASMA GRENADE";
+                body = $"Hold {Bind(GameInput.Grenade, "Y", "NADE")} to cook a grenade, let go to throw. Stick it to the drone.\nA stuck grenade always kills. The blast hurts you too, so keep your distance.";
+                break;
         }
+        string label = catchUpDrill ? "NEW   ·   " : "";
+        return $"{title}   ·   {label}{number} / {total}\n<size=19>{body}</size>";
     }
 
     private void UpdateRangeHud()
@@ -377,6 +562,9 @@ public partial class Manager
             playDrillComplete = false;
             MenuAudio.DrillCompleted();
         }
+        else if (playDrillStep) MenuAudio.DrillStep();
+        playDrillStep = false;
+        TrackRangeMoves();
         if (rangeTitle == null)
         {
             rangePanel = NewLayer("Range score", new Vector2(0.5f, 0.9f), new Vector2(680f, 96f), Hud.transform);
@@ -400,8 +588,10 @@ public partial class Manager
             UITheme.Place(rangeHint.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(RangeHintWidth, 40f));
             UITheme.AddShadow(rangeHint);
         }
-        if (displayedCaps != rangeCaps || displayedDistance != targetDistance || displayedMotion != movingTarget)
+        int device = TouchControls.UsingTouch ? 2 : ControlsHint.UsingGamepad() ? 1 : 0;
+        if (displayedCaps != rangeCaps || displayedDistance != targetDistance || displayedMotion != movingTarget || displayedDevice != device)
         {
+            displayedDevice = device;
             displayedCaps = rangeCaps;
             displayedDistance = targetDistance;
             displayedMotion = movingTarget;
@@ -409,9 +599,8 @@ public partial class Manager
             backstopSign.text = score;
             if (!freeRange)
             {
-                if (rangeGrabStep == 1) backstopSign.text = "SHOVE IT";
-                else if (rangeGrabStep == 2) backstopSign.text = "SNATCH ITS CAP";
-                else if (rangeCaps == TutorialShots) backstopSign.text = "COLLECT THE CAP";
+                string sign = RangeSign();
+                if (sign != null) backstopSign.text = sign;
                 rangeTitle.text = TutorialPrompt();
             }
             else if (offerMatch)
@@ -460,7 +649,7 @@ public partial class Manager
         {
             sceneIndex = gameObject.scene.buildIndex;
             settings["replaydrill"] = 1;
-            LoadingScreen.Show("LOADING MAP", RangeMapName, "FIRST CAP TUTORIAL");
+            LoadingScreen.Show("LOADING MAP", RangeMapName, "RANGE TUTORIAL");
         }
         else
         {
