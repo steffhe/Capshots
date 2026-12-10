@@ -18,8 +18,23 @@ public sealed class LobbyShowcase : MonoBehaviour
     private readonly Slot[] slots = new Slot[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
+    private sealed class PreviewWeapon
+    {
+        public GameObject model;
+        public DroneHands hands;
+        public GunSatellites satellites;
+        public void SetActive(bool active)
+        {
+            if (!active) satellites?.ResetDisplayShot();
+            model.SetActive(active);
+            hands.gameObject.SetActive(active);
+            satellites.gameObject.SetActive(active);
+        }
+    }
+
     private sealed class Slot
     {
+        public readonly Dictionary<Gun, PreviewWeapon> weaponCache = new Dictionary<Gun, PreviewWeapon>();
         public Transform pad, ring, avatar, body, head, gun;
         public Transform exhaust, exhaustCore;
         public LineRenderer shockwave;
@@ -781,23 +796,39 @@ public sealed class LobbyShowcase : MonoBehaviour
             }
             else
             {
-                if (slot.weaponModel != null) { slot.weaponModel.SetActive(false); Destroy(slot.weaponModel); }
-                if (slot.hands != null) { slot.hands.gameObject.SetActive(false); Destroy(slot.hands.gameObject); }
-                if (slot.satellites != null) { slot.satellites.gameObject.SetActive(false); Destroy(slot.satellites.gameObject); }
-                GameObject model = Instantiate(form.prefab, slot.gun, false);
-                if(sharedScene) { model.transform.localPosition=Vector3.zero; model.transform.localRotation=Quaternion.identity; model.transform.localScale=Vector3.one; }
-                GunModel.Build(model, form);
-                foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled=false;
-                foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled=false;
-                foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled=false;
-                slot.weaponModel=model; slot.shownForm=form;
-                slot.hands=DroneHands.AttachToDisplay(slot.avatar, model, slot.color);
-                slot.satellites=GunSatellites.AttachToDisplay(slot.avatar, model, form, slot.color);
-                if (slot.satellites != null) slot.satellites.demoShots=false;
+                SetFallbackWeapon(slot, form);
                 SetLayer(slot.avatar); Measure(slot);
             }
         }
         Frame(); visualDirty=true;
+    }
+
+    private void SetFallbackWeapon(Slot slot, Gun form)
+    {
+        if (slot.borrowed || slot.gun == null || form == null || form.prefab == null) return;
+        if (slot.shownForm != form || slot.weaponModel == null)
+        {
+            if (slot.shownForm != null && slot.weaponCache.TryGetValue(slot.shownForm, out var previous))
+                previous.SetActive(false);
+            if (!slot.weaponCache.TryGetValue(form, out var preview))
+            {
+                GameObject model = Instantiate(form.prefab, slot.gun, false);
+                if (sharedScene) { model.transform.localPosition=Vector3.zero; model.transform.localRotation=Quaternion.identity; model.transform.localScale=Vector3.one; }
+                GunModel.Build(model, form);
+                foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled=false;
+                foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled=false;
+                foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled=false;
+                preview = new PreviewWeapon { model=model, hands=DroneHands.AttachToDisplay(slot.avatar, model, slot.color),
+                    satellites=GunSatellites.AttachToDisplay(slot.avatar, model, form, slot.color) };
+                preview.satellites.demoShots=false;
+                slot.weaponCache.Add(form, preview);
+            }
+            slot.weaponModel=preview.model; slot.hands=preview.hands; slot.satellites=preview.satellites; slot.shownForm=form;
+            preview.SetActive(true);
+            slot.fitValid=false;
+        }
+        slot.hands?.SetColor(slot.color);
+        if (slot.satellites != null) { slot.satellites.demoShots=false; slot.satellites.SetColor(slot.color); }
     }
 
     internal void PreviewFaceReaction(FaceMood mood)
@@ -829,6 +860,17 @@ public sealed class LobbyShowcase : MonoBehaviour
         visualDirty=true;
     }
 
+    internal void SetCosmeticPreviewLayout(RawImage output, bool docked)
+    {
+        if (!previewing || stageReleased || dockedPreview == docked) return;
+        if (previewOutput != null) previewOutput.texture=null;
+        dockedPreview=docked;
+        previewOutput=docked?null:output;
+        framed=false;
+        SetAspect(normalAspect);
+        Frame(); visualDirty=true;
+    }
+
     public void EndCosmeticPreview()
     {
         if(!previewing) return;
@@ -855,7 +897,8 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(slot.borrowed || (local && sharedScene && slot.avatar!=null))
         {
             if(slot.borrowed) ReturnBorrowedAvatar(slot);
-            else {slot.avatar.gameObject.SetActive(false);Destroy(slot.avatar.gameObject);slot.avatar=null;}
+            else {slot.avatar.gameObject.SetActive(false);Destroy(slot.avatar.gameObject);slot.avatar=null;
+                slot.weaponCache.Clear();slot.shownForm=null;slot.weaponModel=null;slot.hatLocked=slot.faceLocked=false;}
         }
         if (slot.avatar == null)
         {
@@ -887,6 +930,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.satellites?.ResetDisplayShot();
         slot.shell.ResetDisplayReaction();
         Recolor(slot, color, member.team >= 0);
+        SetFallbackWeapon(slot, displayForm);
         slot.avatar.gameObject.SetActive(true);
     }
 
@@ -967,16 +1011,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.gun.localScale=weaponScale;
             slot.gunPosition = slot.gun.localPosition;
             slot.gunRotation = slot.gun.localRotation;
-            GameObject model = Instantiate(displayForm.prefab, slot.gun, false);
-            slot.weaponModel = model; slot.shownForm = displayForm;
-            if(sharedScene) {model.transform.localPosition=Vector3.zero;model.transform.localRotation=Quaternion.identity;model.transform.localScale=Vector3.one;}
-            GunModel.Build(model, displayForm);
-            foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
-            foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
-            foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
-            slot.hands = DroneHands.AttachToDisplay(slot.avatar, model, slot.color);
-            slot.satellites = GunSatellites.AttachToDisplay(slot.avatar, model, displayForm, slot.color);
-            if (slot.satellites != null) slot.satellites.demoShots = false;
+            SetFallbackWeapon(slot, displayForm);
 
             // A short, strictly local decorative beam; no Weapon, projectile, collision or damage.
             var fx = new GameObject("Display pulse", typeof(LineRenderer));
@@ -1027,7 +1062,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         MenuScenery.ReturnLobbyDrone(this);
         if(slot.avatar!=null) {slot.avatar.gameObject.SetActive(false);Destroy(slot.avatar.gameObject);}
         slot.avatar=slot.body=slot.head=slot.gun=null;slot.shell=null;slot.cap=null;slot.hands=null;slot.satellites=null;slot.flash=null;
-        slot.hat=slot.face=-1; slot.hatLocked=slot.faceLocked=false; slot.weaponModel=null; slot.shownForm=null;
+        slot.hat=slot.face=-1; slot.hatLocked=slot.faceLocked=false; slot.weaponModel=null; slot.shownForm=null; slot.weaponCache.Clear();
     }
 
     private void ClearAvatar(Slot slot)
