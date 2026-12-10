@@ -64,6 +64,58 @@ public static class LobbyPresentationRules
         return (float)Math.Sqrt(x*x+z*z);
     }
 
+    // One exact frustum-axis constraint. At distance d, a point (p,z) is inside
+    // the viewport iff p-upper*(d+z) <= camera <= p-lower*(d+z).
+    // Intersect those intervals for every corner instead of adding worst-case
+    // depth padding to the entire squad.
+    public struct PerspectiveAxis
+    {
+        private float lower, upper, lowerConstant, upperConstant;
+        private bool hasPoints;
+        public PerspectiveAxis(float regionMin,float regionMax,float tangent)
+        {
+            lower=(2f*regionMin-1f)*tangent;
+            upper=(2f*regionMax-1f)*tangent;
+            lowerConstant=float.NegativeInfinity;
+            upperConstant=float.PositiveInfinity;
+            hasPoints=false;
+        }
+        public void Add(float position,float depth)
+        {
+            lowerConstant=Math.Max(lowerConstant,position-upper*depth);
+            upperConstant=Math.Min(upperConstant,position-lower*depth);
+            hasPoints=true;
+        }
+        public float MinimumDistance => hasPoints ? Math.Max(0f,(lowerConstant-upperConstant)/Math.Max(.00001f,upper-lower)) : 0f;
+        public float Center(float distance)
+        {
+            if(!hasPoints) return 0f;
+            return ((lowerConstant-upper*distance)+(upperConstant-lower*distance))*.5f;
+        }
+        public float ClampCenter(float desired,float distance)
+        {
+            if(!hasPoints) return desired;
+            float min=lowerConstant-upper*distance,max=upperConstant-lower*distance;
+            return min>max ? (min+max)*.5f : Math.Max(min,Math.Min(max,desired));
+        }
+    }
+
+    // Tightly enclose one coordinate of a corner rotated over a limited yaw
+    // interval. Endpoints plus derivative-zero extrema give the exact range.
+    public static void YawRange(float x,float z,float minDegrees,float maxDegrees,out float min,out float max)
+    {
+        double a=minDegrees*Math.PI/180,b=maxDegrees*Math.PI/180;
+        double lo=x*Math.Cos(a)+z*Math.Sin(a), hi=x*Math.Cos(b)+z*Math.Sin(b);
+        double low=Math.Min(lo,hi),high=Math.Max(lo,hi);
+        double peak=Math.Atan2(z,x),radius=Math.Sqrt(x*x+z*z);
+        for(int k=-2;k<=2;k++)
+        {
+            double p=peak+k*Math.PI;
+            if(p>=a && p<=b) { double v=(k%2==0?1:-1)*radius;low=Math.Min(low,v);high=Math.Max(high,v); }
+        }
+        min=(float)low;max=(float)high;
+    }
+
     // A perspective lineup has depth: allow for the nearest geometry and the
     // off-centre viewport's parallax instead of assuming an orthographic plane.
     public static float PerspectiveDepthAllowance(float nearDepth, float farDepth, float centerX, float centerY, float width, float height)
