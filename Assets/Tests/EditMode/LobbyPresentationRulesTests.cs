@@ -19,6 +19,25 @@ public class LobbyPresentationRulesTests
         Assert.AreEqual(expected,LobbyPresentationRules.CosmeticActionHeight(display,fit),.01f);
     }
 
+    [TestCase(.4f,.8f,.6f,.2f)]
+    [TestCase(-.4f,-.8f,.6f,.2f)]
+    [TestCase(0f,0f,.8f,.75f)]
+    public void SweptRadiusContainsOffsetSilhouetteThroughoutRotation(float cx,float cz,float ex,float ez)
+    {
+        float radius=LobbyPresentationRules.SweptRadius(cx,cz,ex,ez);
+        foreach (int x in new[]{-1,1})
+        foreach (int z in new[]{-1,1})
+        for (int angle=0;angle<360;angle+=15)
+        {
+            double radians=angle*System.Math.PI/180;
+            double px=cx+x*ex,pz=cz+z*ez;
+            double rx=px*System.Math.Cos(radians)+pz*System.Math.Sin(radians);
+            double rz=-px*System.Math.Sin(radians)+pz*System.Math.Cos(radians);
+            Assert.LessOrEqual(System.Math.Abs(rx),radius+.0001);
+            Assert.LessOrEqual(System.Math.Abs(rz),radius+.0001);
+        }
+    }
+
     [TestCase(550f,46f,true)]
     [TestCase(550f,88f,true)]
     [TestCase(600f,88f,true)]
