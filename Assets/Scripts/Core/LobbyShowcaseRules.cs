@@ -27,6 +27,23 @@ public static class LobbyShowcaseRules
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
     }
+    // Three or four drones stand in two rows (2 + 1, 2 + 2), so each one is framed larger. Formation
+    // indices are row-major: the front row first, each row left to right.
+    public static bool TwoRows(int count) => count >= 3;
+    public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
+    public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;
+    public static bool RowStart(int formation, int count) => formation == 0 || (TwoRows(count) && formation == FrontRowCount(count));
+    // Place ranked drones column by column (front, then back), so rank 0 is front left and a team
+    // ordered BLUE first keeps its own column.
+    public static int RowFormation(int rank, int count)
+    {
+        if (!TwoRows(count) || rank < 0 || rank >= count) return rank;
+        int column = rank / 2;
+        return rank % 2 == 0 ? column : FrontRowCount(count) + column;
+    }
+    // Local player first, then the others in roster order.
+    public static int LocalFirstRank(int slot, int localSlot) =>
+        localSlot < 0 || slot == localSlot ? (localSlot < 0 ? slot : 0) : slot < localSlot ? slot + 1 : slot;
     public static float FormationDepth(int formation, int count, bool local)
     {
         if (count <= 1) return 0f;

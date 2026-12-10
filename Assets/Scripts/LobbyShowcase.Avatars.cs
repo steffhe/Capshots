@@ -117,6 +117,7 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
+        bool twoRows = immersive && LobbyShowcaseRules.TwoRows(count);
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
         for (int i = 0; i < slots.Length; i++)
@@ -146,16 +147,26 @@ public sealed partial class LobbyShowcase
             }
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
-            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides;
-            int formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
+            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides && !twoRows;
+            int formation;
+            if (twoRows)
+                formation = LobbyShowcaseRules.RowFormation(teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys)
+                                                                      : LobbyShowcaseRules.LocalFirstRank(i, localSlot), count);
+            else
+                formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
-            slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation, count, Spacing), RootHeight, immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f);
+            slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
+            int frontCount = LobbyShowcaseRules.FrontRowCount(count);
+            float x = twoRows ? LobbyShowcaseRules.SlotX(slot.row == 0 ? formation : formation - frontCount, slot.row == 0 ? frontCount : count - frontCount, Spacing)
+                              : LobbyShowcaseRules.SlotX(formation, count, Spacing);
+            float depth = !immersive ? 0f : twoRows ? slot.row * BackRowDepth : LobbyShowcaseRules.FormationDepth(formation, count, front);
+            slot.home = new Vector3(x, RootHeight + slot.row * BackRowLift, depth);
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;
                 slot.homeReady = true;
             }
-            slot.pad.localPosition = new Vector3(slot.displayHome.x, 0, slot.displayHome.z);
+            slot.pad.localPosition = PadPosition(slot.displayHome);
             slot.pad.localScale = member == null ? Vector3.one * .70f : Vector3.one;
             if (member == null || !member.registered)
             {
