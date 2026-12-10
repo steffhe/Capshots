@@ -935,8 +935,9 @@ public class Weapon : NetworkBehaviour
             else if (victim == null || applied > 0 || rejection == "range body drill")
                 RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(victim != null && applied > 0 ? applied : h.damage, targetMaxHealth), false);
         }
-        if (traceCombat || (dealDamage && !player.IsBot && shotManager != null && (unresolvedCount > 0 || contactCount == 0) &&
-            shotManager.TryTraceLobbyCombat(player.ActorId, true)))
+        if (traceCombat || (dealDamage && !player.IsBot && shotManager != null &&
+            (unresolvedCount > 0 ? shotManager.TryTraceLobbyCombat(player.ActorId, true) :
+                contactCount == 0 && shotManager.TryTraceLobbyMiss(player.ActorId))))
             Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count}");
         pelletHits.Clear();
         if (trackBalance)
