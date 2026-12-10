@@ -117,8 +117,13 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        bool twoRows = immersive && LobbyShowcaseRules.TwoRows(count) && (!teamSides || LobbyShowcaseRules.TeamColumns(count, teamKeys));
-        rowsActive = twoRows;
+        // Three to six drones stand in two rows; team modes only when the sides fill whole columns.
+        int teamLeft = teamSides ? LobbyShowcaseRules.TeamRowsLeft(count, teamKeys) : -1;
+        bool twoRows = LobbyShowcaseRules.TwoRows(count) && (!teamSides || teamLeft >= 0);
+        if (teamLeft == 1)
+            for (int i = 0; i < count; i++)
+                if (teamKeys[i] < 2) teamKeys[i] = 1 - teamKeys[i]; // RED fills the left columns
+        rowsActive = twoRows && immersive;
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
         for (int i = 0; i < slots.Length; i++)
@@ -157,11 +162,10 @@ public sealed partial class LobbyShowcase
                 formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
             slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
-            int frontCount = LobbyShowcaseRules.FrontRowCount(count);
-            float x = twoRows ? LobbyShowcaseRules.SlotX(slot.row == 0 ? formation : formation - frontCount, slot.row == 0 ? frontCount : count - frontCount, Spacing)
+            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap)
                               : LobbyShowcaseRules.SlotX(formation, count, Spacing);
-            float depth = !immersive ? 0f : twoRows ? slot.row * BackRowDepth : LobbyShowcaseRules.FormationDepth(formation, count, front);
-            slot.home = new Vector3(x, RootHeight + slot.row * BackRowLift, depth);
+            float depth = twoRows ? slot.row * BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
+            slot.home = new Vector3(x, RootHeight, depth);
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;

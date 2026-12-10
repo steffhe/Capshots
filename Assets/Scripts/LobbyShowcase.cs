@@ -16,9 +16,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    // Two-row formations: the back row stands this far behind the front row and hovers this much
-    // higher over its floor pad.
-    private const float BackRowDepth = 1.25f, BackRowLift = .30f;
+    // Two-row formations: the back row stands this far behind the front row, so neighbouring
+    // pads never overlap.
+    private const float BackRowDepth = 1.5f;
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
@@ -158,7 +158,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private float formationCachedAspect, formationCachedFov;
     private readonly float[] projectedExpansion = new float[LobbyShowcaseRules.PageSize];
     private Rect formationCachedRegion;
-    private bool formationCachedOrtho;
+    private bool formationCachedOrtho, formationCachedRows;
     private readonly float[] formationLeft = new float[LobbyShowcaseRules.PageSize], formationRight = new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
     private const float RemoteAimSmoothing = .16f;
