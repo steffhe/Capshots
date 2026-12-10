@@ -259,6 +259,25 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         finally { runnerGate.Release(); }
     }
 
+    // The menu's display drone is an instance of the Player prefab with its gameplay scripts removed,
+    // but it still carries the prefab's NetworkObject, NetworkTransform, HitboxRoot and Hitboxes. A
+    // runner that adopts the menu scene (a dedicated lobby, or a peer joining one) would register it
+    // as a scene object, and its never-initialised hitbox root then breaks the lag-compensation
+    // buffer for the whole session: Fusion throws every tick and no shot hits any drone. Strip the
+    // networking from every unspawned object in the menu scene before a runner can see it.
+    private static void ReleaseMenuNetworkObjects()
+    {
+        Scene menu = SceneManager.GetActiveScene();
+        if (menu.buildIndex != MenuScene) return;
+        foreach (NetworkObject obj in FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (obj == null || obj.gameObject.scene != menu || obj.IsValid) continue;
+            foreach (Hitbox hitbox in obj.GetComponentsInChildren<Hitbox>(true)) DestroyImmediate(hitbox);
+            foreach (SimulationBehaviour behaviour in obj.GetComponentsInChildren<SimulationBehaviour>(true)) DestroyImmediate(behaviour);
+            DestroyImmediate(obj);
+        }
+    }
+
     private static async void ObserveAbandonedConnection(Task<StartGameResult> pending)
     {
         try { await pending; }
@@ -546,6 +565,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         session.CheckMenuRequest(generation);
 
+        ReleaseMenuNetworkObjects();
         // Only an initial connection from the non-networked menu can adopt its loaded
         // scene. A subsequent same-map rematch/migration must always load fresh objects.
         startRunner.GetComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled =
@@ -979,6 +999,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
         NetworkRunner newRunner = await CreateRunner(menuRequestGeneration);
         RememberLobbyPreference(newRunner, previousPreference);
+        ReleaseMenuNetworkObjects();
         // A fresh runner cannot receive old-runner messages. Only the elected host carries
         // a local return intent; peers accept the new host's metadata/snapshot epoch.
         if (recoverParty || inStandaloneLobby) expectedMenuPartyRunner = newRunner;
