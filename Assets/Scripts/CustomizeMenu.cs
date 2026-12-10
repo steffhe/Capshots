@@ -31,6 +31,7 @@ public class CustomizeMenu : MenuPanel
     private RectTransform lobbyPreviewRegion;
     private RawImage lobbyPreviewImage;
     private int turnTouchId = -1;
+    private float lobbyTurnSpeed;
     private readonly List<ScrollRect> pageScrolls = new List<ScrollRect>();
     private readonly List<Card> visibleIconQueue = new List<Card>();
     private int iconQueueTab = -1, iconQueueFilter = -1, iconQueueIndex;
@@ -353,33 +354,42 @@ public class CustomizeMenu : MenuPanel
 
     private void TurnLobbyPreview()
     {
-        if (lobbyStage == null) return;
-        if (MenuNavigation.UsingGamepad && Gamepad.current != null)
-            lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(Gamepad.current.rightStick.ReadValue().x,110f * Time.unscaledDeltaTime));
+        if(lobbyStage==null) return;
+        float dt=Time.unscaledDeltaTime;
         bool InPreview(Vector2 point) => lobbyDocked
             ? Screen.safeArea.Contains(point) && !Launcher.ScreenBounds((RectTransform)panel.transform).Contains(point)
-            : lobbyPreviewRegion != null && Launcher.ScreenBounds(lobbyPreviewRegion).Contains(point);
-        var touch = Touchscreen.current;
-        if (touch != null)
+            : lobbyPreviewRegion!=null && Launcher.ScreenBounds(lobbyPreviewRegion).Contains(point);
+        bool dragging=false;
+        float step=0f;
+        var touch=Touchscreen.current;
+        if(touch!=null)
         {
-            bool found=false;
-            foreach (var finger in touch.touches)
+            foreach(var finger in touch.touches)
             {
-                if (finger.press.wasPressedThisFrame && turnTouchId < 0 && InPreview(finger.position.ReadValue()))
+                if(finger.press.wasPressedThisFrame&&turnTouchId<0&&InPreview(finger.position.ReadValue()))
                     turnTouchId=finger.touchId.ReadValue();
-                if (turnTouchId < 0 || finger.touchId.ReadValue()!=turnTouchId || !finger.press.isPressed) continue;
-                found=true;
-                lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(finger.delta.ReadValue().x,.35f));
-                break;
+                if(turnTouchId<0||finger.touchId.ReadValue()!=turnTouchId||!finger.press.isPressed) continue;
+                dragging=true;step=MenuRules.PreviewTurnDegrees(finger.delta.ReadValue().x,.45f);break;
             }
-            if (!found) turnTouchId=-1;
-            if (found || TouchControls.UsingTouch) { turning=false; return; }
+            if(!dragging) turnTouchId=-1;
         }
-        var mouse = Mouse.current;
-        if (mouse == null) { turning=false; return; }
-        if (mouse.leftButton.wasPressedThisFrame) turning=InPreview(mouse.position.ReadValue());
-        if (!mouse.leftButton.isPressed) turning=false;
-        if (turning) lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(mouse.delta.ReadValue().x,.35f));
+        if(!dragging&&!TouchControls.UsingTouch)
+        {
+            var mouse=Mouse.current;
+            if(mouse!=null)
+            {
+                if(mouse.leftButton.wasPressedThisFrame) turning=InPreview(mouse.position.ReadValue());
+                if(!mouse.leftButton.isPressed) turning=false;
+                dragging=turning;
+                if(dragging) step=MenuRules.PreviewTurnDegrees(mouse.delta.ReadValue().x,.45f);
+            }
+            else turning=false;
+        }
+        else turning=false;
+        float stick=Gamepad.current!=null&&MenuNavigation.UsingGamepad?Gamepad.current.rightStick.ReadValue().x:0f;
+        lobbyTurnSpeed=MenuRules.PreviewSpinSpeed(lobbyTurnSpeed,step,dt,dragging,stick);
+        if(GameSettings.ReducedMotion&&!dragging&&Mathf.Abs(stick)<=.15f) lobbyTurnSpeed=0f;
+        lobbyStage.TurnCosmetic(dragging?step:lobbyTurnSpeed*dt);
     }
 
     #region Layout
@@ -402,7 +412,7 @@ public class CustomizeMenu : MenuPanel
             bool docked=lobbyStage.CanDockCosmetics;
             if (docked!=lobbyDocked)
             {
-                lobbyDocked=docked; turning=false; turnTouchId=-1;
+                lobbyDocked=docked; turning=false; turnTouchId=-1; lobbyTurnSpeed=0f;
                 lobbyPreviewRegion.gameObject.SetActive(!docked);
                 lobbyModal.SetCustomPanelDocked(docked);
                 lobbyStage.SetCosmeticPreviewLayout(lobbyPreviewImage,docked);
