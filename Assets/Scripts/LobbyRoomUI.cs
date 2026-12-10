@@ -64,7 +64,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         public bool ready,registered,host,crouched;
         public MemberView(LobbyRoom.Member m)
         { actor=m.actor;connection=m.connection;level=m.level;hat=m.hat;face=m.face;team=m.team;preference=m.teamPreference;pose=m.poseRevision;name=m.name;ready=m.ready;registered=m.registered;host=m.host;crouched=m.crouched; }
-        public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host&&crouched==m.crouched;
+        public bool Matches(LobbyRoom.Member m)=>actor==m.actor&&connection==m.connection&&level==m.level&&hat==m.hat&&face==m.face&&team==m.team&&preference==m.teamPreference&&name==m.name&&ready==m.ready&&registered==m.registered&&host==m.host;
     }
     private Image mapImage, progressFill;
     private Text title, subtitle, population, botPopulation, readyPopulation, status, readyLabel, startLabel, codeLabel, mapLabel, settingsLabel, scanHint;
@@ -831,6 +831,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Box(nextPage.GetComponent<RectTransform>(),end-arrow,12,arrow,36);
     }
 
+    internal void SetCrouchLabel(bool crouched)
+    {
+        if(crouchButton==null) return;
+        Text label=crouchButton.GetComponentInChildren<Text>();
+        string value=crouched?"STAND UP":"CROUCH";
+        if(label!=null&&label.text!=value) label.text=value;
+    }
+
     private void ReturnToOwnDrone()
     {
         if(room==null||!room.Active) return;
@@ -866,7 +874,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if(!structural) for(int i=0;i<state.members.Length;i++)
         {
             if(!shownMembers[i].Matches(state.members[i])) {structural=true;break;}
-            if(shownMembers[i].pose!=state.members[i].poseRevision) pose=true;
+            if(shownMembers[i].pose!=state.members[i].poseRevision||shownMembers[i].crouched!=state.members[i].crouched) pose=true;
         }
         if(structural) {Refresh();return;}
         if(stage!=null)
@@ -874,7 +882,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if(pose) {poseRefreshes++;stage.RefreshPose(state);}
             else {aimRefreshes++;stage.RefreshAim(state);}
         }
-        if(pose) for(int i=0;i<state.members.Length;i++) shownMembers[i].pose=state.members[i].poseRevision;
+        if(pose) for(int i=0;i<state.members.Length;i++){shownMembers[i].pose=state.members[i].poseRevision;shownMembers[i].crouched=state.members[i].crouched;}
     }
 
     public void Refresh()
@@ -939,8 +947,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         bool canPlay = room.Active && room.LocalRegistered && localVisible && state.countdown < 0 && !state.deploying;
         jumpButton.interactable = crouchButton.interactable = fireButton.interactable = cheerButton.interactable = canPlay;
-        var crouchText = crouchButton.GetComponentInChildren<Text>();
-        if (crouchText != null) crouchText.text = localCrouched ? "STAND UP" : "CROUCH";
+        SetCrouchLabel(localVisible&&stage!=null?stage.LocalCrouched:localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         stageHint.text = localVisible ? (TouchControls.UsingTouch?"YOUR DRONE  /  DRAG TO AIM":"YOUR DRONE  /  AIM, JUMP OR CHEER") : "CONNECTING TO SQUAD";
         bool returnToDrone=!localVisible&&room.LocalRegistered&&count>0;
