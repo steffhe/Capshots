@@ -14,7 +14,7 @@ using UnityEngine.Rendering.Universal;
 // menu cards, and kept inside the screen space the menus leave free (eased, from a framing volume
 // that ignores aiming, turning, the hover glow and jet flames; pulled back at most half as far again).
 // Behind it, three bots fight
-// (MenuBattle).
+// (MenuBattle). On phones and Low quality the bots and the soft focus are left out to save battery.
 [DefaultExecutionOrder(100)]
 public class MenuScenery : MonoBehaviour
 {
@@ -99,7 +99,9 @@ public class MenuScenery : MonoBehaviour
     private float savedAspect, savedOrthoSize;
     private bool savedCameraEnabled, savedPostProcessing, savedShadows;
     private RenderTexture savedTarget;
-    private MenuBattle savedBattle;
+    private MenuBattle savedBattle, battle;
+    private DepthOfField menuDof;
+    private int liteQuality = int.MinValue;
     private bool savedBattleActive, savedModelActive;
     private RotateTowards savedGunAim;
     private bool savedGunAimEnabled;
@@ -258,7 +260,7 @@ public class MenuScenery : MonoBehaviour
         GameSettings.StartingGunChanged-=scenery.HoldStartingGun;
         scenery.enabled=false;
         scenery.model.gameObject.SetActive(false);
-        scenery.savedBattle = FindFirstObjectByType<MenuBattle>();
+        scenery.savedBattle = FindFirstObjectByType<MenuBattle>(FindObjectsInactive.Include);
         if (scenery.savedBattle != null)
         {
             scenery.savedBattleActive = scenery.savedBattle.gameObject.activeSelf;
@@ -375,7 +377,8 @@ public class MenuScenery : MonoBehaviour
         volume = CreateVolume(main);
 
         // A few bots fighting in the background, behind the model
-        MenuBattle.Create(main, model);
+        battle = MenuBattle.Create(main, model);
+        ApplyLite();
         lobbyStageReady=true;
     }
 
@@ -523,6 +526,7 @@ public class MenuScenery : MonoBehaviour
         dof.gaussianEnd.Override(120f);
         dof.gaussianMaxRadius.Override(0.7f);
         dof.highQualitySampling.Override(false);
+        menuDof = dof;
 
         Vignette vignette = profile.Add<Vignette>(true);
         vignette.intensity.Override(0.32f);
@@ -533,8 +537,19 @@ public class MenuScenery : MonoBehaviour
         return volume;
     }
 
+    // Phones and Low quality skip the background battle and the depth of field: decoration that
+    // costs battery and frame time on the devices least able to spare it
+    private void ApplyLite()
+    {
+        liteQuality = QualitySettings.GetQualityLevel();
+        bool lite = UITheme.IsPhone || liteQuality <= 0;
+        if (menuDof != null) menuDof.active = !lite;
+        if (battle != null && battle.gameObject.activeSelf == lite) battle.gameObject.SetActive(!lite);
+    }
+
     private void Update()
     {
+        if (QualitySettings.GetQualityLevel() != liteQuality) ApplyLite();
         float time = Time.unscaledTime;
         float dt = Time.unscaledDeltaTime;
 

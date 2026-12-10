@@ -132,6 +132,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     // The lobby's latest session list, for quick play to choose from
     private static List<SessionInfo> lastSessions = new List<SessionInfo>();
+    // The runner whose lobby delivered lastSessions (the list arrives after the lobby join completes)
+    private static NetworkRunner sessionsRunner;
 
     // The room code of the match being played (set by Manager when it spawns), and a match whose
     // connection dropped, which the menu offers to rejoin until RejoinWindow has passed
@@ -264,7 +266,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // runner that adopts the menu scene (a dedicated lobby, or a peer joining one) would register it
     // as a scene object, and its never-initialised hitbox root then breaks the lag-compensation
     // buffer for the whole session: Fusion throws every tick and no shot hits any drone. Strip the
-    // networking from every unspawned object in the menu scene before a runner can see it: as soon as
+    // networking from every unspawned menu object carrying a HitboxRoot (the display drones; any other
+    // scene NetworkObject is left for the runner to adopt) before a runner can see it: as soon as
     // Menu loads (including a party's return to the hangar on a running runner, before Fusion collects
     // the scene's objects), and again before a connection starts from it.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -283,7 +286,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (!menu.IsValid() || menu.buildIndex != MenuScene) return;
         foreach (NetworkObject obj in FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (obj == null || obj.gameObject.scene != menu || obj.IsValid) continue;
+            if (obj == null || obj.gameObject.scene != menu || obj.IsValid || obj.GetComponentInChildren<HitboxRoot>(true) == null) continue;
             foreach (Hitbox hitbox in obj.GetComponentsInChildren<Hitbox>(true)) DestroyImmediate(hitbox);
             foreach (SimulationBehaviour behaviour in obj.GetComponentsInChildren<SimulationBehaviour>(true)) DestroyImmediate(behaviour);
             DestroyImmediate(obj);
@@ -397,16 +400,32 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // the same map, mode, bots and limits would be found.)
     public static async Task<StartGameResult> JoinRandomOrHost(int maxPlayers, Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
+        // Let a room list that is still arriving finish first, so the choice below sees it: the lobby
+        // join, then (a moment later, in its own callback) the first session list
+        NetworkSession session = Instance;
+        float began = Time.realtimeSinceStartup;
+        float discoveryDeadline = began + 15f;
+        while (session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline) await Task.Yield();
+        float listDeadline = Mathf.Min(discoveryDeadline, Time.realtimeSinceStartup + 3f);
+        while (session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner != session.runner && Time.realtimeSinceStartup < listDeadline)
+            await Task.Yield();
+        bool listKnown = session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner == session.runner;
         // The best matches the room list knows of first (Windows hosts, then the fullest), at most two tries
         List<string> best = QuickPlayRules.Order(QuickPlayRooms());
+        Debug.Log($"Quick play: {best.Count} open match(es) listed (room list {(listKnown ? "ready" : "unavailable")}, {Time.realtimeSinceStartup - began:0.0}s)");
         for (int i = 0; i < best.Count && i < 2; i++)
         {
+            float attemptAt = Time.realtimeSinceStartup;
             StartGameResult picked = await Start(GameMode.Client, best[i], 0, null, -1, false);
             if (picked.Ok) return picked;
+            Debug.Log($"Quick play: joining {best[i]} failed ({picked.ShutdownReason}) after {Time.realtimeSinceStartup - attemptAt:0.0}s");
         }
+        // Photon's random join still runs: it also finds rooms made since the list last updated
+        float randomAt = Time.realtimeSinceStartup;
         StartGameResult joined = await Start(GameMode.Client, null, 0, new Dictionary<string, SessionProperty> { ["coop"] = 0 }, -1, false);
         if (joined.Ok) return joined;
-        Debug.Log($"No open match to join ({joined.ShutdownReason}): hosting one");
+        Debug.Log($"Quick play: random join failed ({joined.ShutdownReason}) after {Time.realtimeSinceStartup - randomAt:0.0}s");
+        Debug.Log($"Quick play: hosting a match ({Time.realtimeSinceStartup - began:0.0}s spent looking)");
         return await Host(maxPlayers, properties, sceneIndex);
     }
 
@@ -790,6 +809,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
         lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
+        sessionsRunner = runner;
         SessionListUpdated?.Invoke(sessionList);
     }
 

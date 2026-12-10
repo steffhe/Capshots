@@ -156,8 +156,10 @@ public partial class Launcher
             Debug.LogWarning($"Couldn't rejoin {code}: {result.ShutdownReason}");
             if (NetworkSession.PendingRejoin != null && rejoinButton != null)
                 rejoinButton.gameObject.SetActive(true);
-            LoadingScreen.Fail(automatic ? "RECONNECT FAILED / RETRY FROM MENU" :
-                result.ShutdownReason == Fusion.ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULD NOT REJOIN MATCH");
+            LoadingScreen.Fail(result.ShutdownReason == Fusion.ShutdownReason.GameNotFound ? "THAT MATCH HAS ENDED" :
+                automatic ? "RECONNECT FAILED / " + ConnectionFailure(result.ShutdownReason) :
+                result.ShutdownReason == Fusion.ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
+                "COULD NOT REJOIN MATCH / " + ConnectionFailure(result.ShutdownReason));
         }
     }
 }

@@ -402,8 +402,35 @@ public partial class Launcher : MonoBehaviour
         starting = false;
         if (!result.Ok)
         {
-            Debug.LogWarning("Quick play failed: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T FIND A MATCH");
+            Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage);
+            LoadingScreen.Fail("COULDN'T START A MATCH / " + ConnectionFailure(result.ShutdownReason));
+        }
+    }
+
+    // Why joining someone's match failed, in the words the menu shows
+    internal static string JoinFailure(ShutdownReason reason) =>
+        reason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
+        reason == ShutdownReason.GameClosed ? "ROOM TEMPORARILY CLOSED / TRY AGAIN" :
+        "COULDN'T JOIN THE MATCH / " + ConnectionFailure(reason);
+
+    // A short reason for a failed start, so a player (or a bug report) can tell the cases apart
+    internal static string ConnectionFailure(ShutdownReason reason)
+    {
+        switch (reason)
+        {
+            case ShutdownReason.GameIsFull: return "THE MATCH IS FULL";
+            case ShutdownReason.GameClosed: return "THE MATCH IS CLOSED";
+            case ShutdownReason.GameNotFound: return "NO MATCH FOUND";
+            case ShutdownReason.ConnectionTimeout:
+            case ShutdownReason.PhotonCloudTimeout:
+            case ShutdownReason.OperationTimeout: return "CONNECTION TIMED OUT";
+            case ShutdownReason.ConnectionRefused: return "CONNECTION REFUSED";
+            case ShutdownReason.InvalidAuthentication:
+            case ShutdownReason.CustomAuthenticationFailed: return "SIGN-IN FAILED";
+            case ShutdownReason.MaxCcuReached: return "SERVERS ARE FULL / TRY AGAIN LATER";
+            case ShutdownReason.InvalidRegion: return "REGION UNAVAILABLE";
+            case ShutdownReason.InvalidArguments: return "INVALID MATCH SETTINGS";
+            default: return "ERROR " + reason.ToString().ToUpperInvariant();
         }
     }
 
@@ -449,7 +476,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't start practice: " + result.ShutdownReason);
-            LoadingScreen.Fail("COULDN'T START PRACTICE");
+            LoadingScreen.Fail("COULDN'T START PRACTICE / " + ConnectionFailure(result.ShutdownReason));
         }
     }
 
@@ -476,7 +503,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't create the room: " + result.ShutdownReason);
-            PartyConnectionFailed("COULDN'T CREATE THE MATCH");
+            PartyConnectionFailed("COULDN'T CREATE THE MATCH / " + ConnectionFailure(result.ShutdownReason));
         }
     }
 
@@ -1025,7 +1052,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't join {sessionName}: {result.ShutdownReason}");
-            PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" : "COULDN'T JOIN THE MATCH");
+            PartyConnectionFailed(JoinFailure(result.ShutdownReason));
         }
     }
 
@@ -1079,9 +1106,7 @@ public partial class Launcher : MonoBehaviour
         starting = false;
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
-        PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameIsFull ? "THAT MATCH IS FULL" :
-            result.ShutdownReason == ShutdownReason.GameClosed ? "ROOM TEMPORARILY CLOSED / TRY AGAIN" :
-            result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : "COULDN'T JOIN THE MATCH");
+        PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : JoinFailure(result.ShutdownReason));
     }
 
     private static string StripTags(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<.*?>", "");
