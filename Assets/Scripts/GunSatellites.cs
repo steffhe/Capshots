@@ -113,6 +113,23 @@ public class GunSatellites : MonoBehaviour
         return satellites;
     }
 
+    internal bool TryDisplayBounds(Transform space,out Bounds bounds)
+    {
+        bounds=default;
+        if(weapon!=null||displayGun==null) return false;
+        if(shownGun!=displayGun) FitTo(displayGun);
+        if(design==null) return false;
+        GunSatelliteLayout.DisplayEnvelope(form,shape,Vector3.zero,out Bounds envelope);
+        envelope.Expand(2f*shape.body.size.x*MaxTrail);
+        Matrix4x4 matrix=space.worldToLocalMatrix*design.localToWorldMatrix;
+        for(int i=0;i<8;i++)
+        {
+            Vector3 p=matrix.MultiplyPoint3x4(envelope.center+Vector3.Scale(envelope.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1)));
+            if(i==0) bounds=new Bounds(p,Vector3.zero);else bounds.Encapsulate(p);
+        }
+        return true;
+    }
+
     internal float DisplayReach(Vector3 worldPivot)
     {
         if(weapon!=null || displayGun==null) return 0f;
