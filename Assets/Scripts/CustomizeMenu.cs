@@ -355,7 +355,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (lobbyStage == null) return;
         if (MenuNavigation.UsingGamepad && Gamepad.current != null)
-            lobbyStage.TurnCosmetic(Gamepad.current.rightStick.ReadValue().x * 110f * Time.unscaledDeltaTime);
+            lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(Gamepad.current.rightStick.ReadValue().x,110f * Time.unscaledDeltaTime));
         bool InPreview(Vector2 point) => lobbyDocked
             ? Screen.safeArea.Contains(point) && !Launcher.ScreenBounds((RectTransform)panel.transform).Contains(point)
             : lobbyPreviewRegion != null && Launcher.ScreenBounds(lobbyPreviewRegion).Contains(point);
@@ -369,7 +369,7 @@ public class CustomizeMenu : MenuPanel
                     turnTouchId=finger.touchId.ReadValue();
                 if (turnTouchId < 0 || finger.touchId.ReadValue()!=turnTouchId || !finger.press.isPressed) continue;
                 found=true;
-                lobbyStage.TurnCosmetic(finger.delta.ReadValue().x*.35f);
+                lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(finger.delta.ReadValue().x,.35f));
                 break;
             }
             if (!found) turnTouchId=-1;
@@ -379,7 +379,7 @@ public class CustomizeMenu : MenuPanel
         if (mouse == null) { turning=false; return; }
         if (mouse.leftButton.wasPressedThisFrame) turning=InPreview(mouse.position.ReadValue());
         if (!mouse.leftButton.isPressed) turning=false;
-        if (turning) lobbyStage.TurnCosmetic(mouse.delta.ReadValue().x*.35f);
+        if (turning) lobbyStage.TurnCosmetic(MenuRules.PreviewTurnDegrees(mouse.delta.ReadValue().x,.35f));
     }
 
     #region Layout
@@ -650,8 +650,8 @@ public class CustomizeMenu : MenuPanel
             actions.anchorMin=new Vector2(0,0); actions.anchorMax=new Vector2(1,0);
             actions.offsetMin=new Vector2(Margin,132f); actions.offsetMax=new Vector2(-Margin,178f);
             UITheme.Columns(actions.gameObject, UITheme.Space2);
-            turnLeftButton=UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(-30), 17, 46);
-            turnRightButton=UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(30), 17, 46);
+            turnLeftButton=UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(-1,30f)), 17, 46);
+            turnRightButton=UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(1,30f)), 17, 46);
             inspectButton=UITheme.NewButton(actions,"INSPECT",UITheme.ButtonStyle.Secondary,() => { closeup=!closeup; RefreshInspection(); },17,46);
             reactionButton=UITheme.NewButton(actions,"REACTION",UITheme.ButtonStyle.Secondary,() =>
             {
