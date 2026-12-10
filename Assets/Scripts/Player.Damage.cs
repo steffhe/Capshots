@@ -50,11 +50,32 @@ public partial class Player
     internal bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
         Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim, Manager.LiveGrenade grenade = null)
     {
-        if (!HasStateAuthority || !Runner.IsForward || Dead || IsProtected || damage <= 0) return false;
-        if (manager != null && manager.IsCoop && attacker != Owner && attacker.IsRealPlayer) return false;
+        return TakeDamageReported(damage, attacker, weaponName, headshot, bulletDirection, hitOffset,
+            damageSource, shotAngles, shotOrigin, shotVictim, out _, out _, grenade);
+    }
+
+    // The legacy bool means killed, not hit. Keep it for existing callers, but report actual applied
+    // damage and rejection separately to the authoritative weapon feedback and diagnostics.
+    internal bool TakeDamageReported(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection,
+        Vector3 hitOffset, Vector3? damageSource, Vector3? shotAngles, Vector3? shotOrigin, KillReplayClip.Pose? shotVictim,
+        out int appliedDamage, out string rejection, Manager.LiveGrenade grenade = null)
+    {
+        appliedDamage = 0;
+        rejection = null;
+        if (!HasStateAuthority || !Runner.IsForward) { rejection = "authority/tick"; return false; }
+        if (Dead) { rejection = "dead"; return false; }
+        if (IsProtected) { rejection = "spawn protection"; return false; }
+        if (damage <= 0) { rejection = "zero damage"; return false; }
+        if (manager != null && manager.IsCoop && attacker != Owner && attacker.IsRealPlayer)
+        { rejection = "coop ally"; return false; }
+        // All player damage paths share the authoritative team check, not just gun raycasts.
+        if (manager != null && manager.IsTeamMode && attacker != Owner && attacker.IsRealPlayer &&
+            !manager.AreEnemies(attacker.PlayerId, ActorId))
+        { rejection = "same team"; return false; }
         if (Downed)
         {
             DownedTimer = TickTimer.CreateFromSeconds(Runner, Runner.DeltaTime);
+            rejection = "downed";
             return false;
         }
 
@@ -64,13 +85,14 @@ public partial class Player
             if (!headshot)
             {
                 manager.RangeBodyHit();
+                rejection = "range body drill";
                 return false;
             }
             damage = maxHealth;
         }
         RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay * StationRules.RegenDelayScale(Mods));
         RegenBuffer = 0f;
-        int appliedDamage = Mathf.Min(Health, damage);
+        appliedDamage = Mathf.Min(Health, damage);
         Health = Mathf.Max(0, Health - damage);
         manager?.RecordPvPDamage(Owner, attacker, appliedDamage);
 

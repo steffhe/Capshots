@@ -55,6 +55,7 @@ public class MenuScenery : MonoBehaviour
         public GunSatellites satellites;
         public void SetActive(bool active)
         {
+            if (!active) satellites?.ResetDisplayShot();
             model.SetActive(active);
             hands.gameObject.SetActive(active);
             satellites.gameObject.SetActive(active);
@@ -135,6 +136,19 @@ public class MenuScenery : MonoBehaviour
         if(gun!=null && !gun.IsChildOf(model)) gun=null;
         if(scenery.heldForm!=null && scenery.previewModels.TryGetValue(scenery.heldForm,out PreviewModel preview))
         { hands=preview.hands;satellites=preview.satellites; }
+        return true;
+    }
+
+    // The borrowed drone keeps the main menu's existing cached weapon models. Only its owner
+    // may swap the form, and the showcase refreshes its hands/satellites references afterwards.
+    internal static bool PreviewLobbyWeapon(LobbyShowcase owner, int slot, out DroneHands hands, out GunSatellites satellites)
+    {
+        hands = null; satellites = null;
+        var scenery = activeScenery;
+        if (scenery == null || scenery.stageOwner != owner || !scenery.borrowed) return false;
+        scenery.ShowWeapon(slot);
+        if (scenery.heldForm == null || !scenery.previewModels.TryGetValue(scenery.heldForm, out PreviewModel preview)) return false;
+        hands = preview.hands; satellites = preview.satellites;
         return true;
     }
 
@@ -366,6 +380,13 @@ public class MenuScenery : MonoBehaviour
     {
         MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
         if (scenery != null) scenery.ShowWeapon(slot);
+    }
+
+    internal static void StopWeaponPreview()
+    {
+        MenuScenery scenery = FindFirstObjectByType<MenuScenery>();
+        if (scenery != null && scenery.heldForm != null && scenery.previewModels.TryGetValue(scenery.heldForm, out PreviewModel preview))
+            preview.satellites.ResetDisplayShot();
     }
 
     internal static void AnimateWeaponPreview()

@@ -793,21 +793,29 @@ public partial class Launcher
         {
             int mode = (int)matchMode;
             int picked = mode;
-            modeCards[mode] = UITheme.NewCard(grid, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, () => PickMode(picked), ModeCardHeight, null, false, 18);
-            string icon;
-            switch ((MatchMode)mode)
-            {
-                case MatchMode.TeamDeathmatch: icon = "team"; break;
-                case MatchMode.CapGrab: icon = "cap"; break;
-                case MatchMode.TeamCapGrab: icon = "teamcap"; break;
-                case MatchMode.GunGame: icon = "gun"; break;
-                case MatchMode.Domination: icon = "domination"; break;
-                case MatchMode.GoldenCap: icon = "gold"; break;
-                case MatchMode.CapHeist: icon = "heist"; break;
-                default: icon = "target"; break;
-            }
-            UITheme.AddCardIcon(modeCards[mode], icon, icon == "gold" ? UITheme.Reward : UITheme.AccentText);
+            modeCards[mode] = NewMatchModeCard(grid, matchMode, () => PickMode(picked), ModeCardHeight);
         }
+    }
+
+    // Shared with the live lobby's settings editor: one visual and semantic definition of a mode card.
+    internal static Button NewMatchModeCard(Transform parent, MatchMode matchMode, UnityEngine.Events.UnityAction onClick, float height)
+    {
+        int mode = (int)matchMode;
+        Button card = UITheme.NewCard(parent, modeNames[mode], modeBlurbs[mode], UITheme.ButtonStyle.Secondary, onClick, height, null, false, 18);
+        string icon;
+        switch ((MatchMode)mode)
+        {
+            case MatchMode.TeamDeathmatch: icon = "team"; break;
+            case MatchMode.CapGrab: icon = "cap"; break;
+            case MatchMode.TeamCapGrab: icon = "teamcap"; break;
+            case MatchMode.GunGame: icon = "gun"; break;
+            case MatchMode.Domination: icon = "domination"; break;
+            case MatchMode.GoldenCap: icon = "gold"; break;
+            case MatchMode.CapHeist: icon = "heist"; break;
+            default: icon = "target"; break;
+        }
+        UITheme.AddCardIcon(card, icon, icon == "gold" ? UITheme.Reward : UITheme.AccentText);
+        return card;
     }
 
     private const float GroupNoteHeight = 54f;

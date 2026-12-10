@@ -65,7 +65,7 @@ public sealed class LobbyMatchSetup
         "TARGET " + (FixedTarget > 0 ? FixedTarget : limit);
     public string Summary => LoadingScreen.ModeName(mode) + " / " +
         (coop ? ((CoopDifficulty)difficulty).ToString().ToUpperInvariant() + " / " + (endless ? "ENDLESS" : WaveRules.FinalWaveFor(MapName) + " WAVES") : WinRule) +
-        " / " + bots + " BOTS";
+        " / " + (bots == 0 ? "NO BOTS" : "UP TO " + bots + " BOTS");
 
     public bool Validate(int capacity)
     {

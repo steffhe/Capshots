@@ -219,6 +219,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             // A standalone lobby already collected readiness; never ask again in the map.
             IsLobby = LobbyRules.NeedsReadyUp(flags) && !LobbyRules.IsDedicated(flags) && !NetworkSession.IsPractice(Runner) && string.IsNullOrEmpty(NextMapName);
             fromDedicatedLobby = LobbyRules.IsDedicated(flags) && !NetworkSession.IsPractice(Runner);
+            if (HasStateAuthority && fromDedicatedLobby)
+                Debug.Log($"Lobby match initialized: mode={mode} ({(int)mode}), scene={gameObject.scene.name}, flags={flags}, bots={botSetting}");
         }
         if (properties.TryGetValue("botskill", out value)) BotSkill = Mathf.Clamp((int)value, BotLogic.Easy, BotLogic.Hard);
         OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)

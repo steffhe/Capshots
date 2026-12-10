@@ -2,6 +2,59 @@ using NUnit.Framework;
 
 public class LobbySetupRulesTests
 {
+    [TestCase(false, 37, 12, 0, 37)]
+    [TestCase(true, 37, 12, 0, 12)]
+    [TestCase(false, 37, 12, 200, 200)]
+    [TestCase(true, 37, 12, 200, 12)]
+    [TestCase(false, 99, 12, 0, 50)]
+    [TestCase(true, 37, 99, 0, 20)]
+    public void DraftLimitPreservesIndependentValuesAndFixedObjectives(bool timed, int score, int minutes, int fixedTarget, int expected)
+    {
+        Assert.AreEqual(expected, LobbySetupRules.DraftLimit(timed, score, minutes, fixedTarget));
+    }
+
+    [TestCase(true, 1000f, 2)]
+    [TestCase(false, 600f, 2)]
+    [TestCase(false, 860f, 4)]
+    public void ModeGridAdaptsToPhoneAndAvailableWidth(bool phone, float width, int expected)
+    {
+        Assert.AreEqual(expected, LobbySetupRules.ModeColumns(phone, width));
+    }
+
+    [TestCase(0)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(7)]
+    public void SoloModesIgnoreRetainedTeamAssignments(int mode)
+    {
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 100, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 100, 101, 1, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 0, -1, -1));
+    }
+
+    [TestCase(1)]
+    [TestCase(4)]
+    [TestCase(5)]
+    [TestCase(8)]
+    public void TeamModesPreserveFriendlyFireProtection(int mode)
+    {
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 0));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, 0, 1));
+        Assert.IsTrue(LobbySetupRules.AreEnemies(mode, 0, 1, -1, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(mode, 0, 0, 0, 1));
+    }
+
+    [Test]
+    public void OutbreakSurvivorsAreNeverEnemies()
+    {
+        Assert.IsFalse(LobbySetupRules.AreEnemies(6, 0, 1, 0, 1));
+        Assert.IsFalse(LobbySetupRules.AreEnemies(6, 0, 100, -1, -1));
+    }
+
+    [TestCase(0, false)]
+    [TestCase(2, false)]
+    [TestCase(3, false)]
     [TestCase(1, true)]
     [TestCase(4, true)]
     [TestCase(5, true)]

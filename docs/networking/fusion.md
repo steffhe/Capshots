@@ -57,7 +57,7 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 
 ## Lag compensation and hits
 
-- Shots use `Runner.LagCompensation.Raycast` with `HitOptions.IncludePhysX | IgnoreInputAuthority | SubtickAccuracy` against the `Hitbox` layer (10) plus scenery. Player body colliders are excluded.
+- Human shots use `Runner.LagCompensation.Raycast` with `HitOptions.IncludePhysX | SubtickAccuracy` against the `Hitbox` layer (10) plus scenery. Player body colliders are excluded. The query rewinds to the shooter's input authority, but excludes the actual firing HitboxRoot instead of relying on an input-authority-wide hitbox filter. If that root is the closest contact, an allocation-free reused RaycastAll list selects the nearest other hit, including scenery. Grabs likewise exclude the firing root. This does not bypass historical rewind or permit shooting through walls.
 - Bots shoot with `RaycastAll` on the host, skipping their own `HitboxRoot` (no rewind needed, bots live on the host).
 - Body boxes and head spheres are `Hitbox`es; headshots are detected by a `Head` tag up the hierarchy. Only the standing or crouching set is active (`Player.SetHitboxes`, host only).
 - `IDamageTarget` lets the same lag-compensated shot and pellet aggregation hit players or infected drones. PvP retains its replay-aware damage overload. Infected have separate body/head hitboxes, support cap snatching and sticky grenade damage, and never record player replays. Survivor friendly fire is disabled without enabling competitive team logic.

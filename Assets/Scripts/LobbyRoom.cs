@@ -75,6 +75,14 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private readonly Dictionary<PlayerRef, float> nextPose = new Dictionary<PlayerRef, float>();
     private float nextLocalPose, nextTeamRequest;
     private LobbyMatchSetup hostSetup;
+    private int rememberedScoreLimit=20, rememberedTimeLimit=5;
+    internal int RememberedScoreLimit => rememberedScoreLimit;
+    internal int RememberedTimeLimit => rememberedTimeLimit;
+    internal void RememberEditorLimits(int score, int minutes)
+    {
+        rememberedScoreLimit=LobbySetupRules.ClampLimit(score,false);
+        rememberedTimeLimit=LobbySetupRules.ClampLimit(minutes,true);
+    }
     private int settingsRevision;
     private int generation;
     private readonly Dictionary<PlayerRef, float> registrationSince = new Dictionary<PlayerRef, float>();
@@ -567,9 +575,10 @@ public sealed partial class LobbyRoom : MonoBehaviour
     // Only the host can apply a complete, validated draft. Keep the room kind and capacity
     // fixed; the existing session property budget is ten. Both PvP limits are written with
     // the inactive one zeroed, avoiding reliance on Photon deleting omitted properties.
-    public bool ApplySetup(LobbyMatchSetup draft)
+    public bool ApplySetup(LobbyMatchSetup draft, LobbyMatchSetup expected = null)
     {
-        if (!CanManage || draft == null || hostSetup == null || draft.coop != hostSetup.coop) return false;
+        if (!CanManage || draft == null || hostSetup == null || draft.coop != hostSetup.coop ||
+            (expected != null && !hostSetup.Same(expected))) return false;
         LobbyMatchSetup next = draft.Copy();
         if (!next.Validate(Capacity)) return false;
         if (next.Same(hostSetup)) return true;

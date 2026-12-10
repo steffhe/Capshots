@@ -1,6 +1,56 @@
 using NUnit.Framework;
 public class LobbyPresentationRulesTests
 {
+    [TestCase(300f, 400f, 480f, 550f)]
+    [TestCase(590f, 700f, 590f, 700f)]
+    [TestCase(1200f, 1200f, 680f, 860f)]
+    public void CosmeticPanelAdaptsBeforeScaling(float width,float height,float expectedWidth,float expectedHeight)
+    {
+        Assert.AreEqual(expectedWidth,LobbyPresentationRules.CosmeticPanelWidth(width));
+        Assert.AreEqual(expectedHeight,LobbyPresentationRules.CosmeticPanelHeight(height));
+    }
+
+    [TestCase(1f,1f,46f)]
+    [TestCase(.8f,1f,55f)]
+    [TestCase(.5f,1f,88f)]
+    [TestCase(.2f,.8f,88f)]
+    public void CosmeticActionsGrowAtSmallerDisplayScales(float display,float fit,float expected)
+    {
+        Assert.AreEqual(expected,LobbyPresentationRules.CosmeticActionHeight(display,fit),.01f);
+    }
+
+    [TestCase(550f,46f,true)]
+    [TestCase(550f,88f,true)]
+    [TestCase(600f,88f,true)]
+    [TestCase(680f,88f,false)]
+    [TestCase(860f,46f,false)]
+    public void FooterKeepsMinimumInventoryAndSelectsCompactLayout(float height,float actionHeight,bool expectedCompact)
+    {
+        bool compact=LobbyPresentationRules.CompactCosmeticFooter(height,actionHeight);
+        Assert.AreEqual(expectedCompact,compact);
+        float inventory=height-LobbyPresentationRules.CosmeticInventoryTop-
+            LobbyPresentationRules.CosmeticFooterHeight(actionHeight,compact);
+        Assert.GreaterOrEqual(inventory,LobbyPresentationRules.CosmeticMinimumInventory);
+    }
+
+    [TestCase(16, 2, 3, 2, 3, 11)]
+    [TestCase(4, 3, 3, 3, 1, 0)]
+    [TestCase(4, 4, 7, 4, 0, 0)]
+    [TestCase(4, 0, 0, 0, 0, 4)]
+    public void PopulationSegmentsSeparateHumansBotsAndOpenSlots(int capacity, int humans, int bots, int expectedHumans, int expectedBots, int expectedOpen)
+    {
+        int humanSlots=0, botSlots=0, openSlots=0;
+        for (int i=0;i<capacity;i++)
+        {
+            int kind=LobbyPresentationRules.PopulationSlot(i, humans, bots, capacity);
+            if (kind==2) humanSlots++; else if (kind==1) botSlots++; else if (kind==0) openSlots++;
+        }
+        Assert.AreEqual(expectedHumans,humanSlots);
+        Assert.AreEqual(expectedBots,botSlots);
+        Assert.AreEqual(expectedOpen,openSlots);
+        Assert.AreEqual(-1,LobbyPresentationRules.PopulationSlot(capacity,humans,bots,capacity));
+    }
+
     [TestCase(1f, 1f, 48f)]
     [TestCase(.8f, 1f, 55f)]
     [TestCase(1f, .8f, 55f)]

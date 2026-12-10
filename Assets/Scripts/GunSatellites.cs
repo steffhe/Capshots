@@ -78,6 +78,8 @@ public class GunSatellites : MonoBehaviour
     private Gun displayForm;
     private float displayShotTime = -1f, nextDemoAt;
     private int demoShotsLeft;
+    private GunSatelliteLayout.PreviewBurst manualBurst;
+    internal bool ExplicitPreviewActive => weapon == null && manualBurst.IsActive(Time.time);
     private float previewFxUntil = -1f;
     private GunFlash previewFlash;
     private Transform previewMuzzle;
@@ -115,11 +117,19 @@ public class GunSatellites : MonoBehaviour
     // pistol, a single shot otherwise, every few seconds
     private void UpdateDemo(float now)
     {
-        if (displayForm == null || now < nextDemoAt) return;
+        if (displayForm == null) return;
+        if (manualBurst.TryFire(now))
+        {
+            displayShotTime = now;
+            previewFxUntil = now + .25f;
+            nextDemoAt = now + 3.5f;
+            return;
+        }
+        if (manualBurst.IsActive(now) || !demoShots || now < nextDemoAt) return;
         if (demoShotsLeft == 0)
         {
             GunSatelliteLayout.Form f = GunSatelliteLayout.FormOf(displayForm);
-            demoShotsLeft = f == GunSatelliteLayout.Form.Orbit ? 12 : f == GunSatelliteLayout.Form.Tight ? 2 : 1;
+            demoShotsLeft = GunSatelliteLayout.PreviewBurstSize(f);
         }
         displayShotTime = now;
         demoShotsLeft--;
@@ -130,8 +140,7 @@ public class GunSatellites : MonoBehaviour
     {
         if (displayForm == null || weapon != null) return;
         demoShotsLeft = 0;
-        nextDemoAt = Time.time;
-        previewFxUntil = Time.time + 1.8f;
+        manualBurst.Start(GunSatelliteLayout.FormOf(displayForm), displayForm.fireRate, Time.time);
     }
 
     // A display gun fired: the pieces react as to a real shot
@@ -143,6 +152,9 @@ public class GunSatellites : MonoBehaviour
     internal void ResetDisplayShot()
     {
         if (weapon != null) return;
+        manualBurst.Reset();
+        demoShotsLeft = 0;
+        nextDemoAt = Time.time + 2f;
         displayShotTime = previewFxUntil = seenShotTime = -1f;
         spinDrive = 0f;
         previewFlash?.Sample(Time.time, null, Vector3.zero);
@@ -379,7 +391,7 @@ public class GunSatellites : MonoBehaviour
     private void LateUpdate()
     {
         if ((player == null || weapon == null) && displayGun == null) return;
-        if (weapon == null && demoShots) UpdateDemo(Time.time);
+        if (weapon == null && (demoShots || manualBurst.IsActive(Time.time))) UpdateDemo(Time.time);
         GameObject gun = CurrentGunModel;
         if (gun != shownGun) FitTo(gun);
 

@@ -3,106 +3,140 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// A complete local draft is applied atomically. Guests see the same rules without edit controls.
+// Host edits a local draft; guests see live, read-only rules. The scroll area is separate from
+// the pinned modal actions. Team roster revisions alone never discard a match-settings draft.
 public sealed class LobbySetupDialog : MonoBehaviour
 {
     private LobbyRoom room;
-    private LobbyMatchSetup draft;
-    private bool edit;
+    private LobbyMatchSetup draft, original;
+    private bool edit, updatingControls;
     private MenuDialog dialog;
-    private Text mode, map, win, limit, bots, skill, difficulty, length, note;
-    private Button limitDown, limitUp;
+    private RectTransform body, scrollHost, skillRow, limitRow;
+    private Text mode, win, limit, bots, skill, difficulty, length, note, fixedRule, limitCaption;
+    private Button mapPicker, winPicker, skillPicker, difficultyPicker, runPicker;
     private Image thumbnail;
-    private Button mapPicker, capPicker, classicPicker;
-    private int shownScene = -2;
+    private Text map;
+    private Slider botSlider, limitSlider;
+    private readonly Dictionary<int, Button> modeCards = new Dictionary<int, Button>();
+    private readonly List<GridLayoutGroup> modeGrids = new List<GridLayoutGroup>();
+    private int scoreLimit = 20, timeLimit = 5, shownScene = -2;
+    private float controlWidth;
+    private int observedRevision=-1, observedMembers=-1, observedCapacity=-1;
+    private bool observedCanManage, observedCurrent;
+    private LobbyMatchSetup observedSetup;
+    private RectTransform settingsRoot;
+    private readonly List<RectTransform> controlSlots=new List<RectTransform>();
 
     public static void Open(LobbyRoom room)
     {
         if (room == null || !room.Active || room.Setup == null || MenuDialog.IsOpen || room.State.deploying) return;
         bool editable = room.CanManage;
         LobbySetupDialog editor = null;
+        float width = Screen.width < Screen.height * 1.18f ? 660f : 960f;
         var modal = MenuDialog.Open(editable ? "Match settings" : "Match rules",
-            editable ? "Review the setup before applying. Changing rules resets everyone's readiness." : "The host controls match rules.",
+            editable ? "Apply changes to reset readiness. Cancel to keep the current rules." : "The host controls match rules.",
             editable ? "APPLY SETTINGS" : "CLOSE", UITheme.ButtonStyle.Primary, () =>
             {
-                if (editable && editor != null && room != null && room.CanManage) room.ApplySetup(editor.draft);
-            }, editable ? "CANCEL" : null, null, 720f);
+                if (!editable || editor == null || room == null) return;
+                if (!room.ApplySetup(editor.draft, editor.original))
+                    MenuDialog.Open("Settings not applied", "The lobby changed or the host no longer has permission. Open match settings again.", "CLOSE",
+                        UITheme.ButtonStyle.Primary, null, null);
+                else if (!editor.draft.coop) room.RememberEditorLimits(editor.scoreLimit, editor.timeLimit);
+            }, editable ? "CANCEL" : null, null, width);
         editor = modal.gameObject.AddComponent<LobbySetupDialog>();
-        editor.Build(room, modal, editable);
+        editor.Build(room, modal, editable, width);
     }
 
-    private void Build(LobbyRoom source, MenuDialog modal, bool editable)
+    private void Build(LobbyRoom source, MenuDialog modal, bool editable, float width)
     {
-        room = source;
-        dialog = modal;
-        edit = editable;
-        draft = source.Setup.Copy();
-        var art = UITheme.NewRect("Selected map artwork", modal.Content);
+        room = source; dialog = modal; edit = editable;
+        original = source.Setup.Copy(); draft = original.Copy();
+        scoreLimit=source.RememberedScoreLimit; timeLimit=source.RememberedTimeLimit;
+        settingsRoot=modal.Panel;
+        if (draft.timed) timeLimit = LobbySetupRules.ClampLimit(draft.limit, true);
+        else if (draft.FixedTarget == 0) scoreLimit = LobbySetupRules.ClampLimit(draft.limit, false);
+        controlWidth = width >= 900f ? 460f : 280f;
+        scrollHost = UITheme.NewRect("Settings scroll area", modal.Content);
+        UITheme.Size(scrollHost, 520);
+        UITheme.NewScroll(scrollHost, out body, UITheme.Space2, true);
+
+        var art = UITheme.NewRect("Selected map artwork", body);
         UITheme.Size(art, 116);
         thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
         UITheme.Stretch(thumbnail.rectTransform);
         thumbnail.preserveAspect = true;
-        mapPicker = UITheme.NewButton(modal.Content, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 46);
+        mapPicker = UITheme.NewButton(body, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 46);
         map = mapPicker.GetComponentInChildren<Text>();
         mapPicker.interactable = edit;
         if (draft.coop)
         {
-            difficulty = Cycle("DIFFICULTY", () => CycleDifficulty(-1), () => CycleDifficulty(1));
-            length = Cycle("RUN", () => draft.endless = !draft.endless, () => draft.endless = !draft.endless);
+            difficulty = Selector("DIFFICULTY", out difficultyPicker, PickDifficulty);
+            length = Selector("RUN", out runPicker, () => Pick(runPicker, new[] { "STANDARD", "ENDLESS" },
+                draft.endless ? 1 : 0, i => draft.endless = i == 1));
         }
         else
         {
             if (edit)
             {
-                var groups = UITheme.NewRect("Mode groups", modal.Content);
-                UITheme.Columns(groups.gameObject, UITheme.Space2);
-                UITheme.Size(groups, 46);
-                capPicker = UITheme.NewButton(groups, "CAP MODES", UITheme.ButtonStyle.Secondary, () => PickMode(true), 19, 46);
-                classicPicker = UITheme.NewButton(groups, "CLASSIC MODES", UITheme.ButtonStyle.Secondary, () => PickMode(false), 19, 46);
+                BuildModeGroup("CAP MODES", MatchMode.CapGrab, MatchMode.TeamCapGrab, MatchMode.GoldenCap, MatchMode.CapHeist);
+                BuildModeGroup("CLASSIC MODES", MatchMode.FreeForAll, MatchMode.TeamDeathmatch, MatchMode.Domination, MatchMode.GunGame);
             }
-            mode = UITheme.NewLabel(modal.Content, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
-            win = Cycle("WIN BY", () => ChangeWin(), () => ChangeWin());
-            limit = Cycle("LIMIT", () => ChangeLimit(-1), () => ChangeLimit(1), out limitDown, out limitUp);
-            skill = Cycle("BOT SKILL", () => draft.skill = Wrap(draft.skill - 1, 3), () => draft.skill = Wrap(draft.skill + 1, 3));
+            else mode = UITheme.NewLabel(body, "", 23, UITheme.AccentText, TextAnchor.MiddleCenter, 34);
+            win = Selector("WIN BY", out winPicker, () => Pick(winPicker, new[] { draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE", "TIME" },
+                draft.timed ? 1 : 0, i => { draft.timed = i == 1; SyncLimit(); }));
+            if (edit)
+            {
+                var slot = NewControlSlot("LIMIT");
+                limitRow = (RectTransform)slot.parent;
+                limitCaption = limitRow.Find("Name")?.GetComponent<Text>();
+                limitSlider = UITheme.NewSlider(slot, 1, LobbySetupRules.TargetLimit(draft.timed), true,
+                    LobbySetupRules.ClampLimit(draft.limit, draft.timed), v => Mathf.RoundToInt(v).ToString(), v =>
+                    {
+                        if (updatingControls) return;
+                        if (draft.timed) timeLimit = Mathf.RoundToInt(v); else scoreLimit = Mathf.RoundToInt(v);
+                        SyncLimit(); Refresh();
+                    });
+                fixedRule = UITheme.NewLabel(body, "", 18, UITheme.AccentText, TextAnchor.MiddleCenter, 48);
+            }
+            else limit = UITheme.NewLabel(body, "", 20, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
+            skill = Selector("BOT SKILL", out skillPicker, () => Pick(skillPicker, new[] { "EASY", "NORMAL", "HARD" },
+                draft.skill, i => draft.skill = i));
+            skillRow = (RectTransform)skillPicker.transform.parent.parent;
         }
-        bots = Cycle("BOT FILL", () => CycleBots(-1), () => CycleBots(1));
-        note = UITheme.NewLabel(modal.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
+        if (edit)
+        {
+            var slot = NewControlSlot("BOT FILL");
+            botSlider = UITheme.NewSlider(slot, 0, LobbySetupRules.BotLimit(draft.coop, room.Capacity), true,
+                draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { if (!updatingControls) { draft.bots = Mathf.RoundToInt(v); Refresh(); } });
+        }
+        else bots = UITheme.NewLabel(body, "", 20, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
+        note = UITheme.NewLabel(body, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
         note.horizontalOverflow = HorizontalWrapMode.Wrap;
+        if (edit) SyncLimit();
         Refresh();
     }
 
-    private Text Cycle(string caption, Action previous, Action next) =>
-        Cycle(caption, previous, next, out _, out _);
-
-    private Text Cycle(string caption, Action previous, Action next, out Button back, out Button forward)
+    private RectTransform NewControlSlot(string caption)
     {
-        var row = UITheme.NewRect(caption, dialog.Content);
-        UITheme.Size(row, 48);
-        var label = UITheme.NewText("Setting", row, 18, UITheme.MutedText, TextAnchor.MiddleLeft);
-        label.text = caption;
-        SetRect(label.rectTransform, 0, .29f);
-        Text value = UITheme.NewText("Value", row, 21, UITheme.TextColor, TextAnchor.MiddleCenter);
-        UITheme.SetFont(value, UITheme.FontRole.Data);
-        SetRect(value.rectTransform, edit ? .38f : .30f, edit ? .89f : 1f);
-        back = forward = null;
-        if (edit)
-        {
-            back = UITheme.NewButton(row, "<", UITheme.ButtonStyle.Secondary, () => { previous(); Refresh(); }, 21, 44);
-            forward = UITheme.NewButton(row, ">", UITheme.ButtonStyle.Secondary, () => { next(); Refresh(); }, 21, 44);
-            SetRect(back.GetComponent<RectTransform>(), .29f, .37f);
-            SetRect(forward.GetComponent<RectTransform>(), .90f, 1f);
-        }
-        return value;
+        var slot=UITheme.NewSettingRow(body,caption,null,48,controlWidth);
+        controlSlots.Add(slot);
+        return slot;
     }
 
-    private static void SetRect(RectTransform rect, float left, float right)
+    private Text Selector(string caption, out Button button, Action click)
     {
-        rect.anchorMin = new Vector2(left, 0);
-        rect.anchorMax = new Vector2(right, 1);
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        var slot = NewControlSlot(caption);
+        button = UITheme.NewSelector(slot, "", () => { if (edit && room.CanManage) click(); });
+        button.interactable = edit;
+        return button.GetComponentInChildren<Text>();
     }
 
-    private static int Wrap(int n, int size) => size <= 0 ? 0 : (n % size + size) % size;
+    private void Pick(Button anchor, string[] labels, int selected, Action<int> apply)
+    {
+        if (!edit || !room.CanManage) return;
+        OptionPicker.Open(anchor, labels, selected, i => { if (room.CanManage) { apply(i); Refresh(); } });
+    }
+
     private void PickMap()
     {
         if (!edit || !room.CanManage) return;
@@ -123,35 +157,50 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 indices.Add(i); names.Add(entry.name); images.Add(UITheme.MapThumbnail(entry.scene));
             }
         }
-        OptionPicker.Open(mapPicker, names.ToArray(), indices.IndexOf(draft.map), i => { draft.map = indices[i]; Refresh(); }, null, images.ToArray());
+        OptionPicker.Open(mapPicker, names.ToArray(), indices.IndexOf(draft.map), i =>
+        { if (room.CanManage) { draft.map = indices[i]; Refresh(); } }, null, images.ToArray());
     }
 
-    private void PickMode(bool cap)
+    private void BuildModeGroup(string title, params MatchMode[] choices)
     {
-        if (!edit || !room.CanManage) return;
-        int[] choices = cap ? new[] { (int)MatchMode.CapGrab, (int)MatchMode.TeamCapGrab, (int)MatchMode.GoldenCap, (int)MatchMode.CapHeist }
-            : new[] { (int)MatchMode.FreeForAll, (int)MatchMode.TeamDeathmatch, (int)MatchMode.Domination, (int)MatchMode.GunGame };
-        var labels = Array.ConvertAll(choices, value => LoadingScreen.ModeName(value));
-        OptionPicker.Open(cap ? capPicker : classicPicker, labels, Array.IndexOf(choices, draft.mode), i =>
+        UITheme.NewLabel(body, title, 17, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
+        var row = UITheme.NewRect(title + " cards", body);
+        UITheme.Size(row, 144);
+        var grid = row.gameObject.AddComponent<GridLayoutGroup>();
+        grid.spacing = new Vector2(8, 8);
+        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        grid.constraintCount = 2; grid.cellSize = new Vector2(220, 68);
+        modeGrids.Add(grid);
+        foreach (MatchMode choice in choices)
         {
-            draft.mode = choices[i];
-            if (!draft.timed && draft.FixedTarget == 0) draft.limit = 20;
-            Refresh();
-        });
+            int selected = (int)choice;
+            modeCards[selected] = Launcher.NewMatchModeCard(row, choice, () =>
+            {
+                if (!room.CanManage || draft.mode == selected) return;
+                draft.mode = selected; SyncLimit(); Refresh();
+            }, 68);
+        }
     }
 
-    private void CycleDifficulty(int direction)
+    private void PickDifficulty()
     {
         var order = InfectedRules.DifficultyOrder;
-        draft.difficulty = (int)order[Wrap(Array.IndexOf(order, (CoopDifficulty)draft.difficulty) + direction, order.Length)];
+        var labels = Array.ConvertAll(order, value => value.ToString().ToUpperInvariant());
+        Pick(difficultyPicker, labels, Array.IndexOf(order, (CoopDifficulty)draft.difficulty), i => draft.difficulty = (int)order[i]);
     }
-    private void ChangeWin() { draft.timed = !draft.timed; draft.limit = draft.timed ? 5 : 20; }
-    private void ChangeLimit(int direction) { draft.limit = LobbySetupRules.ClampLimit(draft.limit + direction * (draft.timed ? 1 : 5), draft.timed); }
-    private void CycleBots(int direction) { draft.bots = Wrap(draft.bots + direction, LobbySetupRules.BotLimit(draft.coop, room.Capacity) + 1); }
+
+    private void SyncLimit()
+    {
+        if (!draft.coop) draft.limit = LobbySetupRules.DraftLimit(draft.timed, scoreLimit, timeLimit, draft.FixedTarget);
+    }
+
+    private string ScoreUnit => draft.mode == (int)MatchMode.CapGrab || draft.mode == (int)MatchMode.TeamCapGrab ? "CAPS" :
+        draft.mode == (int)MatchMode.Domination ? "POINTS" : draft.mode == (int)MatchMode.GoldenCap ? "SECONDS" :
+        draft.mode == (int)MatchMode.CapHeist ? "CAPTURES" : "KILLS";
 
     private void Refresh()
     {
-        if (!edit && room != null && room.Setup != null) draft = room.Setup.Copy();
+        if (!edit && room.Setup != null) draft = room.Setup.Copy();
         map.text = (edit ? "CHANGE MAP / " : "MAP / ") + draft.MapName.ToUpperInvariant();
         if (shownScene != draft.SceneIndex)
         {
@@ -159,31 +208,108 @@ public sealed class LobbySetupDialog : MonoBehaviour
             thumbnail.sprite = shownScene >= 0 ? UITheme.MapThumbnail(shownScene) : null;
         }
         thumbnail.enabled = thumbnail.sprite != null;
-        if (mode != null) mode.text = "SELECTED / " + LoadingScreen.ModeName(draft.mode);
+        if (mode != null) mode.text = LoadingScreen.ModeName(draft.mode);
         if (win != null) win.text = draft.timed ? "TIME" : draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE";
-        if (limit != null) limit.text = draft.WinRule;
+        string rule = draft.timed ? draft.limit + " MIN" : draft.mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :
+            (draft.FixedTarget > 0 ? draft.FixedTarget : draft.limit) + " " + ScoreUnit;
+        if (limit != null) limit.text = rule;
         bool fixedLimit = !draft.timed && draft.FixedTarget > 0;
-        if (limitDown != null) limitDown.interactable = limitUp.interactable = !fixedLimit;
+        foreach (var card in modeCards) UITheme.SetSelected(card.Value, card.Key == draft.mode);
+        if (limitSlider != null)
+        {
+            limitRow.gameObject.SetActive(!fixedLimit);
+            fixedRule.gameObject.SetActive(fixedLimit);
+            fixedRule.text = rule;
+            if (limitCaption != null) limitCaption.text = draft.timed ? "MINUTES" : ScoreUnit;
+            updatingControls = true;
+            limitSlider.maxValue = LobbySetupRules.TargetLimit(draft.timed);
+            UITheme.SetSlider(limitSlider, draft.timed ? timeLimit : scoreLimit, v => Mathf.RoundToInt(v).ToString());
+            updatingControls = false;
+        }
         if (skill != null) skill.text = draft.skill == BotLogic.Easy ? "EASY" : draft.skill == BotLogic.Hard ? "HARD" : "NORMAL";
         if (difficulty != null) difficulty.text = ((CoopDifficulty)draft.difficulty).ToString().ToUpperInvariant();
         if (length != null) length.text = draft.endless ? "ENDLESS" : WaveRules.FinalWaveFor(draft.MapName) + " WAVES";
-        bots.text = draft.bots == 0 ? "OFF" : draft.bots.ToString();
-        int free = Mathf.Max(0, room.Capacity - room.State.members.Length);
-        note.text = (draft.coop ? "SURVIVOR SLOTS: " : "PLAYER SLOTS: ") + room.Capacity + "  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / UP TO " + Mathf.Min(free, draft.bots) + " AVAILABLE";
+        if (bots != null) bots.text = "BOT FILL / " + (draft.bots == 0 ? "OFF" : draft.bots.ToString());
+        if (botSlider != null)
+        {
+            updatingControls = true;
+            UITheme.SetSlider(botSlider, draft.bots, v => Mathf.RoundToInt(v).ToString());
+            updatingControls = false;
+        }
+        if (skillRow != null) skillRow.gameObject.SetActive(draft.bots > 0);
+        int capacity = draft.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
+        int free = Mathf.Max(0, capacity - room.State.members.Length);
+        note.text = capacity + " SLOTS  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / " +
+            BotLogic.DesiredBotCount(draft.bots, room.State.members.Length, capacity) + " EXPECTED";
         if (edit)
         {
             var check = draft.Copy();
-            dialog.Confirm.interactable = room.CanManage && check.Validate(room.Capacity);
+            bool current = room.Setup != null && room.Setup.Same(original);
+            if (!current) note.text = "MATCH RULES CHANGED / CANCEL AND REOPEN";
+            dialog.Confirm.interactable = room.CanManage && current && check.Validate(room.Capacity);
         }
     }
 
-    private float nextRefresh;
     private void Update()
     {
-        if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0)
+        if (room == null || !room.Active || room.State.deploying || room.State.countdown >= 0 || (edit && !room.IsHost))
         { OptionPicker.Close(); if (dialog != null) dialog.Close(); return; }
-        if (!edit && Time.unscaledTime >= nextRefresh)
-        { nextRefresh = Time.unscaledTime + .5f; Refresh(); }
+        var state=room.State;
+        var setup=room.Setup;
+        bool current=setup!=null && setup.Same(original);
+        bool canManage=room.CanManage;
+        // Update UI on meaningful changes, not on aim/pose traffic or a periodic redraw.
+        if (observedRevision!=state.settingsRevision || observedMembers!=state.members.Length ||
+            observedCapacity!=room.Capacity || observedCanManage!=canManage || observedCurrent!=current ||
+            (setup!=null && (observedSetup==null || !setup.Same(observedSetup))))
+        {
+            observedRevision=state.settingsRevision; observedMembers=state.members.Length;
+            observedCapacity=room.Capacity; observedCanManage=canManage; observedCurrent=current;
+            observedSetup=setup?.Copy();
+            Refresh();
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (body == null || dialog == null) return;
+        if (settingsRoot.parent is RectTransform safeArea)
+        {
+            float aspect=safeArea.rect.width/Mathf.Max(1f,safeArea.rect.height);
+            float desiredWidth=aspect<1.18f?660f:960f;
+            if (Mathf.Abs(settingsRoot.sizeDelta.x-desiredWidth)>.5f)
+                settingsRoot.sizeDelta=new Vector2(desiredWidth,settingsRoot.sizeDelta.y);
+            float desiredControl=desiredWidth>=900f?460f:280f;
+            if (Mathf.Abs(controlWidth-desiredControl)>.5f)
+            {
+                controlWidth=desiredControl;
+                foreach (RectTransform slot in controlSlots)
+                {
+                    slot.offsetMin=new Vector2(-controlWidth-UITheme.Space4,slot.offsetMin.y);
+                    var label=slot.parent.Find("Name") as RectTransform;
+                    if (label!=null) label.offsetMax=new Vector2(-controlWidth-UITheme.Space5,label.offsetMax.y);
+                }
+            }
+        }
+        // Grid uses the actual scroll width; the fixed-height viewport keeps actions visible.
+        foreach (GridLayoutGroup grid in modeGrids)
+        {
+            var rect = (RectTransform)grid.transform;
+            float width = rect.rect.width;
+            if (width <= 0) continue;
+            int columns = LobbySetupRules.ModeColumns(UITheme.IsPhone, width);
+            Vector2 cell = new Vector2((width - (columns - 1) * 8f) / columns, 68f);
+            if (grid.constraintCount == columns && (grid.cellSize - cell).sqrMagnitude < .5f) continue;
+            grid.constraintCount = columns; grid.cellSize = cell;
+            UITheme.Size(rect, columns == 2 ? 144f : 68f);
+        }
+        if (dialog.Panel.parent is RectTransform safe)
+        {
+            float widthFit = Mathf.Min(1f, (safe.rect.width - 24f) / Mathf.Max(1f, dialog.Panel.rect.width));
+            float height = Mathf.Clamp((safe.rect.height - 24f) / Mathf.Max(.1f, widthFit) - 240f, 260f, 620f);
+            var layout = scrollHost.GetComponent<LayoutElement>();
+            if (layout != null && Mathf.Abs(layout.preferredHeight - height) > 2f) UITheme.Size(scrollHost, height);
+        }
     }
 
     public static void OpenTeams(LobbyRoom room)

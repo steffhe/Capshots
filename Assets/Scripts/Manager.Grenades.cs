@@ -287,8 +287,9 @@ public partial class Manager
 
             bool wasProtected = p.IsProtected;
             // The victim's damage marker points at the blast, not the thrower (and shows for your own grenade)
-            bool killed = p.TakeDamage(damage, g.owner, PlasmaWeaponName, false, direction, hitOffset, center, null, null, null, g);
-            if (!wasProtected && thrower != null && thrower != p && !thrower.IsBot)
+            bool killed = p.TakeDamageReported(damage, g.owner, PlasmaWeaponName, false, direction, hitOffset,
+                center, null, null, null, out int applied, out _, g);
+            if (applied > 0 && !wasProtected && thrower != null && thrower != p && !thrower.IsBot)
             {
                 Weapon weapon = thrower.GetComponent<Weapon>();
                 if (weapon != null) weapon.ConfirmHit(killed);

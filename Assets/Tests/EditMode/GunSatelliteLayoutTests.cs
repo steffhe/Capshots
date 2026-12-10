@@ -4,6 +4,67 @@ using Layout = GunSatelliteLayout;
 
 public class GunSatelliteLayoutTests
 {
+    [TestCase(Layout.Form.Tight,2)]
+    [TestCase(Layout.Form.Orbit,12)]
+    [TestCase(Layout.Form.Fan,1)]
+    [TestCase(Layout.Form.Rail,1)]
+    public void PreviewBurstMatchesGunForm(Layout.Form form,int expected)
+    {
+        Assert.AreEqual(expected,Layout.PreviewBurstSize(form));
+    }
+
+    [Test]
+    public void ExplicitMachineGunBurstSurvivesLongerThanSingleShotRenderWindow()
+    {
+        var burst = new Layout.PreviewBurst();
+        Assert.IsFalse(burst.IsActive(10f));
+        burst.Start(Layout.Form.Orbit, .125f, 10f);
+        for (int shot=0; shot<12; shot++)
+        {
+            float now=10f+shot*.125f;
+            Assert.IsTrue(burst.IsActive(now));
+            Assert.IsTrue(burst.TryFire(now));
+            Assert.IsFalse(burst.TryFire(now));
+            Assert.AreEqual(11-shot,burst.Remaining);
+        }
+        Assert.IsTrue(burst.IsActive(12f));
+        Assert.IsFalse(burst.TryFire(12f));
+        Assert.IsFalse(burst.IsActive(14f));
+    }
+
+    [Test]
+    public void ExplicitBurstDoesNotCatchUpAfterFrameHitchAndRemainsRenderable()
+    {
+        var burst = new Layout.PreviewBurst();
+        burst.Start(Layout.Form.Orbit, .125f, 10f);
+        Assert.IsTrue(burst.TryFire(10f));
+        Assert.IsTrue(burst.IsActive(20f));
+        Assert.IsTrue(burst.TryFire(20f));
+        Assert.AreEqual(10,burst.Remaining);
+        Assert.IsFalse(burst.TryFire(20f));
+        Assert.IsTrue(burst.TryFire(20.125f));
+        Assert.AreEqual(9,burst.Remaining);
+    }
+
+    [Test]
+    public void DisablingOrRestartingPreviewCancelsPriorShots()
+    {
+        var burst = new Layout.PreviewBurst();
+        burst.Start(Layout.Form.Orbit, .125f, 10f);
+        Assert.IsTrue(burst.TryFire(10f));
+        burst.Reset();
+        Assert.IsFalse(burst.IsActive(10f));
+        Assert.IsFalse(burst.TryFire(100f));
+        burst.Start(Layout.Form.Tight, .125f, 101f);
+        Assert.IsTrue(burst.TryFire(101f));
+        Assert.IsFalse(burst.TryFire(101.0625f));
+        Assert.IsTrue(burst.TryFire(101.125f));
+        Assert.AreEqual(0,burst.Remaining);
+        Assert.IsFalse(burst.TryFire(102f));
+        burst.Reset();
+        Assert.IsFalse(burst.IsActive(102f));
+    }
+
     // The game's gun models' parts (Assets/Resources), in their own space
     private static Layout.Shape Pistol => new Layout.Shape
     {

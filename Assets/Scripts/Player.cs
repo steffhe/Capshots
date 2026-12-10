@@ -244,7 +244,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public int currentHealth => Object != null && Object.IsValid ? Health : MaxHealthNow;
     public bool IsCrouched => Object != null && Object.IsValid && Crouched;
     public bool IsSliding => Object != null && Object.IsValid && Sliding;
-    public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning;
+    public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning &&
+        !ProtectionTimer.Expired(Runner);
     public bool IsDead => Object != null && Object.IsValid && Dead;
     public bool IsDowned => Object != null && Object.IsValid && Downed;
     public float DownedTimeLeft => IsDowned && Runner != null ? Mathf.Max(0f, (DownedTimer.RemainingTime(Runner) ?? 0f) - (manager != null ? manager.CoopMigrationGraceLeft : 0f)) : 0f;
@@ -365,8 +366,18 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // The hitboxes sit under the body parts in the prefab, but the crouching parts start switched
         // off, and a switched-off hitbox is never initialised. Move them to the player itself (same
         // place in the world) so they're always active; the host turns each set on or off instead.
-        foreach (Hitbox h in standingHitboxes) h.transform.SetParent(transform, true);
-        foreach (Hitbox h in crouchingHitboxes) h.transform.SetParent(transform, true);
+        foreach (Hitbox h in standingHitboxes)
+        {
+            h.transform.SetParent(transform, true);
+            h.gameObject.layer = Layers.Hitbox;
+            h.gameObject.SetActive(true);
+        }
+        foreach (Hitbox h in crouchingHitboxes)
+        {
+            h.transform.SetParent(transform, true);
+            h.gameObject.layer = Layers.Hitbox;
+            h.gameObject.SetActive(true);
+        }
         // Moving them changes their order, so the root has to list them again
         if (hitboxRoot != null) hitboxRoot.InitHitboxes();
     }
@@ -391,6 +402,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
             // Bots aren't Fusion players, so they have no player object
             if (!IsBot) Runner.SetPlayerObject(Object.InputAuthority, Object);
             SetHitboxes(false);
+            if (hitboxRoot == null || standingHitboxes.Length == 0 || crouchingHitboxes.Length == 0)
+                Debug.LogError($"Combat hitbox registration incomplete: actor={ActorId}, standing={standingHitboxes.Length}, crouched={crouchingHitboxes.Length}");
 
             if (IsBot && manager != null && manager.InRange) ProtectionTimer = TickTimer.None;
             else if (IsBot)

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 public partial class Manager
 {
     public MatchMode mode = MatchMode.FreeForAll;
-    public bool IsTeamMode => mode == MatchMode.TeamDeathmatch || mode == MatchMode.TeamCapGrab || mode == MatchMode.Domination || IsCapHeist;
+    public bool IsTeamMode => LobbySetupRules.IsTeamMode((int)mode);
 
     // Blue against red, or against orange with the colour blind setting (GameSettings.Colourblind)
     private static readonly string[] StandardTeamNames = { "BLUE", "RED" };
@@ -73,21 +73,49 @@ public partial class Manager
     public int GetTeam(int actor)
     {
         if (!IsTeamMode) return -1;
+        // Damage runs on the host; a cached UI roster can lag a respawn/team change by a tick.
+        if (actor >= 0 && Object != null && Object.IsValid && HasStateAuthority &&
+            Stats.TryGet(PlayerRef.FromEncoded(actor + 1), out PlayerStats live)) return live.Team;
         int index = FindPlayerIndex(actor);
         return index >= 0 ? playerInfo[index].team : -1;
     }
 
     public bool AreEnemies(int actorA, int actorB)
     {
-        if (actorA == actorB) return false;
-        if (IsCoop) return false;
-        if (!IsTeamMode) return true;
+        return LobbySetupRules.AreEnemies((int)mode, actorA, actorB,
+            IsTeamMode ? GetTeam(actorA) : -1, IsTeamMode ? GetTeam(actorB) : -1);
+    }
 
-        int teamA = GetTeam(actorA);
-        int teamB = GetTeam(actorB);
-        // Until both teams are known, treat them as enemies so nobody is accidentally unhittable
-        if (teamA < 0 || teamB < 0) return true;
-        return teamA != teamB;
+    // Independent per-shooter budgets keep later failures visible even after an early burst.
+    private readonly Dictionary<int, int> combatTraceNormal = new Dictionary<int, int>();
+    private readonly Dictionary<int, float> combatTraceNextFailure = new Dictionary<int, float>();
+    private int combatTraceFailureBudget = 96, combatTraceMissBudget = 32;
+    private readonly Dictionary<int, float> combatTraceNextMiss = new Dictionary<int, float>();
+    internal bool TryTraceLobbyMiss(int actor)
+    {
+        if (Object == null || !Object.IsValid || !HasStateAuthority || mode != MatchMode.FreeForAll ||
+            !fromDedicatedLobby || State != GameState.Playing || combatTraceMissBudget <= 0 ||
+            (combatTraceNextMiss.TryGetValue(actor, out float next) && Time.realtimeSinceStartup < next)) return false;
+        combatTraceNextMiss[actor] = Time.realtimeSinceStartup + 5f;
+        combatTraceMissBudget--;
+        return true;
+    }
+    internal bool TryTraceLobbyCombat(int actor, bool unexpected)
+    {
+        if (Object == null || !Object.IsValid || !HasStateAuthority || mode != MatchMode.FreeForAll || !fromDedicatedLobby ||
+            State != GameState.Playing) return false;
+        if (unexpected)
+        {
+            if (combatTraceFailureBudget <= 0 || (combatTraceNextFailure.TryGetValue(actor, out float next) &&
+                Time.realtimeSinceStartup < next)) return false;
+            combatTraceNextFailure[actor] = Time.realtimeSinceStartup + 2f;
+            combatTraceFailureBudget--;
+            return true;
+        }
+        combatTraceNormal.TryGetValue(actor, out int count);
+        if (count >= 12) return false;
+        combatTraceNormal[actor] = count + 1;
+        return true;
     }
 
     // The team's score: its kills (caps in Team Cap Grab), or the points it has earned in Domination

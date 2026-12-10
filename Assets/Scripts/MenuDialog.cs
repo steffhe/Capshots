@@ -28,10 +28,11 @@ public class MenuDialog : MonoBehaviour
     public Button Cancel { get; private set; }
 
     private Action onCancel;
+    internal Action BeforeClose;
     private Selectable returnTo;
     private MenuDialog below;
     private bool closed;
-    private bool dockLeft;
+    private bool dockLeft, customPanel;
     private float keyboardOcclusion;
 
     internal void SetKeyboardOcclusion(float fraction) => keyboardOcclusion = Mathf.Clamp(fraction, 0f, .8f);
@@ -44,6 +45,21 @@ public class MenuDialog : MonoBehaviour
         if(dimmer!=null) dimmer.color=new Color(0,0,0,.10f);
         Panel.anchorMin=Panel.anchorMax=Panel.pivot=new Vector2(0,.5f);
         Panel.anchoredPosition=new Vector2(16,0);
+    }
+
+    // Keep the overlay and modal navigation scope, but let an existing full-featured menu own
+    // its responsive layout rather than nesting and scaling two independent panels.
+    internal RectTransform UseCustomPanel(bool docked)
+    {
+        customPanel = true;
+        SetCustomPanelDocked(docked);
+        Panel.gameObject.SetActive(false);
+        return (RectTransform)Panel.parent;
+    }
+
+    internal void SetCustomPanelDocked(bool docked)
+    {
+        if (dimmer != null) dimmer.color = docked ? new Color(0,0,0,.10f) : UITheme.Dim;
     }
 
     // Opens a dialog. confirm / cancel labels of null leave that button out; with no cancel button
@@ -138,7 +154,7 @@ public class MenuDialog : MonoBehaviour
     // Esc / B: cancel, if this dialog can be cancelled and it's the one on top
     private void LateUpdate()
     {
-        if (Panel == null || !(Panel.parent is RectTransform safe)) return;
+        if (customPanel || Panel == null || !(Panel.parent is RectTransform safe)) return;
         float inset = keyboardOcclusion * safe.rect.height;
         float fit = Mathf.Max(0.01f, MenuRules.FitScale(Panel.rect.width, Panel.rect.height,
             Mathf.Max(1f, safe.rect.width - 24f), Mathf.Max(1f, safe.rect.height - inset - 24f)));
@@ -172,10 +188,19 @@ public class MenuDialog : MonoBehaviour
         }
     }
 
+    private void RunCloseCleanup()
+    {
+        Action cleanup=BeforeClose; BeforeClose=null;
+        if (cleanup==null) return;
+        try { cleanup(); }
+        catch (Exception error) { Debug.LogException(error); }
+    }
+
     public void Close()
     {
         if (closed) return;
         closed = true;
+        RunCloseCleanup();
         closedFrame = Time.frameCount;
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
@@ -185,6 +210,7 @@ public class MenuDialog : MonoBehaviour
 
     private void OnDestroy()
     {
+        RunCloseCleanup();
         if (top == this) top = below;
         MenuNavigation.PopModal(transform);
     }

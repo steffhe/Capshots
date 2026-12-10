@@ -23,6 +23,38 @@ public static class GunSatelliteLayout
         Rail,  // sniper rifle
     }
 
+    public static int PreviewBurstSize(Form form) => form == Form.Orbit ? 12 : form == Form.Tight ? 2 : 1;
+
+    // Explicit preview firing is a small time-driven state machine. It runs regardless of the
+    // automatic demo setting, never catches up in a burst after a hitch, and keeps the render
+    // view awake through the last shot and its recovery animation.
+    public struct PreviewBurst
+    {
+        public int Remaining { get; private set; }
+        private float nextAt, interval, recoveryUntil;
+        public bool IsActive(float now) => Remaining > 0 || now < recoveryUntil;
+        public void Start(Form form, float fireRate, float now)
+        {
+            Remaining = PreviewBurstSize(form);
+            interval = Mathf.Max(.07f, fireRate);
+            nextAt = now;
+            recoveryUntil = now;
+        }
+        public bool TryFire(float now)
+        {
+            if (Remaining <= 0 || now < nextAt) return false;
+            Remaining--;
+            nextAt = now + interval;
+            recoveryUntil = now + Mathf.Max(1.4f, interval);
+            return true;
+        }
+        public void Reset()
+        {
+            Remaining = 0;
+            nextAt = recoveryUntil = float.NegativeInfinity;
+        }
+    }
+
     // The parts of the gun model the pieces are fitted to, in its space
     public struct Shape
     {
