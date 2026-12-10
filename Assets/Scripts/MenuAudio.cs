@@ -13,7 +13,7 @@ public class MenuAudio : MonoBehaviour
     private const float ScanInterval = 0.3f;
 
     private static MenuAudio instance;
-    private static AudioClip music, hover, click, drillComplete, matchFinish, matchWon, matchLost;
+    private static AudioClip music, hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost;
 
     private AudioSource musicSource, uiSource, outbreakAmbience;
     private float outbreakBlend;
@@ -157,6 +157,12 @@ public class MenuAudio : MonoBehaviour
         instance.uiSource.PlayOneShot(click, UiLevel * 0.55f);
     }
 
+    // A range drill step done: a short rising pair, quieter than the completion chime
+    internal static void DrillStep()
+    {
+        if (instance != null) instance.uiSource.PlayOneShot(drillStep, UiLevel * 0.5f);
+    }
+
     internal static void DrillCompleted()
     {
         if (instance != null) instance.uiSource.PlayOneShot(drillComplete, UiLevel * 0.7f);
@@ -187,7 +193,7 @@ public class MenuAudio : MonoBehaviour
     internal static System.Collections.Generic.IEnumerable<AudioClip> UiClips()
     {
         BuildUiClips();
-        foreach (AudioClip clip in new[] { hover, click, drillComplete, matchFinish, matchWon, matchLost }) yield return clip;
+        foreach (AudioClip clip in new[] { hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost }) yield return clip;
     }
 
     private static void BuildUiClips()
@@ -200,6 +206,7 @@ public class MenuAudio : MonoBehaviour
             return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * 110f) * Mathf.Clamp01(t * 2000f);
         });
         click = Make("Menu Press", rate, 0.045f, t => Tap(t, 1150f, 1450f, 0.045f, 0.004f, 95f));
+        drillStep = Make("Range Drill Step", rate, 0.3f, t => Chime(t, 659.25f) + Chime(t - 0.07f, 987.77f));
         drillComplete = Make("Range Drill Complete", rate, 0.42f, t =>
             Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));
         matchFinish = Make("Match Finish", rate, 0.5f, t =>

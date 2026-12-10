@@ -62,6 +62,15 @@ public class ControlsHint : MonoBehaviour
 
     internal static string Key(InputAction action) => GameInput.BindingText(action, GameInput.KeyboardBindingIndex(action));
 
+    // An action's controller button: its familiar short name while on the default binding, otherwise the rebound control's name
+    internal static string PadKey(InputAction action, string defaultName)
+    {
+        int index = GameInput.GamepadBindingIndex(action);
+        if (index < 0) return defaultName;
+        InputBinding binding = action.bindings[index];
+        return string.IsNullOrEmpty(binding.overridePath) || binding.overridePath == binding.path ? defaultName : GameInput.BindingText(action, index);
+    }
+
     private void Build(RectTransform rect, bool gamepad)
     {
         string[] lines = gamepad

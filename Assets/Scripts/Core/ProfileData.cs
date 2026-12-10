@@ -17,6 +17,9 @@ public class ProfileData
     // The range drill's grab steps (shove, then snatch a cap from behind), added after the rest: a
     // player who finished the drill before them gets just these steps next time in the range
     public bool completedGrabDrill;
+    // The gun form, movement and grenade steps, added after those: a player who finished the drill before
+    // them gets just the new steps next time in the range
+    public bool completedMovesDrill;
     // Daily and weekly challenges, and lifetime totals (Challenges.cs)
     public ChallengeProgress challenges = new ChallengeProgress();
     public LifetimeStats stats = new LifetimeStats();

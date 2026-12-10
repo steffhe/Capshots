@@ -937,6 +937,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // consumed by Manager.AddPlayer. Do not clear them before the destination spawns.
         if (LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner))
         {
+            // Hand the borrowed menu drone back while the menu is still loaded. Done later, from the
+            // unload's OnDisable/OnDestroy, its rebuilt gun and hands would survive into the map.
+            LobbyRoom.Current.Suspend();
             LoadingScreen.Show("DEPLOYING SQUAD");
             LoadingScreen.HoldForNetwork("DEPLOYING SQUAD");
             LoadingScreen.SetMatch(runner);
