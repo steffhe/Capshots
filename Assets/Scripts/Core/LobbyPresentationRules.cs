@@ -25,6 +25,16 @@ public static class LobbyPresentationRules
     public static float CosmeticActionHeight(float displayScale, float fit) =>
         Math.Max(46f, Math.Min(88f, 44f/Math.Max(.01f,displayScale*fit)));
 
+    public const float CosmeticInventoryTop = 190f, CosmeticMinimumInventory = 196f;
+    public static float CosmeticFooterHeight(float actionHeight, bool compact)
+    {
+        float doneHeight = Math.Max(52f, actionHeight);
+        return compact ? 76f + doneHeight : 94f + doneHeight + actionHeight;
+    }
+
+    public static bool CompactCosmeticFooter(float panelHeight, float actionHeight) =>
+        panelHeight - CosmeticInventoryTop - CosmeticFooterHeight(actionHeight, false) < CosmeticMinimumInventory;
+
     // On narrow displays use tabs instead of compressing the two-column hangar.
     public static bool UseLobbyTabs(float width, float height) => width < Math.Max(1f, height) * 1.18f;
     public static bool UseCompactHangar(bool tabs, bool phone, int pixelHeight) => !tabs && (phone || pixelHeight < 700);
