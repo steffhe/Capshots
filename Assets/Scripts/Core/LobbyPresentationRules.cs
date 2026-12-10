@@ -57,6 +57,13 @@ public static class LobbyPresentationRules
     public static float FitSize(float width, float height, float aspect, float regionWidth, float regionHeight) =>
         Math.Max(1.15f, Math.Max(width / (2f * Math.Max(.1f,aspect) * Math.Max(.1f,regionWidth)), height / (2f * Math.Max(.1f,regionHeight))));
 
+    // Swept radius of an off-centre rectangular silhouette around the avatar's yaw axis.
+    public static float SweptRadius(float centerX,float centerZ,float extentX,float extentZ)
+    {
+        float x=Math.Abs(centerX)+Math.Max(0f,extentX), z=Math.Abs(centerZ)+Math.Max(0f,extentZ);
+        return (float)Math.Sqrt(x*x+z*z);
+    }
+
     // A perspective lineup has depth: allow for the nearest geometry and the
     // off-centre viewport's parallax instead of assuming an orthographic plane.
     public static float PerspectiveDepthAllowance(float nearDepth, float farDepth, float centerX, float centerY, float width, float height)
