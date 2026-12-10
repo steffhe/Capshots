@@ -31,7 +31,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Text chatFeedback;
     private readonly Text[] chatLines = new Text[5];
     private bool chatExpanded;
-    private CanvasGroup entrance;
+    private CanvasGroup entrance, customizeHide;
     private float entranceAt;
     public static bool Typing
     {
@@ -163,6 +163,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         UITheme.Stretch(backdrop.rectTransform);
         backdrop.raycastTarget = false;
         safe = UITheme.NewSafeArea(root.transform);
+        // Hides the lobby panels while Customize is open, so the drone and its menu stand alone.
+        customizeHide = safe.gameObject.AddComponent<CanvasGroup>();
         shell = UITheme.NewRect("Lobby layout", safe);
         shell.anchorMin = shell.anchorMax = shell.pivot = new Vector2(.5f, .5f);
         entrance = shell.gameObject.AddComponent<CanvasGroup>();
@@ -655,6 +657,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (safe == null) return;
         if (entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
+        // Customize (opened from here; RestoreCosmeticPage runs when it closes) hides the lobby behind it.
+        bool customizing = pageBeforeCustomize >= 0 && MenuDialog.IsOpen;
+        float shown = customizing ? 0f : 1f;
+        if (customizeHide.alpha != shown)
+            customizeHide.alpha = GameSettings.ReducedMotion ? shown : Mathf.MoveTowards(customizeHide.alpha, shown, Time.unscaledDeltaTime * 8f);
+        customizeHide.interactable = customizeHide.blocksRaycasts = !customizing;
         if (resetCopyAt > 0 && Time.unscaledTime >= resetCopyAt)
         {
             resetCopyAt = 0;
