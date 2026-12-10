@@ -128,8 +128,9 @@ public static class LobbyPresentationRules
         float t=Math.Max(0f,Math.Min(1f,elapsed/SquadTransitionSeconds));
         return t*t*(3f-2f*t);
     }
-    // A preferred vertical occupancy is subordinate to the hard silhouette fit.
-    public static float HeroOccupancy(int count)=>count<=1?.96f:count==2?.90f:count==3?.84f:.78f;
+    // A preferred vertical occupancy is subordinate to the hard silhouette fit. The stage fits
+    // bodies, not gun envelopes, so this is what stops a solo drone from filling the screen.
+    public static float HeroOccupancy(int count)=>count<=1?.80f:count==2?.76f:count==3?.72f:.68f;
     public static float PreferredHeroDistance(float projectedHeight,float centerDepth,float tangent,float regionHeight,int count)
         => Math.Max(0f,projectedHeight/(2f*Math.Max(.01f,tangent)*Math.Max(.01f,regionHeight)*HeroOccupancy(count))-centerDepth);
     public static bool ArrivalCameraReady(float currentSize,float targetSize,float elapsed,bool immediate)

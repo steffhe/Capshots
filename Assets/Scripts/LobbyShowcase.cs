@@ -102,10 +102,17 @@ public sealed class LobbyShowcase : MonoBehaviour
     private RawImage image;
     private RectTransform inputRect, aimRect, navigationRect;
     private float composition = 1f, compositionRight = 1f, dockedPreviewLeft = .42f;
-    // Squad shots fit the gun's aim envelope (with its hands and floating pieces) at this share of
-    // its size about the mount, so the drones fill the stage; bodies still fit exactly and squad
-    // spacing still uses the full gun. Customize previews keep the full envelope.
-    private const float SquadWeaponFit = .55f;
+    // On the full-screen stage (squad shots and docked Customize) the camera fits the drones' bodies
+    // (hat included) plus a fixed margin, not the gun's whole aim envelope with its hands and floating
+    // pieces: that envelope is several times the drone and left it small. The gun may cross the safe
+    // region's edge at extreme aims. Squad spacing still uses the full gun.
+    private const float BodyMarginSide = .30f, BodyMarginTop = .18f;
+    private bool BodyFraming => immersive && (!previewing || dockedPreview);
+    // Docked Customize holds one framing while cosmetics change, so trying hats and guns doesn't hop.
+    private bool previewFrameLocked;
+    private Rect previewLockedRegion;
+    private float previewLockedSize;
+    private Vector2 previewLockedCenter;
     private Vector3 handoffPosition;
     private Quaternion handoffRotation;
     private float handoffAt = -1f;
@@ -767,11 +774,10 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
     }
 
-    private Bounds SquadWeaponBounds(Slot slot,Bounds b)
+    private static Bounds WithBodyMargin(Bounds b)
     {
-        if(previewing||!immersive) return b;
-        Vector3 pivot=slot.gunFitCenter;
-        return new Bounds(pivot+(b.center-pivot)*SquadWeaponFit,b.size*SquadWeaponFit);
+        b.SetMinMax(b.min-new Vector3(BodyMarginSide,0f,BodyMarginSide),b.max+new Vector3(BodyMarginSide,BodyMarginTop,BodyMarginSide));
+        return b;
     }
 
     private void AddAvatarFit(Slot slot,Vector3 home,Vector3 up,Vector3 forward,ref float nearDepth,float scale=1f)
@@ -779,17 +785,17 @@ public sealed class LobbyShowcase : MonoBehaviour
         bool fullTurn=previewing&&slot.local;
         if(slot.bodyFitValid)
         {
-            Bounds body=MotionEnvelope(slot,slot.bodyFitBounds,fullTurn,slot.departingAt>=0f);
+            Bounds body=MotionEnvelope(slot,BodyFraming?WithBodyMargin(slot.bodyFitBounds):slot.bodyFitBounds,fullTurn,slot.departingAt>=0f);
             body=new Bounds(body.center*scale,body.size*scale);
             body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
             AddFitBox(body,home,up,forward,ref nearDepth);
         }
-        if(slot.weaponFitValid)
+        if(slot.weaponFitValid&&!BodyFraming)
         {
             for(int i=0;i<slot.weaponAimClusters.Length;i++)
             {
                 if(!slot.weaponAimValid[i]) continue;
-                Bounds weapon=MotionEnvelope(slot,SquadWeaponBounds(slot,slot.weaponAimClusters[i]),fullTurn,slot.departingAt>=0f);
+                Bounds weapon=MotionEnvelope(slot,slot.weaponAimClusters[i],fullTurn,slot.departingAt>=0f);
                 weapon=new Bounds(weapon.center*scale,weapon.size*scale);
                 weapon.SetMinMax(weapon.min-new Vector3(.015f,.18f,.015f),weapon.max+new Vector3(.015f,.07f,.015f));
                 AddFitBox(weapon,home,up,forward,ref nearDepth);
@@ -936,6 +942,14 @@ public sealed class LobbyShowcase : MonoBehaviour
         }
         desiredSize=distance*fitTangent;
         desiredCenter=new Vector2(fitX.Center(distance),fitY.Center(distance));
+        if(dockedPreview&&inspectionPart==0)
+        {
+            // Hold the framing while it still fits; a taller hat (or a larger fit) widens it once.
+            Slot local=LocalSlot();
+            bool measured=local!=null&&local.bodyFitValid&&local.departingAt<0f&&Time.unscaledTime-local.arrived>=ArrivalDuration;
+            if(previewFrameLocked&&previewLockedRegion.Equals(region)&&desiredSize<=previewLockedSize+.001f) {desiredSize=previewLockedSize;desiredCenter=previewLockedCenter;minimumFrameSize=Mathf.Min(minimumFrameSize,desiredSize);}
+            else if(measured) {previewFrameLocked=true;previewLockedRegion=region;previewLockedSize=desiredSize;previewLockedCenter=desiredCenter;}
+        }
         if(previewing&&inspectionPart>0)
         {
             desiredSize*=.72f;
@@ -998,7 +1012,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         float distance=view.orthographic?10f:fitDistance;
         float x=frameCenter.x,y=frameCenter.y;
         if(!GameSettings.ReducedMotion&&!previewing&&!cameraLeading&&launchCount<0) x+=lastDrift;
-        if(!previewing||inspectionPart==0)
+        if((!previewing||inspectionPart==0)&&!(dockedPreview&&previewFrameLocked))
         {
             // Easing the center cannot clip a corner during a roster/layout transition.
             x=horizontal.ClampCenter(x,fitDistance);y=vertical.ClampCenter(y,fitDistance);
@@ -1044,13 +1058,14 @@ public sealed class LobbyShowcase : MonoBehaviour
             Vector3 origin=slot.avatar.localPosition;
             if(slot.bodyFitValid)
             {
-                Bounds body=slot.bodyFitBounds;body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
+                Bounds body=BodyFraming?WithBodyMargin(slot.bodyFitBounds):slot.bodyFitBounds;
+                body.SetMinMax(body.min-new Vector3(.025f,.10f,.025f),body.max+new Vector3(.025f,.065f,.025f));
                 AddLiveBox(body,origin,turn,scale,up,forward,ref near);
             }
-            for(int i=0;i<slot.weaponAimClusters.Length;i++)
+            if(!BodyFraming) for(int i=0;i<slot.weaponAimClusters.Length;i++)
                 if(slot.weaponAimValid[i])
                 {
-                    Bounds b=SquadWeaponBounds(slot,slot.weaponAimClusters[i]);
+                    Bounds b=slot.weaponAimClusters[i];
                     b.SetMinMax(b.min-new Vector3(.015f,.28f,.015f),b.max+new Vector3(.015f,.035f,.015f));
                     AddLiveBox(b,origin,turn,scale,up,forward,ref near);
                 }
@@ -1382,7 +1397,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if(previewing || (output==null && !docked)) return;
         if (stageReleased || room == null || !room.Active) return;
-        previewing=true;dockedPreview=docked;previewOutput=output;normalAspect=aspect;
+        previewing=true;dockedPreview=docked;previewOutput=output;normalAspect=aspect;previewFrameLocked=false;
         // Only the local drone is visible in the close-up. Existing avatars are retained.
         previewHat=previewFace=previewGun=-1; previewHatLocked=previewFaceLocked=false;
         previewMood=FaceMood.Normal; previewYaw=0; inspectionPart=0;
@@ -1526,7 +1541,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if (previewOutput != null) previewOutput.texture=null;
         dockedPreview=docked;
         previewOutput=docked?null:output;
-        framed=false;
+        framed=false;previewFrameLocked=false;
         SetAspect(normalAspect);
         Frame(); visualDirty=true;
     }
@@ -1548,7 +1563,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;slot.recoil=0f;slot.tracePending=false;
             if (slot.flash!=null) slot.flash.enabled=false;
         }
-        previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
+        previewOutput=null;previewing=false;dockedPreview=false;previewFrameLocked=false;previewHat=previewFace=previewGun=-1;
         previewHatLocked=previewFaceLocked=false; previewYaw=0; inspectionPart=0;
         framed=false;
         foreach(Slot slot in slots) if(slot.avatar!=null && slot.actor>=0 && slot.pad.gameObject.activeSelf)
