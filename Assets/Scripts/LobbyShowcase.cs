@@ -8,6 +8,7 @@ using System.Collections.Generic;
 // Local hangar studio. Four reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
+[DefaultExecutionOrder(-50)] // Pose the parent and mount before DroneHands and GunSatellites sample them.
 public sealed class LobbyShowcase : MonoBehaviour
 {
     private const int Layer = Layers.IconRender;
@@ -146,7 +147,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             sharedScene=true;view=menuCamera;rig.SetPositionAndRotation(floor,orientation);
             handoffPosition = view.transform.position; handoffRotation = view.transform.rotation;
-            cameraAngle=authoredAngle;avatarAngle=modelAngle;weaponOffset=offset;weaponAngle=gunAngle;weaponScale=gunScale;
+            cameraAngle=authoredAngle*Quaternion.Euler(7f,0f,0f);avatarAngle=modelAngle;weaponOffset=offset;weaponAngle=gunAngle;weaponScale=gunScale;
             view.cullingMask|=1<<Layer;
             var station = FindFirstObjectByType<MenuStation>();
             if (station != null) dish = station.transform.Find("Dish");
@@ -403,6 +404,10 @@ public sealed class LobbyShowcase : MonoBehaviour
                 for (Transform t=r.transform;t!=null&&t!=slot.avatar;t=t.parent)
                     if (!t.gameObject.activeSelf) { visible=false; break; }
                 if (!visible) continue;
+                // Companion pieces sample the animated mount in LateUpdate. Their old pose
+                // must not influence a newly measured static framing volume.
+                if ((slot.hands!=null && r.transform.IsChildOf(slot.hands.transform)) ||
+                    (slot.satellites!=null && r.transform.IsChildOf(slot.satellites.transform))) continue;
                 string n = r.name.ToLowerInvariant();
                 if (n.Contains("flame") || n.Contains("spark") || n.Contains("glow") || n.Contains("flash")) continue;
                 Bounds mesh=r.localBounds;
@@ -439,15 +444,18 @@ public sealed class LobbyShowcase : MonoBehaviour
             bool emptyBay = slot.actor < 0;
             if (!emptyBay && !slot.fitValid) continue;
             Bounds b = emptyBay ? new Bounds(new Vector3(0, -RootHeight + .12f, 0), new Vector3(1.6f, .24f, 1.5f)) : slot.fitBounds;
-            Vector3 center=slot.home+b.center;
-            // Enclose body/hat/weapon rotation and the full explicit jump/departure motion.
-            float x=Mathf.Max(b.extents.x,b.extents.z)+.16f;
-            float y=Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*b.extents.z+.25f;
+            // Use a turn-invariant envelope around the drone's own vertical axis rather
+            // than the offset gun's centre. The camera must not follow the weapon around.
+            float radius=Mathf.Sqrt(Mathf.Pow(Mathf.Abs(b.center.x)+b.extents.x,2f)+
+                Mathf.Pow(Mathf.Abs(b.center.z)+b.extents.z,2f));
+            Vector3 center=slot.home+new Vector3(0,b.center.y,0);
+            float x=radius+.16f;
+            float y=Mathf.Abs(up.y)*b.extents.y+Mathf.Abs(up.z)*radius+.25f;
             float cy=Vector3.Dot(center,up);
             minX=Mathf.Min(minX,center.x-x); maxX=Mathf.Max(maxX,center.x+x);
             minY=Mathf.Min(minY,cy-y-.18f); maxY=Mathf.Max(maxY,cy+y+(previewing?.04f:count==1?.35f:.52f));
             float depth = Vector3.Dot(center, forward);
-            float extent = Mathf.Abs(forward.x)*b.extents.x + Mathf.Abs(forward.y)*b.extents.y + Mathf.Abs(forward.z)*b.extents.z + .22f;
+            float extent = Mathf.Abs(forward.y)*b.extents.y + Mathf.Sqrt(forward.x*forward.x+forward.z*forward.z)*radius + .22f;
             minDepth = Mathf.Min(minDepth, depth-extent);
             maxDepth = Mathf.Max(maxDepth, depth+extent);
         }
