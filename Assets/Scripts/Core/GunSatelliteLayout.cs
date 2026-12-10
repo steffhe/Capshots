@@ -324,6 +324,53 @@ public static class GunSatelliteLayout
         };
     }
 
+    // Conservative display-only reach: bound the actual animation parameters (kick,
+    // pump, breathing, spin and flare) rather than a fixed world-unit allowance.
+    // Each piece's diagonal covers all rotations; the strip extends .16 of its thickness.
+    public static float DisplayReach(Form form, Shape shape, Vector3 pivot)
+    {
+        float reach=0f;
+        void Part(Vector3 center,Vector3 travel,Vector3 size)
+        {
+            Vector3 d=center-pivot;
+            d=new Vector3(Mathf.Abs(d.x),Mathf.Abs(d.y),Mathf.Abs(d.z))+travel;
+            size.y*=1.32f;
+            reach=Mathf.Max(reach,d.magnitude+size.magnitude*.5f);
+        }
+        Bounds body=shape.body;
+        float w=body.size.x,h=body.size.y,l=body.size.z;
+        Vector3 muzzle=shape.Muzzle;
+        switch(form)
+        {
+            case Form.Rail:
+                Bounds barrel=shape.Barrel;
+                float segment=barrel.size.z/Count;
+                for(int i=0;i<Count;i++)
+                    Part(new Vector3(barrel.center.x,barrel.center.y,barrel.min.z+segment*(i+.5f)),
+                        new Vector3(barrel.size.x*.45f,0,segment*1.16f),
+                        new Vector3(barrel.size.x*1.33f,barrel.size.y*1.33f,segment*.92f));
+                break;
+            case Form.Orbit:
+                float length=l*.42f;
+                Part(muzzle+Vector3.forward*(w*.07f+length*.5f),
+                    new Vector3(w*.63f,w*.63f,length*.24f),new Vector3(w*.28f,w*.13f,length));
+                break;
+            case Form.Fan:
+                float petal=l*.26f;
+                float radial=Mathf.Max(w,h)*.4f+w*.45f+petal*.5f;
+                Part(muzzle-Vector3.forward*w*.15f,new Vector3(radial,radial,petal*.5f),new Vector3(w*.42f,w*.08f,petal));
+                Bounds under=shape.hasUnder?shape.under:new Bounds(new Vector3(body.center.x,body.min.y-w*.3f,body.max.z-l*.25f),new Vector3(w*.8f,w*.5f,l*.35f));
+                Part(under.center,new Vector3(under.extents.x+w*.07f,0,under.size.z*.65f),new Vector3(under.size.y*.9f,w*.1f,under.size.z*.95f));
+                break;
+            default:
+                Part(body.center+new Vector3(0,h*.1f,l*.05f),new Vector3(body.extents.x+w*.46f,0,l*.46f),new Vector3(h*.55f,w*.1f,l*.60f));
+                Part(new Vector3(muzzle.x,body.center.y+h*.1f,muzzle.z+w*.22f),new Vector3(0,0,w*1.33f),new Vector3(w*.78f*1.45f,h*.42f*1.45f,w*.16f));
+                Part(new Vector3(body.center.x,body.min.y-w*.14f,body.max.z-l*.2f),new Vector3(0,w*.42f,0),new Vector3(w*.8f,w*.12f,l*.4f));
+                break;
+        }
+        return reach;
+    }
+
     // The highest point a piece reaches, for checking it stays under the sights
     public static float Top(Pose pose)
     {
