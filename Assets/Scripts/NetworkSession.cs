@@ -264,11 +264,23 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     // runner that adopts the menu scene (a dedicated lobby, or a peer joining one) would register it
     // as a scene object, and its never-initialised hitbox root then breaks the lag-compensation
     // buffer for the whole session: Fusion throws every tick and no shot hits any drone. Strip the
-    // networking from every unspawned object in the menu scene before a runner can see it.
-    private static void ReleaseMenuNetworkObjects()
+    // networking from every unspawned object in the menu scene before a runner can see it: as soon as
+    // Menu loads (including a party's return to the hangar on a running runner, before Fusion collects
+    // the scene's objects), and again before a connection starts from it.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void WatchMenuLoads()
     {
-        Scene menu = SceneManager.GetActiveScene();
-        if (menu.buildIndex != MenuScene) return;
+        SceneManager.sceneLoaded -= ReleaseMenuNetworkObjects;
+        SceneManager.sceneLoaded += ReleaseMenuNetworkObjects;
+    }
+
+    private static void ReleaseMenuNetworkObjects(Scene scene, LoadSceneMode mode) => ReleaseMenuNetworkObjects(scene);
+
+    private static void ReleaseMenuNetworkObjects() => ReleaseMenuNetworkObjects(SceneManager.GetActiveScene());
+
+    private static void ReleaseMenuNetworkObjects(Scene menu)
+    {
+        if (!menu.IsValid() || menu.buildIndex != MenuScene) return;
         foreach (NetworkObject obj in FindObjectsByType<NetworkObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             if (obj == null || obj.gameObject.scene != menu || obj.IsValid) continue;
