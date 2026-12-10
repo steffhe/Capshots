@@ -451,7 +451,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     // roster/layout/cosmetic changes, never chase a live recoil or idle animation.
     // Docked Customize frames the local drone across all the screen right of the Customize panel,
     // as the main menu's Customize does, rather than only inside the roster column.
-    private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Clamp(dockedPreviewLeft+.02f,.30f,.60f),.14f,.975f,.94f)
+    private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Clamp(dockedPreviewLeft+.02f,.30f,.60f),.14f,Mathf.Min(.975f,compositionRight-.025f),.94f)
         : previewing ? Rect.MinMaxRect(.08f,.06f,.92f,.94f) : immersive ? Rect.MinMaxRect(compositionRight-composition+.012f,count==1?.14f:.16f,compositionRight-.012f,.96f)
         : Rect.MinMaxRect(.045f,.15f,.955f,.92f);
 

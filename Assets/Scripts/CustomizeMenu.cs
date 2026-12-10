@@ -430,7 +430,6 @@ public class CustomizeMenu : MenuPanel
                 rect.sizeDelta=dimensions;
                 iconQueueTab=-1;
             }
-            if (docked) lobbyStage.SetDockedPreviewLeft(Launcher.ScreenBounds(rect).xMax/Mathf.Max(1f,Screen.width));
             float gridWidth=lobbyWidth-Margin*2f-18f;
             int lobbyColumns=UITheme.IsPhone || lobbyWidth<600f?2:3;
             foreach (GridLayoutGroup grid in cosmeticGrids)
@@ -479,6 +478,7 @@ public class CustomizeMenu : MenuPanel
                 docked?safe.center.y:safe.yMin+safe.height*.37f);
             if(RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,center,null,out Vector3 world))
                 rect.position=world;
+            if (docked) lobbyStage.SetDockedPreviewLeft(Launcher.ScreenBounds(rect).xMax/Mathf.Max(1f,Screen.width));
             return;
         }
         if (inMainMenu)

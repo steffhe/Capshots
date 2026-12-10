@@ -507,6 +507,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         {
             if(!show) chatEntry.DeactivateInputField();
             inlineChat.gameObject.SetActive(show);
+            // The full log clears reading when it closes; the visible corner is read again.
+            if(show && room!=null) room.SetChatReading(true);
         }
         if(!show) return;
         bool typing=chatEntry!=null && chatEntry.isFocused;

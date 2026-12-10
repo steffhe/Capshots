@@ -25,7 +25,7 @@ public class MenuScenery : MonoBehaviour
     private const float ParallaxTurn = 1.5f;
     // How far the fit may pull the camera back, as a share of its distance to the drone
     private const float MaxPullBack = 0.5f;
-    // On roomy desktop Home screens, make the drone a focal point rather than a distant prop.
+    // On roomy desktop Home, Create/Join and Co-op screens, make the drone a focal point rather than a distant prop.
     // Reserve the outer part of the measured display region for drift and the gun silhouette.
     private const float HomeOccupancy = 0.96f;
     private const float HomeClosestFactor = 0.40f;
@@ -616,7 +616,7 @@ public class MenuScenery : MonoBehaviour
     {
         fitted = false;
         Launcher launcher = Launcher.Instance;
-        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region, out _)) return Vector3.zero;
+        if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local, 0, Turnable ? 1f : HeroGunReach)) return Vector3.zero;
