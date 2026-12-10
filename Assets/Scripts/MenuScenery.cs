@@ -822,7 +822,7 @@ public class MenuScenery : MonoBehaviour
         if (dragging)
         {
             float x = pointer.position.ReadValue().x;
-            float step = -(x - lastDragX) * DragTurn;
+            float step = MenuRules.PreviewTurnDegrees(x - lastDragX, DragTurn);
             lastDragX = x;
             turnYaw += step;
             // Its speed, for the spin it keeps after letting go
@@ -834,7 +834,7 @@ public class MenuScenery : MonoBehaviour
         float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
         if (Mathf.Abs(stick) > 0.15f)
         {
-            turnSpeed = -stick * StickTurn;
+            turnSpeed = MenuRules.PreviewTurnDegrees(stick, StickTurn);
         }
         else
         {
