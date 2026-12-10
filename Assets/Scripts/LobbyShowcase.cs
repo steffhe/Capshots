@@ -2243,7 +2243,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 slot.recoil=LobbyShowcaseRules.AdvanceRecoil(slot.recoil,dt);
                 Quaternion wanted=slot.gunRotation*MenuRules.PreviewAimRotation(aim)*Quaternion.Euler(-slot.recoil,0,0);
                 bool pointerAim=slot.local&&!previewing&&CanInteract&&!TouchControls.UsingTouch&&!MenuNavigation.UsingGamepad&&Mouse.current!=null;
-                slot.gun.localRotation=pointerAim||!slot.local?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
+                slot.gun.localRotation=pointerAim?wanted:Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*12f));
                 if(slot.tracePending){slot.tracePending=false;if(!previewing&&deploymentAt<0f) FireDisplayTracers(slot);}
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
