@@ -288,7 +288,7 @@ public class CustomizeMenu : MenuPanel
         pinnedFace = -1;
         previewedFace = -1;
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
-        if (inMainMenu) MenuScenery.PreviewWeapon(-1);
+        if (inMainMenu) { MenuScenery.StopWeaponPreview(); MenuScenery.PreviewWeapon(-1); }
         previewedWeapon = -1;
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
@@ -824,7 +824,9 @@ public class CustomizeMenu : MenuPanel
     private void ShowTab(int index)
     {
         if (pages.Count == 0) return;
-        currentTab = (index % pages.Count + pages.Count) % pages.Count;
+        int nextTab = (index % pages.Count + pages.Count) % pages.Count;
+        if (inMainMenu && currentTab == WeaponTab && nextTab != WeaponTab) MenuScenery.StopWeaponPreview();
+        currentTab = nextTab;
         if (lobbyModal != null) ResetLobbyCosmeticPreview();
         RefreshInspection();
         if (currentTab != WeaponTab && previewedWeapon >= 0)
