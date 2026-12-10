@@ -60,6 +60,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public PlayerSounds sounds;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
+        public int jumpRevision,fireRevision,cheerRevision,stanceRevision;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
@@ -135,7 +136,10 @@ public sealed class LobbyShowcase : MonoBehaviour
     private Vector2 localAim;
     private float nextLocalShot, predictedCrouchUntil;
     private bool predictedCrouch;
-    private int predictedActor=-1;
+    private int predictedActor=-1,predictedStanceRevision;
+    private bool mouseFireCaptured;
+    private int touchFirePointer=int.MinValue, touchAimFinger=int.MinValue;
+    private Vector2 touchAim;
     private RawImage previewOutput;
     private int previewHat=-1, previewFace=-1, previewGun=-1, inspectionPart;
     private float previewYaw;
@@ -1094,18 +1098,7 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (member.ready) slot.shell.Celebrate(.9f);
                 slot.ready = member.ready;
             }
-            if(!local||predictedActor!=slot.actor||Time.unscaledTime>=predictedCrouchUntil||member.crouched==predictedCrouch)
-            {
-                slot.crouched=member.crouched;
-                if(local&&member.crouched==predictedCrouch) predictedCrouchUntil=0f;
-            }
-            if (member.poseRevision != slot.poseRevision)
-            {
-                slot.poseRevision = member.poseRevision;
-                // Local cosmetic feedback is predicted immediately; the authoritative echo
-                // only reconciles stance. Never replay the same local shot or jump on receipt.
-                if(!local) PlayPose(slot,member.poseAction);
-            }
+            ApplyMemberPose(slot,member);
             float scale = immersive ? LobbyShowcaseRules.FormationScale(local,count) : 1f;
             if(newArrival) {slot.visualScale=scale;slot.avatar.localScale=Vector3.one*scale;}
             if (Mathf.Abs(slot.targetScale-scale)>.001f) {slot.targetScale=scale;remeasure=true;}
@@ -1150,6 +1143,43 @@ public sealed class LobbyShowcase : MonoBehaviour
             deploymentAt=deploymentAt<0?start:Mathf.Min(deploymentAt,start);
         }
 
+    }
+
+    private static void SeedPose(Slot slot,LobbyRoom.Member member)
+    {
+        slot.poseRevision=member.poseRevision;
+        slot.jumpRevision=member.jumpRevision;slot.fireRevision=member.fireRevision;
+        slot.cheerRevision=member.cheerRevision;slot.stanceRevision=member.stanceRevision;
+    }
+
+    private void ApplyMemberPose(Slot slot,LobbyRoom.Member member)
+    {
+        int changes=LobbyShowcaseRules.PoseChanges(slot.jumpRevision,slot.fireRevision,slot.cheerRevision,
+            member.jumpRevision,member.fireRevision,member.cheerRevision);
+        bool pending=slot.local&&predictedActor==slot.actor&&Time.unscaledTime<predictedCrouchUntil&&
+            member.stanceRevision<predictedStanceRevision;
+        if(!pending)
+        {
+            if(slot.crouched!=member.crouched) visualDirty=true;
+            slot.crouched=member.crouched;
+            if(slot.local) predictedCrouchUntil=0f;
+        }
+        SeedPose(slot,member);
+        if(slot.local||slot.pendingArrival||slot.departingAt>=0f||slot.avatar==null||!slot.avatar.gameObject.activeInHierarchy) return;
+        if((changes&1)!=0) PlayPose(slot,LobbyShowcaseRules.Jump);
+        if((changes&2)!=0) PlayPose(slot,LobbyShowcaseRules.Fire);
+        if((changes&4)!=0) PlayPose(slot,LobbyShowcaseRules.Cheer);
+    }
+
+    public void RefreshPose(LobbyRoom.Roster state)
+    {
+        RefreshAim(state);
+        foreach(Slot slot in slots)
+        {
+            if(slot==null||slot.actor<0) continue;
+            foreach(var member in state.members)
+                if(member.actor==slot.actor) {ApplyMemberPose(slot,member);break;}
+        }
     }
 
     public void RefreshAim(LobbyRoom.Roster state)
@@ -1359,7 +1389,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouched = member.crouched;
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1;
-        slot.poseRevision = member.poseRevision;
+        SeedPose(slot,member);
         slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
@@ -1402,7 +1432,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouched = member.crouched;
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
-        slot.poseRevision = member.poseRevision; // don't replay old actions when changing pages
+        SeedPose(slot,member); // don't replay old actions when changing pages
         slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);
@@ -1567,7 +1597,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(action==LobbyShowcaseRules.Jump)
         {
             slot.jumpTravel=JumpTravel(slot);
-            slot.jumpAt=now;slot.crouched=false;
+            slot.jumpAt=now;
         }
         else if(action==LobbyShowcaseRules.Cheer)
         {slot.cheerAt=now;slot.shell?.Celebrate(1.2f);}
@@ -1602,12 +1632,15 @@ public sealed class LobbyShowcase : MonoBehaviour
             room.RequestPose(action);
             return;
         }
+        bool stance=action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch;
+        bool nextStance=LobbyShowcaseRules.NextCrouch(slot.crouched,action);
+        int expected=predictedActor==slot.actor&&now<predictedCrouchUntil
+            ?Mathf.Max(predictedStanceRevision,slot.stanceRevision)+1:slot.stanceRevision+1;
         if(!room.RequestPose(action)) return;
-        if(action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch)
+        if(stance)
         {
-            predictedActor=slot.actor;
-            predictedCrouch=LobbyShowcaseRules.NextCrouch(slot.crouched,action);
-            predictedCrouchUntil=now+.9f;slot.crouched=predictedCrouch;
+            predictedActor=slot.actor;predictedStanceRevision=expected;
+            predictedCrouch=nextStance;predictedCrouchUntil=now+.9f;slot.crouched=nextStance;
         }
         PlayPose(slot,action);
     }
@@ -1615,7 +1648,9 @@ public sealed class LobbyShowcase : MonoBehaviour
     private void Update()
     {
         if(!hasStage) return;
-        if(TryInspectPointer()) {localAim=Vector2.zero;if(room!=null)room.RequestAim(0,0);return;}
+        if(!CanInteract) ResetPoseInput();
+        if(TryInspectPointer()) {mouseFireCaptured=false;touchAimFinger=int.MinValue;localAim=Vector2.zero;if(room!=null)room.RequestAim(0,0);return;}
+        if(CanInteract) UpdateTouchAim();
         Vector2 nextAim=CanInteract?ReadAim():Vector2.zero;
         if(nextAim!=localAim) visualDirty=true;
         localAim=nextAim;
@@ -1628,15 +1663,82 @@ public sealed class LobbyShowcase : MonoBehaviour
             foreach(var member in room.State.members) if(member.actor==slot.actor){slot.crouched=member.crouched;break;}
         }
         // Keyboard actions are independent of pointer position; fire must originate on the stage.
-        if(!MenuNavigation.UsingGamepad&&!TouchControls.UsingTouch)
+        if(TouchControls.UsingTouch)
+        {
+            mouseFireCaptured=false;
+            // An up/cancel can be lost if the UI closes; verify a live touch remains.
+            if(touchFirePointer!=int.MinValue)
+            {
+                bool held=false;
+                if(Touchscreen.current!=null) foreach(var finger in Touchscreen.current.touches)
+                    if(finger.press.isPressed&&finger.touchId.ReadValue()==touchFirePointer){held=true;break;}
+                if(held) RequestLocalPose(LobbyShowcaseRules.Fire);else touchFirePointer=int.MinValue;
+            }
+        }
+        else
         {
             if(GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
             if(GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
             var mouse=Mouse.current;
-            if(mouse!=null&&(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire))&&
-                RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue()))
-                RequestLocalPose(LobbyShowcaseRules.Fire);
+            if(MenuNavigation.UsingGamepad)
+            {
+                mouseFireCaptured=false;
+                if(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire)) RequestLocalPose(LobbyShowcaseRules.Fire);
+            }
+            else
+            {
+                if(GameInput.Pressed(GameInput.Fire))
+                    mouseFireCaptured=mouse!=null&&RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue());
+                if(!GameInput.Held(GameInput.Fire)&&!GameInput.Pressed(GameInput.Fire)) mouseFireCaptured=false;
+                if(mouseFireCaptured&&mouse!=null&&!PointerHitsUi(mouse.position.ReadValue()))
+                    RequestLocalPose(LobbyShowcaseRules.Fire);
+            }
         }
+    }
+
+    internal void SetTouchFire(int pointer,bool held)
+    {
+        if(!held) {touchFirePointer=int.MinValue;return;}
+        if(!CanInteract||touchFirePointer!=int.MinValue) return;
+        // EventSystem pointer ids are not guaranteed to equal InputSystem touch ids.
+        if(Touchscreen.current!=null)
+        {
+            float best=float.PositiveInfinity;
+            foreach(var finger in Touchscreen.current.touches)
+            {
+                if(!finger.press.isPressed) continue;
+                float distance=(finger.position.ReadValue()-Touchscreen.current.primaryTouch.position.ReadValue()).sqrMagnitude;
+                if(finger.press.wasPressedThisFrame) distance-=1e9f;
+                if(distance<best){best=distance;touchFirePointer=finger.touchId.ReadValue();}
+            }
+        }
+        RequestLocalPose(LobbyShowcaseRules.Fire);
+    }
+
+    private void ResetPoseInput()
+    {
+        mouseFireCaptured=false;touchFirePointer=touchAimFinger=int.MinValue;touchAim=Vector2.zero;
+    }
+
+    private void UpdateTouchAim()
+    {
+        if(!TouchControls.UsingTouch||Touchscreen.current==null){touchAimFinger=int.MinValue;touchAim=Vector2.zero;return;}
+        bool found=false;
+        foreach(var finger in Touchscreen.current.touches)
+        {
+            if(!finger.press.isPressed) continue;
+            Vector2 point=finger.position.ReadValue();
+            if(touchAimFinger==int.MinValue&&finger.press.wasPressedThisFrame&&
+                RectTransformUtility.RectangleContainsScreenPoint(aimRect,point)&&!PointerHitsUi(point))
+                touchAimFinger=finger.touchId.ReadValue();
+            if(finger.touchId.ReadValue()!=touchAimFinger) continue;
+            Vector2 delta=finger.delta.ReadValue();
+            float units=180f/Mathf.Max(240f,Screen.height);
+            touchAim.x=Mathf.Clamp(touchAim.x-delta.x*units/55f,-1f,1f);
+            touchAim.y=Mathf.Clamp(touchAim.y+delta.y*units/35f,-1f,1f);
+            found=true;break;
+        }
+        if(!found) touchAimFinger=int.MinValue;
     }
 
     // Raycast at the actual mouse/touch position. InputSystem's cached generic pointer can
@@ -1700,6 +1802,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private Vector2 ReadAim()
     {
+        if(TouchControls.UsingTouch) return touchAim;
         if(MenuNavigation.UsingGamepad)
         {
             var stick=Gamepad.current!=null?Gamepad.current.rightStick.ReadValue():Vector2.zero;
