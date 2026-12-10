@@ -434,8 +434,8 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
-    // Practice: an offline match against bots, with the create tab's settings (and 5 bots unless a
-    // number was picked there). Nothing to connect to, so it starts at once and works with nobody online.
+    // Practice: an offline Cap Grab match against bots, first to 10 caps, with the create tab's map, bots
+    // (5 unless a number was picked there) and bot skill (Easy until the player has won a Practice match). Nothing to connect to, so it starts at once and works with nobody online.
     public void Practice() => StartPractice(false);
 
     private async void StartPractice(bool range)
@@ -448,7 +448,7 @@ public partial class Launcher : MonoBehaviour
         if (currentbots == 0) properties["bots"] = QuickPlayBots;
         const int capshotMode = 2;
         properties["mode"] = capshotMode;
-        properties["botskill"] = BotLogic.Easy;
+        if (!myProfile.wonPractice) properties["botskill"] = BotLogic.Easy;
         properties.Remove("matchlength");
         properties["killcount"] = 10;
         int sceneIndex = maps[currentmap].scene;

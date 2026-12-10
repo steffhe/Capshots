@@ -660,7 +660,8 @@ public partial class Manager
             settings["bots"] = settings["practicebots"];
             settings.Remove("practicebots");
             settings["mode"] = (int)MatchMode.CapGrab;
-            LoadingScreen.Show("PRACTICE VS BOTS", "COLLECT 10 CAPS TO WIN", "EASY");
+            int skill = settings.TryGetValue("botskill", out var botSkill) ? (int)botSkill : BotLogic.Easy;
+            LoadingScreen.Show("PRACTICE VS BOTS", "COLLECT 10 CAPS TO WIN", BotLogic.SkillNames[Mathf.Clamp(skill, 0, BotLogic.SkillNames.Length - 1)].ToUpperInvariant());
         }
         NetworkSession.UpdateMatchProperties(Runner, settings);
         StartCoroutine(LoadMapAfter(sceneIndex, 0.6f));

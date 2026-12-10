@@ -1087,7 +1087,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool timeUp = HasTimeLimit && MatchTime <= 0;
 
         CaptureAwardWeapons();
-        TrackMatchFinished(AwardMatchXp());
+        bool won = AwardMatchXp();
+        TrackMatchFinished(won);
+        if (won && PracticePvp && !InRange && !Launcher.myProfile.wonPractice)
+        {
+            Launcher.myProfile.wonPractice = true;
+            Data.SaveProfile(Launcher.myProfile);
+        }
         ShowWinnerFaces();
 
         // Show the authoritative final clock during the last play.
