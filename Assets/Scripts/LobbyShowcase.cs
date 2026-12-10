@@ -1239,7 +1239,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         {
             if(slot.actor<0 || (previewing&&!slot.local)) continue;
             if((slot.displayHome-slot.home).sqrMagnitude>.0001f) moving=true;
-            if(!reduced) moving=true;
+            if(!reduced || (previewing && slot.local && slot.satellites != null && slot.satellites.ExplicitPreviewActive)) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
             Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
