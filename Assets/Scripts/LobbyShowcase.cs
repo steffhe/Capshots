@@ -42,7 +42,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public Gun shownForm;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
-        public bool ready, crouched, local;
+        public bool ready, crouched, local, hatLocked, faceLocked;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
@@ -625,24 +625,25 @@ public sealed class LobbyShowcase : MonoBehaviour
             Color desiredColor = member.team >= 0 && member.team < Manager.TeamColors.Length ? Manager.TeamColors[member.team] : local && sharedScene ? PlayerCap.LogoColor : PlayerCap.ColorFor(member.actor);
             int hat=previewing&&local? (previewHat>=0?previewHat:GameSettings.Hat):member.hat;
             int face=previewing&&local? (previewFace>=0?previewFace:GameSettings.Face):member.face;
-            bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != hat || slot.face != face;
+            bool lockedHat = previewing && local && previewHatLocked;
+            bool lockedFace = previewing && local && previewFaceLocked;
+            bool remeasure = slot.actor != member.actor || slot.avatar == null || slot.hat != hat || slot.face != face ||
+                slot.hatLocked != lockedHat || slot.faceLocked != lockedFace;
             if (slot.actor != member.actor || slot.avatar == null)
                 BindAvatar(slot, member, local, desiredColor);
             else if (slot.color != desiredColor || slot.teamMode != (member.team >= 0))
                 Recolor(slot, desiredColor, member.team >= 0);
-            if (slot.hat != hat)
+            if (slot.hat != hat || slot.hatLocked != lockedHat)
             {
                 if (slot.cap != null) { slot.cap.gameObject.SetActive(false); Destroy(slot.cap.gameObject); }
                 slot.cap = PlayerCap.Attach(slot.head, slot.color, false, hat);
-                slot.hat = hat;
-                if (slot.cap != null) SetLayer(slot.cap.transform);
+                slot.hat = hat; slot.hatLocked = lockedHat;
+                if (slot.cap != null) { if (lockedHat) slot.cap.ShowLocked(); SetLayer(slot.cap.transform); }
             }
-            if (previewing && local && slot.cap != null && previewHatLocked)
-                slot.cap.SetPreview(true);
-            if (slot.face != face)
+            if (slot.face != face || slot.faceLocked != lockedFace)
             {
-                slot.shell.SetFace(face, previewing && local && previewFaceLocked);
-                slot.face = face;
+                slot.shell.SetFace(face, lockedFace);
+                slot.face = face; slot.faceLocked = lockedFace;
                 SetLayer(slot.body);
             }
             if (member.ready != slot.ready)
@@ -729,7 +730,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     public void PreviewCosmetic(bool hat, int id, bool locked = false)
     {
         if (!previewing || room == null || stageReleased) return;
-        int nextHat = hat ? id : -1, nextFace = hat ? -1 : id;
+        int nextHat = hat && id >= 0 ? id : GameSettings.Hat, nextFace = !hat && id >= 0 ? id : GameSettings.Face;
         bool nextHatLocked = hat && locked, nextFaceLocked = !hat && locked;
         if (nextHat == previewHat && nextFace == previewFace && nextHatLocked == previewHatLocked && nextFaceLocked == previewFaceLocked) return;
         previewHat=nextHat; previewFace=nextFace;
@@ -737,8 +738,6 @@ public sealed class LobbyShowcase : MonoBehaviour
         Refresh(room.State, Mathf.Max(0,previousFirst), room.Capacity);
         foreach (Slot slot in slots) if (slot.local && slot.avatar != null)
         {
-            if (slot.cap != null) slot.cap.SetPreview(previewHatLocked);
-            slot.shell?.SetFace(previewFace >= 0 ? previewFace : GameSettings.Face, previewFaceLocked);
             slot.shell?.PreviewReaction(previewMood);
         }
         visualDirty = true;
@@ -993,7 +992,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(slot.head!=null)
         {
             slot.head.localPosition=slot.headPosition;slot.head.localScale=slot.headScale;
-            if(slot.cap==null || slot.cap.Hat!=GameSettings.Hat)
+            if(slot.cap==null || slot.cap.Hat!=GameSettings.Hat || slot.hatLocked)
             {
                 if(slot.cap!=null) {slot.cap.gameObject.SetActive(false);Destroy(slot.cap.gameObject);}
                 slot.cap=PlayerCap.Attach(slot.head,PlayerCap.LogoColor,false,GameSettings.Hat);
@@ -1004,10 +1003,16 @@ public sealed class LobbyShowcase : MonoBehaviour
         if(slot.gun!=null) {slot.gun.localPosition=slot.gunPosition;slot.gun.localRotation=slot.gunRotation;}
         if(slot.hands!=null)slot.hands.SetColor(PlayerCap.LogoColor);
         if(slot.satellites!=null) {slot.satellites.ResetDisplayShot();slot.satellites.SetColor(PlayerCap.LogoColor);slot.satellites.demoShots=slot.previousDemoShots;}
+        // Restore the chosen form even when the stage is torn down before a modal's OnDestroy.
+        if (MenuScenery.PreviewLobbyWeapon(this, -1, out DroneHands restoredHands, out GunSatellites restoredSatellites))
+        {
+            restoredHands?.SetColor(PlayerCap.LogoColor);
+            if (restoredSatellites != null) restoredSatellites.SetColor(PlayerCap.LogoColor);
+        }
         MenuScenery.ReturnLobbyDrone(this);
         if(slot.avatar!=null) {slot.avatar.gameObject.SetActive(false);Destroy(slot.avatar.gameObject);}
         slot.avatar=slot.body=slot.head=slot.gun=null;slot.shell=null;slot.cap=null;slot.hands=null;slot.satellites=null;slot.flash=null;
-        slot.hat=slot.face=-1;
+        slot.hat=slot.face=-1; slot.hatLocked=slot.faceLocked=false; slot.weaponModel=null; slot.shownForm=null;
     }
 
     private void ClearAvatar(Slot slot)
