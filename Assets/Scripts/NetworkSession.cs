@@ -535,7 +535,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.
         if (mode != GameMode.Single) practiceProperties = null;
-        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
+        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner != session.shutdownNotifiedRunner && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
         NetworkRunner startRunner;
         if (reuseDiscovery) startRunner = session.runner;
         else
@@ -780,9 +780,16 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // Retain ownership until recovery has crossed the shutdown barrier.
         ClearLobbyTeams();
 
-        // The host left and this player is moving to the new host: the match carries on
-        // A migration we initiated was detached and filtered above; an unexpected
-        // migration shutdown still needs recovery rather than a permanently dead peer.
+        // HostMigration is a retirement boundary, not an ordinary disconnect. The
+        // migration owner (including offline migration smoke tests) resumes from the
+        // saved carry; do not reload Menu, invalidate requests or clear that carry.
+        // Keep the retired runner reference until SDK destruction or RetireRunner
+        // confirms its terminal state, so a subsequent start still crosses the barrier.
+        if (reason == ShutdownReason.HostMigration)
+        {
+            loadingRunner = sceneLoadedRunner = null;
+            return;
+        }
         ClearPartyLocal();
         Manager.ResetActorMutes();
 
