@@ -30,7 +30,7 @@ public class CustomizeMenu : MenuPanel
     private bool lobbyDocked, lobbyPreviewEnded, turning;
     private RectTransform lobbyPreviewRegion;
     private bool HasLivePreview => inMainMenu || lobbyStage != null;
-    private bool CanChangeSelection => lobbyModal == null || (lobbyRoom != null && lobbyRoom.CanEditPersonal);
+    private bool CanChangeSelection => !lobbyPreviewEnded && (lobbyModal == null || (lobbyRoom != null && lobbyRoom.CanEditPersonal));
 
     private Text levelText;
     private Text infoText;
@@ -46,6 +46,7 @@ public class CustomizeMenu : MenuPanel
         public Image tag;
         // A hat's or face's picture (CosmeticIcons), filled in a frame at a time after the panel opens
         public Image icon;
+        public bool iconAttempted;
         public Image rarityRail;
         public Text detail;
     }
@@ -209,6 +210,38 @@ public class CustomizeMenu : MenuPanel
     // The cards' pictures, one a frame (a hat is a small off-screen render), the open tab's first
     private IEnumerator FillIcons()
     {
+        if (lobbyModal != null)
+        {
+            // Only the visible inventory and a small prefetch band need artwork. Large collections
+            // should not spend the next several seconds rendering unseen cosmetics in a live lobby.
+            var idle = new WaitForSecondsRealtime(.12f);
+            yield return null;
+            while (IsOpen && !lobbyPreviewEnded)
+            {
+                if (currentTab == WeaponTab) { yield return idle; continue; }
+                var cards = currentTab == FacesTab ? faceCards : hatCards;
+                ScrollRect scroll = pages[currentTab].GetComponentInChildren<ScrollRect>(true);
+                RectTransform viewport = scroll != null ? scroll.viewport : null;
+                Card next = null;
+                if (viewport != null)
+                    foreach (Card card in cards)
+                    {
+                        if (card.icon == null || card.icon.sprite != null || card.iconAttempted || !card.button.gameObject.activeInHierarchy) continue;
+                        Vector3 point = viewport.InverseTransformPoint(card.button.transform.position);
+                        if (point.y < viewport.rect.yMin - CardHeight || point.y > viewport.rect.yMax + CardHeight) continue;
+                        next = card;
+                        break;
+                    }
+                if (next == null) { yield return idle; continue; }
+                next.iconAttempted = true;
+                Sprite sprite = currentTab == FacesTab ? CosmeticIcons.Face(next.index) : CosmeticIcons.Hat(next.index);
+                next.icon.sprite = sprite;
+                next.icon.enabled = sprite != null;
+                yield return null;
+            }
+            iconFiller = null;
+            yield break;
+        }
         List<Card> first = currentTab == FacesTab ? faceCards : hatCards, second = first == faceCards ? hatCards : faceCards;
         foreach (List<Card> cards in new[] { first, second })
         {
@@ -228,6 +261,8 @@ public class CustomizeMenu : MenuPanel
     {
         if (lobbyModal != null)
         {
+            if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
+            OptionPicker.Close();
             FinishLobbyPreview();
             lobbyModal.Close();
             return;
