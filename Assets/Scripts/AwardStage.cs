@@ -64,6 +64,7 @@ public class AwardStage : MonoBehaviour
         public Transform weapon, head, prop, body, pedestal, spot;
         public Vector3 spotOffset;
         public Gun form;
+        public DroneBody shell;
         public LineRenderer muzzle;
         public Color color;
         public GunSatellites satellites;
@@ -255,6 +256,7 @@ public class AwardStage : MonoBehaviour
     private static Bounds MeasureHighlightBounds(Transform root, Transform subject)
     {
         Renderer[] renderers = subject.GetComponentsInChildren<Renderer>();
+        DroneBody shell = subject.GetComponentInChildren<DroneBody>();
         Quaternion rest = root.rotation;
         Bounds bounds = new Bounds(subject.position, Vector3.zero);
         bool found = false;
@@ -265,7 +267,8 @@ public class AwardStage : MonoBehaviour
             root.rotation = Quaternion.Euler(0f, yaw, 0f);
             foreach (Renderer renderer in renderers)
             {
-                if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer) continue;
+                if (!renderer.enabled || renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer
+                    || (shell != null && shell.IsJetEffect(renderer))) continue;
                 Bounds sample = renderer.bounds;
                 sample.center -= root.position;
                 if (found) bounds.Encapsulate(sample);
@@ -696,6 +699,7 @@ public class AwardStage : MonoBehaviour
         head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
 
         DroneBody dressed = DroneBody.Dress(body, head, entry.color, entry.teamMode, false, entry.face);
+        drone.shell = dressed;
         // The punching bag has taken a beating: its lights flicker and its collar sparks
         if (dressed != null && entry.titles.Contains("PUNCHING BAG")) dressed.SetHealth(0.2f);
         // The match's winners beam; everyone else is pleased with their award
@@ -867,9 +871,11 @@ public class AwardStage : MonoBehaviour
     private static float MeasureTop(Transform root)
     {
         float highest = float.NegativeInfinity;
+        DroneBody shell = root.GetComponentInChildren<DroneBody>();
         foreach (Renderer r in root.GetComponentsInChildren<Renderer>())
         {
-            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer
+                || (shell != null && shell.IsJetEffect(r))) continue;
             highest = Mathf.Max(highest, r.bounds.max.y);
         }
         if (float.IsInfinity(highest)) return DroneTop;
@@ -1203,6 +1209,8 @@ public class AwardStage : MonoBehaviour
                 myDrone.headPosition,myDrone.headScale,lowBody,lowHead.localPosition,blend,0f);
             if (myGun != null) myGun.localPosition = myDrone.gunPosition + Vector3.down * (.25f * blend);
         }
+        if (myDrone.shell != null)
+            myDrone.shell.SetThrust(DroneBody.LiftThrust(myRise * 2f, myHeight <= 0f), 0f, detail: true);
         return myHeight * myDrone.jumpTravel - CrouchDrop * blend;
     }
 

@@ -1156,6 +1156,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // The scope's reticle keeps glowing: it's only seen through the scope, by its owner, and a
         // see-through copy would lose its glow
         if (r.name == DroneHands.ReticleGlowName) return false;
+        DroneBody drone = r.GetComponentInParent<DroneBody>();
+        if (drone != null && drone.IsJetEffect(r)) return false;
         Material[] materials = r.sharedMaterials;
         if (materials.Length == 0) return false;
         foreach (Material m in materials)
