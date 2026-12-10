@@ -59,7 +59,7 @@ public class MenuDialog : MonoBehaviour
 
     internal void SetCustomPanelDocked(bool docked)
     {
-        if (dimmer != null) dimmer.color = new Color(0,0,0,docked ? .10f : .72f);
+        if (dimmer != null) dimmer.color = docked ? new Color(0,0,0,.10f) : UITheme.Dim;
     }
 
     // Opens a dialog. confirm / cancel labels of null leave that button out; with no cancel button
