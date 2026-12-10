@@ -14,7 +14,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.98f;
     private const float RootHeight = 1.08f;
-    private const float JumpSpeed=4.6f, JumpGravity=15f;
+    private const float JumpSpeed=LobbyShowcaseRules.JumpSpeed, JumpGravity=LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration=2f*JumpSpeed/JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
     private readonly Slot[] slots = new Slot[LobbyShowcaseRules.PageSize];
@@ -57,6 +57,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         public GunSatellites satellites;
         public GameObject weaponModel;
         public Gun shownForm;
+        public PlayerSounds sounds;
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
@@ -895,6 +896,11 @@ public sealed class LobbyShowcase : MonoBehaviour
             x=horizontal.ClampCenter(x,fitDistance);y=vertical.ClampCenter(y,fitDistance);
         }
         Vector3 position=rig.TransformPoint(Vector3.right*x+up*y-forward*distance);
+        if(immersive&&count==1&&!previewing&&!GameSettings.ReducedMotion&&!cameraLeading&&deploymentAt<0f)
+        {
+            Slot local=LocalSlot();
+            if(local!=null) position+=rig.up*LobbyShowcaseRules.JumpHeight(Time.unscaledTime-local.jumpAt)*local.jumpTravel;
+        }
         Quaternion rotation = rig.rotation*cameraAngle;
         if(count>1) handoffAt=-1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
@@ -1081,18 +1087,17 @@ public sealed class LobbyShowcase : MonoBehaviour
                 if (member.ready) slot.shell.Celebrate(.9f);
                 slot.ready = member.ready;
             }
-            slot.crouched = member.crouched;
+            if(!local||predictedActor!=slot.actor||Time.unscaledTime>=predictedCrouchUntil||member.crouched==predictedCrouch)
+            {
+                slot.crouched=member.crouched;
+                if(local&&member.crouched==predictedCrouch) predictedCrouchUntil=0f;
+            }
             if (member.poseRevision != slot.poseRevision)
             {
                 slot.poseRevision = member.poseRevision;
-                if (member.poseAction == LobbyShowcaseRules.Jump) slot.jumpAt = Time.unscaledTime;
-                if (member.poseAction == LobbyShowcaseRules.Cheer) { slot.cheerAt = Time.unscaledTime; slot.shell.Celebrate(1.2f); }
-                if (member.poseAction == LobbyShowcaseRules.Fire)
-                {
-                    slot.shotAt = Time.unscaledTime;
-                    slot.satellites?.FireDisplayShot();
-                    slot.shell.Celebrate(.35f);
-                }
+                // Local cosmetic feedback is predicted immediately; the authoritative echo
+                // only reconciles stance. Never replay the same local shot or jump on receipt.
+                if(!local) PlayPose(slot,member.poseAction);
             }
             float scale = immersive ? LobbyShowcaseRules.FormationScale(local,count) : 1f;
             if(newArrival) slot.avatar.localScale=Vector3.one*scale;
@@ -1258,7 +1263,7 @@ public sealed class LobbyShowcase : MonoBehaviour
     {
         if (!previewing) return;
         foreach (Slot slot in slots) if (slot.local && slot.satellites != null)
-        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime; }
+        { slot.satellites.PlayPreviewBurst(); slot.shotAt=Time.unscaledTime;slot.recoil=6f; }
         visualDirty=true;
     }
 
@@ -1282,7 +1287,7 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     internal void TurnCosmetic(float degrees)
     {
-        if (!previewing || Mathf.Abs(degrees)<.01f) return;
+        if (!previewing || Mathf.Abs(degrees)<.001f) return;
         previewYaw = Mathf.Repeat(previewYaw + degrees, 360f);
         visualDirty=true;
     }
@@ -1312,7 +1317,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         foreach (Slot slot in slots) if (slot.local)
         {
             slot.satellites?.ResetDisplayShot();
-            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;
+            slot.shotAt=slot.jumpAt=slot.cheerAt=-100f;slot.recoil=0f;
             if (slot.flash!=null) slot.flash.enabled=false;
         }
         previewOutput=null;previewing=false;dockedPreview=false;previewHat=previewFace=previewGun=-1;
@@ -1348,7 +1353,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1;
         slot.poseRevision = member.poseRevision;
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
         slot.avatar.localRotation = avatarAngle;
@@ -1391,7 +1396,7 @@ public sealed class LobbyShowcase : MonoBehaviour
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
         slot.poseRevision = member.poseRevision; // don't replay old actions when changing pages
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;slot.recoil=0f;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);
         slot.avatar.localPosition = slot.home;
@@ -1414,6 +1419,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if(slot.hands!=null)slot.hands.SetColor(color);
             if(slot.satellites!=null)slot.satellites.SetColor(color);
             slot.flash=null;
+            slot.shownForm=displayForm;
             SetLayer(slot.avatar);
             return;
         }
@@ -1521,28 +1527,108 @@ public sealed class LobbyShowcase : MonoBehaviour
     private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
         room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !LobbyRoomUI.Typing && !GameInput.Blocked;
 
+    private Slot LocalSlot()
+    {
+        foreach(Slot slot in slots) if(slot!=null&&slot.local&&slot.actor>=0&&slot.avatar!=null&&!slot.pendingArrival) return slot;
+        return null;
+    }
+
+    private float JumpTravel(Slot slot)
+    {
+        if(view==null||!slot.fitValid) return 1f;
+        if(immersive&&count==1&&!GameSettings.ReducedMotion) return 1f;
+        // Fit the actual remaining headroom instead of reserving a full jump for every drone.
+        Vector3 vertical=view.transform.InverseTransformDirection(rig.up);
+        float topSlope=view.orthographic?0f:.98f*Mathf.Tan(view.fieldOfView*Mathf.Deg2Rad*.5f);
+        float room=float.PositiveInfinity;
+        Bounds b=MotionEnvelope(slot,slot.fitBounds,false);
+        for(int i=0;i<8;i++)
+        {
+            Vector3 p=slot.displayHome+b.center+Vector3.Scale(b.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
+            Vector3 v=view.transform.InverseTransformPoint(rig.TransformPoint(p));
+            float ceiling=view.orthographic?view.orthographicSize*.98f:v.z*topSlope;
+            float perUnit=vertical.y-vertical.z*topSlope;
+            if(perUnit>.001f) room=Mathf.Min(room,(ceiling-v.y-.03f)/perUnit);
+        }
+        return LobbyShowcaseRules.JumpTravel(room);
+    }
+
+    private void PlayPose(Slot slot,int action)
+    {
+        if(slot==null||slot.avatar==null) return;
+        float now=Time.unscaledTime;
+        if(action==LobbyShowcaseRules.Jump)
+        {
+            slot.jumpTravel=JumpTravel(slot);
+            slot.jumpAt=now;slot.crouched=false;
+        }
+        else if(action==LobbyShowcaseRules.Cheer)
+        {slot.cheerAt=now;slot.shell?.Celebrate(1.2f);}
+        else if(action==LobbyShowcaseRules.Fire)
+        {
+            slot.shotAt=now;slot.recoil=6f;
+            slot.satellites?.FireDisplayShot();slot.shell?.Celebrate(.35f);
+            if(slot.local)
+            {
+                if(slot.sounds==null) slot.sounds=slot.avatar.GetComponent<PlayerSounds>()??slot.avatar.gameObject.AddComponent<PlayerSounds>();
+                Gun gun=slot.shownForm??displayForm;
+                if(gun!=null) slot.sounds.PlayShot(gun);
+            }
+        }
+        visualDirty=true;
+    }
+
+    internal void RequestLocalPose(int action)
+    {
+        if(!CanInteract) return;
+        Slot slot=LocalSlot();
+        if(slot==null) return;
+        float now=Time.unscaledTime;
+        bool inAir=now-slot.jumpAt<JumpDuration;
+        if((action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch)&&inAir) return;
+        if(action==LobbyShowcaseRules.Fire)
+        {
+            if(now<nextLocalShot) return;
+            Gun gun=slot.shownForm??displayForm;
+            nextLocalShot=now+Mathf.Max(.06f,gun!=null?gun.fireRate:.2f);
+            PlayPose(slot,action);
+            room.RequestPose(action);
+            return;
+        }
+        if(!room.RequestPose(action)) return;
+        if(action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch)
+        {
+            predictedActor=slot.actor;
+            predictedCrouch=LobbyShowcaseRules.NextCrouch(slot.crouched,action);
+            predictedCrouchUntil=now+.9f;slot.crouched=predictedCrouch;
+        }
+        PlayPose(slot,action);
+    }
+
     private void Update()
     {
-        if (!hasStage) return;
-        if (TryInspectPointer()) { localAim=Vector2.zero; if (room!=null) room.RequestAim(0,0); return; }
+        if(!hasStage) return;
+        if(TryInspectPointer()) {localAim=Vector2.zero;if(room!=null)room.RequestAim(0,0);return;}
         Vector2 nextAim=CanInteract?ReadAim():Vector2.zero;
         if(nextAim!=localAim) visualDirty=true;
         localAim=nextAim;
-        if (room != null && room.Active) room.RequestAim(localAim.x,localAim.y);
-        if (!CanInteract) return;
-        // Gamepad south/east belong to menu navigation here; explicit buttons handle those devices.
-        // Keyboard bindings work without stealing controller UI selection; pointer firing only on stage.
-        if (!MenuNavigation.UsingGamepad && !TouchControls.UsingTouch)
+        if(room!=null&&room.Active) room.RequestAim(localAim.x,localAim.y);
+        if(!CanInteract) return;
+        Slot slot=LocalSlot();
+        if(slot!=null&&predictedActor==slot.actor&&predictedCrouchUntil>0f&&Time.unscaledTime>=predictedCrouchUntil)
         {
-            var mouse=Mouse.current;
-            var events=UnityEngine.EventSystems.EventSystem.current;
-            bool onStage=mouse!=null && RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue()) &&
-                (events==null || (!events.IsPointerOverGameObject() && (!GameInput.Pressed(GameInput.Fire) || !PointerHitsUi(mouse.position.ReadValue()))));
-            if (onStage && GameInput.Pressed(GameInput.Jump)) room.RequestPose(LobbyShowcaseRules.Jump);
-            if (onStage && GameInput.Pressed(GameInput.Crouch)) room.RequestPose(LobbyShowcaseRules.Crouch);
-            if (onStage && GameInput.Pressed(GameInput.Fire)) room.RequestPose(LobbyShowcaseRules.Fire);
+            predictedCrouchUntil=0f;
+            foreach(var member in room.State.members) if(member.actor==slot.actor){slot.crouched=member.crouched;break;}
         }
-        // Controller users use the explicit cosmetic buttons; triggers must not fire while navigating.
+        // Keyboard actions are independent of pointer position; fire must originate on the stage.
+        if(!MenuNavigation.UsingGamepad&&!TouchControls.UsingTouch)
+        {
+            if(GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
+            if(GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
+            var mouse=Mouse.current;
+            bool onStage=mouse!=null&&RectTransformUtility.RectangleContainsScreenPoint(aimRect,mouse.position.ReadValue())&&!PointerHitsUi(mouse.position.ReadValue());
+            if(onStage&&(GameInput.Pressed(GameInput.Fire)||GameInput.Held(GameInput.Fire))) RequestLocalPose(LobbyShowcaseRules.Fire);
+        }
     }
 
     // Raycast at the actual mouse/touch position. InputSystem's cached generic pointer can
@@ -1606,18 +1692,33 @@ public sealed class LobbyShowcase : MonoBehaviour
 
     private Vector2 ReadAim()
     {
-        if (MenuNavigation.UsingGamepad)
+        if(MenuNavigation.UsingGamepad)
         {
-            var selection=MenuNavigation.Current;
-            if (selection==null || (!selection.transform.IsChildOf(navigationRect) && !selection.transform.IsChildOf(inputRect))) return Vector2.zero;
-            return Gamepad.current != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
+            var stick=Gamepad.current!=null?Gamepad.current.rightStick.ReadValue():Vector2.zero;
+            return new Vector2(-stick.x,stick.y);
         }
-        var mouse=Mouse.current;
-        var events=UnityEngine.EventSystems.EventSystem.current;
-        if (mouse==null || TouchControls.UsingTouch || (events!=null && events.IsPointerOverGameObject()) ||
-            !RectTransformUtility.ScreenPointToLocalPointInRectangle(aimRect,mouse.position.ReadValue(),null,out Vector2 point)) return Vector2.zero;
-        Rect rect=aimRect.rect;
-        return rect.Contains(point) ? new Vector2(Mathf.Clamp((point.x-rect.center.x)/Mathf.Max(1,rect.width*.5f),-1,1),Mathf.Clamp((point.y-rect.center.y)/Mathf.Max(1,rect.height*.5f),-1,1)) : Vector2.zero;
+        var mouse=Mouse.current;Slot slot=LocalSlot();
+        if(mouse==null||TouchControls.UsingTouch||slot==null||slot.gun==null||view==null) return Vector2.zero;
+        Ray ray;
+        Vector2 point=mouse.position.ReadValue();
+        if(direct) ray=view.ScreenPointToRay(point);
+        else
+        {
+            if(!RectTransformUtility.ScreenPointToLocalPointInRectangle(inputRect,point,null,out Vector2 local)) return Vector2.zero;
+            Rect rect=inputRect.rect;
+            ray=view.ViewportPointToRay(new Vector3((local.x-rect.xMin)/Mathf.Max(1f,rect.width),(local.y-rect.yMin)/Mathf.Max(1f,rect.height),0));
+        }
+        Quaternion rest=slot.gun.parent.rotation*slot.gunRotation;
+        // Use the cursor's intersection with a plane in front of the actual gun,
+        // as on the award screen. Camera distance and aspect no longer bias aim.
+        Plane plane=new Plane(-view.transform.forward,slot.gun.position-view.transform.forward*3f);
+        if(!plane.Raycast(ray,out float distance)) return Vector2.zero;
+        Vector3 look=ray.GetPoint(distance)-slot.gun.position;
+        if(look.sqrMagnitude<.0001f) return Vector2.zero;
+        Vector3 direction=Quaternion.Inverse(rest)*look.normalized;
+        float yaw=Mathf.Atan2(direction.x,direction.z)*Mathf.Rad2Deg;
+        float pitch=-Mathf.Asin(Mathf.Clamp(direction.y,-1f,1f))*Mathf.Rad2Deg;
+        return new Vector2(Mathf.Clamp(yaw/55f,-1f,1f),Mathf.Clamp(-pitch/35f,-1f,1f));
     }
 
     private void LateUpdate()
@@ -1685,7 +1786,7 @@ public sealed class LobbyShowcase : MonoBehaviour
             if (slot.previewFiring!=previewFiring) { slot.previewFiring=previewFiring; visualDirty=true; }
             if(!reduced || previewFiring) moving=true;
             Vector2 aim=deploymentAt>=0?Vector2.zero:slot.local?localAim:slot.aim;
-            Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*22,aim.x*-36,0);
+            Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0);
             if(now-slot.arrived<ArrivalDuration+.05f || now-slot.jumpAt<JumpDuration+.1f || now-slot.shotAt<.4f || now-slot.cheerAt<1.3f || slot.departingAt>=0 ||
                Mathf.Abs(slot.crouch-(slot.crouched?1:0))>.001f || (slot.gun!=null && Quaternion.Angle(slot.gun.localRotation,wanted)>.4f)) moving=true;
         }
@@ -1775,9 +1876,10 @@ public sealed class LobbyShowcase : MonoBehaviour
             {
                 slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
                 Vector2 aim = deploymentAt>=0 ? Vector2.zero : slot.local ? localAim : slot.aim;
-                float shot = Mathf.Clamp01(1 - (now - slot.shotAt) / .16f);
-                Quaternion wanted = slot.gunRotation * Quaternion.Euler(-aim.y * 22 - 7 * shot, aim.x * -36, 0);
-                slot.gun.localRotation = Quaternion.Slerp(slot.gun.localRotation, wanted, 1 - Mathf.Exp(-dt * 13));
+                if(slot.local&&!previewing&&CanInteract) aim=ReadAim();
+                slot.recoil=Mathf.MoveTowards(slot.recoil,0f,dt*36f);
+                Quaternion wanted=slot.gunRotation*Quaternion.Euler(-aim.y*35f,aim.x*55f,0)*Quaternion.Euler(-slot.recoil,0,0);
+                slot.gun.localRotation=Quaternion.Slerp(slot.gun.localRotation,wanted,1-Mathf.Exp(-dt*(slot.local?25f:12f)));
                 if (slot.flash != null) slot.flash.enabled = now - slot.shotAt < .10f;
             }
         }
