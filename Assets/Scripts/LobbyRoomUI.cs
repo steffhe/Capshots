@@ -888,6 +888,17 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float leftEdge = Mathf.Clamp01(screenBounds.xMin / screenWidth);
             float rightEdge = Mathf.Clamp01(screenBounds.xMax / screenWidth);
             stage.SetComposition(Mathf.Max(.15f, rightEdge - leftEdge), rosterPanel, true, rightEdge);
+            // Team headings keep clear of the corner chat (CHAT LOG button through the chat lines).
+            Rect avoid = Rect.zero;
+            if (!compact)
+            {
+                Rect dock = Launcher.ScreenBounds(inlineChat);
+                Rect log = Launcher.ScreenBounds(chatButton.GetComponent<RectTransform>());
+                float screenHeight = Mathf.Max(1, Screen.height);
+                avoid = Rect.MinMaxRect(Mathf.Min(dock.xMin, log.xMin) / screenWidth, Mathf.Min(dock.yMin, log.yMin) / screenHeight,
+                                        Mathf.Max(dock.xMax, log.xMax) / screenWidth, Mathf.Max(dock.yMax, log.yMax) / screenHeight);
+            }
+            stage.SetHeadingAvoid(avoid);
             stage.SetAspect(Screen.width / Mathf.Max(1f, Screen.height));
         }
         float footerW = portrait ? w : columnWidth;

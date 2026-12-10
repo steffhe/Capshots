@@ -26,6 +26,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize];
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
+    private Rect headingAvoid;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 

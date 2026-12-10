@@ -106,7 +106,6 @@ public sealed class LobbySocialDialog : MonoBehaviour
         }
         feedback = UITheme.NewLabel(dialog.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
         ChatOpen = true;
-        room.SetChatReading(true);
         RefreshChat();
         MenuNavigation.Focus(send);
     }
@@ -146,9 +145,12 @@ public sealed class LobbySocialDialog : MonoBehaviour
         }
         int pages = Mathf.Max(1, (visible.Count + PageSize - 1) / PageSize);
         page = Mathf.Clamp(page, 0, pages - 1);
-        room.SetChatReading(page == 0);
         int end = Mathf.Max(0, visible.Count - page * PageSize);
         int begin = Mathf.Max(0, end - PageSize);
+        // Chat counts as read only while its newest message is on screen, not when squad
+        // activity has pushed it onto an older page.
+        int newestMessage = visible.FindLastIndex(line => line.kind == LobbySocialRules.Message);
+        room.SetChatReading(newestMessage < 0 || (newestMessage >= begin && newestMessage < end));
         int index = 0;
         for (int i = begin; i < end; i++)
         {

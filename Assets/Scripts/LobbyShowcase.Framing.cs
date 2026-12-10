@@ -814,6 +814,9 @@ public sealed partial class LobbyShowcase
             r.sizeDelta = new Vector2(inputRect.rect.width * region.width, 48f);
         }
     }
+    // The corner chat's area in the stage's normalized coordinates (zero width: nothing to avoid).
+    internal void SetHeadingAvoid(Rect normalized) => headingAvoid = normalized;
+
     // BLUE / RED over each side's drones in team modes, spanning that side's nameplates.
     private void PositionTeamHeadings(Rect region)
     {
@@ -835,8 +838,13 @@ public sealed partial class LobbyShowcase
             if (!show) continue;
             heading.text = Manager.TeamNames[t];
             heading.color = teamRules[t].color = Manager.TeamColors[t];
+            float y = Mathf.Clamp(top, .3f, region.yMax - .04f);
+            // Drop a heading under the corner chat rather than draw over it.
+            float height = 30f / Mathf.Max(1f, inputRect.rect.height);
+            if (headingAvoid.width > 0f && xMax > headingAvoid.xMin && xMin < headingAvoid.xMax && y + height > headingAvoid.yMin)
+                y = Mathf.Max(.3f, headingAvoid.yMin - height - .01f);
             RectTransform r = heading.rectTransform;
-            r.anchorMin = r.anchorMax = new Vector2((xMin + xMax) * .5f, Mathf.Clamp(top, .3f, region.yMax - .04f));
+            r.anchorMin = r.anchorMax = new Vector2((xMin + xMax) * .5f, y);
             r.pivot = new Vector2(.5f, 0f);
             r.anchoredPosition = Vector2.zero;
             r.sizeDelta = new Vector2((xMax - xMin) * inputRect.rect.width, 30f);
