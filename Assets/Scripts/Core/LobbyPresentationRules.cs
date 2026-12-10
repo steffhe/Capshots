@@ -121,6 +121,17 @@ public static class LobbyPresentationRules
         right=.5f+(float)((center+spread)/den)/(2f*tangent);
     }
 
+    public const float ArrivalCameraLeadSeconds=.42f, ArrivalCameraTolerance=.04f;
+    public static bool ArrivalCameraReady(float currentSize,float targetSize,float elapsed,bool immediate)
+        => immediate || elapsed>=ArrivalCameraLeadSeconds || currentSize>=targetSize-ArrivalCameraTolerance;
+
+    public const float DepartureHeight=1.55f, DepartureDepth=.55f, DepartureFinalScale=.28f;
+    public static float DepartureLift(float progress)
+    {
+        float t=Math.Max(0f,Math.Min(1f,progress));
+        return t*t;
+    }
+
     // A bounded correction in world units; reproject after widening the gap,
     // because a nearer hero can overlap a farther teammate even in separate bays.
     public static float ProjectedGapAdjustment(float leftRight,float rightLeft,float gap,float depth,float tangent)
