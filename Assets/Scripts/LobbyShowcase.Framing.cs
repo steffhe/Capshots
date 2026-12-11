@@ -273,7 +273,9 @@ public sealed partial class LobbyShowcase
             formationCachedRows = rowsActive;
             formationCachedTilt = rowTilt;
             PackFormation();
-            RefineProjectedFormation(region);
+            // Rows keep their fixed gap: widening it for the guns' swing left the squad so wide that the
+            // camera had to pull back, framing every drone small with empty floor above and below.
+            if (!rowsActive) RefineProjectedFormation(region);
         }
         else if (formationCachedCount != count || formationCachedRows != rowsActive)
         {
@@ -304,12 +306,12 @@ public sealed partial class LobbyShowcase
     // rows behind are placed from it, all sharing one frame (RowMiddle).
     private void PackFormation()
     {
-        // Rows widen the front gaps so the drones behind show in them, then place those rows from
-        // the front row (rowOffsets): in its gaps, outside a pair, staggered, by team side, or on
-        // the front columns (third row).
+        // Rows space the front row at a fixed gap (RowGap) so the drones behind show in it, then place
+        // those rows from the front row (rowOffsets): in its gaps, outside a pair, staggered, by team
+        // side, or on the front columns (third row). A single row is spaced by each drone's clearance.
         for (int i = 0; i < FrontCount; i++)
-            formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + Mathf.Max(rowsActive ? LobbyShowcaseRules.RowGap : Spacing - .38f,
-                                                                                        formationRight[i - 1] + formationLeft[i] + .10f);
+            formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + (rowsActive ? LobbyShowcaseRules.RowGap
+                                                                                      : Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f));
         PlaceBackRow();
     }
 
@@ -646,10 +648,6 @@ public sealed partial class LobbyShowcase
         }
         desiredSize = distance * fitTangent;
         desiredCenter = new Vector2(fitX.Center(distance), fitY.Center(distance));
-        // A squad is usually limited by its width, leaving spare height. Sit it on the bottom of the
-        // safe band rather than centring it, so the floor below the front row isn't left empty.
-        // (One drone keeps the centred framing that the main menu hands over.)
-        if (immersive && !previewing && count > 1) desiredCenter.y = fitY.ClampCenter(float.PositiveInfinity, distance);
         if (dockedPreview && inspectionPart == 0)
         {
             // Hold the framing while it still fits; a taller hat (or a larger fit) widens it once.
