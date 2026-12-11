@@ -750,8 +750,10 @@ public sealed partial class LobbyShowcase
             y = vertical.ClampCenter(y, fitDistance);
         }
         appliedCenter = new Vector2(x, y);
-        Vector3 position = rig.TransformPoint(Vector3.right * x + up * y - forward * distance);
-        Quaternion rotation = rig.rotation * CameraAngle;
+        // Orbit the framed centre while the row tilt eases (the fit already uses the final tilt).
+        Quaternion angle = cameraAngle * Quaternion.Euler(displayTilt, 0f, 0f);
+        Vector3 position = rig.TransformPoint(Vector3.right * x + up * y - angle * Vector3.forward * distance);
+        Quaternion rotation = rig.rotation * angle;
         if (count > 1) handoffAt = -1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {
@@ -860,12 +862,13 @@ public sealed partial class LobbyShowcase
             int row = slots[i].row;
             if (row >= 1)
             {
-                float cap = region.yMax - (62f + 60f * (LobbyShowcaseRules.RowCount(count) - 1 - row)) / h;
+                float below = 60f * (LobbyShowcaseRules.RowCount(count) - 1 - row) / h;
+                float cap = region.yMax - 62f / h - below;
                 y = immersive ? Mathf.Clamp(BackPlateY(slots[i]), .125f, Mathf.Max(.125f, cap)) : y + 48f * row / h;
                 // Keep clickable back plates out from under the corner chat.
                 float halfWidth = width * .5f / pixels, halfHeight = 28f / h;
                 if (headingAvoid.width > 0f && x + halfWidth > headingAvoid.xMin && x - halfWidth < headingAvoid.xMax && y + halfHeight > headingAvoid.yMin)
-                    y = Mathf.Max(.125f, headingAvoid.yMin - halfHeight - .01f);
+                    y = Mathf.Max(.125f, headingAvoid.yMin - halfHeight - .01f - below);
             }
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);

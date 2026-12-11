@@ -129,12 +129,22 @@ public sealed partial class LobbyShowcase
                 rowOffsets[f] = f < count ? LobbyShowcaseRules.RowOffset(f, count) : 0f;
             if (teamSides)
             {
-                int second = LobbyShowcaseRules.RowStart(1, count);
+                int second = LobbyShowcaseRules.RowStart(1, count), third = LobbyShowcaseRules.RowStart(2, count);
                 for (int i = 0; i < count; i++)
                 {
                     int f = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count);
+                    formationTeams[f] = teamKeys[i];
                     if (LobbyShowcaseRules.FormationRow(f, count) == 1)
                         rowOffsets[f] = LobbyShowcaseRules.TeamBackOffset(f - second, teamKeys[i] == 0);
+                }
+                // Three rows: a third-row drone of the next side, behind two of the first side's
+                // drones in a shared column, steps half a gap towards its own side. (Behind the
+                // next side's own second-row drone it keeps the column: that column's back is its.)
+                for (int f = third; f < count && LobbyShowcaseRules.RowCount(count) == 3; f++)
+                {
+                    int column = f - third;
+                    if (formationTeams[f] != formationTeams[column] && formationTeams[second + column] == formationTeams[column])
+                        rowOffsets[f] = column + .5f;
                 }
             }
         }

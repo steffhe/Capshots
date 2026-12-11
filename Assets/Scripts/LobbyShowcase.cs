@@ -25,7 +25,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Slot[] remappedSlots = new Slot[LobbyShowcaseRules.PageSize];
     private readonly Button[] remappedPlates = new Button[LobbyShowcaseRules.PageSize];
     private readonly Text[] remappedCallsigns = new Text[LobbyShowcaseRules.PageSize];
-    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize];
+    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize], formationTeams = new int[LobbyShowcaseRules.PageSize];
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
@@ -201,8 +201,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private bool reducedLast;
     private int qualityLast = -1;
     private Quaternion cameraAngle = Quaternion.Euler(9f, 0f, 0f);
-    // Extra downward tilt for two rows (LobbyShowcaseRules.RowTilt), eased in LateUpdate.
-    private float rowTilt;
+    // Extra downward tilt for rows (LobbyShowcaseRules.RowTilt). The fit uses the target tilt at
+    // once; the camera orbits the framed centre to it (displayTilt, eased in LateUpdate).
+    private float rowTilt, displayTilt;
     private Quaternion CameraAngle => rowTilt == 0f ? cameraAngle : cameraAngle * Quaternion.Euler(rowTilt, 0f, 0f);
     private Quaternion avatarAngle = Quaternion.Euler(0, 180, 0), weaponAngle = Quaternion.identity;
     private Vector3 weaponOffset = new Vector3(-.031f, .556f, 0), weaponScale = Vector3.one;
@@ -614,16 +615,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         float tilt = previewing ? 0f : LobbyShowcaseRules.RowTilt(count, rowLayout);
         if (rowTilt != tilt)
         {
-            // A join/leave already moves the camera on its own eased lead: settle the tilt at once
-            // so that lead is planned from the final angle rather than rebased every frame.
-            bool arriving = cameraLeading;
-            foreach (Slot slot in slots)
-                arriving |= slot != null && slot.pendingArrival;
-            rowTilt = reduced || arriving ? tilt : Mathf.MoveTowards(rowTilt, tilt, 24f * Time.unscaledDeltaTime);
+            // Fit once for the final angle, so a join's camera lead is planned from it.
+            rowTilt = tilt;
             fitCached = false;
             Frame();
             visualDirty = true;
         }
+        bool tilting = displayTilt != rowTilt;
+        if (tilting) displayTilt = reduced ? rowTilt : Mathf.MoveTowards(displayTilt, rowTilt, 24f * Time.unscaledDeltaTime);
         if (qualityLast != GameSettings.Quality)
         {
             qualityLast = GameSettings.Quality;
@@ -654,7 +653,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 distantCraft.localRotation = Quaternion.Euler(0, 0, -86f);
             }
         }
-        bool moving = cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
+        bool moving = tilting || cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
         foreach (Slot slot in slots)
         {
             if (slot == null || !slot.pad.gameObject.activeSelf || (previewing && !slot.local)) continue;

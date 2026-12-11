@@ -69,7 +69,7 @@ public static class LobbyShowcaseRules
         if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
         return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
     }
-    // Front-row spacing in two rows: back drones show in its gaps.
+    // Front-row spacing in rows: the drones behind show in its gaps.
     public const float RowGap = 1.9f; // just over a pad's width (1.83), so front pads never touch
     // Two rows spread in depth rather than width: the back row stands well behind the front one and
     // the camera rises and tilts down (degrees, on top of the lobby angle) so the back row shows
