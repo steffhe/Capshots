@@ -450,9 +450,10 @@ public sealed partial class LobbyShowcase
         }
     }
 
-    private static Bounds WithBodyMargin(Bounds b)
+    private Bounds WithBodyMargin(Bounds b)
     {
-        b.SetMinMax(b.min - new Vector3(BodyMarginSide, 0f, BodyMarginSide), b.max + new Vector3(BodyMarginSide, BodyMarginTop, BodyMarginSide));
+        float side = previewing ? BodyMarginSide : SquadMarginSide;
+        b.SetMinMax(b.min - new Vector3(side, 0f, side), b.max + new Vector3(side, BodyMarginTop, side));
         return b;
     }
 
@@ -645,6 +646,10 @@ public sealed partial class LobbyShowcase
         }
         desiredSize = distance * fitTangent;
         desiredCenter = new Vector2(fitX.Center(distance), fitY.Center(distance));
+        // A squad is usually limited by its width, leaving spare height. Sit it on the bottom of the
+        // safe band rather than centring it, so the floor below the front row isn't left empty.
+        // (One drone keeps the centred framing that the main menu hands over.)
+        if (immersive && !previewing && count > 1) desiredCenter.y = fitY.ClampCenter(float.PositiveInfinity, distance);
         if (dockedPreview && inspectionPart == 0)
         {
             // Hold the framing while it still fits; a taller hat (or a larger fit) widens it once.
