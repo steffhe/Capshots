@@ -417,23 +417,29 @@ public partial class Launcher : MonoBehaviour
         StartGameResult result;
         // Whatever fails (no connection, a timeout, no room to host), Quick play still ends in a match:
         // an offline one against bots. A timeout or failure that already returns to the menu starts it
-        // once the menu is back (Start).
+        // once the menu is back (Start). Set before the attempt, so a menu that reloads before this
+        // method resumes still sees it, and cleared only where nothing reloaded the menu.
+        quickPlayFallback = true;
         try { result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
-        catch (System.OperationCanceledException) { quickPlayFallback = true; return; }
-        catch (System.Exception error) { Debug.LogException(error); quickPlayFallback = true; NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
+        catch (System.OperationCanceledException) { return; }
+        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
         starting = false;
-        if (!result.Ok)
+        if (result.Ok) quickPlayFallback = false;
+        else
         {
             Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage + "; starting a match vs bots");
-            if (this != null) StartPractice(false, QuickPlayFallbackStatus);
-            else quickPlayFallback = true;
+            if (this != null)
+            {
+                quickPlayFallback = false;
+                StartPractice(false, QuickPlayFallbackStatus);
+            }
         }
     }
 
     // Quick play couldn't reach or host an online match: the menu that comes back starts one vs bots
     private static bool quickPlayFallback;
     private bool fallbackPending;
-    private const string QuickPlayFallbackStatus = "NO CONNECTION / STARTING A MATCH VS BOTS";
+    private const string QuickPlayFallbackStatus = "NO ONLINE MATCH / STARTING A MATCH VS BOTS";
 
     private IEnumerator QuickPlayFallback()
     {
