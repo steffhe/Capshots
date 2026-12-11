@@ -200,7 +200,7 @@ jobs:
 
       - name: Check out release history
         if: steps.plan.outputs.release == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -218,7 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Run actionlint
@@ -246,11 +246,11 @@ jobs:
       matrix:
         mode: ${{ fromJSON(needs.setup.outputs.modes) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Cache test Library
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: Library
           key: Library-Tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
@@ -272,7 +272,7 @@ jobs:
           checkName: ${{ matrix.mode }} test results
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.mode }}
           path: test-results/
@@ -312,7 +312,7 @@ jobs:
       TARGET: ${{ matrix.targetPlatform }}
       PLATFORM: ${{ matrix.name }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # Deliberately no Library cache for player builds (previous measurements).
@@ -329,7 +329,7 @@ jobs:
           fi
       - name: Build with Unity
         id: unity
-        uses: game-ci/unity-builder@v5
+        uses: game-ci/unity-builder@v6
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -356,7 +356,7 @@ jobs:
           test -n "$(find "build/WebGL/$BUILD_NAME/Build" -type f -print -quit)"
       - name: Upload Windows artifact
         if: matrix.targetPlatform == 'StandaloneWindows64'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
           path: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows.zip
@@ -365,7 +365,7 @@ jobs:
           overwrite: true
       - name: Upload browser artifact
         if: matrix.targetPlatform == 'WebGL'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WebGL
           path: build/WebGL/${{ env.BUILD_NAME }}
@@ -374,7 +374,7 @@ jobs:
           overwrite: true
       - name: Upload available failure logs
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: logs-${{ matrix.name }}
           path: |
@@ -416,7 +416,7 @@ jobs:
       FORMAT: ${{ needs.setup.outputs.android_format }}
       IS_RELEASE: ${{ needs.setup.outputs.release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Require release signing configuration
@@ -436,7 +436,7 @@ jobs:
         run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
       - name: Build Android with Unity
         id: unity
-        uses: game-ci/unity-builder@v5
+        uses: game-ci/unity-builder@v6
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -485,7 +485,7 @@ jobs:
         if: always()
         run: rm -f ci-release.keystore
       - name: Upload Android artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
           path: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android.${{ env.FORMAT == 'AAB' && 'aab' || 'apk' }}
@@ -519,10 +519,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - name: Compile self-contained Windows launcher
@@ -609,15 +609,15 @@ jobs:
       VERSION: ${{ needs.setup.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Download Windows
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
           path: release-assets
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - name: Package managed Windows installation
@@ -625,7 +625,7 @@ jobs:
           command -v jq >/dev/null || choco install jq -y --no-progress
           bash Tools/Release/package-windows.sh
       - name: Upload managed Windows assets
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WindowsInstaller
           path: update-assets
@@ -663,7 +663,7 @@ jobs:
       HAS_ANDROID: ${{ needs.setup.outputs.android }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -685,24 +685,24 @@ jobs:
                   sys.exit(f"Refusing stale or duplicate stable release {current}: {tag} exists")
           '
       - name: Download Windows
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Windows
           path: release-assets
       - name: Download WebGL
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WebGL
           path: webgl-site
       - name: Download Android
         if: env.HAS_ANDROID == 'true'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-Android
           path: release-assets
       - name: Download managed Windows installation
         if: env.PRERELEASE != 'true'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ${{ env.BUILD_NAME }}-${{ env.VERSION }}-WindowsInstaller
           path: update-assets
