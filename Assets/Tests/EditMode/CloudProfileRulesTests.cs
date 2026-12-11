@@ -122,6 +122,15 @@ public class CloudProfileRulesTests
     }
 
     [Test]
+    public void GoogleAccountsAreNamedByTheirEmail()
+    {
+        string payload = System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("{\"email\":\"pilot@example.com\",\"name\":\"Pilot\"}"))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Assert.AreEqual("pilot@example.com", AccountRules.TokenName("header." + payload + ".signature"));
+        Assert.AreEqual("Google account", AccountRules.TokenName("not a token"));
+    }
+
+    [Test]
     public void SettingsHashIsStable()
     {
         Assert.AreEqual(CloudSettingsRules.Hash("abc"), CloudSettingsRules.Hash("abc"));

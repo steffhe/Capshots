@@ -15,8 +15,8 @@ using UnityEngine.UI;
 //    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
 //    pressing its row and then the new key or button.
-//  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, and creating an account,
-//    signing in to one from another device or signing out.
+//  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, Sign in with Google (browser
+//    and Android), creating a username and password account, signing in to one or signing out.
 // Each category but ACCOUNT resets to its defaults (after a confirmation dialog). Everything saves as it changes
 // (GameSettings / GameInput). The panel is built in code from UITheme's shared rows, sliders,
 // switches and selectors, and fits the screen's width. In a match it also adds the pause menu's
@@ -747,12 +747,17 @@ public class SettingsMenu : MenuPanel
         accountForm = form.gameObject;
         UITheme.Stack(accountForm, UITheme.Space2);
         Section(form, "ACCOUNT");
+        if (GoogleSignIn.Supported)
+        {
+            UITheme.NewButton(form, "SIGN IN WITH GOOGLE", UITheme.ButtonStyle.Primary, GoogleAction, UITheme.MenuBodySize, 52f);
+            UITheme.NewLabel(form, "OR USE A USERNAME AND PASSWORD", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
+        }
         accountName = AccountField(form, "USERNAME", false);
         accountPassword = AccountField(form, "PASSWORD", true);
         Text rules = UITheme.NewLabel(form, $"Usernames: {AccountRules.MinName} to {AccountRules.MaxName} letters, numbers or . - @ _. Passwords: {AccountRules.MinPassword} to {AccountRules.MaxPassword} characters with an upper and lower case letter, a number and a symbol.",
             UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft, 44f);
         rules.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.NewButton(form, "CREATE ACCOUNT", UITheme.ButtonStyle.Primary, () => AccountAction(true), UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(form, "CREATE ACCOUNT", GoogleSignIn.Supported ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => AccountAction(true), UITheme.MenuBodySize, 52f);
         UITheme.NewButton(form, "SIGN IN", UITheme.ButtonStyle.Secondary, () => AccountAction(false), UITheme.MenuBodySize, 52f);
 
         signOutButton = UITheme.NewButton(page, "SIGN OUT", UITheme.ButtonStyle.Ghost, ConfirmSignOut, UITheme.MenuBodySize, 52f);
@@ -800,6 +805,20 @@ public class SettingsMenu : MenuPanel
         }
         if (create) CloudProfile.CreateAccount(accountName.text, accountPassword.text, Done);
         else CloudProfile.SignIn(accountName.text, accountPassword.text, Done);
+    }
+
+    private void GoogleAction()
+    {
+        if (CloudProfile.Busy) return;
+        accountMessage.color = UITheme.MutedText;
+        accountMessage.text = "Finish signing in with Google...";
+        CloudProfile.SignInWithGoogle(problem =>
+        {
+            if (accountMessage == null) return;
+            accountMessage.color = problem == null ? UITheme.Success : UITheme.DangerText;
+            accountMessage.text = problem ?? "Signed in with Google. Your progress is syncing.";
+            RefreshAccount();
+        });
     }
 
     private void ConfirmSignOut()

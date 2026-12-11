@@ -200,4 +200,26 @@ public static class AccountRules
         if (!(upper && lower && digit && symbol)) return "Passwords need an upper and lower case letter, a number and a symbol.";
         return null;
     }
+
+    [Serializable]
+    private class TokenClaims { public string email; public string name; }
+
+    // What to call a Google account: the email (else the name) in its ID token's payload
+    public static string TokenName(string idToken)
+    {
+        try
+        {
+            string[] parts = (idToken ?? "").Split('.');
+            if (parts.Length < 2) return "Google account";
+            string payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            TokenClaims claims = UnityEngine.JsonUtility.FromJson<TokenClaims>(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+            if (!string.IsNullOrEmpty(claims?.email)) return claims.email;
+            if (!string.IsNullOrEmpty(claims?.name)) return claims.name;
+        }
+        catch (Exception)
+        {
+        }
+        return "Google account";
+    }
 }

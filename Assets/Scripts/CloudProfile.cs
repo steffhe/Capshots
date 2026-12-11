@@ -16,8 +16,8 @@ using UnityEngine;
 // write from another device in between fails and is merged on the next try. Syncs run at most
 // every 30 seconds while something changed, and when the app is paused or hidden. The local
 // profile (Data) stays the cache: the game plays offline and catches up on the next sync.
-// A username and password account (it works in WebGL, where Unity Player Accounts and native
-// sign-in don't) links the guest profile, so another device can sign in to it. Without a linked
+// An account links the guest profile, so another device can sign in to it: Sign in with Google
+// (GoogleSignIn: the browser build and Android) or a username and password (everywhere). Without a linked
 // Unity Cloud project, or offline, everything stays local and it retries now and then.
 public class CloudProfile : MonoBehaviour
 {
@@ -58,6 +58,7 @@ public class CloudProfile : MonoBehaviour
 
     private void Update()
     {
+        GoogleSignIn.Poll();
         if (Status == State.Starting)
         {
             // Launcher loads the profile; sync it once it has
@@ -390,6 +391,69 @@ public class CloudProfile : MonoBehaviour
             instance.busy = false;
         }
         await instance.Sync(false);
+    }
+
+    // Sign in with Google. A guest's profile becomes the Google account's; if that Google account
+    // already has a profile, this device signs in to it and its progress is merged in, as with SignIn.
+    public static void SignInWithGoogle(Action<string> done)
+    {
+        string problem = Ready();
+        if (problem == null && Launcher.Instance == null) problem = "Sign in from the main menu.";
+        if (problem == null && !GoogleSignIn.Supported) problem = "Google sign-in isn't available here.";
+        if (problem != null) { done(problem); return; }
+        instance.busy = true;
+        GoogleSignIn.Request((token, error) =>
+        {
+            instance.busy = false;
+            if (token == null) done(error ?? "Sign-in cancelled.");
+            else _ = instance.UseGoogleToken(token, done);
+        });
+    }
+
+    private async Task UseGoogleToken(string token, Action<string> done)
+    {
+        busy = true;
+        bool linked = false;
+        try
+        {
+            await AuthenticationService.Instance.LinkWithGoogleAsync(token);
+            linked = true;
+        }
+        catch (Exception e)
+        {
+            // Most often the Google account already has a profile: sign in to it instead
+            Debug.LogWarning("Could not link Google to the guest profile: " + e.Message);
+        }
+        if (!linked)
+        {
+            try
+            {
+                AuthenticationService.Instance.SignOut();
+                await AuthenticationService.Instance.SignInWithGoogleAsync(token);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Could not sign in with Google: " + e.Message);
+                try
+                {
+                    if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                }
+                catch (Exception guest)
+                {
+                    Debug.LogWarning("Could not return to the guest profile: " + guest.Message);
+                    SetStatus(State.Offline);
+                }
+                busy = false;
+                done("Couldn't sign in with Google. Try again.");
+                return;
+            }
+        }
+        PlayerPrefs.SetString(AccountNameKey, AccountRules.TokenName(token));
+        PlayerPrefs.Save();
+        SetStatus(State.Account);
+        busy = false;
+        done(null);
+        await Sync(!linked);
     }
 
     private static string Ready()

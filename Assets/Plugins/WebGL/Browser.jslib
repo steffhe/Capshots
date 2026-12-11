@@ -1,5 +1,68 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs.
 mergeInto(LibraryManager.library, {
+  // Sign in with Google (GoogleSignIn.cs): Google Identity Services' own button in a card over the
+  // game, since only its button reliably returns an ID token. The result waits in
+  // window.capshotsGoogleResult for CapshotsGoogleSignInResult: "token:...", "cancel:" or "error:...".
+  CapshotsGoogleSignIn: function (clientIdPtr) {
+    var clientId = UTF8ToString(clientIdPtr);
+    window.capshotsGoogleResult = "";
+    function finish(result) {
+      window.capshotsGoogleResult = result;
+      var old = document.getElementById("capshots-google");
+      if (old) old.remove();
+    }
+    function show() {
+      var old = document.getElementById("capshots-google");
+      if (old) old.remove();
+      var overlay = document.createElement("div");
+      overlay.id = "capshots-google";
+      overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(4,10,22,0.78);font-family:system-ui,sans-serif";
+      var card = document.createElement("div");
+      card.style.cssText = "background:#0f1b2e;color:#e8f1ff;padding:28px 32px;border-radius:16px;text-align:center;min-width:300px;box-shadow:0 12px 40px rgba(0,0,0,0.5)";
+      var title = document.createElement("div");
+      title.textContent = "Sign in to Capshots";
+      title.style.cssText = "font-size:20px;font-weight:700;margin-bottom:18px";
+      var slot = document.createElement("div");
+      slot.style.cssText = "display:flex;justify-content:center;min-height:44px";
+      var cancel = document.createElement("button");
+      cancel.textContent = "Cancel";
+      cancel.style.cssText = "margin-top:18px;background:none;border:1px solid rgba(255,255,255,0.3);color:#e8f1ff;border-radius:8px;padding:8px 22px;font-size:15px;cursor:pointer";
+      cancel.onclick = function () { finish("cancel:"); };
+      overlay.onclick = function (e) { if (e.target === overlay) finish("cancel:"); };
+      card.appendChild(title);
+      card.appendChild(slot);
+      card.appendChild(cancel);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+      try {
+        google.accounts.id.initialize({
+          client_id: clientId,
+          ux_mode: "popup",
+          callback: function (response) { finish(response && response.credential ? "token:" + response.credential : "error:no credential"); }
+        });
+        google.accounts.id.renderButton(slot, { theme: "filled_blue", size: "large", shape: "pill", text: "signin_with" });
+      } catch (e) {
+        finish("error:" + e);
+      }
+    }
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    if (window.google && google.accounts && google.accounts.id) { show(); return; }
+    var script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = show;
+    script.onerror = function () { finish("error:could not load Google Identity Services"); };
+    document.head.appendChild(script);
+  },
+  CapshotsGoogleSignInResult: function () {
+    var result = window.capshotsGoogleResult || "";
+    window.capshotsGoogleResult = "";
+    var size = lengthBytesUTF8(result) + 1;
+    var buffer = _malloc(size);
+    stringToUTF8(result, buffer, size);
+    return buffer;
+  },
+
   ReloadCapshotsPage: function () { window.location.reload(); },
   BrowserDisplayScale: function () {
     var c = Module.canvas;
