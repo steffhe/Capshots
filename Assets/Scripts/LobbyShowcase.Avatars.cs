@@ -23,7 +23,7 @@ public sealed partial class LobbyShowcase
         {
             if (member.actor != actor || !member.registered) continue;
             bool bot = LobbyRoom.IsBot(member);
-            // Player card: face and hat pictures with their names, then small MUTE / REMOVE actions.
+            // Player card: face and cap pictures with their names, then small MUTE / REMOVE actions.
             // A fill bot's card has its looks only: it joins when the match starts.
             string state = (bot ? "FILL BOT  /  " : member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
                            (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
@@ -32,7 +32,7 @@ public sealed partial class LobbyShowcase
             UITheme.Columns(looks.gameObject, UITheme.Space3);
             UITheme.Size(looks, 150f);
             CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
-            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "HAT", Hats.Name(member.hat));
+            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "CAP", Hats.Name(member.hat));
             if (member.actor != room.LocalActor && !bot)
             {
                 var actions = UITheme.NewRect("Actions", modal.Content);
@@ -174,7 +174,7 @@ public sealed partial class LobbyShowcase
             slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
             float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, backOffsets)
                               : LobbyShowcaseRules.SlotX(formation, count, Spacing);
-            float depth = twoRows ? slot.row * BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
+            float depth = twoRows ? slot.row * LobbyShowcaseRules.BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
             slot.home = new Vector3(x, RootHeight, depth);
             if (!slot.homeReady)
             {

@@ -380,7 +380,7 @@ public sealed partial class LobbyShowcase
         var oldX = fitX;
         var oldY = fitY;
         float oldTangent = fitTangent;
-        Vector3 up = cameraAngle * Vector3.up, forward = cameraAngle * Vector3.forward;
+        Vector3 up = CameraAngle * Vector3.up, forward = CameraAngle * Vector3.forward;
         fitTangent = Mathf.Max(.1f, Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f));
         float tangent = fitTangent * view.aspect;
         System.Array.Clear(projectedExpansion, 0, projectedExpansion.Length);
@@ -612,7 +612,7 @@ public sealed partial class LobbyShowcase
         if (!previewing && deploymentAt < 0f) CompactFormation();
         float tangent = Mathf.Max(.1f, Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f));
         if (!FitChanged(region, tangent, reduced)) return;
-        Vector3 up = cameraAngle * Vector3.up, forward = cameraAngle * Vector3.forward;
+        Vector3 up = CameraAngle * Vector3.up, forward = CameraAngle * Vector3.forward;
         fitTangent = tangent;
         fitX = new LobbyPresentationRules.PerspectiveAxis(region.xMin, region.xMax, fitTangent * view.aspect);
         fitY = new LobbyPresentationRules.PerspectiveAxis(region.yMin, region.yMax, fitTangent);
@@ -711,7 +711,7 @@ public sealed partial class LobbyShowcase
 
     private void ApplyFrame()
     {
-        Vector3 up = cameraAngle * Vector3.up, forward = cameraAngle * Vector3.forward;
+        Vector3 up = CameraAngle * Vector3.up, forward = CameraAngle * Vector3.forward;
         // During joins, departures and jumps, protect the current displayed pose,
         // rather than snapping to the worst future pose. No renderer remeasurement.
         var horizontal = fitX;
@@ -750,7 +750,7 @@ public sealed partial class LobbyShowcase
         }
         appliedCenter = new Vector2(x, y);
         Vector3 position = rig.TransformPoint(Vector3.right * x + up * y - forward * distance);
-        Quaternion rotation = rig.rotation * cameraAngle;
+        Quaternion rotation = rig.rotation * CameraAngle;
         if (count > 1) handoffAt = -1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {

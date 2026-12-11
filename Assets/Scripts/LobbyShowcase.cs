@@ -18,7 +18,6 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const float RootHeight = 1.08f;
     // Two-row formations: the back row stands this far behind the front row, so neighbouring
     // pads never overlap.
-    private const float BackRowDepth = 1.5f;
     // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
     private readonly float[] backOffsets = new float[3], formationCachedBack = new float[3];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
@@ -203,6 +202,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private bool reducedLast;
     private int qualityLast = -1;
     private Quaternion cameraAngle = Quaternion.Euler(9f, 0f, 0f);
+    // Extra downward tilt for two rows (LobbyShowcaseRules.RowTilt), eased in LateUpdate.
+    private float rowTilt;
+    private Quaternion CameraAngle => rowTilt == 0f ? cameraAngle : cameraAngle * Quaternion.Euler(rowTilt, 0f, 0f);
     private Quaternion avatarAngle = Quaternion.Euler(0, 180, 0), weaponAngle = Quaternion.identity;
     private Vector3 weaponOffset = new Vector3(-.031f, .556f, 0), weaponScale = Vector3.one;
     private bool sharedScene, direct;
@@ -607,6 +609,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         if (reduced != reducedLast)
         {
             reducedLast = reduced;
+            Frame();
+            visualDirty = true;
+        }
+        float tilt = previewing ? 0f : LobbyShowcaseRules.RowTilt(count, rowsActive);
+        if (rowTilt != tilt)
+        {
+            rowTilt = reduced ? tilt : Mathf.MoveTowards(rowTilt, tilt, 24f * Time.unscaledDeltaTime);
+            fitCached = false;
             Frame();
             visualDirty = true;
         }

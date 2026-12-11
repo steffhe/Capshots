@@ -29,7 +29,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private RectTransform inlineChat;
     private InputField chatEntry;
     private Text chatFeedback;
-    private readonly Text[] chatLines = new Text[5];
+    private readonly Text[] chatLines = new Text[4];
     private bool chatExpanded;
     private CanvasGroup entrance, customizeHide;
     private bool customizeOpen;
@@ -105,7 +105,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Texture2D qr;
     private bool portrait, compactLayout;
     private float columnWidth = 540f, touchHeight = 48f;
-    private int visibleChatLines = 5;
+    private int visibleChatLines = 4;
     private Button chatSend;
     private RectTransform chatField, chatLog;
     private CanvasGroup chatLogGroup;
@@ -867,7 +867,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float right = w - left - 24;
             // Corner chat at the very top right: CHAT LOG, entry and SEND on one line, lines below.
             // Narrower screens keep room for the pager left of the chat line.
-            float dockWidth = chatDockWidth = compact ? 0f : Mathf.Clamp(right - 280f, 300f, 560f), dockHeight = Mathf.Min(260f, h * .34f);
+            float dockWidth = chatDockWidth = compact ? 0f : Mathf.Clamp(right - 280f, 300f, 560f), dockHeight = Mathf.Min(180f, h * .34f);
             LayoutSquadHeader(right, LobbyShowcaseRules.PageCount(Mathf.Max(1, room.StageState.members.Length)) > 1);
             if (!compact)
             {

@@ -236,7 +236,7 @@ public static class BotLogic
         new[] { "glhf", "gl hf", "let's go", "good luck all", "hi :)" },
         new[] { "gg", "gg wp", "ggs", "good games", "gg, again?" },
         new[] { "nice shot", "wow", "how?!", "my cap :(", "ouch", "ok that was clean" },
-        new[] { "cap secured", "got it", "sorry!", "heads up :)", "nice hat" },
+        new[] { "cap secured", "got it", "sorry!", "heads up :)", "nice cap" },
     };
 
     // How likely one bot is to say something at this moment
