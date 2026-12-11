@@ -5,6 +5,8 @@ public static class LobbyShowcaseRules
     public const int PageSize = 9;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f, AimInterval = .25f;
+    // A held trigger repeats the fire action every ActionInterval; allow for the roster publish (.2 s) and jitter.
+    public const float HeldFireWindow = ActionInterval + .3f;
     public static bool ValidAim(int value) => value >= -8 && value <= 8;
     public static int QuantizeAim(float value) => float.IsNaN(value) ? 0 : (int)System.Math.Round(System.Math.Max(-1f, System.Math.Min(1f, value)) * 8f);
     // Put the local player at the middle (left-middle for an even count), preserving the

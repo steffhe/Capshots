@@ -350,6 +350,7 @@ public sealed partial class LobbyShowcase
 
     private void ApplyMemberPose(Slot slot, LobbyRoom.Member member)
     {
+        int fired = member.fireRevision - slot.fireRevision;
         int changes = LobbyShowcaseRules.PoseChanges(slot.jumpRevision, slot.fireRevision, slot.cheerRevision,
                                                      member.jumpRevision, member.fireRevision, member.cheerRevision);
         bool pending = slot.local && predictedActor == slot.actor && Time.unscaledTime < predictedCrouchUntil &&
@@ -367,7 +368,16 @@ public sealed partial class LobbyShowcase
         SeedPose(slot, member);
         if (slot.local || slot.pendingArrival || slot.departingAt >= 0f || slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) return;
         if ((changes & 1) != 0) PlayPose(slot, LobbyShowcaseRules.Jump);
-        if ((changes & 2) != 0) PlayPose(slot, LobbyShowcaseRules.Fire);
+        if ((changes & 2) != 0)
+        {
+            // Fire actions are bounded (ActionInterval), so a repeat soon after the last one, or
+            // several at once, means the trigger is held: keep firing at the gun's rate until the
+            // repeats stop. A single tap stays a single shot.
+            float now = Time.unscaledTime;
+            if (fired > 1 || now - slot.fireSeenAt <= LobbyShowcaseRules.HeldFireWindow) slot.autoFireUntil = now + LobbyShowcaseRules.HeldFireWindow;
+            slot.fireSeenAt = now;
+            PlayPose(slot, LobbyShowcaseRules.Fire);
+        }
         if ((changes & 4) != 0) PlayPose(slot, LobbyShowcaseRules.Cheer);
     }
 

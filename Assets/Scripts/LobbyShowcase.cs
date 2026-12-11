@@ -78,6 +78,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
+        // Another player's held trigger, replayed at their gun's rate (LobbyShowcaseRules.HeldFireWindow).
+        public float fireSeenAt = -100, autoFireUntil = -1;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
         // Another player's aim arrives quantized and a few times a second; the gun follows a
@@ -652,6 +654,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 distantCraft.localPosition = new Vector3(Mathf.Lerp(-17f, 17f, flight / 18f), 6.4f, 29f);
                 distantCraft.localRotation = Quaternion.Euler(0, 0, -86f);
             }
+        }
+        // Replay another player's held trigger at the held form's rate between the bounded fire actions.
+        foreach (Slot slot in slots)
+        {
+            if (slot == null || slot.local || slot.actor < 0 || slot.departingAt >= 0f || now >= slot.autoFireUntil || previewing || deploymentAt >= 0f ||
+                slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+            Gun held = HeldForm(slot);
+            if (held != null && now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
         }
         bool moving = tilting || cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
         foreach (Slot slot in slots)
