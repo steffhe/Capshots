@@ -122,6 +122,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // region's edge at extreme aims. Squad spacing still uses the full gun. Squad shots use a narrower
     // side margin: their width is what limits the zoom, so this frames every drone larger.
     private const float BodyMarginSide = .30f, SquadMarginSide = .18f, BodyMarginTop = .18f;
+    // Camera distance for rows (3-9 drones) as a fraction of the fitted distance; lower is closer.
+    private const float SquadZoom = .82f;
     private bool BodyFraming => immersive && (!previewing || dockedPreview);
     // Docked Customize holds one framing while cosmetics change, so trying hats and guns doesn't hop.
     private bool previewFrameLocked;

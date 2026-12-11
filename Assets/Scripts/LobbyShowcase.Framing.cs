@@ -628,6 +628,10 @@ public sealed partial class LobbyShowcase
         // A small breathing margin; the frustum fit already includes the safe viewport.
         minimumFrameSize = Mathf.Max(.65f / fitTangent, distance) * fitTangent;
         distance = Mathf.Max(.65f / fitTangent, distance) * 1.025f;
+        // Rows fit conservative motion envelopes (celebration roll, yaw, margins) that leave the squad
+        // well inside the safe band; bring the camera in by SquadZoom.
+        float squadZoom = immersive && !previewing && rowsActive ? SquadZoom : 1f;
+        minimumFrameSize *= squadZoom;
         if (immersive && !previewing)
         {
             Slot hero = LocalSlot();
@@ -646,6 +650,7 @@ public sealed partial class LobbyShowcase
                 distance = Mathf.Max(distance, preferred);
             }
         }
+        distance *= squadZoom;
         desiredSize = distance * fitTangent;
         desiredCenter = new Vector2(fitX.Center(distance), fitY.Center(distance));
         if (dockedPreview && inspectionPart == 0)
@@ -736,6 +741,7 @@ public sealed partial class LobbyShowcase
             fitX = targetX;
             fitY = targetY;
             float safe = Mathf.Max(horizontal.MinimumDistance, vertical.MinimumDistance);
+            if (immersive && rowsActive) safe *= SquadZoom;
             if (!view.orthographic && !float.IsInfinity(near)) safe = Mathf.Max(safe, view.nearClipPlane - near + .08f);
             frameSize = Mathf.Max(frameSize, safe * fitTangent);
         }
