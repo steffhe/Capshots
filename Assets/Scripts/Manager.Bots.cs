@@ -76,7 +76,7 @@ public partial class Manager
             lobbyBotSeed = NetworkSession.TakeLobbyBotSeed(Runner);
             botNameStart = lobbyBotSeed != 0 ? BotLogic.LobbyBotNameStart(lobbyBotSeed) : Random.Range(0, BotLogic.BotNameCount);
         }
-        int index = botsAdded;
+        string name = UnusedBotName(out int index);
         int level = BotLogic.BotLevel(BotSkill, Random.value);
         // One of the first few hats, so bots look like people who've played a little
         int hat = Hats.DisplayOrder()[Random.Range(0, Hats.BotHatCount)];
@@ -84,7 +84,7 @@ public partial class Manager
         if (lobbyBotSeed != 0) BotLogic.LobbyBotLook(lobbyBotSeed, index, BotSkill, out hat, out face, out level);
         PlayerStats stats = new PlayerStats
         {
-            Username = UnusedBotName(),
+            Username = name,
             Level = level,
             Team = ChooseTeamForNewPlayer(),
             Ping = 0,
@@ -99,18 +99,21 @@ public partial class Manager
 
     // The next callsign nobody in the match has (bots restored after a host migration keep theirs):
     // a plain one while any is free, numbered only once all are in use
-    private string UnusedBotName()
+    // index: where the name sits in the rotation read from botNameStart (BotLogic.BotName's n), which
+    // also picks a lobby bot's looks, so a name always comes with the looks the hangar showed for it
+    private string UnusedBotName(out int index)
     {
         int count = BotLogic.BotNameCount;
         for (int n = 0; n < count * 3; n++)
         {
-            int index = n < count ? (botsAdded + n) % count : n;
+            index = n < count ? (botsAdded + n) % count : n;
             string name = BotLogic.BotName(index, botNameStart);
             if (BotNameTaken(name)) continue;
             botsAdded++;
             return name;
         }
-        return BotLogic.BotName(count * 3 + botsAdded++, botNameStart);
+        index = count * 3 + botsAdded++;
+        return BotLogic.BotName(index, botNameStart);
     }
 
     private bool BotNameTaken(string name)
