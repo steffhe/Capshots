@@ -31,7 +31,7 @@ public static class GoogleSignIn
     public const bool AndroidEnabled = false;
 
     // The OAuth client of type "Desktop app" for Windows; also added to the Unity dashboard's Google provider
-    public const string DesktopClientId = "";
+    public const string DesktopClientId = "915436202892-dm4qh3qh8k15evauqt3ptb2p8jbg7di5.apps.googleusercontent.com";
 
     public static bool Supported => !string.IsNullOrEmpty(WebClientId) &&
         (Application.platform == RuntimePlatform.WebGLPlayer
