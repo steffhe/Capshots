@@ -23,7 +23,9 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, float> botChatNext = new Dictionary<PlayerRef, float>();
     private float botChatReady;
 
-    private bool BotChatAllowed => HasStateAuthority && !IsCoop && !InRange;
+    // Matches where bots chat (known on every peer, so clients can mute them too); the host sends the lines
+    private bool BotsChat => !IsCoop && !InRange;
+    private bool BotChatAllowed => HasStateAuthority && BotsChat;
 
     // Host: maybe queue a line for this bot, after a human-like pause
     private void BotSay(PlayerRef bot, BotLogic.ChatMoment moment, float delay)
@@ -75,7 +77,13 @@ public partial class Manager
             if (entry.at > now) continue;
             botChatQueue.RemoveAt(i);
             // A reaction that waited too long behind others no longer fits the moment
-            if (!Stats.ContainsKey(entry.bot) || now - entry.at > BotChatStale) return;
+            if (!Stats.ContainsKey(entry.bot) || now - entry.at > BotChatStale)
+            {
+                // Dropped unsaid: free the bot's own pause and look at the next line now
+                botChatNext.Remove(entry.bot);
+                i--;
+                continue;
+            }
             RPC_Chat(entry.bot.PlayerId, entry.line);
             botChatReady = now + BotChatGap * Random.Range(.5f, 1f);
             return;

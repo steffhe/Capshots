@@ -368,6 +368,8 @@ public partial class Manager
     }
 
     // Host: a plasma blast hurt the range target (the drill's grenade step counts a kill)
+    public bool RangeTakesPlasma => freeRange || rangeStep == RangeStep.Grenade;
+
     public void RangeGrenadeHit(bool lethal)
     {
         if (!freeRange && rangeStep == RangeStep.Grenade && !lethal)
