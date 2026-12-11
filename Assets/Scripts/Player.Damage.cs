@@ -82,7 +82,16 @@ public partial class Player
         // The range target takes capshots and plasma blasts only; a snatch takes its cap like anywhere else
         if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
         {
-            if (weaponName == Manager.PlasmaWeaponName) manager.RangeGrenadeHit(damage >= Health);
+            if (weaponName == Manager.PlasmaWeaponName)
+            {
+                // Before the drill's grenade step a blast doesn't count, so it can't spoil the step's setup
+                if (!manager.RangeTakesPlasma)
+                {
+                    rejection = "range grenade drill";
+                    return false;
+                }
+                manager.RangeGrenadeHit(damage >= Health);
+            }
             else if (!headshot)
             {
                 manager.RangeBodyHit();

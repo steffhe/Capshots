@@ -28,8 +28,9 @@ public partial class Manager
         muteRunner = source;
     }
     internal static void ResetActorMutes() { mutedActors.Clear(); muteRunner = null; }
-    // Bots are muted by callsign, not actor: a bot's slot (and actor) is reused by the next bot to join
-    private static readonly HashSet<string> mutedBotNames = new HashSet<string>();
+    // Bots are muted by callsign, not actor: a bot's slot (and actor) is reused by the next bot to join.
+    // Kept for this match only, so a later bot given the same callsign isn't silently muted.
+    private readonly HashSet<string> mutedBotNames = new HashSet<string>();
     private bool IsChatMuted(int actor, string name) => IsBotActor(actor) ? mutedBotNames.Contains(name) : IsActorMuted(Runner, actor);
     internal static void ForgetActorMute(NetworkRunner source, int actor)
     {
@@ -82,7 +83,7 @@ public partial class Manager
             if (Runner == null || !Runner.IsRunning || Object == null || !Object.IsValid) return false;
             // Bots chat too (Manager.BotChat), so they can be muted, practice included
             foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
-                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && (IsBot(entry.Key) ? BotChatAllowed : !Runner.IsSinglePlayer)) return true;
+                if (entry.Key.IsRealPlayer && entry.Key != Runner.LocalPlayer && (IsBot(entry.Key) ? BotsChat : !Runner.IsSinglePlayer)) return true;
             return false;
         }
     }
@@ -108,7 +109,7 @@ public partial class Manager
         {
             PlayerRef player = entry.Key;
             bool bot = IsBot(player);
-            if (!player.IsRealPlayer || player == Runner.LocalPlayer || (bot && !BotChatAllowed)) continue;
+            if (!player.IsRealPlayer || player == Runner.LocalPlayer || (bot && !BotsChat)) continue;
             string name = entry.Value.Username.ToString();
             string shown = TextRules.Escape(name);
             // One row per player: MUTE, and for the host REMOVE beside it

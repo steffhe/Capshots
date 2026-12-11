@@ -19,11 +19,13 @@ public sealed partial class LobbyShowcase
             RoomInviteDialog.Open(NetworkSession.RoomCode);
             return;
         }
-        foreach (LobbyRoom.Member member in room.State.members)
+        foreach (LobbyRoom.Member member in room.StageState.members)
         {
             if (member.actor != actor || !member.registered) continue;
+            bool bot = LobbyRoom.IsBot(member);
             // Player card: face and hat pictures with their names, then small MUTE / REMOVE actions.
-            string state = (member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
+            // A fill bot's card has its looks only: it joins when the match starts.
+            string state = (bot ? "FILL BOT  /  " : member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
                            (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
             var modal = MenuDialog.Open(TextRules.Escape(member.name), state, "CLOSE", UITheme.ButtonStyle.Secondary, null, null, null, 560f);
             var looks = UITheme.NewRect("Cosmetics", modal.Content);
@@ -31,7 +33,7 @@ public sealed partial class LobbyShowcase
             UITheme.Size(looks, 150f);
             CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
             CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "HAT", Hats.Name(member.hat));
-            if (member.actor != room.LocalActor)
+            if (member.actor != room.LocalActor && !bot)
             {
                 var actions = UITheme.NewRect("Actions", modal.Content);
                 UITheme.Columns(actions.gameObject, UITheme.Space2);
@@ -210,7 +212,7 @@ public sealed partial class LobbyShowcase
             bool team = member.team >= 0 && member.team < Manager.TeamColors.Length;
             slot.team = team ? member.team : -1;
             SetPlate(slot, callsigns[i], TextRules.Truncate(member.name, 18), local ? UITheme.AccentText : UITheme.TextColor, member.host,
-                     member.host ? null : member.ready ? "READY" : "WAITING", member.ready ? UITheme.Success : UITheme.Border,
+                     member.host ? null : LobbyRoom.IsBot(member) ? "BOT" : member.ready ? "READY" : "WAITING", member.ready && !LobbyRoom.IsBot(member) ? UITheme.Success : UITheme.Border,
                      local ? "YOU" : "LV " + member.level);
             slot.plateAccent.color = team ? Manager.TeamColors[member.team] : local ? UITheme.Accent
                                                                                    : UITheme.Border;
@@ -407,7 +409,7 @@ public sealed partial class LobbyShowcase
         inspectionPart = 0;
         if (!dockedPreview) framed = false;
         SetAspect(normalAspect);
-        Refresh(room.State, Mathf.Max(0, previousFirst), room.Capacity);
+        Refresh(room.StageState, Mathf.Max(0, previousFirst), room.Capacity);
         PreviewWeaponForm(-1);
     }
 
@@ -421,7 +423,7 @@ public sealed partial class LobbyShowcase
         previewFace = nextFace;
         previewHatLocked = nextHatLocked;
         previewFaceLocked = nextFaceLocked;
-        Refresh(room.State, Mathf.Max(0, previousFirst), room.Capacity);
+        Refresh(room.StageState, Mathf.Max(0, previousFirst), room.Capacity);
         foreach (Slot slot in slots)
             if (slot.local && slot.avatar != null)
             {
@@ -636,7 +638,7 @@ public sealed partial class LobbyShowcase
                 slot.fitValid = false;
             }
         SetAspect(normalAspect);
-        if (room != null && room.Active) Refresh(room.State, Mathf.Max(0, previousFirst), room.Capacity);
+        if (room != null && room.Active) Refresh(room.StageState, Mathf.Max(0, previousFirst), room.Capacity);
     }
 
     private void BindAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)

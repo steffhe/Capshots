@@ -33,6 +33,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private NetworkRunner runner, startingRunner;
     private static NetworkRunner lobbyTeamRunner;
     private static Dictionary<int, byte> lobbyTeams;
+    private static int lobbyBotSeed;
     private static NetworkRunner preferenceRunner;
     private static int partyPreference = -1;
     private static NetworkRunner returnRunner;
@@ -95,7 +96,23 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return team <= 1;
     }
 
-    public static void ClearLobbyTeams() { lobbyTeamRunner = null; lobbyTeams = null; }
+    // The lobby's fill-bot seed (BotLogic.LobbyBotLook), so the match adds the bots the hangar showed.
+    public static void StageLobbyBots(NetworkRunner source, int seed)
+    {
+        if (source == null || !source.IsServer || source != Runner) return;
+        lobbyTeamRunner = source;
+        lobbyBotSeed = seed;
+    }
+
+    public static int TakeLobbyBotSeed(NetworkRunner source)
+    {
+        if (source == null || source != lobbyTeamRunner || !source.IsServer) return 0;
+        int seed = lobbyBotSeed;
+        lobbyBotSeed = 0;
+        return seed;
+    }
+
+    public static void ClearLobbyTeams() { lobbyTeamRunner = null; lobbyTeams = null; lobbyBotSeed = 0; }
     private readonly InputCollector input = new InputCollector();
     private bool leaving;
     // The host left and this player is reconnecting to the new one (see OnHostMigration)

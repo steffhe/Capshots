@@ -199,6 +199,31 @@ public static class BotLogic
         return low + Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp01(roll) * (high - low + 1)), 0, high - low);
     }
 
+    // Fill bots shown in the lobby hangar (seed > 0, chosen by the lobby host) are the ones the match
+    // then adds: callsigns read from this start, and the nth bot's looks and level from the same seed.
+    public static int LobbyBotNameStart(int seed) => (seed & int.MaxValue) % Names.Length;
+
+    public static void LobbyBotLook(int seed, int n, int skill, out int hat, out int face, out int level)
+    {
+        hat = Hats.DisplayOrder()[(int)(LobbyBotHash(seed, n, 1) % (uint)Hats.BotHatCount)];
+        face = (int)(LobbyBotHash(seed, n, 2) % (uint)Faces.BotFaceCount);
+        level = BotLevel(skill, (LobbyBotHash(seed, n, 3) % 1000u) / 1000f);
+    }
+
+    private static uint LobbyBotHash(int seed, int n, int salt)
+    {
+        unchecked
+        {
+            uint h = (uint)seed * 0x9E3779B1u ^ (uint)n * 0x85EBCA77u ^ (uint)salt * 0xC2B2AE3Du;
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            h *= 0x297A2D39u;
+            h ^= h >> 15;
+            return h;
+        }
+    }
+
     #endregion
 
     #region Chat

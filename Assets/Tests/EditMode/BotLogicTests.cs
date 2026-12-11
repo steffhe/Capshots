@@ -62,6 +62,25 @@ public class BotLogicTests
         }
     }
 
+    [Test]
+    public void LobbyBotLook_IsStableAndInBotRanges()
+    {
+        int[] botHats = new int[Hats.BotHatCount];
+        System.Array.Copy(Hats.DisplayOrder(), botHats, botHats.Length);
+        for (int n = 0; n < 16; n++)
+        {
+            BotLogic.LobbyBotLook(123457, n, BotLogic.Hard, out int hat, out int face, out int level);
+            BotLogic.LobbyBotLook(123457, n, BotLogic.Hard, out int hat2, out int face2, out int level2);
+            Assert.AreEqual(hat, hat2);
+            Assert.AreEqual(face, face2);
+            Assert.AreEqual(level, level2);
+            CollectionAssert.Contains(botHats, hat);
+            Assert.That(face, Is.InRange(0, Faces.BotFaceCount - 1));
+            Assert.That(level, Is.InRange(10, 25));
+        }
+        Assert.That(BotLogic.LobbyBotNameStart(int.MaxValue), Is.InRange(0, BotLogic.BotNameCount - 1));
+    }
+
     #endregion
 
     #region Gun forms

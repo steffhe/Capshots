@@ -868,7 +868,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             // Corner chat at the very top right: CHAT LOG, entry and SEND on one line, lines below.
             // Narrower screens keep room for the pager left of the chat line.
             float dockWidth = chatDockWidth = compact ? 0f : Mathf.Clamp(right - 280f, 300f, 560f), dockHeight = Mathf.Min(260f, h * .34f);
-            LayoutSquadHeader(right, LobbyShowcaseRules.PageCount(Mathf.Max(1, room.State.members.Length)) > 1);
+            LayoutSquadHeader(right, LobbyShowcaseRules.PageCount(Mathf.Max(1, room.StageState.members.Length)) > 1);
             if (!compact)
             {
                 Box(inlineChat, w - dockWidth + ChatLogButtonWidth, 4, dockWidth - ChatLogButtonWidth - 8, dockHeight);
@@ -1149,7 +1149,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void ChangePage(int delta)
     {
-        page = LobbyShowcaseRules.WrapPage(page + delta, Mathf.Max(1, room.State.members.Length));
+        page = LobbyShowcaseRules.WrapPage(page + delta, Mathf.Max(1, room.StageState.members.Length));
         choseInitialPage = true;
         savedPage = page;
         Refresh();
@@ -1241,6 +1241,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         teamButtonText.text = "TEAM: " + (preference < 0 || preference > 1 ? "AUTO" : Manager.TeamNames[preference]);
         int registered = 0, ready = 0;
         int count = state.members.Length;
+        // The hangar and its pages also show the fill bots (LobbyRoom.StageState); the counts are people only.
+        var squad = room.StageState;
+        int shown = squad.members.Length;
         if (!choseInitialPage || pageBeforeCustomize >= 0)
         {
             for (int i = 0; i < count; i++)
@@ -1253,7 +1256,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         }
         page = LobbyShowcaseRules.WrapPage(page, room.Capacity);
         int first = page * LobbyShowcaseRules.PageSize;
-        int pages = LobbyShowcaseRules.PageCount(Mathf.Max(1, count));
+        int pages = LobbyShowcaseRules.PageCount(Mathf.Max(1, shown));
         if (page >= pages)
         {
             page = pages - 1;
@@ -1266,7 +1269,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         nextPage.gameObject.SetActive(pages > 1);
         pageLabel.gameObject.SetActive(pages > 1);
         if (!portrait) LayoutSquadHeader(rosterPanel.rect.width, pages > 1);
-        if (stage != null) stage.Refresh(state, first, room.Capacity);
+        if (stage != null) stage.Refresh(squad, first, room.Capacity);
         bool localVisible = false, localCrouched = false;
         for (int i = 0; i < count; i++)
         {
@@ -1299,11 +1302,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
             {
                 Row row = rows[i];
                 int index = first + i;
-                bool occupied = index < count;
-                bool visible = i < LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, room.Capacity), Mathf.Max(0, count - first));
+                bool occupied = index < shown;
+                bool visible = i < LobbyPresentationRules.VisiblePads(LobbyShowcaseRules.SlotsOnPage(first, room.Capacity), Mathf.Max(0, shown - first));
                 row.root.gameObject.SetActive(visible);
                 if (!visible) continue;
-                var member = occupied ? state.members[index] : null;
+                var member = occupied ? squad.members[index] : null;
                 bool me = occupied && member.actor == room.LocalActor;
                 row.plate.color = me ? UITheme.AccentTint : occupied ? UITheme.Surface
                                                                      : UITheme.Field;
