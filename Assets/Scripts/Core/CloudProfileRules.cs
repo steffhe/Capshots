@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.Reflection;
 
 // Pure rules for cross-device profiles (CloudProfile): merging two copies of a profile, the
-// settings that follow the player between devices, and the account name and password rules.
+// settings that follow the player between devices, the account name and password rules, and the
+// name shown for a Google account (from its ID token).
 // No scene access; runs wherever CloudProfile does (every client, outside the network simulation).
 public static class ProfileMerge
 {

@@ -22,6 +22,10 @@ public static class GoogleSignIn
 
     // The token, or null and what went wrong (null when the player cancelled)
     private static Action<string, string> pending;
+#if UNITY_ANDROID && !UNITY_EDITOR
+    private static AndroidJavaClass bridge;
+    private static AndroidJavaClass Bridge => bridge ??= new AndroidJavaClass("com.capshots.signin.GoogleSignInBridge");
+#endif
 
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")] private static extern void CapshotsGoogleSignIn(string clientId);
@@ -43,8 +47,7 @@ public static class GoogleSignIn
 #elif UNITY_ANDROID && !UNITY_EDITOR
             using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-            using (AndroidJavaClass bridge = new AndroidJavaClass("com.capshots.signin.GoogleSignInBridge"))
-                bridge.CallStatic("signIn", activity, WebClientId);
+                Bridge.CallStatic("signIn", activity, WebClientId);
 #endif
         }
         catch (Exception e)
@@ -63,8 +66,7 @@ public static class GoogleSignIn
 #if UNITY_WEBGL && !UNITY_EDITOR
         result = CapshotsGoogleSignInResult();
 #elif UNITY_ANDROID && !UNITY_EDITOR
-        using (AndroidJavaClass bridge = new AndroidJavaClass("com.capshots.signin.GoogleSignInBridge"))
-            result = bridge.CallStatic<string>("poll");
+        result = Bridge.CallStatic<string>("poll");
 #endif
         if (string.IsNullOrEmpty(result)) return;
         Action<string, string> done = pending;

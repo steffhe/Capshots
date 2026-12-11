@@ -401,11 +401,13 @@ public class CloudProfile : MonoBehaviour
         if (problem == null && Launcher.Instance == null) problem = "Sign in from the main menu.";
         if (problem == null && !GoogleSignIn.Supported) problem = "Google sign-in isn't available here.";
         if (problem != null) { done(problem); return; }
-        instance.busy = true;
+        // Syncing carries on while the player is in Google's prompt
         GoogleSignIn.Request((token, error) =>
         {
-            instance.busy = false;
             if (token == null) done(error ?? "Sign-in cancelled.");
+            // The menu may have been left (a party invite) while the prompt was open
+            else if (Launcher.Instance == null) done("Sign in from the main menu.");
+            else if (instance.busy) done("Still syncing. Try again in a moment.");
             else _ = instance.UseGoogleToken(token, done);
         });
     }
@@ -419,10 +421,17 @@ public class CloudProfile : MonoBehaviour
             await AuthenticationService.Instance.LinkWithGoogleAsync(token);
             linked = true;
         }
+        catch (AuthenticationException e) when (e.ErrorCode == AuthenticationErrorCodes.AccountAlreadyLinked)
+        {
+            // The Google account already has a profile: sign in to it instead
+        }
         catch (Exception e)
         {
-            // Most often the Google account already has a profile: sign in to it instead
+            // Anything else (a lost connection): stay the guest, rather than leave its profile behind
             Debug.LogWarning("Could not link Google to the guest profile: " + e.Message);
+            busy = false;
+            done("Couldn't sign in with Google. Try again.");
+            return;
         }
         if (!linked)
         {
@@ -460,6 +469,7 @@ public class CloudProfile : MonoBehaviour
     {
         if (instance == null || !SignedIn) return "Cloud save isn't available right now. Check your connection.";
         if (instance.busy) return "Still syncing. Try again in a moment.";
+        if (GoogleSignIn.Waiting) return "Finish or cancel Google sign-in first.";
         return null;
     }
 

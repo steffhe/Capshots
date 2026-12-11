@@ -1,4 +1,4 @@
-// Small helpers for the browser build. Called from Assets/Scripts/Browser.cs.
+// Small helpers for the browser build. Called from Assets/Scripts/Browser.cs, and GoogleSignIn.cs for Sign in with Google.
 mergeInto(LibraryManager.library, {
   // Sign in with Google (GoogleSignIn.cs): Google Identity Services' own button in a card over the
   // game, since only its button reliably returns an ID token. The result waits in
