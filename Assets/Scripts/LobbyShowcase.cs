@@ -31,7 +31,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private Rect headingAvoid;
     private bool rowsActive, rowLayout;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
-    private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
+    // Created on first use: Unity forbids MaterialPropertyBlock construction in a static initializer,
+    // which runs inside AddComponent<LobbyShowcase>.
+    private static MaterialPropertyBlock ink;
 
     private sealed class PreviewWeapon
     {
@@ -983,6 +985,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private static void Paint(Renderer renderer, Color color, bool glow)
     {
         if (renderer == null) return;
+        ink ??= new MaterialPropertyBlock();
         ink.Clear();
         ink.SetColor("_BaseColor", color);
         ink.SetColor("_Color", color);
