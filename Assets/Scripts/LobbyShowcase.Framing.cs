@@ -273,9 +273,9 @@ public sealed partial class LobbyShowcase
             formationCachedRows = rowsActive;
             formationCachedTilt = rowTilt;
             PackFormation();
-            // Rows keep their fixed gap: widening it for the guns' swing left the squad so wide that the
-            // camera had to pull back, framing every drone small with empty floor above and below.
-            if (!rowsActive) RefineProjectedFormation(region);
+            // Squads keep a fixed gap: widening it for the guns' swing left the squad so wide that the
+            // camera had to pull back, framing every drone small with empty floor around it.
+            if (!FixedGaps) RefineProjectedFormation(region);
         }
         else if (formationCachedCount != count || formationCachedRows != rowsActive)
         {
@@ -283,10 +283,16 @@ public sealed partial class LobbyShowcase
             PackFormation();
         }
         if (previewing) formationCachedCount = -1;
+        // The stage sits right of the screen centre, so rows further back would drift towards the
+        // screen centre (left) in perspective. Shift each row right by its depth so the rows stack
+        // straight behind each other as seen in the stage region.
+        float skew = 0f;
+        if (rowsActive && !view.orthographic)
+            skew = (2f * region.center.x - 1f) * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) * view.aspect * (CameraAngle * Vector3.forward).z;
         for (int i = 0; i < count; i++)
         {
             Slot slot = slots[i];
-            slot.home.x = formationCenters[slot.formation] - RowMiddle(slot.formation);
+            slot.home.x = formationCenters[slot.formation] - RowMiddle(slot.formation) + skew * slot.home.z;
             if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             if (!slot.homeReady)
             {
@@ -308,9 +314,10 @@ public sealed partial class LobbyShowcase
     {
         // Rows space the front row at a fixed gap (RowGap) so the drones behind show in it, then place
         // those rows from the front row (rowOffsets): in its gaps, outside a pair, staggered, by team
-        // side, or on the front columns (third row). A single row is spaced by each drone's clearance.
+        // side, or on the front columns (third row). A pair uses the same gap (FixedGaps); other single
+        // rows are spaced by each drone's clearance.
         for (int i = 0; i < FrontCount; i++)
-            formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + (rowsActive ? LobbyShowcaseRules.RowGap
+            formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + (FixedGaps ? LobbyShowcaseRules.RowGap
                                                                                       : Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f));
         PlaceBackRow();
     }
@@ -330,6 +337,8 @@ public sealed partial class LobbyShowcase
         }
     }
 
+    // Squad shots (two drones or rows) space the front row at RowGap; other layouts by each drone's clearance.
+    private bool FixedGaps => rowsActive || (immersive && count > 1);
     private int FrontCount => rowsActive ? LobbyShowcaseRules.FrontRowCount(count) : count;
     private int RowOf(int formation) => rowsActive ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
     private int RowEnd(int formation) => RowOf(formation) == 0 ? FrontCount : count;
