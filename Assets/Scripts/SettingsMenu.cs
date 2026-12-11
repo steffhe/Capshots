@@ -810,7 +810,7 @@ public class SettingsMenu : MenuPanel
     private void GoogleAction()
     {
         // Pressed again while the browser is still open (Windows): give up on that sign-in
-        if (GoogleSignIn.Waiting)
+        if (GoogleSignIn.Waiting && GoogleSignIn.InBrowser)
         {
             GoogleSignIn.Cancel();
             return;

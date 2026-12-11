@@ -89,7 +89,9 @@ public static class GoogleSignIn
     public static void Cancel()
     {
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-        desktopCancel?.Cancel();
+        if (desktopCancel == null) return;
+        cancelledByPlayer = true;
+        desktopCancel.Cancel();
 #endif
     }
 
@@ -134,6 +136,7 @@ public static class GoogleSignIn
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
     private static string desktopResult;
     private static CancellationTokenSource desktopCancel;
+    private static volatile bool cancelledByPlayer;
     // How long the browser sign-in may take before the game stops listening
     private const int DesktopTimeoutSeconds = 300;
 
@@ -143,6 +146,7 @@ public static class GoogleSignIn
     private static void StartDesktop()
     {
         desktopResult = null;
+        cancelledByPlayer = false;
         string verifier = RandomUrlSafe(48);
         string state = RandomUrlSafe(16);
         string challenge;
@@ -156,12 +160,20 @@ public static class GoogleSignIn
         CancellationToken cancel = desktopCancel.Token;
         string secret = DesktopSecret;
 
-        Application.OpenURL("https://accounts.google.com/o/oauth2/v2/auth"
-            + "?client_id=" + Uri.EscapeDataString(DesktopClientId)
-            + "&redirect_uri=" + Uri.EscapeDataString(redirect)
-            + "&response_type=code&scope=" + Uri.EscapeDataString("openid email profile")
-            + "&code_challenge=" + challenge + "&code_challenge_method=S256"
-            + "&state=" + state + "&prompt=select_account");
+        try
+        {
+            Application.OpenURL("https://accounts.google.com/o/oauth2/v2/auth"
+                + "?client_id=" + Uri.EscapeDataString(DesktopClientId)
+                + "&redirect_uri=" + Uri.EscapeDataString(redirect)
+                + "&response_type=code&scope=" + Uri.EscapeDataString("openid email profile")
+                + "&code_challenge=" + challenge + "&code_challenge_method=S256"
+                + "&state=" + state + "&prompt=select_account");
+        }
+        catch
+        {
+            listener.Stop();
+            throw;
+        }
 
         Task.Run(async () =>
         {
@@ -169,11 +181,11 @@ public static class GoogleSignIn
             try
             {
                 string code = await WaitForCode(listener, state, cancel);
-                result = code == null ? "cancel:" : await ExchangeCode(code, verifier, redirect, secret);
+                result = code == null ? "cancel:" : await ExchangeCode(code, verifier, redirect, secret, cancel);
             }
             catch (Exception e)
             {
-                result = cancel.IsCancellationRequested ? "cancel:" : "error:" + e.Message;
+                result = cancelledByPlayer ? "cancel:" : cancel.IsCancellationRequested ? "error:timed out" : "error:" + e.Message;
             }
             finally
             {
@@ -184,44 +196,59 @@ public static class GoogleSignIn
     }
 
     // The browser's redirect: reads ?code=...&state=... and shows a page saying to go back to the game.
-    // Null when the player declined in the browser.
+    // Null when the player declined in the browser. Anything else on the port (a browser's spare
+    // connection, a favicon, a stale tab) is answered or dropped and the wait goes on.
     private static async Task<string> WaitForCode(TcpListener listener, string state, CancellationToken cancel)
     {
         using (cancel.Register(listener.Stop))
         {
             while (true)
             {
-                using (TcpClient client = await listener.AcceptTcpClientAsync())
-                using (NetworkStream stream = client.GetStream())
+                TcpClient client = await listener.AcceptTcpClientAsync();
+                // An idle connection is closed after a few seconds, or at once on cancel, so it can't hold up the redirect
+                using (CancellationTokenSource idle = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+                using (idle.Token.Register(client.Close))
+                using (client)
                 {
-                    byte[] buffer = new byte[8192];
-                    int read = await stream.ReadAsync(buffer, 0, buffer.Length, cancel);
-                    string request = Encoding.ASCII.GetString(buffer, 0, read);
-                    string target = request.Split(' ').Length > 1 ? request.Split(' ')[1] : "";
-                    int query = target.IndexOf('?');
-                    // Browsers also ask for /favicon.ico and the like: answer them and keep waiting
-                    if (query < 0)
+                    idle.CancelAfter(TimeSpan.FromSeconds(5));
+                    try
                     {
-                        await Respond(stream, "404 Not Found", "");
-                        continue;
+                        NetworkStream stream = client.GetStream();
+                        byte[] buffer = new byte[8192];
+                        int read = await stream.ReadAsync(buffer, 0, buffer.Length, idle.Token);
+                        if (read <= 0) continue;
+                        string request = Encoding.ASCII.GetString(buffer, 0, read);
+                        string[] words = request.Split(' ');
+                        string target = words.Length > 1 ? words[1] : "";
+                        int query = target.IndexOf('?');
+                        string code = null, error = null, returnedState = null;
+                        if (query >= 0)
+                        {
+                            foreach (string pair in target.Substring(query + 1).Split('&'))
+                            {
+                                int eq = pair.IndexOf('=');
+                                if (eq < 0) continue;
+                                string key = pair.Substring(0, eq), value = Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
+                                if (key == "code") code = value;
+                                else if (key == "error") error = value;
+                                else if (key == "state") returnedState = value;
+                            }
+                        }
+                        bool ours = returnedState == state;
+                        if (!ours || (code == null && error == null))
+                        {
+                            await Respond(stream, "404 Not Found", "");
+                            continue;
+                        }
+                        await Respond(stream, "200 OK", code != null
+                            ? "Signed in. You can close this tab and go back to Capshots."
+                            : "Sign-in didn't finish. You can close this tab and try again in Capshots.");
+                        return code;
                     }
-                    string code = null, error = null, returnedState = null;
-                    foreach (string pair in target.Substring(query + 1).Split('&'))
+                    catch (Exception) when (!cancel.IsCancellationRequested)
                     {
-                        int eq = pair.IndexOf('=');
-                        if (eq < 0) continue;
-                        string key = pair.Substring(0, eq), value = Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
-                        if (key == "code") code = value;
-                        else if (key == "error") error = value;
-                        else if (key == "state") returnedState = value;
+                        // This connection failed (closed early, timed out): keep waiting for the redirect
                     }
-                    bool ok = code != null && returnedState == state;
-                    await Respond(stream, "200 OK", ok
-                        ? "Signed in. You can close this tab and go back to Capshots."
-                        : "Sign-in didn't finish. You can close this tab and try again in Capshots.");
-                    if (ok) return code;
-                    if (error != null) return null;
-                    throw new Exception("unexpected redirect");
                 }
             }
         }
@@ -239,7 +266,7 @@ public static class GoogleSignIn
     }
 
     // HttpWebRequest rather than HttpClient: the Windows build's .NET Framework profile doesn't reference System.Net.Http
-    private static async Task<string> ExchangeCode(string code, string verifier, string redirect, string secret)
+    private static async Task<string> ExchangeCode(string code, string verifier, string redirect, string secret, CancellationToken cancel)
     {
         string form = "code=" + Uri.EscapeDataString(code)
             + "&client_id=" + Uri.EscapeDataString(DesktopClientId)
@@ -251,6 +278,17 @@ public static class GoogleSignIn
         HttpWebRequest request = WebRequest.CreateHttp("https://oauth2.googleapis.com/token");
         request.Method = "POST";
         request.ContentType = "application/x-www-form-urlencoded";
+        // The async calls ignore Timeout: abort on cancel or after 30 seconds instead
+        using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+        using (limit.Token.Register(request.Abort))
+        {
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            return await ReadToken(request, body);
+        }
+    }
+
+    private static async Task<string> ReadToken(HttpWebRequest request, byte[] body)
+    {
         using (Stream upload = await request.GetRequestStreamAsync()) await upload.WriteAsync(body, 0, body.Length);
         string text;
         try
