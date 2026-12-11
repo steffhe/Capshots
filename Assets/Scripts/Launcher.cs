@@ -17,7 +17,7 @@ using UnityEngine.SceneManagement;
 // The main menu (Menu.unity, build index 0): the player's profile, quick play, practice, the room
 // list and join by code, and the create tab's match settings, which become the session's properties
 // (see docs/gameplay/match-and-modes.md). Starting or joining goes through NetworkSession; failures
-// show on the loading screen. The look and layout are applied in code (Launcher.Style.cs, the front
+// show on the loading screen (a Quick play that fails falls back to an offline match vs bots). The look and layout are applied in code (Launcher.Style.cs, the front
 // page in Launcher.Home.cs). Runs only in the menu; nothing here is networked.
 public partial class Launcher : MonoBehaviour
 {
@@ -239,8 +239,11 @@ public partial class Launcher : MonoBehaviour
         if (!inviteUsed && Browser.IsBrowser)
             NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
+        // Taken at once, so a menu that never reaches Start's fallback (a party's return) can't leave it set
+        fallbackPending = quickPlayFallback;
+        quickPlayFallback = false;
         // A returning party must keep the overlay until the shared lobby is initialized.
-        if (!LobbyRoom.IsScene && !NetworkSession.ExpectsMenuParty(NetworkSession.Runner) && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
+        if (!fallbackPending && !LobbyRoom.IsScene && !NetworkSession.ExpectsMenuParty(NetworkSession.Runner) && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
         // Build it now (after the font is set up by ApplyStyle) rather than on the first Play click
         LoadingScreen.Prepare();
         GamePrewarmer.Begin();
@@ -255,6 +258,12 @@ public partial class Launcher : MonoBehaviour
     {
         if (LobbyRoom.IsScene || NetworkSession.ExpectsMenuParty(NetworkSession.Runner) || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
         StartUpdateCheck();
+        if (fallbackPending)
+        {
+            fallbackPending = false;
+            StartCoroutine(QuickPlayFallback());
+            return;
+        }
         string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
         bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
         bool offerRange = inviteCode == null && !myProfile.completedRangeDrill &&
@@ -406,15 +415,38 @@ public partial class Launcher : MonoBehaviour
         Dictionary<string, SessionProperty> properties = RoomProperties();
         if (currentbots == 0) properties["bots"] = QuickPlayBots;
         StartGameResult result;
+        // Whatever fails (no connection, a timeout, no room to host), Quick play still ends in a match:
+        // an offline one against bots. A timeout or failure that already returns to the menu starts it
+        // once the menu is back (Start). Set before the attempt, so a menu that reloads before this
+        // method resumes still sees it, and cleared only where nothing reloaded the menu.
+        quickPlayFallback = true;
         try { result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
         catch (System.OperationCanceledException) { return; }
         catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
         starting = false;
-        if (!result.Ok)
+        if (result.Ok) quickPlayFallback = false;
+        else
         {
-            Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage);
-            LoadingScreen.Fail("COULDN'T START A MATCH / " + ConnectionFailure(result.ShutdownReason));
+            Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage + "; starting a match vs bots");
+            if (this != null)
+            {
+                quickPlayFallback = false;
+                StartPractice(false, QuickPlayFallbackStatus);
+            }
         }
+    }
+
+    // Quick play couldn't reach or host an online match: the menu that comes back starts one vs bots
+    private static bool quickPlayFallback;
+    private bool fallbackPending;
+    private const string QuickPlayFallbackStatus = "NO ONLINE MATCH / STARTING A MATCH VS BOTS";
+
+    private IEnumerator QuickPlayFallback()
+    {
+        // Let the menu finish building first (the loading screen stays up meanwhile: Awake)
+        yield return null;
+        yield return null;
+        if (this != null && !starting) StartPractice(false, QuickPlayFallbackStatus);
     }
 
     // Why joining someone's match failed, in the words the menu shows
@@ -450,7 +482,7 @@ public partial class Launcher : MonoBehaviour
     // connect to, so it starts at once and works with nobody online.
     public void Practice() => StartPractice(false);
 
-    private async void StartPractice(bool range)
+    private async void StartPractice(bool range, string status = null)
     {
         if (starting) return;
         starting = true;
@@ -489,7 +521,7 @@ public partial class Launcher : MonoBehaviour
                 return;
             }
         }
-        else LoadingScreen.Show("STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(practiceMode));
+        else LoadingScreen.Show(status ?? "STARTING PRACTICE", maps[currentmap].name, LoadingScreen.ModeName(practiceMode));
         StartGameResult result;
         try { result = await NetworkSession.Practice(properties, sceneIndex); }
         catch (System.OperationCanceledException) { return; }
