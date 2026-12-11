@@ -818,10 +818,10 @@ PlayerSettings:
   activeInputHandler: 2
   windowsGamepadBackendHint: 0
   enableDirectStorage: 0
-  cloudProjectId: 
+  cloudProjectId: eb62416a-e543-4a7e-9cd9-edeacb983a13
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
-  projectName: 
+  projectName: Capshots
   organizationId: 
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
