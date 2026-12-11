@@ -4,13 +4,23 @@ using UnityEngine;
 // Saves and loads the player's profile (name, level, XP, sensitivity).
 // Desktop builds use a JSON file. Browser (WebGL) builds keep files only in memory until the
 // page syncs them, so there the same JSON goes into PlayerPrefs, which the browser stores reliably.
+// This local copy is the cache CloudProfile syncs with Cloud Save: every save marks it for upload.
 public class Data : MonoBehaviour
 {
     private static string ProfilePath => Path.Combine(Application.persistentDataPath, "profile.json");
     private const string ProfilePrefsKey = "profile.json";
+    // The picks (ProfileMerge.Picks) as last saved: a save that changes them stamps picksUtc
+    private static string savedPicks;
+
+    // Whether the profile has been loaded this run (Launcher), so CloudProfile can start syncing it
+    public static bool ProfileLoaded { get; private set; }
 
     public static void SaveProfile(ProfileData profile)
     {
+        string picks = ProfileMerge.Picks(profile);
+        if (savedPicks != null && picks != savedPicks) profile.picksUtc = System.DateTime.UtcNow.Ticks;
+        savedPicks = picks;
+        CloudProfile.MarkDirty();
         try
         {
             string json = JsonUtility.ToJson(profile);
@@ -39,7 +49,7 @@ public class Data : MonoBehaviour
             if (!string.IsNullOrEmpty(json))
             {
                 ProfileData loaded = JsonUtility.FromJson<ProfileData>(json);
-                if (loaded != null) return loaded;
+                if (loaded != null) return Loaded(loaded);
             }
         }
         catch (System.Exception e)
@@ -47,6 +57,20 @@ public class Data : MonoBehaviour
             Debug.LogWarning("Could not load profile: " + e.Message);
         }
 
-        return new ProfileData();
+        return Loaded(new ProfileData());
+    }
+
+    // A merged profile (CloudProfile): saved as it is, its picks keeping the time they were made
+    public static void SaveMerged(ProfileData profile)
+    {
+        savedPicks = ProfileMerge.Picks(profile);
+        SaveProfile(profile);
+    }
+
+    private static ProfileData Loaded(ProfileData profile)
+    {
+        savedPicks = ProfileMerge.Picks(profile);
+        ProfileLoaded = true;
+        return profile;
     }
 }

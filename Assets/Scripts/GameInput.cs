@@ -281,6 +281,14 @@ public static class GameInput
         }
     }
 
+    // Key bindings from another device were written to PlayerPrefs (CloudProfile)
+    public static void ReloadBindings()
+    {
+        if (Map == null) return;
+        Map.RemoveAllBindingOverrides();
+        LoadBindings();
+    }
+
     private static void LoadBindings()
     {
         string json = PlayerPrefs.GetString(OverridesKey, "");

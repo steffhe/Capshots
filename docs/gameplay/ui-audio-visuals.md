@@ -24,7 +24,7 @@ When adding UI, follow this pattern and `UITheme` helpers instead of adding new 
 | Controller / touch / browser | `MenuNavigation` (controller menus), `TouchControls`, `BrowserGamepad`, `Browser` + `Assets/Plugins/WebGL/Browser.jslib`, `BrowserGraphics` |
 | Cameras | `Look` (player view), `DeathCam`, `MapCamera` (directed spectator/results camera) |
 | Effects | `ShotEffects` (pooled), `BeamFade`, `KillSpark`, `CapshotBurst`, `NeckSparks`, `HoverVisuals` |
-| Settings and saves | `GameSettings` (PlayerPrefs), `Data` (profile JSON; PlayerPrefs on WebGL), `GameInput` (rebinds in PlayerPrefs `input.bindings`) |
+| Settings and saves | `GameSettings` (PlayerPrefs), `Data` (profile JSON; PlayerPrefs on WebGL), `GameInput` (rebinds in PlayerPrefs `input.bindings`), `CloudProfile` (cross-device sync, Settings → ACCOUNT) |
 
 ## Menu design system
 

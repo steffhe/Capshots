@@ -15,7 +15,9 @@ using UnityEngine.UI;
 //    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
 //    pressing its row and then the new key or button.
-// Each category resets to its defaults (after a confirmation dialog). Everything saves as it changes
+//  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, Sign in with Google (where
+//    GoogleSignIn supports it), creating a username and password account, signing in to one or signing out.
+// Each category but ACCOUNT resets to its defaults (after a confirmation dialog). Everything saves as it changes
 // (GameSettings / GameInput). The panel is built in code from UITheme's shared rows, sliders,
 // switches and selectors, and fits the screen's width. In a match it also adds the pause menu's
 // Settings and Customize buttons (copies of its Resume button) and the Customize panel
@@ -85,6 +87,12 @@ public class SettingsMenu : MenuPanel
 
     // The footer's note: "CHANGES SAVED" for a moment after a change
     private Text savedNote;
+    private Button resetButton;
+    // The ACCOUNT tab
+    private Text accountStatus, accountSync, accountMessage;
+    private InputField accountName, accountPassword;
+    private GameObject accountForm;
+    private Button signOutButton;
     private float savedUntil;
     private const string SavedIdle = "CHANGES SAVE AUTOMATICALLY";
 
@@ -260,7 +268,8 @@ public class SettingsMenu : MenuPanel
 
     #region Tabs
 
-    private static readonly string[] TabNames = { "GAME", "AUDIO", "VIDEO", "CROSSHAIR", "HUD", "CONTROLS", "TOUCH" };
+    private static readonly string[] TabNames = { "GAME", "AUDIO", "VIDEO", "CROSSHAIR", "HUD", "CONTROLS", "TOUCH", "ACCOUNT" };
+    private const int AccountTab = 7;
     private readonly List<GameObject> tabPages = new List<GameObject>();
     private UITheme.Tabs tabs;
     private Text pageTitle;
@@ -273,6 +282,8 @@ public class SettingsMenu : MenuPanel
         for (int i = 0; i < tabPages.Count; i++) tabPages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
         pageTitle.text = TabNames[currentTab];
+        if (resetButton != null) resetButton.gameObject.SetActive(currentTab != AccountTab);
+        if (currentTab == AccountTab) RefreshAccount();
     }
 
     // The first control on the open category, for a controller
@@ -341,8 +352,10 @@ public class SettingsMenu : MenuPanel
         BuildHudTab(NewTabPage(pages, "Hud"));
         BuildControlsTab(NewTabPage(pages, "Controls"));
         BuildTouchTab(NewTabPage(pages, "Touch"));
+        BuildAccountTab(NewTabPage(pages, "Account"));
 
         BuildFooter();
+        CloudProfile.Changed += OnCloudChanged;
 
         ShowTab(0);
         Resync();
@@ -375,7 +388,7 @@ public class SettingsMenu : MenuPanel
         rule.rectTransform.anchorMax = new Vector2(1f, 1f);
         rule.rectTransform.sizeDelta = new Vector2(0f, 1f);
 
-        Button reset = UITheme.NewButton(footer, "RESET TAB TO DEFAULTS", UITheme.ButtonStyle.Ghost, ConfirmReset, UITheme.MenuLabelSize, 48f);
+        Button reset = resetButton = UITheme.NewButton(footer, "RESET TAB TO DEFAULTS", UITheme.ButtonStyle.Ghost, ConfirmReset, UITheme.MenuLabelSize, 48f);
         UITheme.Place((RectTransform)reset.transform, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(280f, 48f));
 
         savedNote = UITheme.NewText("Saved", footer, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleCenter);
@@ -722,6 +735,159 @@ public class SettingsMenu : MenuPanel
         minimapButton = SwitchSetting(page, "MINIMAP", "You, teammates, dropped caps and enemies who just fired", GameSettings.ShowMinimap, v => GameSettings.ShowMinimap = v);
     }
 
+    // Cloud save: the status, then the account form (a guest) or Sign out (an account)
+    private void BuildAccountTab(RectTransform page)
+    {
+        Section(page, "CLOUD SAVE");
+        accountStatus = UITheme.NewLabel(page, "", UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.UpperLeft, 84f);
+        accountStatus.horizontalOverflow = HorizontalWrapMode.Wrap;
+        accountSync = UITheme.NewLabel(page, "", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 24f);
+
+        RectTransform form = UITheme.NewRect("Account Form", page);
+        accountForm = form.gameObject;
+        UITheme.Stack(accountForm, UITheme.Space2);
+        Section(form, "ACCOUNT");
+        if (GoogleSignIn.Supported)
+        {
+            UITheme.NewButton(form, "SIGN IN WITH GOOGLE", UITheme.ButtonStyle.Primary, GoogleAction, UITheme.MenuBodySize, 52f);
+            UITheme.NewLabel(form, "OR USE A USERNAME AND PASSWORD", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 28f);
+        }
+        accountName = AccountField(form, "USERNAME", false);
+        accountPassword = AccountField(form, "PASSWORD", true);
+        Text rules = UITheme.NewLabel(form, $"Usernames: {AccountRules.MinName} to {AccountRules.MaxName} letters, numbers or . - @ _. Passwords: {AccountRules.MinPassword} to {AccountRules.MaxPassword} characters with an upper and lower case letter, a number and a symbol.",
+            UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft, 44f);
+        rules.horizontalOverflow = HorizontalWrapMode.Wrap;
+        UITheme.NewButton(form, "CREATE ACCOUNT", GoogleSignIn.Supported ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, () => AccountAction(true), UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(form, "SIGN IN", UITheme.ButtonStyle.Secondary, () => AccountAction(false), UITheme.MenuBodySize, 52f);
+
+        signOutButton = UITheme.NewButton(page, "SIGN OUT", UITheme.ButtonStyle.Ghost, ConfirmSignOut, UITheme.MenuBodySize, 52f);
+        accountMessage = UITheme.NewLabel(page, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.UpperLeft, 48f);
+        accountMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
+        RefreshAccount();
+    }
+
+    private static InputField AccountField(RectTransform parent, string placeholder, bool password)
+    {
+        Image field = UITheme.NewImage(placeholder, parent, UITheme.Field, 8f);
+        field.raycastTarget = true;
+        UITheme.Size(field, 52f);
+        InputField input = field.gameObject.AddComponent<InputField>();
+        input.targetGraphic = field;
+        input.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
+        input.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+        input.lineType = InputField.LineType.SingleLine;
+        if (password)
+        {
+            input.contentType = InputField.ContentType.Password;
+            input.characterLimit = AccountRules.MaxPassword;
+        }
+        else
+        {
+            input.characterLimit = AccountRules.MaxName;
+            input.onValidateInput += (current, at, c) => AccountRules.AllowedInName(c) ? c : '\0';
+        }
+        UITheme.StyleInput(input, placeholder);
+        return input;
+    }
+
+    private void AccountAction(bool create)
+    {
+        if (CloudProfile.Busy) return;
+        accountMessage.color = UITheme.MutedText;
+        accountMessage.text = create ? "Creating your account..." : "Signing in...";
+        void Done(string problem)
+        {
+            if (accountMessage == null) return;
+            accountMessage.color = problem == null ? UITheme.Success : UITheme.DangerText;
+            accountMessage.text = problem ?? (create ? "Account created. Sign in with it on your other devices." : "Signed in. Your progress is syncing.");
+            if (problem == null) accountPassword.text = "";
+            RefreshAccount();
+        }
+        if (create) CloudProfile.CreateAccount(accountName.text, accountPassword.text, Done);
+        else CloudProfile.SignIn(accountName.text, accountPassword.text, Done);
+    }
+
+    private void GoogleAction()
+    {
+        // Pressed again while the browser is still open (Windows): give up on that sign-in
+        if (GoogleSignIn.Waiting && GoogleSignIn.InBrowser)
+        {
+            GoogleSignIn.Cancel();
+            return;
+        }
+        if (CloudProfile.Busy) return;
+        accountMessage.color = UITheme.MutedText;
+        accountMessage.text = GoogleSignIn.InBrowser
+            ? "Finish signing in in your browser. Press SIGN IN WITH GOOGLE again to cancel."
+            : "Finish signing in with Google...";
+        CloudProfile.SignInWithGoogle(problem =>
+        {
+            if (accountMessage == null) return;
+            accountMessage.color = problem == null ? UITheme.Success : UITheme.DangerText;
+            accountMessage.text = problem ?? "Signed in with Google. Your progress is syncing.";
+            RefreshAccount();
+        });
+    }
+
+    private void ConfirmSignOut()
+    {
+        if (MenuDialog.IsOpen || CloudProfile.Busy) return;
+        resetDialog = MenuDialog.Open("SIGN OUT?", "Your progress stays in your account. This device starts a new guest profile.", "SIGN OUT", UITheme.ButtonStyle.Danger, () =>
+        {
+            resetDialog = null;
+            accountMessage.color = UITheme.MutedText;
+            accountMessage.text = "Saving and signing out...";
+            CloudProfile.SignOut(problem =>
+            {
+                if (accountMessage == null) return;
+                accountMessage.color = problem == null ? UITheme.Success : UITheme.DangerText;
+                accountMessage.text = problem ?? "Signed out.";
+                RefreshAccount();
+            });
+        }, "CANCEL", () => resetDialog = null);
+    }
+
+    private void OnCloudChanged()
+    {
+        if (panel == null) return;
+        RefreshAccount();
+        // Settings from another device: the controls show them
+        if (panel.activeSelf)
+        {
+            Resync();
+            RefreshBindings();
+        }
+    }
+
+    private void RefreshAccount()
+    {
+        if (accountStatus == null) return;
+        CloudProfile.State state = CloudProfile.Status;
+        accountStatus.text = state == CloudProfile.State.Account
+            ? $"Signed in as {CloudProfile.AccountName}. Your level, caps, stats and settings sync across your devices."
+            : state == CloudProfile.State.Guest
+            ? "Playing as a guest. Progress is saved for this device only until you create an account. Already have one? Sign in to bring this device's progress into it."
+            : state == CloudProfile.State.Starting ? "Connecting to cloud save..."
+            : "Cloud save isn't available right now. Progress is saved on this device and syncs when you're back online.";
+        accountSync.text = CloudProfile.SignedIn ? CloudProfile.SyncNote : "";
+        accountForm.SetActive(state == CloudProfile.State.Guest);
+        signOutButton.gameObject.SetActive(state == CloudProfile.State.Account);
+    }
+
+    private void OnDestroy()
+    {
+        CloudProfile.Changed -= OnCloudChanged;
+    }
+
+    // Opens the panel on the ACCOUNT tab (the main menu's nudge for guests)
+    public void OpenAccount()
+    {
+        Open();
+        if (panel == null) return;
+        ShowTab(AccountTab);
+        MenuNavigation.Focus(FirstOnTab());
+    }
+
     private void BuildTouchTab(RectTransform page)
     {
         Text hint = UITheme.NewLabel(page, "Applies when playing with on-screen touch controls.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
@@ -1051,7 +1217,7 @@ public class SettingsMenu : MenuPanel
     // GameInput's) defaults
     private void ConfirmReset()
     {
-        if (GameInput.IsRebinding || MenuDialog.IsOpen) return;
+        if (GameInput.IsRebinding || MenuDialog.IsOpen || currentTab == AccountTab) return;
         int tab = currentTab;
         resetDialog = MenuDialog.Open($"RESET {TabNames[tab]}?", "Every setting in this category goes back to its default.", "RESET", UITheme.ButtonStyle.Danger, () =>
         {
