@@ -53,6 +53,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public SocialLine[] social = Array.Empty<SocialLine>();
         public SocialLine[] chat = Array.Empty<SocialLine>();
         public int[] removedHashes = Array.Empty<int>();
+        // Fill bots aren't members: every peer derives them from the settings and this seed (StageState).
+        public int botSeed;
         public Roster CopyHeader() => (Roster)MemberwiseClone();
     }
 
@@ -98,6 +100,9 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private string settingsNotice = "";
     private readonly Dictionary<PlayerRef, float> nextTeam = new Dictionary<PlayerRef, float>();
     private Roster roster = new Roster();
+    private int botSeed;
+    private Roster stageState, stageSource;
+    private int stageCapacity = -1;
     private bool suspended, deploying, forced, dirty = true;
     private int countdownSerial;
     private float countdownUntil = -1f, nextPoll, nextRegister, nextReadyRequest, nextHeartbeat, nextPublish;
@@ -112,6 +117,55 @@ public sealed partial class LobbyRoom : MonoBehaviour
     public bool Active => runner != null && runner.IsRunning && !suspended && !deploying;
     public int LocalActor => runner != null && runner.LocalPlayer.IsRealPlayer ? runner.LocalPlayer.PlayerId : -1;
     public Roster State => roster;
+    public int MatchCapacity => Setup != null && Setup.coop ? Mathf.Min(Capacity, WaveRules.MaxSurvivors) : Capacity;
+
+    // The hangar's squad: the members, then the fill bots the match will add for the empty places
+    // (named and dressed as Manager.AddBot will, from the host's seed), so they deploy with everyone.
+    // Bots are presentation only: never counted as members, ready or able to be managed.
+    public Roster StageState
+    {
+        get
+        {
+            LobbyMatchSetup setup = Setup;
+            int capacity = MatchCapacity;
+            int count = setup == null || roster.botSeed == 0 ? 0 : BotLogic.DesiredBotCount(setup.bots, roster.members.Length, capacity);
+            count = Mathf.Clamp(count, 0, MaxMembers - roster.members.Length);
+            if (count == 0) return roster;
+            if (stageSource == roster && stageCapacity == capacity && stageState != null &&
+                stageState.members.Length == roster.members.Length + count) return stageState;
+            stageSource = roster;
+            stageCapacity = capacity;
+            stageState = roster.CopyHeader();
+            var entries = new Member[roster.members.Length + count];
+            Array.Copy(roster.members, entries, roster.members.Length);
+            bool teams = LobbySetupRules.IsTeamMode(setup.mode);
+            int blue = 0, red = 0;
+            foreach (Member member in roster.members)
+            {
+                if (member.team == 0) blue++;
+                else if (member.team == 1) red++;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                BotLogic.LobbyBotLook(roster.botSeed, i, setup.skill, out int hat, out int face, out int level);
+                int team = -1;
+                if (teams)
+                {
+                    team = blue <= red ? 0 : 1;
+                    if (team == 0) blue++; else red++;
+                }
+                entries[roster.members.Length + i] = new Member
+                {
+                    actor = Manager.BotActorBase + i, name = BotLogic.BotName(i, BotLogic.LobbyBotNameStart(roster.botSeed)),
+                    level = level, hat = hat, face = face, registered = true, ready = true, team = team, teamPreference = team,
+                };
+            }
+            stageState.members = entries;
+            return stageState;
+        }
+    }
+
+    public static bool IsBot(Member member) => member != null && Manager.IsBotActor(member.actor);
     public int Capacity => runner != null && runner.SessionInfo.IsValid ? Mathf.Clamp(runner.SessionInfo.MaxPlayers, 1, MaxMembers) : MaxMembers;
 
     public static void Enter(NetworkRunner source)
@@ -717,6 +771,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         var teams = new Dictionary<int, byte>();
         foreach (Member member in AssignTeams()) if (member.team >= 0) teams[member.actor] = (byte)member.team;
         NetworkSession.StageLobbyTeams(runner, teams);
+        NetworkSession.StageLobbyBots(runner, botSeed);
         deploying = true;
         Publish();
         LoadingScreen.Show("DEPLOYING SQUAD");
@@ -749,6 +804,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private void Publish()
     {
         if (!IsHost) return;
+        if (botSeed == 0) botSeed = roster.botSeed != 0 ? roster.botSeed : UnityEngine.Random.Range(1, int.MaxValue);
         var entries = AssignTeams();
         entries.Sort((a, b) => a.host != b.host ? (a.host ? -1 : 1) : a.actor.CompareTo(b.actor));
         roster = new Roster
@@ -756,7 +812,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             revision = ++revision, countdown = Countdown, countdownSerial = countdownSerial, countdownRemainingMs = countdownUntil<0f?0:Mathf.Clamp(Mathf.RoundToInt((countdownUntil-Time.realtimeSinceStartup)*1000f),0,3000), deploying = deploying, forced = forced,
             unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(runner)), members = entries.ToArray(),
             settings = hostSetup != null ? hostSetup.Copy() : null, settingsRevision = settingsRevision, settingsPending = SettingsPending || NetworkSession.IsPartyTransitionPending(runner), settingsNotice = settingsNotice,
-            social = social.ToArray(), chat = wireChat.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner),
+            social = social.ToArray(), chat = wireChat.ToArray(), removedHashes = Manager.LobbyRemovedHashes(runner), botSeed = botSeed,
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;

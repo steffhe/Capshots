@@ -27,6 +27,9 @@ public partial class Manager
     private int botsAdded;
     // Where this match's bot callsigns start in BotLogic's list, so matches don't all open with the same names
     private int botNameStart = -1;
+    // Host only: the lobby's fill-bot seed when this match was deployed from the hangar (0: none),
+    // so the bots added first have the names, faces, hats and levels the hangar showed
+    private int lobbyBotSeed;
 
     public static bool IsBot(PlayerRef player) => player.RawEncoded >= BotRawBase;
     public static bool IsBotActor(int actor) => actor >= BotActorBase;
@@ -68,17 +71,25 @@ public partial class Manager
         }
         if (bot == PlayerRef.None) return false;
 
-        if (botNameStart < 0) botNameStart = Random.Range(0, BotLogic.BotNameCount);
+        if (botNameStart < 0)
+        {
+            lobbyBotSeed = NetworkSession.TakeLobbyBotSeed(Runner);
+            botNameStart = lobbyBotSeed != 0 ? BotLogic.LobbyBotNameStart(lobbyBotSeed) : Random.Range(0, BotLogic.BotNameCount);
+        }
+        int index = botsAdded;
         int level = BotLogic.BotLevel(BotSkill, Random.value);
+        // One of the first few hats, so bots look like people who've played a little
+        int hat = Hats.DisplayOrder()[Random.Range(0, Hats.BotHatCount)];
+        int face = Random.Range(0, Faces.BotFaceCount);
+        if (lobbyBotSeed != 0) BotLogic.LobbyBotLook(lobbyBotSeed, index, BotSkill, out hat, out face, out level);
         PlayerStats stats = new PlayerStats
         {
             Username = UnusedBotName(),
             Level = level,
             Team = ChooseTeamForNewPlayer(),
             Ping = 0,
-            // One of the first few hats, so bots look like people who've played a little
-            Hat = (byte)Hats.DisplayOrder()[Random.Range(0, Hats.BotHatCount)],
-            Face = (byte)Random.Range(0, Faces.BotFaceCount),
+            Hat = (byte)hat,
+            Face = (byte)face,
         };
         Stats.Set(bot, stats);
         bots.Add(bot);
