@@ -239,8 +239,11 @@ public partial class Launcher : MonoBehaviour
         if (!inviteUsed && Browser.IsBrowser)
             NetworkSession.PreferInviteRegion(RoomCodes.RegionFromUrl(Application.absoluteURL));
         Connect();
+        // Taken at once, so a menu that never reaches Start's fallback (a party's return) can't leave it set
+        fallbackPending = quickPlayFallback;
+        quickPlayFallback = false;
         // A returning party must keep the overlay until the shared lobby is initialized.
-        if (!quickPlayFallback && !LobbyRoom.IsScene && !NetworkSession.ExpectsMenuParty(NetworkSession.Runner) && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
+        if (!fallbackPending && !LobbyRoom.IsScene && !NetworkSession.ExpectsMenuParty(NetworkSession.Runner) && !NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) LoadingScreen.Hide(0.15f);
         // Build it now (after the font is set up by ApplyStyle) rather than on the first Play click
         LoadingScreen.Prepare();
         GamePrewarmer.Begin();
@@ -255,9 +258,9 @@ public partial class Launcher : MonoBehaviour
     {
         if (LobbyRoom.IsScene || NetworkSession.ExpectsMenuParty(NetworkSession.Runner) || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
         StartUpdateCheck();
-        if (quickPlayFallback)
+        if (fallbackPending)
         {
-            quickPlayFallback = false;
+            fallbackPending = false;
             StartCoroutine(QuickPlayFallback());
             return;
         }
@@ -429,6 +432,7 @@ public partial class Launcher : MonoBehaviour
 
     // Quick play couldn't reach or host an online match: the menu that comes back starts one vs bots
     private static bool quickPlayFallback;
+    private bool fallbackPending;
     private const string QuickPlayFallbackStatus = "NO CONNECTION / STARTING A MATCH VS BOTS";
 
     private IEnumerator QuickPlayFallback()
