@@ -117,6 +117,21 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
+        // Three to six drones stand in two rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
+        bool twoRows = LobbyShowcaseRules.TwoRows(count);
+        rowsActive = twoRows && immersive;
+        if (twoRows)
+        {
+            int frontCount = LobbyShowcaseRules.FrontRowCount(count);
+            for (int k = 0; k < backOffsets.Length; k++)
+                backOffsets[k] = LobbyShowcaseRules.BackOffset(k, frontCount, count - frontCount);
+            if (teamSides)
+                for (int i = 0; i < count; i++)
+                {
+                    int column = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count) - frontCount;
+                    if (column >= 0 && column < backOffsets.Length) backOffsets[column] = LobbyShowcaseRules.TeamBackOffset(column, teamKeys[i] == 0);
+                }
+        }
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
         for (int i = 0; i < slots.Length; i++)
@@ -146,10 +161,19 @@ public sealed partial class LobbyShowcase
             }
             int index = first + i;
             LobbyRoom.Member member = index < state.members.Length ? state.members[index] : null;
-            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides;
-            int formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
+            bool front = member != null && member.actor == room.LocalActor && immersive && count > 1 && !teamSides && !twoRows;
+            int formation;
+            if (twoRows)
+                formation = LobbyShowcaseRules.RowFormation(teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys)
+                                                                      : LobbyShowcaseRules.LocalFirstRank(i, count, localSlot), count);
+            else
+                formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
-            slot.home = new Vector3(LobbyShowcaseRules.SlotX(formation, count, Spacing), RootHeight, immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f);
+            slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
+            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, backOffsets)
+                              : LobbyShowcaseRules.SlotX(formation, count, Spacing);
+            float depth = twoRows ? slot.row * BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
+            slot.home = new Vector3(x, RootHeight, depth);
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;
@@ -236,7 +260,7 @@ public sealed partial class LobbyShowcase
                 slot.ready = member.ready;
             }
             ApplyMemberPose(slot, member);
-            float scale = immersive ? LobbyShowcaseRules.FormationScale(local, count) : 1f;
+            float scale = immersive ? LobbyShowcaseRules.FormationScale(local && !rowsActive, count) : 1f;
             if (newArrival)
             {
                 slot.visualScale = scale;
@@ -880,7 +904,7 @@ public sealed partial class LobbyShowcase
         }
         slot.tracePending = false;
         if (slot.borrowed) ReturnBorrowedAvatar(slot);
-        // At most four constructed models, owned by their physical pad. Hide instead of
+        // At most six constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
         if (slot.avatar != null)
         {

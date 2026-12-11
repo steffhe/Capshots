@@ -1,8 +1,8 @@
 // Pure presentation rules shared by the lobby protocol and the hangar. Actions are never input
-// to gameplay simulation. Four visible drones keep the rendering cost bounded in large rooms.
+// to gameplay simulation. Six visible drones per page keep the rendering cost bounded in large rooms.
 public static class LobbyShowcaseRules
 {
-    public const int PageSize = 4;
+    public const int PageSize = 6;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f, AimInterval = .25f;
     public static bool ValidAim(int value) => value >= -8 && value <= 8;
@@ -26,6 +26,54 @@ public static class LobbyShowcaseRules
         for (int j = 0; j < count && j < keys.Length; j++)
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
+    }
+    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: the front row takes the
+    // extra drone when the count is odd, so rows of two fill before rows of three), so each one is framed larger. Formation indices are row-major: the front row first,
+    // each row left to right.
+    public static bool TwoRows(int count) => count >= 3;
+    public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
+    public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;
+    // Place ranked drones column by column (front, then back), so rank 0 is front left and a team
+    // ordered BLUE first keeps its own column.
+    public static int RowFormation(int rank, int count)
+    {
+        if (!TwoRows(count) || rank < 0 || rank >= count) return rank;
+        int column = rank / 2;
+        return rank % 2 == 0 ? column : FrontRowCount(count) + column;
+    }
+    // Local player first, then the others in roster order.
+    public static int LocalFirstRank(int slot, int count, int localSlot)
+    {
+        if (localSlot < 0 || localSlot >= count || slot < 0 || slot >= count) return slot;
+        return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
+    }
+    // Front-row spacing in two rows: wide enough for back drones to show in its gaps.
+    public const float RowGap = 2.0f;
+    // A back drone's position in front-gap units from the first front drone: a back row one
+    // shorter sits in the front gaps, a back pair half a gap outside the front pair, a back three
+    // half a gap right of each front drone. Back drone k stands behind front column k.
+    public static float BackOffset(int index, int front, int back) =>
+        front == 2 && back == 2 ? (index == 0 ? -.5f : 1.5f) : index + .5f;
+    // Team two rows: each back drone stays on its own side of its column (the left team half a gap
+    // left, everyone else half a gap right). A column shared by two sides has the left side in front
+    // and the next side behind it, so that back drone stands in the gap towards its own side.
+    public static float TeamBackOffset(int column, bool leftTeam) => column + (leftTeam ? -.5f : .5f);
+    // A pad's x in two rows (front gaps of 'gap'); back drones use 'backOffsets' (front-gap units)
+    // when given, otherwise BackOffset. Both rows share one frame, centred on the whole formation.
+    public static float RowSlotX(int formation, int count, float gap, float[] backOffsets = null)
+    {
+        if (!TwoRows(count)) return SlotX(formation, count, gap);
+        int front = FrontRowCount(count), back = count - front;
+        float x = formation < front ? formation * gap : Back(formation - front) * gap;
+        float min = 0f, max = (front - 1) * gap;
+        for (int k = 0; k < back; k++)
+        {
+            min = System.Math.Min(min, Back(k) * gap);
+            max = System.Math.Max(max, Back(k) * gap);
+        }
+        return x - (min + max) * .5f;
+
+        float Back(int k) => backOffsets != null && k < backOffsets.Length ? backOffsets[k] : BackOffset(k, front, back);
     }
     public static float FormationDepth(int formation, int count, bool local)
     {

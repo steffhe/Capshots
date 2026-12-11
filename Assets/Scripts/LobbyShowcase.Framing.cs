@@ -222,12 +222,17 @@ public sealed partial class LobbyShowcase
             return;
         }
         Rect region = DisplayRegion;
-        bool changed = formationCachedCount != count || formationCachedAspect != view.aspect || formationCachedFov != view.fieldOfView || !formationCachedRegion.Equals(region) || formationCachedOrtho != view.orthographic;
+        bool changed = formationCachedCount != count || formationCachedRows != rowsActive || formationCachedAspect != view.aspect || formationCachedFov != view.fieldOfView || !formationCachedRegion.Equals(region) || formationCachedOrtho != view.orthographic;
+        for (int k = 0; k < backOffsets.Length; k++)
+        {
+            if (formationCachedBack[k] != backOffsets[k]) changed = true;
+            formationCachedBack[k] = backOffsets[k];
+        }
         for (int i = 0; i < count; i++)
         {
             Slot slot = slots[i];
             formationOrder[slot.formation] = slot;
-            if (slot.actor < 0) slot.home.z = 1.10f;
+            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             var key = new FitSnapshot { actor = slot.actor, geometryRevision = slot.geometryRevision, valid = slot.fitValid, departing = slot.departingAt >= 0f, bodyValid = slot.bodyFitValid, bodyBounds = slot.bodyFitBounds, weaponBounds = slot.weaponFitBounds, gunCenter = slot.gunFitCenter, gunRadius = slot.gunFitRadius, home = new Vector3(0, slot.home.y, slot.home.z) };
             if (!key.Same(formationKeys[slot.formation])) changed = true;
             formationKeys[slot.formation] = key;
@@ -265,24 +270,21 @@ public sealed partial class LobbyShowcase
             formationCachedFov = view.fieldOfView;
             formationCachedRegion = region;
             formationCachedOrtho = view.orthographic;
-            formationCenters[0] = 0;
-            for (int i = 1; i < count; i++)
-                formationCenters[i] = formationCenters[i - 1] + Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f);
+            formationCachedRows = rowsActive;
+            PackFormation();
             RefineProjectedFormation(region);
         }
-        else if (formationCachedCount != count)
+        else if (formationCachedCount != count || formationCachedRows != rowsActive)
         {
             formationCachedCount = -1;
-            formationCenters[0] = 0;
-            for (int i = 1; i < count; i++) formationCenters[i] = formationCenters[i - 1] + Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f);
+            PackFormation();
         }
         if (previewing) formationCachedCount = -1;
-        float middle = (formationCenters[0] + formationCenters[count - 1]) * .5f;
         for (int i = 0; i < count; i++)
         {
             Slot slot = slots[i];
-            slot.home.x = formationCenters[slot.formation] - middle;
-            if (slot.actor < 0) slot.home.z = 1.10f;
+            slot.home.x = formationCenters[slot.formation] - RowMiddle(slot.formation);
+            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;
@@ -294,8 +296,52 @@ public sealed partial class LobbyShowcase
 
     private void SetFormationTargets()
     {
-        float middle = (formationCenters[0] + formationCenters[count - 1]) * .5f;
-        for (int i = 0; i < count; i++) formationOrder[i].home.x = formationCenters[i] - middle;
+        for (int i = 0; i < count; i++) formationOrder[i].home.x = formationCenters[i] - RowMiddle(i);
+    }
+
+    // Packs the formation left to right; in two rows (3-6 drones) only the front row is packed and
+    // the back row is placed from it, both sharing one frame (RowMiddle).
+    private void PackFormation()
+    {
+        // Two rows widen the front gaps so back drones show in them, then place the back row
+        // from the front row (backOffsets): in its gaps, outside a pair, staggered, or by team side.
+        for (int i = 0; i < FrontCount; i++)
+            formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + Mathf.Max(rowsActive ? LobbyShowcaseRules.RowGap : Spacing - .38f,
+                                                                                        formationRight[i - 1] + formationLeft[i] + .10f);
+        PlaceBackRow();
+    }
+
+    private void PlaceBackRow()
+    {
+        int back = count - FrontCount;
+        for (int k = 0; k < back; k++)
+        {
+            float offset = k < backOffsets.Length ? backOffsets[k] : k + .5f;
+            int left = Mathf.Clamp(Mathf.FloorToInt(offset), 0, FrontCount - 1);
+            int right = Mathf.Clamp(left + 1, 0, FrontCount - 1);
+            // Outside the front row, extend the nearest front gap.
+            float gap = right > left ? formationCenters[right] - formationCenters[left]
+                      : left > 0 ? formationCenters[left] - formationCenters[left - 1]
+                      : FrontCount > 1 ? formationCenters[1] - formationCenters[0] : LobbyShowcaseRules.RowGap;
+            formationCenters[FrontCount + k] = formationCenters[left] + (offset - left) * gap;
+        }
+    }
+
+    private int FrontCount => rowsActive ? LobbyShowcaseRules.FrontRowCount(count) : count;
+    private int RowOf(int formation) => rowsActive ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
+    private int RowEnd(int formation) => RowOf(formation) == 0 ? FrontCount : count;
+
+    // Each row is centred on its own; two rows share one frame, centred on the whole formation.
+    private float RowMiddle(int formation)
+    {
+        if (!rowsActive) return (formationCenters[0] + formationCenters[count - 1]) * .5f;
+        float min = float.PositiveInfinity, max = float.NegativeInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            min = Mathf.Min(min, formationCenters[i]);
+            max = Mathf.Max(max, formationCenters[i]);
+        }
+        return (min + max) * .5f;
     }
 
     private void ProjectAvatarInterval(Slot slot, Vector3 forward, float distance, float cameraX, float tangent, out float left, out float right)
@@ -361,6 +407,8 @@ public sealed partial class LobbyShowcase
             for (int i = 0; i < count; i++)
             {
                 Slot slot = formationOrder[i];
+                // Only the front row is refined; the back row follows it (PlaceBackRow).
+                if (RowOf(i) == 1) continue;
                 if (slot.actor < 0 || !slot.fitValid || slot.departingAt >= 0f) continue;
                 ProjectAvatarInterval(slot, forward, distance, cameraX, tangent, out float left, out float right);
                 if (last >= 0)
@@ -373,7 +421,8 @@ public sealed partial class LobbyShowcase
                     if (correction > .01f)
                     {
                         projectedExpansion[i] += correction;
-                        for (int j = i; j < count; j++) formationCenters[j] += correction;
+                        for (int j = i; j < RowEnd(i); j++) formationCenters[j] += correction;
+                        if (rowsActive) PlaceBackRow();
                         adjusted = true;
                     }
                 }
@@ -788,17 +837,32 @@ public sealed partial class LobbyShowcase
                 group.blocksRaycasts = group.interactable = !previewing && !slots[i].pendingArrival && deploymentAt < 0f;
             }
             Vector3 viewport = view.WorldToViewportPoint(slots[i].pad.position + rig.TransformVector(new Vector3(0, .14f, -.85f)));
-            float width = Mathf.Max(40, Mathf.Min(inputRect.rect.width * region.width / Mathf.Max(1, count) - 8f, immersive ? 230f : 170f));
-            RectTransform rect = (RectTransform)plate.transform;
-            // Non-overlapping horizontal lanes, ordered by actual formation position.
-            int rank = 0;
+            // Non-overlapping horizontal lanes per row, ordered by actual formation position.
+            int rank = 0, inRow = 0;
             for (int j = 0; j < slots.Length; j++)
-                if (j != i && nameplates[j].gameObject.activeSelf && slots[j].home.x < slots[i].home.x) rank++;
+            {
+                if (!nameplates[j].gameObject.activeSelf || slots[j].row != slots[i].row) continue;
+                inRow++;
+                if (j != i && slots[j].home.x < slots[i].home.x) rank++;
+            }
+            float width = Mathf.Max(40, Mathf.Min(inputRect.rect.width * region.width / Mathf.Max(1, inRow) - 8f, immersive ? 230f : 170f));
+            RectTransform rect = (RectTransform)plate.transform;
             float pixels = Mathf.Max(1, inputRect.rect.width);
-            float normalizedWidth = LobbyPresentationRules.NameplateWidth(region.width, count, width / pixels, .008f);
+            float normalizedWidth = LobbyPresentationRules.NameplateWidth(region.width, inRow, width / pixels, .008f);
             width = normalizedWidth * pixels;
-            float x = LobbyPresentationRules.NameplateCenter(region.xMin, region.width, count, rank, normalizedWidth, viewport.x);
+            float x = LobbyPresentationRules.NameplateCenter(region.xMin, region.width, inRow, rank, normalizedWidth, viewport.x);
             float y = Mathf.Clamp(viewport.y - .03f, immersive ? .125f : .06f, immersive ? .68f : .22f);
+            // The back row's plates sit above its drones (immersive) or one plate line above the
+            // front row's band (portrait strip), clear of the front row.
+            float h = Mathf.Max(1f, inputRect.rect.height);
+            if (slots[i].row == 1)
+            {
+                y = immersive ? Mathf.Clamp(BackPlateY(slots[i]), .125f, Mathf.Max(.125f, region.yMax - 62f / h)) : y + 48f / h;
+                // Keep clickable back plates out from under the corner chat.
+                float halfWidth = width * .5f / pixels, halfHeight = 28f / h;
+                if (headingAvoid.width > 0f && x + halfWidth > headingAvoid.xMin && x - halfWidth < headingAvoid.xMax && y + halfHeight > headingAvoid.yMin)
+                    y = Mathf.Max(.125f, headingAvoid.yMin - halfHeight - .01f);
+            }
             rect.anchorMin = rect.anchorMax = new Vector2(x, y);
             rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = Vector2.zero;
@@ -814,6 +878,8 @@ public sealed partial class LobbyShowcase
             r.sizeDelta = new Vector2(inputRect.rect.width * region.width, 48f);
         }
     }
+    private float BackPlateY(Slot slot) => view.WorldToViewportPoint(slot.pad.position + rig.up * 2.45f).y + .035f;
+
     // The corner chat's area in the stage's normalized coordinates (zero width: nothing to avoid).
     internal void SetHeadingAvoid(Rect normalized) => headingAvoid = normalized;
 
@@ -828,9 +894,14 @@ public sealed partial class LobbyShowcase
                 if (slots[i].team != t || !nameplates[i].gameObject.activeSelf) continue;
                 RectTransform plate = (RectTransform)nameplates[i].transform;
                 float half = plate.sizeDelta.x * .5f / Mathf.Max(1f, inputRect.rect.width);
-                xMin = Mathf.Min(xMin, plate.anchorMin.x - half);
-                xMax = Mathf.Max(xMax, plate.anchorMin.x + half);
-                top = Mathf.Max(top, view.WorldToViewportPoint(slots[i].pad.position + rig.up * 2.55f).y);
+                // Width follows the front row only; back plates are staggered between the columns.
+                if (slots[i].row == 0)
+                {
+                    xMin = Mathf.Min(xMin, plate.anchorMin.x - half);
+                    xMax = Mathf.Max(xMax, plate.anchorMin.x + half);
+                }
+                top = Mathf.Max(top, slots[i].row == 1 ? BackPlateY(slots[i]) + 34f / Mathf.Max(1f, inputRect.rect.height)
+                                                       : view.WorldToViewportPoint(slots[i].pad.position + rig.up * 2.55f).y);
             }
             bool show = xMax > xMin && immersive && !previewing && deploymentAt < 0f;
             Text heading = teamHeadings[t];
@@ -838,9 +909,9 @@ public sealed partial class LobbyShowcase
             if (!show) continue;
             heading.text = Manager.TeamNames[t];
             heading.color = teamRules[t].color = Manager.TeamColors[t];
-            float y = Mathf.Clamp(top, .3f, region.yMax - .04f);
-            // Drop a heading under the corner chat rather than draw over it.
             float height = 30f / Mathf.Max(1f, inputRect.rect.height);
+            float y = Mathf.Clamp(top, .3f, Mathf.Max(.3f, region.yMax - height));
+            // Drop a heading under the corner chat rather than draw over it.
             if (headingAvoid.width > 0f && xMax > headingAvoid.xMin && xMin < headingAvoid.xMax && y + height > headingAvoid.yMin)
                 y = Mathf.Max(.3f, headingAvoid.yMin - height - .01f);
             RectTransform r = heading.rectTransform;

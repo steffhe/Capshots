@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-// Local hangar studio. Four reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
+// Local hangar studio. Six reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 // Split by topic: this file has the state, stage building and per-frame rendering (LateUpdate);
@@ -16,6 +16,11 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
+    // Two-row formations: the back row stands this far behind the front row, so neighbouring
+    // pads never overlap.
+    private const float BackRowDepth = 1.5f;
+    // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
+    private readonly float[] backOffsets = new float[3], formationCachedBack = new float[3];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
@@ -27,6 +32,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
+    private bool rowsActive;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
@@ -60,7 +66,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public Renderer padInk, ringInk;
         public Image plateAccent, hostBadge, stateBadge;
         public Text stateText, plateDetail;
-        public int team = -1;
+        public int team = -1, row;
         public DroneBody shell;
         public PlayerCap cap;
         public DroneHands hands;
@@ -154,7 +160,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private float formationCachedAspect, formationCachedFov;
     private readonly float[] projectedExpansion = new float[LobbyShowcaseRules.PageSize];
     private Rect formationCachedRegion;
-    private bool formationCachedOrtho;
+    private bool formationCachedOrtho, formationCachedRows;
     private readonly float[] formationLeft = new float[LobbyShowcaseRules.PageSize], formationRight = new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
     private const float RemoteAimSmoothing = .16f;
