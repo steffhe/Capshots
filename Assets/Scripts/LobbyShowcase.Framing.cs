@@ -633,14 +633,15 @@ public sealed partial class LobbyShowcase
         formationTransition = false;
         AddFormationFit(false, up, forward, ref nearDepth);
         float distance = Mathf.Max(fitX.MinimumDistance, fitY.MinimumDistance);
-        if (!view.orthographic) distance = Mathf.Max(distance, view.nearClipPlane - nearDepth + .12f);
+        float nearBound = view.orthographic ? 0f : view.nearClipPlane - nearDepth + .12f;
+        distance = Mathf.Max(distance, nearBound);
         // A small breathing margin; the frustum fit already includes the safe viewport.
         minimumFrameSize = Mathf.Max(.65f / fitTangent, distance) * fitTangent;
         distance = Mathf.Max(.65f / fitTangent, distance) * 1.025f;
         // Rows fit conservative motion envelopes (celebration roll, yaw, margins) that leave the squad
         // well inside the safe band; bring the camera in by SquadZoom.
         float squadZoom = immersive && !previewing && rowsActive ? SquadZoom : 1f;
-        minimumFrameSize *= squadZoom;
+        minimumFrameSize = Mathf.Max(minimumFrameSize * squadZoom, nearBound * fitTangent);
         if (immersive && !previewing)
         {
             Slot hero = LocalSlot();
@@ -659,7 +660,7 @@ public sealed partial class LobbyShowcase
                 distance = Mathf.Max(distance, preferred);
             }
         }
-        distance *= squadZoom;
+        distance = Mathf.Max(distance * squadZoom, nearBound);
         desiredSize = distance * fitTangent;
         desiredCenter = new Vector2(fitX.Center(distance), fitY.Center(distance));
         // Rows sit low in the safe band (SquadDrop of the way from centred to its bottom edge), as if

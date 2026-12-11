@@ -119,8 +119,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // On the full-screen stage (squad shots and docked Customize) the camera fits the drones' bodies
     // (hat included) plus a fixed margin, not the gun's whole aim envelope with its hands and floating
     // pieces: that envelope is several times the drone and left it small. The gun may cross the safe
-    // region's edge at extreme aims. Squad spacing still uses the full gun. Squad shots use a narrower
-    // side margin: their width is what limits the zoom, so this frames every drone larger.
+    // region's edge at extreme aims. Squad shots (two drones or rows) use a fixed gap (RowGap) and a
+    // narrower side margin: their width is what limits the zoom, so this frames every drone larger.
     private const float BodyMarginSide = .30f, SquadMarginSide = .18f, BodyMarginTop = .18f;
     // Camera distance for rows (3-9 drones) as a fraction of the fitted distance; lower is closer.
     private const float SquadZoom = .82f;
