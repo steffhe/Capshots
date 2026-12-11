@@ -13,7 +13,7 @@ public static class GoogleSignIn
 {
     // The Google Cloud project's OAuth client ID of type "Web application" (public, not a secret). The same
     // ID goes in the Unity Cloud dashboard's Google identity provider. Empty hides Sign in with Google.
-    public const string WebClientId = "";
+    public const string WebClientId = "915436202892-vner1i1r3f2ci0h40h98too9cmgfqii5.apps.googleusercontent.com";
 
     public static bool Supported => !string.IsNullOrEmpty(WebClientId) &&
         (Application.platform == RuntimePlatform.WebGLPlayer || Application.platform == RuntimePlatform.Android);
