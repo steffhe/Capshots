@@ -57,7 +57,7 @@ Keyboard and mouse bindings can be changed in **Settings** (main menu or pause m
 | Scoreboard | Hold `Tab` | View / Select |
 | Chat | `T` or `Enter` | – |
 | Pause | `Esc` | Menu / Start |
-| Ready up (in a lobby) | `F` | D-pad up |
+| Ready up (in a lobby) | `F` | D-pad up (View in the squad hangar lobby) |
 | Ping (Outbreak) | `Q` / middle mouse | D-pad left |
 | Cheer (in a lobby) | `B` | Right stick press |
 

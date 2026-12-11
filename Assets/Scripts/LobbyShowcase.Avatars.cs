@@ -374,9 +374,12 @@ public sealed partial class LobbyShowcase
             // several at once, means the trigger is held: keep firing at the gun's rate until the
             // repeats stop. A single tap stays a single shot.
             float now = Time.unscaledTime;
+            bool replaying = now < slot.autoFireUntil;
             if (fired > 1 || now - slot.fireSeenAt <= LobbyShowcaseRules.HeldFireWindow) slot.autoFireUntil = now + LobbyShowcaseRules.HeldFireWindow;
             slot.fireSeenAt = now;
-            PlayPose(slot, LobbyShowcaseRules.Fire);
+            // While the held replay runs it owns the rhythm; a repeat only keeps it going.
+            Gun held = HeldForm(slot);
+            if (!replaying || held == null || now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
         }
         if ((changes & 4) != 0) PlayPose(slot, LobbyShowcaseRules.Cheer);
     }
@@ -698,7 +701,8 @@ public sealed partial class LobbyShowcase
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1;
         SeedPose(slot, member);
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = slot.fireSeenAt = -100;
+        slot.autoFireUntil = -1;
         slot.recoil = 0f;
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
@@ -746,7 +750,8 @@ public sealed partial class LobbyShowcase
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
         SeedPose(slot, member); // don't replay old actions when changing pages
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = slot.fireSeenAt = -100;
+        slot.autoFireUntil = -1;
         slot.recoil = 0f;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);

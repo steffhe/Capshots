@@ -282,7 +282,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         // D-pad navigates the lobby menus, so Ready is the View (select) button here instead of D-pad up.
         var pad = UnityEngine.InputSystem.Gamepad.current;
         bool readyPressed = (GameInput.Pressed(GameInput.Ready) && !(pad != null && pad.dpad.up.wasPressedThisFrame)) ||
-                            (pad != null && pad.selectButton.wasPressedThisFrame);
+                            (pad != null && !GameInput.Blocked && pad.selectButton.wasPressedThisFrame);
         if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && readyPressed)
         {
             if (!IsHost) ToggleReady();
@@ -574,7 +574,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         float now = Time.realtimeSinceStartup;
         var cooldowns=action==LobbyShowcaseRules.Fire?nextFirePose:nextPose;
         if(cooldowns.TryGetValue(player,out float next)&&now<next) return;
-        cooldowns[player]=now+LobbyShowcaseRules.ActionInterval;
+        // Slack for network jitter, so a held trigger's steady repeats are not dropped (the client sends at most every ActionInterval).
+        cooldowns[player]=now+LobbyShowcaseRules.ActionInterval*.8f;
         member.poseAction = action;
         member.poseRevision++;
         if(action==LobbyShowcaseRules.Jump) member.jumpRevision++;
@@ -820,7 +821,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
-        nextPublish = now + .1f; // ten roster updates a second at most, so aim can reach peers at its send rate
+        // Up to ten roster updates a second, so aim reaches peers at its send rate; larger rooms keep five.
+        nextPublish = now + (members.Count > 8 ? .2f : .1f);
         dirty = false;
         RememberLocalPreference();
         ObserveSocial();

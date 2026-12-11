@@ -5,8 +5,9 @@ public static class LobbyShowcaseRules
     public const int PageSize = 9;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f, AimInterval = .1f;
-    // A held trigger repeats the fire action every ActionInterval; allow for the roster publish (.2 s) and jitter.
-    public const float HeldFireWindow = ActionInterval + .3f;
+    // A held trigger repeats the fire action about every ActionInterval (the host allows 20% slack);
+    // allow for the roster publish (.1-.2 s) and jitter.
+    public const float HeldFireWindow = ActionInterval + .35f;
     // Aim is sent up to ten times a second in AimSteps steps each way (one byte per axis).
     public const int AimSteps = 32;
     public static bool ValidAim(int value) => value >= -AimSteps && value <= AimSteps;

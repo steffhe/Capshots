@@ -658,7 +658,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         // Replay another player's held trigger at the held form's rate between the bounded fire actions.
         foreach (Slot slot in slots)
         {
-            if (slot == null || slot.local || slot.actor < 0 || slot.departingAt >= 0f || now >= slot.autoFireUntil || previewing || deploymentAt >= 0f ||
+            if (slot == null || slot.local || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f || now >= slot.autoFireUntil || previewing || deploymentAt >= 0f ||
                 slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
             Gun held = HeldForm(slot);
             if (held != null && now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
