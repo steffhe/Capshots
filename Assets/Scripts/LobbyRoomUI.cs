@@ -29,7 +29,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private RectTransform inlineChat;
     private InputField chatEntry;
     private Text chatFeedback;
-    private readonly Text[] chatLines = new Text[5];
+    private readonly Text[] chatLines = new Text[4];
     private bool chatExpanded;
     private CanvasGroup entrance, customizeHide;
     private bool customizeOpen;
@@ -105,7 +105,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private Texture2D qr;
     private bool portrait, compactLayout;
     private float columnWidth = 540f, touchHeight = 48f;
-    private int visibleChatLines = 5;
+    private int visibleChatLines = 4;
     private Button chatSend;
     private RectTransform chatField, chatLog;
     private CanvasGroup chatLogGroup;
@@ -807,7 +807,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             shareButton.gameObject.SetActive(true);
             chatDockWidth = 0f;
             inviteButton.GetComponentInChildren<Text>().text = "QR";
-            LayoutStage(w - 32, 314);
+            LayoutStage(w - 32, 270);
         }
         else
         {
@@ -867,7 +867,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             float right = w - left - 24;
             // Corner chat at the very top right: CHAT LOG, entry and SEND on one line, lines below.
             // Narrower screens keep room for the pager left of the chat line.
-            float dockWidth = chatDockWidth = compact ? 0f : Mathf.Clamp(right - 280f, 300f, 560f), dockHeight = Mathf.Min(260f, h * .34f);
+            float dockWidth = chatDockWidth = compact ? 0f : Mathf.Clamp(right - 280f, 300f, 560f), dockHeight = Mathf.Min(180f, h * .34f);
             LayoutSquadHeader(right, LobbyShowcaseRules.PageCount(Mathf.Max(1, room.StageState.members.Length)) > 1);
             if (!compact)
             {
@@ -920,17 +920,17 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(socialPreview.rectTransform, 18, YouY + touchHeight + 10, footerW - 36, 30);
         }
         LayoutPrimaryActions();
-        // Portrait roster rows: two across and three lines, so a full page of six fits.
+        // Portrait roster rows: two across and five lines, so a full page of nine fits.
         float rowW = (stageControlsWidth - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
-            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 42, rowW, 40);
-            Box(row.stripe.rectTransform, 0, 4, 4, 32);
-            Box(row.face.rectTransform, 6, 3, 34, 34);
-            Box(row.name.rectTransform, 45, 1, rowW - 112, 21);
-            Box(row.details.rectTransform, 45, 21, rowW - 112, 17);
-            Box(row.state.rectTransform, rowW - 64, 0, 60, 40);
+            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 34, rowW, 32);
+            Box(row.stripe.rectTransform, 0, 4, 4, 24);
+            Box(row.face.rectTransform, 6, 2, 28, 28);
+            Box(row.name.rectTransform, 39, 0, rowW - 102, 17);
+            Box(row.details.rectTransform, 39, 16, rowW - 102, 15);
+            Box(row.state.rectTransform, rowW - 60, 0, 56, 32);
         }
         if (!first) Refresh();
     }
@@ -1079,7 +1079,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageControlsY = controls + 43;
         Box(customizeButton.GetComponent<RectTransform>(), 16, stageControlsY, half, 38);
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, controls + 43, half, 38);
-        Box(rowsRoot, 16, controls + 86, width, 126);
+        Box(rowsRoot, 16, controls + 86, width, 168);
         if (stage != null) stage.SetAspect(width / height);
     }
 
@@ -1287,8 +1287,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         SetCrouchLabel(localVisible && stage != null ? stage.LocalCrouched : localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         bool touch = TouchControls.UsingTouch;
+        // A controller jumps on Y and crouches on X here (A and B are the menus' submit and back).
+        var pad = UnityEngine.InputSystem.Gamepad.current;
+        bool padHint = MenuNavigation.UsingGamepad && pad != null;
         stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM"
-                                                                       : Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
+                                                                       : (padHint ? pad.buttonNorth.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Jump)) + " JUMP  /  " +
+                                                                         (padHint ? pad.buttonWest.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Crouch)) + " CROUCH  /  " +
+                                                                         Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
         bool returnToDrone = !localVisible && room.LocalRegistered && count > 0;
         // Without the touch buttons the hint names the keys until the player has used one; on touch in
         // landscape the nameplate under the drone already marks it, so only the status copy shows.

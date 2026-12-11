@@ -776,7 +776,7 @@ public class CustomizeMenu : MenuPanel
 
     private void AddHatCard(RectTransform grid, int hat)
     {
-        Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat), "HAT");
+        Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat), "CAP");
         if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => Preview(hat), () => Preview(pinned));
     }
 

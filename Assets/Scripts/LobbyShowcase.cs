@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-// Local hangar studio. Six reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
+// Local hangar studio. Nine reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 // Split by topic: this file has the state, stage building and per-frame rendering (LateUpdate);
@@ -16,11 +16,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    // Two-row formations: the back row stands this far behind the front row, so neighbouring
-    // pads never overlap.
-    private const float BackRowDepth = 1.5f;
-    // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
-    private readonly float[] backOffsets = new float[3], formationCachedBack = new float[3];
+    // Each formation index's x in front-gap units (LobbyShowcaseRules.RowOffset / TeamBackOffset).
+    private readonly float[] rowOffsets = new float[LobbyShowcaseRules.PageSize], formationCachedOffsets = new float[LobbyShowcaseRules.PageSize];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);
@@ -28,13 +25,15 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Slot[] remappedSlots = new Slot[LobbyShowcaseRules.PageSize];
     private readonly Button[] remappedPlates = new Button[LobbyShowcaseRules.PageSize];
     private readonly Text[] remappedCallsigns = new Text[LobbyShowcaseRules.PageSize];
-    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize];
+    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize], formationTeams = new int[LobbyShowcaseRules.PageSize];
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
-    private bool rowsActive;
+    private bool rowsActive, rowLayout;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
-    private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
+    // Created on first use: Unity forbids MaterialPropertyBlock construction in a static initializer,
+    // which runs inside AddComponent<LobbyShowcase>.
+    private static MaterialPropertyBlock ink;
 
     private sealed class PreviewWeapon
     {
@@ -81,6 +80,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
+        // Another player's held trigger, replayed at their gun's rate (LobbyShowcaseRules.HeldFireWindow).
+        public float fireSeenAt = -100, autoFireUntil = -1;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
         public Quaternion bodyRotation, gunRotation;
         // Another player's aim arrives quantized and a few times a second; the gun follows a
@@ -161,9 +162,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly float[] projectedExpansion = new float[LobbyShowcaseRules.PageSize];
     private Rect formationCachedRegion;
     private bool formationCachedOrtho, formationCachedRows;
+    private float formationCachedTilt;
     private readonly float[] formationLeft = new float[LobbyShowcaseRules.PageSize], formationRight = new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
-    private const float RemoteAimSmoothing = .16f;
+    private const float RemoteAimSmoothing = .1f;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
     private Vector2 desiredCenter, frameCenter, appliedCenter;
@@ -203,6 +205,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private bool reducedLast;
     private int qualityLast = -1;
     private Quaternion cameraAngle = Quaternion.Euler(9f, 0f, 0f);
+    // Extra downward tilt for rows (LobbyShowcaseRules.RowTilt). The fit uses the target tilt at
+    // once; the camera orbits the framed centre to it (displayTilt, eased in LateUpdate).
+    private float rowTilt, displayTilt;
+    private Quaternion CameraAngle => rowTilt == 0f ? cameraAngle : cameraAngle * Quaternion.Euler(rowTilt, 0f, 0f);
     private Quaternion avatarAngle = Quaternion.Euler(0, 180, 0), weaponAngle = Quaternion.identity;
     private Vector3 weaponOffset = new Vector3(-.031f, .556f, 0), weaponScale = Vector3.one;
     private bool sharedScene, direct;
@@ -610,6 +616,17 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Frame();
             visualDirty = true;
         }
+        float tilt = previewing ? 0f : LobbyShowcaseRules.RowTilt(count, rowLayout);
+        if (rowTilt != tilt)
+        {
+            // Fit once for the final angle, so a join's camera lead is planned from it.
+            rowTilt = tilt;
+            fitCached = false;
+            Frame();
+            visualDirty = true;
+        }
+        bool tilting = displayTilt != rowTilt;
+        if (tilting) displayTilt = reduced ? rowTilt : Mathf.MoveTowards(displayTilt, rowTilt, 24f * Time.unscaledDeltaTime);
         if (qualityLast != GameSettings.Quality)
         {
             qualityLast = GameSettings.Quality;
@@ -640,7 +657,15 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 distantCraft.localRotation = Quaternion.Euler(0, 0, -86f);
             }
         }
-        bool moving = cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
+        // Replay another player's held trigger at the held form's rate between the bounded fire actions.
+        foreach (Slot slot in slots)
+        {
+            if (slot == null || slot.local || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f || now >= slot.autoFireUntil || previewing || deploymentAt >= 0f ||
+                slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+            Gun held = HeldForm(slot);
+            if (held != null && now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
+        }
+        bool moving = tilting || cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
         foreach (Slot slot in slots)
         {
             if (slot == null || !slot.pad.gameObject.activeSelf || (previewing && !slot.local)) continue;
@@ -960,6 +985,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private static void Paint(Renderer renderer, Color color, bool glow)
     {
         if (renderer == null) return;
+        ink ??= new MaterialPropertyBlock();
         ink.Clear();
         ink.SetColor("_BaseColor", color);
         ink.SetColor("_Color", color);

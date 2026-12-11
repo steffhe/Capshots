@@ -274,7 +274,7 @@ public partial class Manager
     public void RangeBodyHit()
     {
         if (freeRange || rangeStep > RangeStep.MovingTarget) return;
-        ShowRangeHint("BODY HIT   ·   AIM UP AT THE HAT", 2f);
+        ShowRangeHint("BODY HIT   ·   AIM UP AT THE CAP", 2f);
     }
 
     // A coaching line under the crosshair, up at least long enough to read

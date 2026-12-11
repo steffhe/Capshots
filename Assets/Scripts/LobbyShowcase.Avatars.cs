@@ -23,7 +23,7 @@ public sealed partial class LobbyShowcase
         {
             if (member.actor != actor || !member.registered) continue;
             bool bot = LobbyRoom.IsBot(member);
-            // Player card: face and hat pictures with their names, then small MUTE / REMOVE actions.
+            // Player card: face and cap pictures with their names, then small MUTE / REMOVE actions.
             // A fill bot's card has its looks only: it joins when the match starts.
             string state = (bot ? "FILL BOT  /  " : member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
                            (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
@@ -32,7 +32,7 @@ public sealed partial class LobbyShowcase
             UITheme.Columns(looks.gameObject, UITheme.Space3);
             UITheme.Size(looks, 150f);
             CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
-            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "HAT", Hats.Name(member.hat));
+            CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "CAP", Hats.Name(member.hat));
             if (member.actor != room.LocalActor && !bot)
             {
                 var actions = UITheme.NewRect("Actions", modal.Content);
@@ -119,20 +119,34 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        // Three to six drones stand in two rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
+        // Three to nine drones stand in two or three rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
         bool twoRows = LobbyShowcaseRules.TwoRows(count);
         rowsActive = twoRows && immersive;
+        rowLayout = twoRows;
         if (twoRows)
         {
-            int frontCount = LobbyShowcaseRules.FrontRowCount(count);
-            for (int k = 0; k < backOffsets.Length; k++)
-                backOffsets[k] = LobbyShowcaseRules.BackOffset(k, frontCount, count - frontCount);
+            for (int f = 0; f < rowOffsets.Length; f++)
+                rowOffsets[f] = f < count ? LobbyShowcaseRules.RowOffset(f, count) : 0f;
             if (teamSides)
+            {
+                int second = LobbyShowcaseRules.RowStart(1, count), third = LobbyShowcaseRules.RowStart(2, count);
                 for (int i = 0; i < count; i++)
                 {
-                    int column = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count) - frontCount;
-                    if (column >= 0 && column < backOffsets.Length) backOffsets[column] = LobbyShowcaseRules.TeamBackOffset(column, teamKeys[i] == 0);
+                    int f = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count);
+                    formationTeams[f] = teamKeys[i];
+                    if (LobbyShowcaseRules.FormationRow(f, count) == 1)
+                        rowOffsets[f] = LobbyShowcaseRules.TeamBackOffset(f - second, teamKeys[i] == 0);
                 }
+                // Three rows: a third-row drone of the next side, behind two of the first side's
+                // drones in a shared column, steps half a gap towards its own side. (Behind the
+                // next side's own second-row drone it keeps the column: that column's back is its.)
+                for (int f = third; f < count && LobbyShowcaseRules.RowCount(count) == 3; f++)
+                {
+                    int column = f - third;
+                    if (formationTeams[f] != formationTeams[column] && formationTeams[second + column] == formationTeams[column])
+                        rowOffsets[f] = column + .5f;
+                }
+            }
         }
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
@@ -172,9 +186,9 @@ public sealed partial class LobbyShowcase
                 formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
             slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
-            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, backOffsets)
+            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, rowOffsets)
                               : LobbyShowcaseRules.SlotX(formation, count, Spacing);
-            float depth = twoRows ? slot.row * BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
+            float depth = twoRows ? slot.row * LobbyShowcaseRules.BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
             slot.home = new Vector3(x, RootHeight, depth);
             if (!slot.homeReady)
             {
@@ -273,7 +287,7 @@ public sealed partial class LobbyShowcase
                 slot.targetScale = scale;
                 remeasure = true;
             }
-            slot.aim = new Vector2(member.aimX / 8f, member.aimY / 8f);
+            slot.aim = new Vector2(member.aimX, member.aimY) / LobbyShowcaseRules.AimSteps;
             if (newArrival)
             {
                 slot.shownAim = slot.aim;
@@ -336,6 +350,7 @@ public sealed partial class LobbyShowcase
 
     private void ApplyMemberPose(Slot slot, LobbyRoom.Member member)
     {
+        int fired = member.fireRevision - slot.fireRevision;
         int changes = LobbyShowcaseRules.PoseChanges(slot.jumpRevision, slot.fireRevision, slot.cheerRevision,
                                                      member.jumpRevision, member.fireRevision, member.cheerRevision);
         bool pending = slot.local && predictedActor == slot.actor && Time.unscaledTime < predictedCrouchUntil &&
@@ -353,7 +368,19 @@ public sealed partial class LobbyShowcase
         SeedPose(slot, member);
         if (slot.local || slot.pendingArrival || slot.departingAt >= 0f || slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) return;
         if ((changes & 1) != 0) PlayPose(slot, LobbyShowcaseRules.Jump);
-        if ((changes & 2) != 0) PlayPose(slot, LobbyShowcaseRules.Fire);
+        if ((changes & 2) != 0)
+        {
+            // Fire actions are bounded (ActionInterval), so a repeat soon after the last one, or
+            // several at once, means the trigger is held: keep firing at the gun's rate until the
+            // repeats stop. A single tap stays a single shot.
+            float now = Time.unscaledTime;
+            bool replaying = now < slot.autoFireUntil;
+            if (fired > 1 || now - slot.fireSeenAt <= LobbyShowcaseRules.HeldFireWindow) slot.autoFireUntil = now + LobbyShowcaseRules.HeldFireWindow;
+            slot.fireSeenAt = now;
+            // While the held replay runs it owns the rhythm; a repeat only keeps it going.
+            Gun held = HeldForm(slot);
+            if (!replaying || held == null || now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
+        }
         if ((changes & 4) != 0) PlayPose(slot, LobbyShowcaseRules.Cheer);
     }
 
@@ -381,7 +408,7 @@ public sealed partial class LobbyShowcase
             foreach (var member in state.members)
                 if (member.actor == slot.actor)
                 {
-                    Vector2 next = new Vector2(member.aimX / 8f, member.aimY / 8f);
+                    Vector2 next = new Vector2(member.aimX, member.aimY) / LobbyShowcaseRules.AimSteps;
                     if (slot.aim != next)
                     {
                         slot.aim = next;
@@ -674,7 +701,8 @@ public sealed partial class LobbyShowcase
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1;
         SeedPose(slot, member);
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = slot.fireSeenAt = -100;
+        slot.autoFireUntil = -1;
         slot.recoil = 0f;
         slot.avatar.localScale = Vector3.one;
         slot.avatar.localPosition = slot.home;
@@ -722,7 +750,8 @@ public sealed partial class LobbyShowcase
         slot.crouch = member.crouched ? 1 : 0;
         slot.appliedStance = -1f;
         SeedPose(slot, member); // don't replay old actions when changing pages
-        slot.jumpAt = slot.shotAt = slot.cheerAt = -100;
+        slot.jumpAt = slot.shotAt = slot.cheerAt = slot.fireSeenAt = -100;
+        slot.autoFireUntil = -1;
         slot.recoil = 0f;
         slot.avatar = new GameObject("Display drone " + member.actor).transform;
         slot.avatar.SetParent(rig, false);
@@ -906,7 +935,7 @@ public sealed partial class LobbyShowcase
         }
         slot.tracePending = false;
         if (slot.borrowed) ReturnBorrowedAvatar(slot);
-        // At most six constructed models, owned by their physical pad. Hide instead of
+        // At most nine constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
         if (slot.avatar != null)
         {

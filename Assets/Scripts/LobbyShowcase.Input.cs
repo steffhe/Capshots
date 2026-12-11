@@ -195,8 +195,13 @@ public sealed partial class LobbyShowcase
         }
         else
         {
-            if (GameInput.Pressed(GameInput.Jump)) RequestLocalPose(LobbyShowcaseRules.Jump);
-            if (GameInput.Pressed(GameInput.Crouch)) RequestLocalPose(LobbyShowcaseRules.Crouch);
+            // A controller's A and B are the menus' submit and back here, so the drone jumps on Y
+            // and crouches on X instead (LobbyPadJump / LobbyPadCrouch); keys keep the game binding.
+            Gamepad pad = Gamepad.current;
+            if ((GameInput.Pressed(GameInput.Jump) && !(pad != null && pad.buttonSouth.wasPressedThisFrame)) || LobbyPadJump(pad))
+                RequestLocalPose(LobbyShowcaseRules.Jump);
+            if ((GameInput.Pressed(GameInput.Crouch) && !(pad != null && pad.buttonEast.wasPressedThisFrame)) || LobbyPadCrouch(pad))
+                RequestLocalPose(LobbyShowcaseRules.Crouch);
             // The controller's cheer is the right stick press, which also aims: a press while the stick
             // is pushed over is a slip while aiming, not a cheer
             if (GameInput.Pressed(GameInput.Emote) && !RightStickAiming()) RequestLocalPose(LobbyShowcaseRules.Cheer);
@@ -216,6 +221,9 @@ public sealed partial class LobbyShowcase
             }
         }
     }
+
+    private static bool LobbyPadJump(Gamepad pad) => pad != null && pad.buttonNorth.wasPressedThisFrame;
+    private static bool LobbyPadCrouch(Gamepad pad) => pad != null && pad.buttonWest.wasPressedThisFrame;
 
     private static bool RightStickAiming()
     {
