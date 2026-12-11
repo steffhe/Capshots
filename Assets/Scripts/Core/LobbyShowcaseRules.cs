@@ -80,7 +80,7 @@ public static class LobbyShowcaseRules
     // the camera rises and tilts down (degrees, on top of the lobby angle) so the back row shows
     // clearly above the front and the drones fill more of the screen. Each extra row stands as far again
     // behind; three rows tilt the most.
-    public const float BackRowDepth = 2.6f;
+    public const float BackRowDepth = 3.6f;
     public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 7 ? 22f : count >= 5 ? 16f : 11f;
     // A back drone's position in front-gap units from the first front drone: a back row one
     // shorter sits in the front gaps, a back pair half a gap outside the front pair, a back three
