@@ -5,7 +5,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-// Local hangar studio. Six reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
+// Local hangar studio. Nine reusable pads, one camera/texture, no Player/Weapon NetworkBehaviours,
 // no physics, no per-player cameras. Real drone shell/face/hat and display gun assets are reused.
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 // Split by topic: this file has the state, stage building and per-frame rendering (LateUpdate);
@@ -16,8 +16,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
-    private readonly float[] backOffsets = new float[3], formationCachedBack = new float[3];
+    // Each formation index's x in front-gap units (LobbyShowcaseRules.RowOffset / TeamBackOffset).
+    private readonly float[] rowOffsets = new float[LobbyShowcaseRules.PageSize], formationCachedOffsets = new float[LobbyShowcaseRules.PageSize];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
     private const float JumpDuration = 2f * JumpSpeed / JumpGravity;
     private static readonly Vector3 Studio = new Vector3(0, 1200, 0);

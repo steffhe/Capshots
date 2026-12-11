@@ -807,7 +807,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             shareButton.gameObject.SetActive(true);
             chatDockWidth = 0f;
             inviteButton.GetComponentInChildren<Text>().text = "QR";
-            LayoutStage(w - 32, 314);
+            LayoutStage(w - 32, 270);
         }
         else
         {
@@ -920,17 +920,17 @@ public sealed class LobbyRoomUI : MonoBehaviour
             Box(socialPreview.rectTransform, 18, YouY + touchHeight + 10, footerW - 36, 30);
         }
         LayoutPrimaryActions();
-        // Portrait roster rows: two across and three lines, so a full page of six fits.
+        // Portrait roster rows: two across and five lines, so a full page of nine fits.
         float rowW = (stageControlsWidth - 8) * .5f;
         for (int i = 0; i < rows.Length; i++)
         {
             Row row = rows[i];
-            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 42, rowW, 40);
-            Box(row.stripe.rectTransform, 0, 4, 4, 32);
-            Box(row.face.rectTransform, 6, 3, 34, 34);
-            Box(row.name.rectTransform, 45, 1, rowW - 112, 21);
-            Box(row.details.rectTransform, 45, 21, rowW - 112, 17);
-            Box(row.state.rectTransform, rowW - 64, 0, 60, 40);
+            Box(row.root, (i % 2) * (rowW + 8), (i / 2) * 34, rowW, 32);
+            Box(row.stripe.rectTransform, 0, 4, 4, 24);
+            Box(row.face.rectTransform, 6, 2, 28, 28);
+            Box(row.name.rectTransform, 39, 0, rowW - 102, 17);
+            Box(row.details.rectTransform, 39, 16, rowW - 102, 15);
+            Box(row.state.rectTransform, rowW - 60, 0, 56, 32);
         }
         if (!first) Refresh();
     }
@@ -1079,7 +1079,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageControlsY = controls + 43;
         Box(customizeButton.GetComponent<RectTransform>(), 16, stageControlsY, half, 38);
         Box(teamButton.GetComponent<RectTransform>(), 24 + half, controls + 43, half, 38);
-        Box(rowsRoot, 16, controls + 86, width, 126);
+        Box(rowsRoot, 16, controls + 86, width, 168);
         if (stage != null) stage.SetAspect(width / height);
     }
 

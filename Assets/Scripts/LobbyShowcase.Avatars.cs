@@ -119,21 +119,24 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        // Three to six drones stand in two rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
+        // Three to nine drones stand in two or three rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
         bool twoRows = LobbyShowcaseRules.TwoRows(count);
         rowsActive = twoRows && immersive;
         rowLayout = twoRows;
         if (twoRows)
         {
-            int frontCount = LobbyShowcaseRules.FrontRowCount(count);
-            for (int k = 0; k < backOffsets.Length; k++)
-                backOffsets[k] = LobbyShowcaseRules.BackOffset(k, frontCount, count - frontCount);
+            for (int f = 0; f < rowOffsets.Length; f++)
+                rowOffsets[f] = f < count ? LobbyShowcaseRules.RowOffset(f, count) : 0f;
             if (teamSides)
+            {
+                int second = LobbyShowcaseRules.RowStart(1, count);
                 for (int i = 0; i < count; i++)
                 {
-                    int column = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count) - frontCount;
-                    if (column >= 0 && column < backOffsets.Length) backOffsets[column] = LobbyShowcaseRules.TeamBackOffset(column, teamKeys[i] == 0);
+                    int f = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count);
+                    if (LobbyShowcaseRules.FormationRow(f, count) == 1)
+                        rowOffsets[f] = LobbyShowcaseRules.TeamBackOffset(f - second, teamKeys[i] == 0);
                 }
+            }
         }
         // Release any previous physical slot first; otherwise moving the local player
         // to an earlier index could build a clone while the original is still leased.
@@ -173,7 +176,7 @@ public sealed partial class LobbyShowcase
                 formation = teamSides ? LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys) : LobbyShowcaseRules.FormationIndex(i, count, localSlot);
             slot.formation = formation;
             slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
-            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, backOffsets)
+            float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, rowOffsets)
                               : LobbyShowcaseRules.SlotX(formation, count, Spacing);
             float depth = twoRows ? slot.row * LobbyShowcaseRules.BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
             slot.home = new Vector3(x, RootHeight, depth);
@@ -907,7 +910,7 @@ public sealed partial class LobbyShowcase
         }
         slot.tracePending = false;
         if (slot.borrowed) ReturnBorrowedAvatar(slot);
-        // At most six constructed models, owned by their physical pad. Hide instead of
+        // At most nine constructed models, owned by their physical pad. Hide instead of
         // destroying when paging or leaving. Rebind and recolor the exact same shell and gun.
         if (slot.avatar != null)
         {

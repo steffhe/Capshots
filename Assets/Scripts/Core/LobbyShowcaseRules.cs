@@ -1,8 +1,8 @@
 // Pure presentation rules shared by the lobby protocol and the hangar. Actions are never input
-// to gameplay simulation. Six visible drones per page keep the rendering cost bounded in large rooms.
+// to gameplay simulation. Nine visible drones per page keep the rendering cost bounded in large rooms.
 public static class LobbyShowcaseRules
 {
-    public const int PageSize = 6;
+    public const int PageSize = 9;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
     public const float ActionInterval = .45f, AimInterval = .25f;
     public static bool ValidAim(int value) => value >= -8 && value <= 8;
@@ -27,19 +27,41 @@ public static class LobbyShowcaseRules
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
     }
-    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: the front row takes the
-    // extra drone when the count is odd, so rows of two fill before rows of three), so each one is framed larger. Formation indices are row-major: the front row first,
-    // each row left to right.
+    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: rows of two fill before rows
+    // of three) and seven to nine in three rows of up to three, so each one is framed larger.
+    // Drones fill column by column (front to back), so rank 0 is front left and a team ordered
+    // BLUE first keeps its own columns. Formation indices are row-major: the front row first,
+    // each row left to right (its index within the row is its column).
     public static bool TwoRows(int count) => count >= 3;
-    public static int FrontRowCount(int count) => TwoRows(count) ? (count + 1) / 2 : count;
-    public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;
-    // Place ranked drones column by column (front, then back), so rank 0 is front left and a team
-    // ordered BLUE first keeps its own column.
+    public static int RowCount(int count) => count >= 7 ? 3 : TwoRows(count) ? 2 : 1;
+    public static int RowLength(int row, int count)
+    {
+        int rows = RowCount(count);
+        if (row < 0 || row >= rows || count <= 0) return 0;
+        int length = 0;
+        for (int column = 0; column * rows < count; column++)
+            if (count - column * rows > row) length++;
+        return length;
+    }
+    public static int RowStart(int row, int count)
+    {
+        int start = 0;
+        for (int r = 0; r < row; r++) start += RowLength(r, count);
+        return start;
+    }
+    public static int FrontRowCount(int count) => RowLength(0, count);
+    public static int FormationRow(int formation, int count)
+    {
+        int rows = RowCount(count);
+        for (int row = 0; row < rows - 1; row++)
+            if (formation < RowStart(row + 1, count)) return row;
+        return rows - 1;
+    }
     public static int RowFormation(int rank, int count)
     {
         if (!TwoRows(count) || rank < 0 || rank >= count) return rank;
-        int column = rank / 2;
-        return rank % 2 == 0 ? column : FrontRowCount(count) + column;
+        int rows = RowCount(count);
+        return RowStart(rank % rows, count) + rank / rows;
     }
     // Local player first, then the others in roster order.
     public static int LocalFirstRank(int slot, int count, int localSlot)
@@ -51,9 +73,10 @@ public static class LobbyShowcaseRules
     public const float RowGap = 1.9f; // just over a pad's width (1.83), so front pads never touch
     // Two rows spread in depth rather than width: the back row stands well behind the front one and
     // the camera rises and tilts down (degrees, on top of the lobby angle) so the back row shows
-    // clearly above the front and the drones fill more of the screen. Five or six drones tilt the most.
+    // clearly above the front and the drones fill more of the screen. Each extra row stands as far again
+    // behind; three rows tilt the most.
     public const float BackRowDepth = 2.6f;
-    public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 5 ? 16f : 11f;
+    public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 7 ? 22f : count >= 5 ? 16f : 11f;
     // A back drone's position in front-gap units from the first front drone: a back row one
     // shorter sits in the front gaps, a back pair half a gap outside the front pair, a back three
     // half a gap right of each front drone. Back drone k stands behind front column k.
@@ -63,22 +86,27 @@ public static class LobbyShowcaseRules
     // left, everyone else half a gap right). A column shared by two sides has the left side in front
     // and the next side behind it, so that back drone stands in the gap towards its own side.
     public static float TeamBackOffset(int column, bool leftTeam) => column + (leftTeam ? -.5f : .5f);
-    // A pad's x in two rows (front gaps of 'gap'); back drones use 'backOffsets' (front-gap units)
-    // when given, otherwise BackOffset. Both rows share one frame, centred on the whole formation.
-    public static float RowSlotX(int formation, int count, float gap, float[] backOffsets = null)
+    // A drone's x in front-gap units: the front row and the third row stand on the columns, the
+    // second row in or beside the front gaps (BackOffset), so each row shows between the one ahead.
+    public static float RowOffset(int formation, int count)
+    {
+        int row = FormationRow(formation, count), column = formation - RowStart(row, count);
+        return row == 1 ? BackOffset(column, RowLength(0, count), RowLength(1, count)) : column;
+    }
+    // A pad's x in rows (front gaps of 'gap'), using 'offsets' (front-gap units per formation index)
+    // when given, otherwise RowOffset. All rows share one frame, centred on the whole formation.
+    public static float RowSlotX(int formation, int count, float gap, float[] offsets = null)
     {
         if (!TwoRows(count)) return SlotX(formation, count, gap);
-        int front = FrontRowCount(count), back = count - front;
-        float x = formation < front ? formation * gap : Back(formation - front) * gap;
-        float min = 0f, max = (front - 1) * gap;
-        for (int k = 0; k < back; k++)
+        float min = float.MaxValue, max = float.MinValue;
+        for (int f = 0; f < count; f++)
         {
-            min = System.Math.Min(min, Back(k) * gap);
-            max = System.Math.Max(max, Back(k) * gap);
+            min = System.Math.Min(min, Offset(f));
+            max = System.Math.Max(max, Offset(f));
         }
-        return x - (min + max) * .5f;
+        return (Offset(formation) - (min + max) * .5f) * gap;
 
-        float Back(int k) => backOffsets != null && k < backOffsets.Length ? backOffsets[k] : BackOffset(k, front, back);
+        float Offset(int f) => offsets != null && f < offsets.Length ? offsets[f] : RowOffset(f, count);
     }
     public static float FormationDepth(int formation, int count, bool local)
     {
