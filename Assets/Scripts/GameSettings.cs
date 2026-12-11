@@ -3,7 +3,8 @@ using UnityEngine;
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
 // crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
-// On phones it also sets the frame rate target (30, 60 or 120 FPS; 60 by default).
+// On phones it also sets the frame rate target (30, 60 or 120 FPS; 60 by default). CloudProfile carries
+// the portable ones (CloudSettingsRules.Keys) to the player's other devices.
 public static class GameSettings
 {
     #region Cached saved values
@@ -45,6 +46,27 @@ public static class GameSettings
     {
         PlayerPrefs.SetInt(key, value);
         savedInts[key] = value;
+    }
+
+    // Settings from another device were written to PlayerPrefs (CloudProfile): forget the cached
+    // values and let everything showing them update
+    public static void ReloadSaved()
+    {
+        savedFloats.Clear();
+        savedInts.Clear();
+        ApplyVolume();
+        StartingGunChanged?.Invoke();
+        ColoursChanged?.Invoke();
+        CrosshairChanged?.Invoke();
+        HudChanged?.Invoke();
+        ReducedMotionChanged?.Invoke();
+    }
+
+    // The profile's cap and face may have changed (merged from another device, or a new guest profile)
+    public static void ProfileChanged()
+    {
+        HatChanged?.Invoke();
+        FaceChanged?.Invoke();
     }
 
     #endregion

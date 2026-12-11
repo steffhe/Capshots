@@ -34,7 +34,7 @@ Related: [networking](../networking/fusion.md) · [player](../gameplay/player.md
 | UI | `UITheme`, `UITheme.Hud`, `UITheme.Menu`/`UITheme.Components` (shared menu factories), `MenuDialog`, `Launcher.Style`/`Launcher.Home`, `FeedbackUI`, `HudFeedback`, `SettingsMenu`, `CustomizeMenu`, `Pause`, `MenuPanel`, `MenuNavigation`, `LoadingScreen`, `ChatUI`, `Core/MenuRules` | Local |
 | Audio | `PlayerSounds`, `MenuAudio`, `MenuMusic`, `VictoryMusic`, `MatchMusic` (sounds and music synthesized in code) | Local |
 | Cameras | `DeathCam`, `MapCamera`, `MenuScenery` | Local |
-| Persistence | `Data` (profile JSON / PlayerPrefs on WebGL), `GameSettings` (PlayerPrefs), `Core/ProfileData` | Local |
+| Persistence | `Data` (profile JSON / PlayerPrefs on WebGL), `GameSettings` (PlayerPrefs), `Core/ProfileData`; `CloudProfile` syncs both to Unity Cloud Save (guest sign-in, username/password accounts), merged by `Core/CloudProfileRules` | Local + Unity Gaming Services; never in the network simulation |
 
 Only three classes are `NetworkBehaviour`s: `Player`, `Weapon` and `Manager`. Everything else is local presentation or plain C#.
 

@@ -259,6 +259,20 @@ public partial class Launcher
         shownScreen = -2;
     }
 
+    // CloudProfile merged in progress from another device, or started a fresh guest profile
+    internal void CloudProfileChanged()
+    {
+        if (usernameField != null) usernameField.SetTextWithoutNotify(myProfile.username);
+        RefreshProfileCard();
+    }
+
+    // CloudProfile's one-time nudge for a guest with a few levels to lose
+    internal void OfferAccount()
+    {
+        MenuDialog.Open("Keep your progress safe", "You're playing as a guest, so your level, caps and stats are saved on this device only. Create an account to keep them and play on your other devices.",
+            "CREATE ACCOUNT", UITheme.ButtonStyle.Primary, () => { if (settingsMenu != null) settingsMenu.OpenAccount(); }, "LATER");
+    }
+
     // Menu screens: -1 none (welcome, loading), 0 home, 1 Customize, 2 Settings, 3 the room list or
     // create tab (under PLAY), 4 the co-op tab
     private const int CoopScreen = 4;

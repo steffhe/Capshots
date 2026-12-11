@@ -1,4 +1,5 @@
-// A player's saved profile: name, level, XP, mouse sensitivity, challenges, lifetime stats and Outbreak records. Saved by Data.SaveProfile.
+// A player's saved profile: name, level, XP, mouse sensitivity, challenges, lifetime stats and Outbreak records. Saved by
+// Data.SaveProfile, and synced between devices by CloudProfile (merged by ProfileMerge).
 [System.Serializable]
 public class ProfileData
 {
@@ -13,6 +14,8 @@ public class ProfileData
     public int hat;
     // The face picked for the drone's screen (see Faces). Shown only while unlocked, otherwise the classic.
     public int face;
+    // When the name, cap, face or sensitivity last changed (UTC ticks), so the newest change wins between devices
+    public long picksUtc;
     public bool completedRangeDrill;
     // The range drill's grab steps (shove, then snatch a cap from behind), added after the rest: a
     // player who finished the drill before them gets just these steps next time in the range
