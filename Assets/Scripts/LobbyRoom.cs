@@ -278,8 +278,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (suspended || runner == null || !runner.IsRunning || !IsScene || deploying) return;
         float now = Time.realtimeSinceStartup;
         if (IsHost) ProcessRemovals(now);
-        // The host has no ready toggle: its Ready key deploys, which readies it.
-        if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && GameInput.Pressed(GameInput.Ready))
+        // The host has no ready toggle: its Ready key deploys, which readies it. On a controller the
+        // D-pad navigates the lobby menus, so Ready is the View (select) button here instead of D-pad up.
+        var pad = UnityEngine.InputSystem.Gamepad.current;
+        bool readyPressed = (GameInput.Pressed(GameInput.Ready) && !(pad != null && pad.dpad.up.wasPressedThisFrame)) ||
+                            (pad != null && pad.selectButton.wasPressedThisFrame);
+        if (!MenuDialog.IsOpen && !OptionPicker.Showing && !LobbyRoomUI.Typing && readyPressed)
         {
             if (!IsHost) ToggleReady();
             else if (countdownUntil < 0f) RequestStart();
@@ -549,7 +553,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         nextLocalAim=now+(changed?LobbyShowcaseRules.AimInterval:.5f);
         sentAimX=qx; sentAimY=qy;
         if (IsHost) ApplyAim(runner.LocalPlayer, qx, qy);
-        else SendToHost(Aim, new[] { (byte)(qx + 8), (byte)(qy + 8) });
+        else SendToHost(Aim, new[] { (byte)(qx + LobbyShowcaseRules.AimSteps), (byte)(qy + LobbyShowcaseRules.AimSteps) });
     }
 
     private void ApplyAim(PlayerRef player, int x, int y)
@@ -816,7 +820,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         };
         lastCountdown = roster.countdown;
         float now = Time.realtimeSinceStartup;
-        nextPublish = now + .2f;
+        nextPublish = now + .1f; // ten roster updates a second at most, so aim can reach peers at its send rate
         dirty = false;
         RememberLocalPreference();
         ObserveSocial();
@@ -861,10 +865,10 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 // a ready/registration packet cannot discard that important request.
                 if (kind == Aim)
                 {
-                    if (data.Length != 2 || data[0] > 16 || data[1] > 16 ||
+                    if (data.Length != 2 || data[0] > 2 * LobbyShowcaseRules.AimSteps || data[1] > 2 * LobbyShowcaseRules.AimSteps ||
                         (lastAimSequence.TryGetValue(player, out int lastAim) && serial <= lastAim)) return;
                     lastAimSequence[player] = serial;
-                    ApplyAim(player, data[0] - 8, data[1] - 8);
+                    ApplyAim(player, data[0] - LobbyShowcaseRules.AimSteps, data[1] - LobbyShowcaseRules.AimSteps);
                     return;
                 }
                 if ((kind != Register && kind != Ready && kind != Pose && kind != Team && kind != Chat)) return;

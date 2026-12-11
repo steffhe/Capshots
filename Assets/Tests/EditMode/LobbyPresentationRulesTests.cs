@@ -292,10 +292,10 @@ public class LobbyPresentationRulesTests
         Assert.GreaterOrEqual(size*2f*regionHeight,height-.001f);
     }
 
-    [TestCase(-2f,-8)]
+    [TestCase(-2f,-32)]
     [TestCase(0f,0)]
-    [TestCase(.5f,4)]
-    [TestCase(2f,8)]
+    [TestCase(.5f,16)]
+    [TestCase(2f,32)]
     public void AimQuantizationIsBounded(float value,int expected)
         => Assert.AreEqual(expected,LobbyShowcaseRules.QuantizeAim(value));
 
@@ -304,8 +304,8 @@ public class LobbyPresentationRulesTests
     {
         Assert.AreEqual(1f,LobbyShowcaseRules.FormationScale(true,1));
         Assert.Greater(LobbyShowcaseRules.FormationScale(true,4),LobbyShowcaseRules.FormationScale(false,4));
-        Assert.IsFalse(LobbyShowcaseRules.ValidAim(9));
-        Assert.IsFalse(LobbyShowcaseRules.ValidAim(-9));
+        Assert.IsFalse(LobbyShowcaseRules.ValidAim(33));
+        Assert.IsFalse(LobbyShowcaseRules.ValidAim(-33));
     }
 
     [Test]

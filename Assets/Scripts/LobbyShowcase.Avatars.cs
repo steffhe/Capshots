@@ -287,7 +287,7 @@ public sealed partial class LobbyShowcase
                 slot.targetScale = scale;
                 remeasure = true;
             }
-            slot.aim = new Vector2(member.aimX / 8f, member.aimY / 8f);
+            slot.aim = new Vector2(member.aimX, member.aimY) / LobbyShowcaseRules.AimSteps;
             if (newArrival)
             {
                 slot.shownAim = slot.aim;
@@ -405,7 +405,7 @@ public sealed partial class LobbyShowcase
             foreach (var member in state.members)
                 if (member.actor == slot.actor)
                 {
-                    Vector2 next = new Vector2(member.aimX / 8f, member.aimY / 8f);
+                    Vector2 next = new Vector2(member.aimX, member.aimY) / LobbyShowcaseRules.AimSteps;
                     if (slot.aim != next)
                     {
                         slot.aim = next;

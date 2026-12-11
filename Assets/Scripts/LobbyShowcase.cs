@@ -163,7 +163,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private float formationCachedTilt;
     private readonly float[] formationLeft = new float[LobbyShowcaseRules.PageSize], formationRight = new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
-    private const float RemoteAimSmoothing = .16f;
+    private const float RemoteAimSmoothing = .1f;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
     private bool immersive;
     private Vector2 desiredCenter, frameCenter, appliedCenter;

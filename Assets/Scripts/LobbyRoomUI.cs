@@ -1287,8 +1287,13 @@ public sealed class LobbyRoomUI : MonoBehaviour
         SetCrouchLabel(localVisible && stage != null ? stage.LocalCrouched : localCrouched);
         stageHint.alignment = portrait ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
         bool touch = TouchControls.UsingTouch;
+        // A controller jumps on Y and crouches on X here (A and B are the menus' submit and back).
+        var pad = UnityEngine.InputSystem.Gamepad.current;
+        bool padHint = MenuNavigation.UsingGamepad && pad != null;
         stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM"
-                                                                       : Manager.KeyFor(GameInput.Jump) + " JUMP  /  " + Manager.KeyFor(GameInput.Crouch) + " CROUCH  /  " + Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
+                                                                       : (padHint ? pad.buttonNorth.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Jump)) + " JUMP  /  " +
+                                                                         (padHint ? pad.buttonWest.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Crouch)) + " CROUCH  /  " +
+                                                                         Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
         bool returnToDrone = !localVisible && room.LocalRegistered && count > 0;
         // Without the touch buttons the hint names the keys until the player has used one; on touch in
         // landscape the nameplate under the drone already marks it, so only the status copy shows.
