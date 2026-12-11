@@ -122,6 +122,7 @@ public sealed partial class LobbyShowcase
         // Three to six drones stand in two rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
         bool twoRows = LobbyShowcaseRules.TwoRows(count);
         rowsActive = twoRows && immersive;
+        rowLayout = twoRows;
         if (twoRows)
         {
             int frontCount = LobbyShowcaseRules.FrontRowCount(count);

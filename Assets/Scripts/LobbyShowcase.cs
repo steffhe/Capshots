@@ -16,8 +16,6 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const int Layer = Layers.IconRender;
     private const float Spacing = 1.78f;
     private const float RootHeight = 1.08f;
-    // Two-row formations: the back row stands this far behind the front row, so neighbouring
-    // pads never overlap.
     // Back-row x per back drone, in front-gap units (LobbyShowcaseRules.BackOffset / TeamBackOffset).
     private readonly float[] backOffsets = new float[3], formationCachedBack = new float[3];
     private const float JumpSpeed = LobbyShowcaseRules.JumpSpeed, JumpGravity = LobbyShowcaseRules.JumpGravity;
@@ -31,7 +29,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
-    private bool rowsActive;
+    private bool rowsActive, rowLayout;
     private readonly bool[] remapUsed = new bool[LobbyShowcaseRules.PageSize];
     private static readonly MaterialPropertyBlock ink = new MaterialPropertyBlock();
 
@@ -160,6 +158,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly float[] projectedExpansion = new float[LobbyShowcaseRules.PageSize];
     private Rect formationCachedRegion;
     private bool formationCachedOrtho, formationCachedRows;
+    private float formationCachedTilt;
     private readonly float[] formationLeft = new float[LobbyShowcaseRules.PageSize], formationRight = new float[LobbyShowcaseRules.PageSize];
     private bool handedOff;
     private const float RemoteAimSmoothing = .16f;
@@ -612,10 +611,15 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Frame();
             visualDirty = true;
         }
-        float tilt = previewing ? 0f : LobbyShowcaseRules.RowTilt(count, rowsActive);
+        float tilt = previewing ? 0f : LobbyShowcaseRules.RowTilt(count, rowLayout);
         if (rowTilt != tilt)
         {
-            rowTilt = reduced ? tilt : Mathf.MoveTowards(rowTilt, tilt, 24f * Time.unscaledDeltaTime);
+            // A join/leave already moves the camera on its own eased lead: settle the tilt at once
+            // so that lead is planned from the final angle rather than rebased every frame.
+            bool arriving = cameraLeading;
+            foreach (Slot slot in slots)
+                arriving |= slot != null && slot.pendingArrival;
+            rowTilt = reduced || arriving ? tilt : Mathf.MoveTowards(rowTilt, tilt, 24f * Time.unscaledDeltaTime);
             fitCached = false;
             Frame();
             visualDirty = true;

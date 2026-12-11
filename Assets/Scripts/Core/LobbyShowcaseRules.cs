@@ -48,10 +48,10 @@ public static class LobbyShowcaseRules
         return slot == localSlot ? 0 : slot < localSlot ? slot + 1 : slot;
     }
     // Front-row spacing in two rows: back drones show in its gaps.
-    public const float RowGap = 1.6f;
+    public const float RowGap = 1.9f; // just over a pad's width (1.83), so front pads never touch
     // Two rows spread in depth rather than width: the back row stands well behind the front one and
     // the camera rises and tilts down (degrees, on top of the lobby angle) so the back row shows
-    // clearly above the front and the drones fill more of the screen. Six drones tilt the most.
+    // clearly above the front and the drones fill more of the screen. Five or six drones tilt the most.
     public const float BackRowDepth = 2.6f;
     public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 5 ? 16f : 11f;
     // A back drone's position in front-gap units from the first front drone: a back row one

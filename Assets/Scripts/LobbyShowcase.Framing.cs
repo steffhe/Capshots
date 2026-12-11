@@ -222,7 +222,7 @@ public sealed partial class LobbyShowcase
             return;
         }
         Rect region = DisplayRegion;
-        bool changed = formationCachedCount != count || formationCachedRows != rowsActive || formationCachedAspect != view.aspect || formationCachedFov != view.fieldOfView || !formationCachedRegion.Equals(region) || formationCachedOrtho != view.orthographic;
+        bool changed = formationCachedCount != count || formationCachedRows != rowsActive || formationCachedTilt != rowTilt || formationCachedAspect != view.aspect || formationCachedFov != view.fieldOfView || !formationCachedRegion.Equals(region) || formationCachedOrtho != view.orthographic;
         for (int k = 0; k < backOffsets.Length; k++)
         {
             if (formationCachedBack[k] != backOffsets[k]) changed = true;
@@ -271,6 +271,7 @@ public sealed partial class LobbyShowcase
             formationCachedRegion = region;
             formationCachedOrtho = view.orthographic;
             formationCachedRows = rowsActive;
+            formationCachedTilt = rowTilt;
             PackFormation();
             RefineProjectedFormation(region);
         }
