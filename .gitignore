@@ -75,3 +75,6 @@ __pycache__/
 # Reproducible procedural build assets
 /Assets/Resources/GeneratedProcedural/
 /Assets/Resources/GeneratedProcedural.meta
+# Google Desktop OAuth client secret, written by CI for Windows builds (GoogleSignIn.cs)
+/Assets/Resources/GoogleDesktopClient.txt
+/Assets/Resources/GoogleDesktopClient.txt.meta

@@ -15,8 +15,8 @@ using UnityEngine.UI;
 //    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
 //    pressing its row and then the new key or button.
-//  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, Sign in with Google (browser
-//    and Android), creating a username and password account, signing in to one or signing out.
+//  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, Sign in with Google (where
+//    GoogleSignIn supports it), creating a username and password account, signing in to one or signing out.
 // Each category but ACCOUNT resets to its defaults (after a confirmation dialog). Everything saves as it changes
 // (GameSettings / GameInput). The panel is built in code from UITheme's shared rows, sliders,
 // switches and selectors, and fits the screen's width. In a match it also adds the pause menu's
@@ -809,9 +809,17 @@ public class SettingsMenu : MenuPanel
 
     private void GoogleAction()
     {
+        // Pressed again while the browser is still open (Windows): give up on that sign-in
+        if (GoogleSignIn.Waiting)
+        {
+            GoogleSignIn.Cancel();
+            return;
+        }
         if (CloudProfile.Busy) return;
         accountMessage.color = UITheme.MutedText;
-        accountMessage.text = "Finish signing in with Google...";
+        accountMessage.text = GoogleSignIn.InBrowser
+            ? "Finish signing in in your browser. Press SIGN IN WITH GOOGLE again to cancel."
+            : "Finish signing in with Google...";
         CloudProfile.SignInWithGoogle(problem =>
         {
             if (accountMessage == null) return;

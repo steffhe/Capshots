@@ -3,12 +3,24 @@ using UnityEngine;
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 #endif
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+#endif
 
 // Gets a Google ID token for CloudProfile's Sign in with Google. Local only, outside the network simulation.
 // Browser build: Google Identity Services, shown over the game by Assets/Plugins/WebGL/Browser.jslib.
-// Android: Credential Manager, in Assets/Plugins/Android/GoogleSignIn.androidlib. Other platforms
-// (Windows, the Editor) have no Google sign-in and use username and password. The result is polled
-// (CloudProfile.Update calls Poll) so neither side needs a callback into managed code.
+// Android: Credential Manager, in Assets/Plugins/Android/GoogleSignIn.androidlib (off until AndroidEnabled).
+// Windows: the system browser signs in to Google, which redirects back to a one-off listener on
+// 127.0.0.1 (OAuth for desktop apps, with PKCE); the code is then swapped for the ID token. That uses a
+// separate Desktop OAuth client, whose secret CI writes to Resources/GoogleDesktopClient.txt (kept
+// out of the repository); without it Windows shows username and password only.
+// Results are polled (CloudProfile.Update calls Poll), so no platform needs a callback into managed code.
 public static class GoogleSignIn
 {
     // The Google Cloud project's OAuth client ID of type "Web application" (public, not a secret). The same
@@ -18,10 +30,20 @@ public static class GoogleSignIn
     // Set once the Google Cloud project has an Android OAuth client (package name + signing SHA-1)
     public const bool AndroidEnabled = false;
 
+    // The OAuth client of type "Desktop app" for Windows; also added to the Unity dashboard's Google provider
+    public const string DesktopClientId = "";
+
     public static bool Supported => !string.IsNullOrEmpty(WebClientId) &&
-        (Application.platform == RuntimePlatform.WebGLPlayer || (AndroidEnabled && Application.platform == RuntimePlatform.Android));
+        (Application.platform == RuntimePlatform.WebGLPlayer
+         || (AndroidEnabled && Application.platform == RuntimePlatform.Android)
+         || (IsWindows && !string.IsNullOrEmpty(DesktopClientId) && !string.IsNullOrEmpty(DesktopSecret)));
+
+    // Windows signs in in the browser, out of the game's sight: the player may need to cancel from the game
+    public static bool InBrowser => IsWindows;
 
     public static bool Waiting => pending != null;
+
+    private static bool IsWindows => Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
 
     // The token, or null and what went wrong (null when the player cancelled)
     private static Action<string, string> pending;
@@ -51,6 +73,8 @@ public static class GoogleSignIn
             using (AndroidJavaClass player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
                 Bridge.CallStatic("signIn", activity, WebClientId);
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            StartDesktop();
 #endif
         }
         catch (Exception e)
@@ -59,6 +83,14 @@ public static class GoogleSignIn
             pending = null;
             done(null, "Couldn't open Google sign-in.");
         }
+    }
+
+    // Gives up on a sign-in left open in the browser (Windows)
+    public static void Cancel()
+    {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        desktopCancel?.Cancel();
+#endif
     }
 
     // "token:<id token>", "cancel:" or "error:<message>" once the sign-in finishes
@@ -70,6 +102,8 @@ public static class GoogleSignIn
         result = CapshotsGoogleSignInResult();
 #elif UNITY_ANDROID && !UNITY_EDITOR
         result = Bridge.CallStatic<string>("poll");
+#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        result = Interlocked.Exchange(ref desktopResult, null) ?? "";
 #endif
         if (string.IsNullOrEmpty(result)) return;
         Action<string, string> done = pending;
@@ -82,4 +116,164 @@ public static class GoogleSignIn
             done(null, "Google sign-in didn't work. Try again.");
         }
     }
+
+    private static string desktopSecret;
+    private static string DesktopSecret
+    {
+        get
+        {
+            if (desktopSecret == null)
+            {
+                TextAsset file = Resources.Load<TextAsset>("GoogleDesktopClient");
+                desktopSecret = file != null ? file.text.Trim() : "";
+            }
+            return desktopSecret;
+        }
+    }
+
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+    private static string desktopResult;
+    private static CancellationTokenSource desktopCancel;
+    // How long the browser sign-in may take before the game stops listening
+    private const int DesktopTimeoutSeconds = 300;
+
+    [Serializable]
+    private class TokenResponse { public string id_token; public string error; public string error_description; }
+
+    private static void StartDesktop()
+    {
+        desktopResult = null;
+        string verifier = RandomUrlSafe(48);
+        string state = RandomUrlSafe(16);
+        string challenge;
+        using (SHA256 sha = SHA256.Create()) challenge = UrlSafe(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
+
+        TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        string redirect = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
+        desktopCancel?.Dispose();
+        desktopCancel = new CancellationTokenSource(TimeSpan.FromSeconds(DesktopTimeoutSeconds));
+        CancellationToken cancel = desktopCancel.Token;
+        string secret = DesktopSecret;
+
+        Application.OpenURL("https://accounts.google.com/o/oauth2/v2/auth"
+            + "?client_id=" + Uri.EscapeDataString(DesktopClientId)
+            + "&redirect_uri=" + Uri.EscapeDataString(redirect)
+            + "&response_type=code&scope=" + Uri.EscapeDataString("openid email profile")
+            + "&code_challenge=" + challenge + "&code_challenge_method=S256"
+            + "&state=" + state + "&prompt=select_account");
+
+        Task.Run(async () =>
+        {
+            string result;
+            try
+            {
+                string code = await WaitForCode(listener, state, cancel);
+                result = code == null ? "cancel:" : await ExchangeCode(code, verifier, redirect, secret);
+            }
+            catch (Exception e)
+            {
+                result = cancel.IsCancellationRequested ? "cancel:" : "error:" + e.Message;
+            }
+            finally
+            {
+                listener.Stop();
+            }
+            Interlocked.Exchange(ref desktopResult, result);
+        });
+    }
+
+    // The browser's redirect: reads ?code=...&state=... and shows a page saying to go back to the game.
+    // Null when the player declined in the browser.
+    private static async Task<string> WaitForCode(TcpListener listener, string state, CancellationToken cancel)
+    {
+        using (cancel.Register(listener.Stop))
+        {
+            while (true)
+            {
+                using (TcpClient client = await listener.AcceptTcpClientAsync())
+                using (NetworkStream stream = client.GetStream())
+                {
+                    byte[] buffer = new byte[8192];
+                    int read = await stream.ReadAsync(buffer, 0, buffer.Length, cancel);
+                    string request = Encoding.ASCII.GetString(buffer, 0, read);
+                    string target = request.Split(' ').Length > 1 ? request.Split(' ')[1] : "";
+                    int query = target.IndexOf('?');
+                    // Browsers also ask for /favicon.ico and the like: answer them and keep waiting
+                    if (query < 0)
+                    {
+                        await Respond(stream, "404 Not Found", "");
+                        continue;
+                    }
+                    string code = null, error = null, returnedState = null;
+                    foreach (string pair in target.Substring(query + 1).Split('&'))
+                    {
+                        int eq = pair.IndexOf('=');
+                        if (eq < 0) continue;
+                        string key = pair.Substring(0, eq), value = Uri.UnescapeDataString(pair.Substring(eq + 1).Replace('+', ' '));
+                        if (key == "code") code = value;
+                        else if (key == "error") error = value;
+                        else if (key == "state") returnedState = value;
+                    }
+                    bool ok = code != null && returnedState == state;
+                    await Respond(stream, "200 OK", ok
+                        ? "Signed in. You can close this tab and go back to Capshots."
+                        : "Sign-in didn't finish. You can close this tab and try again in Capshots.");
+                    if (ok) return code;
+                    if (error != null) return null;
+                    throw new Exception("unexpected redirect");
+                }
+            }
+        }
+    }
+
+    private static async Task Respond(NetworkStream stream, string status, string message)
+    {
+        string body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Capshots</title></head>"
+            + "<body style=\"font-family:system-ui,sans-serif;background:#0f1b2e;color:#e8f1ff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0\">"
+            + "<p style=\"font-size:20px\">" + message + "</p></body></html>";
+        byte[] bytes = Encoding.UTF8.GetBytes(body);
+        byte[] head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(head, 0, head.Length);
+        await stream.WriteAsync(bytes, 0, bytes.Length);
+    }
+
+    // HttpWebRequest rather than HttpClient: the Windows build's .NET Framework profile doesn't reference System.Net.Http
+    private static async Task<string> ExchangeCode(string code, string verifier, string redirect, string secret)
+    {
+        string form = "code=" + Uri.EscapeDataString(code)
+            + "&client_id=" + Uri.EscapeDataString(DesktopClientId)
+            + "&client_secret=" + Uri.EscapeDataString(secret)
+            + "&redirect_uri=" + Uri.EscapeDataString(redirect)
+            + "&grant_type=authorization_code"
+            + "&code_verifier=" + Uri.EscapeDataString(verifier);
+        byte[] body = Encoding.ASCII.GetBytes(form);
+        HttpWebRequest request = WebRequest.CreateHttp("https://oauth2.googleapis.com/token");
+        request.Method = "POST";
+        request.ContentType = "application/x-www-form-urlencoded";
+        using (Stream upload = await request.GetRequestStreamAsync()) await upload.WriteAsync(body, 0, body.Length);
+        string text;
+        try
+        {
+            using (WebResponse response = await request.GetResponseAsync())
+            using (StreamReader reader = new StreamReader(response.GetResponseStream())) text = await reader.ReadToEndAsync();
+        }
+        catch (WebException e) when (e.Response != null)
+        {
+            using (StreamReader reader = new StreamReader(e.Response.GetResponseStream())) text = await reader.ReadToEndAsync();
+        }
+        TokenResponse token = JsonUtility.FromJson<TokenResponse>(text);
+        if (token != null && !string.IsNullOrEmpty(token.id_token)) return "token:" + token.id_token;
+        return "error:" + (token?.error_description ?? token?.error ?? "no token");
+    }
+
+    private static string RandomUrlSafe(int bytes)
+    {
+        byte[] data = new byte[bytes];
+        using (RandomNumberGenerator random = RandomNumberGenerator.Create()) random.GetBytes(data);
+        return UrlSafe(data);
+    }
+
+    private static string UrlSafe(byte[] data) => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+#endif
 }

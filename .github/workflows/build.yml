@@ -3,6 +3,7 @@ name: Build
 # Capshots CI/CD. Keep this at .github/workflows/build.yml.
 # Required branch protection check: CI Gate (migrate from individual matrix jobs).
 # Unity secrets: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD.
+# Optional secret GOOGLE_DESKTOP_CLIENT_SECRET: Sign in with Google in Windows builds (GoogleSignIn.cs).
 # Optional repository variables (string true to enable):
 #   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
 #   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
@@ -317,6 +318,15 @@ jobs:
       # Deliberately no Library cache for player builds (previous measurements).
       - name: Start build timer
         run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
+      # The Google Desktop OAuth client's secret stays out of the public repository (GoogleSignIn.cs)
+      - name: Add Google desktop sign-in secret
+        if: matrix.targetPlatform == 'StandaloneWindows64'
+        env:
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
+            printf '%s' "$GOOGLE_DESKTOP_CLIENT_SECRET" > Assets/Resources/GoogleDesktopClient.txt
+          fi
       - name: Build with Unity
         id: unity
         uses: game-ci/unity-builder@v5
