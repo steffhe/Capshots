@@ -124,6 +124,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private const float BodyMarginSide = .30f, SquadMarginSide = .18f, BodyMarginTop = .18f;
     // Camera distance for rows (3-9 drones) as a fraction of the fitted distance; lower is closer.
     private const float SquadZoom = .82f;
+    // How far rows sit from centred (0) towards the bottom of the safe band (1).
+    private const float SquadDrop = .65f;
     private bool BodyFraming => immersive && (!previewing || dockedPreview);
     // Docked Customize holds one framing while cosmetics change, so trying hats and guns doesn't hop.
     private bool previewFrameLocked;

@@ -653,6 +653,9 @@ public sealed partial class LobbyShowcase
         distance *= squadZoom;
         desiredSize = distance * fitTangent;
         desiredCenter = new Vector2(fitX.Center(distance), fitY.Center(distance));
+        // Rows sit low in the safe band (SquadDrop of the way from centred to its bottom edge), as if
+        // standing nearer the camera, rather than leaving the floor in front of them empty.
+        if (squadZoom < 1f) desiredCenter.y = Mathf.Lerp(desiredCenter.y, fitY.ClampCenter(float.PositiveInfinity, distance), SquadDrop);
         if (dockedPreview && inspectionPart == 0)
         {
             // Hold the framing while it still fits; a taller hat (or a larger fit) widens it once.
