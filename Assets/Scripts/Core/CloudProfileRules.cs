@@ -33,8 +33,11 @@ public static class ProfileMerge
             into.level = from.level;
             into.xp = from.xp;
         }
-        // Only the flags at the top level: its numbers are the picks and level above
+        // Only the flags at the top level: its numbers are the picks and level above. The first-session
+        // flow is the exception: a new device's guest is in it, an older account isn't and mustn't be put back.
+        bool newPlayerFlow = into.newPlayerFlow && from.newPlayerFlow;
         MergeFields(into, from, false);
+        into.newPlayerFlow = newPlayerFlow;
         if (from.stats != null) MergeFields(into.stats ??= new LifetimeStats(), from.stats, true);
         if (from.mastery != null) MergeFields(into.Mastery, from.mastery, true);
         if (from.outbreak != null) MergeOutbreak(into.outbreak ??= new OutbreakRecords(), from.outbreak);

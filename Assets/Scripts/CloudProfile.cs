@@ -169,14 +169,14 @@ public class CloudProfile : MonoBehaviour
             bool settingsChanged = false;
             long localUtc = SettingsUtc;
             CloudSettings cloudCopy = string.IsNullOrEmpty(cloudSettings) ? null : JsonUtility.FromJson<CloudSettings>(cloudSettings);
-            if (cloudCopy != null && cloudCopy.values != null && cloudCopy.values.Count > 0 && (preferCloud || cloudCopy.utc > localUtc))
+            if (cloudCopy != null && cloudCopy.values != null && cloudCopy.values.Count > 0 && (preferCloud || cloudCopy.utc > localUtc) && !GameInput.IsRebinding)
             {
                 ApplySettings(cloudCopy);
                 localUtc = cloudCopy.utc;
                 settingsChanged = true;
             }
 
-            // Changes made while this sync waited go up with the next one
+            // Settings arriving mid-rebind wait for the next sync. Changes made while this sync waited go up with the next one.
             dirty = false;
             string profileJson = JsonUtility.ToJson(local);
             string settingsJson = JsonUtility.ToJson(CaptureSettings(localUtc));
@@ -314,6 +314,7 @@ public class CloudProfile : MonoBehaviour
     public static async void SignIn(string name, string password, Action<string> done)
     {
         string problem = Ready();
+        if (problem == null && Launcher.Instance == null) problem = "Sign in from the main menu.";
         if (problem == null && (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(password))) problem = "Enter your username and password.";
         if (problem != null) { done(problem); return; }
         instance.busy = true;

@@ -101,6 +101,16 @@ public class CloudProfileRulesTests
     }
 
     [Test]
+    public void ANewDevicesFirstSessionFlowIsNotCopiedIntoAnAccount()
+    {
+        ProfileData guest = new ProfileData { newPlayerFlow = true };
+        ProfileData account = new ProfileData();
+        account.stats.matches = 40;
+        ProfileMerge.Merge(guest, account, true);
+        Assert.IsFalse(guest.newPlayerFlow);
+    }
+
+    [Test]
     public void AccountRulesMatchUnityAuthentication()
     {
         Assert.IsNull(AccountRules.Check("drone_pilot", "Capshot1!"));
