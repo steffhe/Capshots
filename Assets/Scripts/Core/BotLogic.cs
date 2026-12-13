@@ -174,9 +174,9 @@ public static class BotLogic
     // Callsigns that read like people's, still marked BOT so nobody is misled
     private static readonly string[] Names =
     {
-        "Anna", "Milo", "Juno", "Kai", "Nova", "Remy", "Sasha", "Theo",
-        "Ivy", "Felix", "Luna", "Oskar", "Mira", "Jonas", "Freya", "Leo",
-        "Ada", "Nils", "Zara", "Emil", "Volt", "Pixel", "Rivet", "Dynamo",
+        "Anna", "Emma", "Roy", "Tina", "Nancy", "Runar", "Elin", "Linea",
+        "Peder", "Håvard", "Solveig", "Asbjørn", "Kine", "Ruben", "Julia", "Martha",
+        "Elen", "Ståle", "Erling", "Sten", "Veli", "Philip", "Erlend",
     };
 
     public static int BotNameCount => Names.Length;
