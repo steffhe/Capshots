@@ -69,6 +69,7 @@ public class Telemetry : MonoBehaviour
     private string matchMode, matchMap;
     private bool matchPractice;
     private float matchStarted, nextPing, menuSince, lostAt = -1f;
+    private string matchSession = "";
     private double pingSum;
     private int pingCount;
     private bool promptShown;
@@ -153,16 +154,14 @@ public class Telemetry : MonoBehaviour
             // The Manager went away before the match ended. A host migration brings a new one for the
             // same match; otherwise (or if none comes) the player left early.
             if (NetworkSession.Migrating) lostAt = Time.unscaledTime;
-            else if (lostAt < 0f || Time.unscaledTime - lostAt > MigrationGrace)
-            {
-                SendMatchEnd(false, false, -1, -1);
-                tracking = false;
-            }
+            else if (lostAt < 0f || Time.unscaledTime - lostAt > MigrationGrace) EndLostMatch("left");
         }
         if (manager != null && !ReferenceEquals(manager, trackedManager) && manager.Runner != null
             && !manager.IsLobby && !manager.InRange && manager.CountsForSummary)
         {
-            if (!lost || !tracking)
+            // A Manager from another room is a new match, even while a migration is carried
+            string session = manager.Runner.SessionInfo.IsValid ? manager.Runner.SessionInfo.Name : "";
+            if (!lost || !tracking || session != matchSession)
             {
                 tracking = true;
                 matchReported = false;
@@ -172,6 +171,7 @@ public class Telemetry : MonoBehaviour
                 pingCount = 0;
             }
             lostAt = -1f;
+            matchSession = session;
             matchMode = manager.mode.ToString();
             matchMap = manager.MapDisplayName;
             matchPractice = NetworkSession.IsPractice(manager.Runner);
@@ -192,11 +192,19 @@ public class Telemetry : MonoBehaviour
     public static void MatchEnded(bool won, int humans, int bots)
     {
         if (instance == null || !Enabled || !instance.tracking || instance.matchReported) return;
-        instance.SendMatchEnd(true, won, humans, bots);
+        instance.SendMatchEnd("finished", won, humans, bots);
         Flush();
     }
 
-    private void SendMatchEnd(bool finished, bool won, int humans, int bots)
+    private void EndLostMatch(string reason)
+    {
+        if (tracking && !matchReported) SendMatchEnd(reason, false, -1, -1);
+        tracking = false;
+        lostAt = -1f;
+    }
+
+    // reason: finished, left (the player left early) or host_left (a host migration failed or went back to the lobby)
+    private void SendMatchEnd(string reason, bool won, int humans, int bots)
     {
         matchReported = true;
         float seconds = Time.unscaledTime - matchStarted;
@@ -204,7 +212,8 @@ public class Telemetry : MonoBehaviour
         {
             { "mode", matchMode ?? "" },
             { "map", matchMap ?? "" },
-            { "finished", finished },
+            { "finished", reason == "finished" },
+            { "end_reason", reason },
             { "won", won },
             { "seconds", Mathf.RoundToInt(seconds) },
             { "humans", humans },
@@ -235,6 +244,7 @@ public class Telemetry : MonoBehaviour
         Launcher launcher = Launcher.Instance;
         if (launcher == null || LoadingScreen.Visible) return;
         bool customize = launcher.InCustomize;
+        if (!customize && !launcher.OnHomeScreen) return;
         FrameSample sample = customize ? customizeFrames : menuFrames;
         if (sample.Sent) return;
         sample.Add(ms);
@@ -255,14 +265,14 @@ public class Telemetry : MonoBehaviour
 
     #region Connections, range, sign-in
 
-    // outcome: joined, hosted or bots (fell back to an offline match)
+    // outcome: joined, hosted, bots (fell back to an offline match), cancelled or error
     public static void QuickPlay(string outcome, float seconds, Fusion.ShutdownReason reason)
     {
         Send(new CustomEvent("quickplay_result")
         {
             { "outcome", outcome },
             { "seconds", Round(seconds) },
-            { "reason", outcome == "bots" ? reason.ToString() : "" },
+            { "reason", outcome == "bots" || outcome == "error" ? reason.ToString() : "" },
         });
     }
 
@@ -276,8 +286,14 @@ public class Telemetry : MonoBehaviour
         });
     }
 
-    public static void HostMigration(bool ok, bool hosting, float seconds, string reason)
+    // continuesMatch: the same match carries on with the new host (not a return to the lobby)
+    public static void HostMigration(bool ok, bool hosting, float seconds, string reason, bool continuesMatch)
     {
+        if (instance != null)
+        {
+            if (ok && continuesMatch) instance.lostAt = Time.unscaledTime;
+            else instance.EndLostMatch("host_left");
+        }
         Send(new CustomEvent("host_migration")
         {
             { "ok", ok },

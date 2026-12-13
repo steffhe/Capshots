@@ -422,8 +422,14 @@ public partial class Launcher : MonoBehaviour
         quickPlayFallback = true;
         float began = Time.realtimeSinceStartup;
         try { result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
-        catch (System.OperationCanceledException) { return; }
-        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
+        catch (System.OperationCanceledException) { Telemetry.QuickPlay("cancelled", Time.realtimeSinceStartup - began, ShutdownReason.Ok); return; }
+        catch (System.Exception error)
+        {
+            Debug.LogException(error);
+            Telemetry.QuickPlay("error", Time.realtimeSinceStartup - began, ShutdownReason.Error);
+            NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED");
+            return;
+        }
         starting = false;
         if (result.Ok)
         {

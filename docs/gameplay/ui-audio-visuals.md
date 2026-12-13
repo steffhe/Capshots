@@ -107,12 +107,12 @@ Each custom event must be added, with these parameters, in the Unity dashboard's
 
 | Event | Parameters | Sent |
 | --- | --- | --- |
-| `quickplay_result` | `outcome` (joined, hosted, bots), `seconds` (float), `reason` | Each Quick Play |
+| `quickplay_result` | `outcome` (joined, hosted, bots, cancelled, error), `seconds` (float), `reason` | Each Quick Play |
 | `connect_failed` | `kind` (list, code, rejoin, host, practice, outbreak), `reason` (Fusion `ShutdownReason`) | A failed join or start |
-| `host_migration` | `ok`, `hosting` (bool), `seconds` (float), `reason` | Each host migration |
-| `match_end` | `mode`, `map`, `finished`, `won`, `practice` (bool), `seconds`, `humans`, `bots` (int; -1 when left early) | A match ends or the player leaves it (not the range or the lobby) |
+| `host_migration` | `ok`, `hosting` (bool), `seconds` (float), `reason` (Fusion `ShutdownReason`, Timeout, Left, Skipped or Exception) | Each time the host leaves |
+| `match_end` | `mode`, `map`, `end_reason` (finished, left, host_left), `finished`, `won`, `practice` (bool), `seconds`, `humans`, `bots` (int; -1 unless finished) | A match ends, the player leaves it, or a host migration fails or returns to the lobby (not the range or the lobby itself) |
 | `match_perf` | `mode`, `map`, `avg_fps`, `low_fps` (float, 1% low), `ping_ms` (int; -1 as host), `quality` (int), `platform_name`, `browser` (bool) | With `match_end` |
-| `menu_perf` | `screen` (menu, customize), `avg_fps`, `low_fps`, `quality`, `platform_name`, `browser` | Once a session each, after 20 s on the menu / 10 s in Customize |
+| `menu_perf` | `screen` (menu, customize), `avg_fps`, `low_fps`, `quality`, `platform_name`, `browser` | Once a session each, after 20 s on the home screen / 10 s in Customize |
 | `range_step` | `step_index` (int), `step_name` (`Manager.RangeStep`, or Complete) | Each drill step reached |
 | `sign_in` | `method` (guest, create, username, google), `ok` (bool) | Each sign-in or account creation |
 | `client_error` | `error_type`, `frame` | First time each exception is logged |
