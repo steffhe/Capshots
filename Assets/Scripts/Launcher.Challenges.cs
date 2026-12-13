@@ -154,6 +154,7 @@ public partial class Launcher
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't rejoin {code}: {result.ShutdownReason}");
+            Telemetry.ConnectFailed("rejoin", result.ShutdownReason);
             if (NetworkSession.PendingRejoin != null && rejoinButton != null)
                 rejoinButton.gameObject.SetActive(true);
             LoadingScreen.Fail(result.ShutdownReason == Fusion.ShutdownReason.GameNotFound ? "THAT MATCH HAS ENDED" :

@@ -1097,6 +1097,16 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // Practice's own settings; TrackMatchFinished saves the profile
         if (PracticePvp && !InRange && IsMatchWinner(LocalActor)) Launcher.myProfile.wonPractice = true;
         TrackMatchFinished(won);
+        if (!InRange)
+        {
+            int humans = 0, bots = 0;
+            foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            {
+                if (IsBot(entry.Key)) bots++;
+                else humans++;
+            }
+            Telemetry.MatchEnded(won, humans, bots);
+        }
         ShowWinnerFaces();
 
         // Show the authoritative final clock during the last play.

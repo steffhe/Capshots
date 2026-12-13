@@ -279,6 +279,10 @@ public partial class Launcher
     // The top bar's tabs, in order
     private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3;
 
+    // For Telemetry: the home screen (its one-time consent prompt) and Customize (its frame rate sample)
+    internal bool OnHomeScreen => MenuScreen() == 0;
+    internal bool InCustomize => MenuScreen() == 1;
+
     private int MenuScreen()
     {
         if (welcome != null || LoadingScreen.Visible) return -1;

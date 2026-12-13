@@ -71,6 +71,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static bool EndingParty => endingParty;
     public static void EndParty() { endingParty = true; Leave(); }
     public static bool LeavingOrMigrating => instance != null && (instance.leaving || instance.migrating);
+    public static bool Migrating => instance != null && instance.migrating;
     private static void ClearPartyLocal()
     {
         preferenceRunner = null;
@@ -990,6 +991,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             Debug.LogException(error);
             migrating = false;
+            Telemetry.HostMigration(false, false, 0f, "Exception");
             Manager.ClearHostMigration();
             if (!shutdownBlocked) RecoverMenu("HOST MIGRATION FAILED");
         }
@@ -1014,6 +1016,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         migrating = true;
         CancelPartyTransition();
         bool hosting = token.GameMode == GameMode.Host;
+        float migrationBegan = Time.realtimeSinceStartup;
         int previousPreference = LobbyPreference(oldRunner);
         LobbyMatchSetup previousSetup = LobbyMatchSetup.Read(MatchProperties(oldRunner));
         int previousFlags = LobbyFlags(oldRunner);
@@ -1083,6 +1086,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             {
                 ObserveAbandonedConnection(pending);
                 migrating = false;
+                if (!leaving) Telemetry.HostMigration(false, hosting, Time.realtimeSinceStartup - migrationBegan, "Timeout");
                 RecoverMenu(leaving ? "RETURNING TO MENU" : "HOST MIGRATION TIMED OUT");
                 return;
             }
@@ -1090,6 +1094,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         StartGameResult result = await pending;
         migrating = false;
+        Telemetry.HostMigration(result.Ok, hosting, Time.realtimeSinceStartup - migrationBegan, result.Ok ? "" : result.ShutdownReason.ToString());
 
         if (!result.Ok)
         {

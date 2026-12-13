@@ -108,6 +108,7 @@ public class CloudProfile : MonoBehaviour
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
             retryDelay = 30f;
             SetStatus(string.IsNullOrEmpty(AccountName) ? State.Guest : State.Account);
+            Telemetry.SignIn("guest", true);
         }
         catch (Exception e)
         {
@@ -295,11 +296,13 @@ public class CloudProfile : MonoBehaviour
             PlayerPrefs.SetString(AccountNameKey, name);
             PlayerPrefs.Save();
             SetStatus(State.Account);
+            Telemetry.SignIn("create", true);
             done(null);
         }
         catch (Exception e)
         {
             Debug.LogWarning("Could not create account: " + e.Message);
+            Telemetry.SignIn("create", false);
             done("Couldn't create the account. The username may be taken.");
             return;
         }
@@ -327,11 +330,13 @@ public class CloudProfile : MonoBehaviour
             PlayerPrefs.SetString(AccountNameKey, name);
             PlayerPrefs.Save();
             SetStatus(State.Account);
+            Telemetry.SignIn("username", true);
             done(null);
         }
         catch (Exception e)
         {
             Debug.LogWarning("Could not sign in: " + e.Message);
+            Telemetry.SignIn("username", false);
             try
             {
                 if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
@@ -429,6 +434,7 @@ public class CloudProfile : MonoBehaviour
         {
             // Anything else (a lost connection): stay the guest, rather than leave its profile behind
             Debug.LogWarning("Could not link Google to the guest profile: " + e.Message);
+            Telemetry.SignIn("google", false);
             busy = false;
             done("Couldn't sign in with Google. Try again.");
             return;
@@ -443,6 +449,7 @@ public class CloudProfile : MonoBehaviour
             catch (Exception e)
             {
                 Debug.LogWarning("Could not sign in with Google: " + e.Message);
+                Telemetry.SignIn("google", false);
                 try
                 {
                     if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
@@ -460,6 +467,7 @@ public class CloudProfile : MonoBehaviour
         PlayerPrefs.SetString(AccountNameKey, AccountRules.TokenName(token));
         PlayerPrefs.Save();
         SetStatus(State.Account);
+        Telemetry.SignIn("google", true);
         busy = false;
         done(null);
         await Sync(!linked);

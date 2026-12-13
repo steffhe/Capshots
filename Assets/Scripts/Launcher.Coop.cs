@@ -515,6 +515,7 @@ public partial class Launcher
         if (!result.Ok)
         {
             Debug.LogWarning("Outbreak start failed: " + result.ShutdownReason);
+            Telemetry.ConnectFailed("outbreak", result.ShutdownReason);
             string failure="COULDN'T START OUTBREAK / "+ConnectionFailure(result.ShutdownReason);
             if(solo)LoadingScreen.Fail(failure);
             else PartyConnectionFailed(failure);
