@@ -263,6 +263,12 @@ public sealed partial class LobbyShowcase
             else
                 formationLeft[slot.formation] = formationRight[slot.formation] = .64f;
         }
+        // The stage sits right of the screen centre, so rows further back would drift towards the
+        // screen centre (left) in perspective. Shift each row right by its depth so the rows stack
+        // as seen in the stage region.
+        float skew = 0f;
+        if (rowsActive && !view.orthographic)
+            skew = (2f * region.center.x - 1f) * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) * view.aspect * (CameraAngle * Vector3.forward).z;
         if (changed && !previewing)
         {
             formationCachedCount = count;
@@ -276,6 +282,7 @@ public sealed partial class LobbyShowcase
             // Squads keep a fixed gap: widening it for the guns' swing left the squad so wide that the
             // camera had to pull back, framing every drone small with empty floor around it.
             if (!FixedGaps) RefineProjectedFormation(region);
+            backSpread = BackRowSpread(region, skew);
         }
         else if (formationCachedCount != count || formationCachedRows != rowsActive)
         {
@@ -283,17 +290,10 @@ public sealed partial class LobbyShowcase
             PackFormation();
         }
         if (previewing) formationCachedCount = -1;
-        // The stage sits right of the screen centre, so rows further back would drift towards the
-        // screen centre (left) in perspective. Shift each row right by its depth so the rows stack
-        // straight behind each other as seen in the stage region.
-        float skew = 0f;
-        if (rowsActive && !view.orthographic)
-            skew = (2f * region.center.x - 1f) * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f) * view.aspect * (CameraAngle * Vector3.forward).z;
+        PlaceHomes(rowsActive ? backSpread : 1f, skew);
         for (int i = 0; i < count; i++)
         {
             Slot slot = slots[i];
-            slot.home.x = formationCenters[slot.formation] - RowMiddle(slot.formation) + skew * slot.home.z;
-            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
             if (!slot.homeReady)
             {
                 slot.displayHome = slot.home;
@@ -303,19 +303,68 @@ public sealed partial class LobbyShowcase
         }
     }
 
+    // Formation x per slot: back-row offsets widened by 'spread', every row shifted by its depth ('skew').
+    private void PlaceHomes(float spread, float skew)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Slot slot = slots[i];
+            float x = formationCenters[slot.formation] - RowMiddle(slot.formation);
+            slot.home.x = (RowOf(slot.formation) > 0 ? x * spread : x) + skew * slot.home.z;
+            if (slot.actor < 0 && !rowsActive) slot.home.z = 1.10f;
+        }
+    }
+
+    // The back row stands further from the camera, so perspective draws its gaps narrower than the
+    // front row's and pulls its drones in behind the front ones. Widen it by the ratio of the two
+    // rows' depths at the fitted camera distance so each back drone shows in its front gap on screen.
+    // A few passes, since the fitted distance depends on the spread; cached with the formation.
+    private float BackRowSpread(Rect region, float skew)
+    {
+        if (!rowsActive || view.orthographic || count <= LobbyShowcaseRules.FrontRowCount(count)) return 1f;
+        var oldX = fitX;
+        var oldY = fitY;
+        float oldTangent = fitTangent;
+        Vector3 up = CameraAngle * Vector3.up, forward = CameraAngle * Vector3.forward;
+        fitTangent = Mathf.Max(.1f, Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * .5f));
+        float rowDepth = LobbyShowcaseRules.BackRowDepth(count) * forward.z, spread = 1.3f;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            PlaceHomes(spread, skew);
+            fitX = new LobbyPresentationRules.PerspectiveAxis(region.xMin, region.xMax, fitTangent * view.aspect);
+            fitY = new LobbyPresentationRules.PerspectiveAxis(region.yMin, region.yMax, fitTangent);
+            float near = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                Slot slot = slots[i];
+                if (slot.actor >= 0 && slot.fitValid && slot.departingAt < 0f)
+                    AddAvatarFit(slot, slot.home, up, forward, ref near);
+                else if (slot.actor < 0)
+                    AddFitBox(new Bounds(new Vector3(0, -RootHeight + .10f, 0), new Vector3(1.28f, .20f, 1.18f)), slot.home, up, forward, ref near);
+            }
+            if (float.IsInfinity(near)) break;
+            float distance = Mathf.Max(fitX.MinimumDistance, fitY.MinimumDistance) * SquadZoom;
+            float front = distance + Vector3.Dot(new Vector3(0f, RootHeight + .6f, 0f), forward);
+            spread = Mathf.Clamp((front + rowDepth) / Mathf.Max(.5f, front), 1f, 1.8f);
+        }
+        fitX = oldX;
+        fitY = oldY;
+        fitTangent = oldTangent;
+        return spread;
+    }
+
     private void SetFormationTargets()
     {
         for (int i = 0; i < count; i++) formationOrder[i].home.x = formationCenters[i] - RowMiddle(i);
     }
 
     // Packs the formation left to right; in rows (3-9 drones) only the front row is packed and the
-    // rows behind are placed from it, all sharing one frame (RowMiddle).
+    // back row is placed from it, both sharing one frame (RowMiddle).
     private void PackFormation()
     {
         // Rows space the front row at a fixed gap (RowGap) so the drones behind show in it, then place
-        // those rows from the front row (rowOffsets): in its gaps, outside a pair, staggered, by team
-        // side, or on the front columns (third row). A pair uses the same gap (FixedGaps); other single
-        // rows are spaced by each drone's clearance.
+        // the back row from the front row (rowOffsets): in its gaps or just outside them, or by team
+        // side. A pair uses the same gap (FixedGaps); other single rows are spaced by each drone's clearance.
         for (int i = 0; i < FrontCount; i++)
             formationCenters[i] = i == 0 ? 0f : formationCenters[i - 1] + (FixedGaps ? LobbyShowcaseRules.RowGap
                                                                                       : Mathf.Max(Spacing - .38f, formationRight[i - 1] + formationLeft[i] + .10f));
@@ -870,7 +919,8 @@ public sealed partial class LobbyShowcase
                 inRow++;
                 if (j != i && slots[j].home.x < slots[i].home.x) rank++;
             }
-            float width = Mathf.Max(40, Mathf.Min(inputRect.rect.width * region.width / Mathf.Max(1, inRow) - 8f, immersive ? 230f : 170f));
+            // Back plates sit in the front gaps, so they stay narrower than a gap and clear of the front caps.
+            float width = Mathf.Max(40, Mathf.Min(inputRect.rect.width * region.width / Mathf.Max(1, inRow) - 8f, !immersive ? 170f : slots[i].row >= 1 ? 180f : 230f));
             RectTransform rect = (RectTransform)plate.transform;
             float pixels = Mathf.Max(1, inputRect.rect.width);
             float normalizedWidth = LobbyPresentationRules.NameplateWidth(region.width, inRow, width / pixels, .008f);

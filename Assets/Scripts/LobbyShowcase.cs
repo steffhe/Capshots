@@ -25,7 +25,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private readonly Slot[] remappedSlots = new Slot[LobbyShowcaseRules.PageSize];
     private readonly Button[] remappedPlates = new Button[LobbyShowcaseRules.PageSize];
     private readonly Text[] remappedCallsigns = new Text[LobbyShowcaseRules.PageSize];
-    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize], formationTeams = new int[LobbyShowcaseRules.PageSize];
+    private readonly int[] teamKeys = new int[LobbyShowcaseRules.PageSize];
     private readonly Text[] teamHeadings = new Text[2];
     private readonly Image[] teamRules = new Image[2];
     private Rect headingAvoid;
@@ -213,6 +213,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // Extra downward tilt for rows (LobbyShowcaseRules.RowTilt). The fit uses the target tilt at
     // once; the camera orbits the framed centre to it (displayTilt, eased in LateUpdate).
     private float rowTilt, displayTilt;
+    // Back-row widening for perspective (BackRowSpread), cached with the formation.
+    private float backSpread = 1f;
     private Quaternion CameraAngle => rowTilt == 0f ? cameraAngle : cameraAngle * Quaternion.Euler(rowTilt, 0f, 0f);
     private Quaternion avatarAngle = Quaternion.Euler(0, 180, 0), weaponAngle = Quaternion.identity;
     private Vector3 weaponOffset = new Vector3(-.031f, .556f, 0), weaponScale = Vector3.one;
@@ -578,8 +580,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // as the main menu's Customize does, rather than only inside the roster column.
     private Rect DisplayRegion => dockedPreview ? Rect.MinMaxRect(Mathf.Clamp(dockedPreviewLeft + .02f, .30f, .60f), .14f, Mathf.Min(.975f, compositionRight - .025f), .94f)
                                   : previewing  ? Rect.MinMaxRect(.08f, .06f, .92f, .94f)
-                                  : immersive   ? Rect.MinMaxRect(compositionRight - composition + .012f, count == 1 ? .14f : .16f, compositionRight - .012f, .96f)
+                                  : immersive   ? Rect.MinMaxRect(compositionRight - composition + .012f, count == 1 ? .14f : .16f, compositionRight - .012f, SquadTop)
                                                 : Rect.MinMaxRect(.045f, .15f, .955f, .92f);
+
+    // Four or more drones in rows stay below the corner chat (the back row's caps and plates would
+    // otherwise sit under it); fewer keep the full height.
+    private float SquadTop => rowsActive && count > 3 && headingAvoid.width > 0f && headingAvoid.xMin < compositionRight
+                                  ? Mathf.Clamp(headingAvoid.yMin - .01f, .66f, .96f)
+                                  : .96f;
 
     private void LateUpdate()
     {
