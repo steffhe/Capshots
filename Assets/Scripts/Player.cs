@@ -659,7 +659,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     private const float ReviveDrain = 0.6f;
     private const float BleedOutDuration = 20f;
     // The Reboot station lengthens it
-    private float BleedOutSecondsNow => BleedOutDuration * StationRules.BleedOutScale(Mods);
+    public float BleedOutSecondsNow => BleedOutDuration * StationRules.BleedOutScale(Mods);
 
     internal bool HasDownedAllyInRange()
     {

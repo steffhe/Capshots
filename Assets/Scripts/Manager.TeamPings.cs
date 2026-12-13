@@ -3,7 +3,7 @@
 // spot looked at, for the pinger's team only. The pinger's game picks the target; the host checks the pinger
 // is alive, not pinging too fast, and that an enemy ping has a living opponent beside it, then tells each
 // person on the team (RPC_ShowTeamPing). An enemy ping marks where they were seen, not where they go, so it
-// never tracks anyone through walls. Markers share the Outbreak pings' look and edge placement.
+// never tracks anyone through walls. Markers share the Outbreak pings' marker cards and edge placement.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -27,7 +27,7 @@ public partial class Manager
         if (teamPings.Count == 0) return;
         Player me = Player.Local;
         Camera cam = me != null && !me.IsDead && replayView == null && CanTeamPing ? me.normalCam : null;
-        ClearMarkers();
+        if (teamPingLayer != null) ClearMarkers(teamPingLayer);
         for (int i = teamPings.Count - 1; i >= 0; i--)
         {
             Ping ping = teamPings[i];
@@ -35,29 +35,11 @@ public partial class Manager
             float life = ping.enemy ? TeamEnemyPingSeconds : TeamPingSeconds;
             if (age >= life)
             {
-                Destroy(ping.root.gameObject);
+                Destroy(ping.card.Root.gameObject);
                 teamPings.RemoveAt(i);
                 continue;
             }
-            bool show = cam != null;
-            if (ping.root.gameObject.activeSelf != show) ping.root.gameObject.SetActive(show);
-            if (!show) continue;
-            Vector3 world = ping.point + Vector3.up * 0.4f;
-            PlaceMarker(teamPingLayer, ping.root, ping.arrow, cam, world, PingMarkerMargin, PingMarkerSize);
-            float pop = 1f + 0.5f * Mathf.Clamp01(1f - age / 0.25f);
-            ping.root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
-            float alpha = Mathf.Clamp01(life - age);
-            Color back = ping.back.color;
-            back.a = alpha;
-            ping.back.color = back;
-            ping.info.color = new Color(UITheme.HudText.r, UITheme.HudText.g, UITheme.HudText.b, alpha);
-            int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, world));
-            if (ping.shown == null || ping.shownMetres != metres)
-            {
-                ping.shownMetres = metres;
-                ping.shown = $"{(ping.enemy ? "ENEMY / " : "")}{CoopName(ping.from)}\n{metres} m";
-                ping.info.text = ping.shown;
-            }
+            UpdatePingMarker(ping, teamPingLayer, cam, ping.point + Vector3.up * 0.4f, age, life);
         }
     }
 
@@ -140,10 +122,7 @@ public partial class Manager
         ping.enemy = enemy;
         ping.category = enemy ? PingCategory.Enemy : PingCategory.Position;
         ping.shownAt = Time.unscaledTime;
-        ping.shown = null;
-        ping.back.color = enemy ? UITheme.Danger : UITheme.HudAccent;
-        ping.arrow.color = ping.back.color;
-        ping.glyph.text = enemy ? "!" : "";
+        StylePing(ping, enemy ? UITheme.Danger : UITheme.HudAccent);
         GameSfx.Play2D(enemy ? GameSfx.PingEnemy : GameSfx.Ping, 0.045f);
     }
 

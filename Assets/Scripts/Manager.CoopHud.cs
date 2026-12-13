@@ -2,9 +2,10 @@
 // a column under the score strip with Patient Zero's boss panel (its armour plates or exposed core, or the
 // quest boss's phase) and the facility PA card, which callouts and popups hang below (CoopTopClearance); the
 // main quest's tracker (Manager.CoopQuest.cs) and the teammates panel on the left with each squadmate's
-// health, DOWNED countdown or OUT until the next wave; a marker over each downed squadmate (a pulsing red
-// cross with their name, distance and bleed-out seconds), held at the screen's edge with an arrow when
-// they're out of view (placed by Manager.CoopPings.cs's PlaceMarker), and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
+// health, DOWNED countdown or OUT until the next wave; HUD markers on the golden cap's marker card
+// (Manager.CapObjectives.cs) for each downed squadmate (a red cross with their name, distance and bleed-out
+// running down, pulsing as it runs low), the main objective and the optional contract, held at the screen's
+// edge with an arrow when out of view (placed by Manager.CoopPings.cs's PlaceMarker), and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
 // stays up while the local drone is down, eliminated or spectating, and goes away for kill cams and
 // the end of the match. Reads networked state only (Manager.Stats, Player, InfectedDrone).
 using System.Collections.Generic;
@@ -391,7 +392,12 @@ public partial class Manager
         UpdateEncounterStatus();
         // Placement order is marker priority: downed squadmates, pings, the objective, the contract
         LayoutMobileCoopSidebar();
-        ClearMarkers();
+        ClearMarkers(coopHudLayer);
+        ExcludeFromMarkers(coopHudLayer, bossBar);
+        ExcludeFromMarkers(coopHudLayer, encounterStatus);
+        ExcludeFromMarkers(coopHudLayer, paBanner);
+        if (teammateRows != null)
+            foreach (TeammateRow row in teammateRows) ExcludeFromMarkers(coopHudLayer, row.root);
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
@@ -425,18 +431,16 @@ public partial class Manager
     private readonly List<Image> facilityContractMarks = new List<Image>();
     private readonly List<Image> facilityScanMarks = new List<Image>();
     private Image facilityContractTarget;
-    private RectTransform facilityContractWaypoint;
-    private Text facilityContractWaypointText;
-    private Image facilityContractWaypointArrow;
+    private ObjectiveHudMarker facilityContractWaypoint;
     private readonly Image[] facilitySquadMarks = new Image[WaveRules.MaxSurvivors];
     private MenuDialog facilityDialog;
     private RectTransform facilityMapRect;
     private Bounds facilityBounds;
     private Text facilityMapStatus;
     private Image facilityObjectiveDot;
-    private RectTransform facilityWaypoint;
-    private Image facilityWaypointArrow;
-    private Text facilityWaypointText;
+    private ObjectiveHudMarker facilityWaypoint;
+    private int facilityWaypointKey = -1;
+    private string facilityWaypointLabel;
     private float facilityNextRefresh;
 
     public bool CanOpenFacilityMap => IsCoop && Object != null && Object.IsValid && State == GameState.Playing
@@ -809,77 +813,78 @@ public partial class Manager
         bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
         if (!show)
         {
-            if (facilityWaypoint != null) facilityWaypoint.gameObject.SetActive(false);
+            HideMarker(facilityWaypoint);
             UpdateFacilityContractWaypoint(cam);
             return;
         }
         if (facilityWaypoint == null)
         {
-            facilityWaypoint = UITheme.NewRect("Objective waypoint", coopHudLayer);
-            UITheme.Place(facilityWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 28f);
-            Image glyph = UITheme.NewImage("Objective", facilityWaypoint, UITheme.Warning, 3f);
-            UITheme.Stretch(glyph.rectTransform); glyph.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            facilityWaypointArrow = NewMarkerArrow(facilityWaypoint); facilityWaypointArrow.color = UITheme.Warning;
-            facilityWaypointText = UITheme.CreateHudLabel(facilityWaypoint, "Objective", "", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleCenter);
-            UITheme.Place(facilityWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -24f), new Vector2(240f, 34f));
-            UITheme.AddCombatOutline(facilityWaypointText);
+            facilityWaypoint = NewObjectiveHudMarker("Objective waypoint", coopHudLayer);
+            facilityWaypoint.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Waypoint);
+            facilityWaypoint.Accent.color = facilityWaypoint.Icon.color = facilityWaypoint.Arrow.color = UITheme.Warning;
+            facilityWaypoint.Fill.transform.parent.gameObject.SetActive(false);
         }
-        facilityWaypoint.gameObject.SetActive(true);
-        PlaceMarker(coopHudLayer, facilityWaypoint, facilityWaypointArrow, cam, target + Vector3.up, 90f, 28f);
-        float dy = target.y - cam.transform.position.y;
-        string floor = dy > 3f ? " · ABOVE" : dy < -3f ? " · BELOW" : "";
-        string guidance = $"{label}\n{Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target))} M{floor}";
-        if (facilityWaypointText.text != guidance) facilityWaypointText.text = guidance;
+        if (!facilityWaypoint.Root.gameObject.activeSelf) facilityWaypoint.Root.gameObject.SetActive(true);
+        Vector3 at = target + Vector3.up;
+        float distance = Vector3.Distance(cam.transform.position, target);
+        PrepareMarker(facilityWaypoint, cam, at, distance);
+        int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
+        int deck = CapObjectiveRules.DeckDirection(target.y - cam.transform.position.y + .6f);
+        int key = (metres * 4 + deck + 1) * 2 + (facilityWaypoint.Compact ? 1 : 0);
+        if (key != facilityWaypointKey || label != facilityWaypointLabel)
+        {
+            facilityWaypointKey = key;
+            facilityWaypointLabel = label;
+            string distanceText = (deck > 0 ? "\u2191 " : deck < 0 ? "\u2193 " : "") + metres + "m";
+            SetMarkerText(facilityWaypoint, string.IsNullOrEmpty(label) ? "OBJECTIVE" : label, facilityWaypoint.Compact ? distanceText : "OBJECTIVE \u00B7 " + distanceText);
+        }
+        PlaceMarker(coopHudLayer, facilityWaypoint, cam, at);
         // The optional contract is placed after the main objective, so it is the one that steps aside
         UpdateFacilityContractWaypoint(cam);
     }
 
     private static readonly Color OptionalColor = UITheme.Success;
-    private int contractShownMetres = -1;
+    private int contractShownKey = -1;
     private float nextContractStatusRefresh;
 
     private void UpdateFacilityContractWaypoint(Camera cam)
     {
         bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
-        if (!active) { if (facilityContractWaypoint != null) facilityContractWaypoint.gameObject.SetActive(false); return; }
+        if (!active) { HideMarker(facilityContractWaypoint); return; }
         if (facilityContractWaypoint == null)
         {
-            facilityContractWaypoint = UITheme.NewRect("Optional contract waypoint", coopHudLayer);
-            UITheme.Place(facilityContractWaypoint, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * 22f);
-            Image glyph = UITheme.NewImage("Contract", facilityContractWaypoint, OptionalColor, 3f);
-            UITheme.Stretch(glyph.rectTransform);
-            // A plus on the square, so it doesn't rely on colour to differ from the main objective's diamond
-            Text plus = UITheme.CreateHudLabel(facilityContractWaypoint, "Symbol", "+", UITheme.HudCaptionSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
-            UITheme.SetFont(plus, UITheme.FontRole.Data);
-            UITheme.Stretch(plus.rectTransform);
-            facilityContractWaypointArrow = NewMarkerArrow(facilityContractWaypoint); facilityContractWaypointArrow.color = OptionalColor;
-            facilityContractWaypointText = UITheme.CreateHudLabel(facilityContractWaypoint, "Contract", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.MiddleCenter);
-            UITheme.Place(facilityContractWaypointText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -23f), new Vector2(250f, 30f));
-            UITheme.AddCombatOutline(facilityContractWaypointText);
-            contractShownMetres = -1;
+            facilityContractWaypoint = NewObjectiveHudMarker("Optional contract waypoint", coopHudLayer);
+            facilityContractWaypoint.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Contract);
+            facilityContractWaypoint.Accent.color = facilityContractWaypoint.Icon.color = facilityContractWaypoint.Arrow.color = OptionalColor;
+            facilityContractWaypoint.Fill.transform.parent.gameObject.SetActive(false);
+            contractShownKey = -1;
         }
-        facilityContractWaypoint.gameObject.SetActive(true);
-        PlaceMarker(coopHudLayer, facilityContractWaypoint, facilityContractWaypointArrow, cam, target + Vector3.up, 100f, 22f);
-        int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, target));
-        if (metres == contractShownMetres && Time.unscaledTime < nextContractStatusRefresh) return;
-        contractShownMetres = metres;
-        nextContractStatusRefresh = Time.unscaledTime + 0.25f;
-        string status = $"OPTIONAL / {FacilityContractStatus()}\n{metres} M";
-        if (facilityContractWaypointText.text != status) facilityContractWaypointText.text = status;
+        if (!facilityContractWaypoint.Root.gameObject.activeSelf) facilityContractWaypoint.Root.gameObject.SetActive(true);
+        Vector3 at = target + Vector3.up;
+        float distance = Vector3.Distance(cam.transform.position, target);
+        PrepareMarker(facilityContractWaypoint, cam, at, distance);
+        int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
+        int key = metres * 2 + (facilityContractWaypoint.Compact ? 1 : 0);
+        if (key != contractShownKey || Time.unscaledTime >= nextContractStatusRefresh)
+        {
+            contractShownKey = key;
+            nextContractStatusRefresh = Time.unscaledTime + 0.25f;
+            SetMarkerText(facilityContractWaypoint, "OPTIONAL CONTRACT",
+                facilityContractWaypoint.Compact ? metres + "m" : FacilityContractStatus() + " \u00B7 " + metres + "m");
+        }
+        PlaceMarker(coopHudLayer, facilityContractWaypoint, cam, at);
     }
 
     #endregion
 
     #region Downed squadmates
 
-    private const float DownedMarkerSize = 36f, DownedMarkerMargin = 70f, DownedMarkerHeight = 1.2f;
+    private const float DownedMarkerHeight = 1.2f;
 
     private class DownedMarker
     {
-        public RectTransform root;
-        public Image back, arrow;
-        public Text info;
-        public string shown;
+        public ObjectiveHudMarker card;
+        public int shownKey = -1;
     }
 
     private DownedMarker[] downedMarkers;
@@ -901,31 +906,36 @@ public partial class Manager
                 if (used >= downedMarkers.Length) break;
                 if (body == null || body == me || !body.IsDowned) continue;
                 DownedMarker marker = downedMarkers[used++];
-                if (!marker.root.gameObject.activeSelf) marker.root.gameObject.SetActive(true);
-
-                PlaceMarker(coopHudLayer, marker.root, marker.arrow, cam, body.transform.position + Vector3.up * DownedMarkerHeight,
-                    DownedMarkerMargin, DownedMarkerSize);
+                ObjectiveHudMarker card = marker.card;
+                if (!card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(true);
+                Vector3 at = body.transform.position + Vector3.up * DownedMarkerHeight;
+                float distance = Vector3.Distance(cam.transform.position, body.transform.position);
+                PrepareMarker(card, cam, at, distance);
 
                 // Brighter and bigger as the bleed-out runs low; steady and accented while being revived
                 float revive = body.ReviveFraction;
                 float left = body.DownedTimeLeft;
                 float urgent = revive > 0f ? 0f : left < 6f ? pulse : pulse * 0.4f;
                 Color color = revive > 0f ? UITheme.HudAccent : UITheme.Danger;
-                marker.back.color = new Color(color.r, color.g, color.b, Mathf.Lerp(0.75f, 1f, urgent));
-                marker.arrow.color = color;
-                marker.root.localScale = Vector3.one * (1f + 0.12f * urgent);
-                int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, body.transform.position));
-                string info = revive > 0f ? $"{CoopName(body.Owner)}\n{Mathf.RoundToInt(revive * 100f)}%"
-                    : $"{CoopName(body.Owner)}\n{metres} m  ·  {Mathf.CeilToInt(left)}s";
-                if (marker.shown != info)
+                card.Accent.color = card.Arrow.color = card.Fill.color = color;
+                card.Icon.color = Color.Lerp(color, Color.white, urgent * 0.5f);
+                card.Fill.fillAmount = revive > 0f ? revive : Mathf.Clamp01(left / Mathf.Max(1f, body.BleedOutSecondsNow));
+                int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
+                int percent = Mathf.RoundToInt(revive * 100f);
+                int seconds = Mathf.CeilToInt(left);
+                int key = revive > 0f ? -1 - (percent * 2 + (card.Compact ? 1 : 0)) : ((metres * 1024 + seconds) * 2 + (card.Compact ? 1 : 0));
+                if (marker.shownKey != key)
                 {
-                    marker.shown = info;
-                    marker.info.text = info;
+                    marker.shownKey = key;
+                    string detail = revive > 0f ? (card.Compact ? percent + "%" : "REVIVING " + percent + "%")
+                        : card.Compact ? metres + "m" : $"DOWNED \u00B7 {seconds}s \u00B7 {metres}m";
+                    SetMarkerText(card, CoopName(body.Owner), detail);
                 }
+                PlaceMarker(coopHudLayer, card, cam, at);
+                card.Root.localScale = Vector3.one * (1f + 0.06f * urgent);
             }
         }
-        for (int i = used; i < downedMarkers.Length; i++)
-            if (downedMarkers[i].root.gameObject.activeSelf) downedMarkers[i].root.gameObject.SetActive(false);
+        for (int i = used; i < downedMarkers.Length; i++) HideMarker(downedMarkers[i].card);
     }
 
     private void BuildDownedMarkers()
@@ -934,28 +944,9 @@ public partial class Manager
         for (int i = 0; i < downedMarkers.Length; i++)
         {
             DownedMarker marker = new DownedMarker();
-            marker.root = UITheme.NewRect("Downed Marker " + i, coopHudLayer);
-            UITheme.Place(marker.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(DownedMarkerSize, DownedMarkerSize));
-
-            marker.back = UITheme.NewImage("Back", marker.root, UITheme.Danger, DownedMarkerSize / 2f);
-            UITheme.Stretch(marker.back.rectTransform);
-            UITheme.AddShadow(marker.back, 0.5f);
-            // A medic's cross on the disc
-            for (int bar = 0; bar < 2; bar++)
-            {
-                Image stroke = UITheme.NewImage("Cross", marker.root, Color.white, 1.5f);
-                UITheme.Place(stroke.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, bar == 0 ? new Vector2(18f, 6f) : new Vector2(6f, 18f));
-            }
-
-            marker.info = UITheme.CreateHudLabel(marker.root, "Info", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.UpperCenter);
-            UITheme.SetFont(marker.info, UITheme.FontRole.Data);
-            marker.info.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UITheme.Place(marker.info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -26f), new Vector2(160f, 40f));
-            UITheme.AddCombatOutline(marker.info);
-
-            marker.arrow = NewMarkerArrow(marker.root);
-
-            marker.root.gameObject.SetActive(false);
+            marker.card = NewObjectiveHudMarker("Downed Marker " + i, coopHudLayer);
+            marker.card.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Revive);
+            marker.card.Root.gameObject.SetActive(false);
             downedMarkers[i] = marker;
         }
     }

@@ -2,10 +2,10 @@
 // button, D-pad left, the touch PING button; GameInput.Ping) marks what the local survivor looks at for the whole squad: an
 // infected near the aim (the marker follows it until it dies) or a spot in the world. The pinger's game
 // picks the target, the host checks the pinger is in the run and not pinging too fast, then tells
-// everyone (RPC_ShowPing). Each ping is a HUD marker in the pinger's colour with what it is, who sent it
-// and the distance, held at the screen's edge with an arrow when out of view, for 8 seconds; one per
-// player at a time. Also the shared marker and edge-clamped placement that the downed squadmate markers
-// and the team pings of team modes (Manager.TeamPings.cs) use.
+// everyone (RPC_ShowPing). Each ping is a HUD marker card (the golden cap's, Manager.CapObjectives.cs) in the
+// pinger's colour with what it is, who sent it and the distance, held at the screen's edge with an arrow when
+// out of view, for 8 seconds; one per player at a time. Also the card placement that every Outbreak marker
+// (downed squadmates, the objective, the contract) and the team pings of team modes (Manager.TeamPings.cs) use.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -14,7 +14,6 @@ using UnityEngine.UI;
 public partial class Manager
 {
     private const float PingRange = 150f, PingSeconds = 8f, PingCooldown = 0.6f, PingEnemyRadius = 1.6f;
-    private const float PingMarkerSize = 26f, PingMarkerMargin = 70f;
 
     private enum PingCategory : byte { Position, Enemy, Objective, Energy, Door, Assistance, Regroup }
     private const float PingHoldSeconds = 0.35f;
@@ -49,11 +48,9 @@ public partial class Manager
         public bool enemy;
         public PingCategory category;
         public float shownAt;
-        public RectTransform root;
-        public Image back, arrow;
-        public Text glyph, info;
-        public string shown;
-        public int shownMetres = -1;
+        public ObjectiveHudMarker card;
+        public CanvasGroup group;
+        public int shownKey = -1;
     }
 
     private readonly List<Ping> pings = new List<Ping>();
@@ -338,14 +335,9 @@ public partial class Manager
         ping.enemy = target.IsValid;
         ping.category = (PingCategory)category;
         ping.shownAt = Time.unscaledTime;
-        ping.shown = null;
         Color color = PlayerCap.ColorFor(from.PlayerId);
-        ping.back.color = ping.enemy || ping.category == PingCategory.Assistance ? UITheme.Danger
-            : ping.category == PingCategory.Objective || ping.category == PingCategory.Door ? UITheme.Warning : color;
-        ping.arrow.color = ping.back.color;
-        ping.glyph.text = ping.enemy ? "!" : ping.category == PingCategory.Assistance ? "+" :
-            ping.category == PingCategory.Energy ? "E" : ping.category == PingCategory.Door ? "D" :
-            ping.category == PingCategory.Objective ? "O" : ping.category == PingCategory.Regroup ? "R" : "";
+        StylePing(ping, ping.enemy || ping.category == PingCategory.Assistance ? UITheme.Danger
+            : ping.category == PingCategory.Objective || ping.category == PingCategory.Door ? UITheme.Warning : color);
         GameSfx.Play2D(ping.enemy ? GameSfx.PingEnemy : GameSfx.Ping, 0.045f);
     }
 
@@ -367,117 +359,159 @@ public partial class Manager
             }
             if (gone)
             {
-                Destroy(ping.root.gameObject);
+                Destroy(ping.card.Root.gameObject);
                 pings.RemoveAt(i);
                 continue;
             }
-
-            bool show = cam != null;
-            if (ping.root.gameObject.activeSelf != show) ping.root.gameObject.SetActive(show);
-            if (!show) continue;
-            PlaceMarker(coopHudLayer, ping.root, ping.arrow, cam, world, PingMarkerMargin, PingMarkerSize);
-            // A pop as it appears, and a fade over its last second
-            float pop = 1f + 0.5f * Mathf.Clamp01(1f - age / 0.25f);
-            ping.root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
-            float alpha = Mathf.Clamp01(PingSeconds - age);
-            Color back = ping.back.color;
-            back.a = alpha;
-            ping.back.color = back;
-            ping.info.color = new Color(UITheme.HudText.r, UITheme.HudText.g, UITheme.HudText.b, alpha);
-
-            int metres = Mathf.RoundToInt(Vector3.Distance(cam.transform.position, world));
-            if (ping.shown == null || ping.shownMetres != metres)
-            {
-                string kind = ping.category == PingCategory.Position ? "" : ping.category.ToString().ToUpperInvariant() + " / ";
-                ping.shownMetres = metres;
-                ping.shown = $"{kind}{CoopName(ping.from)}\n{metres} m";
-                ping.info.text = ping.shown;
-            }
+            UpdatePingMarker(ping, coopHudLayer, cam, world, age, PingSeconds);
         }
     }
 
     private Ping NewPing(RectTransform layer)
     {
         Ping ping = new Ping();
-        ping.root = UITheme.NewRect("Ping", layer);
-        UITheme.Place(ping.root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(PingMarkerSize, PingMarkerSize));
-        ping.back = UITheme.NewImage("Back", ping.root, Color.white, PingMarkerSize / 2f);
-        UITheme.Stretch(ping.back.rectTransform);
-        UITheme.AddShadow(ping.back, 0.5f);
-        ping.glyph = UITheme.CreateHudLabel(ping.root, "Glyph", "", UITheme.HudCaptionSize + 4, Color.white, TextAnchor.MiddleCenter);
-        UITheme.SetFont(ping.glyph, UITheme.FontRole.Data);
-        UITheme.Stretch(ping.glyph.rectTransform);
-        ping.info = UITheme.CreateHudLabel(ping.root, "Info", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.UpperCenter);
-        UITheme.SetFont(ping.info, UITheme.FontRole.Data);
-        ping.info.horizontalOverflow = HorizontalWrapMode.Overflow;
-        UITheme.Place(ping.info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, -24f), new Vector2(160f, 40f));
-        UITheme.AddCombatOutline(ping.info);
-        ping.arrow = NewMarkerArrow(ping.root);
+        ping.card = NewObjectiveHudMarker("Ping", layer);
+        ping.group = ping.card.Root.gameObject.AddComponent<CanvasGroup>();
+        ping.group.blocksRaycasts = false;
         return ping;
+    }
+
+    // A fresh ping on its card: its colour, and the icon for what it marks
+    private static void StylePing(Ping ping, Color color)
+    {
+        ObjectiveHudMarker card = ping.card;
+        card.Accent.color = card.Icon.color = card.Arrow.color = card.Fill.color = color;
+        card.Icon.sprite = UITheme.OutbreakMarkerIcon(ping.enemy ? UITheme.MarkerIcon.Enemy
+            : ping.category == PingCategory.Assistance ? UITheme.MarkerIcon.Revive
+            : ping.category == PingCategory.Energy ? UITheme.MarkerIcon.Energy
+            : ping.category == PingCategory.Door ? UITheme.MarkerIcon.Door
+            : ping.category == PingCategory.Objective ? UITheme.MarkerIcon.Waypoint
+            : ping.category == PingCategory.Regroup ? UITheme.MarkerIcon.Regroup : UITheme.MarkerIcon.Position);
+        card.Positioned = false;
+        ping.shownKey = -1;
+    }
+
+    // Every frame for each ping, Outbreak's and team modes': who sent it, what it is and how far, its track
+    // running down over its life, a pop as it appears and a fade over its last second
+    private void UpdatePingMarker(Ping ping, RectTransform layer, Camera cam, Vector3 world, float age, float life)
+    {
+        ObjectiveHudMarker card = ping.card;
+        bool show = cam != null;
+        if (card.Root.gameObject.activeSelf != show) card.Root.gameObject.SetActive(show);
+        if (!show) { card.Positioned = false; return; }
+        float distance = Vector3.Distance(cam.transform.position, world);
+        PrepareMarker(card, cam, world, distance);
+        int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
+        int key = metres * 2 + (card.Compact ? 1 : 0);
+        if (key != ping.shownKey)
+        {
+            ping.shownKey = key;
+            string kind = ping.enemy ? "ENEMY" : ping.category == PingCategory.Position ? "MARKED" : ping.category.ToString().ToUpperInvariant();
+            SetMarkerText(card, CoopName(ping.from), card.Compact ? metres + "m" : kind + " \u00B7 " + metres + "m");
+        }
+        card.Fill.fillAmount = Mathf.Clamp01(1f - age / life);
+        PlaceMarker(layer, card, cam, world);
+        float pop = 1f + 0.2f * Mathf.Clamp01(1f - age / 0.25f);
+        card.Root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
+        ping.group.alpha = Mathf.Clamp01(life - age);
     }
 
     #region Edge markers
 
-    // Puts a HUD marker over a point in the world, or at the edge of the screen (margin in) with its
-    // arrow pointing the way when the point is out of view or behind. layer: the safe-area Outbreak
-    // HUD layer. Markers placed earlier in the frame keep their spot; later ones step aside
-    // (ClearMarkers resets this once a frame, so placement order is priority).
-    private void PlaceMarker(RectTransform layer, RectTransform root, Image arrow, Camera cam, Vector3 world, float margin, float size)
+    // Every Outbreak HUD marker (and team ping) is the golden cap's marker card (Manager.CapObjectives.cs),
+    // over a point in the world or held at the screen's edge with its arrow pointing the way when the point
+    // is out of view or behind. Per marker, each frame: PrepareMarker (full or compact), SetMarkerText, then
+    // PlaceMarker. Cards placed earlier in the frame keep their spot and later ones step aside, as they do
+    // round the HUD panels and touch controls (ClearMarkers resets this once a frame, so placement order is
+    // priority). layer: a safe-area HUD layer, so markers keep clear of notches and rounded corners.
+    private readonly List<Rect> markerExclusions = new List<Rect>(16);
+    private Camera hudCanvasCamera;
+    private bool hudCanvasCameraKnown;
+
+    private void ClearMarkers(RectTransform layer)
     {
-        Vector2 half = layer.rect.size / 2f - new Vector2(margin, margin);
-        if (TouchControls.UsingTouch) half = Vector2.Min(half, new Vector2(layer.rect.width * 0.24f, layer.rect.height * 0.27f));
-        half = Vector2.Max(half, Vector2.one);
+        markerExclusions.Clear();
+        Vector2 size = layer.rect.size;
+        float top = size.y * .5f, right = size.x * .5f;
+        // The kill feed, and the touch controls in the bottom corners
+        markerExclusions.Add(new Rect(right - Mathf.Min(320f, size.x * .3f), top - 150f, Mathf.Min(320f, size.x * .3f), 150f));
+        if (!TouchControls.UsingTouch) return;
+        markerExclusions.Add(new Rect(-right, -top, size.x * .27f, size.y * .34f));
+        markerExclusions.Add(new Rect(right - size.x * .30f, -top, size.x * .30f, size.y * .40f));
+    }
+
+    // Keeps this frame's markers off a HUD panel (if it's showing)
+    private void ExcludeFromMarkers(RectTransform layer, RectTransform panel) => AddHudExclusion(markerExclusions, layer, panel);
+
+    // Full card near the point and looked at, compact (icon and distance) when far or off to the side
+    private void PrepareMarker(ObjectiveHudMarker marker, Camera cam, Vector3 world, float distance)
+    {
         Vector3 view = cam.WorldToViewportPoint(world);
+        bool compact = ObjectiveMarkerCompact(marker.Compact, distance, MarkerDirection(view), view.z <= 0f);
+        if (compact != marker.Compact || marker.Root.sizeDelta.x != (compact ? CompactMarkerWidth : marker.Width))
+            LayoutObjectiveMarker(marker, compact, marker.Width);
+    }
+
+    // The card's two lines; a full card widens (in steps, so it doesn't twitch) to fit them
+    private static void SetMarkerText(ObjectiveHudMarker marker, string title, string detail)
+    {
+        bool changed = false;
+        if (marker.Title.text != title) { marker.Title.text = title; changed = true; }
+        if (marker.Detail.text != detail) { marker.Detail.text = detail; changed = true; }
+        if (marker.Compact || (!changed && marker.Root.sizeDelta.x == marker.Width)) return;
+        float fit = 62f + Mathf.Max(marker.Title.preferredWidth, marker.Detail.preferredWidth);
+        float width = Mathf.Clamp(Mathf.Ceil(fit / 16f) * 16f, ObjectiveMarkerWidth, 340f);
+        if (width == marker.Width && marker.Root.sizeDelta.x == width) return;
+        marker.Width = width;
+        LayoutObjectiveMarker(marker, false, width);
+    }
+
+    private static Vector2 MarkerDirection(Vector3 view)
+    {
+        Vector2 dir = new Vector2(view.x - .5f, view.y - .5f);
+        if (view.z <= 0f) dir = -dir;
+        return dir.sqrMagnitude < .0001f ? Vector2.down : dir;
+    }
+
+    // As the golden cap's markers: clamped inside the layer, stepped aside from what's already placed,
+    // eased into place, and the arrow shows the way when off screen or pushed away from the point
+    private void PlaceMarker(RectTransform layer, ObjectiveHudMarker marker, Camera cam, Vector3 world)
+    {
+        Vector3 view = cam.WorldToViewportPoint(world);
+        Vector2 dir = MarkerDirection(view);
         // Through screen space, so a layer inset for a notch still lines up with the world
         RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, new Vector2(view.x * Screen.width, view.y * Screen.height),
             HudCanvasCamera(layer), out Vector2 at);
         at -= layer.rect.center;
-        bool inside = view.z > 0f && Mathf.Abs(at.x) <= half.x && Mathf.Abs(at.y) <= half.y;
-        Vector2 way = Vector2.zero;
-        if (!inside)
+        Vector2 size = layer.rect.size;
+        marker.Half = marker.Root.sizeDelta * .5f;
+        Vector2 half = Vector2.Max(Vector2.one * 20f, size * .5f - marker.Half - new Vector2(24f, 42f));
+        bool offscreen = view.z <= 0f || Mathf.Abs(at.x) > half.x || Mathf.Abs(at.y) > half.y;
+        if (offscreen)
         {
-            way = new Vector2(view.x - 0.5f, view.y - 0.5f);
-            if (view.z < 0f) way = -way;
-            if (way.sqrMagnitude < 0.0001f) way = Vector2.down;
-            way.Normalize();
-            float scale = Mathf.Min(Mathf.Abs(way.x) > 0.0001f ? half.x / Mathf.Abs(way.x) : float.MaxValue,
-                                    Mathf.Abs(way.y) > 0.0001f ? half.y / Mathf.Abs(way.y) : float.MaxValue);
-            at = way * scale;
+            Vector2 way = dir.normalized;
+            at = way * Mathf.Min(half.x / Mathf.Max(.001f, Mathf.Abs(way.x)), half.y / Mathf.Max(.001f, Mathf.Abs(way.y)));
         }
-        root.anchoredPosition = Declutter(at, half);
-        if (arrow.gameObject.activeSelf != !inside) arrow.gameObject.SetActive(!inside);
-        if (inside) return;
-        arrow.rectTransform.anchoredPosition = way * (size * 0.5f + 12f);
-        arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
+        Vector2 margin = marker.Half + Vector2.one * 22f;
+        Vector2 target = HudRules.ObjectiveMarkerPosition(at, margin, size, markerExclusions);
+        if (!marker.Positioned || (target - marker.Smoothed).sqrMagnitude > 160000f) marker.Smoothed = target;
+        else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
+        marker.Positioned = true;
+        marker.Smoothed = HudRules.ObjectiveMarkerPosition(marker.Smoothed, margin, size, markerExclusions);
+        marker.Root.anchoredPosition = marker.Smoothed;
+        markerExclusions.Add(new Rect(marker.Smoothed - marker.Half - Vector2.one * 12f, marker.Half * 2f + Vector2.one * 24f));
+        Vector2 displacement = at - marker.Smoothed;
+        bool point = offscreen || displacement.sqrMagnitude > 400f;
+        if (marker.Arrow.gameObject.activeSelf != point) marker.Arrow.gameObject.SetActive(point);
+        if (point) PointObjectiveMarkerArrow(marker, offscreen ? dir.normalized : displacement.normalized);
     }
 
-    // Marker icon plus its two-line label underneath
-    private const float MarkerClearX = 96f, MarkerClearY = 56f;
-    private readonly List<Vector2> placedMarkers = new List<Vector2>();
-    private Camera hudCanvasCamera;
-    private bool hudCanvasCameraKnown;
-
-    private void ClearMarkers() => placedMarkers.Clear();
-
-    // Steps a marker vertically (down near the top edge, else up) until it no longer covers an
-    // earlier one; it stays inside the layer even if that means a little overlap
-    private Vector2 Declutter(Vector2 at, Vector2 half)
+    // Hides a marker; it snaps (rather than eases) into place when it next shows
+    private static void HideMarker(ObjectiveHudMarker marker)
     {
-        float step = at.y > half.y - MarkerClearY ? -MarkerClearY : MarkerClearY;
-        for (int pass = 0; pass <= placedMarkers.Count; pass++)
-        {
-            bool moved = false;
-            foreach (Vector2 other in placedMarkers)
-            {
-                if (Mathf.Abs(at.x - other.x) >= MarkerClearX || Mathf.Abs(at.y - other.y) >= MarkerClearY) continue;
-                at.y = other.y + step;
-                moved = true;
-            }
-            if (!moved) break;
-        }
-        at.y = Mathf.Clamp(at.y, -half.y, half.y);
-        placedMarkers.Add(at);
-        return at;
+        if (marker == null) return;
+        marker.Positioned = false;
+        if (marker.Root.gameObject.activeSelf) marker.Root.gameObject.SetActive(false);
     }
 
     private Camera HudCanvasCamera(RectTransform layer)
@@ -488,17 +522,6 @@ public partial class Manager
         hudCanvasCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
         hudCanvasCameraKnown = true;
         return hudCanvasCamera;
-    }
-
-    private static Image NewMarkerArrow(RectTransform root)
-    {
-        Image arrow = UITheme.NewImage("Arrow", root, Color.white, 0f);
-        arrow.sprite = ArrowSprite();
-        RectTransform rect = arrow.rectTransform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.sizeDelta = new Vector2(18f, 18f);
-        arrow.gameObject.SetActive(false);
-        return arrow;
     }
 
     #endregion

@@ -71,6 +71,32 @@ public static partial class UITheme
         new[] { new Vector2(-.42f,-.40f), new Vector2(0,-.02f), new Vector2(.42f,-.40f), new Vector2(.42f,-.18f), new Vector2(0,.20f), new Vector2(-.42f,-.18f) },
         new[] { new Vector2(-.42f,.02f), new Vector2(0,.40f), new Vector2(.42f,.02f), new Vector2(.42f,.24f), new Vector2(0,.46f), new Vector2(-.42f,.24f) }));
 
+    // Outbreak's HUD marker icons, shown on the golden cap's marker card (Manager.CapObjectives.cs)
+    public enum MarkerIcon { Waypoint, Contract, Revive, Enemy, Energy, Door, Regroup, Position }
+    private static readonly Sprite[] markerIcons = new Sprite[8];
+    public static Sprite OutbreakMarkerIcon(MarkerIcon icon)
+    {
+        int i = (int)icon;
+        if (markerIcons[i] != null) return markerIcons[i];
+        Vector2[][] shapes;
+        switch (icon)
+        {
+            case MarkerIcon.Waypoint: shapes = new[] { new[] { new Vector2(0,.44f), new Vector2(.38f,0), new Vector2(0,-.44f), new Vector2(-.38f,0) } }; break;
+            // A plus in a square, so it doesn't rely on colour to differ from the main objective's diamond
+            case MarkerIcon.Contract: shapes = new[] { Box(-.42f,-.42f,.42f,-.32f), Box(-.42f,.32f,.42f,.42f), Box(-.42f,-.42f,-.32f,.42f),
+                Box(.32f,-.42f,.42f,.42f), Box(-.06f,-.22f,.06f,.22f), Box(-.22f,-.06f,.22f,.06f) }; break;
+            case MarkerIcon.Revive: shapes = new[] { Box(-.13f,-.42f,.13f,.42f), Box(-.42f,-.13f,.42f,.13f) }; break;
+            case MarkerIcon.Enemy: shapes = new[] { Box(-.09f,-.1f,.09f,.44f), Box(-.09f,-.44f,.09f,-.26f) }; break;
+            case MarkerIcon.Energy: shapes = new[] { new[] { new Vector2(-.08f,.45f), new Vector2(.30f,.45f), new Vector2(.06f,.06f),
+                new Vector2(.37f,.06f), new Vector2(-.20f,-.45f), new Vector2(-.03f,-.06f), new Vector2(-.32f,-.06f) } }; break;
+            case MarkerIcon.Door: shapes = new[] { Box(-.34f,-.44f,-.24f,.44f), Box(.24f,-.44f,.34f,.44f), Box(-.34f,.34f,.34f,.44f),
+                Box(-.16f,-.44f,.16f,.24f) }; break;
+            case MarkerIcon.Regroup: shapes = new[] { Arc(Vector2.zero,.30f,.42f,0f,360f,28), Circle(Vector2.zero,.14f,16) }; break;
+            default: shapes = new[] { Circle(new Vector2(0,.12f),.30f,20), new[] { new Vector2(-.24f,0f), new Vector2(0,-.46f), new Vector2(.24f,0f) } }; break;
+        }
+        return markerIcons[i] = RasterShapes("Marker Icon " + icon, 96, shapes);
+    }
+
     private static readonly Sprite[] workshopIcons = new Sprite[15], stationIcons = new Sprite[7];
     private static readonly Sprite[] awardIcons = new Sprite[6];
     internal static Sprite AwardSymbol(int kind)
