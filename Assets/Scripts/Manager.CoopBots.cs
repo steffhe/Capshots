@@ -41,7 +41,7 @@ public partial class Manager
         stand = default;
         if (!HasStateAuthority || bot == null || !bot.IsBot || !hasScrapDoors || CoopMigrationPaused
             || OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing || !Stats.TryGet(bot.Owner, out PlayerStats stats)
-            || stats.Scrap < BotDoorMinimum)
+            || BotDoorScrap(bot, stats) < BotDoorMinimum)
         {
             if (bot != null) botDoorTargets.Remove(bot.Owner);
             return false;
@@ -80,16 +80,32 @@ public partial class Manager
         if (pinnedDoor != 0 && (Time.unscaledTime - pinnedDoorAt > BotDoorPinSeconds || CoopRules.IsDoorOpen(OpenDoors, pinnedDoor))) pinnedDoor = 0;
     }
 
-    // Route doors only (not the Vault, boss or legacy power doors), with room for bot Scrap
-    private bool BotCanFundDoor(CoopMapDoor door, bool pinned)
+    // Scrap a bot puts into doors: all of it, less the cheapest card on offer while it still has
+    // this preparation's pick to buy, so it saves up for upgrades too
+    private int BotDoorScrap(Player bot, PlayerStats stats)
     {
-        if (!door.ForSale || door.effect == CoopMapDoor.VaultEffect || door.effect == CoopMapDoor.PowerEffect) return false;
-        if (door.effect == CoopMapDoor.PoweredEffect && !PowerRestored) return false;
-        if (door.id < 1 || door.id > CoopRules.MaxDoorId || CoopRules.IsDoorOpen(OpenDoors, door.id)) return false;
-        return DoorContribution(door) < door.cost - (pinned ? 0 : 1);
+        int keep = 0;
+        if (HasWorkshop && CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack, false) && !free)
+        {
+            keep = int.MaxValue;
+            foreach (CoopUpgrade choice in OfferFor(stats)) keep = Mathf.Min(keep, UpgradeCost(choice));
+            if (keep == int.MaxValue) keep = 0;
+        }
+        return Mathf.Max(0, stats.Scrap - keep);
     }
 
-    // The locked door nearest a person who's up (within 40 m), the way the squad is likely heading
+    // A locked route door a bot may ever pay into (not the Vault, boss or legacy power doors)
+    private bool BotDoorEligible(CoopMapDoor door) =>
+        door.ForSale && door.effect != CoopMapDoor.VaultEffect && door.effect != CoopMapDoor.PowerEffect
+        && (door.effect != CoopMapDoor.PoweredEffect || PowerRestored)
+        && door.id >= 1 && door.id <= CoopRules.MaxDoorId && !CoopRules.IsDoorOpen(OpenDoors, door.id);
+
+    // Eligible, with room for bot Scrap (unpinned: up to one short of the price)
+    private bool BotCanFundDoor(CoopMapDoor door, bool pinned) =>
+        BotDoorEligible(door) && DoorContribution(door) < door.cost - (pinned ? 0 : 1);
+
+    // The eligible door nearest a person who's up (within 40 m), the way the squad is likely heading. One
+    // already filled as far as bots may goes nowhere else: bots don't spread Scrap over other doors.
     private CoopMapDoor DoorNearestPerson()
     {
         CoopMapDoor best = null;
@@ -99,7 +115,7 @@ public partial class Manager
             if (person == null || person.IsBot || person.IsDead || person.IsDowned || person.Object == null || !person.Object.IsValid) continue;
             foreach (CoopMapDoor door in coopDoors)
             {
-                if (door.id < 1 || door.id > CoopRules.MaxDoorId || CoopRules.IsDoorOpen(OpenDoors, door.id) || !door.ForSale) continue;
+                if (!BotDoorEligible(door)) continue;
                 float d = door.bounds.SqrDistance(person.transform.position);
                 if (d < bestDistance) { bestDistance = d; best = door; }
             }
@@ -164,7 +180,7 @@ public partial class Manager
         }
         if (!near) return;
         int contributed = DoorContribution(door);
-        int share = Mathf.Min(stats.Scrap, door.cost - (pinned ? 0 : 1) - contributed);
+        int share = Mathf.Min(BotDoorScrap(bot, stats), door.cost - (pinned ? 0 : 1) - contributed);
         botDoorTargets.Remove(bot.Owner);
         if (share <= 0) return;
         stats.Scrap -= share;
