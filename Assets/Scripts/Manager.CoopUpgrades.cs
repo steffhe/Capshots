@@ -170,6 +170,7 @@ public partial class Manager
         stats.ScrapSpent += cost;
         stats.Rerolls = CoopRules.AddReroll(stats.Rerolls, OutbreakWave);
         Stats.Set(player, stats);
+        LedgerSpend(player, ScrapSink.Card, cost);
     }
 
     // Local: a reroll was asked for; the picker reopens once the networked count has changed (so it
@@ -190,6 +191,7 @@ public partial class Manager
         if (stats.Scrap < cost) return;
         stats.Scrap -= cost;
         stats.ScrapSpent += cost;
+        LedgerSpend(player, ScrapSink.Card, cost);
         if (free) stats.FreePicks--;
         else stats.UpgradeWave = (short)(OutbreakWave + 1);
         stats.Upgrades = CoopRules.AddLevel(stats.Upgrades, choice);
@@ -204,11 +206,12 @@ public partial class Manager
     internal bool TryBotWorkshop(Player bot, UnityEngine.AI.NavMeshPath scratch, out Vector3 position)
     {
         position = default;
-        if (bot == null || !bot.IsBot || !HasWorkshop || !Stats.TryGet(bot.Owner, out PlayerStats stats)
-            || !CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack, false) || free) return false;
-        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        if (bot == null || !bot.IsBot || !HasWorkshop || !Stats.TryGet(bot.Owner, out PlayerStats stats)) return false;
+        bool lockedRoutes = HasLockedRoutes;
         int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
-        if (!OfferFor(stats).Exists(choice => stats.Scrap - UpgradeCost(choice) >= reserve)) return false;
+        bool card = CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack, false) && !free
+            && OfferFor(stats).Exists(choice => stats.Scrap - UpgradeCost(choice) >= reserve);
+        if (!card && !BotModToBuy(stats, lockedRoutes).HasValue) return false;
         float best = float.MaxValue;
         foreach (Vector3 terminal in coopWorkshops)
         {
@@ -224,18 +227,25 @@ public partial class Manager
 
     private void TickBotUpgrades()
     {
-        bool lockedRoutes = coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+        bool lockedRoutes = HasLockedRoutes;
         int reserve = FacilityBalanceEnabled ? FacilityBalance.BotReserve(PowerRestored, lockedRoutes) : hasScrapDoors ? 200 : 0;
         foreach (Player bot in Player.All)
         {
             if (bot == null || !bot.IsBot || bot.IsDead || bot.IsDowned || !Stats.TryGet(bot.Owner, out PlayerStats stats)) continue;
-            if (!CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack)) continue;
-            foreach (CoopUpgrade choice in OfferFor(stats))
+            bool bought = false;
+            if (CanPickUpgrade(bot.Owner, stats, out bool free, CoopRules.ReachSlack))
             {
-                if (!free && stats.Scrap - UpgradeCost(choice) < reserve) continue;
-                ChooseCoopUpgrade(bot.Owner, (byte)choice);
-                break;
+                foreach (CoopUpgrade choice in OfferFor(stats))
+                {
+                    if (!free && stats.Scrap - UpgradeCost(choice) < reserve) continue;
+                    ChooseCoopUpgrade(bot.Owner, (byte)choice);
+                    bought = true;
+                    break;
+                }
             }
+            // Every route open: spare Scrap goes on Workshop modifications, one per visit
+            if (bought || !HasWorkshop || !AtWorkshop(bot.Owner, CoopRules.ReachSlack)) continue;
+            if (BotModToBuy(stats, lockedRoutes) is CoopMod mod) InstallMod(bot.Owner, mod, bot.transform.position);
         }
     }
 
@@ -259,6 +269,7 @@ public partial class Manager
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
+        LedgerEarn(attacker, ScrapSource.Kill, scrap);
         return scrap;
     }
 

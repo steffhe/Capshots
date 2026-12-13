@@ -239,6 +239,7 @@ public partial class Manager
             if (kind == FacilityUtility.Repair && (caller == null || !RepairSquad(utility.position, false))) continue;
             int price = FacilityRules.Cost(kind);
             stats.Scrap -= price; stats.ScrapSpent += price; Stats.Set(request.Key, stats);
+            LedgerSpend(request.Key, ScrapSink.Console, price);
             FacilityActive.Set(action, TicksFor(FacilityRules.Duration(kind)));
             facilityOwners[action] = request.Key;
             if (kind == FacilityUtility.Repair) RepairSquad(utility.position, true);
@@ -396,7 +397,7 @@ public partial class Manager
         if (FacilityRules.ContractSucceeded((FacilityContract)i, FacilityContractProgress, TicksFor(FacilityRules.ContractSeconds), FacilityContractKills))
         {
             FacilityContractsDone |= (byte)(1 << i); FacilityContractActive = 0; FacilityContractReinforcements = 0;
-            AwardTeamScrap(FacilityRules.ContractReward); RPC_FacilityNotice((byte)(ContractAction + i), 1);
+            AwardTeamScrap(FacilityRules.ContractReward, ScrapSource.Contract); RPC_FacilityNotice((byte)(ContractAction + i), 1);
         }
         else if (FacilityContractTime <= 0) { FacilityContractActive = 0; FacilityContractReinforcements = 0; RPC_FacilityNotice((byte)(ContractAction + i), 2); }
     }

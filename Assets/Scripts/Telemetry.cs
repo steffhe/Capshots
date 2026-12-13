@@ -13,7 +13,7 @@ using UnityEngine.UnityConsent;
 // before that (or offline) are dropped. Custom events must exist in the Unity dashboard's Event
 // Manager with these parameters (docs/gameplay/ui-audio-visuals.md#telemetry):
 // quickplay_result, connect_failed, host_migration, match_perf, menu_perf, range_step, match_end,
-// sign_in, client_error and friend_action.
+// sign_in, client_error, friend_action and outbreak_economy.
 public class Telemetry : MonoBehaviour
 {
     private const string ConsentKey = "telemetry.consent";
@@ -313,6 +313,35 @@ public class Telemetry : MonoBehaviour
     }
 
     // A friends action (Friends): request, accept, decline, cancel, remove or join
+    // Host, from Manager.ReportScrapLedger: one Outbreak preparation and wave's Scrap, earned by source
+    // and spent by sink (outcome is empty for a cleared wave, else how the run ended)
+    public static void OutbreakScrap(string map, string difficulty, bool endless, int wave, string outcome, bool partial,
+        int humans, int bots, bool powered, float waveSeconds, ScrapLedger ledger, int held, int fund)
+    {
+        var e = new CustomEvent("outbreak_economy")
+        {
+            { "map", map ?? "" },
+            { "difficulty", difficulty ?? "" },
+            { "endless", endless },
+            { "wave", wave },
+            { "outcome", string.IsNullOrEmpty(outcome) ? "cleared" : outcome },
+            { "partial", partial },
+            { "humans", humans },
+            { "bots", bots },
+            { "powered", powered },
+            { "seconds", waveSeconds >= 0f ? Mathf.RoundToInt(waveSeconds) : -1 },
+            { "earned", ledger.TotalEarned },
+            { "spent", ledger.TotalSpent },
+            { "bot_earned", ledger.BotEarned },
+            { "bot_spent", ledger.BotSpent },
+            { "held", held },
+            { "fund", fund },
+        };
+        for (int i = 0; i < ScrapLedger.SourceCount; i++) e.Add(ScrapLedger.Key((ScrapSource)i), ledger.Earned((ScrapSource)i));
+        for (int i = 0; i < ScrapLedger.SinkCount; i++) e.Add(ScrapLedger.Key((ScrapSink)i), ledger.Spent((ScrapSink)i));
+        Send(e);
+    }
+
     public static void Friend(string action, bool ok)
     {
         Send(new CustomEvent("friend_action")

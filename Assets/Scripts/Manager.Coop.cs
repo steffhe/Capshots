@@ -68,6 +68,7 @@ public partial class Manager
         int before = FacilityFund;
         FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(OutbreakWave, OutbreakDifficulty));
         if (FacilityFund > before) RPC_FacilityFundAward(FacilityFund - before);
+        scrapLedger.Earn(ScrapSource.Fund, FacilityFund - before, false);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -113,7 +114,7 @@ public partial class Manager
     }
 
     private readonly Dictionary<PlayerRef, PlayerRef> pendingScrapDonations = new Dictionary<PlayerRef, PlayerRef>();
-    private const int ScrapDonation = 100;
+    private const int ScrapDonation = OutbreakEconomy.Donation;
     public bool CanOpenSquadTools => IsCoop && Object != null && Object.IsValid && State == GameState.Playing && !CoopMigrationPaused;
 
     public void OpenSquadTools()
@@ -303,6 +304,7 @@ public partial class Manager
 
         if (OutbreakPhase == CoopPhase.Inactive)
         {
+            ScrapLedgerRunStarted();
             GrantFacilityFund();
             BeginCoopPreparation();
             return;

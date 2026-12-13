@@ -796,4 +796,40 @@ public class CoopRulesTests
         StringAssert.Contains("DAMAGE 65%", InfectedRules.DifficultySummary(CoopDifficulty.Casual));
         StringAssert.Contains("DAMAGE 150%", InfectedRules.DifficultySummary(CoopDifficulty.Nightmare));
     }
+
+    [Test]
+    public void ScrapLedger_TotalsBySourceAndSink_AndSplitsBots()
+    {
+        var ledger = new ScrapLedger();
+        Assert.IsTrue(ledger.Empty);
+        ledger.Earn(ScrapSource.Kill, 30, false);
+        ledger.Earn(ScrapSource.Kill, 20, true);
+        ledger.Earn(ScrapSource.Fund, 150, false);
+        ledger.Earn(ScrapSource.Damage, -5, false);
+        ledger.Spend(ScrapSink.DoorFund, 400, false);
+        ledger.Spend(ScrapSink.Door, 50, true);
+        Assert.AreEqual(50, ledger.Earned(ScrapSource.Kill));
+        Assert.AreEqual(0, ledger.Earned(ScrapSource.Damage), "negative amounts are ignored");
+        Assert.AreEqual(200, ledger.TotalEarned);
+        Assert.AreEqual(450, ledger.TotalSpent);
+        Assert.AreEqual(20, ledger.BotEarned);
+        Assert.AreEqual(50, ledger.BotSpent);
+        Assert.AreEqual("earn_kill", ScrapLedger.Key(ScrapSource.Kill));
+        Assert.AreEqual("spend_door_fund", ScrapLedger.Key(ScrapSink.DoorFund));
+        ledger.Clear();
+        Assert.IsTrue(ledger.Empty);
+        Assert.AreEqual(0, ledger.BotEarned);
+    }
+
+    [Test]
+    public void OutbreakEconomy_IsTheSourceOfEveryPrice()
+    {
+        Assert.AreEqual(OutbreakEconomy.Overcharger * 2, StationRules.Cost(StationRules.AddLevel(0, CoopMod.Overcharger), CoopMod.Overcharger));
+        Assert.AreEqual(OutbreakEconomy.DoorPrices[3], FacilityBalance.DoorCost(3, 1));
+        Assert.AreEqual(OutbreakEconomy.TacticalConsole, FacilityRules.Cost(FacilityUtility.Turret));
+        Assert.AreEqual(OutbreakEconomy.CheapConsole, FacilityRules.Cost(FacilityUtility.Scanner));
+        Assert.AreEqual(OutbreakEconomy.EpicCard, CoopRules.Cost(UpgradeRarity.Epic));
+        Assert.AreEqual(OutbreakEconomy.WaveFundBase + OutbreakEconomy.WaveFundPerWave * OutbreakEconomy.WaveFundGrowthWaves, FacilityBalance.WaveFund(30));
+        Assert.AreEqual(CoopRules.MaxDoorId + 1, OutbreakEconomy.DoorPrices.Length);
+    }
 }

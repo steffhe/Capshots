@@ -718,7 +718,7 @@ public static class InfectedRules
     // the place of one Standard at the end of the wave, so late waves get tougher rather than longer.
     // Never boss or Vault waves. Seeded from the run, so every host works out the same wave after migration.
     public const float EliteHealthScale = 1.35f;
-    public const int EliteBonusScrap = 25;
+    public const int EliteBonusScrap = OutbreakEconomy.EliteAffixBonus;
     public const float VolatileRadius = 3f, VolatileSurvivorDamage = 0.5f;
     public const int VolatileInfectedDamage = 300;
     public const int SplitterCount = 2;

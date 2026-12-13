@@ -234,6 +234,7 @@ public partial class Manager
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
         ProcessCoopStationRequests();
+        TickBotSupport();
         ProcessCoopQuestRequests();
         ProcessBarricadeRequests();
         TickFacilitySystems();
@@ -308,7 +309,7 @@ public partial class Manager
             PacingMark("power restored");
             ReactorReinforcements = 0;
             PowerConsoleContested = false;
-            AwardTeamScrap(CoopRules.PowerRestoredScrap);
+            AwardTeamScrap(CoopRules.PowerRestoredScrap, ScrapSource.Objective);
             RPC_ReactorPowerRestored();
         }
     }
@@ -451,14 +452,14 @@ public partial class Manager
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
             CoolingTerminalsActivated |= (byte)(1 << action.terminal);
-            AwardTeamScrap(CoopRules.CoolingTerminalScrap);
+            AwardTeamScrap(CoopRules.CoolingTerminalScrap, ScrapSource.Objective);
             RPC_CoolingTerminalActivated(action.terminal, CoolingTerminalsActivated);
         }
         pendingPowerRequests.Clear();
     }
 
     // Host: an objective's Scrap, to every player in the run
-    private void AwardTeamScrap(int scrap)
+    private void AwardTeamScrap(int scrap, ScrapSource source)
     {
         scrapRecipients.Clear();
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats) scrapRecipients.Add(entry.Key);
@@ -468,6 +469,7 @@ public partial class Manager
             stats.Scrap += scrap;
             stats.ScrapEarned += scrap;
             Stats.Set(player, stats);
+            LedgerEarn(player, source, scrap);
         }
     }
 
@@ -482,6 +484,7 @@ public partial class Manager
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
+        LedgerEarn(attacker, ScrapSource.Damage, scrap);
     }
 
     private void ProcessCoopAmmoRequests()
@@ -683,6 +686,7 @@ public partial class Manager
             if (!CoopRules.CanRepairBarricade(BarricadeIntegrity[index], stats.Scrap, OutbreakPhase == CoopPhase.Preparing)) continue;
             stats.Scrap -= CoopRules.BarricadeRepairCost;
             stats.ScrapSpent += CoopRules.BarricadeRepairCost;
+            LedgerSpend(request.Key, ScrapSink.Barricade, CoopRules.BarricadeRepairCost);
             Stats.Set(request.Key, stats);
             BarricadeIntegrity.Set(index, (byte)CoopRules.BarricadeMaxIntegrity);
         }
@@ -918,6 +922,7 @@ public partial class Manager
         {
             int shared = FacilityBalance.Contribution(FacilityFund, remaining);
             FacilityFund -= shared;
+            scrapLedger.Spend(ScrapSink.DoorFund, shared, false);
             contributed += shared;
             amount += shared;
         }
@@ -927,6 +932,7 @@ public partial class Manager
             int share = FacilityBalance.Contribution(stats.Scrap, remaining);
             stats.Scrap -= share;
             stats.ScrapSpent += share; stats.DoorScrap += share;
+            LedgerSpend(player, ScrapSink.Door, share);
             contributed += share;
             amount += share;
         }
@@ -939,6 +945,7 @@ public partial class Manager
             if (share <= 0) continue;
             botStats.Scrap -= share;
             botStats.ScrapSpent += share; botStats.DoorScrap += share;
+            LedgerSpend(bot.Owner, ScrapSink.Door, share);
             Stats.Set(bot.Owner, botStats);
             contributed += share;
             amount += share;
@@ -946,6 +953,7 @@ public partial class Manager
         int personal = FacilityBalance.Contribution(stats.Scrap, door.cost - contributed);
         stats.Scrap -= personal;
         stats.ScrapSpent += personal; stats.DoorScrap += personal;
+        LedgerSpend(player, ScrapSink.Door, personal);
         Stats.Set(player, stats);
         contributed += personal;
         amount += personal;

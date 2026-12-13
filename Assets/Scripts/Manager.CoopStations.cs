@@ -159,6 +159,7 @@ public partial class Manager
         if (!StationRules.CanBuy(stats.Mods, kind, stats.Scrap, PowerRestored)) return;
         int price = StationRules.Cost(stats.Mods, kind);
         stats.Scrap -= price; stats.ScrapSpent += price;
+        LedgerSpend(player, kind == CoopMod.Overcharger ? ScrapSink.Overcharger : ScrapSink.Mod, price);
         stats.Mods = StationRules.AddLevel(stats.Mods, kind);
         Stats.Set(player, stats);
         RPC_ModInstalled(player, (byte)kind, (byte)StationRules.Level(stats.Mods, kind), at);
@@ -176,6 +177,7 @@ public partial class Manager
             || coopTraps[index].bounds.SqrDistance(body.transform.position) > reach * reach) return;
         stats.Scrap -= StationRules.TrapCost;
         stats.ScrapSpent += StationRules.TrapCost;
+        LedgerSpend(player, ScrapSink.Trap, StationRules.TrapCost);
         Stats.Set(player, stats);
         TrapBoostTicks.Set(index, TicksFor(StationRules.TrapBoostSeconds));
         RPC_TrapActivated(player, index);
