@@ -343,7 +343,16 @@ public sealed partial class LobbyShowcase
                     AddFitBox(new Bounds(new Vector3(0, -RootHeight + .10f, 0), new Vector3(1.28f, .20f, 1.18f)), slot.home, up, forward, ref near);
             }
             if (float.IsInfinity(near)) break;
-            float distance = Mathf.Max(fitX.MinimumDistance, fitY.MinimumDistance) * SquadZoom;
+            // As Frame: the squad fit, never closer than the hero's preferred distance, brought in by SquadZoom.
+            float distance = Mathf.Max(.65f / fitTangent, Mathf.Max(fitX.MinimumDistance, fitY.MinimumDistance)) * 1.025f;
+            Slot hero = LocalSlot();
+            if (hero != null && hero.bodyFitValid)
+            {
+                Bounds b = hero.bodyFitBounds;
+                float projectedHeight = 2f * (Mathf.Abs(up.y) * b.extents.y + Mathf.Abs(up.z) * b.extents.z);
+                distance = Mathf.Max(distance, LobbyPresentationRules.PreferredHeroDistance(projectedHeight, Vector3.Dot(hero.home + b.center, forward), fitTangent, region.height, count));
+            }
+            distance *= SquadZoom;
             float front = distance + Vector3.Dot(new Vector3(0f, RootHeight + .6f, 0f), forward);
             spread = Mathf.Clamp((front + rowDepth) / Mathf.Max(.5f, front), 1f, 1.8f);
         }
