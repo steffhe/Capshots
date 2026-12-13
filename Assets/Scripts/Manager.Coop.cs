@@ -844,7 +844,6 @@ public partial class Manager
         }
         if (DedicatedReactor) label = OutbreakPhase == CoopPhase.Preparing ? "REACTOR ASSAULT INCOMING" : ReactorAssaultActive ? "REACTOR ASSAULT / " + ReactorDefenseSecondsRemaining + "s DEFENSE" : "REACTOR ASSAULT / CLEAR REMAINING INFECTED";
         if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
-        if (FacilityContractActive != 0) label += "  ·  CONTRACT ACTIVE";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
         if (shownCoopLabel != label)
         {

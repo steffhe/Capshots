@@ -662,6 +662,8 @@ public partial class Manager
         public Image Accent, Icon, Arrow, Fill;
         public Text Title, Detail;
         public bool Compact;
+        // Full width: the golden cap's markers stay at ObjectiveMarkerWidth, Outbreak's fit their text
+        public float Width = ObjectiveMarkerWidth;
         public Vector2 Desired, Half, Smoothed;
         public bool Positioned;
         public bool Visible;
@@ -677,8 +679,15 @@ public partial class Manager
             UITheme.Stretch(objectiveHudLayer);
             UITheme.IsolateCanvas(objectiveHudLayer);
         }
+        return NewObjectiveHudMarker("Objective " + i, objectiveHudLayer);
+    }
+
+    // The objective marker card: an accent bar, an icon, a title and a status line, a progress track
+    // along the bottom and an arrow round its edge. Also every Outbreak HUD marker (Manager.CoopPings.cs).
+    private static ObjectiveHudMarker NewObjectiveHudMarker(string name, RectTransform layer)
+    {
         var marker = new ObjectiveHudMarker();
-        marker.Root = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Objective " + i, objectiveHudLayer, UITheme.HudAccent)).rectTransform;
+        marker.Root = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard(name, layer, UITheme.HudAccent)).rectTransform;
         UITheme.Place(marker.Root, new Vector2(.5f, .5f), Vector2.zero, new Vector2(166f, 54f));
         marker.Accent = marker.Root.Find("Accent").GetComponent<Image>();
         marker.Icon = UITheme.NewImage("Icon", marker.Root, Color.white, 0f);
@@ -700,6 +709,35 @@ public partial class Manager
         marker.Arrow.sprite = ArrowSprite();
         UITheme.Place(marker.Arrow.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(16f, 16f));
         return marker;
+    }
+
+    // Full size fits its text (at least ObjectiveMarkerWidth wide); compact shows the icon and one short line
+    private const float ObjectiveMarkerWidth = 166f, CompactMarkerWidth = 78f;
+    private static void LayoutObjectiveMarker(ObjectiveHudMarker marker, bool compact, float width = ObjectiveMarkerWidth)
+    {
+        marker.Compact = compact;
+        float w = compact ? CompactMarkerWidth : width;
+        marker.Root.sizeDelta = new Vector2(w, compact ? 46f : 54f);
+        marker.Title.gameObject.SetActive(!compact);
+        UITheme.Place(marker.Icon.rectTransform, new Vector2(0f, .5f), new Vector2(compact ? 7f : 12f, 0f), new Vector2(compact ? 22f : 27f, compact ? 22f : 27f));
+        UITheme.Place(marker.Title.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -9f), new Vector2(w - 54f, 18f));
+        UITheme.Place(marker.Detail.rectTransform, new Vector2(0f, 1f), new Vector2(compact ? 32f : 48f, compact ? -12f : -28f), new Vector2(compact ? 44f : w - 54f, 18f));
+        ((RectTransform)marker.Fill.transform.parent).sizeDelta = new Vector2(compact ? 62f : w - 22f, 3f);
+    }
+
+    // Hysteresis prevents rapid size/layout changes around the distance and view thresholds
+    private static bool ObjectiveMarkerCompact(bool wasCompact, float distance, Vector2 dir, bool behind)
+    {
+        if (TouchControls.UsingTouch && distance > (wasCompact ? 13f : 17f)) return true;
+        return distance > (wasCompact ? 26f : 30f) &&
+            (distance > (wasCompact ? 46f : 50f) || dir.sqrMagnitude > (wasCompact ? .025f : .045f) || behind);
+    }
+
+    // Points the marker's arrow along 'way' (normalised), just outside its card
+    private static void PointObjectiveMarkerArrow(ObjectiveHudMarker marker, Vector2 way)
+    {
+        marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((marker.Half.x + 10f) / Mathf.Max(.001f, Mathf.Abs(way.x)), (marker.Half.y + 10f) / Mathf.Max(.001f, Mathf.Abs(way.y)));
+        marker.Arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
     }
 
     private void UpdateCarrierStatus(bool held, int team)
@@ -806,19 +844,9 @@ public partial class Manager
             Vector2 dir = new Vector2(v.x - .5f, v.y - .5f);
             if (v.z <= 0f) dir = -dir;
             if (dir.sqrMagnitude < .0001f) dir = Vector2.down;
-            // Hysteresis prevents rapid size/layout changes around the distance and view thresholds.
-            bool compact = distance > (marker.Compact ? 26f : 30f) &&
-                (distance > (marker.Compact ? 46f : 50f) || dir.sqrMagnitude > (marker.Compact ? .025f : .045f) || v.z <= 0f);
-            if (TouchControls.UsingTouch && distance > (marker.Compact ? 13f : 17f)) compact = true;
-            if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact ? 78f : 166f))
-            {
-                marker.Compact = compact;
-                marker.Root.sizeDelta = new Vector2(compact ? 78f : 166f, compact ? 46f : 54f);
-                marker.Title.gameObject.SetActive(!compact);
-                UITheme.Place(marker.Icon.rectTransform, new Vector2(0f, .5f), new Vector2(compact ? 7f : 12f, 0f), new Vector2(compact ? 22f : 27f, compact ? 22f : 27f));
-                UITheme.Place(marker.Detail.rectTransform, new Vector2(0f, 1f), new Vector2(compact ? 32f : 48f, compact ? -12f : -28f), new Vector2(compact ? 44f : 112f, 18f));
-                ((RectTransform)marker.Fill.transform.parent).sizeDelta = new Vector2(compact ? 62f : 144f, 3f);
-            }
+            bool compact = ObjectiveMarkerCompact(marker.Compact, distance, dir, v.z <= 0f);
+            if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact ? CompactMarkerWidth : ObjectiveMarkerWidth))
+                LayoutObjectiveMarker(marker, compact);
             int textKey = ((((meters * 32 + seconds) * 8 + statusCode) * 4 + deck + 1) * 2 + (compact ? 1 : 0)) * 4 + titleCode;
             if (textKey != marker.TextKey)
             {
@@ -847,9 +875,7 @@ public partial class Manager
             marker.Arrow.gameObject.SetActive(offscreen || redirected);
             if (offscreen || redirected)
             {
-                Vector2 way = offscreen ? dir.normalized : displacement.normalized;
-                marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((marker.Half.x + 10f) / Mathf.Max(.001f, Mathf.Abs(way.x)), (marker.Half.y + 10f) / Mathf.Max(.001f, Mathf.Abs(way.y)));
-                marker.Arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
+                PointObjectiveMarkerArrow(marker, offscreen ? dir.normalized : displacement.normalized);
             }
         }
     }
@@ -878,7 +904,10 @@ public partial class Manager
         }
     }
 
-    private void AddObjectiveHudExclusion(RectTransform hud, RectTransform panel)
+    private void AddObjectiveHudExclusion(RectTransform hud, RectTransform panel) => AddHudExclusion(objectiveHudExclusions, hud, panel);
+
+    // Reserves a HUD panel's rect (in the layer's space, around its centre) so markers keep off it
+    private void AddHudExclusion(List<Rect> exclusions, RectTransform hud, RectTransform panel)
     {
         if (panel == null || !panel.gameObject.activeInHierarchy) return;
         panel.GetWorldCorners(objectiveHudCorners);
@@ -889,7 +918,7 @@ public partial class Manager
             Vector2 p = hud.InverseTransformPoint(objectiveHudCorners[i]);
             lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p);
         }
-        objectiveHudExclusions.Add(Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y));
+        exclusions.Add(Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y));
     }
 
     private readonly Text[] capScoreLabels = new Text[2];

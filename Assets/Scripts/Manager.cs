@@ -298,6 +298,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (!ready) return;
         UpdateCapArrows();
         // Look applies the final camera pose in LateUpdate, before this script.
+        UpdateCoopMarkers();
+        UpdateTeamPingMarkers();
         if (IsObjectiveCapMode && Object != null && Object.IsValid && CapObjectivesReady)
             UpdateCapObjectiveMarkers();
     }
