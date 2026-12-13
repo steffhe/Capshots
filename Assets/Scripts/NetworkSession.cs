@@ -1009,6 +1009,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public async void OnHostMigration(NetworkRunner oldRunner, HostMigrationToken token)
     {
         if (oldRunner != runner || migrating || recoveringMenu || shutdownBlocked) return;
+        // MigrateHost sets these once it knows the role; an exception before that reports this migration, not the last
+        migrationBegan = Time.realtimeSinceStartup;
+        migrationHosting = false;
         try { await MigrateHost(oldRunner, token); }
         catch (Exception error)
         {
