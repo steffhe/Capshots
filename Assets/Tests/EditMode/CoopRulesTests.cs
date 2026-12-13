@@ -13,7 +13,7 @@ public class CoopRulesTests
             UpgradeDefinition definition = CoopRules.Definition((CoopUpgrade)i);
             Assert.IsNotEmpty(definition.Name);
             Assert.IsNotEmpty(definition.Description);
-            Assert.That(definition.MaxLevel, Is.InRange(1, 15));
+            Assert.That(definition.MaxLevel, Is.InRange(1, 3));
             Assert.Greater(CoopRules.Cost((CoopUpgrade)i), 0);
         }
     }

@@ -59,7 +59,9 @@ public enum InfectedKind : byte
     // Support: shields nearby infected and keeps its distance
     Corruptor,
     // A stationary pylon shielding the quest's Patient Zero in its Overload phase; never in a wave roll
-    EnergyNode
+    EnergyNode,
+    // Leaps onto a survivor's back and drains them until a squadmate hits it off (or they shove it off)
+    Latcher
 }
 
 // Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
@@ -74,7 +76,8 @@ public enum InfectedAttack : byte
     Shockwave,
     Ranged,
     Explode,
-    Support
+    Support,
+    Latch
 }
 
 // An infected's glitch dash (InfectedRules.TryDash), networked for its cosmetics: append only
@@ -174,7 +177,21 @@ public static class InfectedRules
             Health = 1400, Damage = 0, ThreatCost = 0, UnlockWave = int.MaxValue,
             Speed = 0f, Attack = InfectedAttack.Support,
         },
+        // Latcher: Damage is per drain pulse (LatchPulseSeconds) while it clings on
+        new InfectedDefinition
+        {
+            Health = 420, Damage = 50, ThreatCost = 2, UnlockWave = 8,
+            Speed = 5.6f, AttackRange = 2.4f, TelegraphSeconds = 0.6f,
+            RecoverySeconds = 1f, Attack = InfectedAttack.Latch,
+        },
     };
+
+    // A clinging Latcher drains its victim every LatchPulseSeconds. The victim's own shots can't reach it:
+    // a squadmate's hit knocks it off, or the victim shoves it off LatchShakes times. Knocked off, it
+    // reels for LatchStunSeconds.
+    public const float LatchPulseSeconds = 0.5f;
+    public const int LatchShakes = 3;
+    public const float LatchStunSeconds = 2.5f;
 
     public const float BossBoltRange = 26f;
     public const float BossPhaseTwo = 0.5f;
@@ -680,6 +697,8 @@ public static class InfectedRules
             else if (roll >= 82 && tier >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
             else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
+            // Rolls that were always Standards before the Latcher's wave
+            else if (roll >= 42 && tier >= Definition(InfectedKind.Latcher).UnlockWave) kind = InfectedKind.Latcher;
 
             if (!IsBossWave(wave)) kind = EncounterKind(encounter, roll, tier, kind);
             int cost = Definition(kind).ThreatCost;

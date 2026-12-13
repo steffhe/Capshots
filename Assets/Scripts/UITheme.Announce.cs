@@ -100,7 +100,7 @@ public static partial class UITheme
         return markerIcons[i] = RasterShapes("Marker Icon " + icon, 96, shapes);
     }
 
-    private static readonly Sprite[] workshopIcons = new Sprite[15], stationIcons = new Sprite[7];
+    private static readonly Sprite[] workshopIcons = new Sprite[19], stationIcons = new Sprite[7];
     private static readonly Sprite[] awardIcons = new Sprite[6];
     internal static Sprite AwardSymbol(int kind)
     {
@@ -171,6 +171,10 @@ public static partial class UITheme
                 case CoopUpgrade.SustainedFire: shapes = new[] { Box(-.40f,-.28f,-.19f,.28f), Box(-.105f,-.28f,.105f,.28f), Box(.19f,-.28f,.40f,.28f) }; break;
                 case CoopUpgrade.PiercingFocus: shapes = new[] { Arc(Vector2.zero,.30f,.42f,0f,360f,32), Box(-.06f,-.48f,.06f,.48f), Box(-.48f,-.06f,.48f,.06f) }; break;
                 case CoopUpgrade.QuickDraw: shapes = new[] { bolt, Box(-.44f,-.25f,-.24f,-.16f) }; break;
+                case CoopUpgrade.ArcCapshot: shapes = new[] { bolt, Circle(new Vector2(-.36f,.36f),.09f,12), Circle(new Vector2(.36f,-.36f),.09f,12) }; break;
+                case CoopUpgrade.RevivePulse: shapes = new[] { Box(-.09f,-.30f,.09f,.30f), Box(-.30f,-.09f,.30f,.09f), Arc(Vector2.zero,.38f,.46f,0f,360f,32) }; break;
+                case CoopUpgrade.SiphonCore: shapes = new[] { diamond, Box(-.06f,-.48f,.06f,-.30f), Box(-.06f,.30f,.06f,.48f) }; break;
+                case CoopUpgrade.ReactivePlating: shapes = new[] { ShieldOutline(), Arc(Vector2.zero,.40f,.47f,200f,340f,16) }; break;
                 default: shapes = new[] { diamond, Box(-.42f,-.40f,.42f,-.30f) }; break;
             }
         }

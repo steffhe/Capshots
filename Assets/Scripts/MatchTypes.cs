@@ -29,6 +29,7 @@ public class PlayerInfo
     public long upgrades;
     public short upgradeWave;
     public byte freePicks;
+    public short rerolls;
     public short revives, downs;
     public int scrapEarned;
     public int mods;
@@ -69,11 +70,13 @@ public struct PlayerStats : INetworkStruct
     public short ZoneSeconds;
     public short Assists;
     // Outbreak, by the host (Manager.CoopUpgrades.cs): scrap to spend, the run's upgrades (CoopRules,
-    // four bits each), the wave whose preparation the paid pick was made in, and free picks from bosses
+    // two bits each), the wave whose preparation the paid pick was made in, free picks from bosses and
+    // this preparation's card rerolls (CoopRules.RerollsThisWave)
     public int Scrap;
     public long Upgrades;
     public short UpgradeWave;
     public byte FreePicks;
+    public short Rerolls;
     // Outbreak, for the scoreboard and co-op awards: teammates revived, times downed, all scrap earned
     public short Revives;
     public short Downs;

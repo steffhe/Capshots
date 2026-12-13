@@ -762,6 +762,9 @@ public partial class Manager
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
             ChainReaction(attacker, position);
+        if (capshot && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ArcCapshot) > 0)
+            ArcCapshot(attacker, position);
+        SiphonHeal(attacker);
     }
 
     internal void PlayerDowned(PlayerRef player)
@@ -784,6 +787,8 @@ public partial class Manager
             stats.Revives++;
             Stats.Set(reviver, stats);
         }
+        Player revived = Player.FindPlayer(player);
+        if (revived != null) RevivePulse(reviver, revived.transform.position);
         RPC_CoopRevived(player);
     }
 
@@ -896,6 +901,18 @@ public partial class Manager
             GameSfx.Play2D(GameSfx.PingEnemy, 0.05f);
         }
         cuedStragglers = marked;
+    }
+
+    // Every machine, as a Latcher clings on: the victim is told how to shake it off, the squad to hit it
+    internal void LatcherCue(PlayerRef victim)
+    {
+        if (!IsCoop || Object == null || !Object.IsValid) return;
+        if (victim == Runner.LocalPlayer)
+        {
+            FeedbackUI.Callout("LATCHER ON YOUR BACK", $"SHOVE {SnatchKey()} x{InfectedRules.LatchShakes} TO SHAKE IT OFF, OR A SQUADMATE CAN HIT IT", 2, false, false);
+            GameSfx.Play2D(GameSfx.Alert, 0.08f, 1.2f);
+        }
+        else ShowMessage($"{CoopName(victim)} HAS A LATCHER  /  SHOOT IT OFF THEIR BACK", PopupQueue.Kind.Urgent);
     }
 
     // Every machine, as an elite spawns: names its affix the first time this wave

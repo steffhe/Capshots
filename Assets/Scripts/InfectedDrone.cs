@@ -2,7 +2,7 @@
 // Patient Zero's two-phase boss attacks and breakable armour, the main quest's four-phase Patient Zero
 // (Armored with summons, Overload behind its energy nodes, Exposed cap, Final breach that only a
 // capshot finishes) and its stationary energy nodes, Overloader blasts (chain reactions included),
-// Corruptor shields, late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
+// Corruptor shields, the Latcher clinging to a survivor's back until a squadmate knocks it off, late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
 // hunting the squad once marked, and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
 // familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
 // InfectedLook (cosmetic, per peer); a quest boss finished by a capshot tumbles in slow motion.
@@ -41,6 +41,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Networked] public NetworkBool Shielded { get; set; }
     // A late-wave elite's affix (InfectedRules.ApplyElites), set when spawned
     [Networked] public EliteAffix Elite { get; set; }
+    // A Latcher clinging to this survivor's back (not carried through host migration)
+    [Networked] public NetworkBool Latched { get; set; }
+    [Networked] public PlayerRef LatchedTo { get; set; }
     // The main quest's Patient Zero (Manager.CoopQuest.cs) and its phase (1-4, InfectedRules.NextQuestBossPhase)
     [Networked] public NetworkBool QuestBoss { get; set; }
     [Networked] public byte BossPhase { get; set; }
@@ -108,6 +111,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // Host only: elite timers (a Regenerating elite heals once regenerateHold runs out; a Phasing one can blink again)
     private TickTimer regenerateHold, phaseCooldown;
     private float regenerated;
+    // Host only: a clinging Latcher's next drain and how many times its victim has shoved at it
+    private TickTimer latchPulse;
+    private int latchShakes;
     private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
     // its stutter-steps (the next one, the freeze, the lurch after it)
@@ -240,6 +246,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // Energy nodes just stand there until they're destroyed
         if (IsNode) return;
         if (Elite == EliteAffix.Regenerating) Regenerate();
+        if (Latched)
+        {
+            TickLatch();
+            return;
+        }
 
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         int wave = CurrentWave;
@@ -851,6 +862,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         int damage = InfectedRules.Damage(Kind, wave, difficulty, CurrentFinalWave);
         InfectedAttack attack = CurrentAttack;
+        if (attack == InfectedAttack.Latch)
+        {
+            TryLatch(definition);
+            return;
+        }
         if (attack == InfectedAttack.Shockwave)
         {
             foreach (Player survivor in Player.All)
@@ -885,6 +901,65 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (Mathf.Abs(target.transform.position.y - transform.position.y) > 2.5f || flat.sqrMagnitude > range * range) return;
         string attackName = definition.Attack == InfectedAttack.Lunge ? "RUSHER LUNGE" : "CORRUPTED DRONE";
         DamageSurvivor(target, damage, attackName, flat);
+        Manager.Instance?.ReactivePlating(target);
+    }
+
+    // Host: the Latcher leaps onto its target's back, if it's still close, in sight and free of another
+    private void TryLatch(InfectedDefinition definition)
+    {
+        if (!IsLivingSurvivor(target) || target.IsProtected || !HasLineOfSight(target)) return;
+        Vector3 offset = target.transform.position - transform.position;
+        float reach = definition.AttackRange + 0.6f;
+        if (Mathf.Abs(offset.y) > 2.5f || Vector3.ProjectOnPlane(offset, Vector3.up).sqrMagnitude > reach * reach) return;
+        foreach (InfectedDrone other in All)
+            if (other != null && other != this && !other.IsDead && other.Latched && other.LatchedTo == target.Owner) return;
+        Latched = true;
+        LatchedTo = target.Owner;
+        latchShakes = 0;
+        latchPulse = TickTimer.CreateFromSeconds(Runner, InfectedRules.LatchPulseSeconds);
+        Move = InfectedMove.None;
+        if (controller != null) controller.enabled = false;
+        RPC_Latch(true, target.Owner);
+        Manager.Instance?.ReactivePlating(target);
+    }
+
+    // Host: clinging on, riding its victim's back and draining them, until they go down
+    private void TickLatch()
+    {
+        Player victim = Player.FindPlayer(LatchedTo);
+        if (!IsLivingSurvivor(victim))
+        {
+            Detach(Vector3.up * 2f);
+            return;
+        }
+        Transform back = victim.transform;
+        transform.position = back.position - back.forward * 0.7f + Vector3.up * 1.1f;
+        transform.rotation = back.rotation;
+        if (!latchPulse.ExpiredOrNotRunning(Runner)) return;
+        latchPulse = TickTimer.CreateFromSeconds(Runner, InfectedRules.LatchPulseSeconds);
+        DamageSurvivor(victim, InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave), "LATCHER", -back.forward);
+    }
+
+    // Host: knocked (or shaken) off; it reels for a moment before it can try again
+    private void Detach(Vector3 velocity)
+    {
+        PlayerRef victim = LatchedTo;
+        Latched = false;
+        LatchedTo = PlayerRef.None;
+        latchShakes = 0;
+        Telegraphing = false;
+        AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.LatchStunSeconds);
+        if (controller != null) controller.enabled = true;
+        PushVelocity = velocity;
+        decisionTimer = TickTimer.None;
+        RPC_Latch(false, victim);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Latch(NetworkBool on, PlayerRef victim)
+    {
+        GameSfx.PlayAt(on ? GameSfx.InfectedScreech : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.45f, 35f, on ? 1.35f : 0.9f);
+        if (on) Manager.Instance?.LatcherCue(victim);
     }
 
     // An Overloader that reaches its target goes off: no scrap for anyone
@@ -974,6 +1049,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.95f, 1.25f, 0.95f));
                 head.localScale *= 1.05f;
                 break;
+            case InfectedKind.Latcher:
+                shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.8f, 0.7f, 1f));
+                head.localScale *= 0.85f;
+                break;
         }
     }
 
@@ -988,6 +1067,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             case InfectedKind.Overloader: return new Color(1f, 0.86f, 0.12f);
             case InfectedKind.Corruptor: return new Color(0.3f, 1f, 0.5f);
             case InfectedKind.EnergyNode: return new Color(0.45f, 0.92f, 1f);
+            case InfectedKind.Latcher: return new Color(1f, 0.3f, 0.75f);
             default: return CorruptionColor;
         }
     }
@@ -1356,6 +1436,16 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!HasStateAuthority || !Runner.IsForward || IsDead || damage <= 0) return false;
         Manager match = Manager.Instance;
         if (match == null || !match.CoopCombatActive || match.CoopMigrationPaused) return false;
+        // The Latcher's victim can't shoot it off their own back: only shoving it LatchShakes times does
+        if (Latched && attacker == LatchedTo && weaponName != Manager.PlatingWeaponName)
+        {
+            if (weaponName == Manager.ShoveWeaponName && ++latchShakes >= InfectedRules.LatchShakes)
+            {
+                Player victim = Player.FindPlayer(LatchedTo);
+                Detach(victim != null ? -victim.transform.forward * 6f + Vector3.up * 2f : Vector3.up * 2f);
+            }
+            return false;
+        }
         damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot);
         bool snatched = weaponName == Manager.SnatchWeaponName;
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
@@ -1390,7 +1480,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         match.Overcharge(attacker, weaponName, headshot, this, bulletDirection, damage);
         if (Health > 0)
         {
-            if (Elite == EliteAffix.Phasing && !snatched) Phase(bulletDirection);
+            // Anyone else's hit knocks a Latcher off its victim
+            if (Latched) Detach(Vector3.ProjectOnPlane(bulletDirection, Vector3.up).normalized * 6f + Vector3.up * 2f);
+            else if (Elite == EliteAffix.Phasing && !snatched) Phase(bulletDirection);
             return false;
         }
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
@@ -1490,8 +1582,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     public void Push(Vector3 velocity)
     {
-        // Patient Zero and energy nodes can't be shoved
-        if (!HasStateAuthority || !Runner.IsForward || IsDead || IsBoss || IsNode) return;
+        // Patient Zero and energy nodes can't be shoved, nor a Latcher that's still clinging on
+        if (!HasStateAuthority || !Runner.IsForward || IsDead || IsBoss || IsNode || Latched) return;
         PushVelocity = velocity;
         Telegraphing = false;
         Move = InfectedMove.None;

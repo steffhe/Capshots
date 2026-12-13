@@ -2,9 +2,12 @@
 // time, as tips with an illustration (after two about the on-screen controls, the first time on touch) that stay up long enough to read) once the player has spawned and the map intro has had its moment. Which modes
 // have shown their tips is remembered in PlayerPrefs (a bit per MatchMode value), so they never repeat.
 // Settings can show them all again (ResetTips). Local only; the shooting range has its own tutorial
-// (Manager.Range.cs).
+// (Manager.Range.cs). Containment 09 adds an operation briefing (a one-screen card in the first
+// preparation of a player's first two runs, until NOT AGAIN) and the field guide (Core/FieldGuide): the
+// next step as a tip at each preparation until the player has finished an operation.
 using System.Collections;
 using UnityEngine;
+using UnityEngine.UI;
 
 public partial class Manager
 {
@@ -17,13 +20,79 @@ public partial class Manager
     {
         PlayerPrefs.DeleteKey(ModeTipsKey);
         PlayerPrefs.DeleteKey(FacilityTipsKey);
+        PlayerPrefs.DeleteKey(BriefingKey);
         ControlsHint.ResetShown();
         PlayerPrefs.Save();
+    }
+
+    // Times the operation briefing has shown; -1 once the player asked not to see it (or the guide) again
+    private const string BriefingKey = "ContainmentBriefing";
+    private const int BriefingRuns = 2;
+    private bool briefingChecked, guideWorkshopReached;
+    private int guidedWave = -1;
+    private MenuDialog briefingDialog;
+
+    private bool FieldGuideActive => PlayerPrefs.GetInt(BriefingKey, 0) >= 0
+        && Profile.outbreak.patientZeroOperations == 0 && Profile.outbreak.containmentExtractions == 0;
+
+    // Local, every frame in a Containment 09 operation
+    private void UpdateOperationGuide()
+    {
+        if (!IsCoop || !FacilityBalanceEnabled || InRange || state != GameState.Playing || Object == null || !Object.IsValid) return;
+        if (promptWorkshop) guideWorkshopReached = true;
+        if (OutbreakPhase != CoopPhase.Preparing || Player.Local == null || Player.Local.IsDead) return;
+        if (!briefingChecked && !MenuDialog.IsOpen)
+        {
+            briefingChecked = true;
+            int shown = PlayerPrefs.GetInt(BriefingKey, 0);
+            if (shown >= 0 && shown < BriefingRuns)
+            {
+                PlayerPrefs.SetInt(BriefingKey, shown + 1);
+                PlayerPrefs.Save();
+                OpenOperationBriefing();
+            }
+        }
+        if (guidedWave == OutbreakWave || briefingDialog != null || !FieldGuideActive) return;
+        guidedWave = OutbreakWave;
+        FieldGuide.Step step = FieldGuide.Next(OutbreakWave, OpenDoors, guideWorkshopReached || !HasWorkshop, PowerRestored,
+            QuestRules.Count(QuestLogs), QuestRules.LogCount, QuestDecoded, QuestComplete, ExtractionStarted);
+        if (step != FieldGuide.Step.None) ShowTip(TipText("NEXT  ·  " + FieldGuide.Text(step)), UITheme.Sparkle);
+    }
+
+    // The one-screen briefing: what the operation is and how its systems fit together
+    public void OpenOperationBriefing()
+    {
+        if (briefingDialog != null) return;
+        briefingDialog = MenuDialog.Open("OPERATION BRIEFING  ·  CONTAINMENT 09",
+            "SURVIVE THE WAVES, OPEN THE FACILITY AND END PATIENT ZERO. THE FIELD GUIDE SHOWS YOUR NEXT STEP AT EACH PREPARATION.",
+            "GOT IT", UITheme.ButtonStyle.Primary, () => briefingDialog = null,
+            "NOT AGAIN", () =>
+            {
+                briefingDialog = null;
+                PlayerPrefs.SetInt(BriefingKey, -1);
+                PlayerPrefs.Save();
+            }, 760f);
+        string[] lines =
+        {
+            "SCRAP  ·  ELIMINATIONS AND DAMAGE PAY YOU. CAPSHOTS PAY DOUBLE, CHAINS MORE.",
+            "DOORS  ·  PRESS READY AT A DOOR. THE SQUAD'S FACILITY FUND PAYS FIRST, THEN YOUR SCRAP.",
+            "WORKSHOP  ·  ONE UPGRADE CARD EACH PREPARATION, REROLL FOR SCRAP. DRONE MODS ANY TIME.",
+            "REACTOR  ·  RESTORE POWER FOR POWERED ROUTES, TRAPS, CONSOLES AND CHEAPER UPGRADES.",
+            "PATIENT ZERO  ·  FIND THE LOGS, CHARGE THE LAB DEVICE, THEN MEET IT IN THE VAULT TOGETHER.",
+            "SQUAD  ·  HOLD GRAB BY A DOWNED SQUADMATE TO REVIVE. PING ENEMIES AND PLACES FOR THE TEAM.",
+        };
+        foreach (string line in lines)
+        {
+            Text text = UITheme.NewLabel(briefingDialog.Content, line, UITheme.MenuBodySize - 4, UITheme.HudText, TextAnchor.MiddleLeft, 34f);
+            UITheme.SetFont(text, UITheme.FontRole.Data);
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        }
     }
 
     // Local, every frame
     private void UpdateModeTips()
     {
+        UpdateOperationGuide();
         if (modeTipsStarted || InRange || state != GameState.Playing || Player.Local == null || Player.Local.IsDead) return;
         modeTipsStarted = true;
         var tips = new System.Collections.Generic.List<Tip>();
