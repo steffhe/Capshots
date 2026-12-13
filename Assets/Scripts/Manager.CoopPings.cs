@@ -341,7 +341,7 @@ public partial class Manager
         GameSfx.Play2D(ping.enemy ? GameSfx.PingEnemy : GameSfx.Ping, 0.045f);
     }
 
-    // Every client, from UpdateCoopHudPanels: each ping's marker, until it runs out (or its infected dies)
+    // Every client, from UpdateCoopMarkers (LateUpdate): each ping's marker, until it runs out (or its infected dies)
     private void UpdateCoopPings()
     {
         Camera cam = CoopViewCamera();

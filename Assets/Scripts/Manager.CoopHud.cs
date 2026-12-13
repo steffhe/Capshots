@@ -390,8 +390,18 @@ public partial class Manager
         UpdateEncounterPresentation();
         UpdateBossIntro();
         UpdateEncounterStatus();
-        // Placement order is marker priority: downed squadmates, pings, the objective, the contract
         LayoutMobileCoopSidebar();
+        UpdateReviveHum();
+        UpdatePaBanner();
+        LayoutCoopColumn();
+    }
+
+    // Every frame from LateUpdate, after the camera's final pose (as the golden cap's markers), so the
+    // markers stay put on what they mark instead of trailing a frame behind the view. Placement order
+    // is marker priority: downed squadmates, pings, the objective, the contract.
+    private void UpdateCoopMarkers()
+    {
+        if (!IsCoop || coopHudLayer == null || !coopHudLayer.gameObject.activeInHierarchy || Object == null || !Object.IsValid) return;
         ClearMarkers(coopHudLayer);
         ExcludeFromMarkers(coopHudLayer, bossBar);
         ExcludeFromMarkers(coopHudLayer, encounterStatus);
@@ -401,9 +411,6 @@ public partial class Manager
         UpdateDownedMarkers();
         UpdateCoopPings();
         UpdateFacilityNavigation();
-        UpdateReviveHum();
-        UpdatePaBanner();
-        LayoutCoopColumn();
     }
 
     #region Facility map and optional objective guidance

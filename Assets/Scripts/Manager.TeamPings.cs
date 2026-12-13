@@ -23,8 +23,12 @@ public partial class Manager
         if (!IsTeamMode) return;
         if (CanTeamPing && !MenuDialog.IsOpen && !Pause.paused && !GameInput.Blocked && GameInput.Pressed(GameInput.Ping))
             PingTeamTarget();
+    }
 
-        if (teamPings.Count == 0) return;
+    // Every frame from LateUpdate, after the camera's final pose, so markers don't trail the view
+    private void UpdateTeamPingMarkers()
+    {
+        if (!IsTeamMode || teamPings.Count == 0) return;
         Player me = Player.Local;
         Camera cam = me != null && !me.IsDead && replayView == null && CanTeamPing ? me.normalCam : null;
         if (teamPingLayer != null) ClearMarkers(teamPingLayer);
