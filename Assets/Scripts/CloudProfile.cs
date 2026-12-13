@@ -108,7 +108,8 @@ public class CloudProfile : MonoBehaviour
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
             retryDelay = 30f;
             SetStatus(string.IsNullOrEmpty(AccountName) ? State.Guest : State.Account);
-            Telemetry.SignIn("guest", true);
+            // A saved account's session coming back is a restore, not a new guest
+            Telemetry.SignIn(Status == State.Account ? "restore" : "guest", true);
         }
         catch (Exception e)
         {
@@ -374,6 +375,7 @@ public class CloudProfile : MonoBehaviour
         instance.busy = true;
         try
         {
+            await Friends.GoOffline();
             AuthenticationService.Instance.SignOut(true);
             PlayerPrefs.DeleteKey(AccountNameKey);
             PlayerPrefs.DeleteKey(SettingsUtcKey);

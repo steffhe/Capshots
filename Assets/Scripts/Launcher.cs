@@ -1128,15 +1128,44 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
+    // A friend join is in progress: its region is kept only if it succeeds
+    private bool friendJoin;
+
+    // Joins a friend's lobby or match from the friends list: its region first, then the code path
+    public bool JoinFriend(string code, string region)
+    {
+        if (starting || joinCodeField == null || !RoomCodes.IsValid(code) || LobbyRoom.IsScene) return false;
+        NetworkSession.UseRegion(region);
+        friendJoin = true;
+        joinCodeField.text = code;
+        JoinWithCode();
+        return true;
+    }
+
     // Joins the match whose room code was typed in the rooms tab
     public async void JoinWithCode()
     {
-        if (starting || joinCodeField == null) return;
+        bool joined = false;
+        try { joined = await JoinCode(); }
+        finally
+        {
+            if (friendJoin)
+            {
+                friendJoin = false;
+                NetworkSession.EndFriendJoin(joined);
+                Telemetry.Friend("join", joined);
+            }
+        }
+    }
+
+    private async System.Threading.Tasks.Task<bool> JoinCode()
+    {
+        if (starting || joinCodeField == null) return false;
         string code = RoomCodes.Normalize(joinCodeField.text);
         if (!RoomCodes.IsValid(code))
         {
             ShowJoinCodeStatus($"NOT A ROOM CODE  ·  CODES ARE {RoomCodes.Length} LETTERS, LIKE KXQT");
-            return;
+            return false;
         }
         starting = true;
         ShowJoinCodeStatus(null);
@@ -1149,12 +1178,12 @@ public partial class Launcher : MonoBehaviour
         float waitLobbyUntil = began + 15f;
         while (this != null && !partyConnectionCancelling && NetworkSession.LobbyJoining && Time.realtimeSinceStartup < waitLobbyUntil)
             await System.Threading.Tasks.Task.Yield();
-        if (this == null || partyConnectionCancelling) return;
+        if (this == null || partyConnectionCancelling) return false;
         if (NetworkSession.LobbyJoining)
         {
             starting = false;
             PartyConnectionFailed("MATCH SERVER STILL CONNECTING / TRY AGAIN");
-            return;
+            return false;
         }
         began = Time.realtimeSinceStartup;
         int attempt = 0;
@@ -1163,23 +1192,26 @@ public partial class Launcher : MonoBehaviour
         {
             attempt++;
             try { result = await NetworkSession.JoinByCode(code, false); }
-            catch (System.OperationCanceledException) { return; }
-            catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return; }
-            if (this == null || partyConnectionCancelling) return;
-            if (result.Ok) { starting = false; return; }
+            catch (System.OperationCanceledException) { return false; }
+            catch (System.Exception error) { Debug.LogException(error); if (this != null && !partyConnectionCancelling) CancelConnection("CONNECTION FAILED"); return false; }
+            if (this == null || partyConnectionCancelling) return false;
+            if (result.Ok) { starting = false; return true; }
             float delay = LobbyInviteRetry.Delay(result.ShutdownReason == ShutdownReason.GameClosed,
                 result.ShutdownReason == ShutdownReason.GameNotFound, attempt, Time.realtimeSinceStartup - began);
             if (delay <= 0) break;
             ShowPartyConnection("SQUAD MAY BE DEPLOYING / RETRYING " + code + " (" + (attempt + 1) + "/" + LobbyInviteRetry.MaxAttempts + ")");
             float until = Time.realtimeSinceStartup + delay;
             while (this != null && !partyConnectionCancelling && Time.realtimeSinceStartup < until) await System.Threading.Tasks.Task.Yield();
-            if (this == null || partyConnectionCancelling) return;
+            if (this == null || partyConnectionCancelling) return false;
         } while (Time.realtimeSinceStartup - began < LobbyInviteRetry.Window);
         starting = false;
+        // A failed friend join goes back to this player's own region before the lobby reconnects
+        if (friendJoin) NetworkSession.EndFriendJoin(false);
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
         Telemetry.ConnectFailed("code", result.ShutdownReason);
         PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : JoinFailure(result.ShutdownReason));
+        return false;
     }
 
     private static string StripTags(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<.*?>", "");
