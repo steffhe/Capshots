@@ -391,6 +391,15 @@ public partial class Manager
         ExcludeFromMarkers(coopHudLayer, bossBar);
         ExcludeFromMarkers(coopHudLayer, encounterStatus);
         ExcludeFromMarkers(coopHudLayer, paBanner);
+        ExcludeFromMarkers(coopHudLayer, questTracker != null ? questTracker.transform.parent as RectTransform : null);
+        ExcludeFromMarkers(coopHudLayer, effectsPanel);
+        ExcludeFromMarkers(coopHudLayer, coopPromptPanel);
+        ExcludeFromMarkers(coopHudLayer, minimap);
+        if (Hud != null)
+        {
+            ExcludeFromMarkers(coopHudLayer, Hud.transform.Find("Ammo") as RectTransform);
+            ExcludeFromMarkers(coopHudLayer, Hud.transform.Find("Health") as RectTransform);
+        }
         if (teammateRows != null)
             foreach (TeammateRow row in teammateRows) ExcludeFromMarkers(coopHudLayer, row.root);
         UpdateDownedMarkers();
