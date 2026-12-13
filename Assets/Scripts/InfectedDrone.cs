@@ -2,7 +2,8 @@
 // Patient Zero's two-phase boss attacks and breakable armour, the main quest's four-phase Patient Zero
 // (Armored with summons, Overload behind its energy nodes, Exposed cap, Final breach that only a
 // capshot finishes) and its stationary energy nodes, Overloader blasts (chain reactions included),
-// Corruptor shields and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
+// Corruptor shields, late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
+// hunting the squad once marked, and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
 // familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
 // InfectedLook (cosmetic, per peer); a quest boss finished by a capshot tumbles in slow motion.
 using System.Collections.Generic;
@@ -38,6 +39,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Networked] public int PlateHealth { get; set; }
     // Inside a living Corruptor's field: takes less damage and moves faster (set by the host)
     [Networked] public NetworkBool Shielded { get; set; }
+    // A late-wave elite's affix (InfectedRules.ApplyElites), set when spawned
+    [Networked] public EliteAffix Elite { get; set; }
     // The main quest's Patient Zero (Manager.CoopQuest.cs) and its phase (1-4, InfectedRules.NextQuestBossPhase)
     [Networked] public NetworkBool QuestBoss { get; set; }
     [Networked] public byte BossPhase { get; set; }
@@ -67,7 +70,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 case BossVariant.Warden: return new Color(1f, 0.25f, 0.12f);
                 case BossVariant.Overseer: return new Color(0.2f, 0.8f, 1f);
                 case BossVariant.HiveMind: return new Color(0.3f, 1f, 0.5f);
-                default: return AccentColor(Kind);
+                default: return Elite != EliteAffix.None ? Color.Lerp(AccentColor(Kind), EliteColor(Elite), 0.6f) : AccentColor(Kind);
             }
         }
     }
@@ -102,6 +105,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private bool completePursuit;
     private Player plannedTarget;
     private TickTimer strandedTimer;
+    // Host only: elite timers (a Regenerating elite heals once regenerateHold runs out; a Phasing one can blink again)
+    private TickTimer regenerateHold, phaseCooldown;
+    private float regenerated;
     private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
     // its stutter-steps (the next one, the freeze, the lurch after it)
@@ -153,6 +159,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         look = InfectedLook.Build(transform, shell, head, Kind, bodyArmor);
         BuildAttackWarning();
         WarpFlash.Spawn(transform.position, accent, true);
+        if (Elite != EliteAffix.None && Manager.Instance != null) Manager.Instance.NoteEliteSeen(Elite);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
@@ -232,6 +239,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         // Energy nodes just stand there until they're destroyed
         if (IsNode) return;
+        if (Elite == EliteAffix.Regenerating) Regenerate();
 
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         int wave = CurrentWave;
@@ -303,6 +311,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         float speed = InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier);
         float tempo = BossTempo;
         if (IsBoss && !QuestBoss) speed *= InfectedRules.BossVariantSpeed(Variant);
+        // The wave's last few, once marked, come looking for the squad
+        bool hunting = !IsBoss && match.StragglersMarked;
+        if (hunting) speed *= 1.2f;
         if (QuestBoss) speed *= InfectedRules.QuestBossSpeedScale(BossPhase);
         else if (IsBoss && Health <= CombatMaxHealth * InfectedRules.BossPhaseTwo) speed *= 1.3f;
         if (Shielded) speed *= InfectedRules.ShieldedSpeedScale;
@@ -363,7 +374,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 movement = Vector3.zero;
             }
             // The Corruptor holds just outside the fight
-            else if (support && SupportHolding(target, definition))
+            else if (support && !hunting && SupportHolding(target, definition))
             {
                 movement = Vector3.zero;
             }
@@ -374,7 +385,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 goal = corners[corner];
             }
             if (movement == Vector3.zero && !(isRanged && distance <= definition.AttackRange && visible)
-                && !(support && SupportHolding(target, definition)))
+                && !(support && !hunting && SupportHolding(target, definition)))
             {
                 Vector3 heading = Vector3.ProjectOnPlane(goal - transform.position, Vector3.up).normalized;
                 // Weaving while closing in on open ground (not round corners or right on top of you)
@@ -393,7 +404,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // The quest's Patient Zero stays: it holds still on purpose while overloaded.
         if (!QuestBoss && strandedTimer.Expired(Runner))
         {
-            if (!canAttack && !(support && SupportHolding(target, definition)) && (transform.position - lastPosition).sqrMagnitude < 1f)
+            if (!canAttack && !(support && !hunting && SupportHolding(target, definition)) && (transform.position - lastPosition).sqrMagnitude < 1f)
             {
                 TryRecover(match);
                 return;
@@ -883,6 +894,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         Telegraphing = false;
         RPC_Death(Vector3.up, Vector3.zero, false, false);
         Detonate(PlayerRef.None, true);
+        if (Elite == EliteAffix.Splitter && Manager.Instance != null) Manager.Instance.SplitInfected(transform.position);
         Runner.Despawn(Object);
     }
 
@@ -1373,14 +1385,107 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             ? InfectedRules.QuestBossHealthAfter(Health, damage, CombatMaxHealth, BossPhase, headshot || snatched)
             : Mathf.Max(0, Health - damage);
         match.InfectedDamaged(attacker, before, Health);
+        if (Elite == EliteAffix.Regenerating) regenerateHold = TickTimer.CreateFromSeconds(Runner, InfectedRules.RegenerateDelay);
         // The attacker's Weapon Overcharger arcs, pierces or bursts on from this hit (Manager.CoopStations.cs)
         match.Overcharge(attacker, weaponName, headshot, this, bulletDirection, damage);
-        if (Health > 0) return false;
+        if (Health > 0)
+        {
+            if (Elite == EliteAffix.Phasing && !snatched) Phase(bulletDirection);
+            return false;
+        }
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
-        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss);
+        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss, Elite != EliteAffix.None);
         if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
+        if (Elite == EliteAffix.Volatile) VolatileBurst(attacker);
+        else if (Elite == EliteAffix.Splitter) match.SplitInfected(transform.position);
         Runner.Despawn(Object);
         return true;
+    }
+
+    // Host: a Regenerating elite left alone heals RegeneratePerSecond of its health a second
+    private void Regenerate()
+    {
+        if (Health >= SpawnHealth || !regenerateHold.ExpiredOrNotRunning(Runner)) { regenerated = 0f; return; }
+        regenerated += SpawnHealth * InfectedRules.RegeneratePerSecond * Runner.DeltaTime;
+        int whole = (int)regenerated;
+        if (whole <= 0) return;
+        regenerated -= whole;
+        Health = Mathf.Min(SpawnHealth, Health + whole);
+    }
+
+    // Host: a Phasing elite blinks aside from a hit, along walkable ground (either side), then cools down
+    private void Phase(Vector3 shot)
+    {
+        if (!phaseCooldown.ExpiredOrNotRunning(Runner) || Telegraphing || Move != InfectedMove.None || controller == null) return;
+        Vector3 flat = Vector3.ProjectOnPlane(shot, Vector3.up);
+        if (flat.sqrMagnitude < 0.01f) flat = transform.forward;
+        Vector3 side = Vector3.Cross(Vector3.up, flat.normalized) * (((Runner.Tick.Raw + (int)Object.Id.Raw) & 1) == 0 ? 1f : -1f);
+        Vector3 from = transform.position;
+        for (int attempt = 0; attempt < 2; attempt++, side = -side)
+        {
+            Vector3 to = from + side * InfectedRules.PhaseDistance;
+            if (!BotNavigation.CanWalkStraight(from, to) || !BotNavigation.Snap(to, 2f, out Vector3 ground)) continue;
+            phaseCooldown = TickTimer.CreateFromSeconds(Runner, InfectedRules.PhaseCooldown);
+            controller.enabled = false;
+            transform.position = ground + Vector3.up * 0.1f;
+            controller.enabled = true;
+            PushVelocity = Vector3.zero;
+            corners = null;
+            decisionTimer = TickTimer.None;
+            RPC_Phased(from, transform.position);
+            return;
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_Phased(Vector3 from, Vector3 to)
+    {
+        Color color = CurrentAccent;
+        WarpFlash.Spawn(from, color, false);
+        WarpFlash.Spawn(to, color, true);
+        GameSfx.PlayAt(GameSfx.InfectedBlink, to + Vector3.up, 0.4f, 35f, 1.15f);
+    }
+
+    // Host: a Volatile elite bursts as it's destroyed, hurting survivors close by (in sight) and other
+    // infected, which are credited to whoever destroyed it
+    private void VolatileBurst(PlayerRef credit)
+    {
+        Vector3 center = transform.position + Vector3.up;
+        float radius = InfectedRules.VolatileRadius;
+        RPC_EliteBurst(center);
+        int damage = Mathf.RoundToInt(InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave) * InfectedRules.VolatileSurvivorDamage);
+        foreach (Player survivor in Player.All.ToArray())
+        {
+            if (!IsLivingSurvivor(survivor)) continue;
+            Vector3 offset = survivor.transform.position - transform.position;
+            if (offset.sqrMagnitude > radius * radius || !HasLineOfSight(survivor)) continue;
+            DamageSurvivor(survivor, damage, "VOLATILE BURST", offset);
+        }
+        foreach (InfectedDrone enemy in All.ToArray())
+        {
+            if (enemy == null || enemy == this || enemy.IsDead) continue;
+            Vector3 offset = enemy.transform.position - transform.position;
+            if (offset.sqrMagnitude > radius * radius) continue;
+            enemy.TakeDamage(InfectedRules.VolatileInfectedDamage, credit, Manager.OverloaderWeaponName, false, offset.normalized);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_EliteBurst(Vector3 center)
+    {
+        PlasmaBlast.Spawn(center, EliteColor(EliteAffix.Volatile));
+    }
+
+    internal static Color EliteColor(EliteAffix affix)
+    {
+        switch (affix)
+        {
+            case EliteAffix.Volatile: return new Color(1f, 0.5f, 0.1f);
+            case EliteAffix.Splitter: return new Color(0.75f, 0.35f, 1f);
+            case EliteAffix.Regenerating: return new Color(1f, 0.85f, 0.25f);
+            case EliteAffix.Phasing: return new Color(0.7f, 0.85f, 1f);
+            default: return Color.white;
+        }
     }
 
     public void Push(Vector3 velocity)

@@ -194,7 +194,7 @@ public partial class Manager
     }
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
-    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain)
+    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain, int bonus = 0)
     {
         chain = 0;
         if (!Stats.TryGet(attacker, out PlayerStats stats)) return 0;
@@ -207,7 +207,7 @@ public partial class Manager
         streak.lastTick = Runner.Tick.Raw;
         coopStreaks[attacker] = streak;
         chain = streak.chain;
-        int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
+        int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades) + bonus;
         // Scrap Surge waves pay half as much again
         scrap = Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier));
         stats.Scrap += scrap;

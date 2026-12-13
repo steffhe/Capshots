@@ -383,7 +383,7 @@ public partial class Manager
 
     // Every frame from LateUpdate, after the camera's final pose (as the golden cap's markers), so the
     // markers stay put on what they mark instead of trailing a frame behind the view. Placement order
-    // is marker priority: downed squadmates, pings, the objective, the contract.
+    // is marker priority: downed squadmates, pings, marked stragglers, the objective, the contract.
     private void UpdateCoopMarkers()
     {
         if (!IsCoop || coopHudLayer == null || !coopHudLayer.gameObject.activeInHierarchy || Object == null || !Object.IsValid) return;
@@ -404,6 +404,7 @@ public partial class Manager
             foreach (TeammateRow row in teammateRows) ExcludeFromMarkers(coopHudLayer, row.root);
         UpdateDownedMarkers();
         UpdateCoopPings();
+        UpdateStragglerMarkers();
         UpdateFacilityNavigation();
         UpdateNearbyMarkers();
     }
@@ -1110,6 +1111,57 @@ public partial class Manager
             }
         }
         for (int i = used; i < downedMarkers.Length; i++) HideMarker(downedMarkers[i].card);
+    }
+
+    // The wave's last few infected, once they've been all that's left for a while (Manager.StragglersMarked)
+    private ObjectiveHudMarker[] stragglerMarkers;
+    private readonly int[] stragglerKeys = new int[WaveRules.StragglerCount];
+
+    private void UpdateStragglerMarkers()
+    {
+        if (stragglerMarkers == null)
+        {
+            stragglerMarkers = new ObjectiveHudMarker[WaveRules.StragglerCount];
+            for (int i = 0; i < stragglerMarkers.Length; i++)
+            {
+                ObjectiveHudMarker card = NewObjectiveHudMarker("Straggler Marker " + i, coopHudLayer);
+                card.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Enemy);
+                card.Accent.color = card.Icon.color = card.Arrow.color = card.Fill.color = UITheme.Danger;
+                card.Fill.fillAmount = 1f;
+                card.Root.gameObject.SetActive(false);
+                stragglerMarkers[i] = card;
+                stragglerKeys[i] = -1;
+            }
+        }
+        Camera cam = CoopViewCamera();
+        int used = 0;
+        if (cam != null && StragglersMarked)
+        {
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+            {
+                if (used >= stragglerMarkers.Length) break;
+                if (enemy == null || enemy.IsDead) continue;
+                ObjectiveHudMarker card = stragglerMarkers[used];
+                Vector3 at = enemy.CombatTransform.position + Vector3.up * 1.2f;
+                float distance = Vector3.Distance(cam.transform.position, at);
+                PrepareMarker(card, cam, at, distance);
+                int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
+                int key = (metres * 2 + (card.Compact ? 1 : 0)) * 8 + (int)enemy.Elite;
+                if (stragglerKeys[used] != key)
+                {
+                    stragglerKeys[used] = key;
+                    string title = enemy.Elite != EliteAffix.None ? "ELITE " + InfectedRules.EliteName(enemy.Elite) : "INFECTED";
+                    SetMarkerText(card, title, card.Compact ? metres + "m" : $"STRAGGLER \u00B7 {metres}m");
+                }
+                PlaceMarker(coopHudLayer, card, cam, at);
+                used++;
+            }
+        }
+        for (int i = used; i < stragglerMarkers.Length; i++)
+        {
+            stragglerKeys[i] = -1;
+            HideMarker(stragglerMarkers[i]);
+        }
     }
 
     private void BuildDownedMarkers()

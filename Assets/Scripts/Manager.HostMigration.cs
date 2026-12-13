@@ -43,6 +43,8 @@ public partial class Manager
         public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
+        public byte coopWaveStage;
+        public int coopWaveLullTicks, coopStragglerTicks;
         public float coopPreparationLeft, coopSpawnLeft, coopExtractionSpawnLeft, coopLastStandLeft;
         public Vector3 coopFallPosition;
         public int ordinarySpawnFailures, reactorStallTicks;
