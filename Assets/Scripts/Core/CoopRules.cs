@@ -1,7 +1,7 @@
 // Pure Outbreak run progression: scrap rewards, Capshot Chains, multi-kill bonuses, the run upgrades
 // (packed four bits each into PlayerStats.Upgrades), seeded three-card offers, sectioned maps' doors,
 // restored power and Workshop reach, and saved records.
-// Shared by the host (which validates every pick and pays every reward), clients' upgrade menu and
+// Reward and price values live in OutbreakEconomy. Shared by the host (which validates every pick and pays every reward), clients' upgrade menu and
 // prediction, and EditMode tests. Upgrade values are sent and saved: append only, never renumber.
 using System;
 using System.Collections.Generic;
@@ -107,10 +107,11 @@ public static class EncounterReliability
 
 public static class FacilityBalance
 {
-    public const int StartingFund = 200, MaximumFund = 1800;
-    private static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 1200, 1500, 300, 300, 400, 1200 };
-    public static int DoorCost(int id, int authoredCost) => authoredCost <= 0 || id <= 0 || id >= DoorPrices.Length ? authoredCost : DoorPrices[id];
-    public static int WaveFund(int wave) => wave <= 0 ? 0 : 100 + 25 * Math.Min(wave, 8);
+    public const int StartingFund = OutbreakEconomy.StartingFund, MaximumFund = OutbreakEconomy.MaximumFund;
+    public static int DoorCost(int id, int authoredCost) =>
+        authoredCost <= 0 || id <= 0 || id >= OutbreakEconomy.DoorPrices.Length ? authoredCost : OutbreakEconomy.DoorPrices[id];
+    public static int WaveFund(int wave) => wave <= 0 ? 0
+        : OutbreakEconomy.WaveFundBase + OutbreakEconomy.WaveFundPerWave * Math.Min(wave, OutbreakEconomy.WaveFundGrowthWaves);
     // Casual generates fewer enemies and therefore less personal Scrap. Compensate in the
     // route-only fund without inflating weapon/mod purchasing power or rewarding farming.
     public static int WaveFund(int wave, CoopDifficulty difficulty)
@@ -146,7 +147,7 @@ public static class FacilityBalance
 public static class SecretRules
 {
     public const int ArchiveCount = 6, RelayCount = 3, ArchiveMask = 63;
-    public const int PuzzleReward = 250;
+    public const int PuzzleReward = OutbreakEconomy.SecretCache;
     public static string RelayName(int index) => index == 0 ? "ALPHA" : index == 1 ? "BETA" : "GAMMA";
     public static readonly string[] ArchiveNames = { "ARRIVAL MANIFEST", "QUARANTINE ORDER", "SIGNAL ANALYSIS", "COOLANT FAILURE", "SAMPLE TRANSFER", "LAST TRANSMISSION" };
     public static readonly string[] ArchiveText = {
@@ -178,11 +179,11 @@ public static class FacilityRules
 {
     public const int UtilityCount = 8, ContractCount = 3;
     public const float Reach = 3.2f, ContractRadius = 9f, ContractSeconds = 25f, ContractTimeout = 75f;
-    public const int ContractReward = 180, LockdownKills = 8;
+    public const int ContractReward = OutbreakEconomy.Contract, LockdownKills = 8;
     public const float RecoveryTimeout = 150f, RecoveryReach = 3f;
     public static bool ContractSucceeded(FacilityContract kind, int progress, int holdTicks, int kills) =>
         kind == FacilityContract.Recovery ? progress >= 2 : progress >= holdTicks && (kind != FacilityContract.Lockdown || kills >= LockdownKills);
-    public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? 100 : 150;
+    public static int Cost(FacilityUtility k) => k == FacilityUtility.Repair || k == FacilityUtility.Scanner ? OutbreakEconomy.CheapConsole : OutbreakEconomy.TacticalConsole;
     public static int Duration(FacilityUtility k) => k == FacilityUtility.Repair ? 1 : k == FacilityUtility.Scanner || k == FacilityUtility.Turret ? 20 : k == FacilityUtility.Discharge ? 5 : k == FacilityUtility.Crusher ? 8 : 12;
     public static int Cooldown(FacilityUtility k) => k == FacilityUtility.Scanner ? 35 : 45;
     public static float Radius(FacilityUtility k) => k == FacilityUtility.Scanner ? 32f : k == FacilityUtility.Decoy ? 13f : k == FacilityUtility.Turret ? 14f : 7f;
@@ -203,19 +204,19 @@ public static class FacilityRules
 
 public static class CoopRules
 {
-    // Scrap per elimination (Outbreak design: regular 10, capshot 20, cap snatch 30, elite 50)
-    public const int RegularScrap = 10;
-    public const int CapshotScrap = 20;
-    public const int SnatchScrap = 30;
-    public const int EliteScrap = 50;
-    public const int BossScrap = 150;
+    // Scrap per elimination (values in OutbreakEconomy)
+    public const int RegularScrap = OutbreakEconomy.RegularKill;
+    public const int CapshotScrap = OutbreakEconomy.CapshotKill;
+    public const int SnatchScrap = OutbreakEconomy.SnatchKill;
+    public const int EliteScrap = OutbreakEconomy.EliteKill;
+    public const int BossScrap = OutbreakEconomy.BossKill;
     // Containment 09's door economy also pays for damage (one Scrap per this much health taken off an
     // infected) and for objectives (to every player in the run)
-    public const int DamageScrapHealth = 100;
-    public const int CoolingTerminalScrap = 100;
-    public const int PowerRestoredScrap = 300;
-    public const int MultiKillBonus = 10;
-    public const int MaxMultiKillBonus = 30;
+    public const int DamageScrapHealth = OutbreakEconomy.DamageScrapHealth;
+    public const int CoolingTerminalScrap = OutbreakEconomy.CoolingTerminal;
+    public const int PowerRestoredScrap = OutbreakEconomy.PowerRestored;
+    public const int MultiKillBonus = OutbreakEconomy.MultiKillBonus;
+    public const int MaxMultiKillBonus = OutbreakEconomy.MaxMultiKillBonus;
     public const float MultiKillWindow = 1.5f;
     // Successive capshot eliminations inside this window grow the chain; the scrap multiplier caps at 3x
     public const float ChainWindow = 3f;
@@ -231,7 +232,7 @@ public static class CoopRules
     public const float DoorReach = 3.5f;
     public const float WorkshopReach = 4f;
     public const float ReachSlack = 1.5f;
-    public const float PoweredCostScale = 0.8f;
+    public const float PoweredCostScale = OutbreakEconomy.PoweredCardScale;
     // Door ids are bits of a ushort (Manager.OpenDoors)
     public const int MaxDoorId = 13;
     // Infected entrances: never closer to a survivor than this; best from IdealNear to IdealFar away,
@@ -242,7 +243,7 @@ public static class CoopRules
     public const float InfectedSpawnHiddenBonus = 40f;
     public const int MaxBreachEntrances = 32;
     public const int BarricadeMaxIntegrity = 3;
-    public const int BarricadeRepairCost = 60;
+    public const int BarricadeRepairCost = OutbreakEconomy.BarricadeRepair;
     public const float BarricadeReach = 3f;
     public static int DamageBarricade(int integrity) => Math.Max(0, Math.Min(BarricadeMaxIntegrity, integrity) - 1);
     public static bool CanRepairBarricade(int integrity, int scrap, bool preparing) =>
@@ -282,9 +283,9 @@ public static class CoopRules
     {
         switch (rarity)
         {
-            case UpgradeRarity.Rare: return 110;
-            case UpgradeRarity.Epic: return 170;
-            default: return 60;
+            case UpgradeRarity.Rare: return OutbreakEconomy.RareCard;
+            case UpgradeRarity.Epic: return OutbreakEconomy.EpicCard;
+            default: return OutbreakEconomy.CommonCard;
         }
     }
 

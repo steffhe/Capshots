@@ -58,9 +58,9 @@ public static class QuestRules
     public const float DeviceReinforcementSeconds = 3f;
     public const float InteractReach = 2.5f;
     // Scrap to every player in the run, per step
-    public const int LogScrap = 50;
-    public const int ChargeScrap = 150;
-    public const int DecodeScrap = 250;
+    public const int LogScrap = OutbreakEconomy.QuestLog;
+    public const int ChargeScrap = OutbreakEconomy.QuestCharge;
+    public const int DecodeScrap = OutbreakEconomy.QuestDecode;
     // The Vault: inside this far (horizontally) from the arena point and below the ledge
     public const float VaultRadius = 11.5f;
     public const float VaultHeadroom = 2.5f;

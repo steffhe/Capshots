@@ -144,6 +144,7 @@ public partial class Manager
         if (stats.Scrap < cost) return;
         stats.Scrap -= cost;
         stats.ScrapSpent += cost;
+        LedgerSpend(player, ScrapSink.Card, cost);
         if (free) stats.FreePicks--;
         else stats.UpgradeWave = (short)(OutbreakWave + 1);
         stats.Upgrades = CoopRules.AddLevel(stats.Upgrades, choice);
@@ -221,6 +222,7 @@ public partial class Manager
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
+        LedgerEarn(attacker, ScrapSource.Kill, scrap);
         return scrap;
     }
 

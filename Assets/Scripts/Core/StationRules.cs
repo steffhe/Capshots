@@ -1,6 +1,6 @@
 // Containment 09's machines as pure rules: the drone modification stations and the Weapon
 // Overcharger (levels packed four bits each into PlayerStats.Mods), their prices and power needs,
-// what each level does, and the Scrap-activated arc traps' price and timing.
+// what each level does, and the Scrap-activated arc traps' timing (prices live in OutbreakEconomy).
 // Shared by the host (which validates every purchase and applies the Overcharger's effects), Player
 // and Weapon prediction (which read the levels from networked Stats) and EditMode tests. CoopMod
 // values are sent and written in map files ("u" lines): append only, never renumber.
@@ -46,13 +46,13 @@ public static class StationRules
 
     private static readonly ModDefinition[] mods =
     {
-        new ModDefinition("SHIELD+", "+20% maximum health, regeneration starts 25% sooner.", 2, 500, false),
-        new ModDefinition("QUICKCHARGE", "Cell swaps and weapon transformations 20% faster.", 2, 400, false),
-        new ModDefinition("REBOOT", "Revive 25% faster; bleed out 50% slower; revived with more health.", 2, 400, false),
-        new ModDefinition("OVERDRIVE", "+6% movement speed; slides 20% longer and faster.", 2, 400, false),
-        new ModDefinition("CAP AMPLIFIER", "+20% capshot damage; longer Capshot Chains and wider bursts.", 2, 750, true),
-        new ModDefinition("AMMO FORGE", "+25% weapon energy capacity.", 2, 400, false),
-        new ModDefinition("WEAPON OVERCHARGER", "Electrifies every form; tier 3 makes capshots burst.", MaxOverchargeTier, 1000, true),
+        new ModDefinition("SHIELD+", "+20% maximum health, regeneration starts 25% sooner.", 2, OutbreakEconomy.ShieldPlus, false),
+        new ModDefinition("QUICKCHARGE", "Cell swaps and weapon transformations 20% faster.", 2, OutbreakEconomy.QuickCharge, false),
+        new ModDefinition("REBOOT", "Revive 25% faster; bleed out 50% slower; revived with more health.", 2, OutbreakEconomy.Reboot, false),
+        new ModDefinition("OVERDRIVE", "+6% movement speed; slides 20% longer and faster.", 2, OutbreakEconomy.Overdrive, false),
+        new ModDefinition("CAP AMPLIFIER", "+20% capshot damage; longer Capshot Chains and wider bursts.", 2, OutbreakEconomy.CapAmplifier, true),
+        new ModDefinition("AMMO FORGE", "+25% weapon energy capacity.", 2, OutbreakEconomy.AmmoForge, false),
+        new ModDefinition("WEAPON OVERCHARGER", "Electrifies every form; tier 3 makes capshots burst.", MaxOverchargeTier, OutbreakEconomy.Overcharger, true),
     };
 
     public static int ModCount => mods.Length;
@@ -166,7 +166,7 @@ public static class StationRules
 
     // ---- Scrap-activated arc traps: bought by one survivor while power is on and a wave is running,
     // they discharge every BoostPeriodTicks for BoostSeconds, then cool down
-    public const int TrapCost = 500;
+    public const int TrapCost = OutbreakEconomy.ArcTrap;
     public const float TrapReach = 3f;
     public const float TrapBoostSeconds = 20f;
     public const float TrapCooldownSeconds = 40f;

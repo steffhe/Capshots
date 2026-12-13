@@ -117,6 +117,7 @@ Each custom event must be added, with these parameters, in the Unity dashboard's
 | `sign_in` | `method` (guest, restore (a saved account's session at startup), create, username, google), `ok` (bool) | Each sign-in or account creation |
 | `client_error` | `error_type`, `frame` | First time each exception is logged |
 | `friend_action` | `action` (request, accept, decline, cancel, remove, join), `ok` (bool) | Each friends list action |
+| `outbreak_economy` | `map`, `difficulty`, `endless`, `wave` (int), `outcome` (cleared, victory, extracted, defeat), `partial`, `powered` (bool), `humans`, `bots`, `seconds` (wave length, -1 unknown), `earned`, `spent`, `bot_earned`, `bot_spent`, `held` (Scrap in every wallet), `fund` (Facility Fund), `earn_kill`, `earn_damage`, `earn_objective`, `earn_quest`, `earn_contract`, `earn_secret`, `earn_fund`, `spend_door`, `spend_door_fund`, `spend_card`, `spend_mod`, `spend_overcharger`, `spend_trap`, `spend_console`, `spend_barricade` (all int) | From the host only, per cleared Outbreak wave (that wave and the preparation before it) and at the run's end; scrap donations between players aren't counted |
 
 Unverified: UGS Analytics in the WebGL build, and the consent API's behaviour; check the dashboard's event browser after the first opted-in session on each platform.
 
