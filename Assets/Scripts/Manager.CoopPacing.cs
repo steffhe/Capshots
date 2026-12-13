@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Fusion;
 using UnityEngine;
 
 public partial class Manager
