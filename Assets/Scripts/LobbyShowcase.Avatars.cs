@@ -119,7 +119,7 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        // Three to nine drones stand in two or three rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
+        // Three to nine drones stand in two staggered rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
         bool twoRows = LobbyShowcaseRules.TwoRows(count);
         rowsActive = twoRows && immersive;
         rowLayout = twoRows;
@@ -129,22 +129,12 @@ public sealed partial class LobbyShowcase
                 rowOffsets[f] = f < count ? LobbyShowcaseRules.RowOffset(f, count) : 0f;
             if (teamSides)
             {
-                int second = LobbyShowcaseRules.RowStart(1, count), third = LobbyShowcaseRules.RowStart(2, count);
+                int second = LobbyShowcaseRules.RowStart(1, count);
                 for (int i = 0; i < count; i++)
                 {
                     int f = LobbyShowcaseRules.RowFormation(LobbyShowcaseRules.TeamFormationIndex(i, count, teamKeys), count);
-                    formationTeams[f] = teamKeys[i];
                     if (LobbyShowcaseRules.FormationRow(f, count) == 1)
                         rowOffsets[f] = LobbyShowcaseRules.TeamBackOffset(f - second, teamKeys[i] == 0);
-                }
-                // Three rows: a third-row drone of the next side, behind two of the first side's
-                // drones in a shared column, steps half a gap towards its own side. (Behind the
-                // next side's own second-row drone it keeps the column: that column's back is its.)
-                for (int f = third; f < count && LobbyShowcaseRules.RowCount(count) == 3; f++)
-                {
-                    int column = f - third;
-                    if (formationTeams[f] != formationTeams[column] && formationTeams[second + column] == formationTeams[column])
-                        rowOffsets[f] = column + .5f;
                 }
             }
         }
@@ -188,7 +178,7 @@ public sealed partial class LobbyShowcase
             slot.row = twoRows ? LobbyShowcaseRules.FormationRow(formation, count) : 0;
             float x = twoRows ? LobbyShowcaseRules.RowSlotX(formation, count, LobbyShowcaseRules.RowGap, rowOffsets)
                               : LobbyShowcaseRules.SlotX(formation, count, Spacing);
-            float depth = twoRows ? slot.row * LobbyShowcaseRules.BackRowDepth : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
+            float depth = twoRows ? slot.row * LobbyShowcaseRules.BackRowDepth(count) : immersive ? LobbyShowcaseRules.FormationDepth(formation, count, front) : 0f;
             slot.home = new Vector3(x, RootHeight, depth);
             if (!slot.homeReady)
             {

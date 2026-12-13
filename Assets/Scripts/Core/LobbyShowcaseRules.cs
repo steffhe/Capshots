@@ -32,41 +32,28 @@ public static class LobbyShowcaseRules
             if (keys[j] < keys[slot] || (keys[j] == keys[slot] && j < slot)) rank++;
         return rank;
     }
-    // Three to six drones stand in two rows (2 + 1, 2 + 2, 3 + 2, 3 + 3: rows of two fill before rows
-    // of three) and seven to nine in three rows of up to three, so each one is framed larger.
-    // Drones fill column by column (front to back), so rank 0 is front left and a team ordered
-    // BLUE first keeps its own columns. Formation indices are row-major: the front row first,
-    // each row left to right (its index within the row is its column).
+    // Three to nine drones stand in two staggered rows, the back row in or just outside the front
+    // row's gaps so every drone shows between the ones ahead: 2 + 1, 2 + 2, 3 + 2, 4 + 2, 4 + 3,
+    // 4 + 4, 5 + 4. Drones fill column by column (front, back, next front...) while the back row has
+    // room, so rank 0 is front left and a team ordered BLUE first keeps its own columns. Formation
+    // indices are row-major: the front row first, each row left to right (its index within the row
+    // is its column).
     public static bool TwoRows(int count) => count >= 3;
-    public static int RowCount(int count) => count >= 7 ? 3 : TwoRows(count) ? 2 : 1;
+    public static int RowCount(int count) => TwoRows(count) ? 2 : 1;
+    public static int FrontRowCount(int count) => !TwoRows(count) ? System.Math.Max(0, count) : count == 6 ? 4 : (count + 1) / 2;
     public static int RowLength(int row, int count)
     {
-        int rows = RowCount(count);
-        if (row < 0 || row >= rows || count <= 0) return 0;
-        int length = 0;
-        for (int column = 0; column * rows < count; column++)
-            if (count - column * rows > row) length++;
-        return length;
+        if (count <= 0 || row < 0 || row >= RowCount(count)) return 0;
+        return row == 0 ? FrontRowCount(count) : count - FrontRowCount(count);
     }
-    public static int RowStart(int row, int count)
-    {
-        int start = 0;
-        for (int r = 0; r < row; r++) start += RowLength(r, count);
-        return start;
-    }
-    public static int FrontRowCount(int count) => RowLength(0, count);
-    public static int FormationRow(int formation, int count)
-    {
-        int rows = RowCount(count);
-        for (int row = 0; row < rows - 1; row++)
-            if (formation < RowStart(row + 1, count)) return row;
-        return rows - 1;
-    }
+    public static int RowStart(int row, int count) => row <= 0 ? 0 : FrontRowCount(count);
+    public static int FormationRow(int formation, int count) => TwoRows(count) && formation >= FrontRowCount(count) ? 1 : 0;
     public static int RowFormation(int rank, int count)
     {
         if (!TwoRows(count) || rank < 0 || rank >= count) return rank;
-        int rows = RowCount(count);
-        return RowStart(rank % rows, count) + rank / rows;
+        int front = FrontRowCount(count), back = count - front;
+        if (rank < 2 * back) return rank % 2 == 0 ? rank / 2 : front + rank / 2;
+        return back + rank - 2 * back;
     }
     // Local player first, then the others in roster order.
     public static int LocalFirstRank(int slot, int count, int localSlot)
@@ -76,23 +63,27 @@ public static class LobbyShowcaseRules
     }
     // Front-row spacing in rows: the drones behind show in its gaps.
     public const float RowGap = 1.9f; // just over a pad's width (1.83), so front pads never touch
-    // Two rows spread in depth rather than width: the back row stands well behind the front one and
-    // the camera rises and tilts down (degrees, on top of the lobby angle) so the back row shows
-    // clearly above the front and the drones fill more of the screen. Each extra row stands as far again
-    // behind; three rows tilt the most.
-    public const float BackRowDepth = 3.6f;
-    public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 7 ? 22f : count >= 5 ? 16f : 11f;
-    // A back drone's position in front-gap units from the first front drone: a back row one
-    // shorter sits in the front gaps, a back pair half a gap outside the front pair, a back three
-    // half a gap right of each front drone. Back drone k stands behind front column k.
-    public static float BackOffset(int index, int front, int back) =>
-        front == 2 && back == 2 ? (index == 0 ? -.5f : 1.5f) : index + .5f;
+    // The back row stands well behind the front one and the camera rises and tilts down (degrees, on
+    // top of the lobby angle) so the back row shows above the front. Three drones keep the deep, gentle
+    // shot; four or more stand closer so the back row is framed larger, with a little more tilt from five.
+    public static float BackRowDepth(int count) => count <= 3 ? 3.6f : 2.6f;
+    public static float RowTilt(int count, bool rows) => !rows || !TwoRows(count) ? 0f : count >= 5 ? 14f : 11f;
+    // A back drone's position in front-gap units from the first front drone, symmetric about the
+    // front row: a back row one shorter sits in the front gaps (2 + 1, 3 + 2, 4 + 3, 5 + 4); an equal
+    // row or one two shorter leaves the middle free and steps each half half a gap outwards (2 + 2,
+    // 4 + 4 outside the front ends; 4 + 2 in the outer gaps), so no back drone hides behind a front one.
+    public static float BackOffset(int index, int front, int back)
+    {
+        float offset = (front - back) * .5f + index;
+        if ((front - back) % 2 == 0) offset += index < back / 2 ? -.5f : .5f;
+        return offset;
+    }
     // Team two rows: each back drone stays on its own side of its column (the left team half a gap
     // left, everyone else half a gap right). A column shared by two sides has the left side in front
     // and the next side behind it, so that back drone stands in the gap towards its own side.
     public static float TeamBackOffset(int column, bool leftTeam) => column + (leftTeam ? -.5f : .5f);
-    // A drone's x in front-gap units: the front row and the third row stand on the columns, the
-    // second row in or beside the front gaps (BackOffset), so each row shows between the one ahead.
+    // A drone's x in front-gap units: the front row stands on the columns, the back row in or beside
+    // the front gaps (BackOffset), so it shows between the drones ahead.
     public static float RowOffset(int formation, int count)
     {
         int row = FormationRow(formation, count), column = formation - RowStart(row, count);
