@@ -99,6 +99,26 @@ Controller rebinding (`GameInput.StartGamepadRebind`) waits for the A that press
 - If the room list can't connect (`NetworkSession.LobbyFailed`), it says COULDN'T REACH THE MATCH SERVER and retries every 5 seconds; practice still works offline.
 - A match lost to a dropped connection says CONNECTION LOST · REJOIN FROM THE MENU; the menu's REJOIN MATCH card joins the same room code again (see [fusion.md](../networking/fusion.md#rejoining-after-a-dropped-connection)).
 
+### Telemetry
+
+`Telemetry` sends opt-in reports with Unity Gaming Services Analytics (`com.unity.services.analytics`; UnityServices is initialised by `CloudProfile`). It is off until the player agrees in a one-time dialog on the home screen (after a new player's first Quick Play offer) or with SHARE USAGE DATA in Settings → ACCOUNT. The choice is saved in PlayerPrefs `telemetry.consent` and passed to Unity's consent API (`EndUserConsent`) at startup and on each change; anything but an opt-in is sent as denied. Events carry no names, chat or room codes. Error reports keep only the exception type and top stack frame (`Core/TelemetryRules`), at most five distinct ones a session.
+
+Each custom event must be added, with these parameters, in the Unity dashboard's Analytics Event Manager, or UGS rejects it:
+
+| Event | Parameters | Sent |
+| --- | --- | --- |
+| `quickplay_result` | `outcome` (joined, hosted, bots, cancelled, error), `seconds` (float), `reason` | Each Quick Play |
+| `connect_failed` | `kind` (list, code, rejoin, host, practice, outbreak), `reason` (Fusion `ShutdownReason`) | A failed join or start |
+| `host_migration` | `ok`, `hosting` (bool), `seconds` (float), `reason` (Fusion `ShutdownReason`, Timeout, Left, Skipped or Exception) | Each time the host leaves |
+| `match_end` | `mode`, `map`, `end_reason` (finished, left, host_left), `finished`, `won`, `practice` (bool), `seconds`, `humans`, `bots` (int; -1 unless finished) | A match ends, the player leaves it, or a host migration fails or returns to the lobby (not the range or the lobby itself) |
+| `match_perf` | `mode`, `map`, `avg_fps`, `low_fps` (float, 1% low), `ping_ms` (int; -1 as host), `quality` (int), `platform_name`, `browser` (bool) | With `match_end` |
+| `menu_perf` | `screen` (menu, customize), `avg_fps`, `low_fps`, `quality`, `platform_name`, `browser` | Once a session each, after 20 s on the home screen / 10 s in Customize |
+| `range_step` | `step_index` (int), `step_name` (`Manager.RangeStep`, or Complete) | Each drill step reached |
+| `sign_in` | `method` (guest, create, username, google), `ok` (bool) | Each sign-in or account creation |
+| `client_error` | `error_type`, `frame` | First time each exception is logged |
+
+Unverified: UGS Analytics in the WebGL build, and the consent API's behaviour; check the dashboard's event browser after the first opted-in session on each platform.
+
 ### Startup and audio
 
 - The welcome `MenuDialog` asks players using DEFAULT USERNAME to enter a name. A browser invite resumes after the name is saved. The first regular menu launch also shows a RECOMMENDED Shooting Range card if the tutorial is still incomplete; the player can start it or continue with LET'S PLAY. The offer is remembered in PlayerPrefs.

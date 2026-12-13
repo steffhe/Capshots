@@ -71,6 +71,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static bool EndingParty => endingParty;
     public static void EndParty() { endingParty = true; Leave(); }
     public static bool LeavingOrMigrating => instance != null && (instance.leaving || instance.migrating);
+    public static bool Migrating => instance != null && instance.migrating;
     private static void ClearPartyLocal()
     {
         preferenceRunner = null;
@@ -990,10 +991,15 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             Debug.LogException(error);
             migrating = false;
+            Telemetry.HostMigration(false, migrationHosting, Time.realtimeSinceStartup - migrationBegan, "Exception", false);
             Manager.ClearHostMigration();
             if (!shutdownBlocked) RecoverMenu("HOST MIGRATION FAILED");
         }
     }
+
+    // For the host_migration report if the migration throws
+    private float migrationBegan;
+    private bool migrationHosting;
 
     private async Task MigrateHost(NetworkRunner oldRunner, HostMigrationToken token)
     {
@@ -1007,6 +1013,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
         if (leaving || endingParty || (!inStandaloneLobby && !recoverParty && (manager == null || manager.MatchOver)) || (recoverParty && lobbyScene < 0))
         {
+            Telemetry.HostMigration(false, false, 0f, "Skipped", false);
             RecoverMenu("THE HOST LEFT THE MATCH");
             return;
         }
@@ -1014,6 +1021,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         migrating = true;
         CancelPartyTransition();
         bool hosting = token.GameMode == GameMode.Host;
+        migrationHosting = hosting;
+        migrationBegan = Time.realtimeSinceStartup;
+        bool continuesMatch = !recoverParty && !inStandaloneLobby;
         int previousPreference = LobbyPreference(oldRunner);
         LobbyMatchSetup previousSetup = LobbyMatchSetup.Read(MatchProperties(oldRunner));
         int previousFlags = LobbyFlags(oldRunner);
@@ -1044,6 +1054,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (leaving)
         {
             migrating = false;
+            Telemetry.HostMigration(false, hosting, Time.realtimeSinceStartup - migrationBegan, "Left", false);
             Manager.ClearHostMigration();
             RecoverMenu("RETURNING TO MENU");
             return;
@@ -1083,6 +1094,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             {
                 ObserveAbandonedConnection(pending);
                 migrating = false;
+                Telemetry.HostMigration(false, hosting, Time.realtimeSinceStartup - migrationBegan, leaving ? "Left" : "Timeout", false);
                 RecoverMenu(leaving ? "RETURNING TO MENU" : "HOST MIGRATION TIMED OUT");
                 return;
             }
@@ -1090,6 +1102,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
         StartGameResult result = await pending;
         migrating = false;
+        Telemetry.HostMigration(result.Ok, hosting, Time.realtimeSinceStartup - migrationBegan, result.Ok ? "" : result.ShutdownReason.ToString(), continuesMatch);
 
         if (!result.Ok)
         {

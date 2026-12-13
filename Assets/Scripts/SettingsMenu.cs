@@ -46,6 +46,7 @@ public class SettingsMenu : MenuPanel
     private static readonly int[] BenchmarkDurations = { 30, 60, 120 };
     private readonly Image[] benchmarkBars = new Image[30];
     private float nextPerformanceRefresh;
+    private Button telemetryButton;
     private Button fpsButton, invertButton, shakeButton, vibrationButton, reducedMotionButton, crosshairDotButton, crosshairTicksButton;
     private Button crosshairDynamicButton, crosshairOutlineButton, hudAnimationsButton, killFeedButton, minimapButton;
     private Image crosshairSwatch;
@@ -763,6 +764,9 @@ public class SettingsMenu : MenuPanel
         signOutButton = UITheme.NewButton(page, "SIGN OUT", UITheme.ButtonStyle.Ghost, ConfirmSignOut, UITheme.MenuBodySize, 52f);
         accountMessage = UITheme.NewLabel(page, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.UpperLeft, 48f);
         accountMessage.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+        Section(page, "PRIVACY");
+        telemetryButton = SwitchSetting(page, "SHARE USAGE DATA", "Anonymous error, connection and frame rate reports", Telemetry.Enabled, v => Telemetry.Enabled = v);
         RefreshAccount();
     }
 
@@ -1053,6 +1057,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(invertButton, GameSettings.InvertY);
         UITheme.SetSwitchState(shakeButton, GameSettings.ScreenShake);
         UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
+        if (telemetryButton != null) UITheme.SetSwitchState(telemetryButton, Telemetry.Enabled);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
         if (browserAdaptiveButton != null) UITheme.SetSwitchState(browserAdaptiveButton, GameSettings.BrowserAdaptive);
         if (browserFxaaButton != null) UITheme.SetSwitchState(browserFxaaButton, GameSettings.BrowserFxaa);

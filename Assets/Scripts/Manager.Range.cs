@@ -321,6 +321,7 @@ public partial class Manager
     private void EnterRangeStep(RangeStep step)
     {
         rangeStep = step;
+        if (step != RangeStep.None) Telemetry.RangeStep((int)step, step.ToString());
         hintUntil = 0f;
         displayedCaps = -1;
         movingTarget = step == RangeStep.MovingTarget;
@@ -441,6 +442,7 @@ public partial class Manager
 
     private void FinishRangeTutorial()
     {
+        Telemetry.RangeStep((int)LastStep + 1, "Complete");
         freeRange = true;
         rangeStep = RangeStep.None;
         movingTarget = false;

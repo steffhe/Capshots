@@ -420,13 +420,26 @@ public partial class Launcher : MonoBehaviour
         // once the menu is back (Start). Set before the attempt, so a menu that reloads before this
         // method resumes still sees it, and cleared only where nothing reloaded the menu.
         quickPlayFallback = true;
+        float began = Time.realtimeSinceStartup;
         try { result = await NetworkSession.JoinRandomOrHost((int)maxPlayersSlider.value, properties, maps[currentmap].scene); }
-        catch (System.OperationCanceledException) { return; }
-        catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED"); return; }
+        catch (System.OperationCanceledException) { Telemetry.QuickPlay("cancelled", Time.realtimeSinceStartup - began, ShutdownReason.Ok); return; }
+        catch (System.Exception error)
+        {
+            Debug.LogException(error);
+            Telemetry.QuickPlay("error", Time.realtimeSinceStartup - began, ShutdownReason.Error);
+            NetworkSession.CancelPendingMenuConnection("CONNECTION FAILED");
+            return;
+        }
         starting = false;
-        if (result.Ok) quickPlayFallback = false;
+        if (result.Ok)
+        {
+            quickPlayFallback = false;
+            NetworkRunner joined = NetworkSession.Runner;
+            Telemetry.QuickPlay(joined != null && joined.IsServer ? "hosted" : "joined", Time.realtimeSinceStartup - began, result.ShutdownReason);
+        }
         else
         {
+            Telemetry.QuickPlay("bots", Time.realtimeSinceStartup - began, result.ShutdownReason);
             Debug.LogWarning("Quick play failed: " + result.ShutdownReason + " " + result.ErrorMessage + "; starting a match vs bots");
             if (this != null)
             {
@@ -530,6 +543,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't start practice: " + result.ShutdownReason);
+            Telemetry.ConnectFailed("practice", result.ShutdownReason);
             LoadingScreen.Fail("COULDN'T START PRACTICE / " + ConnectionFailure(result.ShutdownReason));
         }
     }
@@ -557,6 +571,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning("Couldn't create the room: " + result.ShutdownReason);
+            Telemetry.ConnectFailed("host", result.ShutdownReason);
             PartyConnectionFailed("COULDN'T CREATE THE MATCH / " + ConnectionFailure(result.ShutdownReason));
         }
     }
@@ -1108,6 +1123,7 @@ public partial class Launcher : MonoBehaviour
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't join {sessionName}: {result.ShutdownReason}");
+            Telemetry.ConnectFailed("list", result.ShutdownReason);
             PartyConnectionFailed(JoinFailure(result.ShutdownReason));
         }
     }
@@ -1162,6 +1178,7 @@ public partial class Launcher : MonoBehaviour
         starting = false;
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
+        Telemetry.ConnectFailed("code", result.ShutdownReason);
         PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : JoinFailure(result.ShutdownReason));
     }
 
