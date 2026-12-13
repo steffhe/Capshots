@@ -74,7 +74,9 @@ public partial class Manager
     private int questDevicePoint = -1, questDecoderPoint = -1, questExtractionPoint = -1;
     private readonly Dictionary<PlayerRef, byte> pendingQuestRequests = new Dictionary<PlayerRef, byte>();
     private int promptQuest = -1;
-    private Text questTracker, questLoadout, questHeading, questStage;
+    private Text questTracker, questHeading, questStage;
+    // The mission card: no scrap or mods line (the score strip has scrap, the Workshop the mods)
+    private const float QuestTrackerHeight = 122f;
     private Image[] questStageSegments;
     private float nextQuestTrackerRefresh;
     private const int QuestStageCount = QuestRules.StepCount;
@@ -569,7 +571,7 @@ public partial class Manager
         if (questTracker == null)
         {
             if (!show) return;
-            const float width = UITheme.HudClusterWidth, height = 146f;
+            const float width = UITheme.HudClusterWidth, height = QuestTrackerHeight;
             Image panel = UITheme.StyleCombatPanel(UITheme.NewImage("Quest Tracker", coopHudLayer, UITheme.HudSurface, UITheme.HudPanelRadius));
             UITheme.Place(panel.rectTransform, new Vector2(0f, 0.5f),
                 new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
@@ -597,13 +599,9 @@ public partial class Manager
             {
                 Image segment = UITheme.NewImage("Mission step " + (n + 1), panel.transform, UITheme.HudTrack, 2f);
                 UITheme.Place(segment.rectTransform, new Vector2(0f, 1f),
-                    new Vector2(14f + n * (segmentWidth + 4f), -110f), new Vector2(segmentWidth, 5f));
+                    new Vector2(14f + n * (segmentWidth + 4f), -108f), new Vector2(segmentWidth, 5f));
                 questStageSegments[n] = segment;
             }
-            questLoadout = UITheme.CreateHudLabel(panel.transform, "Loadout", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleLeft);
-            UITheme.SetFont(questLoadout, UITheme.FontRole.Data);
-            FitHudText(questLoadout, 10);
-            UITheme.Place(questLoadout.rectTransform, new Vector2(0f, 0f), new Vector2(14f, 7f), new Vector2(width - 28f, 19f));
         }
         GameObject trackerPanel = questTracker.transform.parent.gameObject;
         if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
@@ -649,17 +647,6 @@ public partial class Manager
             Color color = n < completed ? UITheme.HudAccent : n == completed ? UITheme.Warning : UITheme.HudTrack;
             if (questStageSegments[n].color != color) questStageSegments[n].color = color;
         }
-        int mods = 0, tiers = 0;
-        if (Stats.TryGet(Runner.LocalPlayer, out PlayerStats localStats))
-        {
-            for (int i = 0; i < StationRules.ModCount; i++)
-            {
-                int level = StationRules.Level(localStats.Mods, (CoopMod)i);
-                if (level > 0) { mods++; tiers += level; }
-            }
-        }
-        string loadout = $"MODS {mods}/{StationRules.ModCount}  ·  TIERS {tiers}  ·  {LocalScrap} SCRAP";
-        if (questLoadout.text != loadout) questLoadout.text = loadout;
     }
 
     #endregion

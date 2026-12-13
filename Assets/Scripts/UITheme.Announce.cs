@@ -72,8 +72,8 @@ public static partial class UITheme
         new[] { new Vector2(-.42f,.02f), new Vector2(0,.40f), new Vector2(.42f,.02f), new Vector2(.42f,.24f), new Vector2(0,.46f), new Vector2(-.42f,.24f) }));
 
     // Outbreak's HUD marker icons, shown on the golden cap's marker card (Manager.CapObjectives.cs)
-    public enum MarkerIcon { Waypoint, Contract, Revive, Enemy, Energy, Door, Regroup, Position }
-    private static readonly Sprite[] markerIcons = new Sprite[8];
+    public enum MarkerIcon { Waypoint, Contract, Revive, Enemy, Energy, Door, Regroup, Position, Console }
+    private static readonly Sprite[] markerIcons = new Sprite[9];
     public static Sprite OutbreakMarkerIcon(MarkerIcon icon)
     {
         int i = (int)icon;
@@ -91,6 +91,9 @@ public static partial class UITheme
                 new Vector2(.37f,.06f), new Vector2(-.20f,-.45f), new Vector2(-.03f,-.06f), new Vector2(-.32f,-.06f) } }; break;
             case MarkerIcon.Door: shapes = new[] { Box(-.34f,-.44f,-.24f,.44f), Box(.24f,-.44f,.34f,.44f), Box(-.34f,.34f,.34f,.44f),
                 Box(-.16f,-.44f,.16f,.24f) }; break;
+            // A console: a screen on a stand
+            case MarkerIcon.Console: shapes = new[] { Box(-.42f,-.02f,.42f,.08f), Box(-.42f,.36f,.42f,.44f), Box(-.42f,-.02f,-.32f,.44f),
+                Box(.32f,-.02f,.42f,.44f), Box(-.06f,-.34f,.06f,-.02f), Box(-.30f,-.44f,.30f,-.34f), Box(-.2f,.14f,.12f,.24f) }; break;
             case MarkerIcon.Regroup: shapes = new[] { Arc(Vector2.zero,.30f,.42f,0f,360f,28), Circle(Vector2.zero,.14f,16) }; break;
             default: shapes = new[] { Circle(new Vector2(0,.12f),.30f,20), new[] { new Vector2(-.24f,0f), new Vector2(0,-.46f), new Vector2(.24f,0f) } }; break;
         }

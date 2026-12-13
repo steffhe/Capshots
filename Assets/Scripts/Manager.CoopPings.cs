@@ -443,11 +443,13 @@ public partial class Manager
     // Keeps this frame's markers off a HUD panel (if it's showing)
     private void ExcludeFromMarkers(RectTransform layer, RectTransform panel) => AddHudExclusion(markerExclusions, layer, panel);
 
-    // Full card near the point and looked at, compact (icon and distance) when far or off to the side
-    private void PrepareMarker(ObjectiveHudMarker marker, Camera cam, Vector3 world, float distance)
+    // Full card near the point and looked at, compact (icon and distance) when far or off to the side;
+    // fullWithin (when above 0): full only within that distance instead
+    private void PrepareMarker(ObjectiveHudMarker marker, Camera cam, Vector3 world, float distance, float fullWithin = 0f)
     {
         Vector3 view = cam.WorldToViewportPoint(world);
-        bool compact = ObjectiveMarkerCompact(marker.Compact, distance, MarkerDirection(view), view.z <= 0f);
+        bool compact = fullWithin > 0f ? distance > fullWithin + (marker.Compact ? -1f : 1f)
+            : ObjectiveMarkerCompact(marker.Compact, distance, MarkerDirection(view), view.z <= 0f);
         if (compact != marker.Compact || marker.Root.sizeDelta.x != (compact ? CompactMarkerWidth : marker.Width))
             LayoutObjectiveMarker(marker, compact, marker.Width);
     }
@@ -474,8 +476,9 @@ public partial class Manager
     }
 
     // As the golden cap's markers: clamped inside the layer, stepped aside from what's already placed,
-    // eased into place, and the arrow shows the way when off screen or pushed away from the point
-    private void PlaceMarker(RectTransform layer, ObjectiveHudMarker marker, Camera cam, Vector3 world)
+    // eased into place, and the arrow shows the way when off screen or pushed away from the point.
+    // edge false: hidden while off screen instead of held at the edge.
+    private void PlaceMarker(RectTransform layer, ObjectiveHudMarker marker, Camera cam, Vector3 world, bool edge = true)
     {
         Vector3 view = cam.WorldToViewportPoint(world);
         Vector2 dir = MarkerDirection(view);
@@ -487,6 +490,8 @@ public partial class Manager
         marker.Half = marker.Root.sizeDelta * .5f;
         Vector2 half = Vector2.Max(Vector2.one * 20f, size * .5f - marker.Half - new Vector2(24f, 42f));
         bool offscreen = view.z <= 0f || Mathf.Abs(at.x) > half.x || Mathf.Abs(at.y) > half.y;
+        if (offscreen && !edge) { HideMarker(marker); return; }
+        if (!marker.Root.gameObject.activeSelf) marker.Root.gameObject.SetActive(true);
         if (offscreen)
         {
             Vector2 way = dir.normalized;
