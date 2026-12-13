@@ -225,7 +225,7 @@ public class OfficeMap : MonoBehaviour
 
     // Light grey patterns that tint the material's colour: planks, carpet weave, tiles and so on.
     // null for plain materials. "mountains" is the frosted film on the glass walls: see Mountains.
-    private static Texture2D Pattern(string kind)
+    internal static Texture2D Pattern(string kind)
     {
         if (kind == "none") return null;
         if (textures.TryGetValue(kind, out Texture2D cached) && cached != null) return cached;
