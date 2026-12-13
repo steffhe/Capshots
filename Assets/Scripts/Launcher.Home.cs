@@ -239,8 +239,8 @@ public partial class Launcher
         UITheme.NewTag(topNav.Buttons[CoopTab].transform, "IN DEVELOPMENT", UITheme.Warning, UITheme.AccentInk, new Vector2(0.5f, 0f), new Vector2(0f, -22f));
         newCosmeticsTag = UITheme.NewTag(topNav.Buttons[CustomizeTab].transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
         newCosmeticsTag.gameObject.SetActive(false);
-        // Friend requests waiting (gold), or friends online (cyan)
-        friendsTag = UITheme.NewTag(topNav.Buttons[FriendsTab].transform, "", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
+        // Friend requests waiting (cyan), or friends online (mint)
+        friendsTag = UITheme.NewTag(topNav.Buttons[FriendsTab].transform, "", UITheme.Accent, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
         friendsTag.gameObject.SetActive(false);
         if (editNameButton != null)
         {
@@ -273,7 +273,7 @@ public partial class Launcher
         friendsTagState = state;
         friendsTag.gameObject.SetActive(state > 0);
         if (state == 0) return;
-        friendsTag.color = requests > 0 ? UITheme.Reward : UITheme.Accent;
+        friendsTag.color = requests > 0 ? UITheme.Accent : UITheme.Success;
         UITheme.SetTag(friendsTag, requests > 0 ? requests + " NEW" : online + " ON");
     }
 

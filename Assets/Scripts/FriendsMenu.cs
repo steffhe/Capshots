@@ -47,12 +47,13 @@ public class FriendsMenu : MonoBehaviour
         RectTransform mine = Row(content, 52f);
         tagText = UITheme.NewText("Tag", mine, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
         tagText.supportRichText = false;
+        UITheme.SetFont(tagText, UITheme.FontRole.Data);
         Flexible(tagText);
         copyButton = UITheme.NewButton(mine, "COPY TAG", UITheme.ButtonStyle.Secondary, () =>
         {
             if (string.IsNullOrEmpty(Friends.MyTag)) return;
             Browser.CopyText(Friends.MyTag);
-            UITheme.SetLabel(copyButton, "COPIED");
+            UITheme.SetLabel(copyButton, "TAG COPIED");
         }, UITheme.MenuLabelSize, 44f);
         UITheme.Size(copyButton, 44f, 150f);
 
@@ -73,7 +74,7 @@ public class FriendsMenu : MonoBehaviour
             UnityEngine.InputSystem.Keyboard k = UnityEngine.InputSystem.Keyboard.current;
             if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) AddFriend();
         });
-        Button addButton = UITheme.NewButton(add, "ADD FRIEND", UITheme.ButtonStyle.Primary, AddFriend, UITheme.MenuLabelSize, 44f);
+        Button addButton = UITheme.NewButton(add, "ADD FRIEND", UITheme.ButtonStyle.Secondary, AddFriend, UITheme.MenuLabelSize, 44f);
         UITheme.Size(addButton, 44f, 150f);
 
         message = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
@@ -145,8 +146,8 @@ public class FriendsMenu : MonoBehaviour
             foreach (Friends.Entry e in Friends.Incoming)
             {
                 Friends.Entry entry = e;
-                RectTransform row = FriendRow(entry.Name, "WANTS TO BE FRIENDS", UITheme.Reward);
-                Action(row, "ACCEPT", UITheme.ButtonStyle.Primary, () => Friends.Accept(entry, Done));
+                RectTransform row = FriendRow(entry.Name, "WANTS TO BE FRIENDS", UITheme.Accent);
+                Action(row, "ACCEPT", UITheme.ButtonStyle.Secondary, () => Friends.Accept(entry, Done));
                 Action(row, "DECLINE", UITheme.ButtonStyle.Ghost, () => Friends.Decline(entry, Done));
             }
         }
@@ -158,8 +159,8 @@ public class FriendsMenu : MonoBehaviour
                 Friends.Entry entry = e;
                 RectTransform row = FriendRow(entry.Name, entry.Status, entry.Online ? UITheme.Success : UITheme.MutedText);
                 if (entry.CanJoin)
-                    Action(row, "JOIN", UITheme.ButtonStyle.Primary, () => Join(entry));
-                Action(row, "REMOVE", UITheme.ButtonStyle.Ghost, () => ConfirmRemove(entry));
+                    Action(row, "JOIN", UITheme.ButtonStyle.Secondary, () => Join(entry));
+                Action(row, "REMOVE", UITheme.ButtonStyle.Danger, () => ConfirmRemove(entry));
             }
         }
         if (Friends.Outgoing.Count > 0)
@@ -194,17 +195,14 @@ public class FriendsMenu : MonoBehaviour
 
     private void Section(string title)
     {
-        Text label = UITheme.NewLabel(list, title, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft, 28f);
-        UITheme.SetFont(label, UITheme.FontRole.Data);
+        UITheme.SectionHeader(UITheme.NewLabel(list, title, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft, 28f));
     }
 
     private RectTransform FriendRow(string name, string status, Color dot)
     {
-        RectTransform row = Row(list, RowHeight);
-        Image back = row.gameObject.AddComponent<Image>();
-        back.color = new Color(UITheme.Surface.r, UITheme.Surface.g, UITheme.Surface.b, 0.35f);
-        HorizontalLayoutGroup layout = row.GetComponent<HorizontalLayoutGroup>();
-        layout.padding = new RectOffset(16, 12, 10, 10);
+        Image plate = UITheme.NewImage("Friend", list, UITheme.Surface, UITheme.ControlRadius);
+        RectTransform row = Lay(plate.rectTransform, RowHeight);
+        row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(16, 12, 10, 10);
 
         Image presence = UITheme.NewImage("Presence", row, dot, 6f);
         UITheme.Size(presence, 12f, 12f);
@@ -216,6 +214,7 @@ public class FriendsMenu : MonoBehaviour
         title.supportRichText = false;
         Text line = UITheme.NewLabel(text, status, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 18f);
         line.supportRichText = false;
+        UITheme.SetFont(line, UITheme.FontRole.Body);
         return row;
     }
 
@@ -226,9 +225,10 @@ public class FriendsMenu : MonoBehaviour
     }
 
     // A row laying its children left to right: fixed-width ones at their size, Flexible ones sharing the rest
-    private static RectTransform Row(Transform parent, float height)
+    private static RectTransform Row(Transform parent, float height) => Lay(UITheme.NewRect("Row", parent), height);
+
+    private static RectTransform Lay(RectTransform row, float height)
     {
-        RectTransform row = UITheme.NewRect("Row", parent);
         UITheme.Size(row, height);
         HorizontalLayoutGroup layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
         layout.spacing = UITheme.Space3;
