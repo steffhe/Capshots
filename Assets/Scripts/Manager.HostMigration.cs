@@ -43,6 +43,8 @@ public partial class Manager
         public bool coopSoloReviveUsed;
         public CoopPhase coopPhase;
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
+        public byte coopWaveStage;
+        public int coopWaveLullTicks, coopStragglerTicks;
         public float coopPreparationLeft, coopSpawnLeft, coopExtractionSpawnLeft, coopLastStandLeft;
         public Vector3 coopFallPosition;
         public int ordinarySpawnFailures, reactorStallTicks;
@@ -215,6 +217,7 @@ public partial class Manager
             Upgrades = p.upgrades,
             UpgradeWave = p.upgradeWave,
             FreePicks = p.freePicks,
+            Rerolls = p.rerolls,
             Revives = p.revives,
             Downs = p.downs,
             ScrapEarned = p.scrapEarned,
@@ -264,6 +267,7 @@ public partial class Manager
         stats.Upgrades = p.upgrades;
         stats.UpgradeWave = p.upgradeWave;
         stats.FreePicks = p.freePicks;
+        stats.Rerolls = p.rerolls;
         stats.Revives = p.revives;
         stats.Downs = p.downs;
         stats.ScrapEarned = p.scrapEarned;

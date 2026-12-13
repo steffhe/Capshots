@@ -12,6 +12,10 @@ public static class OutbreakEconomy
 
     // Per elimination: regular, capshot, cap snatch, elite (Brute, Sentinel, Corruptor), Patient Zero
     public const int RegularKill = 10, CapshotKill = 20, SnatchKill = 30, EliteKill = 50, BossKill = 150;
+    // On top of the kill: a late-wave elite with an affix (InfectedRules.ApplyElites)
+    public const int EliteAffixBonus = 25;
+    // Upgrade card rerolls: the first costs RerollBase, each further one RerollStep more
+    public const int RerollBase = 30, RerollStep = 20;
     // Multi-kill: this much per extra kill inside the window, up to the cap
     public const int MultiKillBonus = 10, MaxMultiKillBonus = 30;
     // Maps that sell doors pay one Scrap per this much health a survivor's hits take off an infected

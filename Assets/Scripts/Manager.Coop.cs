@@ -1,5 +1,6 @@
 // Outbreak phases, difficulty, standard (10-wave) or Endless runs, deterministic enemy composition
-// with Patient Zero every fifth wave, infected entrances chosen out of the survivors' sight at a
+// with Patient Zero every fifth wave and seeded elites late on, each wave's intensity curve (build-up,
+// lull, final surge) and the last few infected marked for the squad (stragglers), infected entrances chosen out of the survivors' sight at a
 // middle distance where possible (CoopRules.InfectedSpawnScore), and survivor recovery. Run progression (scrap, upgrades) is in
 // Manager.CoopUpgrades.cs; sectioned maps' doors, section spawns, Workshop and boss arena in
 // Manager.CoopMap.cs; Containment 09's main quest (the Vault encounter wave, extraction) in Manager.CoopQuest.cs. Enemies have their own network prefab and never consume player or bot slots.
@@ -73,6 +74,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
+    private EliteAffix[] coopWaveElites;
     [Networked] private int ordinarySpawnFailures { get; set; }
     [Networked] private TickTimer extractionSpawnTimer { get; set; }
     private bool EncounterCanSpawn => BotNavigation.Ready && !CoopMigrationPaused && CoopCombatActive;
@@ -205,6 +207,13 @@ public partial class Manager
     [Networked] private NetworkBool CoopPoweredWave { get; set; }
     [Networked] private TickTimer CoopDeadline { get; set; }
     [Networked] private TickTimer InfectedSpawnTimer { get; set; }
+    // The wave's intensity curve (WaveRules.Stage*) and how long its lull has held, in ticks
+    [Networked] public byte WaveStage { get; private set; }
+    [Networked] private int WaveLullTicks { get; set; }
+    // How long the wave's last few infected have been all that's left, in ticks (WaveRules.StragglerSeconds)
+    [Networked] private int StragglerTicks { get; set; }
+    public bool StragglersMarked => IsCoop && Object != null && Object.IsValid && OutbreakPhase == CoopPhase.WaveActive
+        && StragglerTicks * Runner.DeltaTime >= WaveRules.StragglerSeconds;
     // The squad's last stand: once the last survivor falls, the run holds this long while the infected
     // swarm where it fell (CoopFallPosition) and every death camera stays on the body, then it's lost
     [Networked] private TickTimer CoopLastStand { get; set; }
@@ -269,6 +278,7 @@ public partial class Manager
                     infected.SummonTimer = RestoreEncounterTimer(enemy.summonLeft);
                     infected.PhaseGrace = RestoreEncounterTimer(enemy.phaseGraceLeft);
                     infected.Shielded = enemy.shielded;
+                    infected.Elite = enemy.elite;
                 });
             }
             pendingInfectedRestore = null;
@@ -350,6 +360,9 @@ public partial class Manager
             CoopPoweredWave = CoopPowerRestored;
             InfectedToSpawn = CoopWaveComposition().Count;
             InfectedSpawnIndex = 0;
+            WaveStage = WaveRules.StageBuildUp;
+            WaveLullTicks = 0;
+            StragglerTicks = 0;
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
             if (InfectedRules.IsBossWave(OutbreakWave)) OpenBossDoors();
@@ -396,6 +409,7 @@ public partial class Manager
             }
         }
         else if (!ExtractionStarted) extractionSpawnTimer = TickTimer.None;
+        StragglerTicks = !ExtractionStarted && !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
@@ -414,10 +428,26 @@ public partial class Manager
             else BeginCoopPreparation();
             return;
         }
-        if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
-        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty) * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f));
-        int count = InfectedRules.SpawnCount(InfectedToSpawn, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), OutbreakDifficulty, OutbreakEncounter, CoopActiveLimit);
+        // The wave's intensity curve: a lull once half have come in, then the last quarter as a surge
         List<InfectedKind> composition = CoopWaveComposition();
+        int total = InfectedSpawnIndex + InfectedToSpawn;
+        bool paced = !ExtractionStarted && WaveRules.IsPaced(OutbreakWave, total, CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave));
+        WaveStage = WaveRules.NextStage(WaveStage, paced, InfectedSpawnIndex, total);
+        if (WaveStage == WaveRules.StageLull)
+        {
+            WaveLullTicks++;
+            if (!WaveRules.LullOver(WaveLullTicks * Runner.DeltaTime, InfectedAlive, CoopSquadSize)) return;
+            WaveStage = WaveRules.StageAfterLull;
+            InfectedSpawnTimer = TickTimer.None;
+        }
+        bool surge = WaveStage == WaveRules.StageSurge;
+        if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
+        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(OutbreakWave, OutbreakDifficulty)
+            * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f) * (surge ? WaveRules.SurgeIntervalScale : 1f));
+        int active = Mathf.Max(InfectedAlive, InfectedDrone.All.Count);
+        int count = InfectedRules.SpawnCount(InfectedToSpawn, active, OutbreakDifficulty, OutbreakEncounter, CoopActiveLimit);
+        if (surge && count > 0)
+            count = Mathf.Min(count + WaveRules.SurgeExtraBurst, Mathf.Min(InfectedToSpawn, Mathf.Min(CoopActiveLimit, InfectedRules.MaxActive(OutbreakDifficulty)) - active));
         for (int i = 0; i < count; i++)
         {
             InfectedKind kind = InfectedSpawnIndex < composition.Count
@@ -440,10 +470,12 @@ public partial class Manager
                 break;
             }
             bool questBoss = kind == InfectedKind.PatientZero && CoopQuestWave;
+            EliteAffix elite = coopWaveElites != null && InfectedSpawnIndex < coopWaveElites.Length ? coopWaveElites[InfectedSpawnIndex] : EliteAffix.None;
             int health = questBoss ? InfectedRules.QuestBossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty)
                 : kind == InfectedKind.PatientZero ? Mathf.RoundToInt(InfectedRules.BossHealth(OutbreakWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(OutbreakBossVariant))
                 : InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, OutbreakModifier, OutbreakFinalWave);
-            if (!SpawnInfected(kind, position, health, questBoss))
+            if (elite != EliteAffix.None) health = Mathf.CeilToInt(health * InfectedRules.EliteHealthScale);
+            if (!SpawnInfected(kind, position, health, questBoss, elite))
             {
                 ordinarySpawnFailures++;
                 if (ordinarySpawnFailures == 1 || ordinarySpawnFailures == 12)
@@ -468,12 +500,34 @@ public partial class Manager
                 ? InfectedRules.BuildQuestEncounter(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave, OutbreakRunSeed)
                 : InfectedRules.BuildWave(OutbreakWave, CoopSquadSize, OutbreakDifficulty, CoopPoweredWave,
                     encounter != WaveEncounter.None ? WaveModifier.None : InfectedRules.WaveModifierFor(OutbreakWave, CoopQuestWave, OutbreakRunSeed), OutbreakRunSeed, encounter);
+            coopWaveElites = InfectedRules.ApplyElites(coopWavePlan, OutbreakWave, OutbreakRunSeed, OutbreakFinalWave, CoopQuestWave);
         }
         return coopWavePlan;
     }
 
-    // Host: one infected (Patient Zero with its armour; the quest's in its first phase)
-    private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false)
+    private bool BossAlive()
+    {
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+            if (enemy != null && !enemy.IsDead && enemy.Kind == InfectedKind.PatientZero) return true;
+        return false;
+    }
+
+    // Host: a Splitter elite breaks into frail Standards where it fell (while there's room)
+    internal void SplitInfected(Vector3 at)
+    {
+        if (!HasStateAuthority || !CoopCombatActive) return;
+        int health = Mathf.Max(1, Mathf.RoundToInt(InfectedRules.Health(InfectedKind.Standard, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave) * InfectedRules.SplitterHealth));
+        for (int i = 0; i < InfectedRules.SplitterCount && SpawnSlots(1) > 0; i++)
+        {
+            float angle = (Runner.Tick.Raw * 53 + i * 180f) * Mathf.Deg2Rad;
+            Vector3 point = at + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 1.2f;
+            if (!BotNavigation.Snap(point, 2.5f, out Vector3 ground)) continue;
+            SpawnInfected(InfectedKind.Standard, ground + Vector3.up * 0.1f, health);
+        }
+    }
+
+    // Host: one infected (Patient Zero with its armour; the quest's in its first phase; an elite's affix)
+    private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false, EliteAffix elite = EliteAffix.None)
     {
         if (infectedPrefab == null) return false;
         NetworkObject spawned = Runner.Spawn(infectedPrefab, position, Quaternion.identity, PlayerRef.None, (_, body) =>
@@ -487,6 +541,7 @@ public partial class Manager
             infected.Kind = kind;
             infected.Health = health;
             infected.SpawnHealth = health;
+            infected.Elite = elite;
             if (kind == InfectedKind.PatientZero)
             {
                 infected.ArmorPlates = InfectedRules.BossArmorPlates;
@@ -689,7 +744,7 @@ public partial class Manager
         return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position, null, false, true);
     }
 
-    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false)
+    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false, bool elite = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
         FacilityContractKill(kind, position);
@@ -704,11 +759,14 @@ public partial class Manager
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
-        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, weapon == OverchargeWeaponName, out int chain);
+        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, weapon == OverchargeWeaponName, out int chain, elite ? InfectedRules.EliteBonusScrap : 0);
         RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
             ChainReaction(attacker, position);
+        if (capshot && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ArcCapshot) > 0)
+            ArcCapshot(attacker, position);
+        SiphonHeal(attacker);
     }
 
     internal void PlayerDowned(PlayerRef player)
@@ -731,6 +789,8 @@ public partial class Manager
             stats.Revives++;
             Stats.Set(reviver, stats);
         }
+        Player revived = Player.FindPlayer(player);
+        if (revived != null) RevivePulse(reviver, revived.transform.position);
         RPC_CoopRevived(player);
     }
 
@@ -808,6 +868,66 @@ public partial class Manager
 
     private float nextCoopScoreRefresh;
 
+    // Local, every frame: the wave's lull, surge and marked stragglers, and each kind of elite the first
+    // time it shows up in a wave, are announced once
+    private int cuedWave = -1;
+    private byte cuedStage;
+    private bool cuedStragglers;
+    private int cuedElites;
+
+    private void UpdateWaveCues()
+    {
+        if (OutbreakPhase != CoopPhase.WaveActive) return;
+        if (cuedWave != OutbreakWave)
+        {
+            cuedWave = OutbreakWave;
+            cuedStage = WaveRules.StageBuildUp;
+            cuedStragglers = false;
+            cuedElites = 0;
+        }
+        if (cuedStage != WaveStage)
+        {
+            cuedStage = WaveStage;
+            if (WaveStage == WaveRules.StageLull) ShowMessage("LULL / REGROUP, RELOAD AND REVIVE");
+            else if (WaveStage == WaveRules.StageSurge)
+            {
+                FeedbackUI.Callout("FINAL SURGE", "THE REST OF THE WAVE IS COMING IN", 2, false, false);
+                GameSfx.Play2D(GameSfx.Alert, 0.08f, 0.85f);
+            }
+        }
+        bool marked = StragglersMarked;
+        if (marked && !cuedStragglers)
+        {
+            int left = InfectedDrone.All.Count;
+            ShowMessage(left == 1 ? "LAST INFECTED MARKED / IT'S COMING FOR YOU" : $"LAST {left} INFECTED MARKED / THEY'RE COMING FOR YOU");
+            GameSfx.Play2D(GameSfx.PingEnemy, 0.05f);
+        }
+        cuedStragglers = marked;
+    }
+
+    // Every machine, as a Latcher clings on: the victim is told how to shake it off, the squad to hit it
+    internal void LatcherCue(PlayerRef victim)
+    {
+        if (!IsCoop || Object == null || !Object.IsValid) return;
+        if (victim == Runner.LocalPlayer)
+        {
+            FeedbackUI.Callout("LATCHER ON YOUR BACK", $"SHOVE {SnatchKey()} x{InfectedRules.LatchShakes} TO SHAKE IT OFF, OR A SQUADMATE CAN HIT IT", 2, false, false);
+            GameSfx.Play2D(GameSfx.Alert, 0.08f, 1.2f);
+        }
+        else ShowMessage($"{CoopName(victim)} HAS A LATCHER  /  SHOOT IT OFF THEIR BACK", PopupQueue.Kind.Urgent);
+    }
+
+    // Every machine, as an elite spawns: names its affix the first time this wave
+    internal void NoteEliteSeen(EliteAffix affix)
+    {
+        if (!IsCoop || Object == null || !Object.IsValid) return;
+        if (cuedWave != OutbreakWave) { cuedWave = OutbreakWave; cuedStage = WaveStage; cuedStragglers = false; cuedElites = 0; }
+        int bit = 1 << (int)affix;
+        if ((cuedElites & bit) != 0) return;
+        cuedElites |= bit;
+        ShowMessage($"ELITE {InfectedRules.EliteName(affix)} / {InfectedRules.EliteBlurb(affix)}", PopupQueue.Kind.Urgent);
+    }
+
     private void UpdateCoopHud()
     {
         if (!IsCoop) return;
@@ -817,6 +937,7 @@ public partial class Manager
         UpdateCoopUpgrades();
         UpdateCoopHudPanels();
         ReconcileContainmentRewards(false);
+        UpdateWaveCues();
         if (Time.unscaledTime >= nextCoopScoreRefresh || announcedCoopPhase != OutbreakPhase || announcedCoopWave != OutbreakWave)
         {
             nextCoopScoreRefresh = Time.unscaledTime + 0.1f;
@@ -836,6 +957,7 @@ public partial class Manager
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
                 + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
+                + (StragglersMarked ? "  ·  STRAGGLERS MARKED" : WaveStage == WaveRules.StageSurge ? "  ·  FINAL SURGE" : WaveStage == WaveRules.StageLull ? "  ·  LULL" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
         if (OutbreakPhase == CoopPhase.Preparing && CoopDeadline.Expired(Runner)) label = "DEPLOYING SQUAD / PREPARING ENCOUNTER";
@@ -894,6 +1016,7 @@ public partial class Manager
         public Vector3 telegraphTargetPosition;
         public float attackLeft, summonLeft, phaseGraceLeft;
         public bool shielded;
+        public EliteAffix elite;
     }
 
     private struct CoopPlayerCarry
@@ -920,6 +1043,9 @@ public partial class Manager
         saved.coopWave = OutbreakWave;
         saved.coopRemaining = InfectedToSpawn;
         saved.coopSpawnIndex = InfectedSpawnIndex;
+        saved.coopWaveStage = WaveStage;
+        saved.coopWaveLullTicks = WaveLullTicks;
+        saved.coopStragglerTicks = StragglerTicks;
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPoweredWave = CoopPoweredWave;
         saved.coopPreparationLeft = SaveEncounterTimer(CoopDeadline);
@@ -985,7 +1111,7 @@ public partial class Manager
                 telegraphTargetPosition = enemy.TelegraphTargetPosition,
                 attackLeft = SaveEncounterTimer(enemy.AttackTimer),
                 summonLeft = SaveEncounterTimer(enemy.SummonTimer), phaseGraceLeft = SaveEncounterTimer(enemy.PhaseGrace),
-                shielded = enemy.Shielded,
+                shielded = enemy.Shielded, elite = enemy.Elite,
             });
         }
     }
@@ -1007,6 +1133,9 @@ public partial class Manager
         OutbreakWave = saved.coopWave;
         InfectedToSpawn = saved.coopRemaining;
         InfectedSpawnIndex = saved.coopSpawnIndex;
+        WaveStage = saved.coopWaveStage;
+        WaveLullTicks = saved.coopWaveLullTicks;
+        StragglerTicks = saved.coopStragglerTicks;
         CoopSquadSize = saved.coopSquadSize;
         CoopPoweredWave = saved.coopPoweredWave;
         CoopDeadline = RestoreEncounterTimer(saved.coopPreparationLeft);

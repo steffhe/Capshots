@@ -1,5 +1,5 @@
 // Pure Outbreak run progression: scrap rewards, Capshot Chains, multi-kill bonuses, the run upgrades
-// (packed four bits each into PlayerStats.Upgrades), seeded three-card offers, sectioned maps' doors,
+// (packed two bits each into PlayerStats.Upgrades), seeded three-card offers with paid rerolls, sectioned maps' doors,
 // restored power and Workshop reach, and saved records.
 // Reward and price values live in OutbreakEconomy. Shared by the host (which validates every pick and pays every reward), clients' upgrade menu and
 // prediction, and EditMode tests. Upgrade values are sent and saved: append only, never renumber.
@@ -22,7 +22,12 @@ public enum CoopUpgrade : byte
     SustainedFire = 11,
     PiercingFocus = 12,
     QuickDraw = 13,
-    Scavenger = 14
+    Scavenger = 14,
+    // Epic cards that change how a run plays (host effects in Manager.CoopUpgrades.cs)
+    ArcCapshot = 15,
+    RevivePulse = 16,
+    SiphonCore = 17,
+    ReactivePlating = 18
 }
 
 public enum UpgradeRarity : byte
@@ -222,8 +227,23 @@ public static class CoopRules
     public const float ChainWindow = 3f;
     public const int MaxChainMultiplier = 3;
     public const int OfferSize = 3;
-    // Upgrades are packed four bits each into a 64-bit value
-    public const int MaxUpgradeKinds = 16;
+    // Upgrades are packed two bits each (levels 0-3) into a 64-bit value
+    public const int MaxUpgradeKinds = 32;
+    private const int UpgradeBits = 2, UpgradeMask = 0x3;
+    // Arc Capshot: a capshot elimination arcs to this many infected within this range
+    public const int ArcTargets = 2;
+    public const float ArcRange = 10f;
+    public const int ArcDamage = 260;
+    // Revive Pulse: finishing a revive blasts infected round the pair
+    public const float RevivePulseRadius = 6f;
+    public const int RevivePulseDamage = 300;
+    // Siphon Core: each elimination restores this share of maximum health
+    public const float SiphonHeal = 0.06f;
+    // Reactive Plating: a close-range hit throws out a shockwave (once per cooldown)
+    public const float PlatingRadius = 4.5f, PlatingCooldown = 6f;
+    public const int PlatingDamage = 150;
+    // Paid rerolls of the upgrade cards, per preparation
+    public const int MaxRerolls = 3;
     public const float ChainReactionRadius = 3.5f;
     public const int ChainReactionDamage = 320;
     public const float EmergencyRepairHealth = 0.35f;
@@ -266,6 +286,10 @@ public static class CoopRules
         new UpgradeDefinition("PIERCING FOCUS", "+15% sniper rifle damage.", UpgradeRarity.Common, 2),
         new UpgradeDefinition("QUICK DRAW", "+15% pistol damage.", UpgradeRarity.Common, 2),
         new UpgradeDefinition("SCAVENGER", "+25% scrap from eliminations.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("ARC CAPSHOT", "Capshot eliminations arc to the two nearest infected.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("REVIVE PULSE", "Finishing a revive blasts infected away from you both.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("SIPHON CORE", "Every elimination restores 6% of your health.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("REACTIVE PLATING", "Close-range hits throw out a damaging shockwave (every 6 s).", UpgradeRarity.Epic, 1),
     };
 
     public static int UpgradeCount => upgrades.Length;
@@ -317,15 +341,15 @@ public static class CoopRules
 
     public static int Level(long packed, CoopUpgrade upgrade)
     {
-        return (int)((packed >> ((int)upgrade * 4)) & 0xF);
+        return (int)((packed >> ((int)upgrade * UpgradeBits)) & UpgradeMask);
     }
 
     public static long AddLevel(long packed, CoopUpgrade upgrade)
     {
         int level = Level(packed, upgrade);
         if (level >= Definition(upgrade).MaxLevel) return packed;
-        int shift = (int)upgrade * 4;
-        return (packed & ~(0xFL << shift)) | ((long)(level + 1) << shift);
+        int shift = (int)upgrade * UpgradeBits;
+        return (packed & ~((long)UpgradeMask << shift)) | ((long)(level + 1) << shift);
     }
 
     public static bool CanTake(long packed, CoopUpgrade upgrade) => Level(packed, upgrade) < Definition(upgrade).MaxLevel;
@@ -378,6 +402,13 @@ public static class CoopRules
         }
         return offer;
     }
+
+    // Rerolls are kept as (wave + 1) * 16 + count in PlayerStats.Rerolls: the count only holds for the
+    // preparation it was made in. Each reroll draws a different seeded offer and costs more.
+    public static int RerollsThisWave(short packed, int wave) => packed / 16 == wave + 1 ? packed % 16 : 0;
+    public static short AddReroll(short packed, int wave) => (short)((wave + 1) * 16 + Math.Min(15, RerollsThisWave(packed, wave) + 1));
+    public static int RerollCost(int rerolls) => OutbreakEconomy.RerollBase + OutbreakEconomy.RerollStep * Math.Max(0, rerolls);
+    public static int RerollSeed(int nameSeed, int rerolls) => unchecked(nameSeed + rerolls * 7349);
 
     private static int Weight(UpgradeRarity rarity) => rarity == UpgradeRarity.Epic ? 1 : rarity == UpgradeRarity.Rare ? 3 : 6;
 
@@ -602,3 +633,40 @@ public class OutbreakRecords
         mostScrap = Math.Max(mostScrap, scrap);
     }
 }
+
+// Containment 09's first-operation field guide: the next thing a new squad should do, from the run's
+// state, shown at each preparation (Manager.ModeTips.cs) until the player has finished an operation
+public static class FieldGuide
+{
+    public enum Step : byte { None, Scrap, Doors, Workshop, Reactor, Logs, Device, Vault, Extract }
+
+    public static Step Next(int wave, int openDoors, bool workshopReached, bool powered, int logs, int logsNeeded,
+        bool decoded, bool questComplete, bool extracting)
+    {
+        if (questComplete) return extracting ? Step.None : Step.Extract;
+        if (wave <= 0) return Step.Scrap;
+        if (openDoors == 0) return Step.Doors;
+        if (!workshopReached) return Step.Workshop;
+        if (!powered) return Step.Reactor;
+        if (logs < logsNeeded) return Step.Logs;
+        if (!decoded) return Step.Device;
+        return Step.Vault;
+    }
+
+    public static string Text(Step step)
+    {
+        switch (step)
+        {
+            case Step.Scrap: return "ELIMINATIONS EARN SCRAP / CAPSHOTS PAY DOUBLE";
+            case Step.Doors: return "OPEN A DOOR: STAND AT IT AND PRESS READY / THE FACILITY FUND PAYS FIRST, THEN YOUR SCRAP";
+            case Step.Workshop: return "REACH A WORKSHOP: ONE UPGRADE CARD EACH PREPARATION, DRONE MODS ANY TIME";
+            case Step.Reactor: return "RESTORE REACTOR POWER: IT OPENS POWERED ROUTES, TRAPS AND CHEAPER UPGRADES";
+            case Step.Logs: return "FIND THE RESEARCH LOGS (THE TRACKER SHOWS HOW MANY ARE LEFT)";
+            case Step.Device: return "DEFEND THE LAB DEVICE: ELIMINATIONS BESIDE IT CHARGE IT AND DECODE THE VAULT";
+            case Step.Vault: return "GATHER THE WHOLE SQUAD IN THE VAULT DURING A PREPARATION TO FACE PATIENT ZERO";
+            case Step.Extract: return "PATIENT ZERO IS DOWN: GET TO THE SHUTTLE AND EXTRACT";
+            default: return "";
+        }
+    }
+}
+

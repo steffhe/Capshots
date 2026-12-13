@@ -120,6 +120,7 @@ public partial class Manager
         stats.Upgrades = old.Upgrades;
         stats.UpgradeWave = old.UpgradeWave;
         stats.FreePicks = old.FreePicks;
+        stats.Rerolls = old.Rerolls;
         stats.Revives = old.Revives;
         stats.Downs = old.Downs;
         stats.ScrapEarned = old.ScrapEarned;

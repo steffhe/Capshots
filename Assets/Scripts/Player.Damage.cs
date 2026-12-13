@@ -29,6 +29,13 @@ public partial class Player
         Health = MaxHealthNow;
     }
 
+    // Host: restores health up to the maximum (Siphon Core)
+    internal void HealBy(int amount)
+    {
+        if (!HasStateAuthority || Object == null || !Object.IsValid || Dead || Downed || amount <= 0) return;
+        Health = Mathf.Min(MaxHealthNow, Health + amount);
+    }
+
     // Host only. Falling off the map (or through a gap in it) kills, even during spawn protection.
     private void CheckFellOut()
     {

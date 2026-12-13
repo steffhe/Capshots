@@ -495,7 +495,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 p.capshots != s.Capshots || p.assists != s.Assists || p.snatches != s.Snatches ||
                 p.denies != s.Denies || p.captures != s.Captures || p.zoneSeconds != s.ZoneSeconds ||
                 p.scrap != s.Scrap || p.upgrades != s.Upgrades || p.upgradeWave != s.UpgradeWave ||
-                p.freePicks != s.FreePicks || p.revives != s.Revives || p.downs != s.Downs ||
+                p.freePicks != s.FreePicks || p.rerolls != s.Rerolls || p.revives != s.Revives || p.downs != s.Downs ||
                 p.scrapEarned != s.ScrapEarned || p.mods != s.Mods || p.damageDealt != s.DamageDealt ||
                 p.scrapSpent != s.ScrapSpent || p.doorScrap != s.DoorScrap) return false;
         }
@@ -528,6 +528,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.upgrades = s.Upgrades;
             p.upgradeWave = s.UpgradeWave;
             p.freePicks = s.FreePicks;
+            p.rerolls = s.Rerolls;
             p.revives = s.Revives;
             p.downs = s.Downs;
             p.scrapEarned = s.ScrapEarned;

@@ -1,6 +1,7 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
-// boss free picks, Chain Reaction bursts, upgrade effects on damage against infected and the one solo
+// boss free picks, paid card rerolls, Chain Reaction bursts and the Epic cards' effects (Arc Capshot,
+// Revive Pulse, Siphon Core, Reactive Plating), upgrade effects on damage against infected and the one solo
 // self-revive (drone modifications and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
 // Workshop terminal on maps that have one, Manager.CoopMap.cs, where it is the Workshop menu: the
 // upgrade cards between waves and the six drone modifications at any time), scrap and
@@ -15,6 +16,11 @@ public partial class Manager
 {
     public const string ChainReactionWeaponName = "CHAIN REACTION";
     public const string OverloaderWeaponName = "OVERLOADER BLAST";
+    public const string ArcCapshotWeaponName = "ARC CAPSHOT";
+    public const string RevivePulseWeaponName = "REVIVE PULSE";
+    public const string PlatingWeaponName = "REACTIVE PLATING";
+    // Host only: when each player's Reactive Plating can fire again (host-local, restarts after migration)
+    private readonly Dictionary<PlayerRef, int> platingReadyTick = new Dictionary<PlayerRef, int>();
 
     // Solo only: the one emergency self-revive of the run has been used
     [Networked] public NetworkBool SoloReviveUsed { get; set; }
@@ -34,6 +40,7 @@ public partial class Manager
     private int upgradeHintWave = -1;
     private int availableWave = -1, availableScrap;
     private long availableUpgrades;
+    private short availableRerolls;
     private bool availableFree, availablePowered, availableResult;
     private int recordedCoopWave = -1;
     private bool recordedCoopRun;
@@ -44,6 +51,7 @@ public partial class Manager
         stats.Upgrades = 0;
         stats.UpgradeWave = 0;
         stats.FreePicks = 0;
+        stats.Rerolls = 0;
         stats.Revives = 0;
         stats.Downs = 0;
         stats.ScrapEarned = 0;
@@ -85,7 +93,11 @@ public partial class Manager
     }
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
-        CoopRules.Offer(OutbreakWave, stats.Upgrades, CoopRules.NameSeed(stats.Username.ToString()), OutbreakRunSeed);
+        CoopRules.Offer(OutbreakWave, stats.Upgrades,
+            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed);
+
+    private int LocalRerolls => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)
+        ? CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave) : 0;
 
     // Local: an upgrade can be picked and afforded right now (shows the hint and the pause menu button)
     public bool LocalUpgradeAvailable => LocalUpgradeReady(true);
@@ -97,8 +109,9 @@ public partial class Manager
         bool powered = PowerRestored;
         // Asked every frame during preparation: the offer only changes with these
         if (availableWave == OutbreakWave && availableUpgrades == stats.Upgrades && availableScrap == stats.Scrap
-            && availableFree == free && availablePowered == powered)
+            && availableFree == free && availablePowered == powered && availableRerolls == stats.Rerolls)
             return availableResult;
+        availableRerolls = stats.Rerolls;
         availableWave = OutbreakWave;
         availableUpgrades = stats.Upgrades;
         availableScrap = stats.Scrap;
@@ -125,12 +138,46 @@ public partial class Manager
     }
 
     private readonly Dictionary<PlayerRef, byte> pendingCoopUpgradePicks = new Dictionary<PlayerRef, byte>();
+    private readonly HashSet<PlayerRef> pendingCoopRerolls = new HashSet<PlayerRef>();
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_RerollUpgrades(int wave, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!player.IsRealPlayer || IsBotActor(player.PlayerId) || CoopMigrationPaused || OutbreakPhase != CoopPhase.Preparing || wave != OutbreakWave) return;
+        pendingCoopRerolls.Add(player);
+    }
 
     private void ApplyCoopUpgradeRequests()
     {
+        foreach (PlayerRef player in pendingCoopRerolls) RerollCoopUpgrades(player);
+        pendingCoopRerolls.Clear();
         foreach (var request in pendingCoopUpgradePicks) ChooseCoopUpgrade(request.Key, request.Value);
         pendingCoopUpgradePicks.Clear();
     }
+
+    // Host: a paid reroll draws a new seeded offer for this preparation (not for a boss's free pick)
+    private void RerollCoopUpgrades(PlayerRef player)
+    {
+        if (!HasStateAuthority || !Runner.IsForward || CoopMigrationPaused || !Stats.TryGet(player, out PlayerStats stats)) return;
+        Player survivor = Player.FindPlayer(player);
+        if (survivor == null || survivor.IsDead || survivor.IsDowned) return;
+        if (!CanPickUpgrade(player, stats, out bool free, CoopRules.ReachSlack) || free) return;
+        int rerolls = CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave);
+        int cost = CoopRules.RerollCost(rerolls);
+        if (rerolls >= CoopRules.MaxRerolls || stats.Scrap < cost) return;
+        stats.Scrap -= cost;
+        stats.ScrapSpent += cost;
+        stats.Rerolls = CoopRules.AddReroll(stats.Rerolls, OutbreakWave);
+        Stats.Set(player, stats);
+        LedgerSpend(player, ScrapSink.Card, cost);
+    }
+
+    // Local: a reroll was asked for; the picker reopens once the networked count has changed (so it
+    // shows the new offer), or gives up after a few seconds if the host refused it
+    private bool rerollPending;
+    private short rerollFrom;
+    private float rerollAskedAt;
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
@@ -203,7 +250,7 @@ public partial class Manager
     }
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
-    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain)
+    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain, int bonus = 0)
     {
         chain = 0;
         if (!Stats.TryGet(attacker, out PlayerStats stats)) return 0;
@@ -216,7 +263,7 @@ public partial class Manager
         streak.lastTick = Runner.Tick.Raw;
         coopStreaks[attacker] = streak;
         chain = streak.chain;
-        int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades);
+        int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades) + bonus;
         // Scrap Surge waves pay half as much again
         scrap = Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier));
         stats.Scrap += scrap;
@@ -255,6 +302,72 @@ public partial class Manager
             Vector3 offset = enemy.transform.position - position;
             if (offset.sqrMagnitude > radius * radius) continue;
             enemy.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, offset.normalized);
+        }
+    }
+
+    // Host, Arc Capshot: a capshot elimination arcs on to the nearest infected in range
+    internal void ArcCapshot(PlayerRef attacker, Vector3 position)
+    {
+        List<InfectedDrone> targets = new List<InfectedDrone>();
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead || (enemy.transform.position - position).sqrMagnitude > CoopRules.ArcRange * CoopRules.ArcRange) continue;
+            targets.Add(enemy);
+        }
+        targets.Sort((a, b) => (a.transform.position - position).sqrMagnitude.CompareTo((b.transform.position - position).sqrMagnitude));
+        for (int i = 0; i < targets.Count && i < CoopRules.ArcTargets; i++)
+        {
+            InfectedDrone enemy = targets[i];
+            Vector3 to = enemy.transform.position + Vector3.up;
+            RPC_ArcFx(position + Vector3.up, to);
+            enemy.TakeDamage(CoopRules.ArcDamage, attacker, ArcCapshotWeaponName, false, (to - position).normalized);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ArcFx(Vector3 from, Vector3 to)
+    {
+        KillSpark.Spawn(from, (to - from).normalized * 2f, UITheme.Capshot);
+        WarpFlash.Spawn(to - Vector3.up, UITheme.Capshot, false);
+        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.35f, 40f);
+    }
+
+    // Host, Siphon Core: an elimination restores a share of the attacker's health
+    private void SiphonHeal(PlayerRef attacker)
+    {
+        if (CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.SiphonCore) <= 0) return;
+        Player body = Player.FindPlayer(attacker);
+        if (body != null) body.HealBy(Mathf.CeilToInt(body.MaxHealthNow * CoopRules.SiphonHeal));
+    }
+
+    // Host, Revive Pulse: finishing a revive blasts infected round the pair
+    private void RevivePulse(PlayerRef reviver, Vector3 position)
+    {
+        if (CoopRules.Level(CoopUpgradesOf(reviver), CoopUpgrade.RevivePulse) <= 0) return;
+        AreaPulse(reviver, position, CoopRules.RevivePulseRadius, CoopRules.RevivePulseDamage, RevivePulseWeaponName);
+    }
+
+    // Host, Reactive Plating: a close-range hit on the survivor throws out a shockwave (with a cooldown)
+    internal void ReactivePlating(Player survivor)
+    {
+        if (!HasStateAuthority || survivor == null || !CoopCombatActive) return;
+        PlayerRef owner = survivor.Owner;
+        if (CoopRules.Level(CoopUpgradesOf(owner), CoopUpgrade.ReactivePlating) <= 0) return;
+        if (platingReadyTick.TryGetValue(owner, out int ready) && Runner.Tick.Raw < ready) return;
+        platingReadyTick[owner] = Runner.Tick.Raw + Mathf.CeilToInt(CoopRules.PlatingCooldown / Runner.DeltaTime);
+        AreaPulse(owner, survivor.transform.position, CoopRules.PlatingRadius, CoopRules.PlatingDamage, PlatingWeaponName);
+    }
+
+    private void AreaPulse(PlayerRef credit, Vector3 position, float radius, int damage, string weapon)
+    {
+        RPC_ChainBurst(position);
+        foreach (InfectedDrone enemy in InfectedDrone.All.ToArray())
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            Vector3 offset = enemy.transform.position - position;
+            if (offset.sqrMagnitude > radius * radius) continue;
+            Vector3 away = Vector3.ProjectOnPlane(offset, Vector3.up).normalized;
+            if (!enemy.TakeDamage(damage, credit, weapon, false, away)) enemy.Push(away * 7f + Vector3.up * 2f);
         }
     }
 
@@ -339,7 +452,17 @@ public partial class Manager
         // Cards close when the wave starts; the Workshop's modifications stay open while standing there
         if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
             CloseUpgradePicker();
-        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) return;
+        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = false; return; }
+        if (rerollPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats rerolled))
+        {
+            if (rerolled.Rerolls != rerollFrom && upgradeDialog == null && !MenuDialog.IsOpen)
+            {
+                rerollPending = false;
+                GameSfx.Play2D(GameSfx.ReadyOn, 0.05f);
+                OpenUpgradePicker();
+            }
+            else if (Time.unscaledTime - rerollAskedAt > 3f) rerollPending = false;
+        }
         bool available = LocalUpgradeAvailable;
         if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
         {
@@ -411,6 +534,23 @@ public partial class Manager
             }
             button.interactable = stats.Scrap >= cost;
             if (first == null && button.interactable) first = button;
+        }
+        if (offer.Count > 0 && !free)
+        {
+            int rerolls = CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave);
+            int rerollCost = CoopRules.RerollCost(rerolls);
+            bool canReroll = rerolls < CoopRules.MaxRerolls && stats.Scrap >= rerollCost;
+            string rerollLabel = rerolls >= CoopRules.MaxRerolls ? "NO REROLLS LEFT THIS PREPARATION"
+                : $"REROLL THE CARDS  ·  {rerollCost} SCRAP  ·  {CoopRules.MaxRerolls - rerolls} LEFT";
+            Button reroll = UITheme.NewButton(upgradeDialog.Content, rerollLabel, UITheme.ButtonStyle.Secondary, () =>
+            {
+                CloseUpgradePicker();
+                rerollPending = true;
+                rerollFrom = stats.Rerolls;
+                rerollAskedAt = Time.unscaledTime;
+                RPC_RerollUpgrades(OutbreakWave);
+            }, UITheme.MenuBodySize - 2, 52f);
+            reroll.interactable = canReroll;
         }
         if (mods) AddWorkshopMods(stats, ref first);
         if (first != null) MenuNavigation.Focus(first);

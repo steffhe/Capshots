@@ -2,8 +2,9 @@
 // (Patient Zero, every fifth wave, with breakable armour), the main quest's four-phase Patient Zero and
 // its energy nodes, the Overloader and Corruptor, tougher waves after Containment 09's containment
 // failure (Reactor power restored), Endless scaling past the standard final wave, the four difficulties
-// (one table, DifficultyFor) and wave modifiers (WaveModifierFor: worked out from the wave number on
-// every machine, so they need no networked state and survive host migration).
+// (one table, DifficultyFor), wave modifiers (WaveModifierFor: worked out from the wave number on
+// every machine, so they need no networked state and survive host migration) and late-wave elites
+// (ApplyElites: seeded affixes that replace some of a wave's Standards).
 using System;
 using System.Collections.Generic;
 
@@ -35,6 +36,16 @@ public struct DifficultyProfile
     public int maxActive, burst;
 }
 
+// A late-wave elite's affix (InfectedRules.ApplyElites). Networked on InfectedDrone: append only.
+public enum EliteAffix : byte
+{
+    None,
+    Volatile,      // bursts when destroyed, hurting survivors close by and other infected
+    Splitter,      // splits into two frail Standards when destroyed
+    Regenerating,  // heals when it hasn't been hit for a while
+    Phasing        // blinks aside when hit
+}
+
 public enum InfectedKind : byte
 {
     Standard,
@@ -48,7 +59,9 @@ public enum InfectedKind : byte
     // Support: shields nearby infected and keeps its distance
     Corruptor,
     // A stationary pylon shielding the quest's Patient Zero in its Overload phase; never in a wave roll
-    EnergyNode
+    EnergyNode,
+    // Leaps onto a survivor's back and drains them until a squadmate hits it off (or they shove it off)
+    Latcher
 }
 
 // Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
@@ -63,7 +76,8 @@ public enum InfectedAttack : byte
     Shockwave,
     Ranged,
     Explode,
-    Support
+    Support,
+    Latch
 }
 
 // An infected's glitch dash (InfectedRules.TryDash), networked for its cosmetics: append only
@@ -163,7 +177,21 @@ public static class InfectedRules
             Health = 1400, Damage = 0, ThreatCost = 0, UnlockWave = int.MaxValue,
             Speed = 0f, Attack = InfectedAttack.Support,
         },
+        // Latcher: Damage is per drain pulse (LatchPulseSeconds) while it clings on
+        new InfectedDefinition
+        {
+            Health = 420, Damage = 50, ThreatCost = 2, UnlockWave = 8,
+            Speed = 5.6f, AttackRange = 2.4f, TelegraphSeconds = 0.6f,
+            RecoverySeconds = 1f, Attack = InfectedAttack.Latch,
+        },
     };
+
+    // A clinging Latcher drains its victim every LatchPulseSeconds. The victim's own shots can't reach it:
+    // a squadmate's hit knocks it off, or the victim shoves it off LatchShakes times. Knocked off, it
+    // reels for LatchStunSeconds.
+    public const float LatchPulseSeconds = 0.5f;
+    public const int LatchShakes = 3;
+    public const float LatchStunSeconds = 2.5f;
 
     public const float BossBoltRange = 26f;
     public const float BossPhaseTwo = 0.5f;
@@ -669,6 +697,8 @@ public static class InfectedRules
             else if (roll >= 82 && tier >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
             else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
+            // Rolls that were always Standards before the Latcher's wave
+            else if (roll >= 42 && tier >= Definition(InfectedKind.Latcher).UnlockWave) kind = InfectedKind.Latcher;
 
             if (!IsBossWave(wave)) kind = EncounterKind(encounter, roll, tier, kind);
             int cost = Definition(kind).ThreatCost;
@@ -681,5 +711,89 @@ public static class InfectedRules
             remaining -= cost;
         }
         return composition;
+    }
+
+    // Elites: from EliteStartWave (wave 10 on Containment 09's 20-wave run, wave 7 on 10-wave runs) an
+    // ordinary wave's eligible infected may roll an affix (EliteChance, rising per wave). Each elite takes
+    // the place of one Standard at the end of the wave, so late waves get tougher rather than longer.
+    // Never boss or Vault waves. Seeded from the run, so every host works out the same wave after migration.
+    public const float EliteHealthScale = 1.35f;
+    public const int EliteBonusScrap = OutbreakEconomy.EliteAffixBonus;
+    public const float VolatileRadius = 3f, VolatileSurvivorDamage = 0.5f;
+    public const int VolatileInfectedDamage = 300;
+    public const int SplitterCount = 2;
+    public const float SplitterHealth = 0.5f;
+    public const float RegenerateDelay = 3f, RegeneratePerSecond = 0.05f;
+    public const float PhaseCooldown = 2.5f, PhaseDistance = 4f;
+
+    public static int EliteStartWave(int finalWave) => finalWave >= WaveRules.FacilityFinalWave ? 10 : 7;
+
+    // Percent of eligible infected that roll an affix
+    public static int EliteChance(int wave, int finalWave)
+    {
+        int start = EliteStartWave(finalWave);
+        return wave < start ? 0 : Math.Min(30, 8 + (wave - start) * 2);
+    }
+
+    public static bool CanBeElite(InfectedKind kind) =>
+        kind == InfectedKind.Standard || kind == InfectedKind.Rusher || kind == InfectedKind.Brute
+        || kind == InfectedKind.Sentinel || kind == InfectedKind.Overloader;
+
+    // Marks a wave's elites (the returned affixes line up with composition) and drops one trailing
+    // non-elite Standard per elite. Leaves boss and quest waves alone.
+    public static EliteAffix[] ApplyElites(List<InfectedKind> composition, int wave, int runSeed, int finalWave, bool questWave = false)
+    {
+        int chance = questWave || IsBossWave(wave) ? 0 : EliteChance(wave, finalWave);
+        var affixes = new List<EliteAffix>(composition.Count);
+        int elites = 0;
+        for (int i = 0; i < composition.Count; i++)
+        {
+            EliteAffix affix = EliteAffix.None;
+            if (chance > 0 && CanBeElite(composition[i]))
+            {
+                int roll = SeededRoll((wave * 17 + i * 29) % 100, runSeed, wave + 7919, i);
+                if (roll < chance)
+                {
+                    int pick = SeededRoll((wave * 13 + i * 41) % 100, runSeed, wave + 104729, i);
+                    affix = (EliteAffix)(1 + pick % 4);
+                    // An Overloader already blows up: it gets another affix
+                    if (composition[i] == InfectedKind.Overloader && affix == EliteAffix.Volatile) affix = EliteAffix.Regenerating;
+                    elites++;
+                }
+            }
+            affixes.Add(affix);
+        }
+        for (int i = composition.Count - 1; i >= 0 && elites > 0; i--)
+        {
+            if (composition[i] != InfectedKind.Standard || affixes[i] != EliteAffix.None) continue;
+            composition.RemoveAt(i);
+            affixes.RemoveAt(i);
+            elites--;
+        }
+        return affixes.ToArray();
+    }
+
+    public static string EliteName(EliteAffix affix)
+    {
+        switch (affix)
+        {
+            case EliteAffix.Volatile: return "VOLATILE";
+            case EliteAffix.Splitter: return "SPLITTER";
+            case EliteAffix.Regenerating: return "REGENERATING";
+            case EliteAffix.Phasing: return "PHASING";
+            default: return "";
+        }
+    }
+
+    public static string EliteBlurb(EliteAffix affix)
+    {
+        switch (affix)
+        {
+            case EliteAffix.Volatile: return "BURSTS WHEN DESTROYED: FINISH IT FROM RANGE";
+            case EliteAffix.Splitter: return "SPLITS INTO TWO WHEN DESTROYED";
+            case EliteAffix.Regenerating: return "HEALS WHEN LEFT ALONE: KEEP THE PRESSURE ON";
+            case EliteAffix.Phasing: return "BLINKS ASIDE WHEN HIT: LEAD YOUR SHOTS";
+            default: return "";
+        }
     }
 }
