@@ -13,7 +13,7 @@ using UnityEngine.UnityConsent;
 // before that (or offline) are dropped. Custom events must exist in the Unity dashboard's Event
 // Manager with these parameters (docs/gameplay/ui-audio-visuals.md#telemetry):
 // quickplay_result, connect_failed, host_migration, match_perf, menu_perf, range_step, match_end,
-// sign_in and client_error.
+// sign_in, client_error and friend_action.
 public class Telemetry : MonoBehaviour
 {
     private const string ConsentKey = "telemetry.consent";
@@ -313,6 +313,16 @@ public class Telemetry : MonoBehaviour
     }
 
     // method: guest, create, username or google
+    // A friends action (Friends): request, accept, decline, cancel, remove or join
+    public static void Friend(string action, bool ok)
+    {
+        Send(new CustomEvent("friend_action")
+        {
+            { "action", action },
+            { "ok", ok },
+        });
+    }
+
     public static void SignIn(string method, bool ok)
     {
         Send(new CustomEvent("sign_in")

@@ -1128,6 +1128,17 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
+    // Joins a friend's lobby or match from the friends list: its region first, then the code path
+    public bool JoinFriend(string code, string region)
+    {
+        if (starting || joinCodeField == null || !RoomCodes.IsValid(code) || LobbyRoom.IsScene) return false;
+        NetworkSession.UseRegion(region);
+        joinCodeField.text = code;
+        Telemetry.Friend("join", true);
+        JoinWithCode();
+        return true;
+    }
+
     // Joins the match whose room code was typed in the rooms tab
     public async void JoinWithCode()
     {

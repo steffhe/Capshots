@@ -6,7 +6,8 @@ using UnityEngine.UI;
 
 // The main menu's front page, rearranged at runtime on top of the scene's column:
 //  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CO-OP /
-//    CUSTOMIZE / SETTINGS tabs, an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
+//    CUSTOMIZE / SETTINGS / FRIENDS tabs (FRIENDS opens FriendsMenu over the screen, tagged with waiting
+//    requests or friends online), an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
@@ -33,7 +34,8 @@ public partial class Launcher
     private Button editNameButton, careerButton;
     private RectTransform menuChrome, mobileHomeAnchor, mobileWordmark;
     private UITheme.Tabs topNav;
-    private Image newCosmeticsTag;
+    private Image newCosmeticsTag, friendsTag;
+    private int friendsTagState = -1;
     private RectTransform profileCard;
     private Text levelBadge;
     private Image unlockChip;
@@ -221,7 +223,7 @@ public partial class Launcher
             UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
         }
         mobileWordmark = chrome.Find("Wordmark") as RectTransform;
-        topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CO-OP", "CUSTOMIZE", "SETTINGS" }, OnTopNav, false, UITheme.MenuBodySize);
+        topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CO-OP", "CUSTOMIZE", "SETTINGS", "FRIENDS" }, OnTopNav, false, UITheme.MenuBodySize);
         UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(760f, 44f));
         topNav.Select(0, false);
         for (int i = 0; i < topNav.Buttons.Count; i++)
@@ -237,6 +239,9 @@ public partial class Launcher
         UITheme.NewTag(topNav.Buttons[CoopTab].transform, "IN DEVELOPMENT", UITheme.Warning, UITheme.AccentInk, new Vector2(0.5f, 0f), new Vector2(0f, -22f));
         newCosmeticsTag = UITheme.NewTag(topNav.Buttons[CustomizeTab].transform, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
         newCosmeticsTag.gameObject.SetActive(false);
+        // Friend requests waiting (gold), or friends online (cyan)
+        friendsTag = UITheme.NewTag(topNav.Buttons[FriendsTab].transform, "", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(6f, 2f));
+        friendsTag.gameObject.SetActive(false);
         if (editNameButton != null)
         {
             editNameButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = (Selectable)careerButton ?? topNav.Buttons[topNav.Buttons.Count - 1], selectOnDown = quickPlayButton };
@@ -259,6 +264,19 @@ public partial class Launcher
         shownScreen = -2;
     }
 
+    private void RefreshFriendsTag()
+    {
+        if (friendsTag == null) return;
+        int requests = Friends.Incoming.Count, online = Friends.OnlineCount;
+        int state = requests > 0 ? 1000 + requests : online;
+        if (state == friendsTagState) return;
+        friendsTagState = state;
+        friendsTag.gameObject.SetActive(state > 0);
+        if (state == 0) return;
+        friendsTag.color = requests > 0 ? UITheme.Reward : UITheme.Accent;
+        UITheme.SetTag(friendsTag, requests > 0 ? requests + " NEW" : online + " ON");
+    }
+
     // CloudProfile merged in progress from another device, or started a fresh guest profile
     internal void CloudProfileChanged()
     {
@@ -277,7 +295,8 @@ public partial class Launcher
     // create tab (under PLAY), 4 the co-op tab
     private const int CoopScreen = 4;
     // The top bar's tabs, in order
-    private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3;
+    // FRIENDS opens the friends list over the current screen instead of being a screen of its own
+    private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3, FriendsTab = 4;
 
     // For Telemetry: the home screen (its one-time consent prompt) and Customize (its frame rate sample)
     internal bool OnHomeScreen => MenuScreen() == 0;
@@ -301,6 +320,12 @@ public partial class Launcher
     private void OnTopNav(int tab)
     {
         int screen = MenuScreen();
+        if (tab == FriendsTab)
+        {
+            if (topNav != null) topNav.Select(TabForScreen(screen), false);
+            FriendsMenu.Open();
+            return;
+        }
         if (tab == TabForScreen(screen) && screen != 3) return;
         if (customizeMenu != null && customizeMenu.IsOpen) customizeMenu.Close();
         if (settingsMenu != null && settingsMenu.IsOpen) settingsMenu.Close();
@@ -691,6 +716,7 @@ public partial class Launcher
             bool fresh = GameSettings.HasNewHats;
             if (newCosmeticsTag.gameObject.activeSelf != fresh) newCosmeticsTag.gameObject.SetActive(fresh);
         }
+        RefreshFriendsTag();
 
         UpdateCodePicker();
 
@@ -700,7 +726,7 @@ public partial class Launcher
         {
             UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
             int step = pad == null ? 0 : pad.leftTrigger.wasPressedThisFrame ? -1 : pad.rightTrigger.wasPressedThisFrame ? 1 : 0;
-            if (step != 0) OnTopNav(MenuRules.StepTab(TabForScreen(screen), step, topNav.Buttons.Count));
+            if (step != 0) OnTopNav(MenuRules.StepTab(TabForScreen(screen), step, FriendsTab));
         }
 
         // Back to the front page from the room list, the create tab or co-op: Esc, or a controller's B

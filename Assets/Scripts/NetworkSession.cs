@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 // local player's input and leaving. Lives across scene loads; there is at most one runner at a time.
 // Quick play prefers matches hosted on Windows (QuickPlayRules), and a match lost to a dropped
 // connection can be rejoined from the menu for a few minutes (PendingRejoin). Every connection after
-// the first uses the region the first one picked, so matches, the room list and room codes agree.
+// the first uses the region the first one picked (or a friend's room's, joined from the friends list),
+// so matches, the room list and room codes agree.
 public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
@@ -137,6 +138,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         string target = RoomCodes.NormalizeRegion(value);
         if (target != null && Runner == null) region = target;
+    }
+
+    // Joining a friend's room (Friends): the next connection goes to its region, and later ones
+    // follow it like the first region picked. A discovery runner in another region is replaced.
+    public static void UseRegion(string value)
+    {
+        string target = RoomCodes.NormalizeRegion(value);
+        if (target != null) region = target;
     }
 
     public static string RoomRegion => InSession ? Runner.SessionInfo.Region : null;
@@ -603,7 +612,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.
         if (mode != GameMode.Single) practiceProperties = null;
-        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner != session.shutdownNotifiedRunner && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid;
+        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner != session.shutdownNotifiedRunner && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid
+            && (region == null || string.IsNullOrEmpty(session.runner.LobbyInfo.Region) || string.Equals(session.runner.LobbyInfo.Region, region, StringComparison.OrdinalIgnoreCase));
         NetworkRunner startRunner;
         if (reuseDiscovery) startRunner = session.runner;
         else
