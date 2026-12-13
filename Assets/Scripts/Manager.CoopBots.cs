@@ -185,6 +185,7 @@ public partial class Manager
         if (share <= 0) return;
         stats.Scrap -= share;
         stats.ScrapSpent += share; stats.DoorScrap += share;
+        LedgerSpend(bot.Owner, ScrapSink.Door, share);
         Stats.Set(bot.Owner, stats);
         contributed += share;
         DoorContributions.Set(door.id, contributed);
