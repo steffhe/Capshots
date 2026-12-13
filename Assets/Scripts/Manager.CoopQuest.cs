@@ -150,14 +150,14 @@ public partial class Manager
                 int bit = 1 << questLogPoints.IndexOf(index);
                 if ((QuestLogs & bit) != 0) return;
                 QuestLogs |= (byte)bit;
-                AwardTeamScrap(QuestRules.LogScrap);
+                AwardTeamScrap(QuestRules.LogScrap, ScrapSource.Quest);
                 RPC_QuestEvent((byte)QuestEvent.Log, (byte)questLogPoints.IndexOf(index), player);
                 break;
             }
             case QuestPointKind.Decoder:
                 if (!QuestRules.CanDecode(QuestCharge, QuestDecoded)) return;
                 QuestDecoded = true;
-                AwardTeamScrap(QuestRules.DecodeScrap);
+                AwardTeamScrap(QuestRules.DecodeScrap, ScrapSource.Quest);
                 OpenVaultDoors();
                 RPC_QuestEvent((byte)QuestEvent.Decoded, 0, player);
                 break;
@@ -279,7 +279,7 @@ public partial class Manager
         QuestCharge = QuestRules.AddCharge(QuestCharge, kind);
         if (QuestCharge >= QuestRules.ChargeRequired)
         {
-            AwardTeamScrap(QuestRules.ChargeScrap);
+            AwardTeamScrap(QuestRules.ChargeScrap, ScrapSource.Quest);
             RPC_QuestEvent((byte)QuestEvent.Charged, 0, PlayerRef.None);
         }
         else if (QuestCharge / 5 > before / 5) RPC_QuestEvent((byte)QuestEvent.Charge, (byte)QuestCharge, PlayerRef.None);

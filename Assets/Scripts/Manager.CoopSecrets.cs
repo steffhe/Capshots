@@ -150,7 +150,7 @@ public partial class Manager
             {
                 if (!PowerRestored || SecretRelayProgress != SecretRules.RelayCount || SecretPuzzleComplete) continue;
                 SecretPuzzleComplete = true;
-                AwardTeamScrap(SecretRules.PuzzleReward);
+                AwardTeamScrap(SecretRules.PuzzleReward, ScrapSource.Secret);
                 RPC_SecretNotice(CacheAction, 0);
             }
             else if (action >= RelayAction && action < RelayAction + SecretRules.RelayCount)
