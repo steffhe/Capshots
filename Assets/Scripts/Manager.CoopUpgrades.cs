@@ -170,17 +170,13 @@ public partial class Manager
         stats.ScrapSpent += cost;
         stats.Rerolls = CoopRules.AddReroll(stats.Rerolls, OutbreakWave);
         Stats.Set(player, stats);
-        RPC_UpgradesRerolled(player);
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_UpgradesRerolled([RpcTarget] PlayerRef target)
-    {
-        GameSfx.Play2D(GameSfx.ReadyOn, 0.05f);
-        reopenPickerAfterReroll = true;
-    }
-
-    private bool reopenPickerAfterReroll;
+    // Local: a reroll was asked for; the picker reopens once the networked count has changed (so it
+    // shows the new offer), or gives up after a few seconds if the host refused it
+    private bool rerollPending;
+    private short rerollFrom;
+    private float rerollAskedAt;
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
@@ -445,11 +441,16 @@ public partial class Manager
         // Cards close when the wave starts; the Workshop's modifications stay open while standing there
         if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
             CloseUpgradePicker();
-        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { reopenPickerAfterReroll = false; return; }
-        if (reopenPickerAfterReroll && upgradeDialog == null && !MenuDialog.IsOpen)
+        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = false; return; }
+        if (rerollPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats rerolled))
         {
-            reopenPickerAfterReroll = false;
-            OpenUpgradePicker();
+            if (rerolled.Rerolls != rerollFrom && upgradeDialog == null && !MenuDialog.IsOpen)
+            {
+                rerollPending = false;
+                GameSfx.Play2D(GameSfx.ReadyOn, 0.05f);
+                OpenUpgradePicker();
+            }
+            else if (Time.unscaledTime - rerollAskedAt > 3f) rerollPending = false;
         }
         bool available = LocalUpgradeAvailable;
         if (upgradeHintWave != OutbreakWave && (available || (HasWorkshop && LocalUpgradeReady(false))))
@@ -533,6 +534,9 @@ public partial class Manager
             Button reroll = UITheme.NewButton(upgradeDialog.Content, rerollLabel, UITheme.ButtonStyle.Secondary, () =>
             {
                 CloseUpgradePicker();
+                rerollPending = true;
+                rerollFrom = stats.Rerolls;
+                rerollAskedAt = Time.unscaledTime;
                 RPC_RerollUpgrades(OutbreakWave);
             }, UITheme.MenuBodySize - 2, 52f);
             reroll.interactable = canReroll;

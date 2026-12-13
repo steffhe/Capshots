@@ -347,6 +347,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 Telegraphing = false;
                 AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.RecoverySeconds(Kind, wave, difficulty) * tempo);
                 ResolveAttack(definition, wave, difficulty);
+                // Reactive Plating can destroy it mid-attack; a Latcher that caught on rides from next tick
+                if (IsDead || Latched) return;
             }
         }
         else if (canAttack && AttackTimer.ExpiredOrNotRunning(Runner))
