@@ -63,7 +63,8 @@ public class Friends : MonoBehaviour
     private bool busy;
     private string playerId, namedAs;
     private Activity published;
-    private float nextPublish, nextHeartbeat, nextRefresh, nextRetry, nextPoll;
+    private float nextPublish, nextHeartbeat, nextRefresh, nextRetry, nextPoll, nextName;
+    private static string shown;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -97,9 +98,10 @@ public class Friends : MonoBehaviour
         }
         if (now < nextPoll) return;
         nextPoll = now + 1f;
-        if (Launcher.myProfile != null && FriendRules.TagName(Launcher.myProfile.username) != namedAs && now >= nextPublish)
+        if (Launcher.myProfile != null && FriendRules.TagName(Launcher.myProfile.username) != namedAs && now >= nextName)
         {
-            nextPublish = now + FriendRules.PublishInterval;
+            // A rejected name isn't retried for a while, so it can't use up the rate limit
+            nextName = now + 300f;
             _ = Run(UpdateName);
             return;
         }
@@ -109,8 +111,12 @@ public class Friends : MonoBehaviour
         {
             nextPublish = now + FriendRules.PublishInterval;
             nextHeartbeat = now + FriendRules.HeartbeatInterval;
-            published = current;
-            _ = Run(() => FriendsService.Instance.SetPresenceAsync(Availability.Online, current));
+            _ = Run(async () =>
+            {
+                await FriendsService.Instance.SetPresenceAsync(Availability.Online, current);
+                // Only once it's out: a failed publish is tried again at the next interval
+                published = current;
+            });
         }
     }
 
@@ -183,6 +189,7 @@ public class Friends : MonoBehaviour
             Outgoing.Clear();
             OnlineCount = 0;
             MyTag = "";
+            shown = null;
             Changed?.Invoke();
         }
         else Rebuild();
@@ -200,12 +207,14 @@ public class Friends : MonoBehaviour
         }
         string code = NetworkSession.RoomCode;
         if (code == null) return a;
+        // An unlisted room is invite only: friends see where they are, but get no code to join with
+        bool unlisted = LobbyRules.IsUnlisted(NetworkSession.LobbyFlags(r));
         a.s = LobbyRoom.IsScene ? FriendRules.StatusLobby : FriendRules.StatusMatch;
-        a.c = code;
+        a.c = unlisted ? null : code;
         a.r = r.SessionInfo.Region;
         a.n = r.SessionInfo.PlayerCount;
         a.x = r.SessionInfo.MaxPlayers;
-        a.o = r.SessionInfo.IsOpen;
+        a.o = r.SessionInfo.IsOpen && !unlisted;
         if (a.s == FriendRules.StatusMatch)
         {
             IReadOnlyDictionary<string, SessionProperty> properties = NetworkSession.MatchProperties(r);
@@ -234,6 +243,15 @@ public class Friends : MonoBehaviour
         foreach (Relationship rel in service.OutgoingFriendRequests) Outgoing.Add(Make(rel.Member, now));
         // Joinable first, then online, then by name
         FriendList.Sort((a, b) => a.CanJoin != b.CanJoin ? (a.CanJoin ? -1 : 1) : a.Online != b.Online ? (a.Online ? -1 : 1) : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        // Only a real change rebuilds the open list, so a refresh doesn't pull a button from under the pointer
+        System.Text.StringBuilder key = new System.Text.StringBuilder(MyTag);
+        foreach (List<Entry> group in new[] { FriendList, Incoming, Outgoing })
+        {
+            key.Append('|');
+            foreach (Entry e in group) key.Append(e.Id).Append(e.Name).Append(e.Status).Append(e.CanJoin).Append(';');
+        }
+        if (key.ToString() == shown) return;
+        shown = key.ToString();
         Changed?.Invoke();
     }
 
@@ -305,6 +323,17 @@ public class Friends : MonoBehaviour
     }
 
     #endregion
+
+    // Before signing out (CloudProfile): this account stops showing as online to its friends
+    public static async Task GoOffline()
+    {
+        if (!Available) return;
+        try { await FriendsService.Instance.SetPresenceAvailabilityAsync(Availability.Offline); }
+        catch (Exception e) { Debug.LogWarning("Friends: " + e.Message); }
+        // Not back online as the old player while the sign-out finishes
+        if (instance != null) instance.nextRetry = Time.unscaledTime + 10f;
+        SetAvailable(false);
+    }
 
     private void OnApplicationQuit()
     {

@@ -312,7 +312,6 @@ public class Telemetry : MonoBehaviour
         });
     }
 
-    // method: guest, create, username or google
     // A friends action (Friends): request, accept, decline, cancel, remove or join
     public static void Friend(string action, bool ok)
     {
@@ -323,6 +322,7 @@ public class Telemetry : MonoBehaviour
         });
     }
 
+    // method: guest, create, username or google
     public static void SignIn(string method, bool ok)
     {
         Send(new CustomEvent("sign_in")

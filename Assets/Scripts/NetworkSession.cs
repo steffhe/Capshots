@@ -140,12 +140,25 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (target != null && Runner == null) region = target;
     }
 
-    // Joining a friend's room (Friends): the next connection goes to its region, and later ones
-    // follow it like the first region picked. A discovery runner in another region is replaced.
+    // Joining a friend's room (Friends): the next connection goes to its region, and a discovery
+    // runner in another region is replaced. Kept if the join succeeds (later connections follow it
+    // like the first region picked); EndFriendJoin(false) goes back to the region before.
+    private static string regionBeforeFriend;
+    private static bool friendRegion;
     public static void UseRegion(string value)
     {
         string target = RoomCodes.NormalizeRegion(value);
-        if (target != null) region = target;
+        if (target == null) return;
+        if (!friendRegion) regionBeforeFriend = region;
+        friendRegion = true;
+        region = target;
+    }
+
+    public static void EndFriendJoin(bool joined)
+    {
+        if (!friendRegion) return;
+        friendRegion = false;
+        if (!joined) region = regionBeforeFriend;
     }
 
     public static string RoomRegion => InSession ? Runner.SessionInfo.Region : null;

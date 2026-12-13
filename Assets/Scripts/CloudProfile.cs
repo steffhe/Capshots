@@ -374,6 +374,7 @@ public class CloudProfile : MonoBehaviour
         instance.busy = true;
         try
         {
+            await Friends.GoOffline();
             AuthenticationService.Instance.SignOut(true);
             PlayerPrefs.DeleteKey(AccountNameKey);
             PlayerPrefs.DeleteKey(SettingsUtcKey);
