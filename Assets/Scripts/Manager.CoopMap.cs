@@ -234,6 +234,7 @@ public partial class Manager
         ProcessCoopPowerRequests();
         ProcessCoopAmmoRequests();
         ProcessCoopStationRequests();
+        TickBotSupport();
         ProcessCoopQuestRequests();
         ProcessBarricadeRequests();
         TickFacilitySystems();

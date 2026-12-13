@@ -5,14 +5,15 @@ using UnityEngine;
 // revive a downed squadmate (person or bot) close by, holding Snatch beside them like a person would,
 // unless infected are right on top of it; otherwise it fights the nearest infected in sight with the
 // same aim, reaction and gun-form rules as a competitive bot, and between fights it keeps near the
-// nearest person in the squad (or hunts the infected when no person is up). Manager handles bot purchases
-// and squad contributions to doors.
+// nearest person in the squad (or hunts the infected when no person is up). Between waves it walks to a
+// Workshop for an upgrade or to the next scrap door to fund it (Manager.CoopBots.cs picks the door and
+// does the paying, pinging, trap and modification buys); a new dangerous target gets pinged.
 public partial class BotBrain
 {
     private InfectedDrone infectedTarget;
     private float nextCoopTaskAt, nextReviveScanAt;
-    private bool workshopWanted;
-    private Vector3 workshopGoal;
+    private bool workshopWanted, doorWanted;
+    private Vector3 workshopGoal, doorGoal;
     private Player reviveCandidate;
     private UnityEngine.AI.NavMeshPath coopTaskPath;
     private bool defendingObjective;
@@ -106,10 +107,16 @@ public partial class BotBrain
             {
                 nextCoopTaskAt = now + 1f;
                 workshopWanted = manager != null && manager.TryBotWorkshop(player, coopTaskPath ??= new UnityEngine.AI.NavMeshPath(), out workshopGoal);
+                doorWanted = !workshopWanted && manager != null && manager.TryBotDoor(player, coopTaskPath, out doorGoal);
             }
             if (workshopWanted && manager != null && !manager.CoopCombatActive)
             {
                 moveDirection = Vector3.Distance(feet, workshopGoal) > 1.5f ? CoopPathTo(now, feet, workshopGoal) : Vector3.zero;
+                sprint = moveDirection != Vector3.zero;
+            }
+            else if (doorWanted && manager != null && !manager.CoopCombatActive)
+            {
+                moveDirection = Vector3.Distance(feet, doorGoal) > 1f ? CoopPathTo(now, feet, doorGoal) : Vector3.zero;
                 sprint = moveDirection != Vector3.zero;
             }
             else if (manager != null && manager.TryBotDefenseObjective(out Vector3 hold, out _))
@@ -231,6 +238,7 @@ public partial class BotBrain
         infectedTarget = best;
         if (best != previous)
         {
+            if (manager != null) manager.BotSpotted(player, best);
             targetSince = now;
             fireAllowedAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
             nextAimOffsetAt = 0f;
