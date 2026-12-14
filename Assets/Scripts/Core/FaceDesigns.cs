@@ -230,6 +230,7 @@ public static class FaceDesigns
             else if (face == Faces.Pixel) Pixel(b, drawn);
             else if (face == Faces.Glitch) Glitch(b, drawn);
             else if (face == Faces.Infected) Infected(b, drawn);
+            else if (face == Faces.Striker) Striker(b, drawn);
             else Monocle(b, drawn);
         }
         else
@@ -398,7 +399,8 @@ public static class FaceDesigns
     }
 
     private static bool IsDrawnWhole(int face) => face == Faces.Shades || face == Faces.Scanner || face == Faces.Dizzy
-        || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle || face == Faces.Infected;
+        || face == Faces.Smirk || face == Faces.Pixel || face == Faces.Glitch || face == Faces.Monocle || face == Faces.Infected
+        || face == Faces.Striker;
 
     // One eye (and what goes with it: a brow, a floating twinkle) of the faces with two
     private static void TwoEyed(Builder b, int face, FaceMood mood, float side)
@@ -1017,6 +1019,66 @@ public static class FaceDesigns
         {
             b.Bar(0.03f, 0.01f, 0.045f, mood == FaceMood.Happy ? 0.2f : 0.15f, 72f);
             b.Bar(-0.06f, -0.015f, 0.045f, 0.07f, 90f);
+        }
+    }
+
+    // A brutish striker caricature: a heavy unibrow jutting over small deep-set eyes, a long
+    // straight nose and big thick lips. Scoring roars the lips wide open; hurt clamps them shut.
+    private static void Striker(Builder b, FaceMood mood)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+            b.Group(side * EyeX, -0.09f, mood != FaceMood.Hurt);
+            switch (mood)
+            {
+                case FaceMood.Hurt: b.Squeeze(-side, 0.85f); break;
+                case FaceMood.Happy: b.Chevron(0.9f); break;
+                case FaceMood.Tired: b.HalfLid(0.16f); break;
+                case FaceMood.Surprised:
+                    b.Oval(0f, 0f, 0.17f, 0.18f);
+                    b.DarkOval(0f, 0f, 0.07f, 0.08f);
+                    break;
+                default: b.Oval(0f, -0.015f, 0.16f, 0.09f); break;
+            }
+            // The unibrow: a thick slab over each eye, the two running into each other over the nose
+            float lift = mood == FaceMood.Surprised ? 0.14f : mood == FaceMood.Happy || mood == FaceMood.Hurt ? 0.11f : mood == FaceMood.Tired ? 0.07f : 0.085f;
+            float slant = mood == FaceMood.Surprised ? -6f : mood == FaceMood.Hurt ? -12f : mood == FaceMood.Tired ? 2f : 12f;
+            b.Group(side * EyeX, -0.09f, false, 0.6f);
+            b.Bar(-side * 0.07f, lift, 0.11f, 0.4f, 90f + side * slant);
+        }
+
+        // A long straight nose with a short foot
+        b.Group(0f, -0.15f, false, 0.5f);
+        b.Line(new Vector2(0.01f, 0.05f), new Vector2(-0.02f, -0.06f), 0.04f);
+        b.Line(new Vector2(-0.02f, -0.06f), new Vector2(0.04f, -0.075f), 0.04f);
+
+        // Big lips: a fat upper and an even fatter lower lip, parted by a dark seam
+        b.MouthGroup(-0.37f);
+        switch (mood)
+        {
+            case FaceMood.Happy:
+                b.Oval(0f, -0.01f, 0.34f, 0.24f);
+                b.DarkOval(0f, -0.01f, 0.2f, 0.11f);
+                break;
+            case FaceMood.Surprised:
+                b.Oval(0f, 0f, 0.17f, 0.19f);
+                b.DarkOval(0f, 0f, 0.07f, 0.08f);
+                break;
+            case FaceMood.Hurt:
+                b.Oval(0f, 0f, 0.3f, 0.12f);
+                b.DarkBox(0f, 0f, 0.24f, 0.02f);
+                break;
+            case FaceMood.Tired:
+                b.Oval(0f, 0.025f, 0.24f, 0.07f);
+                b.Oval(0f, -0.035f, 0.27f, 0.11f);
+                b.DarkBox(0f, -0.005f, 0.18f, 0.015f);
+                break;
+            default:
+                b.Oval(0f, 0.035f, 0.3f, 0.09f);
+                b.Oval(0f, -0.04f, 0.32f, 0.13f);
+                b.DarkBox(0f, -0.005f, 0.24f, 0.018f);
+                break;
         }
     }
 

@@ -12,7 +12,7 @@ using UnityEngine;
 public partial class PlayerCap : MonoBehaviour
 {
     // Main, Dark and Light follow the player colour. The remaining swatches describe the material.
-    private enum Shade { Main, Dark, Light, Gold, White, Steel, Chestnut, Cream, Ember, Charcoal, Ochre }
+    private enum Shade { Main, Dark, Light, Gold, White, Steel, Chestnut, Cream, Ember, Charcoal, Ochre, Bronze }
     private static readonly Color Steel = new Color(0.48f, 0.51f, 0.55f);
     private static readonly Color Chestnut = new Color(0.52f, 0.31f, 0.18f);
     private static readonly Color Cream = new Color(0.98f, 0.86f, 0.64f);
@@ -20,6 +20,7 @@ public partial class PlayerCap : MonoBehaviour
     private static readonly Color Charcoal = new Color(0.22f, 0.20f, 0.23f);
     private static readonly Color Ochre = new Color(0.95f, 0.61f, 0.15f);
     private static readonly Color Gold = new Color(1f, 0.76f, 0.24f);
+    private static readonly Color Bronze = new Color(0.62f, 0.38f, 0.12f);
     private static readonly Color White = new Color(0.93f, 0.94f, 0.96f);
 
     // What a part is made of: a material in Resources/Hats ("Hat" + the name), or the glow
@@ -153,6 +154,7 @@ public partial class PlayerCap : MonoBehaviour
                 Shade.Ember => Ember,
                 Shade.Charcoal => Charcoal,
                 Shade.Ochre => Ochre,
+                Shade.Bronze => Bronze,
                 _ => color
             };
             if (locked && shades[i] != Shade.Dark && shades[i] != Shade.Light) c = LockedGrey;
@@ -164,7 +166,7 @@ public partial class PlayerCap : MonoBehaviour
             {
                 block.SetFloat("_Smoothness", 0.38f);
             }
-            if (!locked && Hat == Hats.GoldenCap && shades[i] == Shade.Gold && kind == Surface.Metal)
+            if (!locked && PolishedGold && shades[i] == Shade.Gold && kind == Surface.Metal)
             {
                 c = new Color(0.98f, 0.63f, 0.17f);
                 block.SetFloat("_Metallic", 0.78f);
@@ -176,6 +178,9 @@ public partial class PlayerCap : MonoBehaviour
             renderers[i].SetPropertyBlock(block);
         }
     }
+
+    // Hats whose gold parts get the Golden Cap's polished finish
+    private bool PolishedGold => Hat == Hats.GoldenCap || Hat == Hats.VikingStriker;
 
     private float GlowOf(int part) => glows != null && part < glows.Length ? glows[part] : 1f;
 

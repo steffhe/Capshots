@@ -51,6 +51,7 @@ public partial class PlayerCap
             case Hats.ArchiveCap: BuildArchivist(r); break;
             case Hats.EvacuationCap: BuildEvacuationCommander(r); break;
             case Hats.NightmareCap: BuildNightmareSentinel(r); break;
+            case Hats.VikingStriker: BuildVikingStriker(r); break;
             default: BuildCap(r, 1f); break;
         }
     }
@@ -333,6 +334,74 @@ public partial class PlayerCap
             Renderer glint = Print("Golden Spark", Shade.Gold, OnEllipsoid(Vector3.zero, radii * 1.012f, directions[i]), SurfacePrint.Star(4, 0.10f, 0.026f), 0, orbit);
             HatMotion.Add(glint.gameObject, HatMotion.Kind.Chase, Vector3.up, 0.42f, 0.23f, phase + i / 3f);
         }
+    }
+
+    // The Viking Striker: polished gold hair slicked straight back, a shaved undercut (hammered
+    // bronze) high on the sides and back, and a top-knot tied with a dark band at the crown
+    // whose long ponytail is a chain of four HatDangle links, so it swings and whips as the drone moves.
+    private void BuildVikingStriker(float r)
+    {
+        // The hair is an ellipsoid shell above a hairline that sits high on the sides (the undercut),
+        // lower at the front and back; its edge thins down to the shaved layer so no step shows
+        Vector3 hair = new Vector3(1.085f, 1.12f, 1.085f);
+        const float shaved = 1.02f, hairline = 1.032f;
+        surface = Surface.Hammered;
+        Mesh undercut = SculptedShell("Striker Undercut", (a, t) =>
+        {
+            float c = Mathf.Cos(a), front = Mathf.Max(0f, c) * Mathf.Max(0f, c), back = Mathf.Max(0f, -c) * Mathf.Max(0f, -c);
+            float edge = 0.5f * front + 0.08f * (1f - front - back) - 0.18f * back;
+            float latitude = Mathf.Lerp(edge, Mathf.PI * 0.5f, t);
+            return new Vector3(shaved * Mathf.Cos(latitude) * Mathf.Sin(a), shaved * Mathf.Sin(latitude), shaved * Mathf.Cos(latitude) * c);
+        });
+        Generated("Undercut", undercut, Shade.Bronze, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Metal;
+        Mesh slick = SculptedShell("Striker Hair", (a, t) =>
+        {
+            float c = Mathf.Cos(a), front = Mathf.Max(0f, c) * Mathf.Max(0f, c), back = Mathf.Max(0f, -c) * Mathf.Max(0f, -c);
+            float edge = 0.55f * front + 0.78f * (1f - front - back) + 0.3f * back;
+            float latitude = Mathf.Lerp(edge, Mathf.PI * 0.5f, t);
+            Vector3 size = Vector3.Lerp(Vector3.one * hairline, hair, Mathf.SmoothStep(0f, 1f, t / 0.15f));
+            return new Vector3(size.x * Mathf.Cos(latitude) * Mathf.Sin(a), size.y * Mathf.Sin(latitude), size.z * Mathf.Cos(latitude) * c);
+        });
+        Generated("Slicked Hair", slick, Shade.Gold, Vector3.zero, Vector3.one * r, Vector3.zero, true);
+        // Comb lines running front to back over the top
+        float[] offsets = { -0.5f, -0.18f, 0.18f, 0.5f };
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            Vector3 way = new Vector3(offsets[i], 1f, 0.12f);
+            float length = Mathf.Abs(offsets[i]) > 0.3f ? 0.9f : 1.25f;
+            Print("Comb Line", Shade.Ochre, OnEllipsoid(Vector3.zero, hair * r, way, Vector3.right, Vector3.back), SurfacePrint.Bar(0.035f, length));
+        }
+
+        // The top-knot: a band round a bun at the back of the crown
+        Vector3 knotWay = new Vector3(0f, 0.6f, -0.8f).normalized;
+        Vector3 knot = knotWay / new Vector3(knotWay.x / hair.x, knotWay.y / hair.y, knotWay.z / hair.z).magnitude * r;
+        Vector3 knotTilt = Quaternion.FromToRotation(Vector3.up, knotWay).eulerAngles;
+        Primitive("Bun", PrimitiveType.Sphere, Shade.Gold, knot + knotWay * (0.12f * r), new Vector3(0.34f * r, 0.26f * r, 0.34f * r), knotTilt, true);
+        surface = Surface.Plastic;
+        Generated("Hair Band", Torus(0.4f), Shade.Charcoal, knot + knotWay * (0.08f * r), Vector3.one * (0.155f * r), knotTilt, false);
+
+        // The ponytail: each link hangs from the end of the last and swings on its own spring, so
+        // the tail bends as a whole (four cheap verlet points, nothing sent)
+        surface = Surface.Metal;
+        Vector3[] ways = { new Vector3(0f, -0.2f, -1f), new Vector3(0f, -0.8f, -0.7f), new Vector3(0f, -1f, -0.2f), new Vector3(0f, -1f, 0.05f) };
+        float[] lengths = { 0.3f, 0.36f, 0.36f, 0.34f };
+        float[] radii = { 0.15f, 0.135f, 0.115f, 0.09f, 0.03f };
+        float[] stiffness = { 220f, 160f, 120f, 90f };
+        float[] gravity = { 0.3f, 0.4f, 0.5f, 0.55f };
+        Transform link = null;
+        Vector3 at = knot + knotWay * (0.2f * r);
+        for (int i = 0; i < ways.Length; i++)
+        {
+            Vector3 way = ways[i].normalized;
+            link = Pivot("Ponytail", at, default, link);
+            Generated("Ponytail", Frustum(Mathf.Round(radii[i + 1] / radii[i] * 50f) / 50f, i == ways.Length - 1), Shade.Gold, Vector3.zero,
+                new Vector3(radii[i] * r, lengths[i] * r, radii[i] * r), Quaternion.FromToRotation(Vector3.up, way).eulerAngles, false, link);
+            Primitive("Ponytail Joint", PrimitiveType.Sphere, Shade.Gold, Vector3.zero, Vector3.one * (2f * radii[i] * r), Vector3.zero, false, link);
+            HatDangle.Add(link.gameObject, way, lengths[i] * r, stiffness[i], gravity[i], 4f);
+            at = way * (lengths[i] * r);
+        }
+        StillBox(new Vector3(0f, 0.15f * r, -1.25f * r), new Vector3(0.4f * r, 1.4f * r, 0.6f * r));
     }
 
     // A baseball cap: a crown hugging the top of the head, a brim (at the front, or the back when
