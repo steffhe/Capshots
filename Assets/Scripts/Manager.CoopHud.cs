@@ -31,6 +31,9 @@ public partial class Manager
     }
 
     private RectTransform coopHudLayer;
+    // The world markers and pings: same rect as coopHudLayer, on a nested canvas of their own, so moving
+    // them every frame doesn't re-batch the panels
+    private RectTransform coopMarkerLayer;
     private RectTransform bossBar;
     private RectTransform bossFill;
     private Image bossFillImage;
@@ -829,7 +832,7 @@ public partial class Manager
         }
         if (facilityWaypoint == null)
         {
-            facilityWaypoint = NewObjectiveHudMarker("Objective waypoint", coopHudLayer);
+            facilityWaypoint = NewObjectiveHudMarker("Objective waypoint", coopMarkerLayer);
             facilityWaypoint.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Waypoint);
             facilityWaypoint.Accent.color = facilityWaypoint.Icon.color = facilityWaypoint.Arrow.color = UITheme.Warning;
             facilityWaypoint.Fill.transform.parent.gameObject.SetActive(false);
@@ -863,7 +866,7 @@ public partial class Manager
         if (!active) { HideMarker(facilityContractWaypoint); return; }
         if (facilityContractWaypoint == null)
         {
-            facilityContractWaypoint = NewObjectiveHudMarker("Optional contract waypoint", coopHudLayer);
+            facilityContractWaypoint = NewObjectiveHudMarker("Optional contract waypoint", coopMarkerLayer);
             facilityContractWaypoint.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Contract);
             facilityContractWaypoint.Accent.color = facilityContractWaypoint.Icon.color = facilityContractWaypoint.Arrow.color = OptionalColor;
             facilityContractWaypoint.Fill.transform.parent.gameObject.SetActive(false);
@@ -930,7 +933,7 @@ public partial class Manager
             nearbyMarkers = new NearbyMarker[NearbyMarkerCount];
             for (int i = 0; i < nearbyMarkers.Length; i++)
             {
-                nearbyMarkers[i] = new NearbyMarker { card = NewObjectiveHudMarker("Nearby marker " + i, coopHudLayer) };
+                nearbyMarkers[i] = new NearbyMarker { card = NewObjectiveHudMarker("Nearby marker " + i, coopMarkerLayer) };
                 nearbyMarkers[i].card.Fill.transform.parent.gameObject.SetActive(false);
                 nearbyMarkers[i].card.Root.gameObject.SetActive(false);
             }
@@ -1129,7 +1132,7 @@ public partial class Manager
             stragglerMarkers = new ObjectiveHudMarker[WaveRules.StragglerCount];
             for (int i = 0; i < stragglerMarkers.Length; i++)
             {
-                ObjectiveHudMarker card = NewObjectiveHudMarker("Straggler Marker " + i, coopHudLayer);
+                ObjectiveHudMarker card = NewObjectiveHudMarker("Straggler Marker " + i, coopMarkerLayer);
                 card.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Enemy);
                 card.Accent.color = card.Icon.color = card.Arrow.color = card.Fill.color = UITheme.Danger;
                 card.Fill.fillAmount = 1f;
@@ -1175,7 +1178,7 @@ public partial class Manager
         for (int i = 0; i < downedMarkers.Length; i++)
         {
             DownedMarker marker = new DownedMarker();
-            marker.card = NewObjectiveHudMarker("Downed Marker " + i, coopHudLayer);
+            marker.card = NewObjectiveHudMarker("Downed Marker " + i, coopMarkerLayer);
             marker.card.Icon.sprite = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Revive);
             marker.card.Root.gameObject.SetActive(false);
             downedMarkers[i] = marker;
@@ -1276,6 +1279,9 @@ public partial class Manager
             teammateRows[i] = row;
         }
         BuildPaBanner();
+        coopMarkerLayer = UITheme.NewRect("Outbreak Markers", coopHudLayer);
+        UITheme.Stretch(coopMarkerLayer);
+        UITheme.IsolateCanvas(coopMarkerLayer);
         return true;
     }
 
