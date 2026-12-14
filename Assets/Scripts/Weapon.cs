@@ -1078,6 +1078,7 @@ public class Weapon : NetworkBehaviour
         InfectedDrone best = null;
         Vector3 position = default;
         float yaw = 0f, distance = float.MaxValue;
+        bool shakingOff = false;
         foreach (LagCompensatedHit hit in snatchHits)
         {
             if (hit.Hitbox == null) continue;
@@ -1087,9 +1088,18 @@ public class Weapon : NetworkBehaviour
             Vector3 at = hit.HitboxColliderPosition + rewind * (enemy.transform.position - hit.Hitbox.Position);
             // Infected roots are at their feet; player roots are at the middle of the body.
             Vector3 center = at + Vector3.up;
-            if (!SnatchRules.InReach(transform.position, input.Yaw, center)) continue;
-            if (Physics.Linecast(eye, at + Vector3.up * 1.5f, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            // A Latcher on this survivor's own back: always within reach of the shove that shakes it off,
+            // whichever way they face (it rides behind them), and taken before anything in front
+            bool onBack = enemy.Latched && enemy.LatchedTo == player.Owner;
+            if (shakingOff && !onBack) continue;
+            if (!onBack)
+            {
+                if (!SnatchRules.InReach(transform.position, input.Yaw, center)) continue;
+                if (Physics.Linecast(eye, at + Vector3.up * 1.5f, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            }
             float next = (center - transform.position).sqrMagnitude;
+            if (onBack && !shakingOff) distance = float.MaxValue;
+            shakingOff |= onBack;
             if (next >= distance) continue;
             best = enemy;
             position = at;
@@ -1101,7 +1111,8 @@ public class Weapon : NetworkBehaviour
             RPC_Grab((byte)DroneHands.GrabKind.Miss, -1, 0, eye);
             return;
         }
-        bool behind = SnatchRules.FromBehind(transform.position, position, yaw);
+        // Shaking a Latcher off is always a shove (it's on the back, but can't be snatched there)
+        bool behind = !shakingOff && SnatchRules.FromBehind(transform.position, position, yaw);
         Vector3 direction = (position - transform.position).normalized;
         RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove),
             -1, (byte)Hats.Cap, position + Vector3.up * 1.65f);

@@ -759,7 +759,7 @@ public partial class Manager
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
-        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, weapon == OverchargeWeaponName, out int chain, elite ? InfectedRules.EliteBonusScrap : 0);
+        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, KeepsChain(weapon), out int chain, elite ? InfectedRules.EliteBonusScrap : 0);
         RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
