@@ -421,7 +421,8 @@ public partial class Manager
         CanvasGroup introduction;
         if (IsCoop)
         {
-            announcement = BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
+            announcement = BuildMatchComplete(CoopExtracted ? "EXTRACTION CONFIRMED  /  OPERATION COMPLETE" : coopVictory ? "SURVIVAL OBJECTIVE COMPLETE"
+                : IsOperation ? $"LAST SIGNAL  /  OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount}" : $"LAST SIGNAL  /  WAVE {OutbreakWave}",
                 title: CoopExtracted ? "SHUTTLE DEPARTING" : coopVictory ? "SQUAD SURVIVED" : "SQUAD OVERRUN",
                 tint: coopVictory ? UITheme.HudAccent : UITheme.Danger, lower: CoopExtracted);
             introduction = announcement.gameObject.AddComponent<CanvasGroup>();
@@ -672,7 +673,8 @@ public partial class Manager
             if (CoopExtracted)
             {
                 title = "EXTRACTED";
-                subtitle = $"OPERATION: PATIENT ZERO COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED";
+                subtitle = IsOperation ? $"OPERATION: PATIENT ZERO COMPLETE  ·  {DebriefClearedWaves}/{OperationRules.ObjectiveCount} OBJECTIVES"
+                    : $"OPERATION: PATIENT ZERO COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED";
                 return;
             }
             if (OutbreakEndless)
@@ -681,6 +683,11 @@ public partial class Manager
                 color = win;
                 int best = FacilityBalanceEnabled ? Profile.outbreak.ContainmentBest(OutbreakDifficulty, true) : Profile.outbreak.bestEndlessWave;
                 subtitle = $"SURVIVED {DebriefClearedWaves} WAVES  ·  BEST {best}";
+                return;
+            }
+            if (IsOperation)
+            {
+                subtitle = $"SQUAD ELIMINATED IN ACT {OperationRules.CurrentAct(OperationProgress)}  ·  {DebriefClearedWaves}/{OperationRules.ObjectiveCount} OBJECTIVES CLEARED";
                 return;
             }
             subtitle = won ? $"SURVIVAL COMPLETE  ·  {DebriefClearedWaves} WAVES CLEARED"

@@ -254,7 +254,7 @@ public partial class Manager
         }
         int best = FacilityBalanceEnabled ? Profile.outbreak.ContainmentBest(OutbreakDifficulty, OutbreakEndless)
             : Profile.outbreak.Best(OutbreakDifficulty, OutbreakEndless);
-        DebriefLine(mission, 7, "PERSONAL BEST", $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
+        DebriefLine(mission, 7, "PERSONAL BEST", IsOperation ? $"{best}/{OperationRules.ObjectiveCount} OBJECTIVES" : $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
     }
 
     private static void DebriefLine(RectTransform panel, int index, string label, string value, bool complete)

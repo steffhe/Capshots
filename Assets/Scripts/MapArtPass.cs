@@ -493,7 +493,7 @@ public sealed class MapArtPass : SetDressing
         if (containment)
         {
             Manager manager = Manager.Instance;
-            int stage = manager != null && manager.Object != null && manager.Object.IsValid && manager.IsCoop ? AtmosphereRules.InfectionStage(manager.OutbreakWave) : 0;
+            int stage = manager != null && manager.Object != null && manager.Object.IsValid && manager.IsCoop ? AtmosphereRules.InfectionStage(manager.ScalingWave) : 0;
             shownStage = stage;
             Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
             float range = Application.isMobilePlatform ? 42f : 65f;

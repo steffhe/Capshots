@@ -66,7 +66,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
         {
             BuildMapRow();
             difficulty = Selector("DIFFICULTY", out difficultyPicker, PickDifficulty);
-            length = Selector("RUN", out runPicker, () => Pick(runPicker, new[] { "STANDARD", "ENDLESS" },
+            length = Selector("RUN", out runPicker, () => Pick(runPicker,
+                WaveRules.HasEndless(draft.MapName) ? new[] { "STANDARD", "ENDLESS" } : new[] { WaveRules.RunLength(draft.MapName, false) },
                 draft.endless ? 1 : 0, i => draft.endless = i == 1));
         }
         else
@@ -245,7 +246,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
         }
         if (skill != null) skill.text = draft.skill == BotLogic.Easy ? "EASY" : draft.skill == BotLogic.Hard ? "HARD" : "NORMAL";
         if (difficulty != null) difficulty.text = ((CoopDifficulty)draft.difficulty).ToString().ToUpperInvariant();
-        if (length != null) length.text = draft.endless ? "ENDLESS" : WaveRules.FinalWaveFor(draft.MapName) + " WAVES";
+        if (!WaveRules.HasEndless(draft.MapName)) draft.endless = false;
+        if (length != null) length.text = WaveRules.RunLength(draft.MapName, draft.endless);
         if (bots != null) bots.text = "BOT FILL / " + (draft.bots == 0 ? "OFF" : draft.bots.ToString());
         if (botSlider != null)
         {

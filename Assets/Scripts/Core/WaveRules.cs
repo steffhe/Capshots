@@ -27,6 +27,11 @@ public static class WaveRules
 
     // The standard run's length on a map (by name)
     public static int FinalWaveFor(string map) => map == FacilityMap ? FacilityFinalWave : FinalWave;
+    // Containment 09 runs as an operation (OperationRules), which has no Endless
+    public static bool HasEndless(string map) => map != FacilityMap;
+    // The run length shown in menus and listings
+    public static string RunLength(string map, bool endless) =>
+        map == FacilityMap ? OperationRules.ObjectiveCount + " OBJECTIVES" : endless ? "ENDLESS" : FinalWaveFor(map) + " WAVES";
 
     // The standard run is won by clearing the final wave; an Endless run never is
     public static bool IsFinalWave(int wave, bool endless, int finalWave = FinalWave) => !endless && wave >= finalWave;

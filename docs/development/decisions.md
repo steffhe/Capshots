@@ -20,6 +20,7 @@
 14. **App version = release tag** so incompatible network code never matches.
 15. **Append-only indices** for anything sent or saved (`MatchMode`, hats, faces, input buttons).
 16. **Movement with acceleration, and players passing through each other** (2026-11). Horizontal speed eases towards the input (`Core/MovementRules`) instead of being set each tick, so stops, reversals and jumps carry momentum and accuracy rewards stopping well; sprint lowered to 1.5x walk and the jump to about 2.6 m. Players stopped colliding with each other because clients see other bodies slightly in the past, so body blocking mispredicted; overlapping bodies now step apart instead (2026-12), so walking into someone shoves them. Details: [player.md](../gameplay/player.md).
+17. **Containment 09 runs as an objective chain, not numbered waves** (2026-12). A squad could finish the old quest by wave 3 and extract; Steffen chose 13 objective encounters with a hidden threat level instead (Test Site 07 and Office keep waves), active device stages instead of kill-charging, 45 s preparations, no Endless on Containment, and a one-time reset of Containment records.
 
 ## Recommendations
 

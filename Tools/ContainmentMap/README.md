@@ -15,7 +15,7 @@ uses the existing host-authoritative Outbreak doors and Reactor objective.
 | Engineering Workshop | South-west | Door 1 (400 Scrap); Workshop terminal, a glazed skylight, fabrication benches, robotic arms and the hatch down to tunnel 10. |
 | Crew Quarters | South-east | Door 2 (400 Scrap); bunks, lockers, medical storage, Workshop terminal, a glazed skylight and the hatch down to tunnel 11. |
 | Central Hub | Centre | Door 3 (600 Scrap) from either early branch; 9 m atrium with two balconies (y=5), stairs, a one-way drop, launch pads between the balconies, a hologram plinth and four low cover islands. |
-| Research Laboratories | West centre | Door 4 (800 Scrap) from the Hub and door 10 (300 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches, a glazed skylight, Workshop terminal and the quest's containment device. |
+| Research Laboratories | West centre | Door 4 (800 Scrap) from the Hub and door 10 (300 Scrap, power) through tunnel 10 from Engineering; specimen tanks, benches, a glazed skylight, Workshop terminal and the operation's containment device with conduits A–C. |
 | Reactor Core | East centre | Door 5 (800 Scrap) from the Hub and door 11 (300 Scrap, power) through tunnel 11 from Crew Quarters; a 4 m pit round the core with two stairs, three cooling terminals in the pit and the power console on the ledge. |
 | Biodome | North-west | Door 6 (1000 Scrap, power required) from Research and door 8 (1200 Scrap) over a skybridge to the Observatory; ring path round the central tree, planters, raised walkway and workshop terminal. |
 | External Cargo Yard | North-east | Door 7 (1000 Scrap, power required) from the Reactor and door 13 (1200 Scrap) over a skybridge to the Observatory; two container islands make a figure-eight, arc traps, fenced edges, a gantry crane and a Workshop cabinet. |
@@ -28,8 +28,10 @@ power. The prices listed are the effective ones the game charges (`CoopRules.Doo
 770 through wave 5 from kills alone, assuming each enemy is credited without capshots or other bonuses;
 actual play, upgrade spending and squad-size scaling need balancing. The Vault's floor is at y=-4 m. Its door
 (effect `vault`) stays sealed until Operation: Patient Zero decodes the release code, which opens it
-(`Manager.CoopQuest.cs`); `facility.py`'s `_quest` places the quest's three research logs, the
-containment device, the release-code receiver and the extraction point. The
+(`Manager.CoopQuest.cs`); `facility.py`'s `_quest` places the operation's two research log terminals (Crew Quarters, tunnel 10;
+the Warden carries the third log), the containment device with its three conduits (A–C, round the
+device in the Labs), the release-code receiver and the extraction point; `_operation_equipment` dresses
+them (the caged device column, conduit cabinets with cable runs, the log terminals; decorative, no colliders). The
 generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls and floor match it.
 
 Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's

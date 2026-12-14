@@ -86,6 +86,9 @@ public static class ProfileMerge
 
     private static void MergeOutbreak(OutbreakRecords into, OutbreakRecords from)
     {
+        // Either side may predate the Containment records reset; reset both so old bests don't return
+        into.ResetLegacyContainmentRecords();
+        from.ResetLegacyContainmentRecords();
         MergeFields(into, from, true);
         if (from.containmentReceipts == null) return;
         into.containmentReceipts ??= new List<ContainmentRunReceipt>();

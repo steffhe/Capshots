@@ -541,6 +541,19 @@ public class OutbreakRecords
     public int fastestExtractionCasual, fastestExtractionNormal, fastestExtractionHard, fastestExtractionNightmare;
     public int containmentBestCasual, containmentBestNormal, containmentBestHard, containmentBestNightmare;
     public int containmentBestEndless;
+    // Containment's records were reset when the run became Operation: Patient Zero's objective chain
+    // (bests now count objectives, not waves). Unlocks and extraction counts are kept.
+    public const int ContainmentRecordsVersion = 1;
+    public int containmentRecordsVersion;
+
+    public void ResetLegacyContainmentRecords()
+    {
+        if (containmentRecordsVersion >= ContainmentRecordsVersion) return;
+        containmentRecordsVersion = ContainmentRecordsVersion;
+        containmentBestCasual = containmentBestNormal = containmentBestHard = containmentBestNightmare = containmentBestEndless = 0;
+        fastestExtractionCasual = fastestExtractionNormal = fastestExtractionHard = fastestExtractionNightmare = 0;
+    }
+
     public bool ArchiveCapEarned => (containmentArchive & 63) == 63 && containmentPuzzleCompletions > 0;
     public bool EvacuationCapEarned => extractionHard > 0 || extractionNightmare > 0;
     public bool NightmareCapEarned => extractionNightmare > 0;
@@ -657,12 +670,12 @@ public static class FieldGuide
     {
         switch (step)
         {
-            case Step.Scrap: return "ELIMINATIONS EARN SCRAP / CAPSHOTS PAY DOUBLE";
+            case Step.Scrap: return "ELIMINATIONS EARN SCRAP / CAPSHOTS PAY DOUBLE / START OBJECTIVES DURING PREPARATION, OR THE ALARM SOUNDS";
             case Step.Doors: return "OPEN A DOOR: STAND AT IT AND PRESS READY / THE FACILITY FUND PAYS FIRST, THEN YOUR SCRAP";
             case Step.Workshop: return "REACH A WORKSHOP: ONE UPGRADE CARD EACH PREPARATION, DRONE MODS ANY TIME";
             case Step.Reactor: return "RESTORE REACTOR POWER: IT OPENS POWERED ROUTES, TRAPS AND CHEAPER UPGRADES";
-            case Step.Logs: return "FIND THE RESEARCH LOGS (THE TRACKER SHOWS HOW MANY ARE LEFT)";
-            case Step.Device: return "DEFEND THE LAB DEVICE: ELIMINATIONS BESIDE IT CHARGE IT AND DECODE THE VAULT";
+            case Step.Logs: return "DOWNLOAD THE RESEARCH LOGS: START A TERMINAL DURING PREPARATION AND STAY AT IT";
+            case Step.Device: return "STABILIZE THE LAB DEVICE IN THREE STAGES: KEEP INFECTED OFF IT AND RESTART TRIPPED CONDUITS";
             case Step.Vault: return "GATHER THE WHOLE SQUAD IN THE VAULT DURING A PREPARATION TO FACE PATIENT ZERO";
             case Step.Extract: return "PATIENT ZERO IS DOWN: GET TO THE SHUTTLE AND EXTRACT";
             default: return "";

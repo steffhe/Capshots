@@ -770,18 +770,67 @@ def _labs():
 
 
 def _quest():
-    """Operation: Patient Zero's locations (Manager.CoopQuest.cs): three research logs hidden in a
-    bunk corner, the tunnel under Engineering and on the Biodome's walkway; the containment device in
-    the Labs; the release-code receiver on the Observatory's telescope deck (decoding it opens the
-    Vault); extraction at the Landing Bay shuttle"""
+    """Operation: Patient Zero's locations (Manager.CoopQuest.cs, Core/OperationRules): two research
+    log terminals (a bunk corner in Crew Quarters and tunnel 10 under Engineering; the Warden carries
+    the third log); the containment device in the Labs with its three conduits (A-C), which trip
+    during a device stage; the release-code receiver on the Observatory's telescope deck (decoding it
+    opens the Vault); extraction at the Landing Bay shuttle"""
     kit.quest.extend((
         ("log", 32, 0, -54.5, 2),
         ("log", -43, LOWER, -20, 10),
-        ("log", -51, 2.5, 44.5, 6),
         ("device", -39, 0, -8, 4),
+        ("conduit", -48, 0, -13, 4),
+        ("conduit", -33, 0, -1, 4),
+        ("conduit", -45, 0, 0, 4),
         ("decode", 0, 0.75, 13, 12),
         ("extract", 9, 0, -38.5, 0),
     ))
+    _operation_equipment()
+
+
+# Conduit cabinets: position (the quest point), the side the cabinet stands on, label
+CONDUITS = (((-48, -13), (0, -1), "A"), ((-33, -1), (1, 0), "B"), ((-45, 0), (0, 1), "C"))
+
+
+def _operation_equipment():
+    """Art pass for the operation's objectives, all decorative (no colliders): the containment device
+    as a caged column behind its console, the three conduit cabinets with floor cable runs to the
+    device, and a terminal at each research log"""
+    dx, dz = -39, -8
+    # The device: a containment column in a ring cage behind the existing console
+    cx, cz = dx, dz + 3.0
+    ngon("steel_cool", cx, cz, 0.0, 0.3, 1.05, 8)
+    ngon("trim", cx, cz, 0.3, 0.42, 0.95, 8)
+    ngon("labs_panel", cx, cz, 0.42, 2.9, 0.55, 8)
+    for y in (0.9, 1.6, 2.3):
+        ngon("labs_glow", cx, cz, y, y + 0.08, 0.6, 8)
+    ngon("trim", cx, cz, 2.9, 3.1, 0.8, 8)
+    ngon("steel", cx, cz, 3.1, 3.4, 0.45, 8)
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        obox("frame", cx + math.cos(a) * 0.95, 1.7, cz + math.sin(a) * 0.95, 0.12, 2.6, 0.12, 0)
+    # Conduit cabinets and their cable runs to the device (floor strips along x, then z)
+    for (x, z), (sx, sz), letter in CONDUITS:
+        bx, bz = x + sx * 0.95, z + sz * 0.95
+        yaw = 0 if sz else 90
+        obox("steel_cool", bx, 0.85, bz, 1.0, 1.7, 0.42, yaw)
+        obox("trim", bx, 1.76, bz, 1.12, 0.12, 0.52, yaw)
+        fx, fz = bx - sx * 0.22, bz - sz * 0.22
+        obox("labs_glow", fx, 1.25, fz, 0.6 if sz else 0.04, 0.32, 0.04 if sz else 0.6, 0)
+        obox("hazard", fx, 0.35, fz, 0.8 if sz else 0.04, 0.1, 0.04 if sz else 0.8, 0)
+        _label(fx - sx * 0.03, 1.55, fz - sz * 0.03, (0 if sz < 0 else 180) if sz else (270 if sx > 0 else 90),
+               0.16, LAMP, "CONDUIT " + letter, 0.9)
+        # The run: from the cabinet's foot to the device, a thin raised cable tray
+        tx, tz = cx, cz
+        deco("labs_accent", min(bx, tx) - 0.08, max(bx, tx) + 0.08, 0.02, 0.07, bz - 0.08, bz + 0.08)
+        deco("labs_accent", tx - 0.08, tx + 0.08, 0.02, 0.07, min(bz, tz) - 0.08, max(bz, tz) + 0.08)
+    # Research log terminals: a wall unit behind each log point
+    obox("steel_cool", 32, 0.7, -57.2, 1.3, 1.4, 0.3, 0)
+    obox("crew_glow", 32, 1.05, -57.035, 1.0, 0.55, 0.03, 0)
+    _label(32, 1.6, -57.03, 0, 0.15, LAMP, "RESEARCH LOG", 1.2)
+    obox("steel_cool", -44.75, LOWER + 1.1, -20, 0.3, 1.0, 1.3, 0)
+    obox("glow_warm", -44.59, LOWER + 1.15, -20, 0.03, 0.6, 1.0, 0)
+    _label(-44.57, LOWER + 1.85, -20, 90, 0.15, LAMP, "RESEARCH LOG", 1.2)
 
 
 def _tunnels():

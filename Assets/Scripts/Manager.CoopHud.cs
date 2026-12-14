@@ -50,7 +50,7 @@ public partial class Manager
     private const float EncounterStatusHeight = 78f;
     private bool encounterPresentationSeen, presentedExtraction, presentedQuest;
     private CoopPhase presentedPhase;
-    private QuestStep presentedQuestStep;
+    private int presentedOperationProgress;
     private int presentedWave, lastCountdownSecond = -1;
     private bool presentedReactor;
     private const float BossIntroHeight = 108f;
@@ -700,23 +700,31 @@ public partial class Manager
     {
         target = default; label = "";
         if (!HasQuest) return false;
-        switch (CurrentQuestStep)
+        int progress = OperationProgress;
+        OperationEncounter encounter = OutbreakPhase == CoopPhase.WaveActive ? ActiveEncounter : OperationEncounter.None;
+        if (OperationRules.IsDeviceStage(encounter) && TryTrippedConduit(out target)) { label = $"RESTART CONDUIT {(char)('A' + ConduitTripped - 1)}"; return true; }
+        if (!OperationRules.Done(progress, OperationEncounter.Reactor))
         {
-            case QuestStep.RestorePower:
-                if (ReactorFault > 0 && ReactorFault <= coopCoolingTerminals.Count)
-                { target = coopCoolingTerminals[ReactorFault - 1]; label = "RESTART COOLANT"; return true; }
-                for (int i = 0; i < coopCoolingTerminals.Count; i++)
-                    if ((CoolingTerminalsActivated & (1 << i)) == 0) { target = coopCoolingTerminals[i]; label = "COOLANT TERMINAL"; return true; }
-                if (coopPowerConsole.HasValue) { target = coopPowerConsole.Value; label = "REACTOR CONSOLE"; return true; }
-                return false;
-            case QuestStep.RecoverLogs:
-                return NearestFacilityQuestPoint(questLogPoints, QuestLogs, from, "RESEARCH LOG", out target, out label);
-            case QuestStep.ChargeDevice: target = questPoints[questDevicePoint].position; label = "CONTAINMENT DEVICE"; return true;
-            case QuestStep.DecodeTransmission: target = questPoints[questDecoderPoint].position; label = "OBSERVATORY RECEIVER"; return true;
-            case QuestStep.DefeatPatientZero:
-                target = coopArena.Value; label = "CONTAINMENT VAULT"; return true;
-            default: target = questPoints[questExtractionPoint].position; label = "EXTRACTION SHUTTLE"; return true;
+            if (ReactorFault > 0 && ReactorFault <= coopCoolingTerminals.Count)
+            { target = coopCoolingTerminals[ReactorFault - 1]; label = "RESTART COOLANT"; return true; }
+            for (int i = 0; i < coopCoolingTerminals.Count; i++)
+                if ((CoolingTerminalsActivated & (1 << i)) == 0) { target = coopCoolingTerminals[i]; label = "COOLANT TERMINAL"; return true; }
+            if (coopPowerConsole.HasValue) { target = coopPowerConsole.Value; label = "REACTOR CONSOLE"; return true; }
+            return false;
         }
+        if (!OperationRules.Done(progress, OperationEncounter.CrewLog) || !OperationRules.Done(progress, OperationEncounter.TunnelLog))
+        {
+            if (encounter == OperationEncounter.CrewLog || encounter == OperationEncounter.TunnelLog)
+            { OperationObjective(encounter, out target); label = "RESEARCH LOG"; return true; }
+            int logs = (OperationRules.Done(progress, OperationEncounter.CrewLog) ? 1 : 0) | (OperationRules.Done(progress, OperationEncounter.TunnelLog) ? 2 : 0);
+            return NearestFacilityQuestPoint(questLogPoints, logs, from, "RESEARCH LOG", out target, out label);
+        }
+        if (!OperationRules.Done(progress, OperationEncounter.Warden)) return false;
+        if (!OperationRules.DeviceDone(progress)) { target = questPoints[questDevicePoint].position; label = "CONTAINMENT DEVICE"; return true; }
+        if (!OperationRules.Done(progress, OperationEncounter.Overseer)) return false;
+        if (!QuestDecoded) { target = questPoints[questDecoderPoint].position; label = "OBSERVATORY RECEIVER"; return true; }
+        if (!QuestComplete) { target = coopArena.Value; label = "CONTAINMENT VAULT"; return true; }
+        target = questPoints[questExtractionPoint].position; label = "EXTRACTION SHUTTLE"; return true;
     }
 
     private bool NearestFacilityQuestPoint(List<int> points, int mask, Vector3 from, string name, out Vector3 target, out string label)
@@ -808,7 +816,8 @@ public partial class Manager
         facilityDeckStatus.text = HudRules.DeckName(facilityDeck) + " DECK  /  YOU: " + HudRules.DeckName(HudRules.DeckAt(from.y))
             + (sector == "" ? "" : "  ·  " + FacilitySectorName(sector));
         string destination = string.IsNullOrEmpty(label) ? "FOLLOW MISSION TRACKER" : label + (objective ? " / " + HudRules.DeckName(HudRules.DeckAt(target.y)) : "");
-        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER") + "  ·  WAVE " + OutbreakWave
+        facilityMapStatus.text = (PowerRestored ? "POWER ONLINE" : "EMERGENCY POWER")
+            + (IsOperation ? $"  ·  OBJECTIVES {OutbreakWave}/{OperationRules.ObjectiveCount}" : "  ·  WAVE " + OutbreakWave)
             + $"  ·  FUND {FacilityFund}  ·  SCRAP {LocalScrap}\n" + destination;
     }
 
@@ -1350,7 +1359,7 @@ public partial class Manager
     private void UpdateEncounterPresentation()
     {
         bool quest = HasQuest;
-        QuestStep step = quest ? CurrentQuestStep : QuestStep.RestorePower;
+        int progress = quest ? OperationProgress : 0;
         bool extraction = quest && ExtractionStarted;
         CoopPhase phase = OutbreakPhase;
         int wave = OutbreakWave;
@@ -1364,7 +1373,28 @@ public partial class Manager
                 // Old cards must not survive the transition into a new wave or preparation.
                 if (bossIntro != null) bossIntro.gameObject.SetActive(false);
                 lastCountdownSecond = -1;
-                if (phase == CoopPhase.Preparing && !extraction)
+                if (IsOperation && !extraction)
+                {
+                    OperationEncounter encounter = ActiveEncounter;
+                    if (phase == CoopPhase.WaveActive && encounter == OperationEncounter.Alarm)
+                        ShowEncounterIntro("OPERATION: PATIENT ZERO / FACILITY ALARM", "THEY'RE COMING TO YOU",
+                            AlarmStreak > 1 ? $"ALARM {AlarmStreak} IN A ROW  /  EACH ONE HITS HARDER" : "START THE NEXT OBJECTIVE DURING PREPARATION TO STOP THE ALARMS",
+                            UITheme.Danger, 3.6f, 2, GameSfx.BossAlarm);
+                    else if (phase == CoopPhase.WaveActive && OperationRules.IsBoss(encounter))
+                    {
+                        BossVariant variant = encounter == OperationEncounter.Warden ? BossVariant.Warden
+                            : encounter == OperationEncounter.Overseer ? BossVariant.Overseer : BossVariant.PatientZero;
+                        ShowEncounterIntro($"OPERATION: PATIENT ZERO / ACT {OperationRules.Act(encounter)}", InfectedRules.BossName(variant),
+                            AtmosphereRules.BossTactic(variant), AtmosphereRules.BossAccent(variant), 4f, 3, GameSfx.BossAlarm);
+                    }
+                    else if (phase == CoopPhase.WaveActive && encounter != OperationEncounter.None)
+                        ShowEncounterIntro($"OPERATION: PATIENT ZERO / ACT {OperationRules.Act(encounter)}", OperationRules.Name(encounter),
+                            OperationBlurb(encounter), UITheme.Warning, 3.6f, 2, GameSfx.Go);
+                    else if (phase == CoopPhase.Preparing && wave == 0 && progress == 0)
+                        ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
+                            "REARM  /  EXPLORE  /  THE SHUTTLE TOUCHES DOWN WHEN PREPARATION ENDS", UITheme.HudAccent, 3f, 1);
+                }
+                else if (phase == CoopPhase.Preparing && !extraction)
                 {
                     if (presentedReactor)
                         ShowEncounterIntro("REACTOR / RECOVERY", PowerRestored ? "REACTOR ONLINE" : "ASSAULT ENDED",
@@ -1411,8 +1441,8 @@ public partial class Manager
             if (extraction && !presentedExtraction)
                 ShowEncounterIntro("OPERATION: PATIENT ZERO / EXTRACTION", "EXTRACTION REQUESTED",
                     "REGROUP AT THE SHUTTLE AND HOLD THE BOARDING ZONE", UITheme.Warning, 3.8f, 3);
-            else if (quest && presentedQuest && (int)step > (int)presentedQuestStep)
-                PresentMissionMilestone(step);
+            else if (quest && presentedQuest && progress != presentedOperationProgress)
+                PresentMissionMilestone(presentedOperationProgress, progress);
         }
         else if (initial && !paused && phase == CoopPhase.Preparing && wave == 0 && !extraction)
             ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
@@ -1420,30 +1450,24 @@ public partial class Manager
 
         encounterPresentationSeen = true;
         presentedPhase = phase; presentedWave = wave;
-        presentedQuest = quest; presentedQuestStep = step;
+        presentedQuest = quest; presentedOperationProgress = progress;
         presentedExtraction = extraction;
         presentedReactor = DedicatedReactor;
         if (paused) lastCountdownSecond = -1;
     }
 
-    private void PresentMissionMilestone(QuestStep step)
+    // The operation's turning points, as their objective is cleared (the rest only get a message)
+    private void PresentMissionMilestone(int before, int after)
     {
         const string kicker = "OPERATION: PATIENT ZERO / MISSION UPDATE";
+        bool Cleared(OperationEncounter encounter) => !OperationRules.Done(before, encounter) && OperationRules.Done(after, encounter);
         string title, detail;
-        switch (step)
-        {
-            case QuestStep.RecoverLogs:
-                title = "POWER RESTORED"; detail = "FIND THE THREE RESEARCH LOGS HIDDEN IN THE FACILITY"; break;
-            case QuestStep.ChargeDevice:
-                title = "RESEARCH RECOVERED"; detail = "CHARGE THE CONTAINMENT DEVICE IN THE LABS"; break;
-            case QuestStep.DecodeTransmission:
-                title = "DEVICE CHARGED"; detail = "DECODE THE RELEASE CODE IN THE OBSERVATORY"; break;
-            case QuestStep.DefeatPatientZero:
-                title = "VAULT OPEN"; detail = "ENTER TOGETHER DURING A PREPARATION AND DEFEAT PATIENT ZERO"; break;
-            case QuestStep.Complete:
-                title = "CONTAINMENT RESTORED"; detail = "CALL EXTRACTION AT THE LANDING BAY SHUTTLE"; break;
-            default: return;
-        }
+        if (Cleared(OperationEncounter.Reactor)) { title = "POWER RESTORED"; detail = "DOWNLOAD THE RESEARCH LOGS IN THE CREW QUARTERS AND TUNNEL 10"; }
+        else if (Cleared(OperationEncounter.Warden)) { title = "RESEARCH RECOVERED"; detail = "STABILIZE THE CONTAINMENT DEVICE IN THE LABS: THREE STAGES"; }
+        else if (Cleared(OperationEncounter.DeviceStage3)) { title = "DEVICE STABLE"; detail = "THE SECURITY OVERSEER IS COMING FOR THE CIPHER"; }
+        else if (Cleared(OperationEncounter.Decode)) { title = "VAULT OPEN"; detail = "ENTER TOGETHER DURING A PREPARATION AND DEFEAT PATIENT ZERO"; }
+        else if (Cleared(OperationEncounter.PatientZero)) { title = "CONTAINMENT RESTORED"; detail = "CALL EXTRACTION AT THE LANDING BAY SHUTTLE"; }
+        else return;
         ShowEncounterIntro(kicker, title, detail, UITheme.HudAccent, 3.6f, 2);
     }
 
@@ -1509,7 +1533,10 @@ public partial class Manager
         }
         else
         {
-            title = CoopQuestWave ? $"PATIENT ZERO AWAKENS IN {seconds}" : DedicatedReactor ? $"REACTOR ASSAULT IN {seconds}" : $"WAVE {OutbreakWave + 1} IN {seconds}";
+            OperationEncounter upcoming = IsOperation ? (PendingEncounter != OperationEncounter.None ? PendingEncounter : OperationRules.NextAuto(OperationProgress)) : OperationEncounter.None;
+            title = CoopQuestWave ? $"PATIENT ZERO AWAKENS IN {seconds}" : DedicatedReactor ? $"REACTOR ASSAULT IN {seconds}"
+                : IsOperation ? (upcoming != OperationEncounter.None ? $"{OperationRules.Name(upcoming)} IN {seconds}" : $"FACILITY ALARM IN {seconds}")
+                : $"WAVE {OutbreakWave + 1} IN {seconds}";
             if (CanReadyForCoop)
             {
                 int ready = CoopReadyCount(out int humans);
@@ -1520,7 +1547,8 @@ public partial class Manager
             if (seconds > 5 && !DedicatedReactor && !CoopQuestWave)
             {
                 int next = OutbreakWave + 1;
-                if (InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
+                if (IsOperation && upcoming == OperationEncounter.None) detail = "START AN OBJECTIVE TO STOP THE ALARM  /  " + detail;
+                else if (!IsOperation && InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
                 if (LocalUpgradeAvailable) detail += "  /  UPGRADE READY";
                 Weapon weapon = Player.Local != null ? Player.Local.OwnWeapon : null;
                 if (weapon != null && weapon.Object != null && weapon.Object.IsValid) detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";

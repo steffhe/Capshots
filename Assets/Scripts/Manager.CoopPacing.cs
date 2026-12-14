@@ -34,18 +34,20 @@ public partial class Manager
     {
         if (!HasStateAuthority || Runner == null) return;
         pacingWaveStartedAt = Runner.SimulationTime;
-        PacingMark($"wave {OutbreakWave} started ({CoopSquadSize} survivors{(CoopQuestWave ? ", Vault encounter" : "")})");
+        PacingMark(IsOperation ? $"{OperationRules.Name(ActiveEncounter).ToLowerInvariant()} started (threat {ThreatLevel}, {CoopSquadSize} survivors)"
+            : $"wave {OutbreakWave} started ({CoopSquadSize} survivors{(CoopQuestWave ? ", Vault encounter" : "")})");
     }
 
     private void PacingWaveCleared()
     {
         if (!HasStateAuthority || Runner == null) return;
         string took = pacingWaveStartedAt >= 0f ? $" in {Mathf.RoundToInt(Runner.SimulationTime - pacingWaveStartedAt)} s" : "";
-        PacingMark($"wave {OutbreakWave} cleared{took}");
+        PacingMark(IsOperation ? $"{OperationRules.Name(ActiveEncounter).ToLowerInvariant()} over{took}, objectives {OperationRules.ObjectivesDone(OperationProgress)}/{OperationRules.ObjectiveCount}"
+            : $"wave {OutbreakWave} cleared{took}");
         pacingWaveSeconds = pacingWaveStartedAt >= 0f ? Runner.SimulationTime - pacingWaveStartedAt : -1f;
         pacingWaveStartedAt = -1f;
         // The final wave is reported with the run's end
-        if (!WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave)) ReportScrapLedger("");
+        if (IsOperation || !WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave)) ReportScrapLedger("");
     }
 
     // Host, as a run starts on this host: the ledger covers everything from here
@@ -92,9 +94,6 @@ public partial class Manager
     {
         switch (questEvent)
         {
-            case QuestEvent.Log: PacingMark($"research log {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}"); break;
-            case QuestEvent.Charged: PacingMark("device charged"); break;
-            case QuestEvent.Decoded: PacingMark("transmission decoded, Vault open"); break;
             case QuestEvent.EncounterStarting: PacingMark("Patient Zero encounter starting"); break;
             case QuestEvent.ExtractionCalled: PacingMark("extraction called"); break;
         }

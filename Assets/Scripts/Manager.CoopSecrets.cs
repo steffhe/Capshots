@@ -30,9 +30,11 @@ public partial class Manager
     public void OpenRunJournal()
     {
         if (!CanOpenRunJournal || MenuDialog.IsOpen) return;
-        string operation = $"WAVE {OutbreakWave}  /  {OutbreakDifficulty.ToString().ToUpperInvariant()}\n"
+        int stages = (OperationRules.Done(OperationProgress, OperationEncounter.DeviceStage1) ? 1 : 0)
+            + (OperationRules.Done(OperationProgress, OperationEncounter.DeviceStage2) ? 1 : 0) + (OperationRules.Done(OperationProgress, OperationEncounter.DeviceStage3) ? 1 : 0);
+        string operation = $"OBJECTIVES {OperationRules.ObjectivesDone(OperationProgress)}/{OperationRules.ObjectiveCount}  ·  ACT {OperationRules.CurrentAct(OperationProgress)}  /  {OutbreakDifficulty.ToString().ToUpperInvariant()}\n"
             + $"REACTOR  /  {(PowerRestored ? "ONLINE" : "OFFLINE")}\n"
-            + $"RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  DEVICE {QuestCharge}/{QuestRules.ChargeRequired}\n"
+            + $"RESEARCH LOGS {QuestRules.Count(QuestLogs)}/{QuestRules.LogCount}  ·  DEVICE STAGE {stages}/3\n"
             + $"RELEASE CODE {(QuestDecoded ? "DECODED" : "PENDING")}  ·  VAULT {(VaultOpen ? "OPEN" : "SEALED")}\n"
             + $"CONTAINMENT {(QuestComplete ? "RESTORED" : "IN PROGRESS")}\n"
             + $"CONTRACTS {QuestRules.Count(FacilityContractsDone)}/{facilityContracts.Count}  ·  RELAYS {SecretRelayProgress}/{SecretRules.RelayCount}\n"

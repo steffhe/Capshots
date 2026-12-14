@@ -1,30 +1,20 @@
-// Pure rules for Containment 09's optional main quest, Operation: Patient Zero (Manager.CoopQuest.cs):
-// the five steps in order (power, research logs, charging the Labs' containment device, decoding the
-// transmission that opens the Vault, Patient Zero), who counts as inside the Vault and gathered for
-// extraction, and the Scrap each step pays the squad. Shared by the host (which validates and owns
-// every step), every client's tracker and prompts, the map format ("o" lines) and EditMode tests.
-// Steps are derived from networked state, never sent.
+// Pure rules for the locations of Containment 09's operation, Operation: Patient Zero (Manager.CoopQuest.cs;
+// the encounter chain itself is Core/OperationRules): the Reactor assault, the research logs, who
+// counts as inside the Vault and gathered for extraction, and the map format ("o" lines). Shared by the
+// host, every client's prompts and markers, and EditMode tests.
 using System;
 using UnityEngine;
 
-public enum QuestStep : byte
-{
-    RestorePower,
-    RecoverLogs,
-    ChargeDevice,
-    DecodeTransmission,
-    DefeatPatientZero,
-    Complete
-}
-
 // A quest location on the map ("o kind x y z"). Calibration is from older maps and is ignored.
+// Conduits ring the Labs' device and trip during its stages.
 public enum QuestPointKind : byte
 {
     Log,
     Calibration,
     Device,
     Decoder,
-    Extraction
+    Extraction,
+    Conduit
 }
 
 public static class QuestRules
@@ -41,26 +31,12 @@ public static class QuestRules
         return progressTicks >= (long)requiredTicks * (resolved + 1) / 3 ? resolved : -1;
     }
 
+    // Three logs tell the story: two downloaded from terminals on the map, the third from the Warden
     public const int LogCount = 3;
-    // Charge units from eliminations near the Labs' containment device; tougher targets contribute more.
-    public const int ChargeRequired = 20;
+    public const int MapLogPoints = 2;
+    // How close to the device counts as defending it during a stage
     public const float ChargeRadius = 10f;
-    public static int ChargeGain(InfectedKind kind)
-    {
-        if (kind == InfectedKind.EnergyNode) return 0;
-        if (kind == InfectedKind.PatientZero) return 3;
-        return IsSpecial(kind) ? 2 : 1;
-    }
-    public static int AddCharge(int charge, InfectedKind kind) =>
-        Math.Min(ChargeRequired, Math.Max(0, charge) + ChargeGain(kind));
-    // Infected the device draws in while a survivor defends it, in total for the step
-    public static int DeviceReinforcementBudget(int squad) => 6 + 2 * Math.Max(1, Math.Min(4, squad));
-    public const float DeviceReinforcementSeconds = 3f;
     public const float InteractReach = 2.5f;
-    // Scrap to every player in the run, per step
-    public const int LogScrap = OutbreakEconomy.QuestLog;
-    public const int ChargeScrap = OutbreakEconomy.QuestCharge;
-    public const int DecodeScrap = OutbreakEconomy.QuestDecode;
     // The Vault: inside this far (horizontally) from the arena point and below the ledge
     public const float VaultRadius = 11.5f;
     public const float VaultHeadroom = 2.5f;
@@ -72,7 +48,7 @@ public static class QuestRules
         inside > 0 && inside < alive && budgetTicks > 0 && remainingSeconds < VaultGatherHoldSeconds;
     // Extraction: the squad gathers this close to the shuttle for this long
     public const float ExtractionRadius = 7f;
-    public const float ExtractionSeconds = 25f;
+    public const float ExtractionSeconds = OperationRules.ExtractionSeconds;
     public const float ExtractionContestRadius = 5f;
 
     private const int AllThree = (1 << 3) - 1;
@@ -88,31 +64,6 @@ public static class QuestRules
     }
 
     public static bool AllLogs(int logs) => (logs & AllThree) == AllThree;
-
-    // The device charges once power is back and the logs say what it is for
-    public static bool CanCharge(bool powered, int logs, int charge) => powered && AllLogs(logs) && charge < ChargeRequired;
-
-    public static bool CanDecode(int charge, bool decoded) => charge >= ChargeRequired && !decoded;
-
-    // The first step not done yet (logs can be found before power; the tracker still shows power first).
-    // Decoding the transmission opens the Vault, so there is no separate unlock step.
-    public static QuestStep Step(bool powered, int logs, int charge, bool decoded, bool complete)
-    {
-        if (complete) return QuestStep.Complete;
-        if (!powered) return QuestStep.RestorePower;
-        if (!AllLogs(logs)) return QuestStep.RecoverLogs;
-        if (charge < ChargeRequired) return QuestStep.ChargeDevice;
-        if (!decoded) return QuestStep.DecodeTransmission;
-        return QuestStep.DefeatPatientZero;
-    }
-
-    // How many steps the tracker shows (Complete is not one)
-    public const int StepCount = (int)QuestStep.Complete;
-
-    // Rushers, Brutes, Sentinels, Overloaders and Corruptors charge the device faster
-    public static bool IsSpecial(InfectedKind kind) =>
-        kind == InfectedKind.Rusher || kind == InfectedKind.Brute || kind == InfectedKind.Sentinel
-        || kind == InfectedKind.Overloader || kind == InfectedKind.Corruptor;
 
     // Boarding requires the whole squad in the zone; enemy pressure halves its pace (every other tick)
     public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp, int tick)
@@ -143,6 +94,7 @@ public static class QuestRules
             case "device": kind = QuestPointKind.Device; return true;
             case "decode": kind = QuestPointKind.Decoder; return true;
             case "extract": kind = QuestPointKind.Extraction; return true;
+            case "conduit": kind = QuestPointKind.Conduit; return true;
             default: kind = QuestPointKind.Log; return false;
         }
     }

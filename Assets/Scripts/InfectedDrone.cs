@@ -135,7 +135,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private float heardRegenerateAt = -10f;
     private Vector3 lastPosition;
     private float verticalSpeed;
-    private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
+    private int CurrentWave => Manager.Instance != null ? Manager.Instance.ScalingWave : 1;
     private int CurrentFinalWave => Manager.Instance != null ? Manager.Instance.OutbreakFinalWave : WaveRules.FinalWave;
     private CoopDifficulty CurrentDifficulty => Manager.Instance != null ? Manager.Instance.OutbreakDifficulty : CoopDifficulty.Normal;
     // A Swift wave's infected move faster (InfectedRules.ModifierSpeed); health is set when spawned
@@ -309,7 +309,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 SummonTimer = TickTimer.CreateFromSeconds(Runner, interval);
             }
         }
-        if (!IsBoss && !Telegraphing && Move == InfectedMove.None && match.TryFacilityDecoy(transform.position, out Vector3 decoy))
+        if (!IsBoss && !Telegraphing && Move == InfectedMove.None && (match.TryFacilityDecoy(transform.position, out Vector3 decoy) || match.TryOperationLure(Object.Id.Raw, transform.position, out decoy)))
         {
             if (!followingFacilityDecoy && facilityDecoyRetry.ExpiredOrNotRunning(Runner))
             {

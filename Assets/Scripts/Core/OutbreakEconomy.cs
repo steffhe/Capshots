@@ -22,7 +22,8 @@ public static class OutbreakEconomy
     public const int DamageScrapHealth = 100;
     // Objectives pay every player in the run
     public const int CoolingTerminal = 100, PowerRestored = 300;
-    public const int QuestLog = 50, QuestCharge = 150, QuestDecode = 250;
+    // Containment operation: every player in the run, per cleared objective encounter
+    public const int OperationObjective = 100;
     public const int Contract = 180, SecretCache = 250;
     // Containment 09's team-only Facility Fund (doors only): starting balance, cap and each cleared wave's grant
     public const int StartingFund = 200, MaximumFund = 1800;

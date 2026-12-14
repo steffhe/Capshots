@@ -17,39 +17,6 @@ public class QuestRulesTests
     }
 
     [Test]
-    public void Step_FollowsTheFiveStepOperationInOrder()
-    {
-        int full = QuestRules.ChargeRequired;
-        Assert.AreEqual(5, QuestRules.StepCount);
-        Assert.AreEqual(QuestStep.RestorePower, QuestRules.Step(false, 7, full, true, false));
-        Assert.AreEqual(QuestStep.RecoverLogs, QuestRules.Step(true, 3, 0, false, false));
-        Assert.AreEqual(QuestStep.ChargeDevice, QuestRules.Step(true, 7, full - 1, false, false));
-        Assert.AreEqual(QuestStep.DecodeTransmission, QuestRules.Step(true, 7, full, false, false));
-        Assert.AreEqual(QuestStep.DefeatPatientZero, QuestRules.Step(true, 7, full, true, false), "decoding opens the Vault");
-        Assert.AreEqual(QuestStep.Complete, QuestRules.Step(false, 0, 0, false, true));
-    }
-
-    [Test]
-    public void Gates_NeedEverythingBeforeThem()
-    {
-        Assert.IsFalse(QuestRules.CanCharge(false, 7, 0), "no power");
-        Assert.IsFalse(QuestRules.CanCharge(true, 3, 0), "logs missing");
-        Assert.IsTrue(QuestRules.CanCharge(true, 7, QuestRules.ChargeRequired - 1));
-        Assert.IsFalse(QuestRules.CanCharge(true, 7, QuestRules.ChargeRequired));
-        Assert.IsFalse(QuestRules.CanDecode(QuestRules.ChargeRequired - 1, false));
-        Assert.IsTrue(QuestRules.CanDecode(QuestRules.ChargeRequired, false));
-        Assert.IsFalse(QuestRules.CanDecode(QuestRules.ChargeRequired, true));
-    }
-
-    [Test]
-    public void DeviceReinforcements_AreBoundedAndGrowWithTheSquad()
-    {
-        Assert.Greater(QuestRules.DeviceReinforcementBudget(1), 0);
-        Assert.Greater(QuestRules.DeviceReinforcementBudget(4), QuestRules.DeviceReinforcementBudget(1));
-        Assert.AreEqual(QuestRules.DeviceReinforcementBudget(4), QuestRules.DeviceReinforcementBudget(8), "capped at a full squad");
-    }
-
-    [Test]
     public void VaultAndExtraction_AreCountedByPosition()
     {
         Vector3 arena = new Vector3(0f, -4f, 44f);
@@ -150,6 +117,7 @@ public class QuestRulesTests
         Assert.IsFalse(QuestRules.HoldsPreparation(1, 2, QuestRules.VaultGatherHoldSeconds + 1f, 100), "time left already");
         Assert.IsFalse(QuestRules.HoldsPreparation(1, 2, 3f, 0), "budget spent");
     }
+
     [Test]
     public void ReactorAssaultHasTwoFaultsAndBoundedReinforcements()
     {
@@ -160,19 +128,5 @@ public class QuestRulesTests
         Assert.AreEqual(-1, QuestRules.ReactorFaultAt(2, 1800, 1800));
         Assert.AreEqual(9, QuestRules.ReactorReinforcementBudget(1));
         Assert.AreEqual(18, QuestRules.ReactorReinforcementBudget(4));
-    }
-    [TestCase(InfectedKind.Standard, 1)]
-    [TestCase(InfectedKind.Rusher, 2)]
-    [TestCase(InfectedKind.Brute, 2)]
-    [TestCase(InfectedKind.Sentinel, 2)]
-    [TestCase(InfectedKind.Overloader, 2)]
-    [TestCase(InfectedKind.Corruptor, 2)]
-    [TestCase(InfectedKind.PatientZero, 3)]
-    [TestCase(InfectedKind.EnergyNode, 0)]
-    public void DeviceChargeRewardsThreatAndClampsAtGoal(InfectedKind kind, int gain)
-    {
-        Assert.AreEqual(gain, QuestRules.ChargeGain(kind));
-        Assert.AreEqual(gain, QuestRules.AddCharge(0, kind));
-        Assert.AreEqual(System.Math.Min(QuestRules.ChargeRequired, QuestRules.ChargeRequired - 1 + gain), QuestRules.AddCharge(QuestRules.ChargeRequired - 1, kind));
     }
 }

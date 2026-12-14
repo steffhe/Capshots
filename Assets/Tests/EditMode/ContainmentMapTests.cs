@@ -282,7 +282,15 @@ public class ContainmentMapTests
     public void MainQuest_HasEveryLocation_StandingClear()
     {
         var points = Data.questPoints;
-        Assert.AreEqual(QuestRules.LogCount, points.Count(p => p.kind == QuestPointKind.Log));
+        Assert.AreEqual(QuestRules.MapLogPoints, points.Count(p => p.kind == QuestPointKind.Log), "the third log is the Warden's");
+        Vector3 device = points.First(p => p.kind == QuestPointKind.Device).position;
+        var conduits = points.Where(p => p.kind == QuestPointKind.Conduit).ToList();
+        Assert.AreEqual(3, conduits.Count, "conduits A-C round the device");
+        foreach (var conduit in conduits)
+        {
+            float reach = new Vector2(conduit.position.x - device.x, conduit.position.z - device.z).magnitude;
+            Assert.That(reach, Is.InRange(5f, 16f), "a conduit is a short run from the device");
+        }
         Assert.AreEqual(0, points.Count(p => p.kind == QuestPointKind.Calibration), "the quest no longer has calibration terminals");
         foreach (QuestPointKind single in new[] { QuestPointKind.Device, QuestPointKind.Decoder, QuestPointKind.Extraction })
             Assert.AreEqual(1, points.Count(p => p.kind == single), single + " point");
