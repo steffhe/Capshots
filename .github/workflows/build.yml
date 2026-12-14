@@ -7,7 +7,7 @@ name: Build
 # Optional repository variables (string true to enable):
 #   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
 #   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
-# Ready pull requests that touch networked scripts, PlayMode tests, Photon or packages run PlayMode too.
+# Ready PRs changing simulation, lobbies, maps, navigation or their project settings also run PlayMode.
 # Pull requests build WebGL only with the label "test build" (builds otherwise run on release tags and manual runs).
 # Environment android-release (restrict to v* tags; optional approval):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
@@ -108,7 +108,7 @@ jobs:
           # Nonempty fallback matrix; the desktop job is skipped when not requested.
           platforms="[$webgl]"
           version="0.0.0-dev.${GITHUB_SHA:0:7}"
-          # Pull requests touching networked code also run PlayMode (NetworkSmokeTests: host migration)
+          # Include runtime map assets and both sides of scene/script renames.
           netcode=true
 
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -122,7 +122,7 @@ jobs:
               if ! grep -qE '^(Launcher/|Tools/Release/|\.github/|\.gitignore$|Assets/Scripts/Launcher)' <<< "$files"; then
                 launcher=false
               fi
-              if ! grep -qE '^(Assets/Scripts/(Manager|Player|Weapon|NetworkSession|InfectedDrone|BotBrain|PlasmaGrenade)[A-Za-z.]*\.cs$|Assets/Tests/PlayMode/|Assets/Photon/|Packages/)' <<< "$files"; then
+              if ! grep -qE '^(Assets/Scripts/(Manager|Player|Weapon|NetworkSession|SessionProbe|InfectedDrone|Bot|PlasmaGrenade|Lobby|Arena|OfficeMap|MapArtPass)[A-Za-z0-9.]*\.cs(\.meta)?$|Assets/Scripts/Core/|Assets/Tests/PlayMode/|Assets/Photon/|Assets/Scenes/|Assets/Resources/Maps/|Assets/Prefabs/|ProjectSettings/|Packages/)' <<< "$files"; then
                 netcode=false
               fi
             fi
@@ -273,6 +273,24 @@ jobs:
           artifactsPath: test-results
           githubToken: ${{ github.token }}
           checkName: ${{ matrix.mode }} test results
+      - name: Require a nonempty Unity report with passing smoke coverage
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          mode = os.environ['MODE']
+          root = ET.parse(f'test-results/{mode}-results.xml').getroot()
+          if root.tag != 'test-run' or int(root.get('passed', 0)) < 1 or int(root.get('failed', 0)):
+              raise SystemExit(f'Invalid, empty or failing {mode} results')
+          if mode == 'playmode':
+              passed = {case.get('methodname') for case in root.iter('test-case') if case.get('result') == 'Passed'}
+              required = {'BotMatch_StartsAndKeepsEveryoneSpawned', 'HostMigration_RebuildsScoresBotsAndClock',
+                          'Outbreak_RunsAWave_AndMigrationKeepsTheRunAndProgression'}
+              if required - passed:
+                  raise SystemExit(f'Missing PlayMode smoke coverage {sorted(required - passed)}')
+          PY
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v6
