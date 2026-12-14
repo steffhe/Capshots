@@ -1055,7 +1055,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void RPC_Blast(Vector3 center)
     {
         PlasmaBlast.Spawn(center, AccentColor(InfectedKind.Overloader));
-        InfectedFx.ShockRing(transform.position, InfectedRules.Definition(InfectedKind.Overloader).BlastRadius, AccentColor(InfectedKind.Overloader), 0.45f);
+        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.Definition(InfectedKind.Overloader).BlastRadius, AccentColor(InfectedKind.Overloader), 0.45f);
     }
 
     private static bool IsLivingSurvivor(Player survivor) =>
@@ -1345,7 +1345,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         aimLine.SetPosition(0, muzzle);
         aimLine.SetPosition(1, TelegraphTargetPosition + Vector3.up * 0.3f);
         aimLine.widthMultiplier = Mathf.Lerp(0.02f, IsBoss ? 0.11f : 0.07f, progress * progress);
-        float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * (20f + 40f * progress));
+        float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * InfectedFx.Motion * (20f + 40f * progress));
         aimLine.startColor = new Color(hot.r, hot.g, hot.b, 0.5f * flicker);
         aimLine.endColor = new Color(accent.r, accent.g, accent.b, (0.15f + 0.45f * progress) * flicker);
     }
@@ -1362,13 +1362,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             case InfectedAttack.Shockwave:
             {
                 float radius = AttackRadius;
-                InfectedFx.ShockRing(transform.position, radius, accent, IsBoss ? 0.55f : 0.4f);
-                if (IsBoss) InfectedFx.ShockRing(transform.position, radius * 0.6f, Color.Lerp(accent, Color.white, 0.4f), 0.35f);
-                KillSpark.SpawnSmall(transform.position + Vector3.up * 0.2f, Vector3.up * 3f, accent, IsBoss ? 8 : 5);
+                InfectedFx.ShockRing(point, radius, accent, IsBoss ? 0.55f : 0.4f);
+                if (IsBoss) InfectedFx.ShockRing(point, radius * 0.6f, Color.Lerp(accent, Color.white, 0.4f), 0.35f);
+                KillSpark.SpawnSmall(point + Vector3.up * 0.2f, Vector3.up * 3f, accent, IsBoss ? 8 : 5);
                 Player local = Player.Local;
                 if (local != null)
                 {
-                    float distance = Vector3.Distance(local.transform.position, transform.position);
+                    float distance = Vector3.Distance(local.transform.position, point);
                     float strength = Mathf.Clamp01(1f - distance / (radius * 1.6f)) * (IsBoss ? 1.6f : 1f);
                     Look view = strength > 0.1f ? local.GetComponent<Look>() : null;
                     if (view != null) view.Punch(strength);
@@ -1380,7 +1380,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 KillSpark.SpawnSmall(point + Vector3.up * 0.3f, Vector3.up * 2f, accent, 4);
                 break;
             default:
-                InfectedFx.Swipe(transform.position, point - transform.position, Kind == InfectedKind.Rusher ? 1.5f : 1.2f, accent);
+                // As far as the attack really reaches (ResolveAttack)
+                float reach = (InfectedAttack)attack == InfectedAttack.Lunge ? 2.7f : InfectedRules.Definition(Kind).AttackRange;
+                InfectedFx.Swipe(transform.position, point - transform.position, reach, accent);
                 break;
         }
     }
@@ -1495,7 +1497,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 }
             }
             Color green = AccentColor(InfectedKind.Corruptor);
-            float pulse = 0.3f + 0.12f * Mathf.Sin(Time.time * 3f);
+            float pulse = 0.3f + 0.12f * Mathf.Sin(Time.time * 3f * InfectedFx.Motion);
             fieldRing.startColor = fieldRing.endColor = new Color(green.r, green.g, green.b, pulse);
         }
 
@@ -1510,7 +1512,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 center = victim.transform.position;
                 color = AccentColor(InfectedKind.Latcher) * 1.8f;
                 size = 1.3f;
-                alpha = 0.7f + 0.3f * Mathf.Sin(Time.time * 10f);
+                alpha = 0.7f + 0.3f * Mathf.Sin(Time.time * 10f * InfectedFx.Motion);
             }
         }
         else if (Shielded)
@@ -1522,7 +1524,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         {
             color = EliteColor(Elite) * 1.5f;
             size = Elite == EliteAffix.Volatile ? InfectedRules.VolatileRadius : 1.1f;
-            if (Elite == EliteAffix.Volatile) alpha = 0.45f + 0.2f * Mathf.Sin(Time.time * 6f);
+            if (Elite == EliteAffix.Volatile) alpha = 0.45f + 0.2f * Mathf.Sin(Time.time * 6f * InfectedFx.Motion);
         }
         if (size > 0f && powerMark == null) powerMark = InfectedFx.CreateMarking(transform, "Infected Power");
         if (powerMark != null)
@@ -1565,7 +1567,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!line.enabled) line.enabled = true;
         line.SetPosition(0, from);
         line.SetPosition(1, to);
-        float flicker = 0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 9f, Object.Id.Raw * 0.37f);
+        float flicker = 0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 9f * InfectedFx.Motion, Object.Id.Raw * 0.37f);
         line.widthMultiplier = width * (0.7f + 0.6f * flicker);
         line.startColor = new Color(color.r, color.g, color.b, 0.7f * flicker);
         line.endColor = new Color(color.r, color.g, color.b, 0.25f * flicker);
@@ -1708,7 +1710,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void RPC_EliteBurst(Vector3 center)
     {
         PlasmaBlast.Spawn(center, EliteColor(EliteAffix.Volatile));
-        InfectedFx.ShockRing(transform.position, InfectedRules.VolatileRadius, EliteColor(EliteAffix.Volatile), 0.45f);
+        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.VolatileRadius, EliteColor(EliteAffix.Volatile), 0.45f);
     }
 
     internal static Color EliteColor(EliteAffix affix)

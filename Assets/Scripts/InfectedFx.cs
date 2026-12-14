@@ -1,6 +1,3 @@
-using System.Collections.Generic;
-using UnityEngine;
-
 // Outbreak's infected attack and power effects, local and cosmetic on every peer. Markings are flat quads
 // in the Infected Fx shader (Resources/InfectedFx.shader): danger zones that fill as an attack charges,
 // a bolt's target, and the spinning sigils of Corruptor shields, elites and a Latcher's pin; InfectedDrone
@@ -8,6 +5,9 @@ using UnityEngine;
 // slam, a Sentinel or boss bolt streaking to its target and splashing, a claw swipe for melee and lunges,
 // and a streak along a Phasing elite's blink. Strikes are driven by InfectedDrone's unreliable cosmetic
 // RPC (or its own Render), never by the simulation, and capped at MaxActive so a crowd can't pile them up.
+using System.Collections.Generic;
+using UnityEngine;
+
 public class InfectedFx : MonoBehaviour
 {
     public const float Danger = 0f, Target = 1f, Shock = 2f, Sigil = 3f;
@@ -20,6 +20,8 @@ public class InfectedFx : MonoBehaviour
     private static MaterialPropertyBlock block;
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int ParamsId = Shader.PropertyToID("_Params");
+    private static readonly int MotionId = Shader.PropertyToID("_InfectedFxMotion");
+    private static float shownMotion = -1f;
     private static readonly Stack<InfectedFx> idle = new Stack<InfectedFx>();
     private static int active;
     private static readonly AnimationCurve Even = AnimationCurve.Constant(0f, 1f, 1f);
@@ -75,6 +77,9 @@ public class InfectedFx : MonoBehaviour
         return renderer;
     }
 
+    // How fast markings pulse, spin and flicker: slowed right down by Reduced Motion
+    internal static float Motion => GameSettings.ReducedMotion ? 0.25f : 1f;
+
     // Lays a marking flat on the floor at center (world space), radius metres from its middle to its edge
     internal static void Place(Renderer marking, Vector3 center, float radius, Color color, float style, float progress, float alpha = 1f, float seed = 0f)
     {
@@ -83,6 +88,12 @@ public class InfectedFx : MonoBehaviour
         Vector3 parent = t.parent != null ? t.parent.lossyScale : Vector3.one;
         t.localScale = new Vector3(radius / Mathf.Max(0.01f, parent.x), 1f, radius / Mathf.Max(0.01f, parent.z));
         if (block == null) block = new MaterialPropertyBlock();
+        float motion = Motion;
+        if (motion != shownMotion)
+        {
+            shownMotion = motion;
+            Shader.SetGlobalFloat(MotionId, motion);
+        }
         // Brightness rides on the (HDR) rgb; alpha is the coverage, given by alpha
         color.a = 1f;
         block.SetColor(ColorId, color);

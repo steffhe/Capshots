@@ -34,6 +34,8 @@ Shader "Capshots/Infected Fx"
                 half4 _Color;
                 float4 _Params;
             CBUFFER_END
+            // Set by InfectedFx: 1, or slower under Reduced Motion
+            float _InfectedFxMotion;
 
             struct Attributes
             {
@@ -68,7 +70,7 @@ Shader "Capshots/Infected Fx"
                 clip(1.0h - r);
                 half progress = saturate(_Params.x);
                 half style = _Params.y;
-                float t = _Time.y + _Params.z;
+                float t = (_Time.y + _Params.z) * max(_InfectedFxMotion, 0.25);
                 half angle = atan2(p.y, p.x);
                 half a = 0.0h;
 
