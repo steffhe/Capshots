@@ -41,14 +41,19 @@ public partial class FpsCounter
     private int lastObservedFrame = -1;
     private double observedAt;
     private Intervals lookDelay;
-    private Counter draws, passes, mainThread, gcBytes;
+    private Counter draws, passes, mainThread, gcBytes, materials;
     private bool workloadChanged;
     private string role;
     private int botCount;
 
     private static string Role(Manager manager)
     {
-        if (manager == null) return LobbyRoom.IsScene ? "lobby" : "menu";
+        if (manager == null)
+        {
+            var room = LobbyRoom.Current;
+            if (room != null && room.Active) return room.IsHost ? "lobby host" : "lobby client";
+            return MenuScenery.Turnable ? "customize" : "menu";
+        }
         var runner = NetworkSession.Runner;
         if (runner == null || !runner.IsRunning) return "loading";
         return runner.IsSinglePlayer ? "practice" : runner.IsServer ? "host" : "client";
@@ -65,16 +70,17 @@ public partial class FpsCounter
         }
         var room = LobbyRoom.Current;
         if (room == null || !room.Active) return 0;
-        foreach (var member in room.State.members)
+        var members = room.StageState.members;
+        foreach (var member in members)
             if (LobbyRoom.IsBot(member)) bots++;
-        return room.State.members.Length;
+        return members.Length;
     }
 
     private void TrackMatch()
     {
         var manager = Manager.Instance;
         if (manager == null) { observed = null; return; }
-        if (!Application.isFocused || Pause.paused || manager.InRange) { lastObservedFrame = -1; return; }
+        if (!Application.isFocused || !Browser.IsVisible || Pause.paused || manager.InRange) { lastObservedFrame = -1; return; }
         double now = Time.realtimeSinceStartupAsDouble;
         if (manager != observed)
         {
@@ -163,6 +169,7 @@ public partial class FpsCounter
         draws.Begin(ProfilerCategory.Render, "Draw Calls Count");
         passes.Begin(ProfilerCategory.Render, "SetPass Calls Count");
         mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
+        materials.Begin(ProfilerCategory.Memory, "Material Count");
         gcBytes.Begin(ProfilerCategory.Memory, "GC Allocated In Frame");
     }
 
@@ -171,11 +178,12 @@ public partial class FpsCounter
         draws.Stop();
         passes.Stop();
         mainThread.Stop();
+        materials.Stop();
         gcBytes.Stop();
     }
 
     private string CounterReport() =>
-        $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
+        $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
         (lookDelay.frames == 0 ? "" : $"\nLook sample to camera pose: {lookDelay.ms / lookDelay.frames:0.00} ms mean, {lookDelay.worst:0.00} ms max (excludes device and display)") +
         $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +
         (benchmarkManager == null ? "" : $" | map {GamePrewarmer.MapWarmupSeconds:0.00}s, {GamePrewarmer.MapWarmupBatches} batches, {GamePrewarmer.LiveMapSlices} live slices, peak slice {GamePrewarmer.PeakMapSliceMs:0.00} ms") +

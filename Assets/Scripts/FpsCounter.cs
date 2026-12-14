@@ -159,6 +159,7 @@ public partial class FpsCounter : MonoBehaviour
         }
         draws.Read();
         passes.Read();
+        materials.Read();
         mainThread.Read();
         gcBytes.Read();
         int players = Participants(benchmarkManager, out int bots);
