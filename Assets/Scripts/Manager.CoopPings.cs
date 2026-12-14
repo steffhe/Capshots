@@ -326,7 +326,7 @@ public partial class Manager
         Ping ping = pings.Find(p => p.from == from);
         if (ping == null)
         {
-            ping = NewPing(coopHudLayer);
+            ping = NewPing(coopMarkerLayer);
             pings.Add(ping);
         }
         ping.from = from;

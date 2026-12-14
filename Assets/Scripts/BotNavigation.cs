@@ -238,8 +238,9 @@ public static class BotNavigation
     {
         if (!Ready) return false;
         var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
-        return NavMesh.CalculatePath(a, b, filter, path) && path.status == NavMeshPathStatus.PathComplete &&
-            path.corners.Length > 0 && (path.corners[path.corners.Length - 1] - b).sqrMagnitude < 0.36f;
+        if (!NavMesh.CalculatePath(a, b, filter, path) || path.status != NavMeshPathStatus.PathComplete) return false;
+        Vector3[] corners = path.corners;
+        return corners.Length > 0 && (corners[corners.Length - 1] - b).sqrMagnitude < 0.36f;
     }
 
     // Whether a bot can walk straight from one point to another without leaving the walkable area

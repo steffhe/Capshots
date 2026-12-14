@@ -88,6 +88,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
     private CharacterController controller;
     private DroneBody drone;
+    // The colour last painted on the body: repainting every renderer each frame per infected added up
+    private Color paintedColor;
+    private bool painted;
     private Transform shell;
     private Transform head;
     private LineRenderer attackWarning;
@@ -133,6 +136,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     public override void Spawned()
     {
         All.Add(this);
+        painted = false;
         controller = GetComponent<CharacterController>();
         if (HasStateAuthority)
         {
@@ -185,7 +189,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // Shielded by a Corruptor: tinted towards its green
         if (Shielded) accent = Color.Lerp(accent, AccentColor(InfectedKind.Corruptor), 0.45f);
         drone.SetHealth((float)Health / Mathf.Max(1, CombatMaxHealth));
-        drone.SetColor(Telegraphing ? Color.Lerp(accent, Color.white, 0.65f) : accent, true, true);
+        Color paint = Telegraphing ? Color.Lerp(accent, Color.white, 0.65f) : accent;
+        if (!painted || paint != paintedColor)
+        {
+            painted = true;
+            paintedColor = paint;
+            drone.SetColor(paint, true, true);
+        }
         drone.ShowEnemyRim(true);
         if (corruptionLights != null && shownTelegraph != (bool)Telegraphing)
             PaintCorruptionLights(accent, Telegraphing);

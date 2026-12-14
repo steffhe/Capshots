@@ -45,6 +45,7 @@ public class GunSatellites : MonoBehaviour
     private Renderer[] plates, strips;
 
     private GameObject shownGun;
+    private GunModel shownModel;
     private Transform design;
     private GunSatelliteLayout.Shape shape;
     private GunSatelliteLayout.Form form;
@@ -324,6 +325,7 @@ public class GunSatellites : MonoBehaviour
         if (replaced != null) replaced.enabled = true;
         replaced = null;
         shownGun = gun;
+        shownModel = gun != null ? gun.GetComponent<GunModel>() : null;
 
         Transform newDesign = gun != null ? gun.transform.Find("Anchor/Design") : null;
         if (newDesign == null && gun != null) newDesign = gun.transform;
@@ -555,7 +557,9 @@ public class GunSatellites : MonoBehaviour
         heldSpace = space;
 
         // The gun's machined parts: their floating, glow and the core's part in the cell swap
-        GunModel model = shownGun != null ? shownGun.GetComponent<GunModel>() : null;
+        // Cached per gun (GetComponent each frame per body added up); fetched again until the parts are built
+        if (shownModel == null && shownGun != null) shownModel = shownGun.GetComponent<GunModel>();
+        GunModel model = shownGun != null ? shownModel : null;
         if (model != null)
         {
             model.Drive(new GunModel.State
