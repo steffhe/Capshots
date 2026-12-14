@@ -164,7 +164,7 @@ public partial class PlayerCap : MonoBehaviour
             {
                 block.SetFloat("_Smoothness", 0.38f);
             }
-            if (!locked && Hat == Hats.GoldenCap && shades[i] == Shade.Gold && kind == Surface.Metal)
+            if (!locked && PolishedGold && shades[i] == Shade.Gold && kind == Surface.Metal)
             {
                 c = new Color(0.98f, 0.63f, 0.17f);
                 block.SetFloat("_Metallic", 0.78f);
@@ -176,6 +176,9 @@ public partial class PlayerCap : MonoBehaviour
             renderers[i].SetPropertyBlock(block);
         }
     }
+
+    // Hats whose gold parts get the Golden Cap's polished finish
+    private bool PolishedGold => Hat == Hats.GoldenCap || Hat == Hats.VikingStriker;
 
     private float GlowOf(int part) => glows != null && part < glows.Length ? glows[part] : 1f;
 
