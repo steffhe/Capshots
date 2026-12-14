@@ -612,7 +612,9 @@ public partial class Manager
             else
             {
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
-                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Try another gun, or pause to change the target or start a match.</size>";
+                string dashKey = device == 2 ? "CROUCH" : device == 1
+                    ? ControlsHint.PadKey(GameInput.Crouch, "B") : ControlsHint.Key(GameInput.Crouch);
+                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Air dash trial · Move and tap {dashKey} midair. Pause for options.</size>";
             }
             FitRangePanel();
         }

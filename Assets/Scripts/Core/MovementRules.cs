@@ -86,6 +86,30 @@ public static class MovementRules
         return velocity;
     }
 
+    // Re-vector some of the speed lost during a turn. Full reversals still brake,
+    // and a smaller stick request or a lower speed limit cannot bank excess speed.
+    public static Vector2 Redirect(Vector2 before, Vector2 after, Vector2 wish, float requested, float retention)
+    {
+        float allowed = Mathf.Min(before.magnitude, requested);
+        float result = after.magnitude;
+        if (result < .001f || result >= allowed || wish.sqrMagnitude < .0001f) return after;
+        float alignment = Vector2.Dot(before.normalized, wish.normalized);
+        float turn = Mathf.Clamp01(1f - alignment * alignment) * Mathf.InverseLerp(-.5f, 0f, alignment);
+        return after * (1f + (allowed / result - 1f) * turn * Mathf.Clamp01(retention));
+    }
+
+    // Full deflection gains control as the slide slows. Pulling straight back brakes
+    // instead of picking an arbitrary side at the 180-degree boundary.
+    public static Vector2 SteerSlide(Vector2 direction, float speed, Vector2 input, float steering,
+        float friction, float minimum, float cruise, float dt)
+    {
+        float push = Mathf.Clamp01(input.magnitude);
+        float reverse = Mathf.InverseLerp(.65f, .98f, -Vector2.Dot(direction.normalized, input.normalized));
+        float control = 1f + .4f * Mathf.InverseLerp(cruise, minimum, speed);
+        return SlideStep(direction, speed, input, steering * control * push * (1f - reverse),
+            friction * (1f + reverse * push), minimum, dt);
+    }
+
     // One tick of a slide: speed falls by friction (never below minSpeed) and the direction turns
     // towards wish by at most steering degrees a second. Returns the new velocity.
     public static Vector2 SlideStep(Vector2 direction, float speed, Vector2 wish, float steering, float friction, float minSpeed, float dt)

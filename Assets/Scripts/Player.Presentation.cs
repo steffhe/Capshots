@@ -90,6 +90,8 @@ public partial class Player
         (weapon != null && weapon.Object != null && weapon.Object.IsValid ? weapon.MoveSpeedMultiplier() : 1f)
         * CoopRules.SpeedScale(Upgrades) * StationRules.SpeedScale(Mods));
 
+    internal float FlightRoll { get; private set; }
+
     // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
     private void UpdateCamera(bool isSprinting)
     {
@@ -100,6 +102,15 @@ public partial class Player
         // One target field of view per frame. (Easing towards the normal one and then towards the
         // aiming one every frame made the two fight: the zoom stopped partway, at a point that
         // depended on the frame rate.)
+        bool flightEffects = !weapon.isAiming && GameSettings.ScreenShake && !GameSettings.ReducedMotion &&
+            !IsDowned && !Dead && !Pause.paused;
+        if (flightEffects)
+        {
+            float lateral = Vector3.Dot(Velocity, transform.right) / Mathf.Max(1f, SprintSpeed);
+            float roll = -Mathf.Clamp(lateral, -1f, 1f) * (Sliding ? 1.5f : 1.05f);
+            FlightRoll = Mathf.Lerp(FlightRoll, roll, 1f - Mathf.Exp(-12f * t));
+        }
+        else FlightRoll = 0f;
         float targetFov = baseFOV;
         float fovSpeed = 8f;
         Gun aimedGun = weapon.isAiming ? weapon.CurrentGun : null;
@@ -110,13 +121,15 @@ public partial class Player
             fovSpeed = 15f;
         }
         else if (weapon.isAiming) targetFov = baseFOV * AimFovMultiplier;
-        else if (GameSettings.ScreenShake)
+        else if (flightEffects)
         {
             // A sense of speed, from how fast the body really moves (so it grows as sprinting spools up
             // and never flickers on a stair), and a little more while sliding. Off with CAMERA EFFECTS.
-            if (Sliding) targetFov = baseFOV + SlideFovBoost;
+            if (Sliding) targetFov = baseFOV + Mathf.Lerp(SprintFovBoost, SlideFovBoost,
+                Mathf.InverseLerp(WalkSpeed * crouchModifier, SprintSpeed, HorizontalSpeed));
             else targetFov = baseFOV + SprintFovBoost * Mathf.InverseLerp(WalkSpeed, SprintSpeed, HorizontalSpeed);
         }
+        if (flightEffects && hoverVisuals != null) targetFov -= 1.6f * hoverVisuals.LandingPulse;
         targetFov = Mathf.Min(targetFov, MaxCameraFov);
         // Eased on its own, so a shot's brief widening (Look.FovKick, on top) doesn't feed back into it.
         // The same at any frame rate (as it felt at 60 frames a second).
