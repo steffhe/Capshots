@@ -17,7 +17,7 @@ using UnityEngine.Scripting;
 // offline practice) with the room code, region and build of their room, so friends can join it
 // (FriendsMenu, Launcher.JoinFriend). Presence is republished when it changes and as a heartbeat, and
 // the list is refetched now and then in case live notifications (experimental in the browser build)
-// don't arrive. Without a Unity Cloud project with Friends enabled, or offline, Available stays false.
+// don't arrive; a new incoming request plays a soft blip. Without a Unity Cloud project with Friends enabled, or offline, Available stays false.
 public class Friends : MonoBehaviour
 {
     // The presence activity, sent to every friend as JSON. Short field names; add fields, never repurpose.
@@ -65,6 +65,8 @@ public class Friends : MonoBehaviour
     private Activity published;
     private float nextPublish, nextHeartbeat, nextRefresh, nextRetry, nextPoll, nextName;
     private static string shown;
+    // Incoming requests already known (null until the first list after signing in), for the new-request blip
+    private static HashSet<string> knownIncoming;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -190,6 +192,7 @@ public class Friends : MonoBehaviour
             OnlineCount = 0;
             MyTag = "";
             shown = null;
+            knownIncoming = null;
             Changed?.Invoke();
         }
         else Rebuild();
@@ -240,6 +243,11 @@ public class Friends : MonoBehaviour
             if (e.Online) OnlineCount++;
         }
         foreach (Relationship rel in service.IncomingFriendRequests) Incoming.Add(Make(rel.Member, now));
+        bool newRequest = false;
+        if (knownIncoming != null) foreach (Entry e in Incoming) newRequest |= !knownIncoming.Contains(e.Id);
+        knownIncoming = new HashSet<string>();
+        foreach (Entry e in Incoming) knownIncoming.Add(e.Id);
+        if (newRequest) GameSfx.Play2D(GameSfx.Join, 0.024f);
         foreach (Relationship rel in service.OutgoingFriendRequests) Outgoing.Add(Make(rel.Member, now));
         // Joinable first, then online, then by name
         FriendList.Sort((a, b) => a.CanJoin != b.CanJoin ? (a.CanJoin ? -1 : 1) : a.Online != b.Online ? (a.Online ? -1 : 1) : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

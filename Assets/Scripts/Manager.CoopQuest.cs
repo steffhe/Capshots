@@ -395,11 +395,11 @@ public partial class Manager
                 ShowMessage("PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS IN THE VAULT DURING A PREPARATION");
                 break;
             case QuestEvent.EncounterStarting:
-                GameSfx.Play2D(GameSfx.Alert, 0.7f);
+                GameSfx.Play2D(GameSfx.Alert, 0.045f);
                 ShowMessage("THE SQUAD IS IN THE VAULT  /  PATIENT ZERO AWAKENS", PopupQueue.Kind.Urgent);
                 break;
             case QuestEvent.ExtractionCalled:
-                GameSfx.Play2D(GameSfx.Alert, 0.6f);
+                GameSfx.Play2D(GameSfx.Alert, 0.045f);
                 ShowMessage($"{who} CALLED EXTRACTION  /  DEFEND THE SHUTTLE AND REGROUP", PopupQueue.Kind.Urgent);
                 break;
         }

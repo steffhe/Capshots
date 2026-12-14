@@ -1401,6 +1401,7 @@ internal sealed class KillReplayView : MonoBehaviour
         button.targetGraphic = skip;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(Close);
+        skip.gameObject.AddComponent<MenuSoundHook>();
         Text hint = UITheme.NewText("Skip hint", skip.transform, 14, UITheme.TextColor, TextAnchor.MiddleCenter);
         hint.text = TouchControls.UsingTouch ? "SKIP" : "SKIP  /  JUMP";
         entryFade.transform.SetAsLastSibling();

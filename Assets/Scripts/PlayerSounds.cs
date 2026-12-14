@@ -549,7 +549,7 @@ public class PlayerSounds : MonoBehaviour
             (t, x) => Mathf.Min(1f, t / 0.005f) * Mathf.Pow(1f - x, 1.5f));
         magInClip = MakeSweep("Charge Up", 0.32f, 280f, 1500f, 1.6f, 0.35f, 8f, 30f,
             (t, x) => (0.3f + 0.7f * x) * Mathf.Min(1f, (0.32f - t) / 0.02f));
-        boltClip = MakeClip("Ready", 0.2f, t =>
+        boltClip = MakeClip("Cell Ready", 0.2f, t =>
         {
             float first = t < 0.09f ? Tone(t, 1320f) * Mathf.Min(1f, t / 0.003f) * (t < 0.05f ? 1f : Decay(t - 0.05f, 80f)) : 0f;
             float second = t >= 0.08f ? Tone(t, 1980f) * Decay(t - 0.08f, 30f) : 0f;

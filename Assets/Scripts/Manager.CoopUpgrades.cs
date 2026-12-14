@@ -535,6 +535,12 @@ public partial class Manager
             button.interactable = stats.Scrap >= cost;
             if (first == null && button.interactable) first = button;
         }
+        foreach (CoopUpgrade upgrade in offer)
+        {
+            if (CoopRules.Definition(upgrade).Rarity != UpgradeRarity.Epic) continue;
+            GameSfx.Play2D(GameSfx.EpicOffer, 0.05f);
+            break;
+        }
         if (offer.Count > 0 && !free)
         {
             int rerolls = CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave);

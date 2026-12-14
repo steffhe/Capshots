@@ -193,7 +193,7 @@ public partial class Manager
         }
         else
         {
-            GameSfx.Play2D(result > 0 ? GameSfx.StationInstall : GameSfx.Alert, 0.35f);
+            GameSfx.Play2D(result > 0 ? GameSfx.StationInstall : GameSfx.Alert, result > 0 ? 0.35f : 0.035f);
             ShowMessage(result == SecretRules.RelayCount ? "RELAY DECODED / CLASSIFIED CACHE IN OBSERVATORY" :
                 result > 0 ? $"RELAY ACCEPTED / {result}/{SecretRules.RelayCount}" : "RELAY SEQUENCE INCORRECT / CHECK THE ARCHIVE CLUES");
         }

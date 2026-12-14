@@ -4,11 +4,13 @@ using UnityEngine;
 // from the networked clock, state and scoreboard):
 //  - Music (MatchMusic): the menu loop softly while waiting and counting down, silence while playing,
 //    and the final stretch's loop for the last minute of a timed match or once a side reaches match point.
+//    Outbreak (every map) follows the waves instead: quiet between waves and in a lull, combat, critical.
 //  - The clock: two beeps and a callout at 1:00 and 0:30 left, a tick each second of the last ten, and
 //    ticks for the lobby's countdown (the countdown card's own ticks are FeedbackUI.Countdown's).
 //  - The score: a chime when you (or your team) take the lead and a lower one when you lose it, and a
 //    sting with a message when either side is a score from winning (90% of Domination's target).
 //  - The room: blips for players joining and leaving, and for ready changes in the lobby.
+//  - Outbreak on maps without Containment 09's areas: one quiet ambience loop (effects volume).
 // The shooting range has none of these.
 public partial class Manager
 {
@@ -19,15 +21,50 @@ public partial class Manager
     private bool matchPointUs, matchPointThem, finalStretch;
     private int knownHumans = -1, knownReady = -1;
 
+    // Outbreak on a map without Containment 09's per-area ambience: one quiet background loop
+    private AudioSource outbreakAmbience;
+    private bool outbreakAmbienceChecked;
+
+    private void UpdateOutbreakAmbience()
+    {
+        if (!IsCoop || InRange) return;
+        if (!outbreakAmbienceChecked && state == GameState.Playing)
+        {
+            outbreakAmbienceChecked = true;
+            string scene = gameObject.scene.name;
+            if (scene.Contains("Containment") || FindAnyObjectByType<ContainmentAtmosphere>() != null) return;
+            // Desert wind on Test Site 07, ventilation hum in the Office
+            AudioClip clip = GameSfx.Ambience(scene.Contains("Office") ? "quarters" : "hangar");
+            if (clip == null) return;
+            outbreakAmbience = gameObject.AddComponent<AudioSource>();
+            outbreakAmbience.clip = clip;
+            outbreakAmbience.loop = true;
+            outbreakAmbience.spatialBlend = 0f;
+            outbreakAmbience.volume = 0f;
+            outbreakAmbience.Play();
+        }
+        if (outbreakAmbience == null) return;
+        float target = matchEnded || LoadingScreen.Visible ? 0f : 0.12f;
+        outbreakAmbience.volume = Mathf.MoveTowards(outbreakAmbience.volume, target, Time.unscaledDeltaTime * 0.1f);
+    }
+
     private void UpdateMatchMusic()
     {
+        UpdateOutbreakAmbience();
         if (InRange || matchEnded) return;
         // The final stretch's loop is made during the warmup (or on joining), long before it's needed
         MatchMusic.PrepareTension();
-        if (IsCoop && OutbreakFinalWave == WaveRules.FacilityFinalWave) MatchMusic.PrepareFacility();
+        if (IsCoop) MatchMusic.PrepareFacility();
         if (state == GameState.Waiting || state == GameState.Starting || state == GameState.Deploying) MatchMusic.PlayLobby();
-        else if (state == GameState.Playing && FacilityBalanceEnabled)
-            MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive, CoopQuestWave || InfectedRules.IsBossWave(OutbreakWave), ReactorAssaultActive, ExtractionStarted, OutbreakEncounter != WaveEncounter.None));
+        else if (state == GameState.Playing && IsCoop && Object != null && Object.IsValid)
+        {
+            // Every Outbreak map: the quiet score between waves and in a wave's lull, the combat one while
+            // fighting, the final stretch's loop for bosses, the reactor, encounters and the final surge
+            bool lull = WaveStage == WaveRules.StageLull, surge = WaveStage == WaveRules.StageSurge;
+            bool quest = FacilityBalanceEnabled;
+            MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive && !lull, (quest && CoopQuestWave) || InfectedRules.IsBossWave(OutbreakWave),
+                quest && ReactorAssaultActive, quest && ExtractionStarted, OutbreakEncounter != WaveEncounter.None || surge));
+        }
         else if (state == GameState.Playing && (finalStretch || (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= 60))) MatchMusic.PlayTension();
         else MatchMusic.Stop();
     }

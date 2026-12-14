@@ -4,24 +4,24 @@ using UnityEngine;
 // Scene-local music: a quiet range loop, the menu loop softly under the lobby, warmup and countdown,
 // the final stretch's loop (TensionMusic) for a match's last minute or match point, and one track
 // carried across the awards and results: the victory loop for winners, the menu loop otherwise (and
-// for results without awards). Stop fades to silence (the match itself has no music). Tracks fade
-// under loading and follow MusicOutput.
+// for results without awards), with the victory loop softly under the Play of the Game. Stop fades to
+// silence (the match itself has no music). Tracks fade under loading and follow MusicOutput.
 public class MatchMusic : MonoBehaviour
 {
-    private enum Track { None, Range, Victory, Menu, Lobby, Tension, FacilityQuiet, FacilityCombat, FacilityCritical, FacilityEvacuation }
+    private enum Track { None, Range, Victory, Menu, Lobby, Tension, FacilityQuiet, FacilityCombat, FacilityCritical, FacilityEvacuation, Highlight }
 
     private const float FadeIn = 1f, Crossfade = 1.5f, FadeOut = 0.8f;
 
     private static MatchMusic instance;
     private static AudioClip victory, tension;
     private static bool buildingTension, buildingFacility;
-    private static AudioClip facilityQuiet, facilityCombat;
+    private static AudioClip facilityQuiet, facilityCombat, facilityCritical;
 
     // Two sources, so one track can fade out while the next fades in
     private AudioSource current, previous;
     private Track wanted = Track.None, playing = Track.None;
     private float currentFade, previousFade, leaveFade = 1f;
-    private float currentLevel, previousLevel;
+    private float currentLevel, previousLevel, levelTarget;
 
     // Build the shared endgame tracks under the startup/loading budget, without creating
     // scene-local audio sources or changing the selected track.
@@ -56,6 +56,8 @@ public class MatchMusic : MonoBehaviour
 
     public static void PlayVictory() => Instance().wanted = Track.Victory;
     public static void PlayMenu() => Instance().wanted = Track.Menu;
+    // Under the Play of the Game (its intro and replay): the victory loop, quietly
+    public static void PlayHighlight() => Instance().wanted = Track.Highlight;
 
     // Every frame while waiting or counting down: the menu loop, quietly
     public static void PlayLobby()
@@ -83,7 +85,7 @@ public class MatchMusic : MonoBehaviour
 
     public static void PrepareFacility()
     {
-        if (facilityQuiet == null || facilityCombat == null)
+        if (facilityQuiet == null || facilityCombat == null || facilityCritical == null)
         {
             if (!buildingFacility) Instance().StartCoroutine(BuildFacility());
         }
@@ -97,43 +99,25 @@ public class MatchMusic : MonoBehaviour
         music.wanted = mood switch { FacilityMood.Combat => Track.FacilityCombat, FacilityMood.Critical => Track.FacilityCritical, FacilityMood.Evacuation => Track.FacilityEvacuation, _ => Track.FacilityQuiet };
     }
 
-    // Original low-volume 8-second score loops, built in small slices to avoid browser stalls.
+    // Outbreak's three score loops (OutbreakMusic), made a slice at a time to avoid browser stalls
     internal static IEnumerator BuildFacility()
     {
         buildingFacility = true;
-        const int rate = 16000, length = rate * 8;
-        for (int mode = 0; mode < 2; mode++)
+        foreach (OutbreakMusic.Kind kind in new[] { OutbreakMusic.Kind.Breach, OutbreakMusic.Kind.Isolation, OutbreakMusic.Kind.Containment })
         {
-            if (mode == 0 && facilityQuiet != null || mode == 1 && facilityCombat != null) continue;
-            string name = mode == 0 ? "Facility - Isolation" : "Facility - Breach";
-            AudioClip baked = ProceduralAssets.Audio(name);
-            if (baked != null)
-            {
-                if (mode == 0) facilityQuiet = baked; else facilityCombat = baked;
-                continue;
-            }
-            float[] samples = new float[length];
-            for (int start = 0; start < length; start += 2048)
-            {
-                for (int i = start; i < Mathf.Min(start + 2048, length); i++)
-                {
-                    float t = (float)i / rate;
-                    float phase = Mathf.Repeat(t, 0.5f);
-                    float pulse = Mathf.Exp(-phase * (mode == 0 ? 7f : 12f)) * Mathf.Clamp01(phase * 90f);
-                    float pad = Mathf.Sin(2f * Mathf.PI * 55f * t) * 0.16f + Mathf.Sin(2f * Mathf.PI * 82.5f * t) * 0.08f + Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.06f;
-                    float breath = 0.65f + 0.35f * Mathf.Cos(2f * Mathf.PI * 0.25f * t);
-                    float beat = mode == 0 ? 0.04f : 0.20f;
-                    float note = Mathf.Sin(2f * Mathf.PI * (mode == 0 ? 110f : 165f) * t) * pulse * beat;
-                    samples[i] = pad * breath + note;
-                }
-                yield return null;
-            }
-            AudioClip clip = AudioClip.Create(mode == 0 ? "Facility - Isolation" : "Facility - Breach", length, 1, rate, false);
-            clip.SetData(samples, 0);
-            if (mode == 0) facilityQuiet = clip; else facilityCombat = clip;
+            if (FacilityClip(kind) != null) continue;
+            OutbreakMusic maker = new OutbreakMusic(kind);
+            IEnumerator steps = maker.Build();
+            while (steps.MoveNext()) yield return null;
+            if (kind == OutbreakMusic.Kind.Isolation) facilityQuiet = maker.Clip;
+            else if (kind == OutbreakMusic.Kind.Breach) facilityCombat = maker.Clip;
+            else facilityCritical = maker.Clip;
         }
         buildingFacility = false;
     }
+
+    private static AudioClip FacilityClip(OutbreakMusic.Kind kind) =>
+        kind == OutbreakMusic.Kind.Isolation ? facilityQuiet : kind == OutbreakMusic.Kind.Breach ? facilityCombat : facilityCritical;
 
     // Fades out whatever plays (safe to call every frame, and with no music made yet)
     public static void Stop()
@@ -143,6 +127,7 @@ public class MatchMusic : MonoBehaviour
 
     internal static AudioClip FacilityQuietClip => facilityQuiet;
     internal static AudioClip FacilityCombatClip => facilityCombat;
+    internal static AudioClip FacilityCriticalClip => facilityCritical;
 
     private static IEnumerator BuildTension()
     {
@@ -200,13 +185,14 @@ public class MatchMusic : MonoBehaviour
         AudioClip clip = wanted switch
         {
             Track.Range or Track.Menu or Track.Lobby => MenuAudio.MusicClip,
-            Track.Victory => victory,
-            Track.Tension or Track.FacilityCritical or Track.FacilityEvacuation => tension,
+            Track.Victory or Track.Highlight => victory,
+            Track.FacilityCritical => facilityCritical != null ? facilityCritical : tension,
+            Track.Tension or Track.FacilityEvacuation => tension,
             Track.FacilityQuiet => facilityQuiet,
             Track.FacilityCombat => facilityCombat,
             _ => null
         };
-        bool inMap = wanted == Track.Range || wanted == Track.Lobby || wanted == Track.Tension || (int)wanted >= (int)Track.FacilityQuiet;
+        bool inMap = wanted == Track.Range || wanted == Track.Lobby || wanted == Track.Tension || (wanted >= Track.FacilityQuiet && wanted <= Track.FacilityEvacuation);
         if (wanted == Track.None && playing != Track.None)
         {
             // Out to silence: the playing track becomes the one fading out
@@ -218,6 +204,13 @@ public class MatchMusic : MonoBehaviour
             currentFade = 0f;
             current.Stop();
             playing = Track.None;
+        }
+        else if (wanted != playing && clip != null && clip == current.clip && current.isPlaying)
+        {
+            // The same loop carries on (the Play of the Game into the winners' awards), only its level moves
+            if (!inMap) MenuAudio.EnsureListener(gameObject);
+            playing = wanted;
+            levelTarget = Level(wanted);
         }
         else if (wanted != playing && clip != null && (!inMap || !LoadingScreen.Visible))
         {
@@ -231,7 +224,7 @@ public class MatchMusic : MonoBehaviour
             previousLevel = currentLevel;
             // Measured (Tools/AudioLevels/music_levels.py): the menu and victory loops are equally loud at 1;
             // the lobby and range loop sit about 10.5 dB under that, the final stretch's loop about 8.5
-            currentLevel = wanted switch { Track.Range => 0.28f, Track.Lobby => 0.3f, Track.Tension => 0.65f, Track.FacilityQuiet => 0.18f, Track.FacilityCombat => 0.28f, Track.FacilityCritical => 0.38f, Track.FacilityEvacuation => 0.48f, _ => 1f };
+            currentLevel = levelTarget = Level(wanted);
             currentFade = 0f;
             current.volume = 0f;
             current.clip = clip;
@@ -240,6 +233,7 @@ public class MatchMusic : MonoBehaviour
         }
 
         float dt = Time.unscaledDeltaTime;
+        currentLevel = Mathf.MoveTowards(currentLevel, levelTarget, dt / Crossfade);
         currentFade = Mathf.MoveTowards(currentFade, playing == Track.None ? 0f : 1f, dt / (previous.isPlaying ? Crossfade : FadeIn));
         previousFade = Mathf.MoveTowards(previousFade, 0f, dt / Crossfade);
         if (previousFade <= 0f && previous.isPlaying) previous.Stop();
@@ -251,6 +245,12 @@ public class MatchMusic : MonoBehaviour
         current.volume = level * currentFade * currentLevel;
         previous.volume = level * previousFade * previousLevel;
     }
+
+    private static float Level(Track track) => track switch
+    {
+        Track.Range => 0.28f, Track.Lobby => 0.3f, Track.Tension => 0.65f, Track.Highlight => 0.45f, Track.FacilityQuiet => 0.26f,
+        Track.FacilityCombat => 0.42f, Track.FacilityCritical => 0.6f, Track.FacilityEvacuation => 0.48f, _ => 1f
+    };
 
     private void OnDestroy()
     {

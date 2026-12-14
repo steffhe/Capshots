@@ -221,6 +221,8 @@ public class BoundaryField : MonoBehaviour
     // cycles into the loop, so it repeats without a click.
     private static AudioClip MakeHumLoop()
     {
+        AudioClip replacement = ProceduralAssets.Audio("Force Field Hum");
+        if (replacement != null) return replacement;
         const int rate = 44100;
         const float length = 2f;
         int samples = Mathf.RoundToInt(length * rate);

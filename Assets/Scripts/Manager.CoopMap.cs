@@ -331,7 +331,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ReactorFault(byte terminal)
     {
-        GameSfx.Play2D(GameSfx.Alert, 0.6f);
+        GameSfx.Play2D(GameSfx.Alert, 0.045f);
         ShowMessage($"COOLANT FAILURE / RESTART TERMINAL {terminal}", PopupQueue.Kind.Urgent);
     }
 
@@ -630,7 +630,7 @@ public partial class Manager
         if (index >= coopInfectedSpawns.Count || index >= CoopRules.MaxBreachEntrances) return;
         var entry = coopInfectedSpawns[index];
         entranceFlashUntil[index] = Time.unscaledTime + BreachStageRules.WarningSeconds;
-        if (entry.point != null) GameSfx.PlayAt(GameSfx.Alert, entry.point.position, 0.22f, 18f);
+        if (entry.point != null) GameSfx.PlayAt(GameSfx.Alert, entry.point.position, 0.05f, 18f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
