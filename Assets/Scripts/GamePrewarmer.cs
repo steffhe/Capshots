@@ -386,16 +386,36 @@ public sealed class GamePrewarmer : MonoBehaviour
         }
     }
 
+    private static Manager mapOwner;
+    private static int mapGeneration;
+    internal static float PeakMapSliceMs { get; private set; }
+    internal static int LiveMapSlices { get; private set; }
+    internal static int MapWarmupBatches { get; private set; }
+
+    // Unity can abandon a coroutine during a scene unload. An old manager must never
+    // clear the next map's pending flag or leave adaptive rendering disabled in the menu.
+    internal static void CancelMapWarmup(Manager owner)
+    {
+        if (!ReferenceEquals(mapOwner, owner)) return;
+        mapGeneration++;
+        mapOwner = null;
+        MapWarmupPending = false;
+    }
+
     public static IEnumerator PrepareMapEffects(bool outbreak)
     {
         float started = Time.realtimeSinceStartup;
+        int generation = ++mapGeneration;
+        mapOwner = Manager.Instance;
+        MapWarmupSeconds = PeakMapSliceMs = 0f;
+        LiveMapSlices = MapWarmupBatches = 0;
         MapWarmupPending = true;
         MapWarmupSteps = 0;
         var work = PrepareMapEffectsCore(outbreak);
         int deferred = 0;
         try
         {
-            while (true)
+            while (generation == mapGeneration)
             {
                 // A late join must not block the host or delay player input. Defer low-priority
                 // allocations on slow live frames, but guarantee eventual progress.
@@ -403,7 +423,11 @@ public sealed class GamePrewarmer : MonoBehaviour
                     Time.unscaledDeltaTime > .025f && deferred++ < 3)
                 { yield return null; continue; }
                 deferred = 0;
-                if (!Advance(work)) break;
+                double before = Time.realtimeSinceStartupAsDouble;
+                bool more = Advance(work);
+                PeakMapSliceMs = Mathf.Max(PeakMapSliceMs, (float)((Time.realtimeSinceStartupAsDouble - before) * 1000d));
+                if (!more) break;
+                if (Manager.Instance != null && Manager.Instance.CountsForSummary) LiveMapSlices++;
                 MapWarmupSteps++;
                 yield return null;
             }
@@ -411,11 +435,15 @@ public sealed class GamePrewarmer : MonoBehaviour
         finally
         {
             (work as IDisposable)?.Dispose();
-            MapWarmupSeconds = Time.realtimeSinceStartup - started;
-            MapWarmupPending = false;
+            if (generation == mapGeneration)
+            {
+                mapOwner = null;
+                MapWarmupSeconds = Time.realtimeSinceStartup - started;
+                MapWarmupPending = false;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            Debug.Log($"Capshots map warmup: {MapWarmupSteps} steps / {MapWarmupSeconds:F2}s / {WarmupFailures} total skipped steps");
+                Debug.Log($"Capshots map warmup: {MapWarmupSteps} steps / {MapWarmupSeconds:F2}s / {WarmupFailures} total skipped steps");
 #endif
+            }
         }
     }
 
@@ -435,6 +463,10 @@ public sealed class GamePrewarmer : MonoBehaviour
         {
             while (queues.Count > 0)
             {
+                // Never advance one pool twice in a frame. During deployment share a
+                // soft 1 ms budget across up to three independent batches.
+                double sliceStart = Time.realtimeSinceStartupAsDouble;
+                int batches = 0;
                 for (int i = 0; i < queues.Count;)
                 {
                     if (!Advance(queues[i]))
@@ -443,9 +475,16 @@ public sealed class GamePrewarmer : MonoBehaviour
                         queues.RemoveAt(i);
                     }
                     else i++;
-                    // One allocation batch per frame, with spawn effects first.
-                    yield return null;
+                    MapWarmupBatches++;
+                    if (++batches >= 3 || Time.realtimeSinceStartupAsDouble - sliceStart >= .001 ||
+                        Time.unscaledDeltaTime > .025f || Manager.Instance == null || Manager.Instance.CountsForSummary)
+                    {
+                        yield return null;
+                        batches = 0;
+                        sliceStart = Time.realtimeSinceStartupAsDouble;
+                    }
                 }
+                if (batches > 0) yield return null;
             }
         }
         finally

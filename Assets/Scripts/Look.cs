@@ -113,11 +113,14 @@ public class Look : MonoBehaviour
     // Turns the view by this frame's mouse and stick movement and recoil, once per frame. Called from
     // Update and from InputCollector before it sends Yaw and Pitch, whichever runs first: Fusion may
     // gather a tick's input before this script's Update, and the shot would then use last frame's aim.
+    private double sampleStarted;
+
     public void SampleLook()
     {
         if (!initialized || owner == null || !owner.IsLocal || Pause.paused) return;
         if (sampledFrame == Time.frameCount) return;
         sampledFrame = Time.frameCount;
+        sampleStarted = FpsCounter.BenchmarkRunning ? Time.realtimeSinceStartupAsDouble : 0d;
 
         // Sensitivity is changed in the settings menu and saved in the profile
         xSensitivity = GameSettings.XSensitivity;
@@ -137,6 +140,7 @@ public class Look : MonoBehaviour
     {
         if (!initialized || owner == null || !owner.IsLocal) return;
         ApplyView();
+        if (sampleStarted > 0d && sampledFrame == Time.frameCount) FpsCounter.ViewApplied(sampleStarted);
     }
 
     #endregion
