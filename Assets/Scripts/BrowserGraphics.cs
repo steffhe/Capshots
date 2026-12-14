@@ -15,12 +15,16 @@ using UnityEngine.SceneManagement;
 // the user-selected scale is its ceiling, or a fixed value when adaptive resolution is disabled.
 // Menus and the HUD are drawn at full resolution either way. If a lower resolution doesn't help
 // (the processor is the limit, not the graphics), it goes back up and stops trying for a while.
+// Raising counts stable windows without resetting on GC or isolated-hitch windows (only slow
+// windows reset), and a raise that turns out too much is undone exactly, never overshot by a
+// bigger drop, so failed raise attempts cannot ratchet the scale downward.
 public class BrowserGraphics : MonoBehaviour
 {
     public const float MinScale = 0.6f;
     private const float Window = .75f;
     private const float DownStep = .10f, UpStep = .05f;
     private const int GoodWindowsToRaise = 16, ProbeWindows = 3;
+    private const float RaiseTrial = 8f;
 
     // The resolution the world is drawn at, as a share of the screen's
     public static float RenderScale { get; private set; } = 1f;
@@ -73,6 +77,7 @@ public class BrowserGraphics : MonoBehaviour
     // No lowering until then (the processor is the limit), or no raising until then (the
     // last raise was too much). Each wait doubles every time it's needed again, up to a few minutes.
     private float noDropUntil, noRaiseUntil, lastRaise = -100f;
+    private float scaleBeforeRaise;
     private float raiseWait = 10f;
     private float dropWait = 30f;
 
@@ -418,12 +423,18 @@ public class BrowserGraphics : MonoBehaviour
             goodWindows = 0;
             if (++slowWindows < 2) return;
             slowWindows = 0;
-            if (RenderScale <= MinScale + .001f || now < noDropUntil) return;
-            if (now - lastRaise < Window * 8f)
+            if (now - lastRaise < RaiseTrial && scaleBeforeRaise < RenderScale)
             {
+                // The last raise was too much: return to the scale that was stable, without probing.
+                SetScale(scaleBeforeRaise);
+                lastRaise = -100f;
                 noRaiseUntil = now + raiseWait;
                 raiseWait = Mathf.Min(raiseWait * 2f, 120f);
+                lowers++;
+                lastDecision = "raise undone (frames slowed)";
+                return;
             }
+            if (RenderScale <= MinScale + .001f || now < noDropUntil) return;
             scaleBeforeDrop = RenderScale;
             pressureBeforeDrop = pressure;
             probePressure = 0f;
@@ -442,11 +453,13 @@ public class BrowserGraphics : MonoBehaviour
             if (++goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
+            scaleBeforeRaise = RenderScale;
             SetScale(RenderScale + UpStep);
             raises++;
             lastDecision = "stable recovery";
         }
-        else goodWindows = slowWindows = 0;
+        // GC or isolated hitches: neither evidence for nor against headroom; keep the count.
+        else slowWindows = 0;
     }
 
     private void SetScale(float scale)
