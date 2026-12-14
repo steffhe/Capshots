@@ -17,6 +17,9 @@ public class Data : MonoBehaviour
 
     public static void SaveProfile(ProfileData profile)
     {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+        if (SessionProbe.Enabled) return;
+#endif
         string picks = ProfileMerge.Picks(profile);
         if (savedPicks != null && picks != savedPicks) profile.picksUtc = System.DateTime.UtcNow.Ticks;
         savedPicks = picks;
@@ -39,6 +42,9 @@ public class Data : MonoBehaviour
 
     public static ProfileData LoadProfile()
     {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+        if (SessionProbe.Enabled) return new ProfileData { username = SessionProbe.Name };
+#endif
         try
         {
 #if UNITY_WEBGL && !UNITY_EDITOR

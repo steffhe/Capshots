@@ -38,6 +38,9 @@ public partial class Manager
     {
         get
         {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+            if (SessionProbe.Enabled) return SessionProbe.Key;
+#endif
             int key = PlayerPrefs.GetInt(PlayerKeyPref, 0);
             if (key == 0)
             {
@@ -128,6 +131,9 @@ public partial class Manager
         stats.DamageDealt = old.DamageDealt; stats.ScrapSpent = old.ScrapSpent; stats.DoorScrap = old.DoorScrap;
         stats.AwardTelemetry = old.AwardTelemetry;
         if (IsTeamMode) stats.Team = old.Team;
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+        if (SessionProbe.Enabled && stats.Username.ToString() == "PROBE3") SessionProbe.RejoinRestored = true;
+#endif
         RPC_Rejoined(stats.Username.ToString());
     }
 

@@ -256,6 +256,9 @@ public partial class Launcher : MonoBehaviour
 
     private void Start()
     {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+        if (SessionProbe.Enabled) return;
+#endif
         if (LobbyRoom.IsScene || NetworkSession.ExpectsMenuParty(NetworkSession.Runner) || NetworkSession.IsPartyTransitionPending(NetworkSession.Runner)) return;
         StartUpdateCheck();
         if (fallbackPending)

@@ -1,0 +1,7 @@
+# Connected multiplayer regression run
+
+Run `python Tools/session_probe.py path/to/Capshots.exe` with a standalone Unity **Development Build** on a disposable desktop test account with graphics, network access and three available Photon connections. Use a test Photon app where available. This uses real unlisted rooms and deliberately kills only player processes it starts. Never point it at an installer or launcher. Test players use in-memory profiles and distinct rejoin keys. Normal graphics preferences and platform services can still use the desktop account.
+
+The full matrix deploys from the menu lobby on Test Site 07 in each mode. A third process joins during play, drops, and reconnects with its original player key. Both survivors must see a replacement runner, the selected mode, two distinct spawned players and exactly one server between them. Cap objective modes must initialize homes. The final one-minute Cap Grab case waits for normal results, returns to the lobby and deploys a second match. Use `--mode 6` for just Outbreak migration. The script exits nonzero on timeout, unexpected exit or assertion failure. Each run prints its temporary log directory. Keep logs private and delete them after diagnosis.
+
+This is an opt-in live network test. It does not measure lag compensation, prove every stat survives or drive a complete co-op run. Editor CI compiles the probe with activation disabled. Release and WebGL players exclude it. The host must restore the returning player from its departure record before migration.
