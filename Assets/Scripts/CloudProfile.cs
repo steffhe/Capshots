@@ -47,6 +47,9 @@ public class CloudProfile : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
     {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+        if (SessionProbe.Enabled) return;
+#endif
         if (instance != null) return;
         GameObject go = new GameObject("Cloud Profile");
         DontDestroyOnLoad(go);

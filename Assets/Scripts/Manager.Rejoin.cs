@@ -38,6 +38,9 @@ public partial class Manager
     {
         get
         {
+#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+            if (SessionProbe.Enabled) return SessionProbe.Key;
+#endif
             int key = PlayerPrefs.GetInt(PlayerKeyPref, 0);
             if (key == 0)
             {
