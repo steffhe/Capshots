@@ -10,8 +10,11 @@ using UnityEngine.Rendering.Universal;
 // predicted by the owner in FixedUpdateNetwork (Core/MovementRules). See docs/gameplay/player.md.
 public partial class Player
 {
-    // Only used in the single-player range. Keep the latch in rollback state.
-    [Networked] private NetworkBool RangeDashUsed { get; set; }
+    // Zero means recharged. Replicate the activation tick for rollback and rendered feedback.
+    [Networked] private int DashTick { get; set; }
+    internal int AirDashTick => Object != null && Object.IsValid ? DashTick : 0;
+    internal bool DashEnabled => manager != null && (!manager.InRange || manager.FreeRange)
+        && !manager.Deploying && !manager.Ending && !IsDowned && !IsDead;
 
     private void Move(PlayerInputData input, NetworkButtons pressed)
     {
@@ -31,7 +34,7 @@ public partial class Player
         if (isgrounded)
         {
             LastGroundedTick = tick;
-            if (RangeDashUsed) RangeDashUsed = false;
+            if (DashTick != 0) DashTick = 0;
         }
         // A jump pressed a moment before landing still happens (the buffer), and one pressed a moment
         // after running off an edge too (coyote time)
@@ -141,13 +144,15 @@ public partial class Player
                 float carry = Mathf.Max(wishSpeed, beforeThrust.magnitude - tuning.airDrag * dt);
                 horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, .45f);
 
-                // Reuse the crouch/slide edge after takeoff. No extra vertical impulse,
-                // stacking, or bypass of the controller's collision response.
-                if (slide && !isJumping && !isgrounded && !RangeDashUsed && push >= .35f &&
-                    manager != null && manager.InRange && manager.FreeRange && !IsBot)
+                // A shared Jump press belongs to takeoff, coyote time or a buffered
+                // landing first. Only consume its buffer if the dash actually happens.
+                if (pressed.IsSet(InputButton.AirDash) && !isJumping && !isgrounded &&
+                    DashTick == 0 && push >= .35f && !reviving && DashEnabled &&
+                    !(jumpWanted && LandingWithinBuffer(horizontal, velocity.y, dt)))
                 {
                     horizontal = wish * (speed * slideModifier * LegacyStep * gunMultiplier);
-                    RangeDashUsed = true;
+                    DashTick = tick;
+                    JumpPressTick = 0;
                 }
             }
         }
@@ -201,6 +206,26 @@ public partial class Player
 
         Velocity = velocity;
     }
+
+    // Only queried on a possible dash. Check the footprint and the projected landing
+    // point so a jump queued over a platform edge is not spent on a dash.
+    private bool LandingWithinBuffer(Vector2 horizontal, float vertical, float dt)
+    {
+        int ticks = SecondsToTicks(jumpBufferTime);
+        if (vertical > 0f || ticks <= 0) return false;
+        float time = ticks * dt;
+        float drop = -vertical * time - .5f * Physics.gravity.y * time * (time + dt);
+        float radius = controller.radius * .9f;
+        Vector3 center = transform.TransformPoint(controller.center);
+        Vector3 foot = center - Vector3.up * Mathf.Max(0f, controller.height * .5f - controller.radius);
+        float reach = drop + controller.radius - radius + controller.skinWidth + .15f;
+        if (SupportBelow(foot, radius, reach)) return true;
+        return SupportBelow(foot + new Vector3(horizontal.x, 0f, horizontal.y) * time, radius, reach);
+    }
+
+    private bool SupportBelow(Vector3 foot, float radius, float reach) =>
+        Physics.SphereCast(foot, radius, Vector3.down, out RaycastHit hit, reach, WorldMask, QueryTriggerInteraction.Ignore)
+            && IsWalkableSupport(hit.normal);
 
     private OutbreakLaunchPad FindLaunchPad()
     {

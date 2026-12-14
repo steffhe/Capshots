@@ -18,7 +18,7 @@ public static class GameInput
 
     public static InputActionMap Map { get; private set; }
 
-    public static InputAction Move, Look, LookStick, Fire, Aim, Jump, Sprint, Crouch, Slide, Reload, Grenade, Snatch;
+    public static InputAction Move, Look, LookStick, Fire, Aim, Jump, AirDash, Sprint, Crouch, Slide, Reload, Grenade, Snatch;
     public static InputAction Weapon1, Weapon2, Weapon3, Weapon4, WeaponNext, WeaponPrev, WeaponScroll;
     public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping, Emote;
 
@@ -59,6 +59,9 @@ public static class GameInput
         Fire = Button("Fire", "<Mouse>/leftButton", "<Gamepad>/rightTrigger");
         Aim = Button("Aim", "<Mouse>/rightButton", "<Gamepad>/leftTrigger");
         Jump = Button("Jump", "<Keyboard>/space", "<Gamepad>/buttonSouth");
+        AirDash = Button("AirDash", "<Keyboard>/space", "<Gamepad>/buttonSouth");
+        Jump.performed += DashPress;
+        AirDash.performed += DashPress;
         Sprint = Button("Sprint", "<Keyboard>/leftShift", "<Gamepad>/leftStickPress");
         Sprint.AddBinding("<Keyboard>/rightShift", groups: KeyboardMouseGroup);
         // Crouch also slides while sprinting (PlayerInputData). In a browser, Ctrl+W closes the tab and a
@@ -98,6 +101,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("GRENADE", Grenade));
         Rebindable.Add(new KeyValuePair<string, InputAction>("SNATCH / SHOVE", Snatch));
         Rebindable.Add(new KeyValuePair<string, InputAction>("JUMP", Jump));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("AIR DASH", AirDash));
         Rebindable.Add(new KeyValuePair<string, InputAction>("SPRINT", Sprint));
         Rebindable.Add(new KeyValuePair<string, InputAction>("CROUCH / SLIDE", Crouch));
         Rebindable.Add(new KeyValuePair<string, InputAction>("WEAPON 1", Weapon1));
@@ -142,6 +146,21 @@ public static class GameInput
     public static bool LookCaptured;
     public static Vector2 MouseLookValue => Blocked || LookCaptured ? Vector2.zero : Look.ReadValue<Vector2>() * MouseScale + TouchControls.LookDelta;
     public static Vector2 StickLookValue => Blocked || LookCaptured ? Vector2.zero : LookStick.ReadValue<Vector2>();
+
+    // Follow Jump independently on each device until that device gets a dash override.
+    // Inspect the control at press time so a quick tap released in the same frame still works.
+    private static int dashFrame = -1;
+
+    internal static bool DashFollowsJump(int index) =>
+        index >= 0 && AirDash.bindings[index].overridePath == null;
+
+    private static void DashPress(InputAction.CallbackContext context)
+    {
+        int index = context.control.device is Gamepad ? GamepadBindingIndex(AirDash) : KeyboardBindingIndex(AirDash);
+        if (context.action == (DashFollowsJump(index) ? Jump : AirDash)) dashFrame = Time.frameCount;
+    }
+
+    internal static bool AirDashPressed => !Blocked && (dashFrame == Time.frameCount || TouchControls.WasPressed(Jump));
 
     public static bool Held(InputAction action) => !Blocked && (action.IsPressed() || TouchControls.IsHeld(action));
     public static bool Pressed(InputAction action) => !Blocked && (action.WasPressedThisFrame() || TouchControls.WasPressed(action));
@@ -248,6 +267,8 @@ public static class GameInput
     public static string BindingText(InputAction action, int bindingIndex)
     {
         if (bindingIndex < 0) return "-";
+        if (action == AirDash && DashFollowsJump(bindingIndex))
+            return BindingText(Jump, bindingIndex == GamepadBindingIndex(AirDash) ? GamepadBindingIndex(Jump) : KeyboardBindingIndex(Jump));
         return action.GetBindingDisplayString(bindingIndex).ToUpper();
     }
 
