@@ -168,12 +168,12 @@ public partial class Manager
         Image codeChip = UITheme.NewImage("Code", lobbyPanel, UITheme.Backdrop, UITheme.ControlRadius);
         lobbyCodeChip = codeChip.rectTransform;
         LobbyPlace(lobbyCodeChip, 54f, 54f, LobbyPadding, LobbyPadding);
-        UITheme.TextBand(lobbyCodeChip, "Caption", "ROOM CODE", 13, UITheme.MutedText, 12f, 12f, 4f, 18f);
+        UITheme.TextBand(lobbyCodeChip, "Caption", "ROOM CODE", UITheme.MenuCaptionSize, UITheme.MutedText, 12f, 12f, 4f, 18f);
         lobbyCode = UITheme.TextBand(lobbyCodeChip, "Text", "", 24, UITheme.AccentText, 12f, 12f, 20f, 30f);
         UITheme.SetFont(lobbyCode, UITheme.FontRole.Data);
 
         // How many are ready, and a bar filling up as they do
-        lobbyCount = UITheme.NewText("Count", lobbyPanel, 15, UITheme.MutedText, TextAnchor.MiddleLeft);
+        lobbyCount = UITheme.NewText("Count", lobbyPanel, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         lobbyCount.supportRichText = true;
         Image track = UITheme.NewImage("Ready Bar", lobbyPanel, UITheme.Track, 2f);
         lobbyProgress = track.rectTransform;
@@ -182,25 +182,25 @@ public partial class Manager
         lobbyProgressFill.pivot = new Vector2(0f, 0.5f);
         lobbyProgressFill.offsetMin = lobbyProgressFill.offsetMax = Vector2.zero;
 
-        lobbyBots = UITheme.NewText("Bots", lobbyPanel, 16, UITheme.MutedText, TextAnchor.MiddleLeft);
+        lobbyBots = UITheme.NewText("Bots", lobbyPanel, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft);
 
         // The countdown, big, and the status line under it
         lobbyCountdown = UITheme.NewText("Countdown", lobbyPanel, 28, UITheme.AccentText, TextAnchor.MiddleLeft);
         UITheme.SetFont(lobbyCountdown, UITheme.FontRole.Data);
         UITheme.AddShadow(lobbyCountdown);
-        lobbyStatus = UITheme.NewText("Status", lobbyPanel, 17, UITheme.TextColor, TextAnchor.MiddleLeft);
+        lobbyStatus = UITheme.NewText("Status", lobbyPanel, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
         lobbyStatus.supportRichText = true;
 
         // How to ready up: the key on a keycap, then what it does
         Image keyChip = UITheme.NewImage("Key", lobbyPanel, UITheme.Track, 6f);
         lobbyKeyChip = keyChip.rectTransform;
-        lobbyKey = UITheme.NewText("Text", lobbyKeyChip, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
-        lobbyHint = UITheme.NewText("Hint", lobbyPanel, 16, UITheme.TextColor, TextAnchor.MiddleLeft);
-        lobbyHostHint = UITheme.NewText("Host Hint", lobbyPanel, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
+        lobbyKey = UITheme.NewText("Text", lobbyKeyChip, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter);
+        lobbyHint = UITheme.NewText("Hint", lobbyPanel, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        lobbyHostHint = UITheme.NewText("Host Hint", lobbyPanel, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         UITheme.SetFont(lobbyHint, UITheme.FontRole.Body);
         UITheme.SetFont(lobbyHostHint, UITheme.FontRole.Body);
 
-        lobbyInviteHint = UITheme.NewText("Invite Hint", lobbyPanel, 14, UITheme.AccentText, TextAnchor.MiddleLeft);
+        lobbyInviteHint = UITheme.NewText("Invite Hint", lobbyPanel, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         RefreshLobbyPanel();
     }
 
@@ -362,7 +362,7 @@ public partial class Manager
         stripe.offsetMin = new Vector2(0f, 6f);
         stripe.offsetMax = new Vector2(3f, -6f);
 
-        row.name = UITheme.NewText("Name", row.root, 19, UITheme.TextColor, TextAnchor.MiddleLeft);
+        row.name = UITheme.NewText("Name", row.root, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
         // Long names are cut short rather than running into the pill
         row.name.horizontalOverflow = HorizontalWrapMode.Wrap;
         row.name.verticalOverflow = VerticalWrapMode.Truncate;
@@ -370,7 +370,7 @@ public partial class Manager
         UITheme.AddShadow(row.name, 0.5f);
 
         // The host's tag in reward gold, with the star
-        row.host = UITheme.NewText("Host", row.root, 13, UITheme.Reward, TextAnchor.MiddleRight);
+        row.host = UITheme.NewText("Host", row.root, UITheme.MenuCaptionSize, UITheme.Reward, TextAnchor.MiddleRight);
         row.host.text = "HOST";
         UITheme.SetFont(row.host, UITheme.FontRole.Data);
         RectTransform host = row.host.rectTransform;
@@ -392,7 +392,7 @@ public partial class Manager
 
         row.pill = UITheme.NewImage("Pill", row.root, UITheme.Field, 12f);
         UITheme.Place(row.pill.rectTransform, new Vector2(1f, 0.5f), new Vector2(-5f, 0f), new Vector2(LobbyPillWidth, 24f));
-        row.state = UITheme.NewText("Text", row.pill.rectTransform, 14, UITheme.MutedText, TextAnchor.MiddleCenter);
+        row.state = UITheme.NewText("Text", row.pill.rectTransform, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleCenter);
         return row;
     }
 

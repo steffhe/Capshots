@@ -276,7 +276,7 @@ public partial class Launcher
             UITheme.Size(panel, 360f);
             UITheme.Stack(panel.gameObject, UITheme.Space2, new RectOffset(14, 14, 12, 12));
             pages.Add(panel.rectTransform);
-            buttons.Add(UITheme.NewButton(tabs, title, UITheme.ButtonStyle.Secondary, () => Select(index), 16, 46f));
+            buttons.Add(UITheme.NewButton(tabs, title, UITheme.ButtonStyle.Secondary, () => Select(index), UITheme.MenuLabelSize, 46f));
             return panel.rectTransform;
         }
 
@@ -284,24 +284,24 @@ public partial class Launcher
         if (inRun)
         {
             JournalLabel(overview, "OPERATION: PATIENT ZERO", 22, UITheme.AccentText, 30f);
-            JournalLabel(overview, operation ?? "AWAITING FACILITY DATA", 19, UITheme.TextColor, 250f, TextAnchor.UpperLeft);
-            JournalLabel(overview, "CURRENT RUN ONLY  /  REOPEN FOR UPDATED PROGRESS", 14, UITheme.MutedText, 25f);
+            JournalLabel(overview, operation ?? "AWAITING FACILITY DATA", UITheme.MenuBodySize, UITheme.TextColor, 250f, TextAnchor.UpperLeft);
+            JournalLabel(overview, "CURRENT RUN ONLY  /  REOPEN FOR UPDATED PROGRESS", UITheme.MenuCaptionSize, UITheme.MutedText, 25f);
         }
         else
         {
-            JournalLabel(overview, $"OPERATIONS {records.patientZeroOperations}   ·   EXTRACTIONS {records.containmentExtractions}   ·   CONTRACTS {records.containmentContracts}", 19, UITheme.AccentText, 40f);
-            JournalLabel(overview, "DIFFICULTY                 BEST WAVE       EXTRACTED       FASTEST", 15, UITheme.MutedText, 24f);
+            JournalLabel(overview, $"OPERATIONS {records.patientZeroOperations}   ·   EXTRACTIONS {records.containmentExtractions}   ·   CONTRACTS {records.containmentContracts}", UITheme.MenuBodySize, UITheme.AccentText, 40f);
+            JournalLabel(overview, "DIFFICULTY                 BEST WAVE       EXTRACTED       FASTEST", UITheme.MenuLabelSize, UITheme.MutedText, 24f);
             JournalRecord(overview, "CASUAL", records.containmentBestCasual, records.extractionCasual, records.fastestExtractionCasual);
             JournalRecord(overview, "NORMAL", records.containmentBestNormal, records.extractionNormal, records.fastestExtractionNormal);
             JournalRecord(overview, "HARD", records.containmentBestHard, records.extractionHard, records.fastestExtractionHard);
             JournalRecord(overview, "NIGHTMARE", records.containmentBestNightmare, records.extractionNightmare, records.fastestExtractionNightmare);
             JournalRecord(overview, "ENDLESS", records.containmentBestEndless, -1, 0);
-            JournalLabel(overview, "Extraction times include preparation and combat, excluding migration pauses.", 14, UITheme.MutedText, 28f);
+            JournalLabel(overview, "Extraction times include preparation and combat, excluding migration pauses.", UITheme.MenuCaptionSize, UITheme.MutedText, 28f);
         }
 
         RectTransform archive = Page("ARCHIVE");
         int found = SecretRules.Count(mask);
-        JournalLabel(archive, $"{found}/{SecretRules.ArchiveCount} FILES DECLASSIFIED", 20, UITheme.AccentText, 28f);
+        JournalLabel(archive, $"{found}/{SecretRules.ArchiveCount} FILES DECLASSIFIED", UITheme.MenuHeadingSize, UITheme.AccentText, 28f);
         var entries = new Button[SecretRules.ArchiveCount];
         Text fileTitle = null, fileBody = null, clue = null;
         void Read(int file)
@@ -329,8 +329,8 @@ public partial class Launcher
             }
         }
         fileTitle = JournalLabel(archive, "", 22, UITheme.AccentText, 32f, TextAnchor.MiddleLeft);
-        fileBody = JournalLabel(archive, "", 18, UITheme.TextColor, 96f, TextAnchor.UpperLeft);
-        clue = JournalLabel(archive, "", 17, UITheme.Warning, 40f, TextAnchor.MiddleLeft);
+        fileBody = JournalLabel(archive, "", UITheme.MenuBodySize, UITheme.TextColor, 96f, TextAnchor.UpperLeft);
+        clue = JournalLabel(archive, "", UITheme.MenuBodySize, UITheme.Warning, 40f, TextAnchor.MiddleLeft);
         int first = 0;
         while (first + 1 < entries.Length && (mask & (1 << first)) == 0) first++;
         Read(mask == 0 ? 0 : first);
@@ -338,14 +338,14 @@ public partial class Launcher
         if (!inRun)
         {
             RectTransform unlocks = Page("REWARDS");
-            JournalLabel(unlocks, "EXCLUSIVE OUTBREAK COSMETICS", 20, UITheme.AccentText, 34f);
+            JournalLabel(unlocks, "EXCLUSIVE OUTBREAK COSMETICS", UITheme.MenuHeadingSize, UITheme.AccentText, 34f);
             JournalUnlock(unlocks, Hats.Name(Hats.PatientZeroCrown), records.PatientZeroCrownEarned, "Complete Operation: Patient Zero.");
             JournalUnlock(unlocks, Hats.Name(Hats.ArchiveCap), records.ArchiveCapEarned, "Recover all archive files and complete the classified cache.");
             JournalUnlock(unlocks, Hats.Name(Hats.EvacuationCap), records.EvacuationCapEarned, "Extract on Hard or Nightmare.");
             JournalUnlock(unlocks, Hats.Name(Hats.NightmareCap), records.NightmareCapEarned, "Extract on Nightmare.");
             JournalUnlock(unlocks, Faces.Name(Faces.Infected) + " FACE", records.InfectedFaceEarned, "Win an Outbreak run.");
             RectTransform history = Page("HISTORY");
-            JournalLabel(history, "RECENT CONTAINMENT RUNS / SAVED LOCALLY", 19, UITheme.AccentText, 30f);
+            JournalLabel(history, "RECENT CONTAINMENT RUNS / SAVED LOCALLY", UITheme.MenuBodySize, UITheme.AccentText, 30f);
             int shown = 0;
             var receipts = records.containmentReceipts;
             if (receipts != null)
@@ -365,7 +365,7 @@ public partial class Launcher
                         receipt.extraction ? UITheme.AccentText : UITheme.TextColor, 52f, TextAnchor.MiddleLeft);
                     shown++;
                 }
-            if (shown == 0) JournalLabel(history, "NO SAVED RUNS YET. Play Containment 09 to establish your dossier.", 18, UITheme.MutedText, 90f);
+            if (shown == 0) JournalLabel(history, "NO SAVED RUNS YET. Play Containment 09 to establish your dossier.", UITheme.MenuBodySize, UITheme.MutedText, 90f);
         }
         Select(0);
         return dialog;
@@ -390,10 +390,10 @@ public partial class Launcher
         var row = UITheme.NewRect(name, parent);
         UITheme.Columns(row.gameObject, UITheme.Space2);
         UITheme.Size(row, 34f);
-        JournalLabel(row, name, 17, UITheme.TextColor, 34f);
-        JournalLabel(row, wave.ToString(), 19, UITheme.AccentText, 34f);
-        JournalLabel(row, extractions < 0 ? "—" : extractions.ToString(), 17, UITheme.TextColor, 34f);
-        JournalLabel(row, JournalTime(seconds), 17, UITheme.TextColor, 34f);
+        JournalLabel(row, name, UITheme.MenuBodySize, UITheme.TextColor, 34f);
+        JournalLabel(row, wave.ToString(), UITheme.MenuBodySize, UITheme.AccentText, 34f);
+        JournalLabel(row, extractions < 0 ? "—" : extractions.ToString(), UITheme.MenuBodySize, UITheme.TextColor, 34f);
+        JournalLabel(row, JournalTime(seconds), UITheme.MenuBodySize, UITheme.TextColor, 34f);
     }
 
     private static void JournalUnlock(Transform parent, string title, bool unlocked, string requirement)

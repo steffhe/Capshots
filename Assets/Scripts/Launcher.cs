@@ -67,7 +67,7 @@ public partial class Launcher : MonoBehaviour
             band.rectTransform.pivot = new Vector2(.5f,0);
             band.rectTransform.sizeDelta = new Vector2(0,68);
             band.rectTransform.anchoredPosition = Vector2.zero;
-            partyConnectionStatus = UITheme.NewText("Network status", band.transform, 20, UITheme.AccentText, TextAnchor.MiddleCenter);
+            partyConnectionStatus = UITheme.NewText("Network status", band.transform, UITheme.MenuHeadingSize, UITheme.AccentText, TextAnchor.MiddleCenter);
             UITheme.Stretch(partyConnectionStatus.rectTransform);
             partyConnectionStatus.raycastTarget = false;
             partyConnectionStatus.rectTransform.offsetMin = new Vector2(12, 0);
@@ -75,7 +75,7 @@ public partial class Launcher : MonoBehaviour
             partyConnectionStatus.resizeTextForBestFit = true;
             partyConnectionStatus.resizeTextMinSize = 14;
             partyConnectionStatus.resizeTextMaxSize = 20;
-            cancelPartyConnection = UITheme.NewButton(band.transform, "CANCEL", UITheme.ButtonStyle.Secondary, () => CancelConnection("CANCELLING CONNECTION"), 20, 50);
+            cancelPartyConnection = UITheme.NewButton(band.transform, "CANCEL", UITheme.ButtonStyle.Secondary, () => CancelConnection("CANCELLING CONNECTION"), UITheme.MenuHeadingSize, 50);
             RectTransform cancelRect = (RectTransform)cancelPartyConnection.transform;
             cancelRect.anchorMin = cancelRect.anchorMax = new Vector2(1, .5f);
             cancelRect.pivot = new Vector2(1, .5f);

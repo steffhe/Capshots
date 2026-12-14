@@ -25,8 +25,8 @@ public sealed partial class LobbyShowcase
             bool bot = LobbyRoom.IsBot(member);
             // Player card: face and cap pictures with their names, then small MUTE / REMOVE actions.
             // A fill bot's card has its looks only: it joins when the match starts.
-            string state = (bot ? "FILL BOT  /  " : member.host ? "HOST  /  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
-                           (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
+            string state = (bot ? "FILL BOT  ·  " : member.host ? "HOST  ·  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  ·  READY" : "  ·  WAITING") +
+                           (member.team >= 0 && member.team <= 1 ? "  ·  " + Manager.TeamNames[member.team] : "");
             var modal = MenuDialog.Open(TextRules.Escape(member.name), state, "CLOSE", UITheme.ButtonStyle.Secondary, null, null, null, 560f);
             var looks = UITheme.NewRect("Cosmetics", modal.Content);
             UITheme.Columns(looks.gameObject, UITheme.Space3);
@@ -44,7 +44,7 @@ public sealed partial class LobbyShowcase
                     modal.Close();
                 }, 17, 44f);
                 if (room.CanManage)
-                    UITheme.NewButton(actions, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), 17, 44f);
+                    UITheme.NewButton(actions, "REMOVE PLAYER", UITheme.ButtonStyle.Danger, () => LobbySocialDialog.ConfirmRemoveMember(room, member, modal), UITheme.MenuBodySize, 44f);
             }
             break;
         }
@@ -986,7 +986,7 @@ public sealed partial class LobbyShowcase
         picture.rectTransform.anchorMax = Vector2.one;
         picture.rectTransform.offsetMin = new Vector2(10f, 0f);
         picture.rectTransform.offsetMax = new Vector2(-10f, -8f);
-        Text label = UITheme.NewText("Name", tile.transform, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
+        Text label = UITheme.NewText("Name", tile.transform, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter);
         label.supportRichText = false;
         label.text = kind + "  /  " + name;
         label.rectTransform.anchorMax = new Vector2(1f, .34f);

@@ -26,6 +26,7 @@ using UnityEngine.UI;
 public class SettingsMenu : MenuPanel
 {
     private Transform anchor;
+    private MenuInputHints pauseHints;
     private GameObject mainButtons;
     private GameObject sensitivity;
     private GameObject panel;
@@ -314,6 +315,7 @@ public class SettingsMenu : MenuPanel
         background.color = opaque;
         // Fades in each time it opens
         UITheme.Reveal(panel);
+        if (!inMainMenu) pauseHints = MenuInputHints.AddPausePanel(anchor);
 
         Text title = UITheme.TextBand(panelRect, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space5, 24f, 48f);
         UITheme.SetFont(title, UITheme.FontRole.Display);
@@ -785,8 +787,8 @@ public class SettingsMenu : MenuPanel
         UITheme.Size(field, 52f);
         InputField input = field.gameObject.AddComponent<InputField>();
         input.targetGraphic = field;
-        input.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-        input.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+        input.textComponent = UITheme.NewText("Text", field.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        input.placeholder = UITheme.NewText("Placeholder", field.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         input.lineType = InputField.LineType.SingleLine;
         if (password)
         {
@@ -1259,6 +1261,7 @@ public class SettingsMenu : MenuPanel
         returnTo = MenuNavigation.Current;
         mainButtons.SetActive(false);
         panel.SetActive(true);
+        if (pauseHints != null) pauseHints.gameObject.SetActive(true);
         FitToScreen();
         Resync();
         RefreshBindings();
@@ -1280,6 +1283,7 @@ public class SettingsMenu : MenuPanel
             resetDialog = null;
         }
         panel.SetActive(false);
+        if (pauseHints != null) pauseHints.gameObject.SetActive(false);
         mainButtons.SetActive(true);
         MenuNavigation.Focus(returnTo);
     }

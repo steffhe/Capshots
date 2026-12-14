@@ -63,10 +63,10 @@ public sealed class LobbyMatchSetup
 
     public string WinRule => timed ? limit + " MIN" : mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :
         "TARGET " + (FixedTarget > 0 ? FixedTarget : limit);
-    public string Summary => LoadingScreen.ModeName(mode) + " / " + Rules;
+    public string Summary => LoadingScreen.ModeName(mode) + " · " + Rules;
     // The rules line without the mode: the lobby shows the mode on its own, larger.
-    public string Rules => (coop ? ((CoopDifficulty)difficulty).ToString().ToUpperInvariant() + " / " + (endless ? "ENDLESS" : WaveRules.FinalWaveFor(MapName) + " WAVES") : WinRule) +
-        " / " + (bots == 0 ? "NO BOTS" : "UP TO " + bots + " BOTS");
+    public string Rules => (coop ? ((CoopDifficulty)difficulty).ToString().ToUpperInvariant() + " · " + (endless ? "ENDLESS" : WaveRules.FinalWaveFor(MapName) + " WAVES") : WinRule) +
+        " · " + (bots == 0 ? "NO BOTS" : "UP TO " + bots + " BOTS");
 
     public bool Validate(int capacity)
     {

@@ -430,8 +430,8 @@ public partial class Launcher
             UITheme.Size(field, 52f);
             nameInput = field.gameObject.AddComponent<InputField>();
             nameInput.targetGraphic = field;
-            nameInput.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-            nameInput.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+            nameInput.textComponent = UITheme.NewText("Text", field.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+            nameInput.placeholder = UITheme.NewText("Placeholder", field.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
             nameInput.characterLimit = TextRules.MaxNameLength;
             nameInput.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
             UITheme.StyleInput(nameInput, "YOUR USERNAME");

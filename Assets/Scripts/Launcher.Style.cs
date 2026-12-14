@@ -144,7 +144,7 @@ public partial class Launcher
     {
         Text label = text != null ? text.GetComponent<Text>() : null;
         if (label == null) return null;
-        UITheme.StyleText(label, 14, UITheme.MutedText, TextAnchor.MiddleLeft);
+        UITheme.StyleText(label, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         label.text = caption;
         return label;
     }
@@ -277,7 +277,7 @@ public partial class Launcher
         scroll.content.anchoredPosition = Vector2.zero;
         scroll.content.sizeDelta = new Vector2(0f, scroll.content.sizeDelta.y);
 
-        roomsEmptyText = UITheme.NewText("Empty", view, 16, UITheme.TextColor, TextAnchor.MiddleCenter);
+        roomsEmptyText = UITheme.NewText("Empty", view, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter);
         UITheme.Inset(roomsEmptyText.rectTransform, 14f, 14f);
         roomsEmptyText.lineSpacing = 1.3f;
         ShowRoomsEmptyState(true, "LOOKING FOR MATCHES...");
@@ -329,8 +329,8 @@ public partial class Launcher
         fieldObject.transform.SetParent(block, false);
         UITheme.Row((RectTransform)fieldObject.transform, 24f, 46f, 0f, 0.7f);
         ((RectTransform)fieldObject.transform).offsetMax = new Vector2(-6f, ((RectTransform)fieldObject.transform).offsetMax.y);
-        Text text = UITheme.NewText("Text", fieldObject.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-        Text hint = UITheme.NewText("Placeholder", fieldObject.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+        Text text = UITheme.NewText("Text", fieldObject.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        Text hint = UITheme.NewText("Placeholder", fieldObject.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         hint.text = "KXQT";
         joinCodeField = fieldObject.GetComponent<InputField>();
         joinCodeField.targetGraphic = fieldObject.GetComponent<Image>();
@@ -478,7 +478,7 @@ public partial class Launcher
         Text name = row.transform.Find("Name")?.GetComponent<Text>();
         if (name != null)
         {
-            UITheme.StyleText(name, 17, UITheme.TextColor, TextAnchor.LowerLeft);
+            UITheme.StyleText(name, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.LowerLeft);
             name.horizontalOverflow = HorizontalWrapMode.Wrap;
             name.verticalOverflow = VerticalWrapMode.Truncate;
             // Rich text on: the room code after the title is greyed with a colour tag
@@ -503,7 +503,7 @@ public partial class Launcher
             Text mapName = map.Find("Name")?.GetComponent<Text>();
             if (mapName != null)
             {
-                UITheme.StyleText(mapName, 13, UITheme.MutedText, TextAnchor.UpperLeft);
+                UITheme.StyleText(mapName, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.UpperLeft);
                 UITheme.SetFont(mapName, UITheme.FontRole.Body);
                 mapName.horizontalOverflow = HorizontalWrapMode.Wrap;
                 mapName.verticalOverflow = VerticalWrapMode.Truncate;
@@ -517,7 +517,7 @@ public partial class Launcher
         Text players = row.transform.Find("Players")?.GetComponent<Text>();
         if (players != null)
         {
-            UITheme.StyleText(players, 18, UITheme.AccentText, TextAnchor.MiddleRight);
+            UITheme.StyleText(players, UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleRight);
             UITheme.SetFont(players, UITheme.FontRole.Data);
             players.horizontalOverflow = HorizontalWrapMode.Overflow;
             UITheme.Stretch(players.rectTransform);
@@ -733,8 +733,8 @@ public partial class Launcher
         Text visibilityHeading = UITheme.NewText("Visibility heading", visibility, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
         UITheme.SectionHeader(visibilityHeading, "LOBBY VISIBILITY");
         UITheme.Row(visibilityHeading.rectTransform, 0f, 22f, 0f, .31f);
-        privateLobbyButton = UITheme.NewButton(visibility, "PRIVATE", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(true), 20, 42);
-        publicLobbyButton = UITheme.NewButton(visibility, "PUBLIC", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(false), 20, 42);
+        privateLobbyButton = UITheme.NewButton(visibility, "PRIVATE", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(true), UITheme.MenuHeadingSize, 42);
+        publicLobbyButton = UITheme.NewButton(visibility, "PUBLIC", UITheme.ButtonStyle.Secondary, () => SetCreateVisibility(false), UITheme.MenuHeadingSize, 42);
         UITheme.Row((RectTransform)privateLobbyButton.transform, 24f, 38f, 0f, .20f);
         UITheme.Row((RectTransform)publicLobbyButton.transform, 24f, 38f, .21f, .41f);
         visibilityHint = UITheme.NewText("Visibility explanation", visibility, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft);
@@ -952,7 +952,7 @@ public partial class Launcher
         Text name = row.Find("Text")?.GetComponent<Text>();
         if (name != null)
         {
-            UITheme.StyleText(name, 15, UITheme.MutedText, TextAnchor.MiddleLeft);
+            UITheme.StyleText(name, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft);
             name.text = name.text.Trim();
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
             UITheme.Row(name.rectTransform, 4f, 22f, 0f, 0.7f);
@@ -972,7 +972,7 @@ public partial class Launcher
         Text value = row.Find("Value")?.GetComponent<Text>();
         if (value != null)
         {
-            UITheme.StyleText(value, 18, UITheme.TextColor, TextAnchor.MiddleRight);
+            UITheme.StyleText(value, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleRight);
             UITheme.SetFont(value, UITheme.FontRole.Data);
             UITheme.Row(value.rectTransform, 4f, 22f, 0.7f, 1f);
             value.rectTransform.offsetMax = new Vector2(-16f, value.rectTransform.offsetMax.y);

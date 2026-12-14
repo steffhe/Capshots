@@ -47,10 +47,10 @@ public class RoomInviteDialog : MonoBehaviour
         RectTransform side = UITheme.NewRect("Share", top);
         UITheme.Stack(side.gameObject, UITheme.Space2);
         UITheme.Size(side, qrSize).flexibleWidth = 1;
-        UITheme.SetFont(UITheme.NewLabel(side, "ROOM CODE", 16, UITheme.MutedText, TextAnchor.MiddleLeft, 24f), UITheme.FontRole.Body);
+        UITheme.SetFont(UITheme.NewLabel(side, "ROOM CODE", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 24f), UITheme.FontRole.Body);
         UITheme.SetFont(UITheme.NewLabel(side, code, 44, UITheme.AccentText, TextAnchor.MiddleLeft, 54f), UITheme.FontRole.Data);
         if (owner.texture == null)
-            UITheme.NewLabel(side, "QR UNAVAILABLE FOR THIS URL", 15, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
+            UITheme.NewLabel(side, "QR UNAVAILABLE FOR THIS URL", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
         Button share = UITheme.NewButton(side, Browser.IsBrowser || Application.platform == RuntimePlatform.Android ? "SHARE INVITE / COPY LINK" : "SHARE LINK (COPY)",
             UITheme.ButtonStyle.Primary, () => Browser.ShareInvite(url), 21, 56f);
         UITheme.AddCardIcon(share, "share", UITheme.AccentInk, true);
@@ -89,7 +89,7 @@ public class RoomInviteDialog : MonoBehaviour
             var line = UITheme.Columns(privacy.gameObject, UITheme.Space2);
             line.childForceExpandWidth = false;
             UITheme.Size(privacy, 40f);
-            Text policy = UITheme.NewLabel(privacy, PolicyText(unlisted), 15, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+            Text policy = UITheme.NewLabel(privacy, PolicyText(unlisted), UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
             UITheme.Size(policy, 40f).flexibleWidth = 1;
             Button toggle = null;
             toggle = UITheme.NewButton(privacy, unlisted ? "MAKE PUBLIC" : "MAKE PRIVATE", UITheme.ButtonStyle.Ghost, () =>

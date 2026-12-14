@@ -80,8 +80,8 @@ public class FriendsMenu : MonoBehaviour
         Flexible(field);
         addField = field.gameObject.AddComponent<InputField>();
         addField.targetGraphic = field;
-        addField.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-        addField.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+        addField.textComponent = UITheme.NewText("Text", field.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        addField.placeholder = UITheme.NewText("Placeholder", field.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         addField.lineType = InputField.LineType.SingleLine;
         addField.characterLimit = 40;
         addField.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
