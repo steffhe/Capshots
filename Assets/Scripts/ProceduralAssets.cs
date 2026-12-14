@@ -3,10 +3,14 @@ using UnityEngine;
 
 // Stable resource keys for build-generated deterministic meshes and audio. Missing assets are
 // intentional in source checkouts; every consumer retains its original procedural fallback.
+// A sound file placed in Assets/Resources/Audio/ under a clip's name (e.g. "Sniper Shot 0.wav")
+// replaces that synthesized clip at runtime; the generated folder is rebuilt on every build.
 public static class ProceduralAssets
 {
     public const string Root = "GeneratedProcedural/v1/";
-    public static string AudioKey(string name) => Root + "Audio/" + name.Replace('/', '_').Replace('\\', '_');
+    public const string AudioOverrideRoot = "Audio/";
+    public static string AudioKey(string name) => Root + "Audio/" + SafeName(name);
+    private static string SafeName(string name) => name.Replace('/', '_').Replace('\\', '_');
     public static string MeshKey(string name) => Root + "Meshes/" + name;
 
     public static AudioClip Audio(string name)
@@ -14,7 +18,8 @@ public static class ProceduralAssets
 #if UNITY_EDITOR
         if (!Application.isPlaying) return null;
 #endif
-        return Resources.Load<AudioClip>(AudioKey(name));
+        AudioClip replacement = Resources.Load<AudioClip>(AudioOverrideRoot + SafeName(name));
+        return replacement != null ? replacement : Resources.Load<AudioClip>(AudioKey(name));
     }
 
     [Serializable]

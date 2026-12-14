@@ -1573,6 +1573,8 @@ public class FeedbackUI : MonoBehaviour
     // Short synthesized sounds, so no audio files need to be imported
     private static AudioClip MakeClip(string name, float length, System.Func<float, float> wave)
     {
+        AudioClip replacement = ProceduralAssets.Audio(name);
+        if (replacement != null) return replacement;
         const int rate = 44100;
         int samples = Mathf.CeilToInt(length * rate);
         float[] data = new float[samples];
