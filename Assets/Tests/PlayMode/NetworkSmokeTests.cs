@@ -151,6 +151,107 @@ public class NetworkSmokeTests
         yield return Wait(() => InfectedCount() > 0, 20f, "infected restored");
     }
 
+    // Accelerate combat boundaries on the offline host. Real map markers, director, migration
+    // carry, hold failure, and bot targets are exercised.
+    [UnityTest]
+    public IEnumerator Containment_RecoveryAndMigration()
+    {
+        const string map = "Containment 09";
+        var options = Outbreak();
+        options["mapname"] = map;
+        options["bots"] = 1;
+        yield return StartPractice(options, map);
+        yield return WaitForPlaying();
+        yield return Wait(() => (bool)Get(Manager, "IsOperation") && AllPlayers().Count >= 2, 30f, "operation and squad");
+        Assert.AreEqual("Preparing", Get(Manager, "OutbreakPhase").ToString());
+        CallDirector("StartOperationEncounter");
+        Assert.AreEqual(OperationEncounter.Touchdown, Get(Manager, "ActiveEncounter"));
+        CallDirector("FinishOperationEncounter", true);
+        SetDirector("CoolingTerminalsActivated", (byte)3);
+        Assert.IsTrue((bool)CallDirector("RequestOperationEncounter", OperationEncounter.CoolantRun));
+        CallDirector("StartOperationEncounter");
+        object[] target = { Vector3.zero, 0f };
+        Assert.IsTrue((bool)CallDirector("TryOperationBotObjective", target));
+        Assert.AreEqual(((IList)Field(Manager, "coopCoolingTerminals"))[2], target[0]);
+        CallDirector("TickCoolantRun");
+        SetDirector("HoldStallTicks", 100000);
+        CallDirector("TickCoolantRun");
+        Assert.IsTrue((bool)Get(Manager, "OperationHoldFailed"));
+        Assert.IsFalse((bool)Get(Manager, "CoolantRunOpen"));
+        Assert.IsFalse((bool)CallDirector("TryOperationBotObjective", target));
+        CallDirector("TickOperationWave");
+        Assert.AreEqual(1, Get(Manager, "OutbreakWave"));
+        Assert.IsTrue((bool)CallDirector("RequestOperationEncounter", OperationEncounter.CoolantRun));
+        CallDirector("StartOperationEncounter");
+        Assert.IsTrue((bool)Get(Manager, "CoolantRunOpen"));
+        SetDirector("CoolingTerminalsActivated", (byte)7);
+        CallDirector("TickOperationWave");
+        Assert.AreEqual(2, Get(Manager, "OutbreakWave"));
+
+        Assert.IsTrue((bool)CallDirector("RequestOperationEncounter", OperationEncounter.CrewLog));
+        CallDirector("StartOperationEncounter");
+        SetDirector("HoldTicks", 120);
+        yield return MigrateAndResume(options, map);
+        Assert.AreEqual(OperationEncounter.CrewLog, Get(Manager, "ActiveEncounter"));
+        Assert.AreEqual(2, Get(Manager, "OutbreakWave"));
+        Assert.GreaterOrEqual((int)Get(Manager, "HoldTicks"), 120);
+        Assert.AreEqual(7, (byte)Get(Manager, "CoolingTerminalsActivated"));
+    }
+
+    [UnityTest]
+    public IEnumerator Containment_AllDirectorTransitionsRequireBossAndShuttle()
+    {
+        const string map = "Containment 09";
+        var options = Outbreak();
+        options["mapname"] = map;
+        yield return StartPractice(options, map);
+        yield return WaitForPlaying();
+        yield return Wait(() => (bool)Get(Manager, "IsOperation") && FindPlayer(Runner.LocalPlayer) != null,
+            30f, "Containment objectives and survivor");
+        for (int i = 1; i <= 13; i++)
+        {
+            var encounter = (OperationEncounter)i;
+            if (OperationRules.NextAuto((int)Get(Manager, "OperationProgress")) == OperationEncounter.None)
+                Assert.IsTrue((bool)CallDirector("RequestOperationEncounter", encounter), encounter.ToString());
+            CallDirector("StartOperationEncounter");
+            Assert.AreEqual(encounter, Get(Manager, "ActiveEncounter"));
+            if (encounter != OperationEncounter.Touchdown && encounter != OperationEncounter.Warden && encounter != OperationEncounter.Overseer)
+            {
+                object[] location = { encounter, Vector3.zero };
+                Assert.IsTrue((bool)CallDirector("OperationObjective", location), encounter.ToString());
+                if (encounter == OperationEncounter.Extraction)
+                {
+                    SetDirector("ExtractionStarted", (NetworkBool)true);
+                    ((Component)FindPlayer(Runner.LocalPlayer)).transform.position = (Vector3)location[1];
+                    SetDirector("ExtractionTicks", Mathf.CeilToInt(QuestRules.ExtractionSeconds / Runner.DeltaTime) - 1);
+                    CallDirector("TickCoopQuest");
+                    Assert.AreEqual("Victory", Get(Manager, "OutbreakPhase").ToString());
+                    Assert.AreEqual(13, Get(Manager, "OutbreakWave"));
+                    yield break;
+                }
+            }
+            if (encounter == OperationEncounter.PatientZero)
+            {
+                SetDirector("InfectedToSpawn", 0);
+                CallDirector("TickOperationWave");
+                Assert.AreEqual(11, Get(Manager, "OutbreakWave"), "empty wave without boss defeat");
+                Assert.IsTrue((bool)CallDirector("RequestOperationEncounter", encounter));
+                CallDirector("StartOperationEncounter");
+                CallDirector("QuestBossDefeated");
+                CallDirector("TickOperationWave");
+            }
+            else CallDirector("FinishOperationEncounter", true);
+            Assert.AreEqual(i, Get(Manager, "OutbreakWave"), encounter.ToString());
+        }
+        Assert.Fail("Extraction was never reached");
+    }
+
+    private static object CallDirector(string name, params object[] args) =>
+        ManagerType.GetMethod(name, Any).Invoke(Manager, args);
+
+    private static void SetDirector(string name, object value) =>
+        ManagerType.GetProperty(name, Any).SetValue(Manager, value);
+
     #region Sessions
 
     private static Dictionary<string, object> FreeForAll(int bots) => new Dictionary<string, object>

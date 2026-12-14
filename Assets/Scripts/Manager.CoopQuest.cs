@@ -608,6 +608,7 @@ public partial class Manager
     private string OperationStatus(OperationEncounter encounter)
     {
         if (OutbreakPhase == CoopPhase.Preparing) return "Starting.";
+        if (OperationHoldFailed) return "Clear remaining infected, then retry during preparation.";
         if (OperationHoldDone) return "Done. Clear the remaining infected.";
         switch (encounter)
         {

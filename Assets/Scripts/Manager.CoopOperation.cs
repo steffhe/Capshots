@@ -48,6 +48,10 @@ public partial class Manager
         ? OutbreakPhase == CoopPhase.WaveActive && (OperationRules.IsBoss(ActiveEncounter) || (ActiveEncounter == OperationEncounter.Decode && (HoldFlags & HoldSurgeFlag) != 0))
         : InfectedRules.IsBossWave(OutbreakWave);
     public bool OperationHoldDone => (HoldFlags & HoldDoneFlag) != 0;
+    private bool OperationHoldFailed => (HoldFlags & HoldFailedFlag) != 0;
+    // A late interaction during cleanup must leave a terminal available to restart a failed run.
+    private bool CoolantRunOpen => ActiveEncounter == OperationEncounter.CoolantRun && CoopCombatActive
+        && !OperationHoldFailed && !OperationHoldDone;
     private int HoldTicksRequired => Mathf.CeilToInt(OperationRules.HoldSeconds(ActiveEncounter) / Runner.DeltaTime);
     public float HoldFraction => HoldTicksRequired > 0 ? Mathf.Clamp01((float)HoldTicks / HoldTicksRequired) : 0f;
     public int HoldSecondsLeft => Mathf.CeilToInt(Mathf.Max(0, HoldTicksRequired - HoldTicks) * Runner.DeltaTime);
@@ -378,10 +382,24 @@ public partial class Manager
     private bool TryOperationBotObjective(out Vector3 position, out float radius)
     {
         radius = 4f;
-        if (OperationRules.IsDeviceStage(ActiveEncounter) && TryTrippedConduit(out position)) { radius = 1.5f; return true; }
-        if (ActiveEncounter == OperationEncounter.CoolantRun || OperationRules.IsHold(ActiveEncounter))
+        if (OperationHoldFailed || OperationHoldDone) { position = default; return false; }
+        if (ActiveEncounter == OperationEncounter.CoolantRun)
         {
-            if (!OperationHoldDone && OperationObjective(ActiveEncounter, out position)) { radius = OperationRules.IsDeviceStage(ActiveEncounter) ? 5f : 3f; return true; }
+            for (int i = 0; i < coopCoolingTerminals.Count; i++)
+            {
+                if ((CoolingTerminalsActivated & (1 << i)) != 0) continue;
+                position = coopCoolingTerminals[i];
+                radius = 3f;
+                return true;
+            }
+            position = default;
+            return false;
+        }
+        if (OperationRules.IsDeviceStage(ActiveEncounter) && TryTrippedConduit(out position)) { radius = 1.5f; return true; }
+        if (OperationRules.IsHold(ActiveEncounter) && OperationObjective(ActiveEncounter, out position))
+        {
+            radius = OperationRules.IsDeviceStage(ActiveEncounter) ? 5f : 3f;
+            return true;
         }
         position = default;
         return false;
