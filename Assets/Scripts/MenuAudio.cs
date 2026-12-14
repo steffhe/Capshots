@@ -13,7 +13,7 @@ public class MenuAudio : MonoBehaviour
     private const float ScanInterval = 0.3f;
 
     private static MenuAudio instance;
-    private static AudioClip music, hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost;
+    private static AudioClip music, hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost, dialogOpen, dialogClose;
 
     private AudioSource musicSource, uiSource, outbreakAmbience;
     private float outbreakBlend;
@@ -158,6 +158,18 @@ public class MenuAudio : MonoBehaviour
         instance.uiSource.PlayOneShot(click, UiLevel * 0.55f);
     }
 
+    // A dialog sliding up, and away again (not right after a press, which is already heard)
+    internal static void DialogOpened()
+    {
+        if (instance != null) instance.uiSource.PlayOneShot(dialogOpen, UiLevel * 0.45f);
+    }
+
+    internal static void DialogClosed()
+    {
+        if (instance == null || Time.unscaledTime - instance.lastClickAt < 0.15f) return;
+        instance.uiSource.PlayOneShot(dialogClose, UiLevel * 0.4f);
+    }
+
     // A range drill step done: a short rising pair, quieter than the completion chime
     internal static void DrillStep()
     {
@@ -194,7 +206,7 @@ public class MenuAudio : MonoBehaviour
     internal static System.Collections.Generic.IEnumerable<AudioClip> UiClips()
     {
         BuildUiClips();
-        foreach (AudioClip clip in new[] { hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost }) yield return clip;
+        foreach (AudioClip clip in new[] { hover, click, drillStep, drillComplete, matchFinish, matchWon, matchLost, dialogOpen, dialogClose }) yield return clip;
     }
 
     private static void BuildUiClips()
@@ -207,6 +219,9 @@ public class MenuAudio : MonoBehaviour
             return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * 110f) * Mathf.Clamp01(t * 2000f);
         });
         click = Make("Menu Press", rate, 0.045f, t => Tap(t, 1150f, 1450f, 0.045f, 0.004f, 95f));
+        // A dialog: a soft airy rise as it opens, the same falling as it closes
+        dialogOpen = Make("Dialog Open", rate, 0.16f, t => Tap(t, 520f, 980f, 0.16f, 0.02f, 22f) * 0.8f);
+        dialogClose = Make("Dialog Close", rate, 0.14f, t => Tap(t, 900f, 480f, 0.14f, 0.006f, 28f) * 0.7f);
         drillStep = Make("Range Drill Step", rate, 0.3f, t => Chime(t, 659.25f) + Chime(t - 0.07f, 987.77f));
         drillComplete = Make("Range Drill Complete", rate, 0.42f, t =>
             Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));

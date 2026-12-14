@@ -78,6 +78,7 @@ public class MenuDialog : MonoBehaviour
         scaler.matchWidthOrHeight = 1f;
 
         MenuDialog dialog = root.AddComponent<MenuDialog>();
+        MenuAudio.DialogOpened();
         dialog.below = top;
         top = dialog;
         dialog.returnTo = MenuNavigation.Current;
@@ -200,6 +201,7 @@ public class MenuDialog : MonoBehaviour
     {
         if (closed) return;
         closed = true;
+        MenuAudio.DialogClosed();
         RunCloseCleanup();
         closedFrame = Time.frameCount;
         if (top == this) top = below;

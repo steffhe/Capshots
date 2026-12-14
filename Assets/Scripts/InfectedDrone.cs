@@ -125,6 +125,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // Everyone: the move and telegraph last shown, for their one-off effects and sounds
     private InfectedMove shownMove;
     private bool heardTelegraph;
+    // A Regenerating elite's health as last drawn, and when its healing was last heard
+    private int heardHealth = -1;
+    private float heardRegenerateAt = -10f;
     private Vector3 lastPosition;
     private float verticalSpeed;
     private int CurrentWave => Manager.Instance != null ? Mathf.Max(1, Manager.Instance.OutbreakWave) : 1;
@@ -189,6 +192,16 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // Shielded by a Corruptor: tinted towards its green
         if (Shielded) accent = Color.Lerp(accent, AccentColor(InfectedKind.Corruptor), 0.45f);
         drone.SetHealth((float)Health / Mathf.Max(1, CombatMaxHealth));
+        if (Elite == EliteAffix.Regenerating)
+        {
+            // Heard while it heals, at most every 2.5 s, not on every point
+            if (heardHealth >= 0 && Health > heardHealth && Time.time - heardRegenerateAt > 2.5f)
+            {
+                heardRegenerateAt = Time.time;
+                GameSfx.PlayAt(GameSfx.EliteRegenerate, transform.position + Vector3.up, 0.3f, 30f);
+            }
+            heardHealth = Health;
+        }
         Color paint = Telegraphing ? Color.Lerp(accent, Color.white, 0.65f) : accent;
         if (!painted || paint != paintedColor)
         {

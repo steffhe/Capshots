@@ -500,6 +500,8 @@ public partial class Manager
                 if (action == TakenObjective) GameSfx.Play2D(GameSfx.CapLost, 0.058f);
                 else if (action == ReturnedObjective && actor >= 0) GameSfx.Play2D(GameSfx.CapSaved, 0.038f);
             }
+            // Golden Cap: someone else has it now
+            else if (IsGoldenCap && action == TakenObjective && actor >= 0) GameSfx.Play2D(GameSfx.CapLost, 0.045f);
             return;
         }
         if (action == TakenObjective)
