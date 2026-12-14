@@ -8,7 +8,8 @@ using UnityEngine;
 //  - Epic cards: a bright mote each, orbiting the head. The rings and motes go out while downed.
 //  - Gun: the held form's own damage card adds gold collars floating ahead of the muzzle, one per
 //    level, and the Overcharger cyan coils past them, one per tier. (Tracers already lean towards
-//    the Overcharger's colour: Weapon.ShotColor.)
+//    the Overcharger's colour: Weapon.ShotColor.) They're left off during spawn protection, which
+//    draws the rest see-through, and off your own gun while you aim down the sights.
 // Added by Player in Outbreak, on every machine and for bots too. Worked out from PlayerStats'
 // Upgrades and Mods, which Fusion already syncs to everyone (Manager.Stats), so it sends nothing and
 // follows rejoining and host migration. Cheap: a few small parts built once, one shared material per
@@ -17,7 +18,8 @@ public class UpgradeLook : MonoBehaviour
 {
     private static readonly Color CardGold = new Color(1f, 0.78f, 0.32f);
     private static readonly Color EpicLight = new Color(1f, 0.93f, 0.7f);
-    private const int MaxTier = 3, MaxMotes = 6, ModCount = 7, MaxCollars = 2;
+    private const int MaxTier = 3, MaxMotes = 6, MaxCollars = 2;
+    private static int ModCount => StationRules.ModCount;
     private static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
 
     private sealed class DroneLook
@@ -42,7 +44,7 @@ public class UpgradeLook : MonoBehaviour
     private readonly Dictionary<GameObject, GunLook> guns = new Dictionary<GameObject, GunLook>();
     private long shownUpgrades = -1;
     private int shownMods = -1;
-    private bool shownDowned;
+    private bool shownDowned, shownGunHidden;
     private GameObject shownGun;
     private float phase;
 
@@ -70,9 +72,8 @@ public class UpgradeLook : MonoBehaviour
         // Mod bars round the back half of the belt (the chest light is at the front, +z)
         for (int i = 0; i < ModCount; i++)
         {
-            float angle = 180f + (i - (ModCount - 1) * 0.5f) * 22f;
             Renderer bar = DroneBody.Part(root, "Mod Bar", PrimitiveType.Cube, Glow(Manager.StationColor((CoopMod)i), 3f),
-                Vector3.zero, Vector3.one, false, new Vector3(0f, angle, 0f));
+                Vector3.zero, Vector3.one, false, new Vector3(0f, BarAngle(i), 0f));
             bar.enabled = false;
             look.bars[i] = bar;
         }
@@ -188,14 +189,23 @@ public class UpgradeLook : MonoBehaviour
         int mods = player.Mods;
         bool downed = player.IsDowned;
         GameObject gun = weapon != null ? weapon.GunModel : null;
+        bool gunHidden = player.IsProtected || (player.IsLocal && weapon != null && weapon.isAiming);
 
         if (upgrades != shownUpgrades || mods != shownMods || downed != shownDowned)
         {
             shownUpgrades = upgrades;
             shownMods = mods;
             shownDowned = downed;
-            foreach (DroneLook look in drones) ApplyDrone(look, upgrades, mods, downed);
+            foreach (DroneLook look in drones)
+            {
+                if (look.drone != null && look.drone.AnchorRoot != null) ApplyDrone(look, upgrades, mods, downed);
+            }
             shownGun = null; // the gun's rings too
+        }
+        if (gunHidden != shownGunHidden)
+        {
+            shownGunHidden = gunHidden;
+            shownGun = null;
         }
         if (gun != shownGun)
         {
@@ -207,7 +217,7 @@ public class UpgradeLook : MonoBehaviour
                     look = Build(gun);
                     guns[gun] = look;
                 }
-                if (look != null) ApplyGun(look, upgrades, mods);
+                if (look != null) ApplyGun(look, gunHidden ? 0 : upgrades, gunHidden ? 0 : mods);
             }
         }
 
@@ -231,7 +241,7 @@ public class UpgradeLook : MonoBehaviour
             Renderer bar = look.bars[i];
             bar.enabled = level > 0;
             if (level <= 0) continue;
-            float angle = 180f + (i - (ModCount - 1) * 0.5f) * 22f;
+            float angle = BarAngle(i);
             float height = 0.035f * level;
             float outward = look.drone.ShellRadius + 0.004f;
             float rad = angle * Mathf.Deg2Rad;
@@ -243,12 +253,13 @@ public class UpgradeLook : MonoBehaviour
         for (int i = 0; i < MaxTier; i++) look.rings[i].enabled = i < tier;
         look.halo.gameObject.SetActive(!downed);
 
-        int epics = 0;
+        int epics = 0; // more than MaxMotes would leave a gap in the orbit
         for (int i = 0; i < CoopRules.UpgradeCount; i++)
         {
             CoopUpgrade upgrade = (CoopUpgrade)i;
             if (CoopRules.Definition(upgrade).Rarity == UpgradeRarity.Epic && CoopRules.Level(upgrades, upgrade) > 0) epics++;
         }
+        epics = Mathf.Min(epics, MaxMotes);
         // Spread round the head whatever the count
         float orbitRadius = look.drone.HeadRadius + 0.1f;
         for (int i = 0; i < MaxMotes; i++)
@@ -279,6 +290,8 @@ public class UpgradeLook : MonoBehaviour
         ring.transform.localPosition = new Vector3(0f, 0f, z);
         z += 0.045f;
     }
+
+    private static float BarAngle(int mod) => 180f + (mod - (ModCount - 1) * 0.5f) * 22f;
 
     private static CoopUpgrade FormUpgrade(GunSatelliteLayout.Form form)
     {
