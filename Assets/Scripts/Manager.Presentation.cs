@@ -98,8 +98,10 @@ public partial class Manager
             if (facility)
             {
                 heading = "OPERATION: PATIENT ZERO  /  " + OutbreakDifficulty.ToString().ToUpperInvariant() + (OutbreakEndless ? "  /  ENDLESS" : "");
-                goal = PowerRestored ? "REGROUP WITH THE SQUAD" : "LANDING BAY  /  RESTORE FACILITY POWER";
-                rules = "SECURE ROUTES  ·  UPGRADE YOUR DRONE  ·  SURVIVE TOGETHER";
+                goal = IsOperation ? $"{OperationRules.ObjectiveCount} OBJECTIVES  /  {OperationRules.NextStep(OperationProgress)}"
+                    : PowerRestored ? "REGROUP WITH THE SQUAD" : "LANDING BAY  /  RESTORE FACILITY POWER";
+                rules = IsOperation ? "NO WAVES  ·  START OBJECTIVES DURING PREPARATION  ·  IDLE TOO LONG AND THE ALARM SOUNDS"
+                    : "SECURE ROUTES  ·  UPGRADE YOUR DRONE  ·  SURVIVE TOGETHER";
             }
         }
         RectTransform root = BuildMapIntro(heading, CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);

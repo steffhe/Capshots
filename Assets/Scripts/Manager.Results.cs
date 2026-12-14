@@ -171,7 +171,7 @@ public partial class Manager
         {
             kills += member.kills; revives += member.revives; scrap += member.scrapEarned;
         }
-        AddResultMetric(performance, 0, "WAVES CLEARED", DebriefClearedWaves.ToString(), UITheme.AccentText);
+        AddResultMetric(performance, 0, IsOperation ? "OBJECTIVES" : "WAVES CLEARED", IsOperation ? $"{DebriefClearedWaves}/{OperationRules.ObjectiveCount}" : DebriefClearedWaves.ToString(), UITheme.AccentText);
         AddResultMetric(performance, 1, "SQUAD ELIMINATIONS", kills.ToString());
         AddResultMetric(performance, 2, "SQUAD REVIVES", revives.ToString());
         AddResultMetric(performance, 3, "SCRAP EARNED", scrap.ToString(), UITheme.Capshot);

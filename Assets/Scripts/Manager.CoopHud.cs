@@ -1446,7 +1446,7 @@ public partial class Manager
         }
         else if (initial && !paused && phase == CoopPhase.Preparing && wave == 0 && !extraction)
             ShowEncounterIntro("OUTBREAK / DEPLOYMENT", "PREPARE YOUR DRONES",
-                "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
+                IsOperation ? "REARM  /  EXPLORE  /  THE SHUTTLE TOUCHES DOWN WHEN PREPARATION ENDS" : "REARM  /  EXPLORE  /  READY UP", UITheme.HudAccent, 3f, 1);
 
         encounterPresentationSeen = true;
         presentedPhase = phase; presentedWave = wave;
