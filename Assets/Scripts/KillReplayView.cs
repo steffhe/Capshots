@@ -1053,6 +1053,10 @@ internal sealed class KillReplayView : MonoBehaviour
         return new HeldGun { Mount = mount, Layer = layer, Color = color };
     }
 
+    private readonly List<Transform> modelTransforms = new List<Transform>();
+    private readonly List<Collider> modelColliders = new List<Collider>();
+    private readonly List<Sway> modelSways = new List<Sway>();
+
     private void Equip(HeldGun held, int index, float morph = -1f)
     {
         Gun form = Form(index);
@@ -1073,9 +1077,15 @@ internal sealed class KillReplayView : MonoBehaviour
         GameObject model = Instantiate(form.prefab, held.Mount, false);
         model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         GunModel.Build(model, form);
-        foreach (Transform part in model.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = held.Layer;
-        foreach (Collider collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-        foreach (Sway sway in model.GetComponentsInChildren<Sway>(true)) sway.enabled = false;
+        model.GetComponentsInChildren(true, modelTransforms);
+        foreach (Transform part in modelTransforms) part.gameObject.layer = held.Layer;
+        modelTransforms.Clear();
+        model.GetComponentsInChildren(true, modelColliders);
+        foreach (Collider collider in modelColliders) collider.enabled = false;
+        modelColliders.Clear();
+        model.GetComponentsInChildren(true, modelSways);
+        foreach (Sway sway in modelSways) sway.enabled = false;
+        modelSways.Clear();
         LineRenderer line = model.GetComponentInChildren<LineRenderer>(true);
         if (line != null) line.enabled = false;
         Sway swaySettings = model.GetComponent<Sway>();
@@ -1099,7 +1109,9 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             // (DroneHands hides the model every frame, sparing the hands, which are inside it)
             held.Hands.ReplayUnarmed = true;
-            foreach (Renderer r in parts.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+            parts.GetComponentsInChildren(true, rendererBuffer);
+            foreach (Renderer r in rendererBuffer) r.forceRenderingOff = true;
+            rendererBuffer.Clear();
         }
     }
 
@@ -1525,7 +1537,14 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 if (!knownSources.Add(source)) continue;
                 if (returnFire != null && source.transform == returnFire.transform) continue;
-                if (extras.Exists(e => e.Sounds != null && source.transform == e.Sounds.transform)) continue;
+                bool extraAudio = false;
+                foreach (var extra in extras)
+                {
+                    if (extra.Sounds == null || extra.Sounds.transform != source.transform) continue;
+                    extraAudio = true;
+                    break;
+                }
+                if (extraAudio) continue;
                 if (source.transform.IsChildOf(transform) || replayPhysicsScenes.Contains(source.gameObject.scene))
                     continue;
 
@@ -1546,7 +1565,7 @@ internal sealed class KillReplayView : MonoBehaviour
             // Hover loops and music fades can update their own levels while the clip is playing.
             if (!Mathf.Approximately(volume, entry.AppliedVolume)) entry.BaseVolume = volume;
             entry.AppliedVolume = entry.BaseVolume * LiveVolumeScale;
-            entry.Source.volume = entry.AppliedVolume;
+            if (volume != entry.AppliedVolume) entry.Source.volume = entry.AppliedVolume;
             duckedSources[i] = entry;
         }
     }
