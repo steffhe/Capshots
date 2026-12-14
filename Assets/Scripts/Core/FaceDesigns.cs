@@ -7,6 +7,13 @@ using UnityEngine;
 // dropped cap. Only a look, never saved or sent; new moods go at the end all the same.
 public enum FaceMood { Normal, Hurt, Happy, Tired, Surprised, Win, CapLost, Focused }
 
+// How a face shape moves on its own, all the time, whatever the drone is doing (see IdleMotion):
+// Spin turns it round its pivot, Sweep slides it to and fro across the screen, Bounce jumps it up
+// and down like an audio meter, Pulse twinkles it (swelling, flashing and turning a little), Beat
+// thumps it like a heartbeat, Jitter knocks it sideways in short glitchy bursts, Flicker hides it
+// for a moment now and then. Only a look; DroneBody plays it.
+public enum FaceIdle { None, Spin, Sweep, Bounce, Pulse, Beat, Jitter, Flicker }
+
 // What a face shape is drawn in: the eyes' glow, the face screen's own dark (to cut into a glowing
 // shape), or the pink of a blush
 public enum FaceInk { Glow, Dark, Blush }
@@ -28,6 +35,11 @@ public struct FaceShape
     // How far it moves when the eyes look round, of the full look (inner parts of an eye move more
     // than its rim, so it looks round inside it; brows and mouths move less, cheeks not at all)
     public float look;
+    // Its idle motion, how strong (or for Spin, turns a second, the sign the way round) and where
+    // in it this shape is, and the point it turns and scales round, in head radii from its anchor
+    public FaceIdle idle;
+    public float idleAmount, idlePhase;
+    public Vector2 pivot;
 }
 
 // The drone faces (see Faces) as flat shapes on the face screen, for each mood. Each face keeps
@@ -76,7 +88,23 @@ public static class FaceDesigns
                 ink = ink,
                 blinks = blinks,
                 look = look >= 0f ? look : this.look,
+                pivot = new Vector2(x, y) * featureScale,
             });
+        }
+
+        // Gives the shapes added since start an idle motion; aroundAnchor turns and scales them
+        // round their group's middle rather than each round its own
+        public void Animate(int start, FaceIdle idle, float amount = 1f, float phase = 0f, bool aroundAnchor = false)
+        {
+            for (int i = start; i < shapes.Count; i++)
+            {
+                FaceShape shape = shapes[i];
+                shape.idle = idle;
+                shape.idleAmount = amount;
+                shape.idlePhase = phase;
+                if (aroundAnchor) shape.pivot = Vector2.zero;
+                shapes[i] = shape;
+            }
         }
 
         public void Oval(float x, float y, float w, float h, int layer = 0, float roll = 0f, float look = -1f) => Add(SurfacePrint.Ellipse(w, h), x, y, FaceInk.Glow, layer, roll, look);
@@ -281,6 +309,7 @@ public static class FaceDesigns
                 foreach (Vector2 point in shape.outline)
                     outline.Add(new Vector2(point.x, shape.anchor.y + (point.y - shape.anchor.y) * 0.68f));
                 shape.outline = outline;
+                shape.pivot.y *= 0.68f;
                 b.shapes[i] = shape;
             }
             // Small speed chevrons at the visor corners; distinct even on non-blinking cosmetics.
@@ -303,6 +332,86 @@ public static class FaceDesigns
         return b.shapes;
     }
 
+    // Where an idle motion has a shape at a time (seconds): slid by offset (head radii across the
+    // screen), turned by roll degrees and scaled across and up by scale, round its pivot. Cheap and
+    // stateless, so every drone can play it every frame; the random ones are hashed from the time.
+    public static void IdleMotion(FaceIdle idle, float amount, float phase, float time, out Vector2 offset, out float roll, out Vector2 scale)
+    {
+        offset = Vector2.zero;
+        roll = 0f;
+        scale = Vector2.one;
+        switch (idle)
+        {
+            case FaceIdle.Spin:
+                roll = Mathf.Repeat(time * amount + phase, 1f) * 360f;
+                break;
+            case FaceIdle.Sweep:
+                offset.x = Mathf.Sin(time * 2.4f + phase) * amount;
+                break;
+            case FaceIdle.Bounce:
+            {
+                // Each bar eases between random levels several times a second, and they all jump
+                // together on a steady beat
+                float step = time * 9f + phase * 3.7f;
+                int k = Mathf.FloorToInt(step);
+                float f = step - k;
+                f = f * f * (3f - 2f * f);
+                float level = Mathf.Lerp(Hash(k, phase), Hash(k + 1, phase), f);
+                float beat = 1f - Mathf.Repeat(time * 2.2f, 1f);
+                scale.y = Mathf.Lerp(1f, 0.35f + 0.6f * level + 0.45f * beat * beat, amount);
+                break;
+            }
+            case FaceIdle.Pulse:
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(time * 3.1f + phase);
+                float flash = wave * wave * wave * wave * wave * wave;
+                float s = 1f + amount * (0.6f * flash - 0.25f * (1f - wave));
+                scale = new Vector2(s, s);
+                roll = amount * 30f * flash;
+                break;
+            }
+            case FaceIdle.Beat:
+            {
+                // A double thump about once a second
+                float t = Mathf.Repeat(time * 0.9f + phase, 1f);
+                float a = (t - 0.05f) / 0.06f, c = (t - 0.25f) / 0.06f;
+                float thump = Mathf.Exp(-a * a) + 0.7f * Mathf.Exp(-c * c);
+                float s = 1f + amount * 0.16f * thump;
+                scale = new Vector2(s, s);
+                break;
+            }
+            case FaceIdle.Jitter:
+            case FaceIdle.Flicker:
+            {
+                // Short bursts, shared by the whole face, a second or two apart; in one the shape
+                // jumps about (or blinks out) many times a second
+                float window = time * 1.3f;
+                int burst = Mathf.FloorToInt(window);
+                if (Hash(burst, 0.5f) > 0.45f || window - burst > 0.25f) break;
+                int k = Mathf.FloorToInt(time * 24f);
+                if (idle == FaceIdle.Flicker)
+                {
+                    if (Hash(k, phase) < 0.5f) scale = Vector2.zero;
+                }
+                else offset.x = (Hash(k, phase) * 2f - 1f) * amount;
+                break;
+            }
+        }
+    }
+
+    // A number from 0 to 1 that looks random, the same every time for the same step and seed
+    private static float Hash(int step, float seed)
+    {
+        unchecked
+        {
+            uint h = (uint)step * 0x9E3779B1u ^ (uint)Mathf.RoundToInt(seed * 1000f) * 0x85EBCA6Bu;
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            return (h & 0xFFFFFF) / 16777216f;
+        }
+    }
+
     // The bars share their centre line and move as one instrument across the screen.
     private static void Equalizer(Builder b, FaceMood mood)
     {
@@ -317,10 +426,16 @@ public static class FaceDesigns
             FaceMood.Focused => new[] { .14f, .18f, .19f, .17f, .15f, .17f, .19f, .18f, .14f },
             _ => new[] { .1f, .18f, .26f, .2f, .12f, .17f, .24f, .16f, .1f },
         };
+        // The bars bounce like a live meter, calmer when tired or hurt
+        float bounce = mood == FaceMood.Tired || mood == FaceMood.Hurt ? 0.4f : mood == FaceMood.Focused ? 0.6f : 1f;
         b.Group(0f, -0.12f, false, 0.45f);
         b.Bar(0f, 0f, 0.025f, 0.82f, 90f);
         for (int i = 0; i < heights.Length; i++)
+        {
+            int start = b.shapes.Count;
             b.Bar((i - 4) * 0.1f, 0f, 0.062f, heights[i], layer: 1);
+            b.Animate(start, FaceIdle.Bounce, bounce, i);
+        }
     }
 
     private static void IllustratedFace(Builder b, int face, FaceMood mood)
@@ -435,6 +550,7 @@ public static class FaceDesigns
                         offset.y * height + lift + side * offset.x * slope);
                 }
                 shape.anchor.y += lift;
+                shape.pivot = new Vector2(shape.pivot.x * width, shape.pivot.y * height + side * shape.pivot.x * slope);
                 b.shapes[i] = shape;
             }
             if (mood == FaceMood.Win && face != Faces.Sparkle)
@@ -656,13 +772,23 @@ public static class FaceDesigns
                 Brow(b, side, 0.085f);
                 break;
             case Faces.Hearts:
+            {
+                // Beating, the two hearts in step
                 b.Group(x, -0.04f, true);
+                int start = b.shapes.Count;
                 b.Heart();
+                b.Animate(start, FaceIdle.Beat, aroundAnchor: true);
                 break;
+            }
             case Faces.Stars:
+            {
+                // Twinkling, the two stars out of step
                 b.Group(x, -0.05f, true);
+                int start = b.shapes.Count;
                 b.StarEye();
+                b.Animate(start, FaceIdle.Pulse, 0.35f, side * 1.6f, true);
                 break;
+            }
             case Faces.Dots:
                 b.Group(x, -0.02f, true);
                 b.Oval(0f, 0f, 0.12f, 0.13f);
@@ -671,13 +797,18 @@ public static class FaceDesigns
                 // Big glossy eyes: a glowing rim round a large dark iris with a four-pointed twinkle
                 // high up and a small glint low down, and a little twinkle floating off each eye's
                 // outer top corner. The iris and its glints move more than the rim as it looks round.
+                // The twinkles sparkle, each on its own beat.
                 b.Group(x, -0.07f, true, 0.8f);
                 b.Oval(0f, 0f, 0.27f, 0.36f);
                 b.DarkOval(0f, -0.01f, 0.2f, 0.29f, 1, 1f);
+                int glint = b.shapes.Count;
                 b.Twinkle(side * 0.025f, 0.05f, 0.14f, 2, 1.1f);
+                b.Animate(glint, FaceIdle.Pulse, 0.5f, side * 2.3f);
                 b.Oval(inner * 0.04f, -0.08f, 0.04f, 0.04f, 2, 0f, 1.1f);
                 b.Group(side * 0.44f, 0.12f, false, 0.2f);
+                int floating = b.shapes.Count;
                 b.Twinkle(0f, 0f, 0.12f, 0);
+                b.Animate(floating, FaceIdle.Pulse, 1f, side * 1.2f + 1f);
                 break;
             default:
                 // Classic and Blushing: the two big ovals
@@ -916,36 +1047,45 @@ public static class FaceDesigns
             b.Bar(0f, 0f, 0.045f, 0.34f, 90f);
             b.Oval(side * 0.17f, 0f, 0.06f, 0.11f);
         }
+        // The light sweeps to and fro along the track all the time (less when tired or beaming)
         b.Group(0f, y, true, 2.2f);
+        int light = b.shapes.Count;
         switch (mood)
         {
             case FaceMood.Hurt:
-                // The light breaks up
+                // The light breaks up, its bits jumping about
                 b.Box(-0.09f, 0.03f, 0.06f, 0.06f, 0f, 1);
                 b.Box(0.03f, -0.03f, 0.09f, 0.05f, 0f, 1);
                 b.Box(0.13f, 0.025f, 0.04f, 0.04f, 0f, 1);
+                for (int k = light; k < b.shapes.Count; k++) b.Animate(k, FaceIdle.Jitter, 0.05f, k);
                 break;
             case FaceMood.Happy:
                 // A wide bright light, and a smile
                 b.Oval(0f, 0f, 0.34f, 0.12f, 1);
+                b.Animate(light, FaceIdle.Sweep, 0.06f);
                 b.MouthGroup();
                 b.Smile();
                 break;
             case FaceMood.Tired:
                 b.Oval(0f, 0f, 0.1f, 0.05f, 1);
+                b.Animate(light, FaceIdle.Sweep, 0.1f);
                 break;
             default:
                 b.Oval(0f, 0f, 0.26f, 0.15f, 1);
+                b.Animate(light, FaceIdle.Sweep, 0.17f);
                 break;
         }
     }
 
-    // Dizzy: spiral eyes, turning opposite ways, over a wobbly mouth
+    // Dizzy: spiral eyes, wound and always turning opposite ways (faster when hurt or happy, slower
+    // when tired), over a wobbly mouth
     private static void Dizzy(Builder b, FaceMood mood)
     {
+        float turns = mood == FaceMood.Hurt ? 0.9f : mood == FaceMood.Happy ? 0.6f : mood == FaceMood.Tired ? 0.15f : 0.4f;
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
+            int start = b.shapes.Count;
             switch (mood)
             {
                 case FaceMood.Happy:
@@ -961,6 +1101,7 @@ public static class FaceDesigns
                     b.Spiral(mood == FaceMood.Hurt ? 0.15f : 0.13f, side);
                     break;
             }
+            b.Animate(start, FaceIdle.Spin, -side * turns, 0f, true);
         }
         b.MouthGroup(-0.3f);
         if (mood == FaceMood.Hurt) b.Oh();
@@ -1127,7 +1268,8 @@ public static class FaceDesigns
         }
     }
 
-    // Glitch: eyes cut by dark scan lines, with a slice knocked sideways and a stray pixel off each
+    // Glitch: eyes cut by dark scan lines, with a slice knocked sideways and a stray pixel off each.
+    // Every so often it glitches: the eyes and their slices jump about and the stray pixels blink out.
     private static void Glitch(Builder b, FaceMood mood)
     {
         for (int i = 0; i < 2; i++) GlitchEye(b, mood, i == 0 ? -1f : 1f);
@@ -1145,25 +1287,35 @@ public static class FaceDesigns
                 b.Bar(-0.04f * side, 0.03f, 0.05f, 0.12f, 90f);
                 b.Bar(0.08f * side, -0.04f, 0.04f, 0.1f, 90f);
                 b.Bar(-0.06f * side, -0.11f, 0.04f, 0.14f, 90f);
+                for (int k = b.shapes.Count - 4; k < b.shapes.Count; k++) b.Animate(k, FaceIdle.Jitter, 0.05f, side * 4f + k);
                 break;
             case FaceMood.Happy:
                 // A smiling eye with its ghost knocked to the side
                 b.Group(side * EyeX, -0.02f, true);
                 b.Chevron();
+                b.Animate(b.shapes.Count - 2, FaceIdle.Jitter, 0.02f, side);
                 b.Box(inner * 0.08f, 0.06f, 0.1f, 0.03f);
+                b.Animate(b.shapes.Count - 1, FaceIdle.Jitter, 0.06f, side + 3f);
                 break;
             case FaceMood.Tired:
                 b.Group(side * EyeX, -0.1f, true);
                 b.HalfLid();
                 b.Box(side * 0.07f, -0.04f, 0.12f, 0.025f);
+                b.Animate(b.shapes.Count - 1, FaceIdle.Flicker, 1f, side);
                 break;
             default:
+            {
                 b.Group(side * EyeX, -0.06f + 0.015f * side, true);
+                int start = b.shapes.Count;
                 b.Oval(0f, 0f, 0.2f, 0.3f);
                 b.DarkBox(0f, 0.02f, 0.3f, 0.035f, 12f * side);
+                b.Animate(start, FaceIdle.Jitter, 0.025f, side);
                 b.Box(side * 0.05f, 0.03f, 0.16f, 0.05f, 12f * side, 2);
+                b.Animate(start + 2, FaceIdle.Jitter, 0.07f, side + 3f);
                 b.Box(side * 0.16f, 0.12f, 0.05f, 0.05f);
+                b.Animate(start + 3, FaceIdle.Flicker, 1f, side);
                 break;
+            }
         }
     }
 
@@ -1174,9 +1326,13 @@ public static class FaceDesigns
     {
         GlitchEye(b, mood, -1f);
 
+        // The dead pixel blinks out and the torn scan line jumps when the glitch eye glitches
         b.Group(EyeX, -0.06f, false, 0.3f);
+        int socket = b.shapes.Count;
         b.Box(0.05f, -0.07f, 0.04f, 0.04f);
         b.Box(-0.03f, 0.08f, 0.09f, 0.022f, -8f);
+        b.Animate(socket, FaceIdle.Flicker, 1f, 7f);
+        b.Animate(socket + 1, FaceIdle.Jitter, 0.05f, 9f);
 
         b.Group(0f, 0f, false, 0f);
         Vector2[] crack =
