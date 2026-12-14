@@ -674,8 +674,12 @@ public class HudFeedback : MonoBehaviour
         if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return false;
         Instance.ShowStamp(snatch);
         // Count named results only. Confirmations can precede or follow the feed.
-        if (!snatch && ++Instance.stampCapshots > 1 && Instance.stampTitleText != null)
-            Instance.stampTitleText.text = $"CAPSHOT!  ×{Instance.stampCapshots}";
+        if (!snatch)
+        {
+            Instance.stampCapshots++;
+            if (Instance.stampTitleText != null)
+                Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  ×{Instance.stampCapshots}";
+        }
         Instance.AddStampKill(victimName, xp);
         return true;
     }

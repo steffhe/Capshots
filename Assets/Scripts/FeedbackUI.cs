@@ -583,6 +583,7 @@ public class FeedbackUI : MonoBehaviour
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
         ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
+        ui.eliminatedHeading.text = ui.eliminatedCount == 1 ? "ELIMINATED" : $"ELIMINATED  ×{ui.eliminatedCount}";
         ui.eliminatedText.text = ui.eliminatedNames;
         ui.eliminatedXpText.text = ui.eliminatedXp > 0 ? $"+{ui.eliminatedXp} XP" : "";
         Color accent = ui.eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;

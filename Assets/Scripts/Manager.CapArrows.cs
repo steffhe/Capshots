@@ -18,6 +18,7 @@ public partial class Manager
     private readonly List<Image> capArrows = new List<Image>();
     private static Sprite arrowSprite;
     private Text nearestCapLabel;
+    private CapPickup lastFocus;
     private int lastCapMetres = -1, lastCapSeconds = -1;
     private string lastCapAction;
 
@@ -25,7 +26,7 @@ public partial class Manager
     private void UpdateCapArrows()
     {
         int used = 0;
-        float closest = CapArrowRange + 1f;
+        float closest = CapArrowRange + 1f, bestPriority = float.PositiveInfinity;
         CapPickup focus = null;
         Vector2 labelPoint = default;
         bool recover = false;
@@ -62,8 +63,11 @@ public partial class Manager
                 Color color = ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor);
                 // One readable instruction for the nearest off-screen cap. Inset it
                 // towards the centre so the rotating arrow cannot obscure the text.
-                if (distance < closest && !InRange)
+                // Hold the current focus until a challenger is clearly nearer.
+                float priority = distance - (cap == lastFocus ? .75f : 0f);
+                if (priority < bestPriority && !InRange)
                 {
+                    bestPriority = priority;
                     closest = distance;
                     focus = cap;
                     recover = ours;
@@ -86,6 +90,7 @@ public partial class Manager
                 arrow.gameObject.SetActive(true);
             }
         }
+        lastFocus = focus;
         if (focus != null)
         {
             if (nearestCapLabel == null)
