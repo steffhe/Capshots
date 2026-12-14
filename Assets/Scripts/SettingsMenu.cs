@@ -486,6 +486,14 @@ public class SettingsMenu : MenuPanel
 
     }
 
+    private static string BrowserReadout()
+    {
+        string world = GameSettings.BrowserAdaptive
+            ? $"WORLD {BrowserGraphics.RenderScale:P0} (ADAPTIVE, MAX {GameSettings.BrowserScale}%)"
+            : $"WORLD {BrowserGraphics.RenderScale:P0} (FIXED)";
+        return $"{world}  /  CANVAS {Screen.width}×{Screen.height}  /  GOAL {BrowserGraphics.EffectiveGoal} FPS";
+    }
+
     private void BuildVideoTab(RectTransform page)
     {
         Section(page, "VIDEO");
@@ -531,7 +539,7 @@ public class SettingsMenu : MenuPanel
         if (Browser.IsBrowser)
         {
             Section(page, "BROWSER PERFORMANCE");
-            browserScaleButton = SelectorSetting(page, "WORLD RESOLUTION", "3D render scale; HUD stays at canvas resolution", () =>
+            browserScaleButton = SelectorSetting(page, "WORLD RESOLUTION", "3D render scale (the maximum when adaptive); HUD stays sharp", () =>
             {
                 int[] values = GameSettings.BrowserScales;
                 string[] options = new string[values.Length];
@@ -542,8 +550,8 @@ public class SettingsMenu : MenuPanel
                     Changed();
                 });
             }, false);
-            browserAdaptiveButton = SwitchSetting(page, "ADAPTIVE RESOLUTION", "Lower world resolution when it improves FPS", GameSettings.BrowserAdaptive, v => GameSettings.BrowserAdaptive = v);
-            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "Resolution goal, also respects the frame limit", () =>
+            browserAdaptiveButton = SwitchSetting(page, "ADAPTIVE RESOLUTION", "Lowers world resolution under load, raises it again when FPS allows", GameSettings.BrowserAdaptive, v => GameSettings.BrowserAdaptive = v);
+            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "FPS adaptive resolution aims for; Auto matches the display, up to 120", () =>
             {
                 int[] values = GameSettings.BrowserTargets;
                 string[] options = new string[values.Length];
@@ -1124,7 +1132,7 @@ public class SettingsMenu : MenuPanel
         }
         if (browserActualLabel != null)
         {
-            string value = $"WORLD {BrowserGraphics.RenderScale:P0}  /  CANVAS {Screen.width}×{Screen.height}  /  GOAL {BrowserGraphics.EffectiveGoal} FPS";
+            string value = BrowserReadout();
             if (browserActualLabel.text != value) browserActualLabel.text = value;
         }
     }
@@ -1144,7 +1152,7 @@ public class SettingsMenu : MenuPanel
         if (browserPostButton != null) UITheme.SetLabel(browserPostButton, GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]);
         if (browserShadowButton != null) UITheme.SetLabel(browserShadowButton, GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]);
         if (browserCanvasButton != null) UITheme.SetLabel(browserCanvasButton, GameSettings.BrowserCanvasNames[GameSettings.BrowserCanvasMode] + (GameSettings.BrowserCanvasMode != Browser.AppliedCanvasPreference ? " *" : ""));
-        if (browserActualLabel != null) browserActualLabel.text = $"WORLD {BrowserGraphics.RenderScale:P0}  /  CANVAS {Screen.width}×{Screen.height}  /  GOAL {BrowserGraphics.EffectiveGoal} FPS";
+        if (browserActualLabel != null) browserActualLabel.text = BrowserReadout();
         if (browserParticlesButton != null) UITheme.SetLabel(browserParticlesButton, GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]);
         if (browserLimitButton != null) UITheme.SetLabel(browserLimitButton, GameSettings.BrowserFrameLimit < 0 ? "BROWSER NATIVE" : GameSettings.BrowserFrameLimit + " FPS");
         if (frameRateButton != null) UITheme.SetLabel(frameRateButton, GameSettings.FrameRate + " FPS");
