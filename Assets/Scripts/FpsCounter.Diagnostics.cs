@@ -1,0 +1,183 @@
+// Bounded, local-only startup history. Detailed counters run only during Performance Lab.
+using Unity.Profiling;
+using UnityEngine;
+
+public partial class FpsCounter
+{
+    private struct Intervals
+    {
+        public int frames, spikes;
+        public double ms;
+        public float worst;
+
+        public void Add(float duration)
+        {
+            frames++;
+            ms += duration;
+            if (duration > 1000f / 30f) spikes++;
+            worst = Mathf.Max(worst, duration);
+        }
+
+        public override string ToString() => frames == 0 ? "no samples" :
+            $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max, {spikes} over 33 ms";
+    }
+
+    private struct MatchSample
+    {
+        public string scene, role;
+        public int number, players, quality, width, height, warmFrames;
+        public long managed, allocated;
+        public float initialScale;
+        public Intervals opening, following, replay, awards;
+
+        public override string ToString() =>
+            $"\n#{number} {scene} {role} | {players} players | {width}x{height} Q{quality} {initialScale:P0} | start managed {managed / 1048576d:0.0} MiB, Unity allocated {allocated / 1048576d:0.0} MiB" +
+            $"\nOpening: {opening} ({warmFrames} during warmup) | following: {following}\nReplay: {replay} | awards: {awards}";
+    }
+
+    private readonly MatchSample[] matches = new MatchSample[3];
+    private int matchesStarted;
+    private Manager observed;
+    private int lastObservedFrame = -1;
+    private double observedAt;
+    private Intervals lookDelay;
+    private Counter draws, passes, mainThread, gcBytes;
+    private bool workloadChanged;
+    private string role;
+    private int botCount;
+
+    private static string Role(Manager manager)
+    {
+        if (manager == null) return LobbyRoom.IsScene ? "lobby" : "menu";
+        var runner = NetworkSession.Runner;
+        if (runner == null || !runner.IsRunning) return "loading";
+        return runner.IsSinglePlayer ? "practice" : runner.IsServer ? "host" : "client";
+    }
+
+    private static int Participants(Manager manager, out int bots)
+    {
+        bots = 0;
+        if (manager != null)
+        {
+            foreach (var player in manager.playerInfo)
+                if (Manager.IsBotActor(player.actor)) bots++;
+            return manager.playerInfo.Count;
+        }
+        var room = LobbyRoom.Current;
+        if (room == null || !room.Active) return 0;
+        foreach (var member in room.State.members)
+            if (LobbyRoom.IsBot(member)) bots++;
+        return room.State.members.Length;
+    }
+
+    private void TrackMatch()
+    {
+        var manager = Manager.Instance;
+        if (manager == null) { observed = null; return; }
+        if (!Application.isFocused || Pause.paused || manager.InRange) { lastObservedFrame = -1; return; }
+        double now = Time.realtimeSinceStartupAsDouble;
+        if (manager != observed)
+        {
+            if (!manager.CountsForSummary) return;
+            observed = manager;
+            matchesStarted++;
+            matches[(matchesStarted - 1) % matches.Length] = new MatchSample
+            {
+                number = matchesStarted, scene = manager.gameObject.scene.name + " / " + manager.mode,
+                role = Role(manager), players = manager.playerInfo.Count,
+                width = Screen.width, height = Screen.height, quality = QualitySettings.GetQualityLevel(),
+                initialScale = BrowserGraphics.RenderScale, managed = System.GC.GetTotalMemory(false),
+                allocated = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()
+            };
+            lastObservedFrame = -1;
+        }
+        float ms = (float)((now - observedAt) * 1000d);
+        bool consecutive = lastObservedFrame == Time.frameCount - 1;
+        observedAt = now;
+        lastObservedFrame = Time.frameCount;
+        if (!consecutive || ms <= 0f || !float.IsFinite(ms)) return;
+        ref MatchSample sample = ref matches[(matchesStarted - 1) % matches.Length];
+        if (manager.ShowingAwards) sample.awards.Add(ms);
+        else if (manager.ShowingReplay) sample.replay.Add(ms);
+        if (!manager.CountsForSummary) return;
+        if (sample.opening.ms < 15000d)
+        {
+            sample.opening.Add(ms);
+            if (GamePrewarmer.MapWarmupPending) sample.warmFrames++;
+        }
+        else if (sample.following.ms < 15000d) sample.following.Add(ms);
+    }
+
+    private string MatchHistory()
+    {
+        if (matchesStarted == 0) return "";
+        var report = new System.Text.StringBuilder("\nRecent matches (up to 15 active seconds per opening/following window)");
+        for (int i = Mathf.Max(0, matchesStarted - matches.Length); i < matchesStarted; i++)
+            report.Append(matches[i % matches.Length].ToString());
+        return report.ToString();
+    }
+
+    // Sample to local camera pose, excluding device polling and presentation.
+    internal static void ViewApplied(double started)
+    {
+        if (instance == null || !instance.sampling || started <= 0d) return;
+        instance.lookDelay.Add((float)((Time.realtimeSinceStartupAsDouble - started) * 1000d));
+    }
+
+    private struct Counter
+    {
+        private ProfilerRecorder recorder;
+        private double sum;
+        private long peak;
+        private int count;
+
+        public void Begin(ProfilerCategory category, string name)
+        {
+            this = default;
+            try { recorder = ProfilerRecorder.StartNew(category, name, 1); }
+            catch (System.ArgumentException) { /* Counter unavailable on this player. */ }
+        }
+
+        public void Read()
+        {
+            if (!recorder.Valid || recorder.Count == 0) return;
+            long value = recorder.LastValue;
+            sum += value;
+            peak = System.Math.Max(peak, value);
+            count++;
+        }
+
+        public string Result(double divisor = 1d) => count == 0 || peak == 0 ? "n/a" :
+            $"{sum / count / divisor:0.00}/{peak / divisor:0.00}";
+
+        public void Stop()
+        {
+            if (recorder.Valid) recorder.Dispose();
+            recorder = default;
+        }
+    }
+
+    private void BeginCounters()
+    {
+        lookDelay = default;
+        draws.Begin(ProfilerCategory.Render, "Draw Calls Count");
+        passes.Begin(ProfilerCategory.Render, "SetPass Calls Count");
+        mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
+        gcBytes.Begin(ProfilerCategory.Memory, "GC Allocated In Frame");
+    }
+
+    private void StopCounters()
+    {
+        draws.Stop();
+        passes.Stop();
+        mainThread.Stop();
+        gcBytes.Stop();
+    }
+
+    private string CounterReport() =>
+        $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
+        (lookDelay.frames == 0 ? "" : $"\nLook sample to camera pose: {lookDelay.ms / lookDelay.frames:0.00} ms mean, {lookDelay.worst:0.00} ms max (excludes device and display)") +
+        $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +
+        (benchmarkManager == null ? "" : $" | map {GamePrewarmer.MapWarmupSeconds:0.00}s, {GamePrewarmer.MapWarmupBatches} batches, {GamePrewarmer.LiveMapSlices} live slices, peak slice {GamePrewarmer.PeakMapSliceMs:0.00} ms") +
+        (workloadChanged ? "\nRole or participants changed. Excluded from comparison history." : "");
+}

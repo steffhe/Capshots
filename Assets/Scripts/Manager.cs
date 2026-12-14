@@ -73,6 +73,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     // The local player's accuracy, cap shots and favourite gun, for the results screen
     public static readonly MatchSummary Summary = new MatchSummary();
     // Whether shots and kills count towards it now: only while the match is being played
+    internal bool ShowingAwards => activeAwardsStage != null;
+    internal bool ShowingReplay => replayView != null || objectiveReplayActive || showingFinalPlay;
     public bool CountsForSummary => state == GameState.Playing && !matchEnded;
 
     #region Networked state
@@ -92,6 +94,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private void OnDestroy()
     {
+        GamePrewarmer.CancelMapWarmup(this);
         ReleaseMinimapTerrain();
         GameInput.LookCaptured = false;
         if (Instance == this) Instance = null;
@@ -187,6 +190,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        GamePrewarmer.CancelMapWarmup(this);
         StopReplay();
         GameSettings.HatChanged -= SendHat;
         GameSettings.FaceChanged -= SendFace;

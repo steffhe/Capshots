@@ -61,6 +61,15 @@ Hot paths: `FixedUpdateNetwork` (runs several times per frame during resimulatio
 - Don't add new per-shot or per-tick network objects; prefer networked counters/seeds + local effects.
 - Check WebGL impact for anything rendering-heavy (lights, post-processing, transparent overdraw).
 
+## Repeatable Performance Lab run
+
+1. Launch a fresh player. Fix browser zoom, viewport, preset, frame limit, adaptive goal and monitor. Use Test Site 07 with seven bots in practice. Play for 30 seconds before opening the lab. Repeat twice without reloading the player.
+2. Copy Performance Lab's report. The last three matches retain the first and next 15 active seconds independently of manual sampling, including warmup overlap, initial memory snapshots, replay and award intervals. Partial windows show actual duration. Compare like maps and player counts. Memory snapshots are trend indicators, not proof of a leak.
+3. For steady-state measurements run three 60-second samples per scenario. Try Office glass, Downtown sightlines, one Outbreak encounter, a full lobby and Customize. Record the activity and Outbreak objective separately. Repeat with the same group as host and client. The comparison key includes session role and bot count, and excludes samples with changed counts or role.
+4. Compare average, 1% low, maximum interval and over-33 ms counts. Try a lower fixed render scale at the same quality to test for resolution sensitivity. Draw and SetPass counts, main-thread timing and allocated bytes are optional Unity counters. Missing or all-zero counters read n/a. Main-thread timing can include waits. Look sampling to LateUpdate measures only part of input latency. Use external capture for input-to-display latency and GPU profiling for GPU time.
+
+The local map queue can advance up to three different pools in a deployment frame with a soft 1 ms budget. A single step may exceed that budget. Live play retains a one-batch limit. Map teardown cancels its pending state. Severe browser overload can trigger a drop after one measured 750 ms window with at least eight frames, mean capped duration at least 135% of target, at least half ordinary late frames, fewer than 12% hitches and no collection. Existing rollback, settling and recovery still apply.
+
 ## Browser combat frame capture
 
 In a **Development Build**, open Test Site 07 with seven bots and press **F8** in the focused game to start a 30-second sample. Use the same browser viewport, graphics settings and resolution for each run. The browser console reports sample count, mean and worst frame time for ordinary frames, gunfire, capshots, multiple capshots in one frame and entry into replay. Each frame belongs to the highest applicable category in that order. Peak managed allocation per category is reported when Unity exposes its GC recorder. Compare a cold run with a repeat in the same room to distinguish first-use costs from pooled effects.

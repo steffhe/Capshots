@@ -58,7 +58,7 @@ public class BrowserGraphics : MonoBehaviour
     private float elapsed, cappedElapsed;
     private int frames, lateFrames, hitchFrames;
     private double previousFrameTime;
-    private int gcAtWindow, probeSamples;
+    private int gcAtWindow, probeSamples, targetApplied;
     private float probePressure, probeDeadline;
     private int lowers, raises, rollbacks, isolatedHitches, gcWindows;
     private string lastDecision = "none";
@@ -164,6 +164,7 @@ public class BrowserGraphics : MonoBehaviour
                 shadowApplied = shadow;
                 ResetMeasurements();
             }
+            targetApplied = GameSettings.BrowserTarget;
             int limit = GameSettings.BrowserFrameLimit;
             if (limit != limitApplied)
             {
@@ -177,7 +178,7 @@ public class BrowserGraphics : MonoBehaviour
             // A changed effect budget may make the GPU faster. Re-probe without losing the learned scale.
             ResetMeasurements();
         }
-        int goal = FrameTimeStats.EffectiveRefreshGoal(GameSettings.BrowserTarget, refreshHz, GameSettings.BrowserFrameLimit);
+        int goal = FrameTimeStats.EffectiveRefreshGoal(targetApplied, refreshHz, limitApplied);
         if (goal != EffectiveGoal)
         {
             EffectiveGoal = goal;
@@ -382,6 +383,7 @@ public class BrowserGraphics : MonoBehaviour
         if (dt > budget * 3f) hitchFrames++;
         if (elapsed < Window) return;
 
+        int sampledFrames = frames;
         float mean = cappedElapsed / frames;
         float late = lateFrames / (float)frames;
         float hitches = hitchFrames / (float)frames;
@@ -421,7 +423,9 @@ public class BrowserGraphics : MonoBehaviour
         if (overloaded)
         {
             goodWindows = 0;
-            if (++slowWindows < 2) return;
+            bool severe = sampledFrames >= 8 &&
+                BrowserPerformanceRules.SevereWindow(mean / budget, late, hitches, collected);
+            if (++slowWindows < 2 && !severe) return;
             slowWindows = 0;
             if (now - lastRaise < RaiseTrial && scaleBeforeRaise < RenderScale)
             {
@@ -443,7 +447,7 @@ public class BrowserGraphics : MonoBehaviour
             checkDrop = true;
             SetScale(RenderScale - DownStep);
             lowers++;
-            lastDecision = "sustained late frames / frame pressure";
+            lastDecision = severe ? "severe sustained pressure" : "sustained late frames / frame pressure";
             noRaiseUntil = Mathf.Max(noRaiseUntil, now + 12f);
         }
         else if (stable)

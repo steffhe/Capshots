@@ -6,7 +6,7 @@ using UnityEngine.UI;
 // so you can tell a steady low frame rate from one that stutters. In the browser it also shows the
 // resolution the world is drawn at, while BrowserGraphics has lowered it. Lives for the whole session,
 // over every scene and menu.
-public class FpsCounter : MonoBehaviour
+public partial class FpsCounter : MonoBehaviour
 {
     private const float Interval = 0.5f;
 
@@ -36,12 +36,10 @@ public class FpsCounter : MonoBehaviour
     private Manager benchmarkManager;
     private string benchmarkContext, benchmarkSceneName;
     private static string lastReport, lastSummary, lastCancellation;
-    private static string previousScene;
-    private static float previousAverage, previousLow;
     private static readonly float[] lastGraph = new float[30];
     private readonly float[] workingGraph = new float[30];
     private float resultUntil;
-    public static string PerformanceReport => lastReport ?? Diagnostics();
+    public static string PerformanceReport => (lastReport ?? Diagnostics()) + (instance != null ? instance.MatchHistory() : "");
     public static string BenchmarkSummary => lastCancellation != null
         ? lastCancellation + (lastSummary != null ? "\nGraph/report: previous completed sample." : "")
         : lastSummary ?? "No completed sample. Start a benchmark in gameplay or the menu.";
@@ -99,6 +97,7 @@ public class FpsCounter : MonoBehaviour
 
     private void FinishBenchmark(string report, bool completed)
     {
+        StopCounters();
         benchmarking = sampling = false;
         if (completed) { lastReport = report; lastCancellation = null; }
         else lastCancellation = report;
@@ -133,7 +132,10 @@ public class FpsCounter : MonoBehaviour
             if (now < benchmarkStart) return;
             sampling = true;
             benchmarkStart = benchmarkPrevious = now;
-            benchmarkPlayers = benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0;
+            BeginCounters();
+            workloadChanged = false;
+            role = Role(benchmarkManager);
+            benchmarkPlayers = Participants(benchmarkManager, out botCount);
             gcStart = System.GC.CollectionCount(0);
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
@@ -144,10 +146,10 @@ public class FpsCounter : MonoBehaviour
             hitchStart = BrowserGraphics.HitchCount;
             gcWindowStart = BrowserGraphics.GcWindowCount;
             targetBudgetMs = 1000f / Mathf.Max(1, BrowserGraphics.EffectiveGoal);
-            benchmarkKey = $"{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
+            benchmarkKey = $"{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
             if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
-                (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : " | menu");
+                (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : $" | participants: {benchmarkPlayers}") + $" | {role} | bots: {botCount}";
             return;
         }
         if (paused || (benchmarkManager != null && !benchmarkManager.InRange && !benchmarkManager.CountsForSummary))
@@ -155,6 +157,12 @@ public class FpsCounter : MonoBehaviour
             FinishBenchmark("Benchmark cancelled: gameplay paused or match ended.", false);
             return;
         }
+        draws.Read();
+        passes.Read();
+        mainThread.Read();
+        gcBytes.Read();
+        int players = Participants(benchmarkManager, out int bots);
+        workloadChanged |= players != benchmarkPlayers || bots != botCount || role != Role(benchmarkManager);
         // Include the complete last interval even when a hitch crosses the 30-second boundary.
         float ms = (float)((now - benchmarkPrevious) * 1000d);
         benchmarkPrevious = now;
@@ -176,33 +184,31 @@ public class FpsCounter : MonoBehaviour
         if (benchmarkCount == 0) { FinishBenchmark("Benchmark cancelled: no valid frame samples.", false); return; }
         FrameTimeStats.Summarize(benchmarkFrames, benchmarkCount, out float low, out float p99, out float lowPointOne);
         float average = (float)(1000d * benchmarkTotal / benchmarkMs);
-        string compare = previousScene == benchmarkSceneName && previousAverage > 0f
-            ? $"\nPrevious same scene: {previousAverage:0.0} avg / {previousLow:0.0} 1% low; change {(average / previousAverage - 1f):+0%;-0%;0%} (workload/settings may differ)." : "";
-        lastSummary = $"{average:0.0} AVG FPS   |   {low:0.0} 1% LOW   |   {lowPointOne:0.0} 0.1% LOW\nP99 {p99:0.0} ms   |   MAX {benchmarkWorst:0.0} ms   |   >33 ms: {benchmarkSpikes}\nWORLD {minScale:P0}–{maxScale:P0}" + compare;
+        lastSummary = $"{average:0.0} AVG FPS   |   {low:0.0} 1% LOW   |   {lowPointOne:0.0} 0.1% LOW\nP99 {p99:0.0} ms   |   MAX {benchmarkWorst:0.0} ms   |   >33 ms: {benchmarkSpikes}\nWORLD {minScale:P0}–{maxScale:P0}";
         int comparable = 0;
         float avgSum = 0f, lowSum = 0f;
         foreach (var run in history)
         {
-            if (run.Key != benchmarkKey) continue;
+            if (workloadChanged || run.Key != benchmarkKey) continue;
             comparable++;
             avgSum += run.Avg;
             lowSum += run.Low;
         }
         string repeated = comparable > 0 ? $"\nPrior comparable settings ({comparable} samples): {avgSum/comparable:0.0} avg / {lowSum/comparable:0.0} 1% low (activity may differ)." : "";
-        if (history.Count >= 12) history.RemoveAt(0);
-        history.Add((benchmarkKey, average, low));
+        if (!workloadChanged)
+        {
+            if (history.Count >= 12) history.RemoveAt(0);
+            history.Add((benchmarkKey, average, low));
+        }
         lastSeconds = benchmarkSeconds;
         System.Array.Copy(workingGraph, lastGraph, workingGraph.Length);
-        previousScene = benchmarkSceneName;
-        previousAverage = average;
-        previousLow = low;
         FinishBenchmark(benchmarkContext + $"\nBenchmark {now - benchmarkStart:0.00}s | {benchmarkTotal} frames\n" + lastSummary +
-            $"\nWarmup pending at request: {warmupAtRequest} | warmup frames during sample: {benchmarkWarmFrames} | end participants: {(benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0)}" +
+            $"\nWarmup pending at request: {warmupAtRequest} | warmup frames during sample: {benchmarkWarmFrames} | end participants: {players}" +
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
             (Browser.IsBrowser ? $"\nLate relative to initial target (+20%): {lateGoalFrames}/{benchmarkTotal} | WASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB | adaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
                 "\nGPU time and input-to-display latency not measured; WebGL frame intervals are a pressure proxy." : "") +
-            repeated + (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""), true);
+            CounterReport() + repeated + (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""), true);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -250,6 +256,7 @@ public class FpsCounter : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopCounters();
         GameSettings.ShowFpsChanged -= Refresh;
     }
 
@@ -263,6 +270,7 @@ public class FpsCounter : MonoBehaviour
 
     private void Update()
     {
+        TrackMatch();
         if (!GameSettings.ShowFps && !benchmarking && Time.realtimeSinceStartup >= resultUntil)
         {
             if (canvas.enabled) canvas.enabled = false;

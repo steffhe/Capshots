@@ -19,6 +19,11 @@ public static class BrowserPerformanceRules
         return ordinaryLate >= lateLimit || (meanRatio >= meanLimit && ordinaryLate >= .035f) || hitchFraction >= .25f;
     }
 
+    // One clean, badly overloaded window can react early. Isolated hitches, GC and
+    // ordinary misses still use the standard sustained-pressure path.
+    public static bool SevereWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
+        => !collected && hitchFraction < .12f && meanRatio >= 1.35f && lateFraction - hitchFraction >= .5f;
+
     public static bool StableWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
         => !collected && meanRatio <= 1.025f && lateFraction <= .02f && hitchFraction == 0f;
 
