@@ -41,7 +41,7 @@ Without a linked project the game runs as before with local saves only (`CloudPr
 
 - Build a player (**File → Build Profiles**) and run it alongside the editor, or run two builds; one hosts, the other joins by room code or the room list.
 - Unity's Multiplayer Play Mode was the plan in the old migration notes, but the package is not in `Packages/manifest.json`; whether it's set up is **unverified**.
-- Pull request CI produces a WebGL test build (see below) for cross-machine tests.
+- Add the label `test build` to a pull request to get a WebGL test build (see below) for cross-machine tests.
 - `NetworkProjectConfig.fusion` has a `NetworkConditions` block (disabled) for simulating latency/loss.
 
 ## Editor menus
@@ -58,7 +58,7 @@ Without a linked project the game runs as before with local saves only (`CloudPr
 
 GameCI builds Windows (`StandaloneWindows64`) and WebGL.
 
-- **Pull requests** that change `Assets/`, `Packages/`, `ProjectSettings/` or the workflow: EditMode tests plus a WebGL test build (artifact on the run). Other pull requests (e.g. docs only) still run every job so the required checks report, but the setup job's `project` output skips Unity and they pass in seconds. PR WebGL builds use "Shorter Build Time" code optimization (`CIWebGLCodeOptimization.cs`); releases use "Runtime Speed". Draft PRs only run tests until marked ready.
+- **Pull requests** that change `Assets/`, `Packages/`, `ProjectSettings/` or the workflow: EditMode tests, plus a WebGL test build (artifact on the run) only when the PR has the `test build` label (adding the label starts it). Without it no PR builds run, to save Actions minutes; releases and manual runs still build. Other pull requests (e.g. docs only) still run every job so the required checks report, but the setup job's `project` output skips Unity and they pass in seconds. PR WebGL builds use "Shorter Build Time" code optimization (`CIWebGLCodeOptimization.cs`); releases use "Runtime Speed". Draft PRs only run tests until marked ready.
 - **Pushes to `main`**: tests only (also warms the Library cache). Builds always start from a clean Library.
 - **Tags `v*`**: tests, both builds, a GitHub Release with the Windows build, and the WebGL build published to GitHub Pages. The tag without `v` becomes the game version. Desktop and Android builds check `repos/steffhe/capshots/releases/latest` once per launch from the main menu (`Launcher.UpdateCheck`, `Core/VersionRules`); if the latest stable tag is newer than `Application.version`, the home page shows an UPDATE AVAILABLE banner whose DOWNLOAD button opens that release's Windows zip or Android APK (else the release page) in the browser. Players download and unzip it themselves. The editor, WebGL and `0.0.0-dev.*` builds don't check. This needs the repository's releases to be publicly readable (unauthenticated API, 60 requests/hour per IP).
 - **Manual**: Actions → Build → Run workflow (use this for a Windows test build of a branch, or pick Android for a debug-signed APK/AAB).
