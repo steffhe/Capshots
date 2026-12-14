@@ -1439,9 +1439,7 @@ public partial class Manager
             case QuestStep.DecodeTransmission:
                 title = "DEVICE CHARGED"; detail = "DECODE THE RELEASE CODE IN THE OBSERVATORY"; break;
             case QuestStep.DefeatPatientZero:
-                title = "VAULT OPEN"; detail = QuestRules.VaultEncounterReady(OutbreakWave)
-                    ? "ENTER TOGETHER DURING A PREPARATION AND DEFEAT PATIENT ZERO"
-                    : $"PATIENT ZERO WAKES FROM WAVE {QuestRules.VaultEncounterWave}: THEN ENTER TOGETHER DURING A PREPARATION"; break;
+                title = "VAULT OPEN"; detail = "ENTER TOGETHER DURING A PREPARATION AND DEFEAT PATIENT ZERO"; break;
             case QuestStep.Complete:
                 title = "CONTAINMENT RESTORED"; detail = "CALL EXTRACTION AT THE LANDING BAY SHUTTLE"; break;
             default: return;

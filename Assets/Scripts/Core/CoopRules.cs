@@ -663,7 +663,7 @@ public static class FieldGuide
             case Step.Reactor: return "RESTORE REACTOR POWER: IT OPENS POWERED ROUTES, TRAPS AND CHEAPER UPGRADES";
             case Step.Logs: return "FIND THE RESEARCH LOGS (THE TRACKER SHOWS HOW MANY ARE LEFT)";
             case Step.Device: return "DEFEND THE LAB DEVICE: ELIMINATIONS BESIDE IT CHARGE IT AND DECODE THE VAULT";
-            case Step.Vault: return $"FROM WAVE {QuestRules.VaultEncounterWave}, GATHER THE WHOLE SQUAD IN THE VAULT DURING A PREPARATION TO FACE PATIENT ZERO";
+            case Step.Vault: return "GATHER THE WHOLE SQUAD IN THE VAULT DURING A PREPARATION TO FACE PATIENT ZERO";
             case Step.Extract: return "PATIENT ZERO IS DOWN: GET TO THE SHUTTLE AND EXTRACT";
             default: return "";
         }

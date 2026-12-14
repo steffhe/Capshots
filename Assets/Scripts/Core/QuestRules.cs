@@ -61,10 +61,6 @@ public static class QuestRules
     public const int LogScrap = OutbreakEconomy.QuestLog;
     public const int ChargeScrap = OutbreakEconomy.QuestCharge;
     public const int DecodeScrap = OutbreakEconomy.QuestDecode;
-    // Patient Zero won't wake before this wave: the Vault encounter starts in a preparation only when the
-    // next wave is at least this one, so the operation (and extraction) can't cut a run short
-    public const int VaultEncounterWave = 11;
-    public static bool VaultEncounterReady(int clearedWave) => clearedWave + 1 >= VaultEncounterWave;
     // The Vault: inside this far (horizontally) from the arena point and below the ledge
     public const float VaultRadius = 11.5f;
     public const float VaultHeadroom = 2.5f;
