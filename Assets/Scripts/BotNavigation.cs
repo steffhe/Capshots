@@ -216,21 +216,53 @@ public static class BotNavigation
         return found;
     }
 
+    // Unity navigation queries run synchronously on the main thread. Only immediately
+    // consumed queries use shared storage. Each moving actor retains its own route.
+    private static Vector3[] queryCorners = new Vector3[32];
+    private static readonly Unity.Profiling.ProfilerMarker PathMarker =
+        new Unity.Profiling.ProfilerMarker("Capshots.Navigation.Path");
+
+    internal static int ReadCorners(NavMeshPath path, ref Vector3[] buffer)
+    {
+        buffer ??= new Vector3[16];
+        int count = path.GetCornersNonAlloc(buffer);
+        if (count < buffer.Length) return count;
+        // A full result might be truncated. Read the complete route once and keep spare room.
+        Vector3[] full = path.corners;
+        buffer = new Vector3[full.Length + 8];
+        System.Array.Copy(full, buffer, full.Length);
+        return full.Length;
+    }
+
+    internal static bool PathDistance(Vector3 from, Vector3 to, NavMeshPath path, out float length)
+    {
+        length = 0f;
+        if (!Calculate(from, to, path) || path.status != NavMeshPathStatus.PathComplete) return false;
+        int count = ReadCorners(path, ref queryCorners);
+        for (int i = 1; i < count; i++) length += Vector3.Distance(queryCorners[i - 1], queryCorners[i]);
+        return count > 0;
+    }
+
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
     // False if there's no navigation mesh yet or no way there. complete is false when there's no way
     // all the way there and the path only leads as close as the walkable area gets.
     public static bool FindPath(Vector3 from, Vector3 to, NavMeshPath path, out bool complete)
     {
         complete = false;
+        if (!Calculate(from, to, path) || path.GetCornersNonAlloc(queryCorners) == 0) return false;
+        complete = path.status == NavMeshPathStatus.PathComplete;
+        return true;
+    }
+
+    private static bool Calculate(Vector3 from, Vector3 to, NavMeshPath path)
+    {
+        using var sample = PathMarker.Auto();
         if (!Ready) return false;
         if (!Snap(from, 3f, out Vector3 start)) return false;
         if (!Snap(to, 4f, out Vector3 end)) return false;
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
-        if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
-        complete = path.status == NavMeshPathStatus.PathComplete;
-        return true;
+        return NavMesh.CalculatePath(start, end, filter, path) && path.status != NavMeshPathStatus.PathInvalid;
     }
 
     // Both inputs are already snapped to the intended decks. Do not re-snap to another floor.
@@ -239,8 +271,8 @@ public static class BotNavigation
         if (!Ready) return false;
         var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(a, b, filter, path) || path.status != NavMeshPathStatus.PathComplete) return false;
-        Vector3[] corners = path.corners;
-        return corners.Length > 0 && (corners[corners.Length - 1] - b).sqrMagnitude < 0.36f;
+        int count = ReadCorners(path, ref queryCorners);
+        return count > 0 && (queryCorners[count - 1] - b).sqrMagnitude < 0.36f;
     }
 
     // The centre of a capture ring can sit on a disconnected island under a structure.

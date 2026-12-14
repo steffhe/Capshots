@@ -57,7 +57,8 @@ public partial class BotBrain : MonoBehaviour
     // Made in Awake: Unity doesn't allow making a NavMeshPath in a field initializer (it throws, and
     // the fields after it are never set)
     private NavMeshPath path;
-    private Vector3[] corners = new Vector3[0];
+    private Vector3[] corners = new Vector3[16];
+    private int cornerCount;
     private int cornerIndex;
     // The path stops short of where it was going: there's no walkable way all the way there
     private bool pathIncomplete;
@@ -711,9 +712,8 @@ public partial class BotBrain : MonoBehaviour
             // Hidden: the threat's eye can't see where this bot's eye would be (or its body)
             if (!Physics.Linecast(threatEye, point + eyeHeight, sightMask, QueryTriggerInteraction.Ignore)) continue;
             if (!Physics.Linecast(threatEye, point + eyeHeight * 0.5f, sightMask, QueryTriggerInteraction.Ignore)) continue;
-            if (!BotNavigation.FindPath(feet, point, coverPath, out bool complete) || !complete) continue;
+            if (!BotNavigation.PathDistance(feet, point, coverPath, out float length)) continue;
 
-            float length = PathLength(coverPath.corners);
             if (length < best)
             {
                 best = length;
@@ -722,13 +722,6 @@ public partial class BotBrain : MonoBehaviour
             }
         }
         return found;
-    }
-
-    private static float PathLength(Vector3[] points)
-    {
-        float length = 0f;
-        for (int i = 1; i < points.Length; i++) length += Vector3.Distance(points[i - 1], points[i]);
-        return length;
     }
 
     private bool CanStep(Vector3 feet, Vector3 direction)
@@ -791,17 +784,18 @@ public partial class BotBrain : MonoBehaviour
         cornerIndex = 0;
         if (BotNavigation.FindPath(feet, to, path, out bool complete))
         {
-            corners = path.corners;
+            cornerCount = BotNavigation.ReadCorners(path, ref corners);
             pathIncomplete = !complete;
         }
         else if (CanWalkStraight(feet, to))
         {
-            corners = new[] { to };
+            corners[0] = to;
+            cornerCount = 1;
             pathIncomplete = false;
         }
         else
         {
-            corners = new Vector3[0];
+            cornerCount = 0;
             pathIncomplete = true;
         }
     }
@@ -811,8 +805,8 @@ public partial class BotBrain : MonoBehaviour
     // it has cut or overshot.
     private Vector3 FollowPath(Vector3 feet)
     {
-        if (corners.Length == 0) return Vector3.zero;
-        while (cornerIndex < corners.Length - 1 &&
+        if (cornerCount == 0) return Vector3.zero;
+        while (cornerIndex < cornerCount - 1 &&
                (FlatDistance(feet, corners[cornerIndex]) < CornerReach ||
                 CanWalkStraight(feet, corners[cornerIndex + 1])))
         {
@@ -827,8 +821,8 @@ public partial class BotBrain : MonoBehaviour
 
     private bool AtPathEnd(Vector3 feet)
     {
-        return corners.Length > 0 && cornerIndex >= corners.Length - 1 &&
-               FlatDistance(feet, corners[corners.Length - 1]) < 1f;
+        return cornerCount > 0 && cornerIndex >= cornerCount - 1 &&
+               FlatDistance(feet, corners[cornerCount - 1]) < 1f;
     }
 
     private void ChooseGoal(float now, Vector3 feet)

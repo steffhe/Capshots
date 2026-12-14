@@ -109,6 +109,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private TickTimer facilityDecoyRetry;
     private NavMeshPath path; // Created on first use: Unity forbids NavMeshPath in field initializers.
     private Vector3[] corners;
+    private int cornerCount;
     private int corner;
     private TickTimer decisionTimer, pathRefreshTimer, separationTimer;
     private Vector3 plannedPursuit, desiredPursuit, cachedSeparation;
@@ -315,11 +316,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             {
                 facilityDecoyRetry = TickTimer.CreateFromSeconds(Runner, 0.6f + ((int)Object.Id.Raw & 3) * 0.05f);
                 followingFacilityDecoy = BotNavigation.FindPath(transform.position, decoy, path ??= new NavMeshPath(), out bool complete) && complete;
-                if (followingFacilityDecoy) { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
+                if (followingFacilityDecoy) { cornerCount = BotNavigation.ReadCorners(path, ref corners); corner = cornerCount > 1 ? 1 : 0; }
             }
             if (followingFacilityDecoy) { Swarm(decoy, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier)); return; }
         }
-        if (followingFacilityDecoy) { corners = null; completePursuit = false; decisionTimer = TickTimer.None; }
+        if (followingFacilityDecoy) { cornerCount = 0; completePursuit = false; decisionTimer = TickTimer.None; }
         followingFacilityDecoy = false;
         if (!IsLivingSurvivor(target))
         {
@@ -426,9 +427,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             {
                 movement = Vector3.zero;
             }
-            if (corners != null && corners.Length > 0)
+            if (cornerCount > 0)
             {
-                while (corner < corners.Length - 1 && (corners[corner] - transform.position).sqrMagnitude < 1.5f)
+                while (corner < cornerCount - 1 && (corners[corner] - transform.position).sqrMagnitude < 1.5f)
                     corner++;
                 goal = corners[corner];
             }
@@ -481,7 +482,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         MoveTimer = TickTimer.None;
         Telegraphing = false;
         AttackTimer = TickTimer.CreateFromSeconds(Runner, 0.5f);
-        corners = null;
+        cornerCount = 0;
         target = null; plannedTarget = null; supportEscort = null; completePursuit = false;
         cachedSeparation = Vector3.zero; separationTimer = TickTimer.None;
         pathRefreshTimer = TickTimer.None;
@@ -556,9 +557,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void Swarm(Vector3 point, float speed)
     {
         Vector3 goal = point;
-        if (corners != null && corners.Length > 0)
+        if (cornerCount > 0)
         {
-            while (corner < corners.Length - 1 && (corners[corner] - transform.position).sqrMagnitude < 1.5f)
+            while (corner < cornerCount - 1 && (corners[corner] - transform.position).sqrMagnitude < 1.5f)
                 corner++;
             goal = corners[corner];
         }
@@ -658,9 +659,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         target = NearestSurvivor(null);
         if (target == null)
         {
-            corners = null; completePursuit = false; plannedTarget = null;
+            cornerCount = 0; completePursuit = false; plannedTarget = null;
             if (match.CoopOverrun && BotNavigation.FindPath(transform.position, match.CoopFallPosition, path ??= new NavMeshPath(), out _))
-            { corners = path.corners; corner = corners.Length > 1 ? 1 : 0; }
+            { cornerCount = BotNavigation.ReadCorners(path, ref corners); corner = cornerCount > 1 ? 1 : 0; }
             return;
         }
         supportEscort = Kind == InfectedKind.Corruptor || (IsBoss && !QuestBoss && Variant == BossVariant.HiveMind) ? FindSupportEscort(target) : null;
@@ -682,7 +683,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             desired = target.transform.position;
             found = BotNavigation.FindPath(transform.position, desired, path, out complete);
         }
-        corners = found ? path.corners : null;
+        cornerCount = found ? BotNavigation.ReadCorners(path, ref corners) : 0;
         completePursuit = found && complete;
         if (!completePursuit)
         {
@@ -691,12 +692,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (alternate != null && BotNavigation.FindPath(transform.position, alternate.transform.position, path, out bool reachable) && reachable)
             {
                 target = alternate; desired = alternate.transform.position;
-                corners = path.corners; completePursuit = true;
+                cornerCount = BotNavigation.ReadCorners(path, ref corners); completePursuit = true;
             }
         }
         plannedTarget = target; plannedPursuit = desired; desiredPursuit = desired;
         if (!completePursuit) pathRefreshTimer = TickTimer.CreateFromSeconds(Runner, 0.65f + stagger * 0.5f);
-        if (corners != null) corner = corners.Length > 1 ? 1 : 0;
+        corner = cornerCount > 1 ? 1 : 0;
     }
 
     private Player NearestSurvivor(Player excluded)
@@ -1665,7 +1666,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             transform.position = ground + Vector3.up * 0.1f;
             controller.enabled = true;
             PushVelocity = Vector3.zero;
-            corners = null;
+            cornerCount = 0;
             decisionTimer = TickTimer.None;
             RPC_Phased(from, transform.position);
             return;

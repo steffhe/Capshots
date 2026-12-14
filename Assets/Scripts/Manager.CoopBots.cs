@@ -139,10 +139,7 @@ public partial class Manager
                 Vector3 probe = door.bounds.center + axis * (side * offset);
                 probe.y = door.bounds.min.y + 0.3f;
                 if (!BotNavigation.Snap(probe, 2f, out Vector3 ground) || !NearDoor(door, ground, 0f)) continue;
-                if (!BotNavigation.FindPath(from, ground, scratch, out bool complete) || !complete) continue;
-                Vector3[] route = scratch.corners;
-                float length = 0f;
-                for (int i = 1; i < route.Length; i++) length += Vector3.Distance(route[i - 1], route[i]);
+                if (!BotNavigation.PathDistance(from, ground, scratch, out float length)) continue;
                 if (length >= best) continue;
                 best = length;
                 stand = ground;
