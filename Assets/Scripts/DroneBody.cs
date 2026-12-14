@@ -11,7 +11,9 @@ using UnityEngine;
 //  - Damage: soot scorches appear on the shell as health drops (more the lower it is, the last two
 //    with a glowing crack) and go again as it heals, from SetHealth.
 //  - Head: the same white shell, a dark glossy face screen with two big glowing eyes that blink now and
-//    then, a little blush, and round "ear" pods on the sides. The cap still sits on top.
+//    then, a little blush, and round "ear" pods on the sides. The cap still sits on top. Some faces
+//    also move all the time (spinning spirals, a sweeping scanner, bouncing bars: FaceIdle), only
+//    while the face screen is on screen.
 // Accents are the player's colour (the team colour in Team Deathmatch, which also tints the shell a bit).
 // Only looks change: the capsule and sphere keep their colliders and hitboxes, their renderers are just
 // swapped for the drone's parts. None of the parts have colliders. Parts that share a material and a
@@ -1117,6 +1119,8 @@ public class DroneBody : MonoBehaviour
         Vector3 visorRadii = FaceDesigns.ScreenRadii * r;
         Renderer visor = Part(root, "Face", PrimitiveType.Sphere, VisorMaterial, visorCentre, visorRadii * 2f);
         Paint(visor, VisorColor, Color.black);
+        faceScreen = visor;
+        idleClockOffset = Random.Range(0f, 100f);
 
         // The face: eyes (and cheeks, for some faces) on the screen's surface. Built by BuildFace, so
         // a different face can be put on later (SetFace). The eyes start off looking straight ahead.
@@ -1146,8 +1150,9 @@ public class DroneBody : MonoBehaviour
     // The face is drawn on the face screen itself (see FaceDesigns): every eye, brow, mouth and cheek
     // is a flat shape whose mesh follows the screen's curve a hair in front of it. The meshes are
     // made once for each face, mood and head size and shared by every drone; a drone only moves its
-    // shapes about: squashing them shut to blink, sliding them along the screen to look round, and
-    // switching to another mood's shapes in the middle of a blink.
+    // shapes about: squashing them shut to blink, sliding them along the screen to look round,
+    // playing their idle motions (FaceDesigns.IdleMotion), and switching to another mood's shapes in
+    // the middle of a blink.
     // Longest edge between two points of a shape's mesh, in head radii, so it hugs the curve
     private const float FaceMeshStep = 0.025f;
     // How long a reaction shows (seconds)
@@ -1176,6 +1181,9 @@ public class DroneBody : MonoBehaviour
         public float lift;     // metres off the screen
         public bool blinks;
         public float look;
+        public FaceIdle idle;
+        public float idleAmount, idlePhase;
+        public Vector3 pivot;  // metres from the anchor, across the shape's mesh
     }
     private static readonly Dictionary<string, FaceTemplate[]> faceTemplates = new Dictionary<string, FaceTemplate[]>();
 
@@ -1185,6 +1193,8 @@ public class DroneBody : MonoBehaviour
         public GameObject root;
         public FaceTemplate[] shapes;
         public Transform[] parts;
+        // Whether any shape has an idle motion, so has to be placed every frame
+        public bool animated;
     }
     private readonly Dictionary<FaceMood, MoodParts> moodParts = new Dictionary<FaceMood, MoodParts>();
     private MoodParts shown;
@@ -1203,6 +1213,10 @@ public class DroneBody : MonoBehaviour
     private Vector2 glance;
     private float placedSquash = -1f;
     private Vector2 placedLook;
+    // The face screen, whose visibility gates the idle motions, and this drone's own offset into
+    // their clock, so drones side by side don't move in step
+    private Renderer faceScreen;
+    private float idleClockOffset;
     private static readonly List<DroneBody> living = new List<DroneBody>();
 
     private void OnEnable()
@@ -1334,6 +1348,7 @@ public class DroneBody : MonoBehaviour
             renderer.receiveShadows = false;
             (shape.ink == FaceInk.Dark ? darkList : shape.ink == FaceInk.Blush ? blushList : glowList).Add(renderer);
             parts.parts[i] = part.transform;
+            if (shape.idle != FaceIdle.None) parts.animated = true;
         }
 
         eyes = glowList.ToArray();
@@ -1382,7 +1397,11 @@ public class DroneBody : MonoBehaviour
             mesh.RecalculateBounds();
             // Kept between scenes: it's shared, and made again only if it's gone
             mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            templates[i] = new FaceTemplate { mesh = mesh, ink = shape.ink, anchor = anchor, lift = lift, blinks = shape.blinks, look = shape.look };
+            templates[i] = new FaceTemplate
+            {
+                mesh = mesh, ink = shape.ink, anchor = anchor, lift = lift, blinks = shape.blinks, look = shape.look,
+                idle = shape.idle, idleAmount = shape.idleAmount, idlePhase = shape.idlePhase, pivot = shape.pivot * r,
+            };
         }
         faceTemplates[key] = templates;
         return templates;
@@ -1495,22 +1514,45 @@ public class DroneBody : MonoBehaviour
 
     // Puts the showing shapes on the screen: each slid along it as far as it looks round, facing
     // out of it there, and squashed up and down if it blinks (and flattened as much again into the
-    // screen's curve, so a squashed shape still lies on it rather than sinking into it)
+    // screen's curve, so a squashed shape still lies on it rather than sinking into it). Shapes with
+    // an idle motion are also slid, turned and scaled round their pivot by it, every frame the face
+    // screen is seen; the rest only when the blink or look changes.
     private void PlaceFace(float squash)
     {
         if (shown == null) return;
-        if (squash == placedSquash && (lookNow - placedLook).sqrMagnitude < 1e-10f) return;
+        bool moved = squash != placedSquash || (lookNow - placedLook).sqrMagnitude >= 1e-10f;
+        bool animate = shown.animated && (faceScreen == null || faceScreen.isVisible);
+        if (!moved && !animate) return;
         placedSquash = squash;
         placedLook = lookNow;
+        float idleTime = Time.time + idleClockOffset;
         Vector3 squashed = new Vector3(1f, squash, squash * squash);
         for (int i = 0; i < shown.parts.Length; i++)
         {
             FaceTemplate shape = shown.shapes[i];
+            if (!moved && shape.idle == FaceIdle.None) continue;
             Transform part = shown.parts[i];
-            Vector3 at = OnScreen(shape.anchor + lookNow * shape.look, out Vector3 normal);
-            part.localPosition = at + normal * shape.lift;
-            part.localRotation = Quaternion.LookRotation(normal, Vector3.up);
-            part.localScale = shape.blinks ? squashed : Vector3.one;
+            Vector3 squashing = shape.blinks ? squashed : Vector3.one;
+            if (shape.idle == FaceIdle.None)
+            {
+                Vector3 at = OnScreen(shape.anchor + lookNow * shape.look, out Vector3 normal);
+                part.localPosition = at + normal * shape.lift;
+                part.localRotation = Quaternion.LookRotation(normal, Vector3.up);
+                part.localScale = squashing;
+            }
+            else
+            {
+                FaceDesigns.IdleMotion(shape.idle, shape.idleAmount, shape.idlePhase, idleTime, out Vector2 slide, out float roll, out Vector2 grow);
+                Vector3 at = OnScreen(shape.anchor + lookNow * shape.look + slide * faceSize, out Vector3 normal);
+                Quaternion facing = Quaternion.LookRotation(normal, Vector3.up);
+                Quaternion turn = Quaternion.Euler(0f, 0f, roll);
+                Vector3 scale = new Vector3(grow.x, grow.y, 1f);
+                // Keeps the pivot where it was while the shape turns and scales round it
+                Vector3 pivotShift = Vector3.Scale(squashing, shape.pivot - turn * Vector3.Scale(scale, shape.pivot));
+                part.localPosition = at + normal * shape.lift + facing * pivotShift;
+                part.localRotation = facing * turn;
+                part.localScale = Vector3.Scale(squashing, scale);
+            }
         }
     }
 
