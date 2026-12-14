@@ -1042,7 +1042,7 @@ public static class FaceDesigns
                 default: b.Oval(0f, -0.01f, 0.21f, 0.12f); break;
             }
             // The brow: low and slanting down towards the nose, lifted when surprised or roaring
-            float lift = mood == FaceMood.Surprised ? 0.2f : mood == FaceMood.Happy ? 0.15f : mood == FaceMood.Tired ? 0.09f : 0.11f;
+            float lift = mood == FaceMood.Surprised ? 0.16f : mood == FaceMood.Happy ? 0.13f : mood == FaceMood.Tired ? 0.09f : 0.11f;
             float slant = mood == FaceMood.Surprised ? -6f : mood == FaceMood.Hurt ? -14f : mood == FaceMood.Tired ? 0f : 18f;
             b.Group(side * EyeX, -0.07f, false, 0.6f);
             b.Bar(0f, lift, 0.065f, 0.27f, 90f + side * slant);

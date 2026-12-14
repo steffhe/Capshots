@@ -336,8 +336,8 @@ public partial class PlayerCap
         }
     }
 
-    // The Viking Striker: polished gold hair slicked straight back, a shaved undercut (a darker,
-    // hammered gold) high on the sides and back, and a top-knot tied with a dark band at the crown
+    // The Viking Striker: polished gold hair slicked straight back, a shaved undercut (hammered
+    // bronze) high on the sides and back, and a top-knot tied with a dark band at the crown
     // whose ponytail is a chain of three HatDangle links, so it swings and whips as the drone moves.
     private void BuildVikingStriker(float r)
     {
@@ -349,11 +349,11 @@ public partial class PlayerCap
         Mesh undercut = SculptedShell("Striker Undercut", (a, t) =>
         {
             float c = Mathf.Cos(a), front = Mathf.Max(0f, c) * Mathf.Max(0f, c), back = Mathf.Max(0f, -c) * Mathf.Max(0f, -c);
-            float edge = 0.5f * front - 0.15f * (1f - front - back) - 0.4f * back;
+            float edge = 0.5f * front + 0.08f * (1f - front - back) - 0.18f * back;
             float latitude = Mathf.Lerp(edge, Mathf.PI * 0.5f, t);
             return new Vector3(shaved * Mathf.Cos(latitude) * Mathf.Sin(a), shaved * Mathf.Sin(latitude), shaved * Mathf.Cos(latitude) * c);
         });
-        Generated("Undercut", undercut, Shade.Ochre, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        Generated("Undercut", undercut, Shade.Bronze, Vector3.zero, Vector3.one * r, Vector3.zero, false);
         surface = Surface.Metal;
         Mesh slick = SculptedShell("Striker Hair", (a, t) =>
         {
@@ -374,23 +374,23 @@ public partial class PlayerCap
         }
 
         // The top-knot: a band round a bun at the back of the crown
-        Vector3 knotWay = new Vector3(0f, 0.75f, -0.66f).normalized;
+        Vector3 knotWay = new Vector3(0f, 0.6f, -0.8f).normalized;
         Vector3 knot = knotWay / new Vector3(knotWay.x / hair.x, knotWay.y / hair.y, knotWay.z / hair.z).magnitude * r;
         Vector3 knotTilt = Quaternion.FromToRotation(Vector3.up, knotWay).eulerAngles;
-        Primitive("Bun", PrimitiveType.Sphere, Shade.Gold, knot + knotWay * (0.1f * r), new Vector3(0.27f * r, 0.2f * r, 0.27f * r), knotTilt, true);
+        Primitive("Bun", PrimitiveType.Sphere, Shade.Gold, knot + knotWay * (0.12f * r), new Vector3(0.34f * r, 0.26f * r, 0.34f * r), knotTilt, true);
         surface = Surface.Plastic;
-        Generated("Hair Band", Torus(0.4f), Shade.Charcoal, knot + knotWay * (0.07f * r), Vector3.one * (0.125f * r), knotTilt, false);
+        Generated("Hair Band", Torus(0.4f), Shade.Charcoal, knot + knotWay * (0.08f * r), Vector3.one * (0.155f * r), knotTilt, false);
 
         // The ponytail: each link hangs from the end of the last and swings on its own spring, so
         // the tail bends as a whole (three cheap verlet points, nothing sent)
         surface = Surface.Metal;
-        Vector3[] ways = { new Vector3(0f, 0.25f, -1f), new Vector3(0f, -0.55f, -1f), new Vector3(0f, -1f, -0.45f) };
-        float[] lengths = { 0.3f, 0.3f, 0.26f };
-        float[] radii = { 0.11f, 0.09f, 0.07f, 0.02f };
+        Vector3[] ways = { new Vector3(0f, -0.2f, -1f), new Vector3(0f, -0.8f, -0.7f), new Vector3(0f, -1f, -0.2f) };
+        float[] lengths = { 0.28f, 0.3f, 0.28f };
+        float[] radii = { 0.15f, 0.13f, 0.1f, 0.03f };
         float[] stiffness = { 220f, 160f, 120f };
         float[] gravity = { 0.3f, 0.4f, 0.5f };
         Transform link = null;
-        Vector3 at = knot + knotWay * (0.16f * r);
+        Vector3 at = knot + knotWay * (0.2f * r);
         for (int i = 0; i < ways.Length; i++)
         {
             Vector3 way = ways[i].normalized;
@@ -401,7 +401,7 @@ public partial class PlayerCap
             HatDangle.Add(link.gameObject, way, lengths[i] * r, stiffness[i], gravity[i], 4f);
             at = way * (lengths[i] * r);
         }
-        StillBox(new Vector3(0f, 0.6f * r, -1.15f * r), new Vector3(0.35f * r, 0.8f * r, 0.7f * r));
+        StillBox(new Vector3(0f, 0.4f * r, -1.2f * r), new Vector3(0.4f * r, 0.9f * r, 0.6f * r));
     }
 
     // A baseball cap: a crown hugging the top of the head, a brim (at the front, or the back when
