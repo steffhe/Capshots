@@ -91,6 +91,7 @@ public static class ProceduralAssets
         while (steps.MoveNext()) { }
         yield return MatchMusic.FacilityQuietClip;
         yield return MatchMusic.FacilityCombatClip;
+        yield return MatchMusic.FacilityCriticalClip;
     }
 
     public static System.Collections.Generic.IEnumerable<(string key, Mesh mesh)> GenerateMeshes()
