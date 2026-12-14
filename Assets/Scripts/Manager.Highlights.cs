@@ -360,6 +360,8 @@ public partial class Manager
         if (localCamera != null) localCamera.SetActive(false);
         mapcam.SetActive(true);
         if (director != null) director.enabled = false;
+        // Heard from the map camera while the local one (and its listener) is off
+        AudioListener mapListener = MenuAudio.EnsureListener(mapcam);
         camera.cullingMask = (oldMask | 1) & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) |
             (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
         camera.fieldOfView = kind == HighlightKind.DominationHold ? 72f : kind == HighlightKind.GoldenHold ? 60f : 66f;
@@ -457,6 +459,7 @@ public partial class Manager
                 camera.cullingMask = oldMask;
             }
             if (director != null) director.enabled = directed;
+            if (mapListener != null) mapListener.enabled = false;
             if (localCamera != null) localCamera.SetActive(localCameraOn);
             objectiveReplayActive = false;
         }

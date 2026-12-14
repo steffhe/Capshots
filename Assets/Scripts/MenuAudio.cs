@@ -50,20 +50,21 @@ public class MenuAudio : MonoBehaviour
     }
 
     // Nothing is heard without an enabled AudioListener, and the menu scene's camera has its own
-    // switched off: switch it on (or give the camera, or failing that the fallback object, one)
-    internal static void EnsureListener(GameObject fallback)
+    // switched off: switch it on (or give the camera, or failing that the fallback object, one).
+    // Returns the listener it switched on or added, or null when one was already listening.
+    internal static AudioListener EnsureListener(GameObject fallback)
     {
         AudioListener[] listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (AudioListener listener in listeners)
         {
-            if (listener.enabled) return;
+            if (listener.enabled) return null;
         }
         Camera main = Camera.main;
         AudioListener onCamera = main != null ? main.GetComponent<AudioListener>() : null;
-        if (onCamera != null) onCamera.enabled = true;
-        else if (listeners.Length > 0) listeners[0].enabled = true;
-        else if (main != null) main.gameObject.AddComponent<AudioListener>();
-        else fallback.AddComponent<AudioListener>();
+        AudioListener chosen = onCamera != null ? onCamera : listeners.Length > 0 ? listeners[0] : null;
+        if (chosen != null) chosen.enabled = true;
+        else chosen = (main != null ? main.gameObject : fallback).AddComponent<AudioListener>();
+        return chosen;
     }
 
     // The menu loop, once BuildMusic has made it (null until then)

@@ -226,9 +226,13 @@ public partial class Manager
         bool mapWasActive = mapcam.activeSelf;
         mapcam.SetActive(true);
         template.enabled = false;
+        AudioListener stageListener = null;
         try
         {
             activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
+            // The local camera (and its listener) is off: the stage must still be heard, with music under it
+            stageListener = MenuAudio.EnsureListener(activeAwardsStage.gameObject);
+            MatchMusic.PlayHighlight();
             if (!TouchControls.UsingTouch) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             yield return activeAwardsStage.PlayHighlight(until);
         }
@@ -240,6 +244,7 @@ public partial class Manager
                 Destroy(activeAwardsStage.gameObject);
                 activeAwardsStage = null;
             }
+            if (stageListener != null) stageListener.enabled = false;
             if (localCamera != null) localCamera.SetActive(wasLocal);
             if (mapcam != null) mapcam.SetActive(mapWasActive);
             if (template != null) template.enabled = true;
