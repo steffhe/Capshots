@@ -856,8 +856,7 @@ public partial class BotBrain : MonoBehaviour
             manager.DominationGoal(manager.GetTeam(player.ActorId), player.ActorId, feet, out Vector3 point, out float radius))
         {
             Vector2 offset = Random.insideUnitCircle * (radius * 0.6f);
-            goal = point + new Vector3(offset.x, 0f, offset.y);
-            return;
+            if (BotNavigation.TryCaptureGoal(feet, point, radius, offset, coverPath, out goal)) return;
         }
 
         if (now >= wanderUntil)

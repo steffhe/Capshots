@@ -102,13 +102,17 @@ public partial class Manager
     // every machine, including one joining mid-match, finds the same spot.
     private static bool FindPointFloor(Vector3 near, out Vector3 floor)
     {
+        // Office's ceiling and roof slabs are wide enough to pass the flatness test.
+        // Search from the spawn deck inside the building, below those slabs.
+        bool office = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Office";
         float radius = DominationRules.DefaultRadius;
         foreach (Vector3 offset in DominationRules.SearchOffsets(3f, 5))
         {
             floor = near + offset;
-            Vector3 from = floor + Vector3.up * 2.5f;
+            Vector3 from = floor + Vector3.up * (office ? 0.5f : 2.5f);
             if (Blocked(Physics.OverlapSphereNonAlloc(from, 0.3f, pointOverlaps, PointFloorMask, QueryTriggerInteraction.Ignore))) continue;
             if (!Physics.Raycast(from, Vector3.down, out RaycastHit hit, 10f, PointFloorMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.85f) continue;
+            if (office && !CapObjectiveRules.SameDeck(near.y - 1f, hit.point.y)) continue;
             floor = hit.point;
             // Room for a drone over the middle, and floor at about the same height round the ring
             if (Blocked(Physics.OverlapCapsuleNonAlloc(floor + Vector3.up * 0.6f, floor + Vector3.up * 2f, 0.5f, pointOverlaps, PointFloorMask, QueryTriggerInteraction.Ignore))) continue;
