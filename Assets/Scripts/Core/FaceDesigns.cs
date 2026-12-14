@@ -1022,7 +1022,7 @@ public static class FaceDesigns
         }
     }
 
-    // A brutish striker caricature: a heavy brow ridge jutting over small deep-set eyes, a long
+    // A brutish striker caricature: a heavy unibrow jutting over small deep-set eyes, a long
     // straight nose and big thick lips. Scoring roars the lips wide open; hurt clamps them shut.
     private static void Striker(Builder b, FaceMood mood)
     {
@@ -1041,11 +1041,11 @@ public static class FaceDesigns
                     break;
                 default: b.Oval(0f, -0.015f, 0.16f, 0.09f); break;
             }
-            // The brow ridge: a thick slab over each eye, the two nearly meeting over the nose
-            float lift = mood == FaceMood.Surprised ? 0.14f : mood == FaceMood.Happy ? 0.11f : mood == FaceMood.Tired ? 0.07f : 0.085f;
+            // The unibrow: a thick slab over each eye, the two running into each other over the nose
+            float lift = mood == FaceMood.Surprised ? 0.14f : mood == FaceMood.Happy || mood == FaceMood.Hurt ? 0.11f : mood == FaceMood.Tired ? 0.07f : 0.085f;
             float slant = mood == FaceMood.Surprised ? -6f : mood == FaceMood.Hurt ? -12f : mood == FaceMood.Tired ? 2f : 12f;
             b.Group(side * EyeX, -0.09f, false, 0.6f);
-            b.Bar(-side * 0.035f, lift, 0.11f, 0.33f, 90f + side * slant);
+            b.Bar(-side * 0.07f, lift, 0.11f, 0.4f, 90f + side * slant);
         }
 
         // A long straight nose with a short foot
