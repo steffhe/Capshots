@@ -243,6 +243,32 @@ public static class BotNavigation
         return corners.Length > 0 && (corners[corners.Length - 1] - b).sqrMagnitude < 0.36f;
     }
 
+    // The centre of a capture ring can sit on a disconnected island under a structure.
+    // Keep the preferred spread if reachable, then check the rest of the playable ring.
+    public static bool TryCaptureGoal(Vector3 feet, Vector3 centre, float radius, Vector2 spread,
+        NavMeshPath scratch, out Vector3 goal)
+    {
+        goal = centre;
+        if (!Snap(feet, 2f, out Vector3 start)) return false;
+        for (int i = -2; i < 16; i++)
+        {
+            Vector3 probe = centre;
+            if (i == -2) probe += new Vector3(spread.x, 0f, spread.y);
+            else if (i >= 0)
+            {
+                float angle = i * Mathf.PI / 4f;
+                float distance = radius * (i < 8 ? 0.85f : 0.5f);
+                probe += new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            }
+            if (!SnapOnDeck(probe, 0.85f, 0.65f, out Vector3 candidate) ||
+                (candidate - centre).sqrMagnitude > radius * radius ||
+                !ConnectedOnMesh(start, candidate, scratch)) continue;
+            goal = candidate;
+            return true;
+        }
+        return false;
+    }
+
     // Whether a bot can walk straight from one point to another without leaving the walkable area
     // (used to check a sidestep doesn't go off a ledge). True when there's no navigation mesh yet.
     public static bool CanWalkStraight(Vector3 from, Vector3 to)

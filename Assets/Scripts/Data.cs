@@ -11,6 +11,9 @@ public class Data : MonoBehaviour
     private const string ProfilePrefsKey = "profile.json";
     // The picks (ProfileMerge.Picks) as last saved: a save that changes them stamps picksUtc
     private static string savedPicks;
+#if UNITY_EDITOR
+    internal static bool SuppressTestProfileWrites { get; set; }
+#endif
 
     // Whether the profile has been loaded this run (Launcher), so CloudProfile can start syncing it
     public static bool ProfileLoaded { get; private set; }
@@ -22,6 +25,9 @@ public class Data : MonoBehaviour
 #endif
         string picks = ProfileMerge.Picks(profile);
         if (savedPicks != null && picks != savedPicks) profile.picksUtc = System.DateTime.UtcNow.Ticks;
+#if UNITY_EDITOR
+        if (SuppressTestProfileWrites) return;
+#endif
         savedPicks = picks;
         CloudProfile.MarkDirty();
         try

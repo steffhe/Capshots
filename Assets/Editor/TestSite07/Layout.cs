@@ -384,7 +384,8 @@ namespace TestSite07
             // long north-south lines, a low wall and planters
             Put("Blast Wall 5m", 60f, 37.4f, 0f, y);
             Put("Sandbags 3m", 60f, 40.8f, 0f, y);
-            Put("Sandbags 3m", 55.4f, 45f, 90f, y);
+            // Leave the east and west approaches open after NavMesh agent-radius erosion.
+            Put("Sandbags 3m", 54.2f, 45f, 90f, y);
             Put("Kiosk", 50f, 45f, 0f, y);
             Put("Blast Wall 5m", 47.5f, 40.6f, 0f, y);
             Put("Blast Wall 5m", 66.5f, 38.8f, 0f, y);
