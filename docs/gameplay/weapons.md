@@ -36,6 +36,14 @@ The shotgun has bloom 62 (formerly 78), 3.5° vertical camera kick and 9°/s rec
 
 The host aggregates trigger pulls, damaging trigger pulls, effective health damage, kills and mean damaging-contact distance by form, separately for human and bot shooters. Warmup, friendly fire, protected hits, range drills and Outbreak are excluded from damage statistics. Completed matches log a report and desktop builds append it to `weapon-balance.txt` under `Application.persistentDataPath`. No player identifiers or external upload. Host migration starts a new telemetry segment; incomplete matches are not guaranteed to be saved. Accuracy is per trigger pull, not per pellet.
 
+In **Settings → Video → Copy Weapon Balance Report**, the host can copy up to three completed reports from the current session, including in WebGL. Reports include version, map, mode, lethal capshots and effective damage per trigger. Each damaging target contributes one contact to a distance band (under 8 m, 8 to under 25 m, or 25 m and beyond). Misses count in overall accuracy only. Compare human samples from similar modes and maps. Contacts by range measure outcomes on hit and cannot establish accuracy by range.
+
+## Local combat presentation
+
+The form change lifts parts clear of the housing and seats them at the existing lock cue. Reduced motion shortens the lift and removes overshoot. The pistol has a short return, the machine gun offsets its two sides, the shotgun fans open during recharge and the sniper draws back along the rail. These strokes use shot age for replay sampling.
+
+Sensitivity tracks lens zoom through ADS entry and exit. Recoil damping integrates the coupled kick and recovery at the equivalent 60 Hz response. ADS kick reduction follows simulated aim progress and changing form resets the burst pattern. Shot cadence, damage, spread and transformation lock duration are unchanged.
+
 ## Energy and forms (`Weapon` fields, script defaults)
 
 - Shared pool `maxEnergy` 100; refills `regenRate` 40/s after `regenDelay` 0.9 s.

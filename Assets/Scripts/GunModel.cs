@@ -192,6 +192,11 @@ public class GunModel : MonoBehaviour
         }
         heat = Mathf.MoveTowards(heat, 0f, dt * 0.45f);
         float kick = GunSatelliteLayout.Kick(shotAge);
+        // Derive the secondary stroke from shot age so replay seeks have no
+        // independent animation timers. Leave the simulated shot origin unchanged.
+        float travel = Mathf.Clamp01(shotAge / formFireInterval);
+        float returnStroke = travel < 1f ? Mathf.Sin(Mathf.PI * travel) : 0f;
+        float motionScale = GameSettings.ReducedMotion ? .35f : 1f;
 
         // Each form's energy: the core's brightness, the vents' and the channels'
         float core, vents, lines;
@@ -201,18 +206,18 @@ public class GunModel : MonoBehaviour
                 // Ramps up with sustained fire, and the vents glow with the heat
                 core = 0.85f + 0.75f * heat + 0.3f * kick;
                 vents = heat;
-                lines = 0.8f + 0.5f * heat;
+                lines = .8f + .5f * heat + .35f * kick;
                 break;
             case GunSatelliteLayout.Form.Fan:
                 // Spent by a blast, then recharges over the time between shots
-                float charge = Mathf.Clamp01(shotAge / formFireInterval);
+                float charge = Mathf.SmoothStep(0f, 1f, travel);
                 core = 0.18f + 0.82f * charge * charge + 1.7f * kick;
                 vents = (1f - charge) * 0.95f + kick;
                 lines = 0.4f + 0.6f * charge;
                 break;
             case GunSatelliteLayout.Form.Rail:
                 // A flash, then a pulse running down the channels
-                core = 1f + 1.2f * kick;
+                core = .65f + .35f * travel + 1.55f * kick;
                 vents = 0.25f + GunSatelliteLayout.Kick(shotAge - 0.06f);
                 lines = 1f + 1.5f * GunSatelliteLayout.Kick(shotAge - 0.03f);
                 break;
@@ -220,7 +225,7 @@ public class GunModel : MonoBehaviour
                 // Steady, with a blip on each shot
                 core = 1f + 0.8f * kick;
                 vents = 0f;
-                lines = 1f;
+                lines = 1f + .55f * GunSatelliteLayout.Kick(shotAge - .035f);
                 break;
         }
 
@@ -268,7 +273,13 @@ public class GunModel : MonoBehaviour
                 {
                     // Floats off the side: breathing, kicked out by a shot, loose during the cell swap
                     float drift = (0.003f * wave + 0.010f * kick) * aimCalm + 0.035f * s.loose;
-                    if (form == GunSatelliteLayout.Form.Orbit) position.z -= 0.045f * kick;
+                    if (form == GunSatelliteLayout.Form.Orbit)
+                        position.z -= (.045f * kick + .012f * item.part.side * returnStroke) * motionScale;
+                    else if (form == GunSatelliteLayout.Form.Fan)
+                        drift += .022f * returnStroke * aimCalm * motionScale;
+                    else if (form == GunSatelliteLayout.Form.Rail)
+                        position.z -= .035f * returnStroke * motionScale;
+                    else position.z -= .016f * kick * motionScale;
                     position.x += item.part.side * drift;
                     position.y += Mathf.Sin(idle * 1.3f + item.phase) * 0.002f - 0.02f * s.loose;
                     // Tipped away from the gun (top edge outwards), never into it
@@ -286,7 +297,7 @@ public class GunModel : MonoBehaviour
                         GunSatelliteLayout.Form.Rail => 0.075f,
                         _ => 0.03f
                     };
-                    position.z += Mathf.Sin(idle * 2f + item.phase) * 0.003f * aimCalm + kick * punch;
+                    position.z += Mathf.Sin(idle * 2f + item.phase) * 0.003f * aimCalm + kick * punch * motionScale;
                     if (item.part.shape == GunDesign.Shape.Ring) scale = Vector3.Scale(scale, new Vector3(1f + 0.25f * kick, 1f + 0.25f * kick, 1f));
                     if (item.part.finish == GunDesign.Finish.Glow) glow = MuzzleGlow * (0.8f + 2.5f * kick);
                     break;

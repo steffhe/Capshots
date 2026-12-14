@@ -663,6 +663,16 @@ public class SettingsMenu : MenuPanel
             if (savedNote != null) { savedNote.text = "REPORT COPY REQUESTED"; savedNote.color = UITheme.AccentText; savedUntil = Time.unscaledTime + 2f; }
         }, UITheme.MenuLabelSize, 48f);
 
+        UITheme.NewButton(page, "COPY WEAPON BALANCE REPORT", UITheme.ButtonStyle.Ghost, () =>
+        {
+            string report = Manager.RecentBalanceReports;
+            if (report.Length > 0) Browser.CopyText(report);
+            if (savedNote == null) return;
+            savedNote.text = report.Length > 0 ? "REPORT COPY REQUESTED" : "FINISH A PVP MATCH AS HOST FIRST";
+            savedNote.color = report.Length > 0 ? UITheme.AccentText : UITheme.Warning;
+            savedUntil = Time.unscaledTime + 3f;
+        }, UITheme.MenuLabelSize, 48f);
+
         Section(page, "ACCESSIBILITY");
         // Standard colours, or ones that stay apart with red-green colour blindness
         coloursButton = SelectorSetting(page, "COLOURS", "Team colours that stay apart with red-green colour blindness", () =>

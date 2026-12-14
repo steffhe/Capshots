@@ -219,12 +219,13 @@ public partial class Manager
                     p.CapAcquired(false);
         if (takerActor == me)
         {
-            FeedbackUI.Pickup();
+            FeedbackUI.CapPickupSound(denied, aerial, run);
             if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED");
             else if (denied)
             {
                 int xp = AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);
-                FeedbackUI.Objective("CAP DENIED", $"+{xp} XP", "CAP SAVED", UITheme.HudMuted);
+                FeedbackUI.Objective(aerial ? "AIR DENIAL" : "CAP DENIED", $"+{xp} XP",
+                    ownerActor == me ? "YOUR CAP SAVED" : "TEAM CAP SAVED", UITheme.HudMuted);
             }
             else
             {

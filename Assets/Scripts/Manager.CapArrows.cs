@@ -17,11 +17,20 @@ public partial class Manager
 
     private readonly List<Image> capArrows = new List<Image>();
     private static Sprite arrowSprite;
+    private Text nearestCapLabel;
+    private CapPickup lastFocus;
+    private int lastCapMetres = -1, lastCapSeconds = -1;
+    private string lastCapAction;
 
     // Every frame while alive, from Update
     private void UpdateCapArrows()
     {
         int used = 0;
+        float closest = CapArrowRange + 1f, bestPriority = float.PositiveInfinity;
+        CapPickup focus = null;
+        Vector2 labelPoint = default;
+        bool recover = false;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         Player local = Player.Local;
         Camera cam = local != null ? local.normalCam : null;
         if (IsCapGrab && cam != null && Hud != null && Hud.activeInHierarchy)
@@ -33,7 +42,8 @@ public partial class Manager
                 CapPickup cap = entry.Value;
                 if (cap == null) continue;
                 Vector3 target = cap.Pivot != null ? cap.Pivot.position : cap.BasePosition;
-                if (Vector3.Distance(cam.transform.position, target) > CapArrowRange) continue;
+                float distance = Vector3.Distance(cam.transform.position, target);
+                if (distance > CapArrowRange || cap.SecondsLeft <= 0f) continue;
 
                 Vector3 view = cam.WorldToViewportPoint(target);
                 bool onScreen = view.z > 0f && view.x > 0.02f && view.x < 0.98f && view.y > 0.02f && view.y < 0.98f;
@@ -51,23 +61,61 @@ public partial class Manager
                 Image arrow = CapArrow(used++, hud);
                 bool ours = cap.OwnerActor == LocalActor || SameTeam(cap.OwnerActor, LocalActor);
                 Color color = ours ? Color.white : PlayerCap.ColorFor(cap.OwnerActor);
-                // Running out: pulsing and flickering faster as its time goes (just flickering with reduced motion)
+                // One readable instruction for the nearest off-screen cap. Inset it
+                // towards the centre so the rotating arrow cannot obscure the text.
+                // Hold the current focus until a challenger is clearly nearer.
+                float priority = distance - (cap == lastFocus ? .75f : 0f);
+                if (priority < bestPriority && !InRange)
+                {
+                    bestPriority = priority;
+                    closest = distance;
+                    focus = cap;
+                    recover = ours;
+                    labelPoint = way * Mathf.Max(0f, scale - 99f);
+                    labelPoint.x = Mathf.Clamp(labelPoint.x, -half.x + 26f, half.x - 26f);
+                }
                 float pulse = 0f;
                 if (cap.Expiring)
                 {
                     float rate = Mathf.Lerp(8f, 3f, Mathf.Clamp01(cap.SecondsLeft / 3f));
                     pulse = Mathf.Repeat(Time.time * rate, 1f);
-                    color.a = pulse > 0.35f ? 0.95f : 0.35f;
+                    color.a = !motion || pulse > .35f ? .95f : .45f;
                 }
                 else color.a = 0.9f;
                 arrow.color = color;
                 RectTransform rect = arrow.rectTransform;
-                rect.localScale = Vector3.one * (cap.Expiring && HudFeedback.DecorativeMotion ? 1f + 0.25f * (1f - pulse) : 1f);
+                rect.localScale = Vector3.one * (cap.Expiring && motion ? 1f + 0.25f * (1f - pulse) : 1f);
                 rect.anchoredPosition = way * scale;
                 rect.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
                 arrow.gameObject.SetActive(true);
             }
         }
+        lastFocus = focus;
+        if (focus != null)
+        {
+            if (nearestCapLabel == null)
+            {
+                nearestCapLabel = UITheme.CreateHudLabel(capArrowLayer, "Nearest cap", "", 16, UITheme.HudText, TextAnchor.MiddleCenter);
+                UITheme.SetFont(nearestCapLabel, UITheme.FontRole.Data);
+                UITheme.Place(nearestCapLabel.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(180f, 30f));
+                UITheme.AddShadow(nearestCapLabel, .9f);
+                nearestCapLabel.raycastTarget = false;
+            }
+            string action = recover ? "DENY" : focus.Landed ? "GRAB" : "CATCH";
+            int metres = Mathf.CeilToInt(closest);
+            int seconds = focus.Expiring ? Mathf.CeilToInt(focus.SecondsLeft) : 0;
+            if (action != lastCapAction || metres != lastCapMetres || seconds != lastCapSeconds)
+            {
+                nearestCapLabel.text = $"{action}  {metres} m" + (seconds > 0 ? $"  ·  {seconds}s" : "");
+                nearestCapLabel.color = seconds > 0 ? UITheme.Capshot : recover ? UITheme.HudText : UITheme.HudAccent;
+                lastCapAction = action;
+                lastCapSeconds = seconds;
+                lastCapMetres = metres;
+            }
+            nearestCapLabel.rectTransform.anchoredPosition = labelPoint;
+            nearestCapLabel.enabled = true;
+        }
+        else if (nearestCapLabel != null) nearestCapLabel.enabled = false;
         for (int i = used; i < capArrows.Count; i++)
         {
             if (capArrows[i] != null && capArrows[i].gameObject.activeSelf) capArrows[i].gameObject.SetActive(false);
