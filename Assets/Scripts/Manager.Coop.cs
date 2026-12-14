@@ -358,12 +358,6 @@ public partial class Manager
                 OutbreakPhase = CoopPhase.WaveActive;
                 return;
             }
-            if (ExtractionStarted)
-            {
-                OutbreakPhase = CoopPhase.WaveActive;
-                InfectedSpawnTimer = TickTimer.None;
-                return;
-            }
             pendingCoopUpgradePicks.Clear();
             ordinarySpawnFailures = 0;
             OutbreakWave++;
@@ -408,19 +402,16 @@ public partial class Manager
             { DedicatedReactor = false; BeginCoopPreparation(); }
             return;
         }
-        TickExtractionSpawns();
-        StragglerTicks = !ExtractionStarted && !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
+        // The operation director above owns the Vault and shuttle. Only survival waves reach here.
+        StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
         if (InfectedToSpawn == 0 && InfectedAlive == 0)
         {
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
-            // A finished Vault encounter (won or not) is over; once the operation is complete the run
-            // has no final wave: it ends by extraction or the squad's last stand
             // The cleared-wave watermark also serves non-facility results and late joiners.
             ContainmentClearedWave = Mathf.Max(ContainmentClearedWave, OutbreakWave);
             PacingWaveCleared();
             GrantFacilityFund();
-            CoopQuestWave = false;
-            if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless || QuestComplete, OutbreakFinalWave))
+            if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless, OutbreakFinalWave))
             {
                 OutbreakPhase = CoopPhase.Victory;
                 EndMatch();
@@ -428,7 +419,7 @@ public partial class Manager
             else BeginCoopPreparation();
             return;
         }
-        SpawnCoopWave(null, !ExtractionStarted && !CoopQuestWave && !InfectedRules.IsBossWave(OutbreakWave));
+        SpawnCoopWave(null, !InfectedRules.IsBossWave(OutbreakWave));
     }
 
     // Host: extraction replenishes a small group at the shuttle, even if a surviving enemy is still

@@ -23,7 +23,8 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 
 - **Online multiplayer** (Photon Fusion, Host mode): room list, quick play (starts a room with bots if none is open), room codes and invite links, a ready-up lobby for created rooms, host migration so a match survives the host leaving, and a Rejoin button if your connection drops mid-match.
 - **Eight competitive modes:** Free For All, Team Deathmatch, Cap Grab (a kill drops the victim's cap; grab it to score), Team Cap Grab, Domination (teams hold points A, B and C to score), Gun Game (climb through the gun forms, two kills each), Golden Cap (hold the one golden cap to score) and Cap Heist (steal the enemy team's cap and bring it home).
-- **Co-op / Outbreak foundation:** survive waves of corrupted drones on Containment 09 (the dedicated Outbreak map), Test Site 07 or Office, solo offline or with up to four online players. Eliminated teammates return between waves. [Mode details and current scope](docs/gameplay/match-and-modes.md#outbreak-foundation).
+- **Co-op / Outbreak:** take on 13 objectives in Operation Patient Zero on Containment 09, or survive ten waves or go Endless on Test Site 07 and Office. Play solo, with bot squadmates or with up to four people online. [Mode details](docs/gameplay/match-and-modes.md#outbreak-foundation).
+- **Friends:** add a friend by tag, see their activity and join an available room from the Friends tab.
 - **Room options:** map, mode, bots and their skill, max players, and winning by kills (up to 50) or by time (1–20 minutes).
 - **Bots:** up to 7, Easy/Normal/Hard, with personalities (balanced, rusher, sniper, grenadier). They play by the same rules as people and make room when people join.
 - **One transforming energy gun:** shotgun, machine gun, pistol and sniper rifle forms sharing one self-refilling energy cell, each best at its own range, with headshot multipliers, damage falloff, aim-down-sights and a sniper scope.
@@ -81,7 +82,7 @@ Run the automated tests from **Window → General → Test Runner → EditMode �
 
 - Gameplay code is in `Assets/Scripts/`; pure, testable rules are in `Assets/Scripts/Core/` with tests in `Assets/Tests/EditMode/`.
 - The host is authoritative: read the [networking guide](docs/networking/fusion.md) before changing players, weapons or the match.
-- Pull requests get a browser test build from GitHub Actions; pushing a `v*` tag publishes a release and the browser version.
+- Add the `test build` label to a project pull request for a WebGL artifact from GitHub Actions. Pushing a `v*` tag publishes a release and the browser version.
 - Follow the [coding standards](docs/technical/coding-standards.md) and update the docs with behaviour changes.
 
 ## Documentation
