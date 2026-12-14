@@ -376,7 +376,7 @@ public partial class Manager
             if (FacilityContractSpawnDelay == 0 && SpawnSlots(1) > 0)
             {
                 FacilityContractSpawnDelay = TicksFor(4f);
-                if (TryInfectedSpawn(out Vector3 entry, position) && SpawnInfected(InfectedKind.Standard, entry, InfectedRules.Health(InfectedKind.Standard, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave)))
+                if (TryInfectedSpawn(out Vector3 entry, position) && SpawnInfected(InfectedKind.Standard, entry, InfectedRules.Health(InfectedKind.Standard, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave)))
                     FacilityContractReinforcements--;
             }
         }

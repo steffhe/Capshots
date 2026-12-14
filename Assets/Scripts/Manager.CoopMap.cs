@@ -288,8 +288,8 @@ public partial class Manager
                     if (spawnWaitingOnBreach) ReactorReinforcementTimer = TickTimer.CreateFromSeconds(Runner, breachRetrySeconds);
                     break;
                 }
-                InfectedKind kind = OutbreakWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
-                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, OutbreakWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
+                InfectedKind kind = ScalingWave >= 3 && ReactorReinforcements % 3 == 0 ? InfectedKind.Rusher : InfectedKind.Standard;
+                if (SpawnInfected(kind, entry, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) ReactorReinforcements--;
             }
         }
         if (!defended || contested || ReactorFault != 0) return;
@@ -424,6 +424,8 @@ public partial class Manager
             {
                 if (OutbreakPhase != CoopPhase.Preparing || CoolingTerminalsActivated != RequiredCoolingMask || PowerDefenseStarted
                     || !PlayerNearObjective(player, coopPowerConsole.Value, PowerConsoleReach)) continue;
+                // On Containment's operation the defense is the Reactor objective's own encounter
+                if (IsOperation && !RequestOperationEncounter(OperationEncounter.Reactor)) continue;
                 PowerDefenseStarted = true;
                 DedicatedReactor = true;
                 PowerDefenseTicks = 0;
@@ -451,6 +453,9 @@ public partial class Manager
             if (action.terminal >= coopCoolingTerminals.Count
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
+            // On the operation the first terminal starts the coolant run; the rest are started during it
+            if (IsOperation && !(ActiveEncounter == OperationEncounter.CoolantRun && CoopCombatActive)
+                && !RequestOperationEncounter(OperationEncounter.CoolantRun)) continue;
             CoolingTerminalsActivated |= (byte)(1 << action.terminal);
             AwardTeamScrap(CoopRules.CoolingTerminalScrap, ScrapSource.Objective);
             RPC_CoolingTerminalActivated(action.terminal, CoolingTerminalsActivated);
@@ -511,6 +516,7 @@ public partial class Manager
     {
         position = default; radius = 4f;
         if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
+        if (TryOperationBotObjective(out position, out radius)) return true;
         if (ExtractionStarted && questExtractionPoint >= 0)
         {
             position = questPoints[questExtractionPoint].position; radius = 4f; return true;
@@ -530,10 +536,6 @@ public partial class Manager
             foreach (Player human in Player.All)
                 if (human != null && !human.IsBot && !human.IsDead && !human.IsDowned && NearObjective(human.transform.position, position, 12f))
                 { radius = 4f; return true; }
-        }
-        if (DeviceDefended(out Vector3 device))
-        {
-            position = device; radius = 5f; return true;
         }
         return false;
     }
@@ -785,7 +787,7 @@ public partial class Manager
         bool doorsChanged = !coopMapStateApplied || appliedDoors != OpenDoors;
         byte terminals = CoolingTerminalsActivated;
         bool powered = PowerRestored;
-        int infection = AtmosphereRules.InfectionStage(OutbreakWave);
+        int infection = AtmosphereRules.InfectionStage(ScalingWave);
         if (!doorsChanged && appliedCoolingTerminals == terminals && appliedReactorFault == ReactorFault && appliedPowerRestored == powered
             && appliedInfectionStage == infection) return;
         ushort open = OpenDoors;
@@ -1216,8 +1218,8 @@ public partial class Manager
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP", UITheme.EquipmentIcon((int)CoopMod.ShieldPlus, true));
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION", UITheme.EquipmentIcon((int)CoopMod.QuickCharge, true));
             else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME", UITheme.UpgradeIcon);
-            else if (CurrentQuestStep == QuestStep.ChargeDevice && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
-                ShowFacilityContextTip("device", "INFECTED DESTROYED BESIDE THE DEVICE CHARGE IT / DEFENDING IT DRAWS MORE IN", UITheme.Sparkle);
+            else if (OperationRules.IsDeviceStage(ActiveEncounter) && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
+                ShowFacilityContextTip("device", "KEEP INFECTED OFF THE DEVICE / RESTART TRIPPED CONDUITS, OR IT LOSES INTEGRITY", UITheme.Sparkle);
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";

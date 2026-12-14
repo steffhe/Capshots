@@ -69,10 +69,15 @@ public partial class Manager
         public int facilityContractProgress, facilityContractTime, facilityContractKills, facilityContractReinforcements, facilityContractSpawnDelay;
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs;
-        public int questCharge, deviceReinforcements, deviceSpawnDelay, extractionTicks;
+        public int extractionTicks;
         public bool extractionStarted;
         public bool questDecoded, questComplete, questWave;
         public int vaultGatherTicks;
+        // Containment 09's operation (Manager.CoopOperation.cs)
+        public int operationProgress, holdTicks, holdStallTicks, deviceIntegrity;
+        public OperationEncounter activeEncounter, pendingEncounter;
+        public byte alarmStreak, conduitTripped, conduitFaultsResolved, holdFlags;
+        public float operationTrickleLeft;
         public List<InfectedCarry> infected;
         public HashSet<int> coopSurvivors;
         public Dictionary<int, CoopPlayerCarry> coopPlayers;

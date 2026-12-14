@@ -69,6 +69,7 @@ public class CloudProfileRulesTests
         cloud.outbreak.fastestExtractionCasual = 400;
         cloud.outbreak.Receipt(1).clearedWave = 6;
         cloud.outbreak.Receipt(2).bosses = 1;
+        local.outbreak.containmentRecordsVersion = cloud.outbreak.containmentRecordsVersion = OutbreakRecords.ContainmentRecordsVersion;
 
         ProfileMerge.Merge(local, cloud);
 
@@ -77,6 +78,28 @@ public class CloudProfileRulesTests
         Assert.AreEqual(400, local.outbreak.fastestExtractionCasual);
         Assert.AreEqual(2, local.outbreak.containmentReceipts.Count);
         Assert.AreEqual(6, local.outbreak.Receipt(1).clearedWave);
+    }
+
+    [Test]
+    public void LegacyContainmentBestsAreResetOnBothSidesOfAMerge()
+    {
+        ProfileData local = new ProfileData();
+        local.outbreak.containmentBestNormal = 20;
+        local.outbreak.extractionHard = 2;
+        ProfileData cloud = new ProfileData();
+        cloud.outbreak.containmentBestHard = 14;
+        cloud.outbreak.fastestExtractionHard = 900;
+
+        ProfileMerge.Merge(local, cloud);
+
+        Assert.AreEqual(0, local.outbreak.containmentBestNormal);
+        Assert.AreEqual(0, local.outbreak.containmentBestHard);
+        Assert.AreEqual(0, local.outbreak.fastestExtractionHard);
+        Assert.AreEqual(2, local.outbreak.extractionHard, "unlock counts are kept");
+        Assert.AreEqual(OutbreakRecords.ContainmentRecordsVersion, local.outbreak.containmentRecordsVersion);
+        local.outbreak.RecordContainmentWave(CoopDifficulty.Normal, false, 9);
+        local.outbreak.ResetLegacyContainmentRecords();
+        Assert.AreEqual(9, local.outbreak.containmentBestNormal, "a reset profile keeps new records");
     }
 
     [Test]

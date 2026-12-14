@@ -1050,6 +1050,7 @@ public class OfficeMap : MonoBehaviour
                 case QuestPointKind.Log: height = 1.0f; size = 0.22f; break;
                 case QuestPointKind.Device: height = 1.6f; size = 0.7f; break;
                 case QuestPointKind.Extraction: height = 1.35f; size = 0.18f; break;
+                case QuestPointKind.Conduit: height = 1.5f; size = 0.3f; break;
                 default: height = 2.1f; size = 0.38f; break;
             }
             marker.transform.SetPositionAndRotation(point.position + Vector3.up * height, Quaternion.Euler(45f, 0f, 45f));

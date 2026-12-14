@@ -54,6 +54,7 @@ public class ProfileData
         if (challenges == null) challenges = new ChallengeProgress();
         if (stats == null) stats = new LifetimeStats();
         if (outbreak == null) outbreak = new OutbreakRecords();
+        outbreak.ResetLegacyContainmentRecords();
         challenges.Refresh(ChallengeRules.DayNumber(utcNow));
     }
 

@@ -171,7 +171,7 @@ public partial class Manager
         {
             kills += member.kills; revives += member.revives; scrap += member.scrapEarned;
         }
-        AddResultMetric(performance, 0, "WAVES CLEARED", DebriefClearedWaves.ToString(), UITheme.AccentText);
+        AddResultMetric(performance, 0, IsOperation ? "OBJECTIVES" : "WAVES CLEARED", IsOperation ? $"{DebriefClearedWaves}/{OperationRules.ObjectiveCount}" : DebriefClearedWaves.ToString(), UITheme.AccentText);
         AddResultMetric(performance, 1, "SQUAD ELIMINATIONS", kills.ToString());
         AddResultMetric(performance, 2, "SQUAD REVIVES", revives.ToString());
         AddResultMetric(performance, 3, "SCRAP EARNED", scrap.ToString(), UITheme.Capshot);
@@ -254,7 +254,7 @@ public partial class Manager
         }
         int best = FacilityBalanceEnabled ? Profile.outbreak.ContainmentBest(OutbreakDifficulty, OutbreakEndless)
             : Profile.outbreak.Best(OutbreakDifficulty, OutbreakEndless);
-        DebriefLine(mission, 7, "PERSONAL BEST", $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
+        DebriefLine(mission, 7, "PERSONAL BEST", IsOperation ? $"{best}/{OperationRules.ObjectiveCount} OBJECTIVES" : $"WAVE {best}", best > 0 && DebriefClearedWaves >= best);
     }
 
     private static void DebriefLine(RectTransform panel, int index, string label, string value, bool complete)

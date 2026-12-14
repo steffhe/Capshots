@@ -502,11 +502,11 @@ public partial class Manager
 
         string message = offer.Count == 0
             ? $"{stats.Scrap} SCRAP  /  "
-                + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : "UPGRADE CARDS RETURN BETWEEN WAVES.")
+                + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : (IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES."))
             : free
             ? "BOSS REWARD: THIS PICK IS FREE. UPGRADES LAST FOR THIS RUN."
             : $"{stats.Scrap} SCRAP  /  ONE PICK PER PREPARATION. UPGRADES LAST FOR THIS RUN.";
-        string title = mods ? "WORKSHOP" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
+        string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
         upgradeDialogMods = mods;
         upgradeDialog = MenuDialog.Open(title, message, null,
@@ -662,12 +662,24 @@ public partial class Manager
         int waves = receipt.TakeWaves(ContainmentClearedWave);
         if (waves > 0)
         {
-            records.wavesCleared += waves - 1;
-            records.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
-            // ClearWave accounts for the final wave of the newly observed delta.
-            bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
-            TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
-            if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
+            if (IsOperation)
+            {
+                // Objectives, not waves: kept apart from the survival maps' wave records
+                bool record = ContainmentClearedWave > records.ContainmentBest(OutbreakDifficulty, false);
+                records.wavesCleared += waves;
+                records.RecordContainmentWave(OutbreakDifficulty, false, ContainmentClearedWave);
+                TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
+                if (record && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OPERATION RECORD", $"{ContainmentClearedWave}/{OperationRules.ObjectiveCount} OBJECTIVES", 2);
+            }
+            else
+            {
+                records.wavesCleared += waves - 1;
+                records.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+                // ClearWave accounts for the final wave of the newly observed delta.
+                bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
+                TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
+                if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
+            }
             changed = true;
         }
         int bosses = receipt.TakeBosses(ContainmentBossCount);

@@ -226,7 +226,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         OutbreakDifficulty = properties.TryGetValue("coopdifficulty", out value)
             ? (CoopDifficulty)Mathf.Clamp((int)value, (int)CoopDifficulty.Normal, (int)CoopDifficulty.Nightmare)
             : CoopDifficulty.Normal;
-        OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0;
+        OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0
+            && WaveRules.HasEndless(NetworkSession.MapName(properties));
         OutbreakFinalWave = WaveRules.FinalWaveFor(NetworkSession.MapName(properties));
         // A match needs some way to end
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;

@@ -62,7 +62,7 @@ public partial class Manager
             // fighting, the final stretch's loop for bosses, the reactor, encounters and the final surge
             bool lull = WaveStage == WaveRules.StageLull, surge = WaveStage == WaveRules.StageSurge;
             bool quest = FacilityBalanceEnabled;
-            MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive && !lull, (quest && CoopQuestWave) || InfectedRules.IsBossWave(OutbreakWave),
+            MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive && !lull, (quest && CoopQuestWave) || OutbreakBossFight,
                 quest && ReactorAssaultActive, quest && ExtractionStarted, OutbreakEncounter != WaveEncounter.None || surge));
         }
         else if (state == GameState.Playing && (finalStretch || (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= 60))) MatchMusic.PlayTension();

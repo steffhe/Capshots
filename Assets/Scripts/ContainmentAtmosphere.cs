@@ -83,7 +83,7 @@ public class ContainmentAtmosphere : MonoBehaviour
             poweredAt = lastPowered.HasValue ? Time.time : Time.time - 60f;
             lastPowered = powered;
         }
-        int stage = coop ? AtmosphereRules.InfectionStage(manager.OutbreakWave) : 0;
+        int stage = coop ? AtmosphereRules.InfectionStage(manager.ScalingWave) : 0;
 
         Camera view = Camera.main;
         int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
@@ -216,6 +216,16 @@ public class ContainmentAtmosphere : MonoBehaviour
         }
         if (announcedWave == wave || Time.time - preparingSince < AtmosphereRules.PaDelaySeconds) return;
         announcedWave = wave;
+        if (manager.IsOperation)
+        {
+            // The operation has no numbered waves: announce the next boss, or the next objective
+            OperationEncounter auto = OperationRules.NextAuto(manager.OperationProgress);
+            string step = OperationRules.NextStep(manager.OperationProgress);
+            if (auto == OperationEncounter.Warden || auto == OperationEncounter.Overseer)
+                manager.ShowFacilityPa(AtmosphereRules.BossWarning(auto == OperationEncounter.Warden ? BossVariant.Warden : BossVariant.Overseer), routine: true);
+            else if (step.Length > 0) manager.ShowFacilityPa(step + ".", routine: true);
+            return;
+        }
         int next = wave + 1;
         string message = AtmosphereRules.PaMessage(next, powered, AtmosphereRules.InfectionStage(next),
             manager.OutbreakHasFinalWave ? manager.OutbreakFinalWave : 0, WaveRules.BossInterval);
