@@ -9,7 +9,6 @@ public partial class Launcher
     private GameObject tabFriends;
     private RectTransform friendsPanel;
     private FriendsMenu friendsMenu;
-    private const float FriendsWidth = 760f;
 
     private void OpenFriends()
     {
@@ -32,7 +31,7 @@ public partial class Launcher
 
         Image panel = UITheme.NewImage("Friends", root, UITheme.Panel, UITheme.PanelRadius);
         friendsPanel = panel.rectTransform;
-        friendsPanel.sizeDelta = new Vector2(FriendsWidth + CreatePadding * 2f, 700f);
+        friendsPanel.sizeDelta = new Vector2(CreateWidth + CreatePadding * 2f, 700f);
         MakeDockedPanel(friendsPanel);
         VerticalLayoutGroup stack = panel.gameObject.AddComponent<VerticalLayoutGroup>();
         stack.spacing = UITheme.Space3;

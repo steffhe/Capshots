@@ -43,7 +43,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
         bool compact = compactOverride || Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
-        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
+        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
         modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
@@ -182,8 +182,8 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         if (room == null || !room.Active || MenuDialog.IsOpen) return;
         var modal = MenuDialog.Open("Squad management", room.IsHost ?
-            "Mute chat locally or remove a player from this room." : "Mute a player's chat locally. Other players are unaffected.",
-            "DONE", UITheme.ButtonStyle.Primary, null, "CLOSE", null, 660);
+            "Mute chat locally or remove a player from this lobby." : "Mute a player's chat locally. Other players are unaffected.",
+            null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 660);
         modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal;
@@ -320,12 +320,12 @@ public sealed class LobbySocialDialog : MonoBehaviour
         // Close this panel first; a confirmation should not leave two modal scopes active
         // when a host starts a match or the selected player leaves.
         previousDialog.Close();
-        MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + (registered ? " will be disconnected and blocked from rejoining this room using the same installation." : " will be disconnected. A connecting player cannot be banned until registered."),
+        MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + (registered ? " will be disconnected and blocked from rejoining this lobby using the same installation." : " will be disconnected. A connecting player cannot be banned until registered."),
             "REMOVE", UITheme.ButtonStyle.Danger, () =>
             {
                 if (room == null || !room.Active) return;
                 if (!room.RemoveMember(actor, connection))
-                    MenuDialog.Open("Player unavailable", "The connection changed, the player left, or the room's removal limit was reached.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
+                    MenuDialog.Open("Player unavailable", "The connection changed, the player left, or the lobby's removal limit was reached.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
             }, "CANCEL");
     }
 

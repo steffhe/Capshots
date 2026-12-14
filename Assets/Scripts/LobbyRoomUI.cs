@@ -1323,7 +1323,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                 row.name.color = occupied ? UITheme.TextColor : UITheme.MutedText;
                 row.details.text = occupied && member.registered ? (member.host ? "HOST / " : "") + "LV " + member.level +
                                                                        (member.team >= 0 && member.team <= 1 ? " / " + Manager.TeamNames[member.team] : " / " + Hats.Name(member.hat))
-                                   : occupied ? "JOINING ROOM"
+                                   : occupied ? "CONNECTING"
                                               : "INVITE A FRIEND";
                 row.state.text = occupied ? member.ready ? "READY" : member.registered ? "WAITING"
                                                                                        : "JOINING"

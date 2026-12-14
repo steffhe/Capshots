@@ -103,7 +103,7 @@ public partial class Manager
     {
         if (!CanOpenPlayers || MenuDialog.IsOpen) return;
         bool host = HasStateAuthority && !Runner.IsSinglePlayer;
-        var dialog = MenuDialog.Open("PLAYERS", host ? "Mute someone's chat, or remove them from your room." : "Mute someone's chat. Only you stop seeing it.",
+        var dialog = MenuDialog.Open("PLAYERS", host ? "Mute someone's chat, or remove them from your match." : "Mute someone's chat. Only you stop seeing it.",
             null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
         foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
         {
@@ -129,7 +129,7 @@ public partial class Manager
                 UITheme.NewButton(row, "REMOVE", UITheme.ButtonStyle.Ghost, () =>
                 {
                     dialog.Close();
-                    MenuDialog.Open("REMOVE PLAYER?", shown + " will be disconnected and can't rejoin this room.", "REMOVE",
+                    MenuDialog.Open("REMOVE PLAYER?", shown + " will be disconnected and can't rejoin this lobby.", "REMOVE",
                         UITheme.ButtonStyle.Danger, () => RemovePlayer(player));
                 }, UITheme.MenuBodySize, 48f);
             }

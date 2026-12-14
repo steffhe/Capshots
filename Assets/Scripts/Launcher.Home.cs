@@ -613,7 +613,7 @@ public partial class Launcher
     private void OpenCareer()
     {
         LifetimeStats life = myProfile.stats;
-        MenuDialog dialog = MenuDialog.Open("PLAYER CAREER", "", "DONE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+        MenuDialog dialog = MenuDialog.Open("PLAYER CAREER", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
         Text identity = UITheme.NewLabel(dialog.Content, myProfile.username + "  /  LEVEL " + myProfile.level,
             UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 34f);
         identity.supportRichText = false;

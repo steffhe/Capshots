@@ -138,7 +138,7 @@ public partial class Launcher : MonoBehaviour
     {
         HidePartyConnection();
         LoadingScreen.Hide();
-        MenuDialog.Open("Connection unsuccessful", message, "OK", UITheme.ButtonStyle.Primary, null, null);
+        MenuDialog.Open("Connection unsuccessful", message, "CLOSE", UITheme.ButtonStyle.Primary, null, null);
     }
 
     internal static void ExtendPartyConnectionForScene()
