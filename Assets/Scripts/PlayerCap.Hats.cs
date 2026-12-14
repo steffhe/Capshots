@@ -338,7 +338,7 @@ public partial class PlayerCap
 
     // The Viking Striker: polished gold hair slicked straight back, a shaved undercut (hammered
     // bronze) high on the sides and back, and a top-knot tied with a dark band at the crown
-    // whose ponytail is a chain of three HatDangle links, so it swings and whips as the drone moves.
+    // whose long ponytail is a chain of four HatDangle links, so it swings and whips as the drone moves.
     private void BuildVikingStriker(float r)
     {
         // The hair is an ellipsoid shell above a hairline that sits high on the sides (the undercut),
@@ -382,13 +382,13 @@ public partial class PlayerCap
         Generated("Hair Band", Torus(0.4f), Shade.Charcoal, knot + knotWay * (0.08f * r), Vector3.one * (0.155f * r), knotTilt, false);
 
         // The ponytail: each link hangs from the end of the last and swings on its own spring, so
-        // the tail bends as a whole (three cheap verlet points, nothing sent)
+        // the tail bends as a whole (four cheap verlet points, nothing sent)
         surface = Surface.Metal;
-        Vector3[] ways = { new Vector3(0f, -0.2f, -1f), new Vector3(0f, -0.8f, -0.7f), new Vector3(0f, -1f, -0.2f) };
-        float[] lengths = { 0.28f, 0.3f, 0.28f };
-        float[] radii = { 0.15f, 0.13f, 0.1f, 0.03f };
-        float[] stiffness = { 220f, 160f, 120f };
-        float[] gravity = { 0.3f, 0.4f, 0.5f };
+        Vector3[] ways = { new Vector3(0f, -0.2f, -1f), new Vector3(0f, -0.8f, -0.7f), new Vector3(0f, -1f, -0.2f), new Vector3(0f, -1f, 0.05f) };
+        float[] lengths = { 0.3f, 0.36f, 0.36f, 0.34f };
+        float[] radii = { 0.15f, 0.135f, 0.115f, 0.09f, 0.03f };
+        float[] stiffness = { 220f, 160f, 120f, 90f };
+        float[] gravity = { 0.3f, 0.4f, 0.5f, 0.55f };
         Transform link = null;
         Vector3 at = knot + knotWay * (0.2f * r);
         for (int i = 0; i < ways.Length; i++)
@@ -401,7 +401,7 @@ public partial class PlayerCap
             HatDangle.Add(link.gameObject, way, lengths[i] * r, stiffness[i], gravity[i], 4f);
             at = way * (lengths[i] * r);
         }
-        StillBox(new Vector3(0f, 0.4f * r, -1.2f * r), new Vector3(0.4f * r, 0.9f * r, 0.6f * r));
+        StillBox(new Vector3(0f, 0.15f * r, -1.25f * r), new Vector3(0.4f * r, 1.4f * r, 0.6f * r));
     }
 
     // A baseball cap: a crown hugging the top of the head, a brim (at the front, or the back when

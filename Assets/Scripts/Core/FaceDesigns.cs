@@ -1022,54 +1022,62 @@ public static class FaceDesigns
         }
     }
 
-    // A stern striker caricature: heavy brows slanting in over narrow eyes, a long straight nose and
-    // a tight flat mouth. Scoring roars it open; hurt grits its teeth; surprised lifts the brows.
+    // A brutish striker caricature: a heavy brow ridge jutting over small deep-set eyes, a long
+    // straight nose and big thick lips. Scoring roars the lips wide open; hurt clamps them shut.
     private static void Striker(Builder b, FaceMood mood)
     {
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
-            b.Group(side * EyeX, -0.07f, mood != FaceMood.Hurt);
+            b.Group(side * EyeX, -0.09f, mood != FaceMood.Hurt);
             switch (mood)
             {
-                case FaceMood.Hurt: b.Squeeze(-side); break;
-                case FaceMood.Happy: b.Chevron(1.05f); break;
-                case FaceMood.Tired: b.HalfLid(0.2f); break;
+                case FaceMood.Hurt: b.Squeeze(-side, 0.85f); break;
+                case FaceMood.Happy: b.Chevron(0.9f); break;
+                case FaceMood.Tired: b.HalfLid(0.16f); break;
                 case FaceMood.Surprised:
-                    b.Oval(0f, 0f, 0.2f, 0.22f);
-                    b.DarkOval(0f, 0f, 0.08f, 0.09f);
+                    b.Oval(0f, 0f, 0.17f, 0.18f);
+                    b.DarkOval(0f, 0f, 0.07f, 0.08f);
                     break;
-                default: b.Oval(0f, -0.01f, 0.21f, 0.12f); break;
+                default: b.Oval(0f, -0.015f, 0.16f, 0.09f); break;
             }
-            // The brow: low and slanting down towards the nose, lifted when surprised or roaring
-            float lift = mood == FaceMood.Surprised ? 0.16f : mood == FaceMood.Happy ? 0.13f : mood == FaceMood.Tired ? 0.09f : 0.11f;
-            float slant = mood == FaceMood.Surprised ? -6f : mood == FaceMood.Hurt ? -14f : mood == FaceMood.Tired ? 0f : 18f;
-            b.Group(side * EyeX, -0.07f, false, 0.6f);
-            b.Bar(0f, lift, 0.065f, 0.27f, 90f + side * slant);
+            // The brow ridge: a thick slab over each eye, the two nearly meeting over the nose
+            float lift = mood == FaceMood.Surprised ? 0.14f : mood == FaceMood.Happy ? 0.11f : mood == FaceMood.Tired ? 0.07f : 0.085f;
+            float slant = mood == FaceMood.Surprised ? -6f : mood == FaceMood.Hurt ? -12f : mood == FaceMood.Tired ? 2f : 12f;
+            b.Group(side * EyeX, -0.09f, false, 0.6f);
+            b.Bar(-side * 0.035f, lift, 0.11f, 0.33f, 90f + side * slant);
         }
 
         // A long straight nose with a short foot
-        b.Group(0f, -0.13f, false, 0.5f);
-        b.Line(new Vector2(0.01f, 0.06f), new Vector2(-0.02f, -0.06f), 0.035f);
-        b.Line(new Vector2(-0.02f, -0.06f), new Vector2(0.035f, -0.075f), 0.035f);
+        b.Group(0f, -0.15f, false, 0.5f);
+        b.Line(new Vector2(0.01f, 0.05f), new Vector2(-0.02f, -0.06f), 0.04f);
+        b.Line(new Vector2(-0.02f, -0.06f), new Vector2(0.04f, -0.075f), 0.04f);
 
-        b.MouthGroup(-0.36f);
+        // Big lips: a fat upper and an even fatter lower lip, parted by a dark seam
+        b.MouthGroup(-0.37f);
         switch (mood)
         {
             case FaceMood.Happy:
-                b.Oval(0f, 0f, 0.28f, 0.19f);
-                b.DarkOval(0f, 0f, 0.2f, 0.12f);
+                b.Oval(0f, -0.01f, 0.34f, 0.24f);
+                b.DarkOval(0f, -0.01f, 0.2f, 0.11f);
+                break;
+            case FaceMood.Surprised:
+                b.Oval(0f, 0f, 0.17f, 0.19f);
+                b.DarkOval(0f, 0f, 0.07f, 0.08f);
                 break;
             case FaceMood.Hurt:
-                b.Bar(0f, 0f, 0.09f, 0.24f, 90f);
-                b.DarkBox(0f, 0f, 0.2f, 0.015f);
+                b.Oval(0f, 0f, 0.3f, 0.12f);
+                b.DarkBox(0f, 0f, 0.24f, 0.02f);
                 break;
-            case FaceMood.Surprised: b.Oh(); break;
-            case FaceMood.Tired: b.Bar(0f, 0f, 0.035f, 0.13f, 90f); break;
+            case FaceMood.Tired:
+                b.Oval(0f, 0.025f, 0.24f, 0.07f);
+                b.Oval(0f, -0.035f, 0.27f, 0.11f);
+                b.DarkBox(0f, -0.005f, 0.18f, 0.015f);
+                break;
             default:
-                b.Bar(0f, 0f, 0.04f, 0.2f, 90f);
-                for (int side = -1; side <= 1; side += 2)
-                    b.Line(new Vector2(side * 0.1f, 0f), new Vector2(side * 0.13f, -0.04f), 0.035f);
+                b.Oval(0f, 0.035f, 0.3f, 0.09f);
+                b.Oval(0f, -0.04f, 0.32f, 0.13f);
+                b.DarkBox(0f, -0.005f, 0.24f, 0.018f);
                 break;
         }
     }
