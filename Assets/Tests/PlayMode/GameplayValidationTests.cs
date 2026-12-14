@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using Fusion;
 using NUnit.Framework;
+using Assert = NUnit.Framework.Assert;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.TestTools;
