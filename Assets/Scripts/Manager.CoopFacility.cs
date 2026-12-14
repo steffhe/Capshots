@@ -414,7 +414,7 @@ public partial class Manager
                 result == 2 ? name + " EXPIRED / RETRY LATER" : result == 3 ? "EQUIPMENT RECOVERED / RETURN TO ENGINEERING" :
                 i == (int)FacilityContract.Recovery ? name + " / FIND EQUIPMENT IN THE RESEARCH LABS" :
                 i == (int)FacilityContract.Lockdown ? name + " / HOLD THE AREA AND ELIMINATE 8 INFECTED" : name + " / HOLD THE AREA AND CLEAR INFECTED", PopupQueue.Kind.Urgent);
-            GameSfx.PlayAt(result == 2 ? GameSfx.Alert : GameSfx.StationInstall, facilityContracts[i].position, 0.6f, 25f); return;
+            GameSfx.PlayAt(result == 2 ? GameSfx.Alert : GameSfx.StationInstall, facilityContracts[i].position, result == 2 ? 0.06f : 0.6f, 25f); return;
         }
         if (action >= facilityUtilities.Count) return;
         ShowMessage(FacilityRules.Name((FacilityUtility)action) + " ONLINE", PopupQueue.Kind.Info);

@@ -888,11 +888,15 @@ public partial class Manager
         if (cuedStage != WaveStage)
         {
             cuedStage = WaveStage;
-            if (WaveStage == WaveRules.StageLull) ShowMessage("LULL / REGROUP, RELOAD AND REVIVE");
+            if (WaveStage == WaveRules.StageLull)
+            {
+                ShowMessage("LULL / REGROUP, RELOAD AND REVIVE");
+                GameSfx.Play2D(GameSfx.CapSaved, 0.038f, 0.9f);
+            }
             else if (WaveStage == WaveRules.StageSurge)
             {
                 FeedbackUI.Callout("FINAL SURGE", "THE REST OF THE WAVE IS COMING IN", 2, false, false);
-                GameSfx.Play2D(GameSfx.Alert, 0.08f, 0.85f);
+                GameSfx.Play2D(GameSfx.Alert, 0.04f, 0.85f);
             }
         }
         bool marked = StragglersMarked;
@@ -912,7 +916,7 @@ public partial class Manager
         if (victim == Runner.LocalPlayer)
         {
             FeedbackUI.Callout("LATCHER ON YOUR BACK", $"SHOVE {SnatchKey()} x{InfectedRules.LatchShakes} TO SHAKE IT OFF, OR A SQUADMATE CAN HIT IT", 2, false, false);
-            GameSfx.Play2D(GameSfx.Alert, 0.08f, 1.2f);
+            GameSfx.Play2D(GameSfx.Alert, 0.04f, 1.2f);
         }
         else ShowMessage($"{CoopName(victim)} HAS A LATCHER  /  SHOOT IT OFF THEIR BACK", PopupQueue.Kind.Urgent);
     }
@@ -926,6 +930,7 @@ public partial class Manager
         if ((cuedElites & bit) != 0) return;
         cuedElites |= bit;
         ShowMessage($"ELITE {InfectedRules.EliteName(affix)} / {InfectedRules.EliteBlurb(affix)}", PopupQueue.Kind.Urgent);
+        GameSfx.Play2D(GameSfx.PingEnemy, 0.045f, 0.8f);
     }
 
     private void UpdateCoopHud()

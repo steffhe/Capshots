@@ -1645,6 +1645,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         dead.Launch(Vector3.zero, direction, offset, finale ? 9f : 4f, capshot, accent,
             snatched ? DeadPlayer.NoHat : Hats.Cap, unchecked((int)Object.Id.Raw * 397 ^ Runner.Tick.Raw));
         if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, accent);
+        // A Splitter tears apart into its smaller infected
+        if (Elite == EliteAffix.Splitter) GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 35f, 0.75f);
         if (!finale) return;
         // The finishing capshot: the body and cap tumble in slow motion
         dead.PlaySlowMotion(2.5f, 0.2f);

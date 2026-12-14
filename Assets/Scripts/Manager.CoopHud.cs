@@ -1323,7 +1323,8 @@ public partial class Manager
         bossIntroAt = Time.unscaledTime;
         bossIntroGroup.alpha = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0f : 1f;
         bossIntro.gameObject.SetActive(true);
-        if (sound != null) GameSfx.Play2D(sound, 0.32f);
+        // FIGHT!'s chord and the capture chime at their measured match volumes (Tools/AudioLevels); the boss alarm as made
+        if (sound != null) GameSfx.Play2D(sound, sound == GameSfx.Go ? 0.092f : sound == GameSfx.TeamCapture ? 0.05f : 0.32f);
     }
 
     private void UpdateBossIntro()

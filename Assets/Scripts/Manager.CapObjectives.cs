@@ -492,7 +492,16 @@ public partial class Manager
             foreach (Player p in Player.All)
                 if (p != null && p.Object != null && p.Object.IsValid && !p.IsDead && p.ActorId == actor)
                     p.CapAcquired(IsGoldenCap);
-        if (actor != LocalActor) return;
+        if (actor != LocalActor)
+        {
+            // Cap Heist: your team's cap taken by the enemy, or brought home by a teammate (Cap Grab's cues)
+            if (IsCapHeist && index == GetTeam(LocalActor))
+            {
+                if (action == TakenObjective) GameSfx.Play2D(GameSfx.CapLost, 0.058f);
+                else if (action == ReturnedObjective && actor >= 0) GameSfx.Play2D(GameSfx.CapSaved, 0.038f);
+            }
+            return;
+        }
         if (action == TakenObjective)
         {
             FeedbackUI.Pickup();
