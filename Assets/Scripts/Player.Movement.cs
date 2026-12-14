@@ -10,6 +10,9 @@ using UnityEngine.Rendering.Universal;
 // predicted by the owner in FixedUpdateNetwork (Core/MovementRules). See docs/gameplay/player.md.
 public partial class Player
 {
+    // Only used in the single-player range. Keep the latch in rollback state.
+    [Networked] private NetworkBool RangeDashUsed { get; set; }
+
     private void Move(PlayerInputData input, NetworkButtons pressed)
     {
         float dt = Runner.DeltaTime;
@@ -25,7 +28,11 @@ public partial class Player
         //States
         // Ignore a nearby floor while ascending from a jump or launch pad.
         bool isgrounded = Velocity.y <= 0f && OnGround();
-        if (isgrounded) LastGroundedTick = tick;
+        if (isgrounded)
+        {
+            LastGroundedTick = tick;
+            if (RangeDashUsed) RangeDashUsed = false;
+        }
         // A jump pressed a moment before landing still happens (the buffer), and one pressed a moment
         // after running off an edge too (coyote time)
         if (pressed.IsSet(InputButton.Jump)) JumpPressTick = tick;
@@ -110,23 +117,38 @@ public partial class Player
         {
             // Slows down, and turns a little towards where the input points
             Vector2 slideDirection = new Vector2(SlideDirection.x, SlideDirection.z);
-            horizontal = MovementRules.SlideStep(slideDirection, horizontal.magnitude, wish, slideSteering, slideFriction, crouchSpeed, dt);
+            horizontal = MovementRules.SteerSlide(slideDirection, horizontal.magnitude, wish * push,
+                slideSteering, slideFriction, crouchSpeed, SprintSpeed * gunMultiplier, dt);
             if (horizontal.sqrMagnitude > 0.0001f) SlideDirection = new Vector3(horizontal.x, 0f, horizontal.y).normalized;
         }
         else
         {
             float wishSpeed = adjustedSpeed * LegacyStep * push;
             MovementRules.Tuning tuning = MoveTuning(gunMultiplier);
-            bool pvpMomentum = manager != null && !manager.IsCoop && !manager.InRange;
-            if (MovementRules.UseGroundStep(isgrounded, isJumping, pvpMomentum))
+            Vector2 beforeThrust = horizontal;
+            bool carryTakeoff = manager != null && !manager.IsCoop;
+            if (MovementRules.UseGroundStep(isgrounded, isJumping, carryTakeoff))
             {
                 // Above walking speed (sprinting) the thrust is gentler
                 float normalSpeed = speed * LegacyStep * gunMultiplier * push;
                 horizontal = MovementRules.GroundStep(horizontal, wish, wishSpeed, normalSpeed, tuning, dt);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, wishSpeed, .32f);
             }
             else
             {
                 horizontal = MovementRules.AirStep(horizontal, wish, wishSpeed, tuning, dt);
+                // Keep a slide jump's carry during steering, without restoring air drag.
+                float carry = Mathf.Max(wishSpeed, beforeThrust.magnitude - tuning.airDrag * dt);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, .45f);
+
+                // Reuse the crouch/slide edge after takeoff. No extra vertical impulse,
+                // stacking, or bypass of the controller's collision response.
+                if (slide && !isJumping && !isgrounded && !RangeDashUsed && push >= .35f &&
+                    manager != null && manager.InRange && manager.FreeRange && !IsBot)
+                {
+                    horizontal = wish * (speed * slideModifier * LegacyStep * gunMultiplier);
+                    RangeDashUsed = true;
+                }
             }
         }
         velocity.x = horizontal.x;

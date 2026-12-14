@@ -944,8 +944,13 @@ public class DroneBody : MonoBehaviour
         if (rearDetailed)
         {
             for (int i = 0; i < 2; i++)
-                DrawJet(rearJets[i], pushNow, MaxPushFlame, flicker, false, coreDetail, moteDetail,
-                    ignition, 1f + .13f * pushNow + .23f * slideNow, time, .5f * i);
+            {
+                // Vector the pair together, biasing the opposite bell into a strafe.
+                float side = i == 0 ? -1f : 1f;
+                float throttle = Mathf.Clamp01(pushNow * (1f - side * steerNow.x * .24f * motion));
+                DrawJet(rearJets[i], throttle, MaxPushFlame, flicker, false, coreDetail, moteDetail,
+                    ignition, 1f + .13f * throttle + .23f * slideNow, time, .5f * i);
+            }
         }
         else if (simpleRearPlume != null)
         {

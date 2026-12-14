@@ -226,7 +226,7 @@ public class Look : MonoBehaviour
         // Shakes as (up, sideways, roll) degrees. The view only rolls, which turns the picture round the
         // crosshair without moving it off where shots go; the gun takes the up and sideways kick.
         Vector3 shake = KillPunch() + FireShake();
-        cam.localRotation = camCenter * Quaternion.AngleAxis(Pitch, -Vector3.right) * Quaternion.Euler(0f, 0f, shake.z);
+        cam.localRotation = camCenter * Quaternion.AngleAxis(Pitch, -Vector3.right) * Quaternion.Euler(0f, 0f, shake.z + owner.FlightRoll);
         weapon.rotation = cam.rotation * Quaternion.Euler(-shake.x, shake.y, 0f);
     }
 

@@ -51,7 +51,8 @@ public class HoverVisuals : MonoBehaviour
 
     private Vector3 lastPosition;
     private Vector3 velocity;
-    private float lastVerticalSpeed;
+    private float lastVerticalSpeed, fallSpeed, airborneTime;
+    internal float LandingPulse { get; private set; }
     private float phase;
     private float moving;
     // Spring states: lean in degrees (pitch, roll) and the cushion in metres, each with its speed
@@ -422,7 +423,7 @@ public class HoverVisuals : MonoBehaviour
     // the air, the back jets for going faster than walking (sprinting, sliding)
     private DroneBody[] drones;
 
-    private float DriveJets(Vector3 acceleration, bool snapped, float dt)
+    private float DriveJets(Vector3 acceleration, bool snapped, float dt, Vector3 motion, bool grounded, bool sliding)
     {
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return 0f;
@@ -438,19 +439,22 @@ public class HoverVisuals : MonoBehaviour
             return 0f;
         }
 
-        player.RenderedPropulsion(out Vector3 motion, out bool grounded, out bool sliding);
-        float lift = DroneBody.LiftThrust(motion.y, grounded);
+        float lift = Mathf.Max(DroneBody.LiftThrust(motion.y, grounded), LandingPulse * .68f);
         motion.y = 0f;
         float speedScale = player.ThrusterSpeedScale;
         float walk = player.WalkSpeed * speedScale;
         float sprint = player.SprintSpeed * speedScale;
         float slide = sliding ? 1f : player.RenderedSlideAmount;
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, slide);
+        // Short lateral corrections use the lift nozzle, leaving long ribbons for boosts.
+        Vector3 localAccel = transform.InverseTransformDirection(acceleration);
+        float correction = Mathf.Abs(localAccel.x) / 30f;
+        lift = Mathf.Max(lift, .28f * correction);
         lift *= 1f - downed;
         push *= 1f - downed;
         Vector3 local = transform.InverseTransformDirection(motion);
         float speed = Mathf.Max(1f, sprint);
-        Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
+        Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed + new Vector2(localAccel.x, localAccel.z) * .012f, 1f) * (1f - downed);
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
@@ -491,13 +495,34 @@ public class HoverVisuals : MonoBehaviour
         // Big jumps are respawns or network snaps, not movement
         bool snapped = delta.sqrMagnitude > 25f;
         Vector3 measured = snapped ? Vector3.zero : delta / dt;
-        float verticalSpeed = measured.y;
+        player.RenderedPropulsion(out Vector3 motion, out bool grounded, out bool sliding);
+        float verticalSpeed = grounded ? 0f : motion.y;
+        // Use snapshot velocity rather than differencing step heights. Ignore stairs and
+        // discontinuities, and only catch the descent once as support returns.
+        LandingPulse = Mathf.MoveTowards(LandingPulse, 0f, dt * 5f);
+        if (snapped || player.IsDowned || player.IsDead)
+        {
+            airborneTime = fallSpeed = LandingPulse = 0f;
+            cushion = cushionSpeed = 0f;
+            lean = leanSpeed = Vector2.zero;
+            verticalSpeed = 0f;
+        }
+        else if (!grounded)
+        {
+            airborneTime += dt;
+            fallSpeed = Mathf.Max(fallSpeed, -verticalSpeed);
+        }
+        else
+        {
+            if (airborneTime >= .1f) LandingPulse = Mathf.InverseLerp(4f, 12f, fallSpeed);
+            airborneTime = fallSpeed = 0f;
+        }
         measured.y = 0f;
         Vector3 beforeVelocity = velocity;
         velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));
         Vector3 acceleration = snapped ? Vector3.zero : Vector3.ClampMagnitude((velocity - beforeVelocity) / dt, 30f);
         moving = Mathf.Clamp01(velocity.magnitude / 10f);
-        float thrust = DriveJets(acceleration, snapped, dt);
+        float thrust = DriveJets(acceleration, snapped, dt, motion, grounded, sliding);
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it
@@ -519,9 +544,14 @@ public class HoverVisuals : MonoBehaviour
             Vector3 local = transform.InverseTransformDirection(velocity);
             // Positive pitch tips the top forward; negative roll tips it to the right
             Vector3 localAcceleration = transform.InverseTransformDirection(acceleration);
-            float inertia = GameSettings.ReducedMotion ? 0.07f : 0.16f;
-            Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed + localAcceleration.z * inertia, -maxLean, maxLean),
-                Mathf.Clamp(-local.x * leanPerSpeed - localAcceleration.x * inertia, -maxLean, maxLean));
+            bool reduced = GameSettings.ReducedMotion;
+            float inertia = reduced ? 0.07f : 0.16f;
+            float slidePitch = player.RenderedSlideAmount * moving * 2f;
+            float bank = leanPerSpeed * (sliding ? 1.45f : 1.24f);
+            float catchPitch = 2f * LandingPulse - Mathf.Clamp(verticalSpeed * .16f, -2f, 2f);
+            Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed + localAcceleration.z * inertia + slidePitch + catchPitch, -maxLean, maxLean),
+                Mathf.Clamp(-local.x * bank - localAcceleration.x * inertia, -maxLean, maxLean));
+            if (reduced) target *= .55f;
             Spring(ref lean.x, ref leanSpeed.x, target.x, leanFrequency, leanDamping, dt);
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);
@@ -533,9 +563,9 @@ public class HoverVisuals : MonoBehaviour
             {
                 // Lying on its side, rocking a little, and every couple of seconds a weak sputter up
                 float time = Time.time + phase;
-                float motion = GameSettings.ReducedMotion ? 0f : 1f;
-                float rock = Mathf.Sin(time * 2.3f) * 4f * motion;
-                float sputter = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(time * 2.9f)), 12f) * 0.045f * motion;
+                float rockScale = reduced ? 0f : 1f;
+                float rock = Mathf.Sin(time * 2.3f) * 4f * rockScale;
+                float sputter = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(time * 2.9f)), 12f) * 0.045f * rockScale;
                 Quaternion lying = Quaternion.Euler(14f + rock * 0.5f, 0f, DownedSide * (DownedTilt + rock));
                 upright = Quaternion.Slerp(upright, lying, slump);
                 hover = Vector3.Lerp(hover, Vector3.up * (sputter - DownedDrop), slump);
@@ -553,6 +583,8 @@ public class HoverVisuals : MonoBehaviour
         if (slump > 0f) strength *= Mathf.Lerp(1f, 0.35f + 0.25f * Mathf.PerlinNoise(Time.time * 7f, phase), slump);
         float spread = 1f;
         float stretch = player.RenderedSlideAmount * moving;
+        float touchdown = GameSettings.ReducedMotion ? 0f : LandingPulse;
+        strength += .3f * touchdown;
         if (glow != null)
         {
             // On the ground below, however high the body is: fainter and wider the higher it is
@@ -570,7 +602,7 @@ public class HoverVisuals : MonoBehaviour
                 }
                 else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
-                spread = 1f + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
+                spread = 1f + .22f * touchdown + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
             else
             {
