@@ -194,7 +194,8 @@ public partial class Manager
 
         TickDeviceDefense();
 
-        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen)
+        if (OutbreakPhase == CoopPhase.Preparing && QuestDecoded && !QuestComplete && !CoopQuestWave && VaultOpen
+            && QuestRules.VaultEncounterReady(OutbreakWave))
         {
             int inside = SquadCount(position => QuestRules.InVault(position, coopArena.Value), out int alive);
             if (inside == alive && alive > 0)
@@ -480,6 +481,7 @@ public partial class Manager
     private string VaultGatherStatus()
     {
         const string idle = "Enter the Vault together during preparation.";
+        if (!QuestRules.VaultEncounterReady(OutbreakWave)) return $"Patient Zero wakes from wave {QuestRules.VaultEncounterWave}. Hold out.";
         if (OutbreakPhase != CoopPhase.Preparing || !VaultOpen || !coopArena.HasValue) return idle;
         int inside = SquadCount(p => QuestRules.InVault(p, coopArena.Value), out int alive);
         if (inside == 0) return idle;
