@@ -96,9 +96,9 @@ public sealed class LobbySetupDialog : MonoBehaviour
                         if (draft.timed) timeLimit = Mathf.RoundToInt(v); else scoreLimit = Mathf.RoundToInt(v);
                         SyncLimit(); Refresh();
                     });
-                fixedRule = UITheme.NewLabel(body, "", 18, UITheme.AccentText, TextAnchor.MiddleCenter, 48);
+                fixedRule = UITheme.NewLabel(body, "", UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleCenter, 48);
             }
-            else limit = UITheme.NewLabel(body, "", 20, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
+            else limit = UITheme.NewLabel(body, "", UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
             skill = Selector("BOT SKILL", out skillPicker, () => Pick(skillPicker, new[] { "EASY", "NORMAL", "HARD" },
                 draft.skill, i => draft.skill = i));
             skillRow = (RectTransform)skillPicker.transform.parent.parent;
@@ -109,8 +109,8 @@ public sealed class LobbySetupDialog : MonoBehaviour
             botSlider = UITheme.NewSlider(slot, 0, LobbySetupRules.BotLimit(draft.coop, room.Capacity), true,
                 draft.bots, v => Mathf.RoundToInt(v).ToString(), v => { if (!updatingControls) { draft.bots = Mathf.RoundToInt(v); Refresh(); } });
         }
-        else bots = UITheme.NewLabel(body, "", 20, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
-        note = UITheme.NewLabel(body, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
+        else bots = UITheme.NewLabel(body, "", UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 40);
+        note = UITheme.NewLabel(body, "", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleCenter, 48);
         note.horizontalOverflow = HorizontalWrapMode.Wrap;
         if (edit) SyncLimit();
         Refresh();
@@ -127,7 +127,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         thumbnail = UITheme.NewImage("Map thumbnail", art, Color.white, 0);
         UITheme.Stretch(thumbnail.rectTransform);
         thumbnail.preserveAspect = true;
-        mapPicker = UITheme.NewButton(row, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, 21, 52);
+        mapPicker = UITheme.NewButton(row, "CHOOSE MAP", UITheme.ButtonStyle.Secondary, PickMap, UITheme.MenuHeadingSize, 52);
         UITheme.Size(mapPicker, 52).flexibleWidth = 1;
         map = mapPicker.GetComponentInChildren<Text>();
         mapPicker.interactable = edit;
@@ -180,7 +180,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
 
     private void BuildModeGroup(string title, params MatchMode[] choices)
     {
-        UITheme.NewLabel(body, title, 17, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
+        UITheme.NewLabel(body, title, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
         var row = UITheme.NewRect(title + " cards", body);
         UITheme.Size(row, 144);
         var grid = row.gameObject.AddComponent<GridLayoutGroup>();
@@ -256,7 +256,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (skillRow != null) skillRow.gameObject.SetActive(draft.bots > 0);
         int capacity = draft.coop ? Mathf.Min(room.Capacity, WaveRules.MaxSurvivors) : room.Capacity;
         int free = Mathf.Max(0, capacity - room.State.members.Length);
-        note.text = capacity + " SLOTS  /  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED / " +
+        note.text = capacity + " SLOTS  ·  " + free + " FREE\nBOT FILL " + draft.bots + " REQUESTED  ·  " +
             BotLogic.DesiredBotCount(draft.bots, room.State.members.Length, capacity) + " EXPECTED";
         if (edit)
         {
@@ -355,13 +355,13 @@ public sealed class LobbySetupDialog : MonoBehaviour
             heading.color = Manager.TeamColors[t];
             heading.alignment = TextAnchor.UpperCenter;
             heading.rectTransform.offsetMax = new Vector2(heading.rectTransform.offsetMax.x, -14);
-            lists[t] = UITheme.NewText("Members", card.transform, 16, UITheme.MutedText, TextAnchor.UpperCenter);
+            lists[t] = UITheme.NewText("Members", card.transform, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.UpperCenter);
             lists[t].supportRichText = false;
             lists[t].rectTransform.offsetMin = new Vector2(10, 8);
             lists[t].rectTransform.offsetMax = new Vector2(-10, -56);
         }
         buttons[0] = UITheme.NewButton(modal.Content, "AUTO BALANCE", UITheme.ButtonStyle.Secondary, () => { choice = -1; refresh(); }, 20, 48);
-        var label = UITheme.NewLabel(modal.Content, "", 18, UITheme.MutedText, TextAnchor.MiddleCenter, 30);
+        var label = UITheme.NewLabel(modal.Content, "", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 30);
         refresh = () =>
         {
             label.text = "YOUR PICK / " + (choice < 0 ? "AUTO BALANCE" : Manager.TeamNames[choice]) +

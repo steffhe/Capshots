@@ -409,7 +409,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             wave.transform.localPosition = Vector3.up * .15f;
             SetLaunchEffects(slot, 0f, 0f);
             slots[i] = slot;
-            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots, slot)), 18, 44);
+            Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots, slot)), UITheme.MenuBodySize, 44);
             nameplates[i] = plate;
             plate.gameObject.AddComponent<CanvasGroup>();
             plate.gameObject.AddComponent<RectMask2D>(); // Narrow plates clip their badges.
@@ -437,7 +437,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             tag.rectTransform.offsetMax = new Vector2(-6, -2);
             slot.hostBadge = PlateBadge(plate.transform, "HOST", UITheme.Reward, out _);
             slot.stateBadge = PlateBadge(plate.transform, "WAITING", UITheme.Border, out slot.stateText);
-            slot.plateDetail = UITheme.NewText("Level", plate.transform, 13, UITheme.MutedText, TextAnchor.MiddleLeft);
+            slot.plateDetail = UITheme.NewText("Level", plate.transform, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
             UITheme.SetFont(slot.plateDetail, UITheme.FontRole.Data);
             slot.plateDetail.fontSize = 13;
             slot.plateDetail.supportRichText = false;

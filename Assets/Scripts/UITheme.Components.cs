@@ -856,6 +856,19 @@ public class MenuInputHints : MonoBehaviour
         return h;
     }
 
+    // The hints of a tabbed panel (Settings, Customize) opened from the pause menu, where the pause
+    // menu's own hints are hidden: at the screen's bottom like them, hidden until the panel opens.
+    // Esc there resumes the match; B goes back to the pause menu.
+    public static MenuInputHints AddPausePanel(Transform pauseAnchor)
+    {
+        MenuInputHints h = Add(pauseAnchor, new Hint("ENTER", "A", "SELECT"), new Hint("", "LB / RB", "TABS"),
+            new Hint("ESC", "", "RESUME"), new Hint("", "B", "BACK"));
+        UITheme.Place((RectTransform)h.transform, new Vector2(0.5f, 0f), new Vector2(0f, 32f), new Vector2(1000f, 28f));
+        h.text.alignment = TextAnchor.MiddleCenter;
+        h.gameObject.SetActive(false);
+        return h;
+    }
+
     public void Set(params Hint[] value)
     {
         hints = value ?? new Hint[0];

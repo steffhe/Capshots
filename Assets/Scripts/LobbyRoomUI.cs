@@ -179,9 +179,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         entrance.alpha = GameSettings.ReducedMotion ? 1f : 0f;
 
         header = UITheme.NewRect("Heading", shell);
-        title = Label(header, "LOBBY", 34, UITheme.TextColor, UITheme.FontRole.Display);
-        // The player count opens Squad management (the player list, mute and remove).
-        populationButton = UITheme.NewButton(header, "—  PLAYERS", UITheme.ButtonStyle.Ghost, OpenPlayers, 18, 44);
+        title = Label(header, "LOBBY", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.FontRole.Display);
+        // The player count opens Players (the player list, mute and remove).
+        populationButton = UITheme.NewButton(header, "—  PLAYERS", UITheme.ButtonStyle.Ghost, OpenPlayers, UITheme.MenuBodySize, 44);
         population = populationButton.GetComponentInChildren<Text>();
         UITheme.SetFont(population, UITheme.FontRole.Data);
         population.color = UITheme.AccentText;
@@ -189,7 +189,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         population.resizeTextForBestFit = true;
         population.resizeTextMinSize = 12;
         population.resizeTextMaxSize = 18;
-        botPopulation = Label(header, "— BOTS", 18, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
+        botPopulation = Label(header, "— BOTS", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter, fit: true);
 
         rosterPanel = UITheme.NewRect("Squad controls", shell);
         rosterPlate = Panel("Squad panel", rosterPanel);
@@ -203,14 +203,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
         raw.raycastTarget = false;
         stage = gameObject.AddComponent<LobbyShowcase>();
         stage.Build(room, raw, stageFrame);
-        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", 15, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
-        ownDroneButton = UITheme.NewButton(rosterPanel, "RETURN TO YOUR DRONE", UITheme.ButtonStyle.Secondary, ReturnToOwnDrone, 16, 32);
+        stageHint = Label(rosterPanel, "LOCAL DRONE / AIM WITH MOUSE OR RIGHT STICK", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
+        ownDroneButton = UITheme.NewButton(rosterPanel, "RETURN TO YOUR DRONE", UITheme.ButtonStyle.Secondary, ReturnToOwnDrone, UITheme.MenuLabelSize, 32);
         ownDroneButton.gameObject.SetActive(false);
-        prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), 21, 34);
-        nextPage = UITheme.NewButton(rosterPanel, ">", UITheme.ButtonStyle.Secondary, () => ChangePage(1), 21, 34);
-        pageLabel = Label(rosterPanel, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
-        jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Jump), 18, 40);
-        crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Crouch), 18, 40);
+        prevPage = UITheme.NewButton(rosterPanel, "<", UITheme.ButtonStyle.Secondary, () => ChangePage(-1), UITheme.MenuHeadingSize, 34);
+        nextPage = UITheme.NewButton(rosterPanel, ">", UITheme.ButtonStyle.Secondary, () => ChangePage(1), UITheme.MenuHeadingSize, 34);
+        pageLabel = Label(rosterPanel, "", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        jumpButton = UITheme.NewButton(rosterPanel, "JUMP", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Jump), UITheme.MenuBodySize, 40);
+        crouchButton = UITheme.NewButton(rosterPanel, "CROUCH", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Crouch), UITheme.MenuBodySize, 40);
         fireButton = UITheme.NewButton(rosterPanel, "FIRE", UITheme.ButtonStyle.Secondary, () =>
                                                                                            {if(!TouchControls.UsingTouch) stage.RequestLocalPose(LobbyShowcaseRules.Fire); },
                                        18, 40);
@@ -225,21 +225,21 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                 {if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,e.position,true); });
         FireEvent(EventTriggerType.PointerUp, e => stage.SetTouchFire(e.pointerId, e.position, false));
         // Pointer cancellation is also checked against live touches by the stage.
-        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), 18, 40);
+        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), UITheme.MenuBodySize, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
         leftCard = Panel("Lobby card", shell);
         invitePanel = Panel("Match and invitations", shell);
-        inviteHeading = Label(invitePanel, "NEXT MATCH", 16, UITheme.AccentText, UITheme.FontRole.Data);
+        inviteHeading = Label(invitePanel, "NEXT MATCH", UITheme.MenuLabelSize, UITheme.AccentText, UITheme.FontRole.Data);
         mapArt = UITheme.NewRect("Map preview", invitePanel);
         mapImage = UITheme.NewImage("Map", mapArt, Color.white, 0);
         UITheme.Stretch(mapImage.rectTransform);
         mapImage.preserveAspect = true;
         mapImage.raycastTarget = false;
-        modeLabel = Label(invitePanel, "", 34, UITheme.TextColor, UITheme.FontRole.Display, fit: true);
+        modeLabel = Label(invitePanel, "", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.FontRole.Display, fit: true);
         mapLabel = Label(invitePanel, "", 22, UITheme.AccentText, UITheme.FontRole.Data, fit: true);
-        settingsLabel = Label(invitePanel, "", 17, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
+        settingsLabel = Label(invitePanel, "", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
         codeLabel = Label(invitePanel, NetworkSession.RoomCode ?? "----", 38, UITheme.AccentText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         visibilityButton = UITheme.NewButton(header, "PRIVATE", UITheme.ButtonStyle.Ghost, () =>
                                                                                                {
@@ -267,10 +267,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
         visibilitySwitch.rectTransform.sizeDelta = new Vector2(38f, 20f);
         visibilityKnob = UITheme.NewImage("Knob", visibilitySwitch.transform, UITheme.TextColor, 8f);
         visibilityKnob.rectTransform.sizeDelta = new Vector2(14f, 14f);
-        guestVisibility = Label(header, "PRIVATE", 18, UITheme.AccentText, UITheme.FontRole.Data);
-        inviteCaption = Label(invitePanel, "ROOM CODE", 16, UITheme.MutedText, UITheme.FontRole.Data);
+        guestVisibility = Label(header, "PRIVATE", UITheme.MenuBodySize, UITheme.AccentText, UITheme.FontRole.Data);
+        inviteCaption = Label(invitePanel, "ROOM CODE", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Data);
         inviteQrFrame = UITheme.NewRect("QR frame", invitePanel);
-        scanHint = Label(invitePanel, "SCAN TO JOIN", 15, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
+        scanHint = Label(invitePanel, "SCAN TO JOIN", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleCenter);
         qrImage = new GameObject("Scan to join", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         qrImage.transform.SetParent(inviteQrFrame, false);
         UITheme.Stretch(qrImage.rectTransform);
@@ -311,10 +311,10 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                                                                  if (room.Active && NetworkSession.RoomCode != null) Browser.ShareInvite(Browser.InviteLink(NetworkSession.RoomCode));
                                                                                              },
                                         18, 40);
-        setupButton = UITheme.NewButton(invitePanel, "MATCH SETTINGS", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.Open(room), 18, 42);
+        setupButton = UITheme.NewButton(invitePanel, "MATCH SETTINGS", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.Open(room), UITheme.MenuBodySize, 42);
         setupButtonText = setupButton.GetComponentInChildren<Text>();
-        customizeButton = UITheme.NewButton(rosterPanel, "CUSTOMIZE", UITheme.ButtonStyle.Secondary, OpenCustomize, 18, 42);
-        teamButton = UITheme.NewButton(rosterPanel, "TEAM: AUTO", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.OpenTeams(room), 18, 42);
+        customizeButton = UITheme.NewButton(rosterPanel, "CUSTOMIZE", UITheme.ButtonStyle.Secondary, OpenCustomize, UITheme.MenuBodySize, 42);
+        teamButton = UITheme.NewButton(rosterPanel, "TEAM: AUTO", UITheme.ButtonStyle.Secondary, () => LobbySetupDialog.OpenTeams(room), UITheme.MenuBodySize, 42);
         teamButtonText = teamButton.GetComponentInChildren<Text>();
 
         tabs = UITheme.NewRect("Mobile lobby tabs", shell);
@@ -323,8 +323,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         footer = Panel("Readiness", shell);
         footerGroup = footer.gameObject.AddComponent<CanvasGroup>();
         cardDivider = UITheme.NewImage("Divider", footer, UITheme.Hairline, 0f);
-        youHeading = Label(footer, "YOUR DRONE", 16, UITheme.AccentText, UITheme.FontRole.Data);
-        status = Label(footer, "WAITING FOR CONNECTION", 19, UITheme.TextColor, UITheme.FontRole.Data, fit: true);
+        youHeading = Label(footer, "YOUR DRONE", UITheme.MenuLabelSize, UITheme.AccentText, UITheme.FontRole.Data);
+        status = Label(footer, "WAITING FOR CONNECTION", UITheme.MenuBodySize, UITheme.TextColor, UITheme.FontRole.Data, fit: true);
         Image progress = UITheme.NewImage("Progress", footer, UITheme.Track, 3);
         progressTrack = progress.rectTransform;
         progressFill = UITheme.NewImage("Ready progress", progress.transform, UITheme.Success, 3);
@@ -351,11 +351,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                                                        },
                                         22, 58);
         startLabel = startButton.GetComponentInChildren<Text>();
-        leaveButton = UITheme.NewButton(header, "\u2039 BACK", UITheme.ButtonStyle.Ghost, RequestLeave, 20, 58);
+        leaveButton = UITheme.NewButton(header, "BACK", UITheme.ButtonStyle.Ghost, RequestLeave, UITheme.MenuHeadingSize, 58);
 
-        socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", 18, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
+        socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
         socialPreview.supportRichText = false;
-        chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, OpenChatLog, 18, 40);
+        chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, OpenChatLog, UITheme.MenuBodySize, 40);
         UITheme.AddCardIcon(copyCode, "copy", UITheme.AccentText, true);
         UITheme.AddCardIcon(copyLink, "copy", UITheme.AccentText, true);
         UITheme.AddCardIcon(shareButton, "share", UITheme.AccentText, true);
@@ -413,9 +413,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
         row.face = UITheme.NewImage("Face", row.root, Color.white, 0);
         row.face.preserveAspect = true;
         Box(row.face.rectTransform, 9, 6, 65, 48);
-        row.name = Label(row.root, "", 21, UITheme.TextColor, UITheme.FontRole.Body, fit: true);
-        row.details = Label(row.root, "", 15, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
-        row.state = Label(row.root, "", 17, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight, fit: true);
+        row.name = Label(row.root, "", UITheme.MenuHeadingSize, UITheme.TextColor, UITheme.FontRole.Body, fit: true);
+        row.details = Label(row.root, "", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
+        row.state = Label(row.root, "", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Data, TextAnchor.MiddleRight, fit: true);
         return row;
     }
 
@@ -500,7 +500,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         chatBand = UITheme.NewImage("Chat band", chatLog, new Color(0f, 0f, 0f, .38f), UITheme.ControlRadius);
         for (int i = 0; i < chatLines.Length; i++)
         {
-            chatLines[i] = Label(chatLog, "", 19, UITheme.TextColor, UITheme.FontRole.Body);
+            chatLines[i] = Label(chatLog, "", UITheme.MenuBodySize, UITheme.TextColor, UITheme.FontRole.Body);
             chatLines[i].supportRichText = false;
             chatLines[i].horizontalOverflow = HorizontalWrapMode.Wrap;
             chatLines[i].verticalOverflow = VerticalWrapMode.Truncate;
@@ -512,8 +512,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         field.raycastTarget = true;
         chatEntry = field.gameObject.AddComponent<InputField>();
         chatEntry.targetGraphic = field;
-        var entryText = Label(field.rectTransform, "", 18, UITheme.TextColor, UITheme.FontRole.Body);
-        var hint = Label(field.rectTransform, "Say something… (Enter to send)", 18, UITheme.MutedText, UITheme.FontRole.Body);
+        var entryText = Label(field.rectTransform, "", UITheme.MenuBodySize, UITheme.TextColor, UITheme.FontRole.Body);
+        var hint = Label(field.rectTransform, "Say something… (Enter to send)", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Body);
         foreach (var label in new[] { entryText, hint })
         {
             UITheme.Stretch(label.rectTransform);
@@ -537,8 +537,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                 refocusChat = hadText;
                                             }
                                         });
-        chatSend = UITheme.NewButton(inlineChat, "SEND", UITheme.ButtonStyle.Primary, SendInlineChat, 18, 40);
-        chatFeedback = Label(inlineChat, "", 15, UITheme.MutedText, UITheme.FontRole.Body);
+        chatSend = UITheme.NewButton(inlineChat, "SEND", UITheme.ButtonStyle.Primary, SendInlineChat, UITheme.MenuBodySize, 40);
+        chatFeedback = Label(inlineChat, "", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Body);
         UITheme.AddShadow(chatFeedback, .8f);
         LayoutInlineChat(400, 250);
         inlineChat.gameObject.SetActive(false);
@@ -943,7 +943,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                                 : 104);
         Box(leaveButton.GetComponent<RectTransform>(), 0, 2, 108, 46);
         Box(title.rectTransform, 120, 0, width - (portrait ? 270 : 124), 48);
-        // One line: the privacy switch, the player count (opens Squad management) and bots.
+        // One line: the privacy switch, the player count (opens Players) and bots.
         // Readiness is counted once, beside the ready action.
         float visibilityWidth = Mathf.Clamp(width * .34f, 150f, 196f);
         Box(visibilityButton.GetComponent<RectTransform>(), 4, infoY, visibilityWidth, 44);
@@ -1321,9 +1321,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                                                                                                                             : UITheme.Border;
                 row.name.text = occupied ? member.name + (me ? " (YOU)" : "") : "OPEN SLOT";
                 row.name.color = occupied ? UITheme.TextColor : UITheme.MutedText;
-                row.details.text = occupied && member.registered ? (member.host ? "HOST / " : "") + "LV " + member.level +
-                                                                       (member.team >= 0 && member.team <= 1 ? " / " + Manager.TeamNames[member.team] : " / " + Hats.Name(member.hat))
-                                   : occupied ? "JOINING ROOM"
+                row.details.text = occupied && member.registered ? (member.host ? "HOST · " : "") + "LV " + member.level +
+                                                                       (member.team >= 0 && member.team <= 1 ? " · " + Manager.TeamNames[member.team] : " · " + Hats.Name(member.hat))
+                                   : occupied ? "CONNECTING"
                                               : "INVITE A FRIEND";
                 row.state.text = occupied ? member.ready ? "READY" : member.registered ? "WAITING"
                                                                                        : "JOINING"

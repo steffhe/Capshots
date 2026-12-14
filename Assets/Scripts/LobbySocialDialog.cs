@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // Lobby Squad comms (one merged chat and activity log, compose line and quick-reply chips) and
-// Squad management (a paged player list with per-row Mute and host Remove). Local presentation;
+// Players (a paged player list with per-row Mute and host Remove). Local presentation;
 // a modal keeps controller navigation and keyboard input isolated from the hangar controls.
 public sealed class LobbySocialDialog : MonoBehaviour
 {
@@ -43,7 +43,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
     {
         if (room == null || !room.Active || !room.LocalRegistered || MenuDialog.IsOpen) return;
         bool compact = compactOverride || Screen.width > Screen.height && (UITheme.IsPhone || Screen.height < 700);
-        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "DONE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
+        var modal = MenuDialog.Open("Squad comms", compact ? null : "Messages are visible to everyone in this lobby.", "CLOSE", UITheme.ButtonStyle.Primary, null, null, null, compact ? 940 : 760);
         modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal; panel.chat = true;
@@ -60,7 +60,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         UITheme.Stack(log.gameObject, 2, new RectOffset(12, 12, 6, 6));
         for (int i = 0; i < lines.Length; i++)
         {
-            lines[i] = UITheme.NewLabel(log.transform, "", 20, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
+            lines[i] = UITheme.NewLabel(log.transform, "", UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft, 50);
             lines[i].supportRichText = false;
             lines[i].horizontalOverflow = HorizontalWrapMode.Wrap;
             lines[i].verticalOverflow = VerticalWrapMode.Truncate;
@@ -68,7 +68,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var nav = chatHistory = UITheme.NewRect("History pages", dialog.Content);
         UITheme.Columns(nav.gameObject, UITheme.Space2); UITheme.Size(nav, 40);
         older = UITheme.NewButton(nav, "OLDER", UITheme.ButtonStyle.Secondary, () => { page++; RefreshChat(); }, 18, 40);
-        historyPosition = UITheme.NewLabel(nav, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
+        historyPosition = UITheme.NewLabel(nav, "", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
         newer = UITheme.NewButton(nav, "NEWER", UITheme.ButtonStyle.Secondary, () => { page = Mathf.Max(0, page - 1); RefreshChat(); }, 18, 40);
         var entry = UITheme.NewRect("Compose", dialog.Content);
         UITheme.Columns(entry.gameObject, UITheme.Space2);
@@ -76,10 +76,10 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var field = UITheme.NewImage("Message", entry, UITheme.Field, UITheme.ControlRadius);
         input = field.gameObject.AddComponent<InputField>();
         input.targetGraphic = field;
-        var text = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
+        var text = UITheme.NewText("Text", field.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         text.supportRichText = false;
         Inset(text.rectTransform);
-        var placeholder = UITheme.NewText("Placeholder", field.transform, 18, UITheme.MutedText, TextAnchor.MiddleLeft);
+        var placeholder = UITheme.NewText("Placeholder", field.transform, UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft);
         placeholder.text = "Write a message…";
         Inset(placeholder.rectTransform);
         input.textComponent = text;
@@ -92,7 +92,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
             if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
                 SendInput();
         });
-        var send = UITheme.NewButton(entry, "SEND", UITheme.ButtonStyle.Primary, SendInput, 20, 52);
+        var send = UITheme.NewButton(entry, "SEND", UITheme.ButtonStyle.Primary, SendInput, UITheme.MenuHeadingSize, 52);
         var size = send.gameObject.GetComponent<LayoutElement>() ?? send.gameObject.AddComponent<LayoutElement>();
         size.preferredWidth = 116; size.flexibleWidth = 0;
         // Quick replies are small chips right under the compose line.
@@ -102,9 +102,9 @@ public sealed class LobbySocialDialog : MonoBehaviour
         foreach (string message in new[] { "Hello!", "Ready!", "One more?", "Good game!" })
         {
             string value = message;
-            UITheme.NewButton(quick, message, UITheme.ButtonStyle.Ghost, () => Send(value), 16, 34);
+            UITheme.NewButton(quick, message, UITheme.ButtonStyle.Ghost, () => Send(value), UITheme.MenuLabelSize, 34);
         }
-        feedback = UITheme.NewLabel(dialog.Content, "", 16, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
+        feedback = UITheme.NewLabel(dialog.Content, "", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleCenter, 24);
         ChatOpen = true;
         RefreshChat();
         MenuNavigation.Focus(send);
@@ -181,9 +181,9 @@ public sealed class LobbySocialDialog : MonoBehaviour
     public static void OpenPlayers(LobbyRoom room)
     {
         if (room == null || !room.Active || MenuDialog.IsOpen) return;
-        var modal = MenuDialog.Open("Squad management", room.IsHost ?
-            "Mute chat locally or remove a player from this room." : "Mute a player's chat locally. Other players are unaffected.",
-            "DONE", UITheme.ButtonStyle.Primary, null, "CLOSE", null, 660);
+        var modal = MenuDialog.Open("Players", room.IsHost ?
+            "Mute chat locally or remove a player from this lobby." : "Mute a player's chat locally. Other players are unaffected.",
+            null, UITheme.ButtonStyle.Primary, null, "CLOSE", null, 660);
         modal.gameObject.AddComponent<LobbyHideBehind>();
         var panel = modal.gameObject.AddComponent<LobbySocialDialog>();
         panel.room = room; panel.dialog = modal;
@@ -198,9 +198,9 @@ public sealed class LobbySocialDialog : MonoBehaviour
         UITheme.Columns(pager.gameObject, UITheme.Space2);
         UITheme.Size(pager, 40);
         previous = UITheme.NewButton(pager, "<", UITheme.ButtonStyle.Secondary, () => { firstPlayer -= PlayerRows; RefreshPlayers(); }, 20, 40);
-        playerPage = UITheme.NewLabel(pager, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
+        playerPage = UITheme.NewLabel(pager, "", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 40);
         next = UITheme.NewButton(pager, ">", UITheme.ButtonStyle.Secondary, () => { firstPlayer += PlayerRows; RefreshPlayers(); }, 20, 40);
-        feedback = UITheme.NewLabel(dialog.Content, "", 17, UITheme.MutedText, TextAnchor.MiddleCenter, 28);
+        feedback = UITheme.NewLabel(dialog.Content, "", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleCenter, 28);
         RefreshPlayers();
         foreach (PlayerRow row in playerRows)
             if (row.mute.gameObject.activeInHierarchy && row.mute.interactable) { MenuNavigation.Focus(row.mute); break; }
@@ -225,9 +225,9 @@ public sealed class LobbySocialDialog : MonoBehaviour
         var info = UITheme.NewRect("Info", plate.transform);
         UITheme.Stack(info.gameObject, 0);
         UITheme.Size(info, 48).flexibleWidth = 1;
-        row.name = UITheme.NewLabel(info, "", 20, UITheme.TextColor, TextAnchor.MiddleLeft, 26);
+        row.name = UITheme.NewLabel(info, "", UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft, 26);
         row.name.supportRichText = false;
-        row.detail = UITheme.NewLabel(info, "", 15, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
+        row.detail = UITheme.NewLabel(info, "", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 22);
         row.detail.supportRichText = false;
         row.mute = UITheme.NewButton(plate.transform, "MUTE", UITheme.ButtonStyle.Secondary, () =>
         {
@@ -278,9 +278,9 @@ public sealed class LobbySocialDialog : MonoBehaviour
             row.connection = member.connection;
             row.name.text = TextRules.Truncate(member.name, 22) + (me ? "  (YOU)" : "");
             row.name.color = me ? UITheme.AccentText : UITheme.TextColor;
-            row.detail.text = !member.registered ? "CONNECTING" : (member.host ? "HOST  /  " : "") + "LV " + member.level +
-                (member.host ? "" : member.ready ? "  /  READY" : "  /  WAITING") +
-                (member.team >= 0 && member.team <= 1 ? "  /  " + Manager.TeamNames[member.team] : "");
+            row.detail.text = !member.registered ? "CONNECTING" : (member.host ? "HOST  ·  " : "") + "LV " + member.level +
+                (member.host ? "" : member.ready ? "  ·  READY" : "  ·  WAITING") +
+                (member.team >= 0 && member.team <= 1 ? "  ·  " + Manager.TeamNames[member.team] : "");
             row.stripe.color = member.team >= 0 && member.team <= 1 ? Manager.TeamColors[member.team] : me ? UITheme.Accent : UITheme.Border;
             row.face.enabled = member.registered;
             if (member.registered && row.shownFace != member.face)
@@ -320,12 +320,12 @@ public sealed class LobbySocialDialog : MonoBehaviour
         // Close this panel first; a confirmation should not leave two modal scopes active
         // when a host starts a match or the selected player leaves.
         previousDialog.Close();
-        MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + (registered ? " will be disconnected and blocked from rejoining this room using the same installation." : " will be disconnected. A connecting player cannot be banned until registered."),
+        MenuDialog.Open("Remove player?", TextRules.Escape(member.name) + (registered ? " will be disconnected and blocked from rejoining this lobby using the same installation." : " will be disconnected. A connecting player cannot be banned until registered."),
             "REMOVE", UITheme.ButtonStyle.Danger, () =>
             {
                 if (room == null || !room.Active) return;
                 if (!room.RemoveMember(actor, connection))
-                    MenuDialog.Open("Player unavailable", "The connection changed, the player left, or the room's removal limit was reached.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
+                    MenuDialog.Open("Player unavailable", "The connection changed, the player left, or the lobby's removal limit was reached.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
             }, "CANCEL");
     }
 

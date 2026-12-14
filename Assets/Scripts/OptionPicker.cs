@@ -109,7 +109,7 @@ public class OptionPicker : MonoBehaviour
                 PointerHover.Add(row, () => picker.Preview(index), () => picker.Preview(-1));
             rows[i] = button;
 
-            Text label = UITheme.NewText("Label", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
+            Text label = UITheme.NewText("Label", row.transform, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
             UITheme.Inset(label.rectTransform, 14f, 14f);
             label.text = options[i];
             label.color = i == selected ? UITheme.AccentInk : UITheme.TextColor;

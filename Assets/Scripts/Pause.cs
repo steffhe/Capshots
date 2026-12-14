@@ -176,7 +176,7 @@ public class Pause : MonoBehaviour
         Transform panel = transform.GetChild(0);
         Transform buttons = panel.Find("Buttons");
         Transform logo = buttons != null ? buttons.Find("Logo") : null;
-        UnityEngine.UI.Text text = UITheme.NewText("Room Code", buttons != null ? buttons : panel, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
+        UnityEngine.UI.Text text = UITheme.NewText("Room Code", buttons != null ? buttons : panel, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
         text.rectTransform.sizeDelta = new Vector2(312f, 28f);
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
         if (logo != null) text.transform.SetSiblingIndex(logo.GetSiblingIndex() + 1);
@@ -211,7 +211,7 @@ public class Pause : MonoBehaviour
         if (button == null || label == null) { Destroy(copy); return null; }
         for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
             button.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
-        UITheme.StyleButton(button, UITheme.ButtonStyle.Secondary, 20);
+        UITheme.StyleButton(button, UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
         return button;
     }
 
@@ -231,7 +231,7 @@ public class Pause : MonoBehaviour
         UnityEngine.UI.Button start = CopyMenuButton(buttons, "Start Match", resume.GetSiblingIndex() + 1, out startLabel);
         if (start != null)
         {
-            UITheme.StyleButton(start, UITheme.ButtonStyle.Primary, 20);
+            UITheme.StyleButton(start, UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
             startLabel.text = "START MATCH NOW";
             start.onClick.AddListener(() =>
             {
@@ -246,7 +246,7 @@ public class Pause : MonoBehaviour
         UnityEngine.UI.Button upgrade = CopyMenuButton(buttons, "Choose Upgrade", resume.GetSiblingIndex() + 1, out upgradeLabel);
         if (upgrade != null)
         {
-            UITheme.StyleButton(upgrade, UITheme.ButtonStyle.Primary, 20);
+            UITheme.StyleButton(upgrade, UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
             upgradeLabel.text = "CHOOSE UPGRADE";
             upgrade.onClick.AddListener(() =>
             {
@@ -259,7 +259,7 @@ public class Pause : MonoBehaviour
         UnityEngine.UI.Button door = CopyMenuButton(buttons, "Unlock Door", resume.GetSiblingIndex() + 1, out doorLabel);
         if (door != null)
         {
-            UITheme.StyleButton(door, UITheme.ButtonStyle.Primary, 20);
+            UITheme.StyleButton(door, UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
             door.onClick.AddListener(() =>
             {
                 if (Manager.Instance != null) Manager.Instance.InteractWithOutbreakPrompt();

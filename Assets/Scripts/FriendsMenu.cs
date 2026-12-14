@@ -80,8 +80,8 @@ public class FriendsMenu : MonoBehaviour
         Flexible(field);
         addField = field.gameObject.AddComponent<InputField>();
         addField.targetGraphic = field;
-        addField.textComponent = UITheme.NewText("Text", field.transform, 20, UITheme.TextColor, TextAnchor.MiddleLeft);
-        addField.placeholder = UITheme.NewText("Placeholder", field.transform, 20, UITheme.MutedText, TextAnchor.MiddleLeft);
+        addField.textComponent = UITheme.NewText("Text", field.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        addField.placeholder = UITheme.NewText("Placeholder", field.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
         addField.lineType = InputField.LineType.SingleLine;
         addField.characterLimit = 40;
         addField.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
@@ -276,7 +276,7 @@ public class FriendsMenu : MonoBehaviour
         if (launcher == null || entry.Activity == null) return;
         string code = entry.Activity.c, region = entry.Activity.r;
         if (!launcher.JoinFriend(code, region))
-            MenuDialog.Open("Can't join right now", "Wait for the current connection to finish, then try again.", "OK", UITheme.ButtonStyle.Primary, null, null);
+            MenuDialog.Open("Can't join right now", "Wait for the current connection to finish, then try again.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
     }
 
     private void ConfirmRemove(Friends.Entry entry)

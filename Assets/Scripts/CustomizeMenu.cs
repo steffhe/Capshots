@@ -21,6 +21,7 @@ using UnityEngine.UI;
 public class CustomizeMenu : MenuPanel
 {
     private Transform anchor;
+    private MenuInputHints pauseHints;
     private GameObject mainButtons;
     private GameObject panel;
     private bool inMainMenu;
@@ -191,6 +192,7 @@ public class CustomizeMenu : MenuPanel
         returnTo = MenuNavigation.Current;
         if (mainButtons != null) mainButtons.SetActive(false);
         panel.SetActive(true);
+        if (pauseHints != null) pauseHints.gameObject.SetActive(true);
         if (inMainMenu) MenuScenery.Turnable = true;
         closeup = false;
         RefreshInspection();
@@ -293,6 +295,7 @@ public class CustomizeMenu : MenuPanel
         previewedWeapon = -1;
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
+        if (pauseHints != null) pauseHints.gameObject.SetActive(false);
         if (inMainMenu) MenuScenery.Turnable = false;
         closeup = false;
         RefreshInspection();
@@ -569,6 +572,7 @@ public class CustomizeMenu : MenuPanel
         UITheme.PanelChrome(background);
         // Fades in each time it opens
         UITheme.Reveal(panel);
+        if (!inMainMenu && lobbyModal == null) pauseHints = MenuInputHints.AddPausePanel(anchor);
 
         Text title = UITheme.TextBand(rect, "Title", "CUSTOMIZE", UITheme.MenuTitleSize, UITheme.TextColor, Margin, Margin, 28f, 44f);
         UITheme.SetFont(title, UITheme.FontRole.Display);
@@ -661,8 +665,8 @@ public class CustomizeMenu : MenuPanel
             actions.anchorMin=new Vector2(0,0); actions.anchorMax=new Vector2(1,0);
             actions.offsetMin=new Vector2(Margin,132f); actions.offsetMax=new Vector2(-Margin,178f);
             UITheme.Columns(actions.gameObject, UITheme.Space2);
-            turnLeftButton=UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(-1,30f)), 17, 46);
-            turnRightButton=UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(1,30f)), 17, 46);
+            turnLeftButton=UITheme.NewButton(actions, "TURN −", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(-1,30f)), UITheme.MenuBodySize, 46);
+            turnRightButton=UITheme.NewButton(actions, "TURN +", UITheme.ButtonStyle.Secondary, () => lobbyStage?.TurnCosmetic(MenuRules.PreviewTurnDegrees(1,30f)), UITheme.MenuBodySize, 46);
             inspectButton=UITheme.NewButton(actions,"INSPECT",UITheme.ButtonStyle.Secondary,() => { closeup=!closeup; RefreshInspection(); },17,46);
             reactionButton=UITheme.NewButton(actions,"REACTION",UITheme.ButtonStyle.Secondary,() =>
             {
