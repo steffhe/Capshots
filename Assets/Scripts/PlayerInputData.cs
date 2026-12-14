@@ -65,7 +65,9 @@ public class InputCollector
         Weapon weapon = SyncBody(local);
 
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
-        if (GameInput.AirDashPressed) dash = true;
+        // Keep the grounded Jump tick clear of the dash bit. A second tap on
+        // the very next tick must still be a fresh edge for NetworkButtons.
+        if (!local.IsGrounded && GameInput.AirDashPressed) dash = true;
         // Keeps a toggled sprint up to date every frame, so its presses are never missed
         _ = GameInput.SprintWanted;
         // One button for both: the player slides if sprinting, else crouches (Player.Move picks)

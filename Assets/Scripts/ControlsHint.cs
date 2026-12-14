@@ -5,7 +5,7 @@ using UnityEngine.UI;
 // The first time a player spawns in a match, a card in the bottom left lists the controls (as they
 // are bound now: the keys someone changed in Settings show as changed), for a gamepad if one is in
 // use. It fades away after a while and never shows again. Touch controls have their own on-screen
-// buttons, so they get two tips about them instead (ClaimTouchIntro, Manager.ModeTips). Settings' SHOW
+// buttons, so they get tips about them instead (ClaimTouchIntro, Manager.ModeTips). Settings' SHOW
 // TIPS AGAIN brings both back.
 public class ControlsHint : MonoBehaviour
 {
