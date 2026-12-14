@@ -555,7 +555,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     private static readonly InputButton[] PlayerButtons =
     {
         InputButton.Jump, InputButton.Sprint, InputButton.Crouch, InputButton.Slide, InputButton.Fire,
-        InputButton.Aim, InputButton.Reload, InputButton.Grenade, InputButton.Snatch,
+        InputButton.Aim, InputButton.Reload, InputButton.Grenade, InputButton.Snatch, InputButton.AirDash,
     };
 
     private static bool AnyPlayerButton(NetworkButtons buttons)

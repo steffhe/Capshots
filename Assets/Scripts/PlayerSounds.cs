@@ -62,7 +62,8 @@ public class PlayerSounds : MonoBehaviour
     private bool wasSliding, wasAiming, wasProtected;
 
     private static AudioClip hoverClip;
-    private static AudioClip thrustClip, landingClip, magOutClip, magInClip, boltClip, lockClip;
+    private int lastDashTick;
+    private static AudioClip dashClip, thrustClip, landingClip, magOutClip, magInClip, boltClip, lockClip;
     private static AudioClip[] pistolShots, machineGunShots, sniperShots, shotgunShots;
     private AudioSource shotSource;
 
@@ -135,6 +136,13 @@ public class PlayerSounds : MonoBehaviour
         UpdateRotor();
         if (player == null) return;
         UpdateStateSounds();
+        // Render the replicated activation once, outside Fusion resimulation.
+        int dash = player.AirDashTick;
+        if (dash != 0 && dash != lastDashTick)
+        {
+            lastDashTick = dash;
+            Play(movementSource, dashClip, thrustVolume * 1.1f, .98f, 1.02f);
+        }
 
         Vector3 position = transform.position;
         Vector3 delta = position - lastPosition;
@@ -472,7 +480,7 @@ public class PlayerSounds : MonoBehaviour
     internal static System.Collections.Generic.IEnumerable<AudioClip> AllClips()
     {
         BuildClips();
-        foreach (AudioClip clip in new[] { hoverClip, thrustClip, landingClip, magOutClip, magInClip, boltClip, lockClip,
+        foreach (AudioClip clip in new[] { hoverClip, thrustClip, dashClip, landingClip, magOutClip, magInClip, boltClip, lockClip,
             pumpClip, rechargeClip, snapClip, rotorClip, swipeClip, shoveClip, snatchClip }) yield return clip;
         foreach (AudioClip[] shots in new[] { pistolShots, machineGunShots, sniperShots, shotgunShots })
             foreach (AudioClip clip in shots) yield return clip;
@@ -542,6 +550,11 @@ public class PlayerSounds : MonoBehaviour
             });
         }
 
+        yield return null;
+
+        // Fast descending ion sweep, distinct from the rising jump.
+        dashClip = MakeSweep("Air Dash", .19f, 740f, 105f, .6f, .65f, 28f, 8f,
+            (t, x) => Mathf.Min(1f, t / .006f) * (1f - x) * (1f - x));
         yield return null;
 
         // Reloading an energy weapon: the cell powers down, a new one charges up, then a ready chirp

@@ -17,6 +17,7 @@ public enum InputButton
     StartingForm = 8,
     // Grab at an enemy in reach: their cap from behind, a shove from the front (SnatchRules)
     Snatch = 9,
+    AirDash = 10,
 }
 
 // Everything a player sends the host each tick. The host runs the player's movement and weapon
@@ -37,7 +38,7 @@ public struct PlayerInputData : INetworkInput
 // two ticks is remembered until the next one, so quick presses are never lost.
 public class InputCollector
 {
-    private bool jump, crouch, slide, fire, reload, grenade, snatch;
+    private bool jump, dash, crouch, slide, fire, reload, grenade, snatch;
     // The gun form asked for, kept between inputs (GunFormRequest)
     private readonly GunFormRequest form = new GunFormRequest();
     // The body the request is for: a new one starts by asking for the starting form
@@ -49,6 +50,7 @@ public class InputCollector
         Weapon weapon = local.GetComponent<Weapon>();
         if (local != inputBody)
         {
+            Clear();
             inputBody = local;
             if (weapon != null) form.NewBody(weapon.PreferredStartingSlot);
             else form.Clear();
@@ -63,6 +65,9 @@ public class InputCollector
         Weapon weapon = SyncBody(local);
 
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
+        // Keep the grounded Jump tick clear of the dash bit. A second tap on
+        // the very next tick must still be a fresh edge for NetworkButtons.
+        if (!local.IsGrounded && GameInput.AirDashPressed) dash = true;
         // Keeps a toggled sprint up to date every frame, so its presses are never missed
         _ = GameInput.SprintWanted;
         // One button for both: the player slides if sprinting, else crouches (Player.Move picks)
@@ -94,6 +99,7 @@ public class InputCollector
 
         data.Move = GameInput.MoveValue;
         data.Buttons.Set(InputButton.Jump, jump);
+        data.Buttons.Set(InputButton.AirDash, dash);
         data.Buttons.Set(InputButton.Sprint, GameInput.SprintWanted);
         data.Buttons.Set(InputButton.Crouch, crouch);
         data.Buttons.Set(InputButton.Slide, slide);
@@ -121,6 +127,6 @@ public class InputCollector
     private void Clear()
     {
         // The form asked for stays: it's sent with every input
-        jump = crouch = slide = fire = reload = grenade = snatch = false;
+        jump = dash = crouch = slide = fire = reload = grenade = snatch = false;
     }
 }

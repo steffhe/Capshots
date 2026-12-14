@@ -389,7 +389,21 @@ public partial class BotBrain : MonoBehaviour
 
     private void ApplyMovementManeuvers(ref PlayerInputData data, float now, bool fighting, float targetDistance, Vector3 moveDirection)
     {
-        if (!player.IsGrounded || jumpNextTick) return;
+        if (jumpNextTick) return;
+        if (!player.IsGrounded)
+        {
+            // Commit only near the apex on a long, clear approach. Keep the same
+            // simulation checks, speed and one-use limit as a human pilot.
+            if (fighting && !retreating && targetDistance > 12f && data.Move.y > .75f &&
+                player.AirDashTick == 0 && player.CurrentVelocity.y is > 0f and <= 1f && BotNavigation.Ready)
+            {
+                Vector3 origin = player.transform.position + Vector3.up * player.bodyBottom;
+                if (BotNavigation.Snap(origin, 3f, out Vector3 floor) &&
+                    BotNavigation.ClearFromSnapped(floor, floor + moveDirection.normalized * 10f))
+                    data.Buttons.Set(InputButton.AirDash, true);
+            }
+            return;
+        }
 
         // Crouch is a toggle. Let the sprint input stand the bot up during a retreat or chase.
         if (crouchUntil > 0f)

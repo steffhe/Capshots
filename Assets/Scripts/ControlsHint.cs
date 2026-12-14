@@ -5,7 +5,7 @@ using UnityEngine.UI;
 // The first time a player spawns in a match, a card in the bottom left lists the controls (as they
 // are bound now: the keys someone changed in Settings show as changed), for a gamepad if one is in
 // use. It fades away after a while and never shows again. Touch controls have their own on-screen
-// buttons, so they get two tips about them instead (ClaimTouchIntro, Manager.ModeTips). Settings' SHOW
+// buttons, so they get tips about them instead (ClaimTouchIntro, Manager.ModeTips). Settings' SHOW
 // TIPS AGAIN brings both back.
 public class ControlsHint : MonoBehaviour
 {
@@ -67,6 +67,7 @@ public class ControlsHint : MonoBehaviour
     {
         int index = GameInput.GamepadBindingIndex(action);
         if (index < 0) return defaultName;
+        if (action == GameInput.AirDash && GameInput.DashFollowsJump(index)) return PadKey(GameInput.Jump, "A");
         InputBinding binding = action.bindings[index];
         return string.IsNullOrEmpty(binding.overridePath) || binding.overridePath == binding.path ? defaultName : GameInput.BindingText(action, index);
     }
@@ -81,7 +82,8 @@ public class ControlsHint : MonoBehaviour
                 "Y  GRENADE (HOLD TO COOK, LET GO TO THROW)",
                 "R3  SNATCH CAP (FROM BEHIND) / SHOVE",
                 "BUMPERS  CHANGE GUN FORM",
-                "A  JUMP   ·   B  CROUCH   ·   L3  SPRINT   ·   D-PAD RIGHT  SLIDE",
+                $"{PadKey(GameInput.AirDash, "A")}  AIR DASH WHILE MOVING MIDAIR",
+                $"{PadKey(GameInput.Jump, "A")}  JUMP   ·   B  CROUCH   ·   L3  SPRINT   ·   D-PAD RIGHT  SLIDE",
                 "VIEW  SCOREBOARD   ·   MENU  PAUSE",
             }
             : new[]
@@ -91,6 +93,7 @@ public class ControlsHint : MonoBehaviour
                 $"{Key(GameInput.Grenade)}  GRENADE (HOLD TO COOK, LET GO TO THROW)",
                 $"{Key(GameInput.Snatch)}  SNATCH CAP (FROM BEHIND) / SHOVE",
                 $"{Key(GameInput.Weapon1)}-{Key(GameInput.Weapon4)} OR WHEEL  CHANGE GUN FORM",
+                $"{Key(GameInput.AirDash)}  AIR DASH WHILE MOVING MIDAIR",
                 $"{Key(GameInput.Crouch)}  CROUCH   ·   SLIDE WHILE SPRINTING",
                 $"{Key(GameInput.Scoreboard)}  SCOREBOARD   ·   {Key(GameInput.Chat)}  CHAT   ·   ESC  PAUSE",
             };

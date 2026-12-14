@@ -1023,20 +1023,33 @@ public class SettingsMenu : MenuPanel
         GameInput.StartGamepadRebind(row.action, row.bindingIndex, RefreshBindings);
     }
 
+    private static string BindingPath(BindingRow row)
+    {
+        if (row.action != GameInput.AirDash || !GameInput.DashFollowsJump(row.bindingIndex))
+            return row.action.bindings[row.bindingIndex].effectivePath;
+        int jump = row.gamepad ? GameInput.GamepadBindingIndex(GameInput.Jump) : GameInput.KeyboardBindingIndex(GameInput.Jump);
+        return jump < 0 ? null : GameInput.Jump.bindings[jump].effectivePath;
+    }
+
     private void RefreshBindings()
     {
         foreach (BindingRow row in bindingRows)
         {
-            string path = row.action.bindings[row.bindingIndex].effectivePath;
+            string path = BindingPath(row);
             bool conflict = false;
             if (!string.IsNullOrEmpty(path))
                 foreach (BindingRow other in bindingRows)
                 {
                     if (other == row || other.gamepad != row.gamepad) continue;
-                    if (string.Equals(path, other.action.bindings[other.bindingIndex].effectivePath, StringComparison.OrdinalIgnoreCase))
+                    // Jump and air dash intentionally share one control in disjoint states.
+                    if ((row.action == GameInput.Jump && other.action == GameInput.AirDash) ||
+                        (row.action == GameInput.AirDash && other.action == GameInput.Jump)) continue;
+                    if (string.Equals(path, BindingPath(other), StringComparison.OrdinalIgnoreCase))
                     { conflict = true; break; }
                 }
-            row.key.text = GameInput.BindingText(row.action, row.bindingIndex) + (conflict ? "  /  SHARED" : "");
+            bool linked = row.action == GameInput.AirDash && GameInput.DashFollowsJump(row.bindingIndex);
+            row.key.text = GameInput.BindingText(row.action, row.bindingIndex) +
+                (conflict ? "  /  SHARED" : linked ? "  /  JUMP" : "");
             row.key.color = conflict ? UITheme.Warning : UITheme.AccentText;
         }
     }

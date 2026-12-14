@@ -612,9 +612,9 @@ public partial class Manager
             else
             {
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
-                string dashKey = device == 2 ? "CROUCH" : device == 1
-                    ? ControlsHint.PadKey(GameInput.Crouch, "B") : ControlsHint.Key(GameInput.Crouch);
-                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Air dash trial · Move and tap {dashKey} midair. Pause for options.</size>";
+                string dashKey = device == 2 ? "JUMP" : device == 1
+                    ? ControlsHint.PadKey(GameInput.AirDash, "A") : ControlsHint.Key(GameInput.AirDash);
+                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Move and tap {dashKey} midair to dash once per jump.</size>";
             }
             FitRangePanel();
         }

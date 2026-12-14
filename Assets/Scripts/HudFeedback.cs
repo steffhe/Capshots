@@ -264,6 +264,7 @@ public class HudFeedback : MonoBehaviour
             chip.localScale = new Vector3(1f, 1f, 1f);
         }
         if (bar != null && shield == null) BuildShield(bar.parent);
+        if (bar != null && dashPanel == null) BuildDash(bar.parent);
 
         if (ammo != null && meter == null) BuildMeter(ammo);
         crosshairRect = crosshair as RectTransform;
@@ -282,6 +283,38 @@ public class HudFeedback : MonoBehaviour
     }
 
     private RectTransform healthRoot, ammoRoot;
+
+    private Image dashPanel;
+    private Text dashLabel;
+    private int dashState;
+
+    private void BuildDash(Transform health)
+    {
+        dashPanel = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Air Dash", health, UITheme.HudAccent));
+        dashPanel.raycastTarget = false;
+        UITheme.Place(dashPanel.rectTransform, new Vector2(0f, 1f),
+            new Vector2(160f + UITheme.HudGap, UITheme.HudGap), new Vector2(132f, 34f));
+        dashPanel.rectTransform.pivot = Vector2.zero;
+        dashLabel = UITheme.CreateHudLabel(dashPanel.transform, "State", "", 16, UITheme.HudAccent, TextAnchor.MiddleCenter);
+        UITheme.SetFont(dashLabel, UITheme.FontRole.Data);
+        UITheme.Stretch(dashLabel.rectTransform);
+        dashLabel.raycastTarget = false;
+        dashPanel.gameObject.SetActive(false);
+        dashState = 0;
+    }
+
+    private void UpdateDash()
+    {
+        if (dashPanel == null) return;
+        Player local = Player.Local;
+        int next = local == null || local.IsGrounded || !local.DashEnabled ? 0 : local.AirDashTick == 0 ? 1 : 2;
+        if (next == dashState) return;
+        dashState = next;
+        dashPanel.gameObject.SetActive(next != 0);
+        if (next == 0) return;
+        dashLabel.text = next == 1 ? "DASH READY" : "DASH USED";
+        dashLabel.color = next == 1 ? UITheme.HudAccent : UITheme.HudText;
+    }
 
     // Spawn protection: a compact shield card above the health panel
     private void BuildShield(Transform health)
@@ -1186,6 +1219,7 @@ public class HudFeedback : MonoBehaviour
         KeepToSafeArea();
         if (TouchControls.UsingTouch != appliedTouch) ApplyHudSettings();
         UpdateHealth(dt);
+        UpdateDash();
         UpdateWeapon(dt);
         UpdateCrosshair(dt);
     }
