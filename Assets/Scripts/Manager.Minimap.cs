@@ -234,9 +234,10 @@ public partial class Manager
         else
         {
             // Authored arenas use static world colliders. Never include players, pickups or weapons.
+            // Orbit's arena is the StarterAssets greybox placed at the scene root as "Environment_Prefab".
             foreach (var root in gameObject.scene.GetRootGameObjects())
             {
-                if (root.name != "Map" && root.name != "Design" && root.name != "Ground") continue;
+                if (root.name != "Map" && root.name != "Design" && root.name != "Ground" && root.name != "Environment_Prefab") continue;
                 foreach (var box in root.GetComponentsInChildren<BoxCollider>(false))
                 {
                     if (!box.enabled || box.isTrigger || (Player.WorldMask & (1 << box.gameObject.layer)) == 0) continue;
