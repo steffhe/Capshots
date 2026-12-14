@@ -249,6 +249,12 @@ public partial class Manager
         }
     }
 
+    // Kills that follow on from a hit by themselves (station arcs, Epic card arcs and pulses, Reactive
+    // Plating, a blast the player set off) neither add to nor break the killer's Capshot Chain
+    private static bool KeepsChain(string weapon) =>
+        weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName
+        || weapon == PlatingWeaponName || weapon == OverloaderWeaponName;
+
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
     private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain, int bonus = 0)
     {

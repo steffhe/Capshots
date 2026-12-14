@@ -5,7 +5,8 @@
 // Corruptor shields, the Latcher clinging to a survivor's back until a squadmate knocks it off, late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
 // hunting the squad once marked, and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
 // familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
-// InfectedLook (cosmetic, per peer); a quest boss finished by a capshot tumbles in slow motion.
+// InfectedLook (cosmetic, per peer); its telegraphs, strikes and powers are drawn by InfectedFx (the landing
+// effects through the unreliable, cosmetic RPC_Strike); a quest boss finished by a capshot tumbles in slow motion.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -13,11 +14,10 @@ using UnityEngine.AI;
 
 public class InfectedDrone : NetworkBehaviour, IDamageTarget
 {
-    private const int AttackWarningSegments = 32;
+    private const int FieldSegments = 40;
     public const string ResourceName = "Infected Drone";
     public static readonly Color CorruptionColor = new Color(0.95f, 0.22f, 0.35f);
     public static readonly List<InfectedDrone> All = new List<InfectedDrone>();
-    private static Material attackWarningMaterial;
     // Per kind: body plates, body cracks, head plates, head cracks (null when a kind has none)
     private static readonly Dictionary<int, Mesh[]> armorMeshes = new Dictionary<int, Mesh[]>();
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -82,7 +82,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private int shownPhase;
     private readonly List<Renderer> bossPlates = new List<Renderer>();
     private int shownPlates = -1;
-    private LineRenderer shieldRing;
+    // Everyone, cosmetic (InfectedFx): a Corruptor's field rim, the sigil under a shielded infected, an
+    // elite or a Latcher's victim, and the tether from a shielded infected (or a node) to its source
+    private LineRenderer fieldRing, tether;
+    private Renderer powerMark;
     private InfectedAttack CurrentAttack => IsBoss ? BossAttack : InfectedRules.Definition(Kind).Attack;
     public Transform CombatTransform => transform;
 
@@ -93,7 +96,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private bool painted;
     private Transform shell;
     private Transform head;
-    private LineRenderer attackWarning;
+    private Renderer dangerMark;
+    private LineRenderer aimLine;
+    private Vector3 dashFrom;
     private Renderer corruptionLights, headCorruptionLights;
     private readonly List<Transform> bodyArmor = new List<Transform>();
     private InfectedLook look;
@@ -170,7 +175,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (IsBoss) BuildBossPlates();
         foreach (Renderer plate in bossPlates) bodyArmor.Add(plate.transform);
         look = InfectedLook.Build(transform, shell, head, Kind, bodyArmor);
-        BuildAttackWarning();
+        BuildDangerMarkings();
         WarpFlash.Spawn(transform.position, accent, true);
         if (Elite != EliteAffix.None && Manager.Instance != null) Manager.Instance.NoteEliteSeen(Elite);
     }
@@ -199,6 +204,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             {
                 heardRegenerateAt = Time.time;
                 GameSfx.PlayAt(GameSfx.EliteRegenerate, transform.position + Vector3.up, 0.3f, 30f);
+                Color heal = EliteColor(EliteAffix.Regenerating);
+                InfectedFx.ShockRing(transform.position, 1.6f, heal, 0.6f);
+                KillSpark.SpawnSmall(transform.position + Vector3.up * 1.2f, Vector3.up * 2.5f, heal, 4);
             }
             heardHealth = Health;
         }
@@ -212,8 +220,6 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         drone.ShowEnemyRim(true);
         if (corruptionLights != null && shownTelegraph != (bool)Telegraphing)
             PaintCorruptionLights(accent, Telegraphing);
-        UpdateAttackWarning(accent);
-        UpdateShieldRing();
         if (IsBoss) UpdateBossPlates();
         if (QuestBoss && BossPhase != shownPhase) ShowBossPhase();
         RenderMoveAndVoice(accent);
@@ -224,6 +230,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 * BossTempo;
             progress = 1f - Mathf.Clamp01((AttackTimer.RemainingTime(Runner) ?? 0f) / Mathf.Max(0.01f, duration));
         }
+        UpdateDanger(accent, progress);
+        UpdatePowers();
         if (look != null) look.SetState(accent, Telegraphing, (float)Health / Mathf.Max(1, CombatMaxHealth), progress, Move);
     }
 
@@ -247,11 +255,15 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 30f, pitch * 1.2f);
             else if (move == InfectedMove.Dash)
             {
+                dashFrom = transform.position;
                 WarpFlash.Spawn(transform.position, accent, false);
                 GameSfx.PlayAt(GameSfx.InfectedBlink, transform.position + Vector3.up, 0.4f, 35f, pitch);
             }
             else if (shownMove == InfectedMove.Dash)
+            {
                 WarpFlash.Spawn(transform.position, accent, true);
+                InfectedFx.Streak(dashFrom, transform.position, accent);
+            }
         }
         shownMove = move;
     }
@@ -813,6 +825,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         corruptionBlock.SetColor(EmissionColorId, color);
         nodeGlow.SetPropertyBlock(corruptionBlock);
         nodeGlow.transform.localRotation = Quaternion.Euler(0f, 45f + Time.time * 40f, 0f);
+        // Feeding the overloaded boss: a crackling tether from the crystal to it
+        InfectedDrone boss = null;
+        foreach (InfectedDrone other in All)
+            if (other != null && other.QuestBoss && !other.IsDead && other.BossPhase == 2) { boss = other; break; }
+        DrawTether(ref tether, boss != null, transform.position + Vector3.up * 1.4f,
+            boss != null ? boss.transform.position + Vector3.up * 1.8f : Vector3.zero, CurrentAccent, 0.12f);
     }
 
     private bool InCorruptorField()
@@ -894,6 +912,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
         if (attack == InfectedAttack.Shockwave)
         {
+            RPC_Strike((byte)attack, transform.position);
             foreach (Player survivor in Player.All)
             {
                 if (!IsLivingSurvivor(survivor)) continue;
@@ -909,6 +928,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
         if (attack == InfectedAttack.Ranged)
         {
+            RPC_Strike((byte)attack, TelegraphTargetPosition);
             foreach (Player survivor in Player.All)
             {
                 if (!IsLivingSurvivor(survivor) ||
@@ -920,6 +940,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             return;
         }
 
+        if (attack == InfectedAttack.Melee || attack == InfectedAttack.Lunge)
+            RPC_Strike((byte)attack, IsLivingSurvivor(target) ? target.transform.position : transform.position + transform.forward * 2f);
         if (!IsLivingSurvivor(target) || !HasLineOfSight(target)) return;
         Vector3 flat = Vector3.ProjectOnPlane(target.transform.position - transform.position, Vector3.up);
         float range = definition.Attack == InfectedAttack.Lunge ? 2.7f : definition.AttackRange;
@@ -984,6 +1006,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void RPC_Latch(NetworkBool on, PlayerRef victim)
     {
         GameSfx.PlayAt(on ? GameSfx.InfectedScreech : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.45f, 35f, on ? 1.35f : 0.9f);
+        Player pinned = on ? Player.FindPlayer(victim) : null;
+        InfectedFx.ShockRing(pinned != null ? pinned.transform.position : transform.position, on ? 2.2f : 1.4f, AccentColor(InfectedKind.Latcher), on ? 0.45f : 0.35f);
+        KillSpark.SpawnSmall(transform.position + Vector3.up * 0.5f, Vector3.up * 2f, AccentColor(InfectedKind.Latcher), on ? 6 : 4);
         if (on) Manager.Instance?.LatcherCue(victim);
     }
 
@@ -1030,6 +1055,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void RPC_Blast(Vector3 center)
     {
         PlasmaBlast.Spawn(center, AccentColor(InfectedKind.Overloader));
+        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.Definition(InfectedKind.Overloader).BlastRadius, AccentColor(InfectedKind.Overloader), 0.45f);
     }
 
     private static bool IsLivingSurvivor(Player survivor) =>
@@ -1249,31 +1275,26 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (headCorruptionLights != null) headCorruptionLights.SetPropertyBlock(corruptionBlock);
     }
 
-    private void BuildAttackWarning()
+    // Everyone, cosmetic: the floor marking (and a Sentinel's or the boss's aim line) its area attacks charge on
+    private void BuildDangerMarkings()
     {
         if (Kind != InfectedKind.Brute && Kind != InfectedKind.Sentinel && Kind != InfectedKind.Overloader && !IsBoss) return;
-        if (attackWarningMaterial == null)
-        {
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader == null)
-            {
-                Debug.LogError("Outbreak: Built-in sprite shader is missing; enemy attack warnings cannot render.");
-                return;
-            }
-            attackWarningMaterial = new Material(shader) { name = "Outbreak Attack Warning" };
-        }
+        dangerMark = InfectedFx.CreateMarking(transform, "Infected Danger Zone");
+        if (Kind != InfectedKind.Sentinel && !IsBoss) return;
+        aimLine = NewRibbon("Infected Aim Line", 2);
+        aimLine.enabled = false;
+    }
 
-        GameObject marker = new GameObject("Infected Attack Warning", typeof(LineRenderer));
-        marker.layer = Layers.RemotePlayer;
-        marker.transform.SetParent(transform, false);
-        attackWarning = marker.GetComponent<LineRenderer>();
-        attackWarning.useWorldSpace = true;
-        attackWarning.loop = true;
-        attackWarning.positionCount = AttackWarningSegments;
-        attackWarning.startWidth = 0.07f;
-        attackWarning.endWidth = 0.07f;
-        attackWarning.sharedMaterial = attackWarningMaterial;
-        attackWarning.enabled = false;
+    private LineRenderer NewRibbon(string name, int points)
+    {
+        LineRenderer line = new GameObject(name, typeof(LineRenderer)) { layer = Layers.RemotePlayer }.GetComponent<LineRenderer>();
+        line.transform.SetParent(transform, false);
+        line.sharedMaterial = HoverVisuals.RibbonMaterial();
+        line.positionCount = points;
+        line.alignment = LineAlignment.View;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        return line;
     }
 
     internal bool TryDangerArea(out Vector3 center, out float radius)
@@ -1291,43 +1312,78 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         return radius > 0f;
     }
 
-    private void UpdateAttackWarning(Color accent)
+    // The danger zone fills from the middle as the attack charges, whitening and pulsing faster towards
+    // the hit; a slam's covers its whole reach from the start. A bolt's target gets crosshairs and a thin
+    // aim line from the shooter that thickens as it's about to fire.
+    private void UpdateDanger(Color accent, float progress)
     {
-        if (attackWarning == null) return;
+        if (dangerMark == null) return;
         bool visible = Telegraphing && (Kind == InfectedKind.Brute || Kind == InfectedKind.Sentinel || Kind == InfectedKind.Overloader || IsBoss);
-        attackWarning.enabled = visible;
-        if (!visible) return;
-
+        InfectedAttack attack = CurrentAttack;
+        bool aiming = visible && aimLine != null && attack == InfectedAttack.Ranged;
+        if (aimLine != null && aimLine.enabled != aiming) aimLine.enabled = aiming;
+        if (!visible)
+        {
+            if (dangerMark.enabled) dangerMark.enabled = false;
+            return;
+        }
         InfectedDefinition definition = InfectedRules.Definition(Kind);
-        Vector3 center;
-        float radius;
-        if (CurrentAttack == InfectedAttack.Explode)
+        Vector3 center = transform.position;
+        float radius = AttackRadius;
+        float style = InfectedFx.Danger;
+        if (attack == InfectedAttack.Explode) radius = definition.BlastRadius;
+        else if (attack == InfectedAttack.Ranged)
         {
-            center = transform.position + Vector3.up * 0.08f;
+            center = TelegraphTargetPosition;
             radius = definition.BlastRadius;
+            style = InfectedFx.Target;
         }
-        else if (CurrentAttack == InfectedAttack.Shockwave)
-        {
-            float duration = InfectedRules.TelegraphSeconds(Kind, CurrentWave, CurrentDifficulty)
-                * BossTempo;
-            float remaining = AttackTimer.RemainingTime(Runner) ?? 0f;
-            float progress = 1f - Mathf.Clamp01(remaining / Mathf.Max(0.01f, duration));
-            center = transform.position + Vector3.up * 0.08f;
-            radius = Mathf.Max(0.35f, AttackRadius * progress);
-        }
-        else
-        {
-            center = TelegraphTargetPosition + Vector3.up * 0.06f;
-            radius = definition.BlastRadius;
-        }
+        Color hot = Color.Lerp(accent, Color.white, 0.5f * progress * progress) * (1.3f + 0.6f * progress);
+        InfectedFx.Place(dangerMark, center + Vector3.up * 0.06f, radius, hot, style, progress, 0.9f, Object.Id.Raw % 7);
+        if (!aiming) return;
+        Vector3 muzzle = BoltMuzzle;
+        aimLine.SetPosition(0, muzzle);
+        aimLine.SetPosition(1, TelegraphTargetPosition + Vector3.up * 0.3f);
+        aimLine.widthMultiplier = Mathf.Lerp(0.02f, IsBoss ? 0.11f : 0.07f, progress * progress);
+        float flicker = 0.75f + 0.25f * Mathf.Sin(Time.time * InfectedFx.Motion * (20f + 40f * progress));
+        aimLine.startColor = new Color(hot.r, hot.g, hot.b, 0.5f * flicker);
+        aimLine.endColor = new Color(accent.r, accent.g, accent.b, (0.15f + 0.45f * progress) * flicker);
+    }
 
-        Color warning = new Color(accent.r, accent.g, accent.b, 0.9f);
-        attackWarning.startColor = warning;
-        attackWarning.endColor = warning;
-        for (int i = 0; i < AttackWarningSegments; i++)
+    private Vector3 BoltMuzzle => head != null ? head.position : transform.position + Vector3.up * 1.5f;
+
+    // Everyone, cosmetic: the attack landing, sent unreliably by the host as it resolves
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    private void RPC_Strike(byte attack, Vector3 point)
+    {
+        Color accent = CurrentAccent;
+        switch ((InfectedAttack)attack)
         {
-            float angle = i * Mathf.PI * 2f / AttackWarningSegments;
-            attackWarning.SetPosition(i, center + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius));
+            case InfectedAttack.Shockwave:
+            {
+                float radius = AttackRadius;
+                InfectedFx.ShockRing(point, radius, accent, IsBoss ? 0.55f : 0.4f);
+                if (IsBoss) InfectedFx.ShockRing(point, radius * 0.6f, Color.Lerp(accent, Color.white, 0.4f), 0.35f);
+                KillSpark.SpawnSmall(point + Vector3.up * 0.2f, Vector3.up * 3f, accent, IsBoss ? 8 : 5);
+                Player local = Player.Local;
+                if (local != null)
+                {
+                    float distance = Vector3.Distance(local.transform.position, point);
+                    float strength = Mathf.Clamp01(1f - distance / (radius * 1.6f)) * (IsBoss ? 1.6f : 1f);
+                    Look view = strength > 0.1f ? local.GetComponent<Look>() : null;
+                    if (view != null) view.Punch(strength);
+                }
+                break;
+            }
+            case InfectedAttack.Ranged:
+                InfectedFx.Bolt(BoltMuzzle, point + Vector3.up * 0.3f, InfectedRules.Definition(Kind).BlastRadius, accent, IsBoss ? 0.28f : 0.16f);
+                KillSpark.SpawnSmall(point + Vector3.up * 0.3f, Vector3.up * 2f, accent, 4);
+                break;
+            default:
+                // As far as the attack really reaches (ResolveAttack)
+                float reach = (InfectedAttack)attack == InfectedAttack.Lunge ? 2.7f : InfectedRules.Definition(Kind).AttackRange;
+                InfectedFx.Swipe(transform.position, point - transform.position, reach, accent);
+                break;
         }
     }
 
@@ -1417,42 +1473,104 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
     }
 
-    // A ring round a shielded infected's waist, in the Corruptor's colour
-    private void UpdateShieldRing()
+    // A Corruptor's (or the Hive Mind's) field rim on the floor; a sigil under whoever it shields, with a
+    // tether back to it; a sigil in an elite's colour (a Volatile's spans its burst); and, while a Latcher
+    // clings on, a pulsing pin under its victim so the squad can spot who needs it knocked off
+    private void UpdatePowers()
     {
-        bool show = Shielded;
-        if (shieldRing == null)
+        bool corruptor = Kind == InfectedKind.Corruptor || IsBoss && Variant == BossVariant.HiveMind;
+        if (corruptor)
         {
-            if (!show || attackWarningMaterial == null && !EnsureWarningMaterial()) return;
-            GameObject ring = new GameObject("Corruptor Shield", typeof(LineRenderer));
-            ring.layer = Layers.RemotePlayer;
-            ring.transform.SetParent(transform, false);
-            shieldRing = ring.GetComponent<LineRenderer>();
-            shieldRing.useWorldSpace = false;
-            shieldRing.loop = true;
-            shieldRing.positionCount = AttackWarningSegments;
-            shieldRing.startWidth = shieldRing.endWidth = 0.05f;
-            shieldRing.sharedMaterial = attackWarningMaterial;
-            Color color = AccentColor(InfectedKind.Corruptor);
-            shieldRing.startColor = shieldRing.endColor = new Color(color.r, color.g, color.b, 0.8f);
-            float radius = IsBoss ? 1.1f : 0.6f;
-            for (int i = 0; i < AttackWarningSegments; i++)
+            if (fieldRing == null)
             {
-                float angle = i * Mathf.PI * 2f / AttackWarningSegments;
-                shieldRing.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 1.05f, Mathf.Sin(angle) * radius));
+                fieldRing = NewRibbon("Corruptor Field", FieldSegments);
+                fieldRing.useWorldSpace = false;
+                fieldRing.loop = true;
+                fieldRing.alignment = LineAlignment.TransformZ;
+                fieldRing.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                fieldRing.widthMultiplier = 0.09f;
+                float radius = InfectedRules.Definition(InfectedKind.Corruptor).BlastRadius;
+                for (int i = 0; i < FieldSegments; i++)
+                {
+                    float angle = i * Mathf.PI * 2f / FieldSegments;
+                    fieldRing.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, -0.08f));
+                }
+            }
+            Color green = AccentColor(InfectedKind.Corruptor);
+            float pulse = 0.3f + 0.12f * Mathf.Sin(Time.time * 3f * InfectedFx.Motion);
+            fieldRing.startColor = fieldRing.endColor = new Color(green.r, green.g, green.b, pulse);
+        }
+
+        Color color = default;
+        Vector3 center = transform.position;
+        float size = 0f, alpha = 0.85f;
+        if (Latched)
+        {
+            Player victim = Player.FindPlayer(LatchedTo);
+            if (victim != null)
+            {
+                center = victim.transform.position;
+                color = AccentColor(InfectedKind.Latcher) * 1.8f;
+                size = 1.3f;
+                alpha = 0.7f + 0.3f * Mathf.Sin(Time.time * 10f * InfectedFx.Motion);
             }
         }
-        if (shieldRing.enabled != show) shieldRing.enabled = show;
-        if (show) shieldRing.transform.localRotation = Quaternion.Euler(0f, Time.time * 90f, 0f);
+        else if (Shielded)
+        {
+            color = AccentColor(InfectedKind.Corruptor) * 1.6f;
+            size = IsBoss ? 2f : 1.05f;
+        }
+        else if (Elite != EliteAffix.None)
+        {
+            color = EliteColor(Elite) * 1.5f;
+            size = Elite == EliteAffix.Volatile ? InfectedRules.VolatileRadius : 1.1f;
+            if (Elite == EliteAffix.Volatile) alpha = 0.45f + 0.2f * Mathf.Sin(Time.time * 6f * InfectedFx.Motion);
+        }
+        if (size > 0f && powerMark == null) powerMark = InfectedFx.CreateMarking(transform, "Infected Power");
+        if (powerMark != null)
+        {
+            if (size > 0f) InfectedFx.Place(powerMark, center + Vector3.up * 0.05f, size, color, InfectedFx.Sigil, 0f, alpha, Object.Id.Raw % 5);
+            else if (powerMark.enabled) powerMark.enabled = false;
+        }
+
+        InfectedDrone source = Shielded && !QuestBoss ? NearestCorruptor() : null;
+        DrawTether(ref tether, source != null, source != null ? source.transform.position + Vector3.up * 1.3f : Vector3.zero,
+            transform.position + Vector3.up * 1.1f, AccentColor(InfectedKind.Corruptor), 0.05f);
     }
 
-    private static bool EnsureWarningMaterial()
+    private InfectedDrone NearestCorruptor()
     {
-        if (attackWarningMaterial != null) return true;
-        Shader shader = Shader.Find("Sprites/Default");
-        if (shader == null) return false;
-        attackWarningMaterial = new Material(shader) { name = "Outbreak Attack Warning" };
-        return true;
+        InfectedDrone best = null;
+        float bestDistance = float.MaxValue;
+        foreach (InfectedDrone other in All)
+        {
+            if (other == null || other == this || other.IsDead || (other.Kind != InfectedKind.Corruptor && other.Variant != BossVariant.HiveMind)) continue;
+            float distance = (other.transform.position - transform.position).sqrMagnitude;
+            if (distance < bestDistance) { bestDistance = distance; best = other; }
+        }
+        return best;
+    }
+
+    // A flickering line between two points (made on first use, hidden when not shown)
+    private void DrawTether(ref LineRenderer line, bool show, Vector3 from, Vector3 to, Color color, float width)
+    {
+        if (!show)
+        {
+            if (line != null && line.enabled) line.enabled = false;
+            return;
+        }
+        if (line == null)
+        {
+            line = NewRibbon("Infected Tether", 2);
+            line.useWorldSpace = true;
+        }
+        if (!line.enabled) line.enabled = true;
+        line.SetPosition(0, from);
+        line.SetPosition(1, to);
+        float flicker = 0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 9f * InfectedFx.Motion, Object.Id.Raw * 0.37f);
+        line.widthMultiplier = width * (0.7f + 0.6f * flicker);
+        line.startColor = new Color(color.r, color.g, color.b, 0.7f * flicker);
+        line.endColor = new Color(color.r, color.g, color.b, 0.25f * flicker);
     }
 
     public bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot,
@@ -1560,6 +1678,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         Color color = CurrentAccent;
         WarpFlash.Spawn(from, color, false);
         WarpFlash.Spawn(to, color, true);
+        InfectedFx.Streak(from, to, EliteColor(EliteAffix.Phasing));
         GameSfx.PlayAt(GameSfx.InfectedBlink, to + Vector3.up, 0.4f, 35f, 1.15f);
     }
 
@@ -1591,6 +1710,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void RPC_EliteBurst(Vector3 center)
     {
         PlasmaBlast.Spawn(center, EliteColor(EliteAffix.Volatile));
+        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.VolatileRadius, EliteColor(EliteAffix.Volatile), 0.45f);
     }
 
     internal static Color EliteColor(EliteAffix affix)
@@ -1659,7 +1779,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             snatched ? DeadPlayer.NoHat : Hats.Cap, unchecked((int)Object.Id.Raw * 397 ^ Runner.Tick.Raw));
         if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, accent);
         // A Splitter tears apart into its smaller infected
-        if (Elite == EliteAffix.Splitter) GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 35f, 0.75f);
+        if (Elite == EliteAffix.Splitter)
+        {
+            GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 35f, 0.75f);
+            InfectedFx.ShockRing(transform.position, 2.4f, EliteColor(EliteAffix.Splitter), 0.4f);
+            KillSpark.SpawnSmall(transform.position + Vector3.up, Vector3.left * 3f + Vector3.up, EliteColor(EliteAffix.Splitter), 6);
+            KillSpark.SpawnSmall(transform.position + Vector3.up, Vector3.right * 3f + Vector3.up, EliteColor(EliteAffix.Splitter), 6);
+        }
         if (!finale) return;
         // The finishing capshot: the body and cap tumble in slow motion
         dead.PlaySlowMotion(2.5f, 0.2f);

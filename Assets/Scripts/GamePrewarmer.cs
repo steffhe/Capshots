@@ -337,6 +337,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         AddSample(box, Resources.Load<Material>("MapGlow"));
         AddSample(box, HoverVisuals.RibbonMaterial());
         AddSample(box, HoverVisuals.PoolMaterial());
+        AddSample(box, InfectedFx.SharedMaterial());
         AddSample(CapshotBurst.StarMesh(), DroneBody.GlowMaterial);
         if (samples.Count == 0) yield break;
 
