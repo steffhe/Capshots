@@ -35,7 +35,6 @@ public static class BotNavigation
     private static Bounds builtBounds;
     private static List<NavMeshBuildSource> builtSources;
     private static readonly HashSet<Component> removed = new HashSet<Component>();
-    private static readonly Vector3[] firstCorner = new Vector3[1];
     private static AsyncOperation updating;
 
     // Ready once the first build is done. An update afterwards doesn't stop bots using the mesh: the
@@ -229,8 +228,7 @@ public static class BotNavigation
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        // corners allocates a new array on every read; counting into a one-slot buffer doesn't
-        if (path.status == NavMeshPathStatus.PathInvalid || path.GetCornersNonAlloc(firstCorner) == 0) return false;
+        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
