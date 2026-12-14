@@ -639,7 +639,10 @@ public class MenuScenery : MonoBehaviour
         if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
         float inset = Mathf.Min(region.width, region.height) * 0.06f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
-        if (region.width <= 0f || region.height <= 0f || !MeasureModel(out Bounds local, 0, Turnable ? 1f : HeroGunReach)) return Vector3.zero;
+        if (region.width <= 0f || region.height <= 0f) return Vector3.zero;
+        previewRenderers.Clear();
+        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        if (!MeasureModel(out Bounds local, 0, Turnable ? 1f : HeroGunReach)) return Vector3.zero;
         Bounds focus = default;
         bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, InspectionPart);
         if (inspect) local = focus;
@@ -730,8 +733,8 @@ public class MenuScenery : MonoBehaviour
         local = default;
         bool found = false;
         float gunRadius = 0f;
-        previewRenderers.Clear();
-        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        Matrix4x4 worldToModel = model.worldToLocalMatrix;
+        Vector3 gunPivot = gunHolder != null ? gunHolder.position : Vector3.zero;
         foreach (Renderer renderer in previewRenderers)
         {
             if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
@@ -739,7 +742,8 @@ public class MenuScenery : MonoBehaviour
                 !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || Ignored(renderer.transform))
                 continue;
             Bounds b = renderer.localBounds;
-            Matrix4x4 toModel = model.worldToLocalMatrix * renderer.localToWorldMatrix;
+            Matrix4x4 world = renderer.localToWorldMatrix;
+            Matrix4x4 toModel = worldToModel * world;
             bool gun = gunHolder != null && renderer.transform.IsChildOf(gunHolder);
             if (part == 3 && !gun) continue;
             if (part == 1 || part == 2)
@@ -755,7 +759,7 @@ public class MenuScenery : MonoBehaviour
                     new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
                 if (gun)
                 {
-                    gunRadius = Mathf.Max(gunRadius, Vector3.Distance(renderer.localToWorldMatrix.MultiplyPoint3x4(corner), gunHolder.position));
+                    gunRadius = Mathf.Max(gunRadius, Vector3.Distance(world.MultiplyPoint3x4(corner), gunPivot));
                     continue;
                 }
                 Vector3 p = toModel.MultiplyPoint3x4(corner);
@@ -778,7 +782,10 @@ public class MenuScenery : MonoBehaviour
     private bool Ignored(Transform t)
     {
         for (; t != null && t != model; t = t.parent)
-            if (t.name == "Hover Glow" || t.name == "Lift Flame" || t.name == "Push Flames") return true;
+        {
+            string label = t.name;
+            if (label == "Hover Glow" || label == "Lift Flame" || label == "Push Flames") return true;
+        }
         return false;
     }
 

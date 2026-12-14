@@ -401,7 +401,8 @@ public class AwardStage : MonoBehaviour
     private void OnDestroy()
     {
         RenderSettings.fog = fogWas;
-        if (starShape != null) Destroy(starShape);
+        foreach (ConfettiBatch batch in confetti)
+            if (batch.mesh != null) Destroy(batch.mesh);
         if (screen != null) Destroy(screen.gameObject);
     }
 
@@ -519,86 +520,120 @@ public class AwardStage : MonoBehaviour
     }
 
     // Confetti drifting down over the stage, spinning as it falls and starting again at the top
-    private class Piece
+    private sealed class Piece
     {
-        public Transform transform;
-        public Vector3 spin;
+        public Vector3[] shape;
+        public Vector3 position, spin;
+        public Quaternion rotation;
         public float fall, sway, phase;
     }
-    private readonly List<Piece> confetti = new List<Piece>();
+
+    // One dynamic mesh per tint. Each piece is a double-sided triangle fan with a shared
+    // local shape. Only positions and normals change while the awards are playing.
+    private sealed class ConfettiBatch
+    {
+        public readonly List<Piece> pieces = new List<Piece>();
+        public readonly Mesh mesh = new Mesh { name = "Award Confetti" };
+        public Vector3[] vertices, normals;
+
+        public void Build()
+        {
+            int count = 0;
+            foreach (Piece p in pieces) count += p.shape.Length;
+            vertices = new Vector3[count];
+            normals = new Vector3[count];
+            int[] triangles = new int[(count - pieces.Count) * 6];
+            int start = 0, index = 0;
+            foreach (Piece p in pieces)
+            {
+                int sides = p.shape.Length - 1;
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = start + i + 1, b = start + (i + 1) % sides + 1;
+                    triangles[index++] = start;
+                    triangles[index++] = a;
+                    triangles[index++] = b;
+                    triangles[index++] = start;
+                    triangles[index++] = b;
+                    triangles[index++] = a;
+                }
+                start += p.shape.Length;
+            }
+            mesh.MarkDynamic();
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+        }
+    }
+
+    private readonly List<ConfettiBatch> confetti = new List<ConfettiBatch>(3);
     private float confettiTop, confettiBottom;
     private const int ConfettiCount = 48;
-    private Mesh starShape;
 
     private void Confetti(float floorY)
     {
-        confettiBottom = floorY - 0.2f;
-        confettiTop = floorY + 5.5f;
-        Vector3 centre = transform.position;
-        starShape = BuildStar();
+        float localFloor = floorY - transform.position.y;
+        confettiBottom = localFloor - 0.2f;
+        confettiTop = localFloor + 5.5f;
+        Vector3[] starShape = new Vector3[9];
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * Mathf.PI / 4f;
+            float radius = i % 2 == 0 ? 0.18f : 0.18f * 0.28f;
+            starShape[i + 1] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+        }
+        Vector3[] strip = {
+            Vector3.zero, new Vector3(-0.035f, 0, -0.055f), new Vector3(0.035f, 0, -0.055f),
+            new Vector3(0.035f, 0, 0.055f), new Vector3(-0.035f, 0, 0.055f)
+        };
+        foreach (Color tint in new[] { UITheme.Capshot, Color.white, UITheme.AccentText })
+        {
+            var batch = new ConfettiBatch();
+            confetti.Add(batch);
+            var go = new GameObject("Confetti", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(transform, false);
+            go.GetComponent<MeshFilter>().sharedMesh = batch.mesh;
+            Paint(go.transform, DroneBody.GlowMaterial, tint, tint * 0.5f);
+        }
         for (int i = 0; i < ConfettiCount; i++)
         {
             bool star = i % 3 == 0;
-            Transform piece = Primitive(PrimitiveType.Cube, star ? "Four-point Star" : "Confetti", transform);
-            if (star) piece.GetComponent<MeshFilter>().sharedMesh = starShape;
-            piece.position = new Vector3(centre.x + Random.Range(-6f, 6f), Random.Range(confettiBottom, confettiTop), centre.z + Random.Range(-2f, 4f));
-            piece.rotation = Random.rotation;
-            piece.localScale = star ? Vector3.one * 0.18f : new Vector3(0.07f, 0.005f, 0.11f);
-            Renderer r = piece.GetComponent<Renderer>();
-            r.sharedMaterial = DroneBody.GlowMaterial;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Color color = star && i % 2 == 0 ? UITheme.Capshot : i % 4 == 3 ? Color.white : UITheme.AccentText;
-            MaterialPropertyBlock block = new MaterialPropertyBlock();
-            block.SetColor("_BaseColor", color);
-            block.SetColor("_Color", color);
-            block.SetColor("_EmissionColor", color * 0.5f);
-            r.SetPropertyBlock(block);
-            confetti.Add(new Piece
+            int tint = star && i % 2 == 0 ? 0 : i % 4 == 3 ? 1 : 2;
+            confetti[tint].pieces.Add(new Piece
             {
-                transform = piece,
+                shape = star ? starShape : strip,
+                position = new Vector3(Random.Range(-6f, 6f), Random.Range(confettiBottom, confettiTop), Random.Range(-2f, 4f)),
+                rotation = Random.rotation,
                 spin = Random.onUnitSphere * Random.Range(120f, 360f),
                 fall = Random.Range(0.5f, 1.1f),
                 sway = Random.Range(0.15f, 0.4f),
                 phase = Random.value * 10f,
             });
         }
-    }
-
-    private static Mesh BuildStar()
-    {
-        Vector3[] vertices = new Vector3[9];
-        int[] triangles = new int[48];
-        for (int i = 0; i < 8; i++)
-        {
-            float angle = i * Mathf.PI / 4f;
-            float radius = i % 2 == 0 ? 1f : 0.28f;
-            vertices[i + 1] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-            int next = (i + 1) % 8 + 1;
-            int offset = i * 6;
-            triangles[offset] = 0;
-            triangles[offset + 1] = i + 1;
-            triangles[offset + 2] = next;
-            triangles[offset + 3] = 0;
-            triangles[offset + 4] = next;
-            triangles[offset + 5] = i + 1;
-        }
-        Mesh mesh = new Mesh { name = "Award Star", vertices = vertices, triangles = triangles };
-        Vector3[] normals = new Vector3[vertices.Length];
-        for (int i = 0; i < normals.Length; i++) normals[i] = Vector3.up;
-        mesh.normals = normals;
-        return mesh;
+        foreach (ConfettiBatch batch in confetti) batch.Build();
+        FallConfetti(0f, 0f);
     }
 
     private void FallConfetti(float dt, float time)
     {
-        foreach (Piece p in confetti)
+        foreach (ConfettiBatch batch in confetti)
         {
-            Vector3 at = p.transform.position;
-            at.y -= p.fall * dt;
-            at.x += Mathf.Sin(time * 1.3f + p.phase) * p.sway * dt;
-            if (at.y < confettiBottom) at.y = confettiTop;
-            p.transform.position = at;
-            p.transform.Rotate(p.spin * dt, Space.Self);
+            int index = 0;
+            foreach (Piece p in batch.pieces)
+            {
+                p.position.y -= p.fall * dt;
+                p.position.x += Mathf.Sin(time * 1.3f + p.phase) * p.sway * dt;
+                if (p.position.y < confettiBottom) p.position.y = confettiTop;
+                p.rotation *= Quaternion.Euler(p.spin * dt);
+                Vector3 normal = p.rotation * Vector3.up;
+                foreach (Vector3 vertex in p.shape)
+                {
+                    batch.vertices[index] = p.position + p.rotation * vertex;
+                    batch.normals[index++] = normal;
+                }
+            }
+            batch.mesh.vertices = batch.vertices;
+            batch.mesh.normals = batch.normals;
+            batch.mesh.RecalculateBounds();
         }
     }
 

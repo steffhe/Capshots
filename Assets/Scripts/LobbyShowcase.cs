@@ -640,9 +640,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         bool tilting = displayTilt != rowTilt;
         if (tilting) displayTilt = reduced ? rowTilt : Mathf.MoveTowards(displayTilt, rowTilt, 24f * Time.unscaledDeltaTime);
-        if (qualityLast != GameSettings.Quality)
+        int currentQuality = QualitySettings.GetQualityLevel();
+        if (qualityLast != currentQuality)
         {
-            qualityLast = GameSettings.Quality;
+            qualityLast = currentQuality;
             if (lunarSky != null) lunarSky.SetFloat("_LobbyLite", Browser.IsBrowser && qualityLast <= 0 ? 1f : 0f);
             SetAspect(previewing ? normalAspect : aspect);
             visualDirty = true;
@@ -662,7 +663,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         if (distantCraft != null)
         {
             float flight = Mathf.Repeat(now - stageStarted, 38f);
-            bool fly = !reduced && !previewing && GameSettings.Quality > 0 && flight < 18f;
+            bool fly = !reduced && !previewing && currentQuality > 0 && flight < 18f;
             if (distantCraft.gameObject.activeSelf != fly) distantCraft.gameObject.SetActive(fly);
             if (fly)
             {
@@ -709,7 +710,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 skippedFrames++;
             return;
         }
-        float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, GameSettings.Quality, moving);
+        float interval = 1f / LobbyTrafficRules.PreviewHz(Browser.IsBrowser, currentQuality, moving);
         // Update poses at the same rate as the rendered view. The main canvas and network tick
         // are independent. A new snapshot makes the next scheduled frame dirty, not extra frames.
         // Customize's close-up is one small drone the player is turning and dressing: draw it every
@@ -903,7 +904,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         if (slot.launchTrail != null)
         {
-            bool trail = active && age >= 1.95f && GameSettings.Quality > 0;
+            bool trail = active && age >= 1.95f && QualitySettings.GetQualityLevel() > 0;
             if (slot.launchTrail.emitting != trail)
             {
                 slot.launchTrail.Clear();
@@ -917,7 +918,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         if (slot.launchMotes != null)
         {
-            bool motes = active && GameSettings.Quality > 0;
+            bool motes = active && QualitySettings.GetQualityLevel() > 0;
             if (motes)
             {
                 slot.launchMotes.transform.localPosition = nozzle;
