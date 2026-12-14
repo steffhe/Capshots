@@ -183,6 +183,11 @@ public class GunMorph : MonoBehaviour
 
     private void Apply(float t)
     {
+        // Break free quickly, travel clear of the housing, then seat on the lock cue.
+        bool reduced = GameSettings.ReducedMotion;
+        float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LiftStart, .35f, t)) *
+            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, LiftEnd, t)));
+        if (reduced) lift *= .25f;
         foreach (Part p in parts)
         {
             if (p.transform == null) continue;
@@ -190,8 +195,7 @@ public class GunMorph : MonoBehaviour
             if (p.staged)
             {
                 // Overshoots a touch and settles: the lock
-                float eased = EaseOutBack(k);
-                float lift = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(LiftStart, LiftEnd, t));
+                float eased = reduced ? Mathf.SmoothStep(0f, 1f, k) : EaseOutBack(k);
                 p.transform.localPosition = Vector3.LerpUnclamped(p.fromPosition, p.toPosition, eased) + p.release * lift;
                 p.transform.localRotation = Quaternion.SlerpUnclamped(p.fromRotation, p.toRotation, eased);
                 p.transform.localScale = Vector3.Max(Vector3.zero, Vector3.LerpUnclamped(p.fromScale, p.toScale, eased));

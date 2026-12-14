@@ -135,6 +135,7 @@ public class FeedbackUI : MonoBehaviour
     private RectTransform killFeed;
 
     private AudioSource audioSource;
+    private AudioClip catchClip, denyClip, streakClip;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
     // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
@@ -324,14 +325,20 @@ public class FeedbackUI : MonoBehaviour
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 0f;
 
-        hitClip = MakeClip("Hit", 0.05f, t => Tone(t, 1900f) * Decay(t, 60f));
-        headshotClip = MakeClip("Headshot", 0.18f, t => (Tone(t, 1500f) * Decay(t, 40f) + Tone(t, 2250f) * Decay(Mathf.Max(0f, t - 0.05f), 25f) * (t > 0.05f ? 1f : 0f)) * 0.6f);
-        killClip = MakeClip("Kill", 0.35f, t => (Tone(t, 880f) + Tone(t, t > 0.09f ? 1320f : 0f)) * 0.5f * Decay(t, 9f));
-        pickupClip = MakeClip("Pickup", 0.2f, t => (Tone(t, t < 0.07f ? 660f : 990f) * 0.5f + Tone(t, t < 0.07f ? 1320f : 1980f) * 0.15f) * Decay(t, 12f));
-        // A cap shot kill: the kill sound's two notes plus a third higher up, and a shimmer on top
-        capshotKillClip = MakeClip("Capshot Kill", 0.6f, t =>
-            (Tone(t, 880f) + Tone(t, t > 0.07f ? 1320f : 0f) + Tone(t, t > 0.14f ? 1760f : 0f) * 0.9f) * 0.4f * Decay(t, 5.5f) +
-            Tone(t, 3520f + 220f * Mathf.Sin(2f * Mathf.PI * 18f * t)) * 0.12f * Decay(Mathf.Max(0f, t - 0.14f), 6f) * (t > 0.14f ? 1f : 0f));
+        // Each note starts at its own zero crossing. Keep repeated hits short and
+        // reserve the upper octave for a confirmed Capshot.
+        hitClip = MakeClip("Hit", .065f, t => Chime(t, 0f, 1840f, 58f) * .72f + Chime(t, 0f, 440f, 88f) * .35f);
+        headshotClip = MakeClip("Headshot", .18f, t =>
+            Chime(t, 0f, 1479.98f, 40f) * .65f + Chime(t, .035f, 2217.46f, 27f) * .48f);
+        killClip = MakeClip("Kill", .35f, t => Resolve(t));
+        capshotKillClip = MakeClip("Capshot Kill", .6f, t => Resolve(t) +
+            Chime(t, .12f, 1760f, 7f) * .36f + Chime(t, .13f, 3520f, 12f) * .09f);
+        pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 660f, 20f) * .55f + Chime(t, .06f, 990f, 22f) * .39f);
+        catchClip = MakeClip("Air Catch", .31f, t => Chime(t, 0f, 660f, 20f) * .5f +
+            Chime(t, .045f, 990f, 19f) * .4f + Chime(t, .09f, 1320f, 14f) * .36f);
+        denyClip = MakeClip("Cap Deny", .24f, t => Chime(t, 0f, 660f, 24f) * .48f + Chime(t, .05f, 440f, 17f) * .55f);
+        streakClip = MakeClip("Cap Chain", .3f, t => Chime(t, 0f, 990f, 17f) * .45f +
+            Chime(t, .055f, 1244.51f, 14f) * .38f + Chime(t, .11f, 1480f, 17f) * .3f);
         deathClip = MakeDeathClip();
         // A dull knock: a shot that hit a spawn shield and did nothing
         shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 420f) * 0.7f + Tone(t, 630f) * 0.3f) * Decay(t, 45f));
@@ -584,8 +591,8 @@ public class FeedbackUI : MonoBehaviour
         float width = Mathf.Max(240f, ui.eliminatedText.preferredWidth + 56f);
         ui.eliminatedCard.sizeDelta = new Vector2(width, ui.eliminatedXp > 0 ? 92f : 70f);
         ui.eliminatedTime = 0f;
-        ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? 1.08f : 1f);
-        ui.eliminatedGroup.alpha = 0f;
+        ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
+        if (!stacking) ui.eliminatedGroup.alpha = 0f;
         ui.eliminatedCard.gameObject.SetActive(true);
     }
 
@@ -756,6 +763,13 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null) return;
         Instance.Play(GameSfx.Award, 0.099f);
+    }
+
+    internal static void CapPickupSound(bool denied, bool aerial, int run)
+    {
+        FeedbackUI ui = Instance;
+        if (ui == null || ui.combatSuppressed) return;
+        ui.Play(denied ? ui.denyClip : aerial ? ui.catchClip : run >= 2 ? ui.streakClip : ui.pickupClip, .154f);
     }
 
     // Local player picked up ammo
@@ -1342,8 +1356,8 @@ public class FeedbackUI : MonoBehaviour
         }
         eliminatedTime += Time.unscaledDeltaTime;
         float k = Mathf.Clamp01(eliminatedTime / 0.12f);
-        eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
-        eliminatedGroup.alpha = eliminatedTime < EliminatedHold ? k : 1f - (eliminatedTime - EliminatedHold) / EliminatedFade;
+        eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(1.08f, 1f, k) : 1f);
+        eliminatedGroup.alpha = eliminatedTime < EliminatedHold ? Mathf.Max(eliminatedGroup.alpha, k) : 1f - (eliminatedTime - EliminatedHold) / EliminatedFade;
         if (eliminatedTime >= EliminatedHold + EliminatedFade) HideEliminated();
     }
 
@@ -1663,6 +1677,15 @@ public class FeedbackUI : MonoBehaviour
             }
             return v * 0.8f;
         });
+    }
+
+    private static float Resolve(float t) => Chime(t, 0f, 440f, 24f) * .26f +
+        Chime(t, 0f, 880f, 12f) * .46f + Chime(t, .06f, 1320f, 11f) * .32f;
+
+    private static float Chime(float t, float delay, float hz, float decay)
+    {
+        float age = t - delay;
+        return age <= 0f ? 0f : Mathf.Min(1f, age * 500f) * Tone(age, hz) * Decay(age, decay);
     }
 
     private static float Tone(float t, float frequency) => frequency <= 0f ? 0f : Mathf.Sin(2f * Mathf.PI * frequency * t);

@@ -72,6 +72,8 @@ Win conditions come from room properties set in `Launcher`: kills (up to 50, def
 
 ### PvP: Cap Grab rewards
 
+The nearest off-screen cap within 45 metres gets one direction label showing distance, GRAB, CATCH or DENY, and a countdown in the last three seconds. Reduced motion or disabled HUD animations keep the arrow steady. Collection, air catch, streak and denial use distinct sound cues. An air catch takes priority over streak audio. Rapid confirmed capshot eliminations share a multiplier and cumulative XP display. These cues do not change scoring.
+
 Cap pickups are resolved by the host from the simulation-time flight path, selecting the closest eligible living drone with an unobstructed line to the cap. Aerial enemy-cap catches award 25 bonus XP; collecting a cap dropped by another eligible shooter awards that shooter 25 assist XP (no match points). In Team Cap Grab only the collector's teammate can earn that assist. Collect multiple dropped enemy caps within eight seconds without dying for a cap streak callout. Bots prefer enemy caps but still recover nearby friendly caps. A kill-limit-winning pickup shows the actual collection; a decisive snatch uses the combat replay instead. Active cap metadata remains transient on host migration, like the existing pickups.
 
 ### Containment 09: Mission & Environment Revision

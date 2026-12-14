@@ -161,7 +161,7 @@ public class HudFeedback : MonoBehaviour
     private float detailsTime = -1f;
     // The kills the stamp names: up to three names, and the XP added up
     private string stampNames = "";
-    private int stampKills, stampXpTotal;
+    private int stampKills, stampXpTotal, stampCapshots;
     // The sparkle flashing on the crosshair with each cap shot kill confirmed
     private Image flash;
     private float flashTime = -1f;
@@ -214,7 +214,7 @@ public class HudFeedback : MonoBehaviour
     {
         stampTime = detailsTime = flashTime = -1f;
         stampNames = "";
-        stampKills = stampXpTotal = 0;
+        stampKills = stampXpTotal = stampCapshots = 0;
         if (stamp != null) stamp.gameObject.SetActive(false);
         if (flash != null) flash.enabled = false;
     }
@@ -673,6 +673,9 @@ public class HudFeedback : MonoBehaviour
     {
         if (Instance == null || !Instance.isActiveAndEnabled || Instance.stamp == null) return false;
         Instance.ShowStamp(snatch);
+        // Count named results only. Confirmations can precede or follow the feed.
+        if (!snatch && ++Instance.stampCapshots > 1 && Instance.stampTitleText != null)
+            Instance.stampTitleText.text = $"CAPSHOT!  ×{Instance.stampCapshots}";
         Instance.AddStampKill(victimName, xp);
         return true;
     }
@@ -708,7 +711,7 @@ public class HudFeedback : MonoBehaviour
             return;
         }
         stampNames = "";
-        stampKills = stampXpTotal = 0;
+        stampKills = stampXpTotal = stampCapshots = 0;
         detailsTime = -1f;
         stampDetails.alpha = 0f;
         stampTime = 0f;
@@ -728,7 +731,7 @@ public class HudFeedback : MonoBehaviour
         string more = stampKills > 3 ? $"<color={muted}>  +{stampKills - 3}</color>" : "";
         stampVictim.text = $"<color={muted}>ELIMINATED</color>  " + stampNames + more;
         stampXp.text = stampXpTotal > 0 ? $"+{stampXpTotal} XP" : "";
-        if (detailsTime < 0f) detailsTime = 0f;
+        detailsTime = 0f;
     }
 
     // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
@@ -1143,7 +1146,9 @@ public class HudFeedback : MonoBehaviour
         if (detailsTime >= 0f)
         {
             detailsTime += dt;
-            stampDetails.alpha = Mathf.Clamp01(detailsTime / 0.12f);
+            stampDetails.alpha = stampKills > 1 ? 1f : Mathf.Clamp01(detailsTime / .1f);
+            float pulse = motion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(detailsTime / .2f)) : 0f;
+            stampXp.rectTransform.localScale = Vector3.one * (1f + pulse * .15f);
         }
 
         stampGroup.alpha = t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
@@ -1191,7 +1196,9 @@ public class HudFeedback : MonoBehaviour
         // Snaps in from a little further out, then (for kills) drifts slowly outwards
         float pop = Mathf.Clamp01(markTime / style.pop);
         float snap = 1f - (1f - pop) * (1f - pop) * (1f - pop);
-        float distance = style.distance + 6f * (1f - snap) + style.drift * Mathf.Clamp01(markTime / life);
+        bool animate = DecorativeMotion && GameSettings.HudAnimations;
+        float distance = style.distance;
+        if (animate) distance += Mathf.Lerp(4f, 9f, markStrength) * (1f - snap) + style.drift * Mathf.Clamp01(markTime / life);
         bool diamond = markTier == HudRules.HitTier.Head;
         float alpha = markTime < style.pop + style.hold ? 1f : 1f - (markTime - style.pop - style.hold) / style.fade;
         for (int i = 0; i < marks.Length; i++)

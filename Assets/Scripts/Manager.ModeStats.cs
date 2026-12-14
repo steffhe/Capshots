@@ -17,6 +17,8 @@ public partial class Manager
     {
         public int shots, hits, damage, kills, contacts;
         public float distance;
+        public int capshots;
+        public readonly int[] contactsByRange = new int[3], damageByRange = new int[3], killsByRange = new int[3];
     }
     private readonly Dictionary<(string gun, bool bot), WeaponBalanceEntry> weaponBalance =
         new Dictionary<(string, bool), WeaponBalanceEntry>();
@@ -24,12 +26,34 @@ public partial class Manager
     internal bool RecordsWeaponBalance => HasStateAuthority && Runner != null && Runner.IsForward &&
         !IsCoop && !InRange && State == GameState.Playing;
 
-    internal void RecordWeaponBalance(string gun, bool bot, int damage, int kills, int contacts, float distance)
+    private static readonly Queue<string> balanceReports = new Queue<string>(3);
+    internal static string RecentBalanceReports => balanceReports.Count == 0 ? "" : string.Join("\n", balanceReports);
+
+    // One contact is one damaged target, even for a multi-pellet shot. A miss
+    // has no known target range and belongs only in the overall trigger total.
+    internal void RecordFormContact(string gun, bool bot, float metres, int applied, bool killed, bool capshot)
     {
-        if (!RecordsWeaponBalance) return;
+        if (!RecordsWeaponBalance || applied <= 0) return;
+        WeaponBalanceEntry entry = BalanceFor(gun, bot);
+        int band = metres < 8f ? 0 : metres < 25f ? 1 : 2;
+        entry.contactsByRange[band]++;
+        entry.damageByRange[band] += applied;
+        if (killed) entry.killsByRange[band]++;
+        if (killed && capshot) entry.capshots++;
+    }
+
+    private WeaponBalanceEntry BalanceFor(string gun, bool bot)
+    {
         var key = (gun, bot);
         if (!weaponBalance.TryGetValue(key, out WeaponBalanceEntry entry))
             weaponBalance[key] = entry = new WeaponBalanceEntry();
+        return entry;
+    }
+
+    internal void RecordWeaponBalance(string gun, bool bot, int damage, int kills, int contacts, float distance)
+    {
+        if (!RecordsWeaponBalance) return;
+        WeaponBalanceEntry entry = BalanceFor(gun, bot);
         entry.shots++;
         if (contacts > 0) entry.hits++;
         entry.damage += damage;
@@ -42,14 +66,22 @@ public partial class Manager
     {
         if (!HasStateAuthority || weaponBalance.Count == 0) return;
         var report = new System.Text.StringBuilder();
-        report.AppendLine($"Weapon balance | {CurrentMapName()} | {System.DateTime.Now:yyyy-MM-dd HH:mm}{(resumed ? " | post-migration segment" : "")}");
+        report.AppendLine($"Weapon balance | {Application.version} | {mode} | {CurrentMapName()} | {System.DateTime.Now:yyyy-MM-dd HH:mm}{(resumed ? " | post-migration segment" : "")}");
         foreach (var pair in weaponBalance)
         {
             WeaponBalanceEntry e = pair.Value;
             float accuracy = 100f * e.hits / Mathf.Max(1, e.shots);
             float range = e.contacts > 0 ? e.distance / e.contacts : 0f;
             report.AppendLine($"  {pair.Key.gun} ({(pair.Key.bot ? "bots" : "humans")}): {e.shots} shots, {e.hits} damaging shots, {accuracy:F1}% accuracy, {e.damage} damage, {e.kills} kills, {range:F1} m mean hit distance");
+            report.AppendLine($"    {e.capshots} lethal capshots, {e.damage / (float)Mathf.Max(1, e.shots):F1} effective damage per trigger");
+            for (int i = 0; i < 3; i++)
+            {
+                string rangeName = i == 0 ? "<8m" : i == 1 ? "8–<25m" : "25m+";
+                report.AppendLine($"    {rangeName} | {e.contactsByRange[i]} contacts, {e.damageByRange[i]} effective damage, {e.killsByRange[i]} kills");
+            }
         }
+        if (balanceReports.Count >= 3) balanceReports.Dequeue();
+        balanceReports.Enqueue(report.ToString());
         Debug.Log(report.ToString());
 #if !UNITY_WEBGL || UNITY_EDITOR
         try { System.IO.File.AppendAllText(System.IO.Path.Combine(Application.persistentDataPath, "weapon-balance.txt"), report.ToString() + "\n"); }

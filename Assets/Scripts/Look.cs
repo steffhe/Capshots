@@ -173,7 +173,7 @@ public class Look : MonoBehaviour
 
         // Aiming zooms in, so turning slows by as much as the view narrows (the same mouse movement
         // sweeps the same distance on screen), then the player's own aim multiplier on top
-        if (weaponComponent != null && weaponComponent.isAiming) look *= GameSettings.AdsSensitivity * AimZoomSensitivity();
+        if (weaponComponent != null) look *= AimZoomSensitivity();
 
         return look;
     }
@@ -181,10 +181,13 @@ public class Look : MonoBehaviour
     // How much slower turning is while aiming the current gun: its scope's view, or the plain aim zoom
     float AimZoomSensitivity()
     {
-        Gun gun = weaponComponent != null ? weaponComponent.CurrentGun : null;
         float baseFov = GameSettings.Fov;
-        float aimFov = gun != null && gun.scopeFov > 0f ? gun.scopeFov : baseFov * Player.AimFovMultiplier;
-        return LookRules.ZoomSensitivity(aimFov, baseFov);
+        // Follow the rendered lens both into and out of ADS. Exclude sprint widening
+        // and shot punch so neither changes the player's ordinary turn speed.
+        float view = owner != null ? owner.SightFov : 0f;
+        if (view <= 0f || view >= baseFov) return 1f;
+        float zoom = LookRules.ZoomSensitivity(view, baseFov);
+        return zoom * Mathf.Lerp(1f, GameSettings.AdsSensitivity, owner.SightBlend);
     }
 
     // AimAssist's slowdown for the enemy nearest the crosshair that can be seen, or 1 for none
@@ -328,9 +331,22 @@ public class Look : MonoBehaviour
     {
         Vector2 previous = recoilCurrent;
         float recovery = currentRecovery > 0f ? currentRecovery : recoilRecovery;
-        // Eased the same at any frame rate (as these rates felt at 60 frames a second)
-        recoilCurrent = Vector2.Lerp(recoilCurrent, recoilTarget, LookRules.Ease(recoilSnappiness, Time.deltaTime));
-        recoilTarget = Vector2.Lerp(recoilTarget, Vector2.zero, LookRules.Ease(recovery, Time.deltaTime));
+        // Integrate the coupled follow and decay together. Two independent Lerps
+        // over-apply a full target on a long frame. Preserve the 60 Hz response.
+        if (recoilCurrent.sqrMagnitude + recoilTarget.sqrMagnitude < 1e-12f)
+        {
+            recoilCurrent = recoilTarget = Vector2.zero;
+            return;
+        }
+        float frames = Time.deltaTime * 60f;
+        if (frames <= 0f) return;
+        float follow = Mathf.Clamp01(recoilSnappiness / 60f);
+        float a = Mathf.Max(.001f, 1f - follow);
+        float b = Mathf.Max(.001f, 1f - Mathf.Clamp01(recovery / 60f));
+        float decay = Mathf.Pow(a, frames), remaining = Mathf.Pow(b, frames);
+        float gain = Mathf.Abs(a - b) < .0001f ? frames * decay / a : (decay - remaining) / (a - b);
+        recoilCurrent = previous * decay + recoilTarget * ((1f - a) * gain);
+        recoilTarget *= remaining;
 
         Vector2 delta = recoilCurrent - previous;
         Pitch = Mathf.Clamp(Pitch + delta.x, -maxAngle, maxAngle);

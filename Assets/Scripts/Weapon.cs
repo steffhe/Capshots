@@ -929,7 +929,9 @@ public class Weapon : NetworkBehaviour
                     balanceDamage += applied;
                     balanceKills += killed ? 1 : 0;
                     balanceContacts++;
-                    balanceDistance += Vector3.Distance(origin, h.point);
+                    float metres = Vector3.Distance(origin, h.point);
+                    balanceDistance += metres;
+                    balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot);
                 }
             }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
@@ -1134,7 +1136,7 @@ public class Weapon : NetworkBehaviour
     void KickView(Gun gun)
     {
         bool aimed = isAiming;
-        float scale = aimed ? aimingRecoilMultiplier : 1f;
+        float scale = Mathf.Lerp(1f, aimingRecoilMultiplier, aimed ? AimProgress : 0f);
         float up = (gun.kickUp >= 0f ? gun.kickUp : gun.recoil * cameraRecoilScale) * scale;
         float side = gun.kickSide >= 0f ? gun.kickSide * scale : up * 0.35f;
 
@@ -1443,6 +1445,9 @@ public class Weapon : NetworkBehaviour
             PlayerSounds sounds = Sounds;
             if (sounds != null) { sounds.StopReload(); sounds.StopCycle(); }
         }
+        // A rapid swap must not inherit the last form's burst pattern.
+        lastKickTime = -10f;
+        recoilStreak = 0;
         shownIndex = ind;
         FormModel form = FormModelFor(ind);
         GameObject newWeapon = form.model;
@@ -1685,7 +1690,10 @@ public class Weapon : NetworkBehaviour
         // First-person hip framing only. Keep the authored ADS alignment and other players' grip poses.
         if (!aiming && HasInputAuthority && currentWeapon != null)
             desired += currentWeapon.transform.TransformVector(GunSatelliteLayout.HipOffset(GunSatelliteLayout.FormOf(CurrentGun)));
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, desired, LookRules.Ease(loadout[EquippedIndex].aimSpeed, Time.deltaTime));
+        float rate = loadout[EquippedIndex].aimSpeed;
+        // Settle the last part of the travel as the sights become accurate.
+        if (aiming) rate *= 1f + .35f * AimProgress;
+        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, desired, LookRules.Ease(rate, Time.deltaTime));
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra

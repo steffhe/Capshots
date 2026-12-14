@@ -83,6 +83,8 @@ public partial class Player
 
     // The field of view being eased towards its target, before a shot's punch is added
     private float smoothedFov;
+    internal float SightFov => SightBlend > .001f ? smoothedFov : 0f;
+    internal float SightBlend { get; private set; }
 
     // Cosmetic speed reference for propulsion, accounting for weapon weight and co-op speed upgrades.
     // Reading existing state only; no change to movement simulation or network schema.
@@ -135,6 +137,7 @@ public partial class Player
         // The same at any frame rate (as it felt at 60 frames a second).
         if (smoothedFov <= 0f) smoothedFov = normalCam.fieldOfView;
         smoothedFov = Mathf.Lerp(smoothedFov, targetFov, LookRules.Ease(fovSpeed, t));
+        SightBlend = Mathf.Lerp(SightBlend, weapon.isAiming ? 1f : 0f, LookRules.Ease(fovSpeed, t));
         normalCam.fieldOfView = smoothedFov + (look != null ? look.FovKick : 0f);
 
         // Shots start from the crouched height straight away (EyePosition), so the view follows quickly
@@ -342,7 +345,7 @@ public partial class Player
     private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
     {
         float dt = Time.deltaTime;
-        float aimAdjust = weapon.isAiming ? 0.1f : 1f;
+        float aimAdjust = Mathf.Lerp(1f, .1f, SightBlend);
 
         hoverCounter += dt;
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
@@ -364,7 +367,7 @@ public partial class Player
         // A new life: the gun comes up into view from below (not with reduced motion)
         float raise = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.time - spawnedAt) / SpawnRaiseTime);
 
-        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * cushion
+        Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * (cushion * aimAdjust)
             + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise;
         Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise, -14f * sprint, -hmove * 3f * aimAdjust + 10f * sprint);
         if (raise > 0f)
