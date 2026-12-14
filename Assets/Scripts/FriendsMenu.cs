@@ -1,48 +1,65 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
-// The friends list, a MenuDialog opened from the main menu's FRIENDS tab (Launcher.Home): the
-// player's own friend tag (with a copy button), adding a friend by tag, incoming requests (accept /
-// decline), friends with their presence (JOIN when their lobby or match can be joined, remove) and
-// sent requests (cancel). Rows rebuild whenever Friends changes. Local presentation only; the
-// actions go through Friends, joining through Launcher.JoinFriend.
+// The friends list, the page of the main menu's FRIENDS tab (built into its docked panel by
+// Launcher.Friends): the player's own friend tag (with a copy button), adding a friend by tag,
+// incoming requests (accept / decline), friends with their presence (JOIN when their lobby or match
+// can be joined, remove) and sent requests (cancel), then BACK. Rows rebuild whenever Friends
+// changes, and a controller's way round the page is wired by hand on each rebuild (row by row, left
+// and right along a row, up from the top to the top bar), keeping the selected button's row. Local
+// presentation only; the actions go through Friends, joining through Launcher.JoinFriend.
 public class FriendsMenu : MonoBehaviour
 {
     private const float RowHeight = 64f, ListHeight = 420f;
+    private const string RowPrefix = "Friend:";
 
-    private MenuDialog dialog;
+    // Up from the page's first row: the top bar's FRIENDS tab
+    internal Selectable Up;
+
+    private bool built;
     private Text tagText, message, empty;
-    private Button copyButton;
+    private Button copyButton, addButton, backButton;
     private InputField addField;
     private RectTransform list;
 
-    public static void Open()
+    // Where a controller starts on the page
+    internal Selectable Entry => copyButton != null && copyButton.IsInteractable() ? copyButton : (Selectable)addButton;
+    // A friend tag being typed (Esc leaves the field, not the tab)
+    internal bool Typing => addField != null && addField.isFocused;
+
+    public static FriendsMenu Create(RectTransform panel, UnityAction back)
     {
-        if (MenuDialog.IsOpen) return;
-        MenuDialog dialog = MenuDialog.Open("FRIENDS", null, "DONE", UITheme.ButtonStyle.Primary, null, null, width: 760f);
-        FriendsMenu menu = dialog.gameObject.AddComponent<FriendsMenu>();
-        menu.dialog = dialog;
-        menu.Build();
-        Friends.Watching = true;
-        Friends.Refresh();
-        Friends.Changed += menu.Rebuild;
-        dialog.BeforeClose += () =>
-        {
-            Friends.Watching = false;
-            Friends.Changed -= menu.Rebuild;
-        };
-        menu.Rebuild();
+        FriendsMenu menu = panel.gameObject.AddComponent<FriendsMenu>();
+        menu.Build(panel, back);
+        return menu;
     }
 
-    private void OnDestroy()
+    private void OnEnable()
+    {
+        if (!built) return;
+        Show("", UITheme.MutedText);
+        UITheme.SetLabel(copyButton, "COPY TAG");
+        Friends.Watching = true;
+        Friends.Changed -= Rebuild;
+        Friends.Changed += Rebuild;
+        Friends.Refresh();
+        Rebuild();
+    }
+
+    private void OnDisable()
     {
         Friends.Changed -= Rebuild;
         Friends.Watching = false;
     }
 
-    private void Build()
+    private void Build(Transform content, UnityAction back)
     {
-        Transform content = dialog.Content;
+        Text title = UITheme.NewText("Title", content, UITheme.MenuTitleSize, UITheme.TextColor, TextAnchor.MiddleLeft);
+        title.text = "FRIENDS";
+        UITheme.SetFont(title, UITheme.FontRole.Display);
+        UITheme.Size(title, 44f);
 
         RectTransform mine = Row(content, 52f);
         tagText = UITheme.NewText("Tag", mine, UITheme.MenuBodySize, UITheme.TextColor, TextAnchor.MiddleLeft);
@@ -74,7 +91,12 @@ public class FriendsMenu : MonoBehaviour
             UnityEngine.InputSystem.Keyboard k = UnityEngine.InputSystem.Keyboard.current;
             if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) AddFriend();
         });
-        Button addButton = UITheme.NewButton(add, "ADD FRIEND", UITheme.ButtonStyle.Secondary, AddFriend, UITheme.MenuLabelSize, 44f);
+        // A controller can't type here: the field is left out of its navigation, and ADD FRIEND with
+        // nothing typed opens the field instead (bringing up an on-screen keyboard where there is one)
+        Navigation none = addField.navigation;
+        none.mode = Navigation.Mode.None;
+        addField.navigation = none;
+        addButton = UITheme.NewButton(add, "ADD FRIEND", UITheme.ButtonStyle.Secondary, AddFriend, UITheme.MenuLabelSize, 44f);
         UITheme.Size(addButton, 44f, 150f);
 
         message = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleLeft, 22f);
@@ -89,11 +111,21 @@ public class FriendsMenu : MonoBehaviour
         empty.rectTransform.offsetMax = new Vector2(-32f, 0f);
         LayoutElement ignore = empty.GetComponent<LayoutElement>();
         if (ignore != null) ignore.ignoreLayout = true;
+
+        backButton = UITheme.NewButton(content, "BACK", UITheme.ButtonStyle.Ghost, back, UITheme.MenuBodySize, 48f);
+        built = true;
     }
 
     private void AddFriend()
     {
-        if (addField == null || addField.text.Trim().Length == 0) return;
+        if (addField == null) return;
+        if (addField.text.Trim().Length == 0)
+        {
+            addField.Select();
+            addField.ActivateInputField();
+            Show("Type your friend's tag, like NAME#1234.", UITheme.MutedText);
+            return;
+        }
         Show("Sending request...", UITheme.MutedText);
         string typed = addField.text;
         Friends.Add(typed, problem =>
@@ -130,6 +162,18 @@ public class FriendsMenu : MonoBehaviour
             : "YOUR TAG: NOT CONNECTED";
         copyButton.interactable = !string.IsNullOrEmpty(Friends.MyTag);
 
+        // The selected row's button, to select again in the rebuilt list (or the row now in its place)
+        Selectable current = MenuNavigation.Current;
+        string keptRow = null;
+        int keptRowIndex = -1, keptButton = 0;
+        if (current != null && current.transform.IsChildOf(list))
+        {
+            Transform row = current.transform.parent;
+            keptRow = row.name;
+            keptButton = System.Array.IndexOf(row.GetComponentsInChildren<Button>(), current);
+            keptRowIndex = FriendRows().FindIndex(r => r.name == keptRow);
+        }
+
         for (int i = list.childCount - 1; i >= 0; i--) Destroy(list.GetChild(i).gameObject);
         list.DetachChildren();
         if (!Friends.Available)
@@ -137,6 +181,7 @@ public class FriendsMenu : MonoBehaviour
             empty.text = CloudProfile.SignedIn
                 ? "Connecting to friends..."
                 : "Friends need an internet connection. They'll show up here once you're back online.";
+            WireNavigation(keptRow, keptRowIndex, keptButton, current);
             return;
         }
 
@@ -146,7 +191,7 @@ public class FriendsMenu : MonoBehaviour
             foreach (Friends.Entry e in Friends.Incoming)
             {
                 Friends.Entry entry = e;
-                RectTransform row = FriendRow(entry.Name, "WANTS TO BE FRIENDS", UITheme.Accent);
+                RectTransform row = FriendRow("in" + entry.Id, entry.Name, "WANTS TO BE FRIENDS", UITheme.Accent);
                 Action(row, "ACCEPT", UITheme.ButtonStyle.Secondary, () => Friends.Accept(entry, Done));
                 Action(row, "DECLINE", UITheme.ButtonStyle.Ghost, () => Friends.Decline(entry, Done));
             }
@@ -157,7 +202,7 @@ public class FriendsMenu : MonoBehaviour
             foreach (Friends.Entry e in Friends.FriendList)
             {
                 Friends.Entry entry = e;
-                RectTransform row = FriendRow(entry.Name, entry.Status, entry.Online ? UITheme.Success : UITheme.MutedText);
+                RectTransform row = FriendRow("friend" + entry.Id, entry.Name, entry.Status, entry.Online ? UITheme.Success : UITheme.MutedText);
                 if (entry.CanJoin)
                     Action(row, "JOIN", UITheme.ButtonStyle.Secondary, () => Join(entry));
                 Action(row, "REMOVE", UITheme.ButtonStyle.Danger, () => ConfirmRemove(entry));
@@ -169,12 +214,60 @@ public class FriendsMenu : MonoBehaviour
             foreach (Friends.Entry e in Friends.Outgoing)
             {
                 Friends.Entry entry = e;
-                RectTransform row = FriendRow(entry.Name, "REQUEST SENT", UITheme.MutedText);
+                RectTransform row = FriendRow("out" + entry.Id, entry.Name, "REQUEST SENT", UITheme.MutedText);
                 Action(row, "CANCEL", UITheme.ButtonStyle.Ghost, () => Friends.Cancel(entry, Done));
             }
         }
         bool none = Friends.Incoming.Count + Friends.FriendList.Count + Friends.Outgoing.Count == 0;
         empty.text = none ? "No friends yet. Share your tag, or add a friend's tag above, to see when they're online and join their matches." : "";
+        WireNavigation(keptRow, keptRowIndex, keptButton, current);
+    }
+
+    // The list's rows, top to bottom
+    private List<Transform> FriendRows()
+    {
+        var rows = new List<Transform>();
+        foreach (Transform child in list)
+            if (child.name.StartsWith(RowPrefix)) rows.Add(child);
+        return rows;
+    }
+
+    // A controller's way round the page, set out by hand: down through the tag, the add row, each
+    // friend's buttons and BACK; left and right along a row; up from the top to the top bar
+    private void WireNavigation(string keptRow, int keptRowIndex, int keptButton, Selectable previous)
+    {
+        var rows = new List<List<Selectable>>();
+        if (copyButton.IsInteractable()) rows.Add(new List<Selectable> { copyButton });
+        rows.Add(new List<Selectable> { addButton });
+        int listStart = rows.Count;
+        List<Transform> friendRows = FriendRows();
+        foreach (Transform row in friendRows) rows.Add(new List<Selectable>(row.GetComponentsInChildren<Button>()));
+        rows.Add(new List<Selectable> { backButton });
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            for (int j = 0; j < rows[i].Count; j++)
+            {
+                Navigation nav = new Navigation { mode = Navigation.Mode.Explicit, wrapAround = false };
+                nav.selectOnUp = i > 0 ? rows[i - 1][Mathf.Min(j, rows[i - 1].Count - 1)] : Up;
+                if (i < rows.Count - 1) nav.selectOnDown = rows[i + 1][Mathf.Min(j, rows[i + 1].Count - 1)];
+                if (j > 0) nav.selectOnLeft = rows[i][j - 1];
+                if (j < rows[i].Count - 1) nav.selectOnRight = rows[i][j + 1];
+                rows[i][j].navigation = nav;
+            }
+        }
+
+        // The selected row was rebuilt (or removed): select its button again, or the row now in its place
+        if (keptRow == null) return;
+        int index = friendRows.FindIndex(r => r.name == keptRow);
+        if (index < 0) index = Mathf.Min(keptRowIndex, friendRows.Count - 1);
+        Selectable next = addButton;
+        if (index >= 0)
+        {
+            List<Selectable> buttons = rows[listStart + index];
+            next = buttons[Mathf.Clamp(keptButton, 0, buttons.Count - 1)];
+        }
+        if (MenuNavigation.Current == null || MenuNavigation.Current == previous) MenuNavigation.Focus(next);
     }
 
     private void Join(Friends.Entry entry)
@@ -182,7 +275,6 @@ public class FriendsMenu : MonoBehaviour
         Launcher launcher = Launcher.Instance;
         if (launcher == null || entry.Activity == null) return;
         string code = entry.Activity.c, region = entry.Activity.r;
-        dialog.Close();
         if (!launcher.JoinFriend(code, region))
             MenuDialog.Open("Can't join right now", "Wait for the current connection to finish, then try again.", "OK", UITheme.ButtonStyle.Primary, null, null);
     }
@@ -198,9 +290,9 @@ public class FriendsMenu : MonoBehaviour
         UITheme.SectionHeader(UITheme.NewLabel(list, title, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft, 28f));
     }
 
-    private RectTransform FriendRow(string name, string status, Color dot)
+    private RectTransform FriendRow(string key, string name, string status, Color dot)
     {
-        Image plate = UITheme.NewImage("Friend", list, UITheme.Surface, UITheme.ControlRadius);
+        Image plate = UITheme.NewImage(RowPrefix + key, list, UITheme.Surface, UITheme.ControlRadius);
         RectTransform row = Lay(plate.rectTransform, RowHeight);
         row.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(16, 12, 10, 10);
 

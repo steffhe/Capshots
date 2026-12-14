@@ -6,8 +6,8 @@ using UnityEngine.UI;
 
 // The main menu's front page, rearranged at runtime on top of the scene's column:
 //  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CO-OP /
-//    CUSTOMIZE / SETTINGS / FRIENDS tabs (FRIENDS opens FriendsMenu over the screen, tagged with waiting
-//    requests or friends online), an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
+//    CUSTOMIZE / SETTINGS / FRIENDS tabs (FRIENDS is a docked panel like CO-OP, Launcher.Friends, tagged with
+//    waiting requests or friends online), an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
 //    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
@@ -18,7 +18,7 @@ using UnityEngine.UI;
 //    a browser by MainMenu). Co-op / Outbreak isn't on this page: it has its own CO-OP tab in the top
 //    bar (tagged IN DEVELOPMENT), so the front page stays about PvP for new players.
 //  - A controller starts on Quick Play (MenuNavigation), B goes back from the other tabs, and LT / RT
-//    switch between PLAY, CO-OP, CUSTOMIZE and SETTINGS.
+//    switch between PLAY, CO-OP, CUSTOMIZE, SETTINGS and FRIENDS.
 // The scene's own column buttons (Room List, Create, the copies made by CreateColumnButton) are
 // kept, inactive, under "Templates": the Settings and Customize panels are built from copies of them.
 public partial class Launcher
@@ -292,10 +292,9 @@ public partial class Launcher
     }
 
     // Menu screens: -1 none (welcome, loading), 0 home, 1 Customize, 2 Settings, 3 the room list or
-    // create tab (under PLAY), 4 the co-op tab
-    private const int CoopScreen = 4;
+    // create tab (under PLAY), 4 the co-op tab, 5 the friends tab
+    private const int CoopScreen = 4, FriendsScreen = 5;
     // The top bar's tabs, in order
-    // FRIENDS opens the friends list over the current screen instead of being a screen of its own
     private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3, FriendsTab = 4;
 
     // For Telemetry: the home screen (its one-time consent prompt) and Customize (its frame rate sample)
@@ -309,29 +308,29 @@ public partial class Launcher
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
         if (tabMain != null && tabMain.activeSelf) return 0;
         if (tabCoop != null && tabCoop.activeSelf) return CoopScreen;
+        if (tabFriends != null && tabFriends.activeSelf) return FriendsScreen;
         if ((tabRooms != null && tabRooms.activeSelf) || (tabCreate != null && tabCreate.activeSelf)) return 3;
         return -1;
     }
 
     // The top bar tab that's lit on a screen (the room list and create tab count as PLAY)
     private static int TabForScreen(int screen) =>
-        screen == CoopScreen ? CoopTab : screen == 1 ? CustomizeTab : screen == 2 ? SettingsTab : PlayTab;
+        screen == CoopScreen ? CoopTab : screen == FriendsScreen ? FriendsTab : screen == 1 ? CustomizeTab : screen == 2 ? SettingsTab : PlayTab;
 
     private void OnTopNav(int tab)
     {
         int screen = MenuScreen();
-        if (tab == FriendsTab)
-        {
-            if (topNav != null) topNav.Select(TabForScreen(screen), false);
-            FriendsMenu.Open();
-            return;
-        }
         if (tab == TabForScreen(screen) && screen != 3) return;
         if (customizeMenu != null && customizeMenu.IsOpen) customizeMenu.Close();
         if (settingsMenu != null && settingsMenu.IsOpen) settingsMenu.Close();
         if (tab == CoopTab)
         {
             OpenCoop();
+            return;
+        }
+        if (tab == FriendsTab)
+        {
+            OpenFriends();
             return;
         }
         if (tab == PlayTab || !tabMain.activeSelf) TabOpenMain();
@@ -363,7 +362,8 @@ public partial class Launcher
             // Down from the top bar goes into the open screen: Quick Play, or the first button of the
             // panel (Create, Join or Co-op), which a controller starts on if nothing in it is asked for
             Selectable entry = home ? quickPlayButton
-                : tabCoop != null && tabCoop.activeSelf && coopHostButton != null ? coopHostButton : MenuNavigation.FirstOnScreen(menuChrome);
+                : tabCoop != null && tabCoop.activeSelf && coopHostButton != null ? coopHostButton
+                : screen == FriendsScreen && friendsMenu != null ? friendsMenu.Entry : MenuNavigation.FirstOnScreen(menuChrome);
             foreach (Button b in topNav.Buttons)
             {
                 Navigation nav = b.navigation;
@@ -707,6 +707,7 @@ public partial class Launcher
         if (createPanel != null && tabCreate.activeInHierarchy) DockLeft(createPanel);
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
         if (coopPanel != null && tabCoop.activeInHierarchy) DockLeft(coopPanel);
+        if (friendsPanel != null && tabFriends.activeInHierarchy) DockLeft(friendsPanel);
 
         // The rejoin offer runs out while the menu is open
         if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);
@@ -720,16 +721,16 @@ public partial class Launcher
 
         UpdateCodePicker();
 
-        // LT / RT step through the top bar's PLAY / CO-OP / CUSTOMIZE / SETTINGS (the room list and create tab
-        // count as PLAY), unless a dialog or option list is open
+        // LT / RT step through the top bar's PLAY / CO-OP / CUSTOMIZE / SETTINGS / FRIENDS (the room list and
+        // create tab count as PLAY), unless a dialog or option list is open
         if (screen >= 0 && topNav != null && !OptionPicker.Showing && !MenuDialog.IsOpen && MenuNavigation.Modal == null)
         {
             UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
             int step = pad == null ? 0 : pad.leftTrigger.wasPressedThisFrame ? -1 : pad.rightTrigger.wasPressedThisFrame ? 1 : 0;
-            if (step != 0) OnTopNav(MenuRules.StepTab(TabForScreen(screen), step, FriendsTab));
+            if (step != 0) OnTopNav(MenuRules.StepTab(TabForScreen(screen), step, FriendsTab + 1));
         }
 
-        // Back to the front page from the room list, the create tab or co-op: Esc, or a controller's B
+        // Back to the front page from the room list, the create tab, co-op or friends: Esc, or a controller's B
         if (screen >= 3 && !starting && !OptionPicker.Showing && !MenuDialog.IsOpen && MenuNavigation.Modal==null)
         {
             UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -812,7 +813,7 @@ public partial class Launcher
         if (menuChrome == null || !menuChrome.gameObject.activeInHierarchy) return false;
         int screen = MenuScreen();
         if (screen == 1 && customizeMenu != null) return customizeMenu.TryGetDroneRegion(out region);
-        if (screen != 0 && screen != 3 && screen != CoopScreen) return false;
+        if (screen != 0 && screen != 3 && screen != CoopScreen && screen != FriendsScreen) return false;
         Rect safe = ScreenBounds(menuChrome);
         float unit = menuChrome.rect.height > 0f ? safe.height / menuChrome.rect.height : 0f;
         if (unit <= 0f) return false;
@@ -835,7 +836,7 @@ public partial class Launcher
         }
         else
         {
-            RectTransform panel = screen == CoopScreen ? coopPanel : tabCreate.activeInHierarchy ? createPanel : joinPanel;
+            RectTransform panel = screen == CoopScreen ? coopPanel : screen == FriendsScreen ? friendsPanel : tabCreate.activeInHierarchy ? createPanel : joinPanel;
             if (panel == null) return false;
             left = ScreenBounds(panel).xMax + gap;
         }
@@ -850,6 +851,7 @@ public partial class Launcher
 
     private bool AnyFieldFocused()
     {
-        return (roomnameField != null && roomnameField.isFocused) || (joinCodeField != null && joinCodeField.isFocused);
+        return (roomnameField != null && roomnameField.isFocused) || (joinCodeField != null && joinCodeField.isFocused)
+            || (friendsMenu != null && friendsMenu.Typing);
     }
 }
