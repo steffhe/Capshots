@@ -8,6 +8,7 @@ name: Build
 #   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
 #   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
 # Ready pull requests that touch networked scripts, PlayMode tests, Photon or packages run PlayMode too.
+# Pull requests build WebGL only with the label "test build" (builds otherwise run on release tags and manual runs).
 # Environment android-release (restrict to v* tags; optional approval):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
 #   ANDROID_KEYALIAS_PASS (secrets); ANDROID_CERT_SHA256 (certificate fingerprint variable).
@@ -30,7 +31,7 @@ on:
       - '.gitmodules'
       - '.gitattributes'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
   workflow_dispatch:
     inputs:
       platform:
@@ -85,6 +86,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_FILES: ${{ github.event.pull_request.changed_files }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_TEST_BUILD: ${{ contains(github.event.pull_request.labels.*.name, 'test build') }}
           PLATFORM: ${{ inputs.platform }}
           MANUAL_PLAYMODE: ${{ inputs.playmode }}
           MANUAL_ANDROID_FORMAT: ${{ inputs.android_format }}
@@ -124,7 +126,8 @@ jobs:
                 netcode=false
               fi
             fi
-            if [[ "$project" == true && "$PR_DRAFT" != true ]]; then
+            # A WebGL test build only when asked for with the "test build" label (saves Actions minutes)
+            if [[ "$project" == true && "$PR_DRAFT" != true && "$PR_TEST_BUILD" == true ]]; then
               desktop=true
             fi
           elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
