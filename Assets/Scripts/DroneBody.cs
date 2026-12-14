@@ -68,6 +68,13 @@ public class DroneBody : MonoBehaviour
     private bool capPulsePainted, recoveringFromCritical;
     // Off for the local player's own body, which they don't see (sparks would show in front of their eyes)
     public bool showSparks = true;
+    // Where add-ons sit (UpgradeLook): the body's unscaled root (metres from the capsule's centre), the
+    // top of the skirt, the shell's radius, and the head with its radius
+    internal Transform AnchorRoot { get; private set; }
+    internal float BeltY { get; private set; }
+    internal float ShellRadius { get; private set; }
+    internal Transform Head { get; private set; }
+    internal float HeadRadius { get; private set; }
 
     // Dresses a capsule body and the sphere head on (or above) it. Safe to call twice: the second call
     // only recolours. dead: a ragdoll, with glowing X-es for eyes and its other lights off.
@@ -321,6 +328,11 @@ public class DroneBody : MonoBehaviour
         float beltY = skirtBottom + skirtHeight;
         float beltWidth = 2f * R + 0.02f;
         Renderer skirt = Part(root, "Skirt", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, skirtBottom + skirtHeight * 0.5f, 0f), new Vector3(beltWidth, skirtHeight * 0.5f, beltWidth));
+        AnchorRoot = root;
+        BeltY = beltY;
+        ShellRadius = R;
+        Head = head;
+        HeadRadius = headRadius;
         Renderer skirtEdge = Part(root, "Skirt Edge", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, beltY, 0f), new Vector3(beltWidth + 0.008f, 0.008f, beltWidth + 0.008f));
 
         // Chest light: a flat round lamp on the front, between the skirt and the head
@@ -1632,7 +1644,7 @@ public class DroneBody : MonoBehaviour
     }
 
     // A child that cancels the parent's (and its parents') scale, on the parent's layer
-    private static Transform Root(string name, Transform parent)
+    internal static Transform Root(string name, Transform parent)
     {
         Transform root = new GameObject(name).transform;
         root.gameObject.layer = parent.gameObject.layer;
@@ -1642,7 +1654,7 @@ public class DroneBody : MonoBehaviour
         return root;
     }
 
-    private static Renderer Part(Transform parent, string name, PrimitiveType type, Material material, Vector3 position, Vector3 scale, bool shadows = true, Vector3 euler = default)
+    internal static Renderer Part(Transform parent, string name, PrimitiveType type, Material material, Vector3 position, Vector3 scale, bool shadows = true, Vector3 euler = default)
     {
         GameObject part = GameObject.CreatePrimitive(type);
         // No collider: the drone's parts must never block bullets, movement or the ragdoll. Removed

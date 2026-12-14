@@ -576,7 +576,7 @@ public partial class PlayerCap
 
     // A ring lying flat, 1 from its centre to the middle of its tube, the tube thickness/2 across.
     // sweep: how much of the ring there is, in degrees round from +x towards +z (all of it at 360).
-    private static Mesh Torus(float thickness, float sweep = 360f)
+    internal static Mesh Torus(float thickness, float sweep = 360f)
     {
         string key = "Torus " + thickness.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " " + sweep.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         Mesh mesh;
