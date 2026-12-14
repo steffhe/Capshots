@@ -16,7 +16,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
-public class NetworkSmokeTests
+public partial class NetworkSmokeTests
 {
     private const float StartTimeout = 90f;
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
