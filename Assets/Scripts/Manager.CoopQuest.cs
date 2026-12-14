@@ -141,7 +141,7 @@ public partial class Manager
             case QuestPointKind.Log:
             {
                 int log = questLogPoints.IndexOf(index);
-                if (log < QuestRules.MapLogPoints) RequestOperationEncounter(OperationEncounter.CrewLog + log);
+                if (log < QuestRules.MapLogPoints) RequestOperationEncounter((OperationEncounter)((int)OperationEncounter.CrewLog + log));
                 break;
             }
             case QuestPointKind.Device:
@@ -389,7 +389,7 @@ public partial class Manager
             {
                 int log = questLogPoints.IndexOf(index);
                 if (log >= QuestRules.MapLogPoints) return null;
-                OperationEncounter encounter = OperationEncounter.CrewLog + log;
+                OperationEncounter encounter = (OperationEncounter)((int)OperationEncounter.CrewLog + log);
                 if (OperationRules.Done(OperationProgress, encounter)) return "RESEARCH LOG  ·  DOWNLOADED";
                 if (ActiveEncounter == encounter && CoopCombatActive) return $"DOWNLOADING  ·  {HoldSecondsLeft}s  ·  STAY AT THE TERMINAL";
                 return OperationStartPrompt(index, encounter, "DOWNLOAD RESEARCH LOG");
@@ -490,7 +490,7 @@ public partial class Manager
             {
                 case QuestPointKind.Log:
                     int logIndex = questLogPoints.IndexOf(i);
-                    show = logIndex < QuestRules.MapLogPoints && !OperationRules.Done(OperationProgress, OperationEncounter.CrewLog + logIndex);
+                    show = logIndex < QuestRules.MapLogPoints && !OperationRules.Done(OperationProgress, (OperationEncounter)((int)OperationEncounter.CrewLog + logIndex));
                     glow = 1.5f + Mathf.Sin(time * 3f) * 0.6f;
                     break;
                 case QuestPointKind.Calibration:
