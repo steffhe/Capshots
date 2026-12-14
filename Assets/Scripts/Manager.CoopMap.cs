@@ -454,7 +454,7 @@ public partial class Manager
                 || (CoolingTerminalsActivated & (1 << action.terminal)) != 0
                 || !PlayerNearObjective(player, coopCoolingTerminals[action.terminal], CoolingTerminalReach)) continue;
             // On the operation the first terminal starts the coolant run; the rest are started during it
-            if (IsOperation && !(ActiveEncounter == OperationEncounter.CoolantRun && CoopCombatActive)
+            if (IsOperation && !CoolantRunOpen
                 && !RequestOperationEncounter(OperationEncounter.CoolantRun)) continue;
             CoolingTerminalsActivated |= (byte)(1 << action.terminal);
             AwardTeamScrap(CoopRules.CoolingTerminalScrap, ScrapSource.Objective);
@@ -1163,7 +1163,7 @@ public partial class Manager
                 promptCoolingTerminal = (byte)(ReactorFault - 1);
                 text = $"{InteractKey()}  RESTART COOLANT TERMINAL {ReactorFault}";
             }
-            else if (CoolingTerminalsActivated != RequiredCoolingMask)
+            else if (CoolingTerminalsActivated != RequiredCoolingMask && !(IsOperation && OperationHoldFailed))
             {
                 float bestDistance = CoolingTerminalReach * CoolingTerminalReach;
                 for (int i = 0; i < coopCoolingTerminals.Count; i++)

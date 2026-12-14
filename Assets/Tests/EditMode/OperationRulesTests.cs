@@ -4,6 +4,39 @@ using NUnit.Framework;
 // Containment 09's operation (OperationRules): the objective chain, its threat curve and the device stages
 public class OperationRulesTests
 {
+    [Test]
+    public void EveryLegalOrderReachesExtractionWithoutSkippingOrRepeatingAnObjective()
+    {
+        var seen = new System.Collections.Generic.HashSet<int>();
+        var pending = new System.Collections.Generic.Queue<int>();
+        pending.Enqueue(0);
+        while (pending.Count != 0)
+        {
+            int state = pending.Dequeue();
+            if (!seen.Add(state)) continue;
+            int done = OperationRules.ObjectivesDone(state);
+            var automatic = OperationRules.NextAuto(state);
+            if (automatic != OperationEncounter.None)
+                Assert.IsTrue(OperationRules.Available(state, automatic), $"Invalid automatic encounter at {state}");
+            bool advanced = false;
+            foreach (OperationEncounter next in System.Enum.GetValues(typeof(OperationEncounter)))
+            {
+                if (!OperationRules.Available(state, next)) continue;
+                Assert.IsTrue(OperationRules.IsObjective(next));
+                Assert.IsFalse(OperationRules.Done(state, next));
+                if (next == OperationEncounter.PatientZero) Assert.AreEqual(11, done);
+                if (next == OperationEncounter.Extraction) Assert.AreEqual(12, done);
+                int after = OperationRules.Complete(state, next);
+                Assert.AreEqual(done + 1, OperationRules.ObjectivesDone(after));
+                Assert.IsFalse(OperationRules.Available(after, next));
+                pending.Enqueue(after);
+                advanced = true;
+            }
+            Assert.AreEqual(done == 13, !advanced, $"Dead end or extra objective at {state}");
+            Assert.AreEqual(done == 13, OperationRules.Done(state, OperationEncounter.Extraction));
+        }
+    }
+
     private static int Clear(params OperationEncounter[] encounters) =>
         encounters.Aggregate(0, (progress, e) => OperationRules.Complete(progress, e));
 
