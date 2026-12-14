@@ -912,6 +912,7 @@ public partial class Launcher : MonoBehaviour
         tabRooms.SetActive(false);
         tabCreate.SetActive(false);
         if (tabCoop != null) tabCoop.SetActive(false);
+        if (tabFriends != null) tabFriends.SetActive(false);
     }
 
     public void TabOpenMain()
