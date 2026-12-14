@@ -381,6 +381,9 @@ public partial class Manager
         LayoutCoopColumn();
     }
 
+    // The HUD's weapon and health readouts, found once: markers keep off them
+    private RectTransform hudAmmoRect, hudHealthRect;
+
     // Every frame from LateUpdate, after the camera's final pose (as the golden cap's markers), so the
     // markers stay put on what they mark instead of trailing a frame behind the view. Placement order
     // is marker priority: downed squadmates, pings, marked stragglers, the objective, the contract.
@@ -397,8 +400,10 @@ public partial class Manager
         ExcludeFromMarkers(coopHudLayer, minimap);
         if (Hud != null)
         {
-            ExcludeFromMarkers(coopHudLayer, Hud.transform.Find("Ammo") as RectTransform);
-            ExcludeFromMarkers(coopHudLayer, Hud.transform.Find("Health") as RectTransform);
+            if (hudAmmoRect == null) hudAmmoRect = Hud.transform.Find("Ammo") as RectTransform;
+            if (hudHealthRect == null) hudHealthRect = Hud.transform.Find("Health") as RectTransform;
+            ExcludeFromMarkers(coopHudLayer, hudAmmoRect);
+            ExcludeFromMarkers(coopHudLayer, hudHealthRect);
         }
         if (teammateRows != null)
             foreach (TeammateRow row in teammateRows) ExcludeFromMarkers(coopHudLayer, row.root);

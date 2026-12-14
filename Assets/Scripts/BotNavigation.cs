@@ -35,6 +35,7 @@ public static class BotNavigation
     private static Bounds builtBounds;
     private static List<NavMeshBuildSource> builtSources;
     private static readonly HashSet<Component> removed = new HashSet<Component>();
+    private static readonly Vector3[] firstCorner = new Vector3[1];
     private static AsyncOperation updating;
 
     // Ready once the first build is done. An update afterwards doesn't stop bots using the mesh: the
@@ -228,7 +229,8 @@ public static class BotNavigation
 
         NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
         if (!NavMesh.CalculatePath(start, end, filter, path)) return false;
-        if (path.status == NavMeshPathStatus.PathInvalid || path.corners.Length == 0) return false;
+        // corners allocates a new array on every read; counting into a one-slot buffer doesn't
+        if (path.status == NavMeshPathStatus.PathInvalid || path.GetCornersNonAlloc(firstCorner) == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
@@ -238,8 +240,9 @@ public static class BotNavigation
     {
         if (!Ready) return false;
         var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
-        return NavMesh.CalculatePath(a, b, filter, path) && path.status == NavMeshPathStatus.PathComplete &&
-            path.corners.Length > 0 && (path.corners[path.corners.Length - 1] - b).sqrMagnitude < 0.36f;
+        if (!NavMesh.CalculatePath(a, b, filter, path) || path.status != NavMeshPathStatus.PathComplete) return false;
+        Vector3[] corners = path.corners;
+        return corners.Length > 0 && (corners[corners.Length - 1] - b).sqrMagnitude < 0.36f;
     }
 
     // Whether a bot can walk straight from one point to another without leaving the walkable area
