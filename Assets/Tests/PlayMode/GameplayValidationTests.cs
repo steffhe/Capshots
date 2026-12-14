@@ -129,7 +129,8 @@ public partial class NetworkSmokeTests
             var centre = (Vector3)Field(point, "position");
             float radius = (float)Field(point, "radius");
             Assert.Greater(radius, 0f);
-            object[] args = { start, centre, radius, Vector2.zero, new NavMeshPath(), Vector3.zero };
+            Route(start, Walkable(centre, map, 1.5f), map + " control point centre");
+            object[] args = { start, centre, radius, Vector2.right * (radius * 0.6f), new NavMeshPath(), Vector3.zero };
             Assert.IsTrue((bool)Navigation.GetMethod("TryCaptureGoal", Any).Invoke(null, args),
                 $"{map} has no reachable capture position inside the ring at {centre}");
             Vector3 destination = (Vector3)args[5];
