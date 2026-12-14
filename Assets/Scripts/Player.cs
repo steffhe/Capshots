@@ -136,6 +136,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     // The hand orbs, for the grab animation (Weapon.Snatch)
     internal DroneHands Hands => hands;
     private GunSatellites satellites;
+    private UpgradeLook upgradeLook;
     private HoverVisuals hoverVisuals;
     private float stanceProgress, slidePoseProgress;
     internal float RenderedSlideAmount => Mathf.SmoothStep(0f, 1f, slidePoseProgress);
@@ -476,6 +477,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         if (hands == null) hands = DroneHands.Attach(this, capColor);
         // Pieces floating round the gun, arranged for its form
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
+        // Outbreak: the run's upgrades and modifications, shown on the drone and its gun
+        if (upgradeLook == null && manager != null && manager.IsCoop) upgradeLook = UpgradeLook.Attach(this, drones);
         if (HasStateAuthority && (manager == null || !manager.IsCoop)) ReplayHistory.Record(Runner.Tick.Raw, ReplayPose);
         // A hat, after the layers above are set so it's drawn like the head
         PutOnHat(WornHat());

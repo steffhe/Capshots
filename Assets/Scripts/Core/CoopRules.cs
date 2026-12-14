@@ -361,6 +361,13 @@ public static class CoopRules
         return total;
     }
 
+    // How far a build has come, 0 to 3, from its card levels: the gold rings round a drone (UpgradeLook)
+    public static int BuildTier(long packed)
+    {
+        int total = TotalLevels(packed);
+        return total >= 12 ? 3 : total >= 7 ? 2 : total >= 3 ? 1 : 0;
+    }
+
     // Stable across machines and runs (string.GetHashCode isn't)
     public static int NameSeed(string name)
     {
