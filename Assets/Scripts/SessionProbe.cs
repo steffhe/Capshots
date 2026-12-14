@@ -1,6 +1,6 @@
 // Three standalone development players coordinated by Tools/session_probe.py.
 // No network test commands. Only observe replicated state and use normal menu actions.
-#if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
+#if UNITY_EDITOR || (DEVELOPMENT_BUILD && UNITY_STANDALONE)
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,7 +22,8 @@ public partial class Manager
             if (IsBot(entry.Key) || Player.FindPlayer(entry.Key) == null) return false;
             names.Add(entry.Value.Username.ToString());
         }
-        return names.Count == count && names.Contains(SessionProbe.Name);
+        return names.Count == count && names.Contains(SessionProbe.Name) &&
+            names.Contains("PROBE2") && (count != 3 || (names.Contains("PROBE1") && names.Contains("PROBE3")));
     }
 }
 
@@ -30,7 +31,8 @@ internal static class SessionProbe
 {
     private static readonly string Folder = Environment.GetEnvironmentVariable("CAPSHOTS_PROBE");
     private static readonly string Role = Environment.GetEnvironmentVariable("CAPSHOTS_ROLE");
-    internal static bool Enabled => !string.IsNullOrEmpty(Folder) && Directory.Exists(Folder)
+    internal static bool RejoinRestored;
+    internal static bool Enabled => !Application.isEditor && !string.IsNullOrEmpty(Folder) && Directory.Exists(Folder)
         && (Role == "host" || Role == "peer" || Role == "late" || Role == "back");
     internal static string Name => Role == "host" ? "PROBE1" : Role == "peer" ? "PROBE2" : "PROBE3";
     internal static int Key => int.Parse(Environment.GetEnvironmentVariable("CAPSHOTS_KEY"));
@@ -131,6 +133,7 @@ internal static class SessionProbe
                 await Wait("rejoin", () => Playing(3));
             }
             if (Role == "late") return;
+            if (host) await Wait("host restored the returning player", () => RejoinRestored);
             var before = NetworkSession.Runner;
             Mark("ready");
             if (host) return;
