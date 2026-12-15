@@ -161,7 +161,7 @@ public partial class Player
                     // A dash along a faster slide jump keeps its forward component after drag.
                     // A sideways or reverse dash still redirects at the normal burst speed.
                     float dashSpeed = speed * slideModifier * LegacyStep * gunMultiplier;
-                    horizontal = wish * Mathf.Max(dashSpeed, Vector2.Dot(horizontal, wish));
+                    horizontal = MovementRules.DashVelocity(horizontal, wish, dashSpeed);
                     DashTick = tick;
                     if (HasStateAuthority && Runner.IsForward)
                         manager.RecordReplayFx(KillReplayClip.FxDash, ActorId, transform.position, direction, tick);

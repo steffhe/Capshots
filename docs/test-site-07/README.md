@@ -42,21 +42,11 @@ streets.
 
 ## Gameplay checks
 
-`Capshots > Test Site 07 > Validate` checks the saved scene with the player's real numbers (2 m tall,
-0.5 m radius, 0.3 m step, 45 degree slopes, a jump that reaches 4.2 m, 10 m/s through the air) and
-writes `Temp/TestSite07/validation.txt`. At the time of writing it reports no problems:
+Run **Capshots > Test Site 07 > Validate** to write `Temp/TestSite07/validation.txt`. The report checks scene references, bounds, spawn clearance, matching floor heights, walking routes, lane rotations and sightlines at standing, intermediate and apex eye heights.
 
-- every spawn point stands clear on the ground, inside its team's area
-- the walkable mesh (player-sized) joins every spawn, objective, lane, room, the control room and the
-  balcony; the walking routes between lanes stay out of both spawns
-- 0 of 22,050 lines between the two spawn areas are clear (standing and jumping eye heights)
-- nothing over 3 m can be reached by jumping from anything reachable, except the workshop's upper
-  floor (highest reachable elsewhere: 2.95 m). Roofs are 7.2 m and up; thin tall things (trees, lamp
-  posts, poles) have tall thin colliders so their tops can't be stood on
-- no missing scripts, meshes, materials or prefabs; the Manager has its spawn points, map camera and
-  NetworkObject; four 24 m boundary walls
+Traversal reads the Player prefab and project gravity. At 40 Hz, takeoff at 10.4 m/s with gravity of −20 m/s² gives a peak rise of 2.575 m before controller step handling. Walking, sprinting and slide entries are sampled with and without a single directional burst. Each candidate needs a connected takeoff or a previously reached top, a clear standing capsule sweep and a supported landing. The report traces candidate routes above 3 m outside the allowed workshop area and flags exterior tops.
 
-Walking distance from each team's spawns: A 54 / 60 m, B 50 / 45 m, C 58 / 55 m.
+These are sampled routes with assumed entry speed. Reproduce flagged routes in play mode to check runway length, steering and controller contact. A clean scan cannot exclude every launch angle, crouched path, boost or collision-assisted shortcut.
 
 ## How it fits the game
 

@@ -203,6 +203,35 @@ public class MovementRulesTests
         Assert.IsFalse(MovementRules.WithinTicks(100, 0, 4));
     }
 
+    [Test]
+    public void ProbeUsesDescendingCrossingAndRejectsUnreachableDecks()
+    {
+        var arc = new Vector2[100];
+        int last = MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 18f, -1, 2.5f);
+        Assert.Greater(last, 1);
+        Assert.AreEqual(2.5f, arc[last].y, .0001f);
+        Assert.Greater(arc[last - 1].y, arc[last].y);
+        Assert.AreEqual(0, MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 18f, -1, 3f));
+    }
+
+    [Test]
+    public void DashExtendsRangeOnceWithoutAddingLift()
+    {
+        var run = new Vector2[100];
+        var burst = new Vector2[100];
+        int last = MovementRules.SampleJump(run, Tuning, Walk, Sprint, 10.4f, -20f, 18f, 0, 0f);
+        Assert.Greater(last, 3);
+        Assert.AreEqual(last, MovementRules.SampleJump(burst, Tuning, Walk, Sprint, 10.4f, -20f, 18f, 1, 0f));
+        Assert.AreEqual(Sprint * Dt, run[2].x - run[1].x, .0001f);
+        Assert.AreEqual(run[1], burst[1]);
+        Assert.AreEqual(18f * Dt, burst[2].x - burst[1].x, .0001f);
+        Assert.Less(burst[3].x - burst[2].x, 18f * Dt);
+        Assert.Greater(burst[last].x, run[last].x);
+        for (int i = 0; i <= last; i++) Assert.AreEqual(run[i].y, burst[i].y);
+        Assert.AreEqual(Vector2.up * 18f, MovementRules.DashVelocity(Vector2.right * 21f, Vector2.up, 18f));
+        Assert.AreEqual(Vector2.right * 21f, MovementRules.DashVelocity(Vector2.right * 21f, Vector2.right, 18f));
+    }
+
     // The Player prefab's jump, with the project's gravity: high enough to get onto the Prototype map's
     // 2.5 m decks (DECK), not onto its 3 m crates, and well short of its 4.5 m lane walls (LANE_WALL).
     // The capsule also steps up 0.3 m (STEP) on top of the jump.
@@ -214,8 +243,8 @@ public class MovementRulesTests
         string dynamics = File.ReadAllText(Path.Combine(Application.dataPath, "../ProjectSettings/DynamicsManager.asset"));
         float gravity = float.Parse(Regex.Match(dynamics, @"m_Gravity: \{x: [-\d.]+, y: ([-\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
 
-        // Player.LegacyStep turns the old jump force into m/s
-        float apex = MovementRules.JumpApex(jumpForce * 0.02f, gravity, Dt);
+        // MovementRules.LegacyStep turns the old jump force into m/s
+        float apex = MovementRules.JumpApex(jumpForce * MovementRules.LegacyStep, gravity, Dt);
         const float step = 0.3f;
         Assert.GreaterOrEqual(apex + step, 2.5f, "can't jump onto the decks");
         Assert.Less(apex + step, 3f, "can jump onto the crates");
