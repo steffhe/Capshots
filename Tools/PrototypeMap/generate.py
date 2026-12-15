@@ -216,8 +216,8 @@ def layout():
     machine(37.4, 40, -20, -17, 3.2)              # east lane, against the outer wall
     machine(-31.5, -27.5, -28, -25.5, 3.2)        # west lane, its centre line off the south apron
     machine(27.5, 31.5, -28, -25.5, 3.2)          # east lane, its centre line off the south apron
-    machine(10.4, 13, -30.5, -28, 3.2)            # the middle lane's edges, beside the base
-    machine(-13, -10.4, -30.5, -28, 3.2)
+    machine(10, 13, -30.5, -28, 3.2)              # the middle lane's edges, beside the base
+    machine(-13, -10, -30.5, -28, 3.2)
 
     # --- Spawn points for the south team: across the back of the map and up on the deck. Turned
     # round, the north team's. (In free-for-all every point is open to everyone.)
